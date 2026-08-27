@@ -824,6 +824,34 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
+  // ── Emergency fund (virtual allocation, never moves real money) ──────────
+  // The SQLite side enforces the one-active-fund invariant explicitly AND via a
+  // partial unique index. Convex mirrors the rows for sync; the same invariant
+  // is enforced in `applyChanges` (a second active insert is rejected).
+  finance_emergency_funds: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    targetAmount: v.number(),
+    totalAllocated: v.number(),
+    isActive: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_updatedAt", ["userId", "updatedAt"])
+    .index("by_userId_isActive", ["userId", "isActive"]),
+
+  finance_emergency_fund_allocations: defineTable({
+    userId: v.id("users"),
+    emergencyFundId: v.id("finance_emergency_funds"),
+    accountId: v.id("finance_accounts"),
+    amount: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_updatedAt", ["userId", "updatedAt"])
+    .index("by_fund", ["emergencyFundId"])
+    .index("by_user_account", ["userId", "accountId"]),
+
   finance_budget_rules: defineTable({
     userId: v.id("users"),
     categoryId: v.id("finance_categories"),

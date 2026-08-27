@@ -149,6 +149,17 @@ describe("watermark coverage", () => {
         config: {},
       })
     );
+    const emergencyFundId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_emergency_funds", {
+        userId,
+        name: "Seeded Emergency Fund",
+        targetAmount: 1000,
+        totalAllocated: 0,
+        isActive: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
     const otherUser = await t.run(async (ctx) => ctx.db.insert("users", {}));
 
     // Map each table to a minimal valid insert payload.
@@ -358,6 +369,23 @@ describe("watermark coverage", () => {
         purpose: "fixed",
         amount: 25,
         order: 0,
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_emergency_funds: {
+        userId,
+        name: "Another Emergency Fund",
+        targetAmount: 1000,
+        totalAllocated: 0,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_emergency_fund_allocations: {
+        userId,
+        emergencyFundId,
+        accountId,
+        amount: 100,
         createdAt: now,
         updatedAt: now,
       },

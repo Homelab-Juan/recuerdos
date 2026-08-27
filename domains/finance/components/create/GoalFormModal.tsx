@@ -29,13 +29,23 @@ export function GoalFormModal({
   form,
 }: GoalFormModalProps) {
   const { colors } = useTheme();
+  // Emergency-fund goals are a target-only form: the name defaults to a
+  // localized string, the pillar is forced to savings, and there is no
+  // deadline or monthly-pace concept for this mode.
+  const isEmergencyFund = form.purpose === "emergency_fund";
 
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
       mode="edit"
-      title={form.isEditing ? t("finance.goals_edit") : t("finance.goals_add")}
+      title={
+        isEmergencyFund
+          ? t("wealth.emergency_fund_create")
+          : form.isEditing
+            ? t("finance.goals_edit")
+            : t("finance.goals_add")
+      }
       error={form.error ?? null}
       footerActions={{
         save: {
@@ -51,24 +61,28 @@ export function GoalFormModal({
         },
       }}
     >
-      <SheetSection label={t("finance.recurring_name")}>
-        <Input
-          value={form.name}
-          onChangeText={form.setName}
-          placeholder={t("finance.goals_title")}
-          placeholderTextColor={colors.subtext}
-        />
-      </SheetSection>
+      {!isEmergencyFund && (
+        <SheetSection label={t("finance.recurring_name")}>
+          <Input
+            value={form.name}
+            onChangeText={form.setName}
+            placeholder={t("finance.goals_title")}
+            placeholderTextColor={colors.subtext}
+          />
+        </SheetSection>
+      )}
 
-      <SheetSection label={t("finance.pillar")}>
-        <ChipGroup<"savings" | "investment">
-          options={PILLAR_OPTIONS as unknown as { value: "savings" | "investment"; label: string }[]}
-          value={form.pillar}
-          onChange={(value) => form.setPillar(value)}
-        />
-      </SheetSection>
+      {!isEmergencyFund && (
+        <SheetSection label={t("finance.pillar")}>
+          <ChipGroup<"savings" | "investment">
+            options={PILLAR_OPTIONS as unknown as { value: "savings" | "investment"; label: string }[]}
+            value={form.pillar}
+            onChange={(value) => form.setPillar(value)}
+          />
+        </SheetSection>
+      )}
 
-      <SheetSection label={t("finance.goals_target_amount")}>
+      <SheetSection label={t("wealth.emergency_fund_target_amount")}>
         <Input
           value={form.targetAmount}
           onChangeText={form.setTargetAmount}
@@ -77,23 +91,27 @@ export function GoalFormModal({
         />
       </SheetSection>
 
-      <SheetSection label={t("finance.goals_deadline")}>
-        <DatePickerField
-          value={form.deadline || undefined}
-          onChange={form.setDeadline}
-          placeholder={t("finance.goals_deadline_placeholder")}
-        />
-      </SheetSection>
+      {!isEmergencyFund && (
+        <>
+          <SheetSection label={t("finance.goals_deadline")}>
+            <DatePickerField
+              value={form.deadline || undefined}
+              onChange={form.setDeadline}
+              placeholder={t("finance.goals_deadline_placeholder")}
+            />
+          </SheetSection>
 
-      <SheetSection label={t("finance.goals_pace")}>
-        <Input
-          value={form.pace}
-          onChangeText={form.setPace}
-          placeholder={t("finance.goals_pace_placeholder")}
-          keyboardType="decimal-pad"
-          hint={t("finance.goals_pace_hint")}
-        />
-      </SheetSection>
+          <SheetSection label={t("finance.goals_pace")}>
+            <Input
+              value={form.pace}
+              onChangeText={form.setPace}
+              placeholder={t("finance.goals_pace_placeholder")}
+              keyboardType="decimal-pad"
+              hint={t("finance.goals_pace_hint")}
+            />
+          </SheetSection>
+        </>
+      )}
     </Sheet>
   );
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { t } from "@/i18n";
 import { useCurrentUserId } from "@/lib/auth";
-import { goalRepository } from "@/lib/repositories";
+import { goalRepository, emergencyFundRepository } from "@/lib/repositories";
 import { resolveErrorMessage } from "@/shared/utils/resolveErrorMessage";
 import { toDayKey } from "@/shared/utils/dateUtils";
 import type { FinanceGoal, GoalPurpose } from "@/lib/types/finance";
@@ -128,6 +128,18 @@ export function useGoalForm(
     setError(null);
     try {
       const trimmedDeadline = deadline.trim();
+      // Emergency funds live in finance_emergency_funds, not finance_goals.
+      // The form only collects the target amount; the name is defaulted and
+      // the pillar is forced to savings by the entry point.
+      if (!initialGoal && purpose === 'emergency_fund') {
+        await emergencyFundRepository.create({
+          userId: currentUserId!,
+          name: name.trim(),
+          targetAmount: target,
+        });
+        resetForm();
+        return true;
+      }
       if (initialGoal) {
         await goalRepository.update(initialGoal.id, {
           name: name.trim(),

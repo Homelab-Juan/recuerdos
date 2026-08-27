@@ -1,0 +1,395 @@
+import { and, desc, eq, inArray, or, asc } from 'drizzle-orm'
+import { getDb } from '@/lib/db/driver'
+import {
+  financeEmergencyFunds,
+  financeEmergencyFundAllocations,
+  financeAccounts,
+  financeAccountBalances,
+  shareGrants,
+} from '@/lib/db/schema'
+import type {
+  EmergencyFund,
+  EmergencyFundAllocation,
+  EmergencyFundAccountBalance,
+  EmergencyFundAccountSelection,
+} from '@/lib/types/finance'
+import type { AccountId, EmergencyFundId } from '@/lib/types/branded'
+import type { WriteResult } from '@/lib/repositories/types'
+import { generateId } from '@/lib/sync/idGenerator'
+import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
+
+// Each code maps to a key under `errors.*` in i18n/es.ts + i18n/en.ts.
+export class EmergencyFundError extends Error {
+  code: string
+  constructor(code: string) {
+    super(code)
+    this.name = 'EmergencyFundError'
+    this.code = code
+  }
+}
+
+function fail(code: string): never {
+  throw new EmergencyFundError(code)
+}
+
+// ── Row → domain mappers ───────────────────────────────────────────────────
+
+function drizzleRowToFund(row: typeof financeEmergencyFunds.$inferSelect): EmergencyFund {
+  return {
+    id: (row.convexId ?? row.id) as EmergencyFundId,
+    userId: row.userId as EmergencyFund['userId'],
+    name: row.name,
+    targetAmount: row.targetAmount,
+    totalAllocated: row.totalAllocated,
+    isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function drizzleRowToAllocation(
+  row: typeof financeEmergencyFundAllocations.$inferSelect,
+): EmergencyFundAllocation {
+  return {
+    id: (row.convexId ?? row.id) as EmergencyFundAllocation['id'],
+    userId: row.userId as EmergencyFundAllocation['userId'],
+    emergencyFundId: row.emergencyFundId as EmergencyFundAllocation['emergencyFundId'],
+    accountId: row.accountId as AccountId,
+    amount: row.amount,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+// ── Internal helpers ──────────────────────────────────────────────────────
+
+/** Convex `_id` of every account shared with this user via an account grant. */
+async function getSharedAccountIds(userId: string): Promise<string[]> {
+  const db = await getDb()
+  const grants = await db
+    .select()
+    .from(shareGrants)
+    .where(
+      and(
+        eq(shareGrants.granteeId, userId),
+        eq(shareGrants.resourceType, 'account'),
+      ),
+    )
+    .all()
+  return grants.map((g) => g.resourceId).filter(Boolean)
+}
+
+/**
+ * Visible savings accounts for the user (own + shared via grants), each with
+ * its current derived balance and a `isShared` flag. Balances are read live
+ * from finance_account_balances, never mutated by the emergency-fund feature.
+ */
+async function loadSavingsAccounts(userId: string): Promise<EmergencyFundAccountBalance[]> {
+  const db = await getDb()
+  const sharedIds = await getSharedAccountIds(userId)
+
+  const condition =
+    sharedIds.length > 0
+      ? or(eq(financeAccounts.userId, userId), inArray(financeAccounts.convexId, sharedIds))
+      : eq(financeAccounts.userId, userId)
+
+  const accountRows = await db
+    .select()
+    .from(financeAccounts)
+    .where(condition)
+    .all()
+
+  const savings = accountRows.filter((a) => a.type === 'savings')
+  if (savings.length === 0) return []
+
+  const convexIds = savings.map((a) => a.convexId ?? String(a.id))
+  const balanceRows = await db
+    .select()
+    .from(financeAccountBalances)
+    .where(inArray(financeAccountBalances.accountId, convexIds))
+    .all()
+
+  const movementByAccount = new Map<string, number>(
+    balanceRows.map((r) => [r.accountId as string, r.movement as number]),
+  )
+
+  return savings.map((a) => {
+    const accountId = (a.convexId ?? String(a.id)) as AccountId
+    const movement = movementByAccount.get(String(accountId)) ?? 0
+    return {
+      accountId,
+      name: a.name,
+      balance: a.initialBalance + movement,
+      isShared: a.userId !== userId,
+    }
+  })
+}
+
+/**
+ * Resolve an `EmergencyFundAccountSelection` into the concrete savings accounts
+ * it refers to. Rejects selections referencing accounts the user cannot see.
+ */
+async function resolveSelectedAccounts(
+  userId: string,
+  selection: EmergencyFundAccountSelection,
+): Promise<EmergencyFundAccountBalance[]> {
+  const all = await loadSavingsAccounts(userId)
+
+  if (selection.scope === 'all') return all
+
+  const accountIds = selection.accountIds ?? []
+  if (accountIds.length === 0) fail('emergency_fund_no_accounts_selected')
+
+  const accessible = new Set(all.map((a) => String(a.accountId)))
+  for (const id of accountIds) {
+    if (!accessible.has(String(id))) fail('emergency_fund_account_not_accessible')
+  }
+
+  const selectedSet = new Set(accountIds.map((id) => String(id)))
+  return all.filter((a) => selectedSet.has(String(a.accountId)))
+}
+
+async function getById(userId: string, fundId: EmergencyFundId): Promise<EmergencyFund | null> {
+  const db = await getDb()
+  const row = await db
+    .select()
+    .from(financeEmergencyFunds)
+    .where(eq(financeEmergencyFunds.convexId, fundId as string))
+    .get()
+  if (!row || row.userId !== userId) return null
+  return drizzleRowToFund(row)
+}
+
+// ── Public API ────────────────────────────────────────────────────────────
+
+async function getActive(userId: string): Promise<EmergencyFund | null> {
+  const db = await getDb()
+  const row = await db
+    .select()
+    .from(financeEmergencyFunds)
+    .where(
+      and(
+        eq(financeEmergencyFunds.userId, userId),
+        eq(financeEmergencyFunds.isActive, true),
+      ),
+    )
+    .get()
+  return row ? drizzleRowToFund(row) : null
+}
+
+async function list(userId: string): Promise<EmergencyFund[]> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeEmergencyFunds)
+    .where(eq(financeEmergencyFunds.userId, userId))
+    .orderBy(desc(financeEmergencyFunds.createdAt))
+    .all()
+  return rows.map(drizzleRowToFund)
+}
+
+async function getAccountBalances(userId: string): Promise<EmergencyFundAccountBalance[]> {
+  return loadSavingsAccounts(userId)
+}
+
+async function getSelectedAccountCapacity(
+  userId: string,
+  selection: EmergencyFundAccountSelection,
+): Promise<number> {
+  const accounts = await resolveSelectedAccounts(userId, selection)
+  return accounts.reduce((sum, a) => sum + a.balance, 0)
+}
+
+async function create(params: {
+  userId: string
+  name: string
+  targetAmount: number
+}): Promise<WriteResult<EmergencyFund>> {
+  const db = await getDb()
+
+  const name = (params.name ?? '').trim()
+  if (!name) fail('emergency_fund_invalid_target')
+  if (!Number.isFinite(params.targetAmount) || params.targetAmount <= 0) {
+    fail('emergency_fund_invalid_target')
+  }
+
+  // Enforce the one-active-fund invariant (also backed by a SQLite partial
+  // unique index). Deactivation releases the slot.
+  const existing = await getActive(params.userId)
+  if (existing) fail('emergency_fund_active_exists')
+
+  const now = Date.now()
+  const recordId = generateId()
+
+  const fund: EmergencyFund = {
+    id: recordId as EmergencyFundId,
+    userId: params.userId as EmergencyFund['userId'],
+    name,
+    targetAmount: params.targetAmount,
+    totalAllocated: 0,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  await db
+    .insert(financeEmergencyFunds)
+    .values({ ...fund, convexId: recordId })
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'finance_emergency_funds',
+    recordId,
+    payload: fund as unknown as Record<string, unknown>,
+  })
+
+  return { data: fund, queued: true }
+}
+
+async function topUp(params: {
+  userId: string
+  emergencyFundId: EmergencyFundId
+  amount: number
+  selection: EmergencyFundAccountSelection
+}): Promise<WriteResult<EmergencyFund>> {
+  const db = await getDb()
+
+  const { userId, emergencyFundId, amount, selection } = params
+  if (!Number.isFinite(amount) || amount <= 0) fail('emergency_fund_invalid_amount')
+
+  const fund = await getById(userId, emergencyFundId)
+  if (!fund) fail('emergency_fund_not_found')
+  if (!fund.isActive) fail('emergency_fund_inactive')
+
+  const accounts = await resolveSelectedAccounts(userId, selection)
+  if (accounts.length === 0) fail('emergency_fund_no_accounts_selected')
+
+  const capacity = accounts.reduce((sum, a) => sum + a.balance, 0)
+  if (amount > capacity) fail('emergency_fund_amount_exceeds_balance')
+
+  // Deterministic distribution: greedy fill in stable account-id order, never
+  // exceeding a single account's current balance. Overfunding the *target* is
+  // allowed, but the total top-up may not exceed the selected capacity.
+  const ordered = [...accounts].sort((a, b) =>
+    String(a.accountId) < String(b.accountId) ? -1 : String(a.accountId) > String(b.accountId) ? 1 : 0,
+  )
+
+  let remaining = amount
+  const lines: Array<{ accountId: AccountId; amount: number }> = []
+  for (const account of ordered) {
+    if (remaining <= 0) break
+    const take = Math.min(account.balance, remaining)
+    if (take > 0) {
+      lines.push({ accountId: account.accountId, amount: take })
+      remaining -= take
+    }
+  }
+  if (remaining > 0.0001) fail('emergency_fund_amount_exceeds_balance')
+
+  const now = Date.now()
+  const newTotalAllocated = fund.totalAllocated + amount
+
+  await db
+    .update(financeEmergencyFunds)
+    .set({ totalAllocated: newTotalAllocated, updatedAt: now })
+    .where(eq(financeEmergencyFunds.convexId, emergencyFundId as string))
+
+  for (const line of lines) {
+    const allocationId = generateId()
+    const accountId = await resolveFkField('finance_accounts', line.accountId as string)
+    const resolvedAccountId = (accountId ?? line.accountId) as string
+
+    const row = {
+      id: allocationId,
+      userId,
+      emergencyFundId: emergencyFundId as string,
+      accountId: resolvedAccountId,
+      amount: line.amount,
+      createdAt: now,
+      updatedAt: now,
+      convexId: allocationId,
+    }
+    await db.insert(financeEmergencyFundAllocations).values(row)
+
+    await enqueueWrite({
+      operation: 'insert',
+      tableName: 'finance_emergency_fund_allocations',
+      recordId: allocationId,
+      payload: {
+        userId,
+        emergencyFundId: emergencyFundId as string,
+        accountId: resolvedAccountId,
+        amount: line.amount,
+        createdAt: now,
+        updatedAt: now,
+      },
+    })
+  }
+
+  const updatedFund: EmergencyFund = { ...fund, totalAllocated: newTotalAllocated, updatedAt: now }
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_emergency_funds',
+    recordId: emergencyFundId as string,
+    payload: updatedFund as unknown as Record<string, unknown>,
+  })
+
+  return { data: updatedFund, queued: true }
+}
+
+async function deactivate(
+  userId: string,
+  fundId: EmergencyFundId,
+): Promise<WriteResult<EmergencyFund>> {
+  const db = await getDb()
+
+  const fund = await getById(userId, fundId)
+  if (!fund) fail('emergency_fund_not_found')
+
+  const now = Date.now()
+  await db
+    .update(financeEmergencyFunds)
+    .set({ isActive: false, updatedAt: now })
+    .where(eq(financeEmergencyFunds.convexId, fundId as string))
+
+  const updatedFund: EmergencyFund = { ...fund, isActive: false, updatedAt: now }
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_emergency_funds',
+    recordId: fundId as string,
+    payload: updatedFund as unknown as Record<string, unknown>,
+  })
+
+  return { data: updatedFund, queued: true }
+}
+
+async function listAllocations(
+  userId: string,
+  fundId: EmergencyFundId,
+): Promise<EmergencyFundAllocation[]> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeEmergencyFundAllocations)
+    .where(
+      and(
+        eq(financeEmergencyFundAllocations.userId, userId),
+        eq(financeEmergencyFundAllocations.emergencyFundId, fundId as string),
+      ),
+    )
+    .orderBy(asc(financeEmergencyFundAllocations.createdAt))
+    .all()
+  return rows.map(drizzleRowToAllocation)
+}
+
+export const emergencyFundRepository = {
+  getActive,
+  list,
+  getAccountBalances,
+  getSelectedAccountCapacity,
+  create,
+  topUp,
+  deactivate,
+  listAllocations,
+}

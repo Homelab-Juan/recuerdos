@@ -1,4 +1,4 @@
-import { sqliteTable, integer, real, text } from "drizzle-orm/sqlite-core";
+import { sqliteTable, integer, real, text, index } from "drizzle-orm/sqlite-core";
 
 export const financeAccounts = sqliteTable("finance_accounts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -222,6 +222,46 @@ export const financeGoals = sqliteTable("finance_goals", {
   syncedAt: integer("synced_at"),
   convexId: text("convex_id"),
 });
+
+export const financeEmergencyFunds = sqliteTable(
+  "finance_emergency_funds",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    targetAmount: real("target_amount").notNull(),
+    totalAllocated: real("total_allocated").notNull().default(0),
+    isActive: integer("is_active", { mode: "boolean" }).notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    syncedAt: integer("synced_at"),
+    convexId: text("convex_id"),
+  },
+  (table) => [
+    index("by_user_active").on(table.userId, table.isActive),
+    index("by_user_updatedAt").on(table.userId, table.updatedAt),
+  ],
+);
+
+export const financeEmergencyFundAllocations = sqliteTable(
+  "finance_emergency_fund_allocations",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    emergencyFundId: text("emergency_fund_id").notNull(),
+    accountId: text("account_id").notNull(),
+    amount: real("amount").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    syncedAt: integer("synced_at"),
+    convexId: text("convex_id"),
+  },
+  (table) => [
+    index("by_user_fund").on(table.userId, table.emergencyFundId),
+    index("by_user_account").on(table.userId, table.accountId),
+    index("by_user_updatedAt").on(table.userId, table.updatedAt),
+  ],
+);
 
 export const financeWealthAllocations = sqliteTable("finance_wealth_allocations", {
   id: text("id").primaryKey(),

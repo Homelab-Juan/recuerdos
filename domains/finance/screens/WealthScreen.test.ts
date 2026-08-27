@@ -44,4 +44,31 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('tone: \'neutral\'')
     expect(SOURCE).toContain('archive')
   })
+
+  it('shows real savings and investment account totals reusing dashboard sources', () => {
+    expect(SOURCE).toContain('wealth.total_savings')
+    expect(SOURCE).toContain('wealth.total_investments')
+    expect(SOURCE).toContain('wealthTotals.savingsAccountsTotal')
+    expect(SOURCE).toContain('wealthTotals.investmentAccountsTotal')
+    expect(SOURCE).toContain('formatFinanceAmount(wealthTotals.savingsAccountsTotal)')
+    expect(SOURCE).toContain('formatFinanceAmount(wealthTotals.investmentAccountsTotal)')
+  })
+
+  it('exposes the emergency-fund top-up UI and lifecycle', () => {
+    expect(SOURCE).toContain('EmergencyFundTopUpSheet')
+    expect(SOURCE).toContain('emergencyFundTopUpVisible')
+    expect(SOURCE).toContain('topUpEmergencyFund')
+    expect(SOURCE).toContain('deactivateEmergencyFund')
+    expect(SOURCE).toContain('savingsAccounts')
+    expect(SOURCE).toContain('wealth.emergency_fund_topup_button')
+  })
+
+  it('switches to a goal-exceeded visual state when the fund exceeds its target', () => {
+    expect(SOURCE).toContain('emergencyFund.fund.totalAllocated > emergencyFund.fund.targetAmount')
+    expect(SOURCE).toContain('wealth.emergency_fund_goal_exceeded')
+  })
+
+  it('hides the emergency-fund create affordance while an active fund exists', () => {
+    expect(SOURCE).toContain('disabled={emergencyFund.fund !== null}')
+  })
 })

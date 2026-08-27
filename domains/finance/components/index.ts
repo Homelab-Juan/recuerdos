@@ -50,6 +50,8 @@ export { BudgetRuleFormModal } from './create/BudgetRuleFormModal';
 export { GlobalCreateFab } from './create/GlobalCreateFab';
 export { GoalFormModal } from './create/GoalFormModal';
 export { GoalDetailSheet } from './wealth/GoalDetailSheet';
+export { EmergencyFundTopUpSheet } from './wealth/EmergencyFundTopUpSheet';
+export type { EmergencyFundTopUpSheetProps } from './wealth/EmergencyFundTopUpSheet';
 export { PillarPickerModal } from './create/PillarPickerModal';
 export { RecurringsScreenFab } from './create/RecurringsScreenFab';
 export { RuleTypePickerModal } from './create/RuleTypePickerModal';

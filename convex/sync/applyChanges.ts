@@ -1464,6 +1464,96 @@ export const applyChanges = mutation({
           }
           break;
         }
+        case "finance_emergency_funds": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            // Enforce the one-active-fund invariant server-side so a second
+            // device cannot create a duplicate active fund. Deactivation
+            // (isActive: false) releases the slot.
+            if (payload.isActive === true) {
+              const existingActive = await ctx.db
+                .query("finance_emergency_funds")
+                .withIndex("by_userId_isActive", (q) =>
+                  q.eq("userId", userId).eq("isActive", true),
+                )
+                .first();
+              if (existingActive) {
+                console.log('[sync-mutation] finance_emergency_funds insert rejected: active fund already exists', { recordId, userId });
+                rejected.push(recordId);
+                continue;
+              }
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_emergency_funds", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else {
+            const doc = await ctx.db.get(
+              "finance_emergency_funds",
+              recordId as Id<"finance_emergency_funds">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            if (operation === "update") {
+              await ctx.db.patch(
+                "finance_emergency_funds",
+                recordId as Id<"finance_emergency_funds">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+            } else if (operation === "delete") {
+              await ctx.db.delete(
+                "finance_emergency_funds",
+                recordId as Id<"finance_emergency_funds">,
+              );
+            }
+          }
+          break;
+        }
+        case "finance_emergency_fund_allocations": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            // Resolve FK IDs from the same push batch (client UUID → real
+            // Convex _id) for the parent fund and the contributing account.
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            for (const field of ["emergencyFundId", "accountId"] as const) {
+              const value = payload[field];
+              if (value && insertIdMap[value as string]) {
+                patchedPayload[field] = insertIdMap[value as string];
+              }
+            }
+            insertIdMap[recordId] = await ctx.db.insert(
+              "finance_emergency_fund_allocations",
+              cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any,
+            );
+          } else {
+            const doc = await ctx.db.get(
+              "finance_emergency_fund_allocations",
+              recordId as Id<"finance_emergency_fund_allocations">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            if (operation === "update") {
+              await ctx.db.patch(
+                "finance_emergency_fund_allocations",
+                recordId as Id<"finance_emergency_fund_allocations">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+            } else if (operation === "delete") {
+              await ctx.db.delete(
+                "finance_emergency_fund_allocations",
+                recordId as Id<"finance_emergency_fund_allocations">,
+              );
+            }
+          }
+          break;
+        }
         case "finance_savings": {
           if (operation === "insert") {
             if (payload.userId !== userId) {

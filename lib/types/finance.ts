@@ -3,6 +3,8 @@ import type {
   BudgetId,
   BudgetRuleId,
   CategoryId,
+  EmergencyFundAllocationId,
+  EmergencyFundId,
   GoalId,
   LoanAmortizationEventId,
   LoanBalanceAdjustmentId,
@@ -343,4 +345,52 @@ export type LoanNotification = {
   readAt?: number;
   dismissedAt?: number;
   createdAt: number;
+};
+
+export type EmergencyFund = {
+  id: EmergencyFundId;
+  userId: UserId;
+  name: string;
+  targetAmount: number;
+  totalAllocated: number;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type EmergencyFundAllocation = {
+  id: EmergencyFundAllocationId;
+  userId: UserId;
+  emergencyFundId: EmergencyFundId;
+  accountId: AccountId;
+  amount: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+/** Which savings accounts a top-up draws from. */
+export type EmergencyFundAccountSelection =
+  | { scope: 'all' }
+  | { scope: 'selected'; accountIds: AccountId[] };
+
+/** A visible savings account with its current balance, for the top-up UI. */
+export type EmergencyFundAccountBalance = {
+  accountId: AccountId;
+  name: string;
+  balance: number;
+  isShared: boolean;
+};
+
+/** Active emergency fund with its per-account allocation history. */
+export type EmergencyFundSummary = {
+  fund: EmergencyFund | null;
+  allocations: EmergencyFundAllocation[];
+  availableToAllocate: number;
+};
+
+/** Real account totals plus the (virtual) emergency-fund allocation. */
+export type WealthTotals = {
+  savingsAccountsTotal: number;
+  investmentAccountsTotal: number;
+  emergencyFundAllocated: number;
 };
