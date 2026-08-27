@@ -55,6 +55,8 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 (none yet)
 
 ## Backlog / Suggested next steps
+- [ ] Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
+- [ ] Add focused temporal hook tests covering refresh behavior, refresh failures, successful empty results, and out-of-order request completion.
 - [ ] sync-web-persistence — Investigate the web `:memory:`/OPFS history and implement safe best-effort web SQLite persistence with a tested fallback to the current `:memory:` behavior if OPFS is unavailable or corrupted. Do not begin until the local-first render/readiness step is complete (commit `5093328`).
 
 ## Deviations from plan
