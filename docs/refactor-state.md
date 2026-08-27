@@ -41,6 +41,10 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 
 ## Bug fixes
 - [x] bug-01-scoped-write-invalidation — done (6f02f91)
+- [x] bug-02-swipeable-tabs-context — done (`a5b5b1d`)
+- [x] bug-03-post-write-refreshes — done (`54e62b0`)
+- [x] bug-04-scope-refinements — done (`0580994`)
+- [x] bug-05-sync-coalescing — done (`514b8ed`)
 
 ## Blockers / open questions
 (none yet)
@@ -64,3 +68,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - risk-02: Exact inventory returned 27 matches; documentation includes all required fields. Test results showed only pre-existing failures.
 - risk-04: Added 13 tests; targeted tests passed 37/37, full suite had only 5 documented baseline failures, and fixed the inactive shared-rule filtering defect as required.
 - bug-01: Replaced global write invalidation with table-scoped subscriptions, separated category vs transaction scopes, added split-item freshness and actual-change-only pull notifications; the full suite retained the 5 documented baseline failures.
+- bug-02: Stabilized tab context handling to prevent inconsistent tab state across renders.
+- bug-03: Removed duplicate reloads and loading-state resets; wealth refresh now exposes additive `isRefreshing` state.
+- bug-04: Refined transitive table and grant scopes to keep invalidation limited to affected data.
+- bug-05: Serialized and coalesced sync cycles to avoid overlapping or redundant work.
