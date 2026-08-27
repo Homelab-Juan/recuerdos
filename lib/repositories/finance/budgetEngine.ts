@@ -410,6 +410,7 @@ export function buildPillarBubbleView(
   const seenSharedRuleIds = new Set<string>()
   const sharedRulesToRender: Array<Record<string, unknown>> = []
   for (const rule of sharedRules) {
+    if (!rule.isActive) continue
     const rid = rule._id as string ?? rule.id as string
     if (ownRuleIds.has(rid)) continue
     if (seenSharedRuleIds.has(rid)) continue

@@ -1,5 +1,50 @@
 import { describe, expect, it } from 'vitest';
-import { buildPillarBubbleView, buildTreeForMonth, type ExpandedLine } from './budgetEngine';
+import {
+  buildPillarBubbleView,
+  buildTreeForMonth,
+  planMonthlyContribution,
+  type ExpandedLine,
+} from './budgetEngine';
+
+const MONTH = '2026-08';
+const TODAY = new Date('2026-08-15T12:00:00.000Z');
+
+function treeData(overrides: Partial<Parameters<typeof buildTreeForMonth>[0]> = {}) {
+  return {
+    rules: [],
+    goals: [],
+    allTransactions: [],
+    accounts: [{ id: 'account-1', type: 'checking' }],
+    categories: [],
+    recurrings: [],
+    sharedRules: [],
+    sharedGoals: [],
+    sharedCategories: [],
+    sharedRecurring: [],
+    ...overrides,
+  };
+}
+
+function bubbleData(
+  overrides: Partial<Parameters<typeof buildPillarBubbleView>[0]> = {},
+) {
+  return {
+    monthKey: MONTH,
+    today: TODAY,
+    todayKey: '2026-08-15',
+    rules: [],
+    goals: [],
+    transactions: [],
+    accounts: [{ id: 'account-1', type: 'checking' }],
+    categories: [],
+    recurrings: [],
+    sharedRules: [],
+    sharedGoals: [],
+    sharedCategories: [],
+    sharedTransactions: [],
+    ...overrides,
+  };
+}
 
 /**
  * Regression: a root category with no budget rule but with an
@@ -389,5 +434,119 @@ describe('buildTreeForMonth — multi-recurring planned reconciliation', () => {
     const node = tree.byCategoryId[categoryId];
     expect(node!.planned).toBe(-500);
     expect(node!.byPillar?.expense.planned).toBe(-500);
+  });
+});
+
+describe('planMonthlyContribution — pacing and status paths', () => {
+  it('uses zero months left and the user pace when no deadline is supplied', () => {
+    expect(planMonthlyContribution(
+      { targetAmount: 1_000, startDayKey: '2026-01-01', userMonthlyPace: 125 },
+      250,
+      new Date('2026-03-15T12:00:00Z'),
+    )).toMatchObject({ plannedMonthly: 125, monthsLeft: 0, remaining: 750, expectedByToday: 0 });
+  });
+
+  it('marks a no-deadline goal behind its user pace', () => {
+    expect(planMonthlyContribution(
+      { targetAmount: 1_000, startDayKey: '2026-01-01', userMonthlyPace: 200 },
+      100,
+      new Date('2026-04-15T12:00:00Z'),
+    ).status).toBe('behind');
+  });
+
+  it('marks a no-deadline goal ahead when savings exceed pace', () => {
+    expect(planMonthlyContribution(
+      { targetAmount: 1_000, startDayKey: '2026-01-01', userMonthlyPace: 100 },
+      400,
+      new Date('2026-04-15T12:00:00Z'),
+    ).status).toBe('ahead');
+  });
+
+  it('uses the remaining amount over the months left without a user pace', () => {
+    expect(planMonthlyContribution(
+      { targetAmount: 1_000, startDayKey: '2026-01-01', estimatedGoalDayKey: '2026-07-01' },
+      400,
+      new Date('2026-04-01T12:00:00Z'),
+    )).toMatchObject({ plannedMonthly: 200, monthsLeft: 3, remaining: 600, expectedByToday: 500 });
+  });
+
+  it('clamps a completed goal to zero remaining and zero months left', () => {
+    expect(planMonthlyContribution(
+      { targetAmount: 500, startDayKey: '2026-01-01', estimatedGoalDayKey: '2026-03-01' },
+      600,
+      new Date('2026-04-01T12:00:00Z'),
+    )).toMatchObject({ plannedMonthly: 0, monthsLeft: 0, remaining: 0, percentComplete: 120 });
+  });
+});
+
+describe('buildTreeForMonth — rule and transaction edge paths', () => {
+  it('plans a yearly rule only in its configured month', () => {
+    const data = treeData({
+      rules: [{ id: 'yearly', categoryId: 'cat', pillar: 'expense', kind: 'fixed', amount: 600, frequency: 'yearly', monthOfYear: 8, createdAt: 1, isActive: true }],
+      categories: [{ id: 'cat', name: 'Insurance' }],
+    });
+    expect(buildTreeForMonth(data, MONTH, TODAY, '2026-08-15').byCategoryId.cat.planned).toBe(-600);
+    expect(buildTreeForMonth(data, '2026-09', TODAY, '2026-08-15').byCategoryId.cat).toMatchObject({ planned: 0, realized: 0 });
+  });
+
+  it('lets a one-month rule override the regular rule for the same category and pillar', () => {
+    const tree = buildTreeForMonth(treeData({
+      rules: [
+        { id: 'fixed', categoryId: 'cat', pillar: 'expense', kind: 'fixed', amount: 100, frequency: 'monthly', createdAt: 1, isActive: true },
+        { id: 'override', categoryId: 'cat', pillar: 'expense', kind: 'one_month', amount: 250, monthKey: MONTH, createdAt: 1, isActive: true },
+      ],
+      categories: [{ id: 'cat', name: 'Travel' }],
+    }), MONTH, TODAY, '2026-08-15');
+    expect(tree.byCategoryId.cat.planned).toBe(-250);
+  });
+
+  it('excludes transfers, initial balances, and excluded transactions from realized totals', () => {
+    const makeTx = (kind: ExpandedLine['kind'], amount: number, extra: Partial<ExpandedLine> = {}): ExpandedLine => ({ id: kind, parentId: kind, amount, accountId: 'account-1', kind, dayKey: '2026-08-10', occurredAt: 1, isSplitChild: false, categoryId: 'cat', ...extra });
+    const tree = buildTreeForMonth(treeData({
+      categories: [{ id: 'cat', name: 'Misc' }],
+      allTransactions: [makeTx('expense', 10), makeTx('transfer', 50), makeTx('initial_balance', 100), makeTx('expense', 20, { id: 'excluded', excludeFromBudget: true })],
+    }), MONTH, TODAY, '2026-08-15');
+    expect(tree.byCategoryId.cat.actualRealized).toBe(-10);
+  });
+
+  it('includes future recurring amounts as pending and classifies their category', () => {
+    const tree = buildTreeForMonth(treeData({
+      categories: [{ id: 'cat', name: 'Rent' }],
+      recurrings: [{ id: 'rent', categoryId: 'cat', accountId: 'account-1', kind: 'expense', amount: 800, frequency: 'monthly', dayOfMonth: 20, isActive: true }],
+    }), MONTH, TODAY, '2026-08-15');
+    expect(tree.byCategoryId.cat).toMatchObject({ realized: -800, actualRealized: 0 });
+    expect(tree.expenseCategoryIds).toContain('cat');
+  });
+});
+
+describe('buildPillarBubbleView — aggregation paths', () => {
+  it('aggregates income and expense independently in totals', () => {
+    const tx = (id: string, kind: 'income' | 'expense', amount: number): ExpandedLine => ({ id, parentId: id, amount, accountId: 'account-1', kind, dayKey: '2026-08-10', occurredAt: 1, isSplitChild: false, categoryId: id, pillar: kind });
+    const view = buildPillarBubbleView(bubbleData({
+      categories: [{ id: 'income-cat', name: 'Salary' }, { id: 'expense-cat', name: 'Food' }],
+      rules: [
+        { id: 'income-rule', categoryId: 'income-cat', pillar: 'income', kind: 'fixed', amount: 2_000, frequency: 'monthly', createdAt: 1, isActive: true },
+        { id: 'expense-rule', categoryId: 'expense-cat', pillar: 'expense', kind: 'fixed', amount: 500, frequency: 'monthly', createdAt: 1, isActive: true },
+      ],
+      transactions: [tx('income-cat', 'income', 1_000), tx('expense-cat', 'expense', 100)],
+    }));
+    expect(view.totalsByPillar.income).toMatchObject({ planned: 2_000, realized: 1_000 });
+    expect(view.totalsByPillar.expense).toMatchObject({ planned: 500, realized: -100 });
+  });
+
+  it('does not render an inactive shared rule', () => {
+    const view = buildPillarBubbleView(bubbleData({
+      sharedRules: [{ id: 'shared', categoryId: 'cat', pillar: 'expense', kind: 'fixed', amount: 50, frequency: 'monthly', createdAt: 1, isActive: false, userId: 'owner' }],
+      categories: [{ id: 'cat', name: 'Shared' }],
+    }));
+    expect(view.rows).toHaveLength(0);
+  });
+
+  it('creates a savings container when savings rules produce a row', () => {
+    const view = buildPillarBubbleView(bubbleData({
+      rules: [{ id: 'save', categoryId: 'cat', pillar: 'savings', kind: 'fixed', amount: 75, frequency: 'monthly', createdAt: 1, isActive: true }],
+      categories: [{ id: 'cat', name: 'Emergency fund' }],
+    }));
+    expect(view.rows[0]).toMatchObject({ id: '__container__::savings', pillar: 'savings', planned: 75, isContainer: true });
   });
 });
