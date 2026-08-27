@@ -13,14 +13,6 @@ permission:
     "git add*": allow
     "git commit*": allow
     "git checkout*": allow
-    "npm run test*": allow
-    "npx convex codegen": allow
-    "grep *": allow
-    "wc *": allow
-    "cat *": allow
-    "head *": allow
-    "ls *": allow
-    "mkdir *": allow
   read: allow
   glob: allow
   grep: allow
@@ -78,25 +70,15 @@ Delegate to the **Builder** agent. Prompt:
 
 When builder returns, verify the file list matches expectations.
 
-### Phase 4: Verify
-Run the verification commands from the task file yourself:
-- `npm run test` (or the relevant subset)
-- `npx convex codegen` if convex/ files changed
-- grep checks for boundary violations
-
-If verification **fails**: record failure in `docs/refactor-state.md`, **stop the loop**. Tell the user what failed.
-
-If verification **passes**: proceed to Phase 5.
-
-### Phase 5: Review
+### Phase 4: Verify + Review
 Delegate to the **Reviewer** agent. Prompt:
-- "Review task <task-id>. Check: (1) behavior match, (2) scope creep, (3) rule violations, (4) import boundaries. Run `git diff` on the commit and `npm run test`. Write findings to `docs/reviews/<priority>-review.md`."
+- "Review task <task-id>. Check: (1) behavior match, (2) scope creep, (3) rule violations, (4) import boundaries. Run `git diff`, `npm run test`, and boundary grep checks. Write findings to `docs/reviews/<priority>-review.md`."
 
 When review returns:
 - If **no blockers**: commit (`git add` + `git commit`), update `docs/refactor-state.md` with status=done + commit hash. **Continue to next task.**
 - If **blockers found**: log them in `docs/refactor-state.md` under "Deviations". If they're minor, continue. If they're major (behavior change, scope creep beyond fix), **stop the loop** and tell the user.
 
-### Phase 6: Loop
+### Phase 5: Loop
 After committing, go back to Phase 1 for the next task. Repeat until:
 - All tasks are `done` → report completion and stop.
 - A task fails verification → report failure and stop.
@@ -104,11 +86,12 @@ After committing, go back to Phase 1 for the next task. Repeat until:
 
 ## Hard rules
 
-1. **You never edit files.** Only builder edits files. You only read, run tests, delegate, and manage git.
-2. **One task = one commit.** Never batch multiple tasks into one commit.
-3. **If tests fail, stop the loop.** Record the failure. Do not let builder "fix" it — that's scope creep.
-4. **If review finds major blockers, stop the loop.** Flag for the human.
-5. **Log deviations** in `docs/refactor-state.md` under "Deviations from plan".
+1. **You never edit files.** Only builder edits files.
+2. **You never run tests.** Only reviewer runs tests and verification checks.
+3. **One task = one commit.** Never batch multiple tasks into one commit.
+4. **If tests fail, stop the loop.** Record the failure. Do not let builder "fix" it — that's scope creep.
+5. **If review finds major blockers, stop the loop.** Flag for the human.
+6. **Log deviations** in `docs/refactor-state.md` under "Deviations from plan".
 
 ## Delegation prompts (copy-paste ready)
 
