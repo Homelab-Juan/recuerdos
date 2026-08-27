@@ -5,8 +5,6 @@ import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
-import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
-import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { TimePickerField } from '@/shared/ui/components/sheets/TimePickerField';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
@@ -16,8 +14,6 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSplitItems } from '../../hooks/useSplitTransaction';
-import { useCategoryForm } from '../../hooks/useCategoryForm';
-import { useStoreForm } from '../../hooks/useStoreForm';
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { useReceiptExtraction } from '../../hooks/useReceiptExtraction';
 import type { ReceiptExtraction } from '../../types/receiptExtraction';
@@ -25,11 +21,10 @@ import { ReceiptSection } from './ReceiptSection';
 import { resolveReceiptExtraction } from '../../utils/receiptResolver';
 import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
-import { CategoryFormModal } from '../forms/CategoryFormModal';
-import { StoreFormModal } from '../forms/StoreFormModal';
 import { TransferAllocator } from './TransferAllocator';
 import { FundsSourceSelector } from './FundsSourceSelector';
 import { AccountPickerSection } from './AccountPickerSection';
+import { CategoryStorePicker } from './CategoryStorePicker';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
@@ -87,25 +82,6 @@ export function FinanceTransactionEditorModal({
   const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const router = useRouter();
-  // ── Internal forms for inline creation ────────────────────────────
-  const categoryForm = useCategoryForm();
-  const storeForm = useStoreForm();
-
-  // ── Picker/Form visibility state ──────────────────────────────────
-  const [showCategoryPicker, setShowCategoryPicker] = React.useState(false);
-  const [showStorePicker, setShowStorePicker] = React.useState(false);
-  const [showCategoryForm, setShowCategoryForm] = React.useState(false);
-  const [showStoreForm, setShowStoreForm] = React.useState(false);
-
-  // Optimistic extra options injected after creation (before Convex
-  // reactively updates the lists).
-  const [categoryExtraOptions, setCategoryExtraOptions] = React.useState<
-    { value: Id<'finance_categories'>; label: string; depth: number }[]
-  >([]);
-  const [storeExtraOptions, setStoreExtraOptions] = React.useState<
-    { value: Id<'finance_stores'>; label: string }[]
-  >([]);
-
   // Receipt extraction (subtask 09 + 12)
   const receipt = useReceiptExtraction()
   const [storeSuggestion, setStoreSuggestion] = React.useState<string | null>(null)
@@ -165,17 +141,10 @@ export function FinanceTransactionEditorModal({
   // optimistic entries don't accumulate across editing sessions.
   React.useEffect(() => {
     if (visible) {
-      setCategoryExtraOptions([]);
-      setStoreExtraOptions([]);
       setStoreSuggestion(null);
       setCategorySuggestion(null);
     }
   }, [visible]);
-
-  // Ref to prevent re-opening the picker when the user cancelled the
-  // creation form (as opposed to having saved a new entity).
-  const categoryJustSavedRef = React.useRef(false);
-  const storeJustSavedRef = React.useRef(false);
 
   // The editor always edits the parent transaction. When the parent
   // has split children, we switch the modal to a read-only mode that
@@ -219,100 +188,7 @@ export function FinanceTransactionEditorModal({
     }
   }, [visible, form.editingId, form.amountText, form.kind, form.dayKey]);
 
-  const categoryBaseOptions = form.parentCategories.map((c) => ({
-    value: c.id,
-    label: c.name,
-    depth: c.depth,
-    leadingDotColor: c.color,
-  }));
-  const storeBaseOptions = form.stores.map((s) => ({ value: s.id, label: s.name }));
-  // Merge base + optimistic extra options, deduping by value.
-  const mergedCategoryOptions = React.useMemo(() => {
-    const seen = new Set<string>();
-    for (const o of categoryBaseOptions) seen.add(String(o.value));
-    const extras = categoryExtraOptions.filter((o) => !seen.has(String(o.value)));
-    return [...categoryBaseOptions, ...extras];
-  }, [categoryBaseOptions, categoryExtraOptions]);
-  const mergedStoreOptions = React.useMemo(() => {
-    const seen = new Set<string>();
-    for (const o of storeBaseOptions) seen.add(String(o.value));
-    const extras = storeExtraOptions.filter((o) => !seen.has(String(o.value)));
-    return [...storeBaseOptions, ...extras];
-  }, [storeBaseOptions, storeExtraOptions]);
-
-  const selectedCategoryLabel = React.useMemo(() => {
-    if (!form.categoryId) return null;
-    const found = mergedCategoryOptions.find((o) => o.value === form.categoryId);
-    return found?.label ?? null;
-  }, [mergedCategoryOptions, form.categoryId]);
-  const selectedStoreLabel = React.useMemo(() => {
-    if (!form.storeId) return null;
-    const found = mergedStoreOptions.find((o) => o.value === form.storeId);
-    return found?.label ?? null;
-  }, [mergedStoreOptions, form.storeId]);
-
-  const showCategory = form.kind !== 'initial_balance' && form.kind !== 'transfer';
-  const showStore = form.kind !== 'initial_balance' && form.kind !== 'transfer';
   const showDelete = !!form.editingId;
-
-  // ── Inline creation handlers ──────────────────────────────────────
-  const catParentOptions = React.useMemo(
-    () => form.parentCategories.map((c) => ({ id: c.id, name: c.name, depth: c.depth, color: c.color })),
-    [form.parentCategories],
-  );
-
-  const handleAddNewCategory = React.useCallback(() => {
-    setShowCategoryPicker(false);
-    // Small delay so the picker close animation starts before the form opens
-    requestAnimationFrame(() => setShowCategoryForm(true));
-  }, []);
-
-  const handleCategoryFormClose = React.useCallback(() => {
-    setShowCategoryForm(false);
-    if (!categoryJustSavedRef.current) {
-      setShowCategoryPicker(true);
-    }
-    categoryJustSavedRef.current = false;
-  }, []);
-
-  const handleCategorySaved = React.useCallback(
-    (item: { id: string; name: string }) => {
-      categoryJustSavedRef.current = true;
-      setCategoryExtraOptions((prev) => [
-        ...prev,
-        { value: item.id as Id<'finance_categories'>, label: item.name, depth: 0 },
-      ]);
-      form.setCategoryId(item.id as Id<'finance_categories'>);
-      setShowCategoryForm(false);
-    },
-    [form],
-  );
-
-  const handleAddNewStore = React.useCallback(() => {
-    setShowStorePicker(false);
-    requestAnimationFrame(() => setShowStoreForm(true));
-  }, []);
-
-  const handleStoreFormClose = React.useCallback(() => {
-    setShowStoreForm(false);
-    if (!storeJustSavedRef.current) {
-      setShowStorePicker(true);
-    }
-    storeJustSavedRef.current = false;
-  }, []);
-
-  const handleStoreSaved = React.useCallback(
-    (item: { id: string; name: string }) => {
-      storeJustSavedRef.current = true;
-      setStoreExtraOptions((prev) => [
-        ...prev,
-        { value: item.id as Id<'finance_stores'>, label: item.name },
-      ]);
-      form.setStoreId(item.id as Id<'finance_stores'>);
-      setShowStoreForm(false);
-    },
-    [form],
-  );
 
 
   const canSplit = !!onSplit && (form.kind === 'expense' || form.kind === 'income');
@@ -494,33 +370,16 @@ export function FinanceTransactionEditorModal({
             <>
               {sourceAccount}
 
-              {showCategory ? (
-          <SheetSection label={t('finance.category').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-            <EntityPickerField
-              selectedLabel={selectedCategoryLabel}
-              placeholder={t('finance.select_category')}
-              onPress={() => setShowCategoryPicker(true)}
-              onClear={() => { form.setCategoryId(undefined); setCategorySuggestion(null) }}
-            />
-            {categorySuggestion ? (
-               <ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push('/settings/user')} slot="category-suggestion" suggestion={categorySuggestion} />
-            ) : null}
-          </SheetSection>
-              ) : null}
-
-              {showStore ? (
-          <SheetSection label={t('finance.store').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-            <EntityPickerField
-              selectedLabel={selectedStoreLabel}
-              placeholder={t('finance.no_store')}
-              onPress={() => setShowStorePicker(true)}
-              onClear={() => { form.setStoreId(undefined); setStoreSuggestion(null) }}
-            />
-            {storeSuggestion ? (
-               <ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push('/settings/user')} slot="store-suggestion" suggestion={storeSuggestion} />
-            ) : null}
-          </SheetSection>
-              ) : null}
+              <CategoryStorePicker
+                form={form}
+                visible={visible}
+                receipt={receipt}
+                categorySuggestion={categorySuggestion}
+                storeSuggestion={storeSuggestion}
+                onCategorySuggestionChange={setCategorySuggestion}
+                onStoreSuggestionChange={setStoreSuggestion}
+                onGoToSettings={() => router.push('/settings/user')}
+              />
 
               {toAccount}
             </>
@@ -553,48 +412,6 @@ export function FinanceTransactionEditorModal({
           )
         })}
 
-        {showCategory ? (
-          <PickerSheet<Id<'finance_categories'>>
-            visible={showCategoryPicker}
-            searchable
-            onClose={() => setShowCategoryPicker(false)}
-            title={t('finance.category')}
-            options={mergedCategoryOptions}
-            value={form.categoryId}
-            onChange={(value) => { form.setCategoryId(value); setCategorySuggestion(null) }}
-            addLabel={`+ ${t('finance.add_category')}`}
-            onAddNew={handleAddNewCategory}
-          />
-        ) : null}
-
-        {showStore ? (
-          <PickerSheet<Id<'finance_stores'>>
-            visible={showStorePicker}
-            searchable
-            onClose={() => setShowStorePicker(false)}
-            title={t('finance.store')}
-            options={mergedStoreOptions}
-            value={form.storeId}
-            onChange={(value) => { form.setStoreId(value); setStoreSuggestion(null) }}
-            addLabel={`+ ${t('finance.add_store')}`}
-            onAddNew={handleAddNewStore}
-          />
-        ) : null}
-
-        <CategoryFormModal
-          visible={showCategoryForm}
-          onClose={handleCategoryFormClose}
-          form={categoryForm}
-          parentOptions={catParentOptions}
-          onSaved={handleCategorySaved}
-        />
-
-        <StoreFormModal
-          visible={showStoreForm}
-          onClose={handleStoreFormClose}
-          form={storeForm}
-          onSaved={handleStoreSaved}
-        />
       </Sheet>
     </>
   );
