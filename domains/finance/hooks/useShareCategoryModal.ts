@@ -51,7 +51,7 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 
 export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryModalArgs): UseShareCategoryModalReturn {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount(['share_grants', 'finance_categories']);
+  const writeCount = useWriteCount(['share_grants']);
   const [selectedFriendId, setSelectedFriendId] = useState<Id<'users'> | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);

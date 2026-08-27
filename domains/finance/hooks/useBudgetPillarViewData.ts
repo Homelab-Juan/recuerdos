@@ -11,6 +11,7 @@ import { useBudgetTree } from './useBudgetTree';
 import { useLeafROverrides } from './useLeafROverrides';
 import { useRecurringStatus } from './useRecurringStatus';
 import { useTransactions } from './useTransactions';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { scopedNode } from '../utils';
 import {
   getDrillInChildNodes as getBubbleDrillInChildNodes,
@@ -136,6 +137,7 @@ export function useBudgetPillarViewData(
   const userId = useCurrentUserId();
   const { transactions } = useTransactions({ monthKey });
   const recurringStatus = useRecurringStatus(monthKey);
+  const wealthWriteCount = useWriteCount(['finance_goals', 'finance_investment_assets', 'finance_budget_rules', 'finance_wealth_allocations', 'finance_transactions', 'share_grants']);
 
   // Expand split parents into their child lines so that per-category
   // realized amounts correctly include each split line's category.
@@ -174,7 +176,7 @@ export function useBudgetPillarViewData(
       setWealthEntries((((transactions as any[]) ?? []).map((transaction: any) => ({ transactionId: String(transaction.id), monthKey: transaction.dayKey?.slice(0, 7) ?? monthKey, lines: allocationMap.get(String(transaction.id)) ?? [] }))));
     });
     return () => { cancelled = true };
-  }, [monthKey, transactions, userId]);
+  }, [monthKey, transactions, userId, wealthWriteCount]);
 
   const wealthRows = useMemo(() => ({
     savings: buildWealthBudgetRows('savings', wealthEntries.filter((entry) => entry.monthKey === monthKey), wealthLabels, wealthPlanned.savings, wealthGoalPlanned.savings),

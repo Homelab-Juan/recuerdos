@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useCurrentUserId } from "@/lib/auth";
 import { categoryRepository } from "@/lib/repositories";
+import { useWriteCount } from "@/lib/repositories/writeCounter";
 import type { Id } from "@/lib/convex/queries";
 import type { Category } from "@/lib/types/finance";
 import { FloatingActionButton } from "@/shared/ui/components";
@@ -38,6 +39,7 @@ export type GlobalCreateFabProps = {
 export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
   const userId = useCurrentUserId();
   const create = useGlobalCreate();
+  const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);
   const [categories, setCategories] = useState<Category[]>([]);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
       if (!cancelled) setCategories(rows);
     });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, categoryWriteCount]);
 
   const categoryTree = useMemo(
     () =>
@@ -161,4 +163,3 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
     </>
   );
 }
-

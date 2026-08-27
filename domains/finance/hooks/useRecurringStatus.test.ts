@@ -26,6 +26,7 @@ describe('useRecurringStatus: local-first recurring status (Task 3)', () => {
   it('uses useSwipeableTab for local-first reactivity', () => {
     const src = read('domains/finance/hooks/useRecurringStatus.ts');
     expect(src).toContain('useSwipeableTab');
+    expect(src).toContain("useSwipeableTab(['finance_recurring', 'finance_transactions', 'share_grants'])");
     expect(src).toContain('refreshKey');
     expect(src).toContain('writeCount');
   });
@@ -81,32 +82,37 @@ describe('useRecurringStatus: local-first recurring status (Task 3)', () => {
   });
 });
 
-describe('BubbleCanvas: replaces Convex listRecurring with useRecurringStatus (Task 3)', () => {
-  it('imports useRecurringStatus from hooks', () => {
+describe('BubbleCanvas: uses the consolidated budget pillar data hook (Task 3)', () => {
+  it('imports useBudgetPillarViewData from hooks', () => {
     const src = read('domains/finance/components/bubble/BubbleCanvas.tsx');
-    expect(src).toContain('useRecurringStatus');
+    expect(src).toContain('useBudgetPillarViewData');
   });
 
-  it('no longer uses useCachedQuery for listRecurring', () => {
+  it('gets budget view data from useBudgetPillarViewData', () => {
     const src = read('domains/finance/components/bubble/BubbleCanvas.tsx');
-    expect(src).not.toContain("api['finance/recurring'].listRecurring");
+    expect(src).toContain('useBudgetPillarViewData(monthKey)');
   });
 
-  it('passes recurringStatus to computeLeafROverridesByPillar', () => {
+  it('does not call useRecurringStatus directly', () => {
     const src = read('domains/finance/components/bubble/BubbleCanvas.tsx');
-    expect(src).toContain('recurringStatus.recurring');
+    expect(src).not.toContain('useRecurringStatus');
   });
 });
 
-describe('PillarListView: replaces Convex listRecurring with useRecurringStatus (Task 3)', () => {
-  it('imports useRecurringStatus from hooks', () => {
+describe('PillarListView: uses the consolidated budget pillar data hook (Task 3)', () => {
+  it('imports useBudgetPillarViewData from hooks', () => {
     const src = read('domains/finance/components/budget/PillarListView.tsx');
-    expect(src).toContain('useRecurringStatus');
+    expect(src).toContain('useBudgetPillarViewData');
   });
 
-  it('no longer uses useCachedQuery for listRecurring', () => {
+  it('gets budget view data from useBudgetPillarViewData', () => {
     const src = read('domains/finance/components/budget/PillarListView.tsx');
-    expect(src).not.toContain("api['finance/recurring'].listRecurring");
+    expect(src).toContain('useBudgetPillarViewData(monthKey)');
+  });
+
+  it('does not call useRecurringStatus directly', () => {
+    const src = read('domains/finance/components/budget/PillarListView.tsx');
+    expect(src).not.toContain('useRecurringStatus');
   });
 });
 

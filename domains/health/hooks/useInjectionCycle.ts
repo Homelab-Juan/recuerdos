@@ -24,7 +24,7 @@ export function useInjectionCycle(
   editingCycle: { injectionEventId: string; cycleDay: number } | null,
 ) {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount(['health_trackers', 'health_events']);
+  const writeCount = useWriteCount(['health_events']);
   const [selectedCycleDay, setSelectedCycleDay] = useState<SelectedCycleDay | null>(null);
   const prevEditingCycleRef = useRef(editingCycle);
   const prevWriteCountRef = useRef(writeCount);

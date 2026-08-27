@@ -120,7 +120,7 @@ describe('Task 7 — useBudgetPillarViewData derivations match legacy helpers', 
     const source = read('domains/finance/hooks/useTransactions.ts');
     expect(source).toMatch(/useSwipeableTab\(\['finance_transactions', 'finance_split_items'/);
     const screenData = read('domains/finance/hooks/useFinanceScreenData.ts');
-    expect(screenData).toContain("const categoryWriteCount = useWriteCount(['finance_categories']);");
+    expect(screenData).toContain("const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);");
     expect(screenData).not.toMatch(/useWriteCount\(\['finance_categories', 'finance_transactions', 'finance_split_items'/);
   });
 

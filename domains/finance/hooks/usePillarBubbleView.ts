@@ -67,7 +67,7 @@ export function usePillarBubbleView(
   const resolvedMonthKey = monthKey ?? defaultMonthKey();
   const userId = useCurrentUserId();
   const { active } = useActiveBudgetRow();
-  const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_categories']);
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_goals', 'finance_categories', 'finance_accounts', 'finance_recurring', 'finance_transactions', 'finance_split_items', 'share_grants']);
   const [view, setView] = useState<PillarView | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -113,4 +113,3 @@ export function groupRowsByPillar(rows: PillarViewRow[]): Record<Pillar, PillarV
   }
   return groups;
 }
-

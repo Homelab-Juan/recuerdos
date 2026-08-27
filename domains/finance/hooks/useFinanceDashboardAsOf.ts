@@ -4,7 +4,7 @@ import type { FinanceDashboard } from '@/lib/repositories/finance/dashboardRepos
 import { useDashboardData } from './useDashboardData';
 
 export function useFinanceDashboardAsOf(dayKey: string) {
-  const { refreshKey, writeCount } = useSwipeableTab(['finance_accounts', 'finance_transactions', 'finance_monthly_summaries']);
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants']);
 
   const { data: dashboard, isLoading } = useDashboardData<FinanceDashboard>(
     'getDashboardAsOf',

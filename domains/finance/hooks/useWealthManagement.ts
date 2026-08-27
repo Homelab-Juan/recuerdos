@@ -24,8 +24,6 @@ export function useWealthManagement() {
     'finance_investment_assets',
     'finance_goals',
     'finance_transactions',
-    'finance_budget_rules',
-    'finance_categories',
     'share_grants',
   ])
   const [goals, setGoals] = useState<GoalProgress[]>([])

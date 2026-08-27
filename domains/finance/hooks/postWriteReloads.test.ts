@@ -18,9 +18,9 @@ describe('post-write reload contract', () => {
   });
 
   it('retains scoped invalidation and guards snapshots', () => {
-    expect(source('useTransactions.ts')).toContain("useSwipeableTab(['finance_transactions', 'finance_split_items', 'finance_accounts', 'finance_stores'])");
+    expect(source('useTransactions.ts')).toContain("useSwipeableTab(['finance_transactions', 'finance_split_items', 'share_grants'])");
     expect(source('useWealthManagement.ts')).toMatch(
-      /useWriteCount\(\[\s*'finance_wealth_allocations',\s*'finance_investment_groups',\s*'finance_investment_assets',\s*'finance_goals',\s*'finance_transactions',\s*'finance_budget_rules',\s*'finance_categories',\s*'share_grants',\s*\]\)/,
+      /useWriteCount\(\[\s*'finance_wealth_allocations',\s*'finance_investment_groups',\s*'finance_investment_assets',\s*'finance_goals',\s*'finance_transactions',\s*'share_grants',\s*\]\)/,
     );
     expect(fs.readFileSync(path.resolve(__dirname, '../../routines/hooks/useRoutines.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_routines', 'fitness_exercises'])");
     expect(fs.readFileSync(path.resolve(__dirname, '../../workouts/hooks/useWorkoutDetail.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_workouts', 'fitness_workout_logs', 'fitness_exercise_notes'])");

@@ -19,7 +19,7 @@ const SOURCE = fs.readFileSync(
 
 describe('usePaginatedTransactions — display ordering invariant', () => {
   it('refreshes when split items change because rows expose split-derived data', () => {
-    expect(SOURCE).toMatch(/useSwipeableTab\(\['finance_transactions', 'finance_split_items'\]\)/);
+    expect(SOURCE).toMatch(/useSwipeableTab\(\['finance_transactions', 'finance_split_items', 'share_grants'\]\)/);
   });
 
   it('sorts by dayKey desc, then transactionTime desc', () => {

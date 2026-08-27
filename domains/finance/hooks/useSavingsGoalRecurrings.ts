@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useCurrentUserId } from '@/lib/auth'
 import { recurringRepository } from '@/lib/repositories'
+import { useSwipeableTab } from '@/shared/ui/components'
 import type { RecurringFrequency } from './useRecurringForm'
 
 export type EligibleGoalRecurring = {
@@ -21,6 +22,7 @@ function isMoreThanMonthly(frequency: string, interval?: number): boolean {
 
 export function useSavingsGoalRecurrings() {
   const userId = useCurrentUserId()
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_recurring', 'finance_transactions', 'share_grants'])
   const [recurrings, setRecurrings] = useState<EligibleGoalRecurring[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
@@ -50,7 +52,7 @@ export function useSavingsGoalRecurrings() {
     }
   }, [userId])
 
-  useEffect(() => { void load() }, [load, userId])
+  useEffect(() => { void load() }, [load, refreshKey, writeCount])
 
   return { recurrings, isLoading, reload: load }
 }

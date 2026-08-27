@@ -25,7 +25,7 @@ export function useRecurringStatus(monthKey?: string): {
   isLoading: boolean
 } {
   const userId = useCurrentUserId()
-  const { refreshKey, writeCount } = useSwipeableTab(['finance_recurring'])
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_recurring', 'finance_transactions', 'share_grants'])
   const [data, setData] = useState<{ recurring: RecurringStatusRow[] } | undefined>(undefined)
 
   const load = useCallback(async () => {

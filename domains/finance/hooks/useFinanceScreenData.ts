@@ -120,7 +120,7 @@ export function useFinanceOverviewData(monthKey: string) {
 
 export function useFinanceTransactionsData(monthKey: string, filter: FinanceTransactionFilter) {
   const userId = useCurrentUserId();
-  const categoryWriteCount = useWriteCount(['finance_categories']);
+  const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
   useEffect(() => {
@@ -254,7 +254,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 
 export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
   const userId = useCurrentUserId();
-  const categoryWriteCount = useWriteCount(['finance_categories']);
+  const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
   useEffect(() => {
@@ -378,7 +378,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
 
 export function useFinanceAccountsData() {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount(['finance_categories', 'finance_accounts']);
+  const writeCount = useWriteCount(['finance_categories', 'finance_accounts', 'share_grants']);
   const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(toMonthKey(new Date()));
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
@@ -424,7 +424,9 @@ export function useFinanceAccountsData() {
 
 export function useFinancePlanningData() {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount(['finance_categories', 'finance_loans', 'finance_recurring']);
+  const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);
+  const loanWriteCount = useWriteCount(['finance_loans', 'share_grants']);
+  const recurringWriteCount = useWriteCount(['finance_recurring', 'share_grants']);
   const { monthKey, isLoading: dashboardLoading } = useFinanceDashboard();
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
   const [loanStatus, setLoanStatus] = useState<{ loans: LoanStatusRow[] } | undefined>(undefined);
@@ -441,7 +443,7 @@ export function useFinancePlanningData() {
       setCategories(rows as unknown as FinanceCategory[]);
     });
     return () => { cancelled = true; };
-  }, [userId, writeCount]);
+  }, [userId, categoryWriteCount]);
 
   useEffect(() => {
     if (!userId) {
@@ -454,7 +456,7 @@ export function useFinancePlanningData() {
       setLoanStatus({ loans: rows });
     });
     return () => { cancelled = true; };
-  }, [userId, writeCount]);
+  }, [userId, loanWriteCount]);
 
   useEffect(() => {
     if (!userId) {
@@ -469,7 +471,7 @@ export function useFinancePlanningData() {
       });
     });
     return () => { cancelled = true; };
-  }, [userId, writeCount]);
+  }, [userId, recurringWriteCount]);
 
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
 
