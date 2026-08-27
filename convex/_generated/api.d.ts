@@ -69,6 +69,7 @@ import type * as social_friendRequests from "../social/friendRequests.js";
 import type * as social_friendships from "../social/friendships.js";
 import type * as sync_applyChanges from "../sync/applyChanges.js";
 import type * as sync_fkRemap from "../sync/fkRemap.js";
+import type * as sync_getChangesSince from "../sync/getChangesSince.js";
 import type * as sync_grants from "../sync/grants.js";
 import type * as sync_index from "../sync/index.js";
 import type * as sync_strategies from "../sync/strategies.js";
@@ -145,6 +146,7 @@ declare const fullApi: ApiFromModules<{
   "social/friendships": typeof social_friendships;
   "sync/applyChanges": typeof sync_applyChanges;
   "sync/fkRemap": typeof sync_fkRemap;
+  "sync/getChangesSince": typeof sync_getChangesSince;
   "sync/grants": typeof sync_grants;
   "sync/index": typeof sync_index;
   "sync/strategies": typeof sync_strategies;
