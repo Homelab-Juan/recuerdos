@@ -47,12 +47,12 @@ Creates implementation designs for architectural changes.
 
 Executes code changes for the refactor.
 
-**Permissions:** File edits through the editor, read-only shell inspection, and explicitly approved project tooling. Shell commands that mutate files are not permitted.
+**Permissions:** Unrestricted project access. The Builder may edit files, run any shell command, use project tooling, validate, and commit the implementation.
 
 **Responsibilities:**
-- Execute the task exactly as written
-- Do NOT expand scope
-- Do NOT run tests
+- Execute the task using engineering judgment
+- Surface significant deviations when they are necessary
+- Run tests and validation as needed
 - Return a list of changed files
 
 ### Reviewer
