@@ -20,7 +20,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] p1-04-extract-strategies — done (`e4767c0`)
 - [x] p1-05-extract-applychanges — done (`41db4a5`)
 - [x] p1-06-extract-getchanges — done (`3884d37`)
-- [ ] p1-07-delete-dead-code — pending
+- [x] p1-07-delete-dead-code — done (`PENDING_COMMIT`)
 
 ## Priority 2 — FinanceTransactionEditorModal split
 - [ ] p2-01-extract-receipt-section — pending
@@ -50,3 +50,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - p1-04: `scripts/check-sync-strategy-creationtime.sh` reads from both `strategies.ts` (TABLE_SYNC_STRATEGY extraction) and `index.ts` (switch/case parsing). Initially updated to read only from `strategies.ts` which broke Phase 2 of the script; fixed in review to read from both files.
 - p1-05: The scheduler failure was independently reproduced as nondeterministic and accepted as the documented convex-test scheduler flake; p1-05 is committed as `41db4a5`.
 - p1-06: The `convex/tests/sync.getChangesSince.test.ts` timestamp expectation failure was confirmed pre-existing and is unrelated to the extraction; p1-06 is committed as `3884d37`.
+- p1-07: No-op cleanup. `index.ts` was already a clean 8-line barrel, so no application source changes were needed.

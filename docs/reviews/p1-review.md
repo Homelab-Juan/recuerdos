@@ -33,3 +33,38 @@ The pull-path implementation was moved to `convex/sync/getChangesSince.ts`, and 
 - **Rule violations**: none observed; one-task/one-commit cannot yet be verified because no commit exists; strangler-fig re-export sequencing is correct
 - **Boundary violations**: none introduced
 - **Verdict**: accept
+
+### p1-07
+- **Commit**: no task commit; working tree clean and HEAD is `bb116ed` (p1-06 state update)
+- **Behavior match**: yes; `convex/sync/index.ts` is already an 8-line re-export barrel, with no function definitions or dead duplicate implementation.
+- **Scope creep**: none; no source changes and clean working tree.
+- **Rule violations**: no strangler-fig violation observed; p1-01 through p1-06 are complete and the barrel preserves re-exports. However, no dedicated p1-07 commit exists, so one-task/one-commit compliance is not demonstrable.
+- **Boundary violations**: none introduced or found in the reviewed sync changes; existing Convex infrastructure imports are intentional/allowed, and no domains-to-Convex internal import was identified.
+- **Verdict**: accept
+
+# Review: p1-07 — Delete dead code from original sync/index.ts
+
+## Status
+PASS_WITH_COMMENTS
+
+## Summary
+The task is genuinely satisfied without application-code changes: `convex/sync/index.ts` contains only re-exports and is 8 lines long. The full test run matches the documented baseline, including the documented `sync.getChangesSince` timestamp failure.
+
+## Requirements Verification
+- Thin re-export barrel under 200 lines: satisfied (8 lines).
+- No function definitions remain: satisfied.
+- Unused/dead implementation code removed: satisfied by current state; there is no remaining implementation in the file.
+- Extracted modules remain available through the barrel: satisfied (`applyChanges`, `getChangesSince`, FK remap, grants, strategies, and watermark exports).
+- Tests: partial by design; `npm run test` reports 139 passed / 4 failed files and 1361 passed / 6 failed tests. All failures are documented pre-existing baseline failures, including `convex/tests/sync.getChangesSince.test.ts`.
+
+## Code Quality Findings
+- No application-code issue or scope creep found.
+- The only process note is that this no-op task has no dedicated commit; the current HEAD is the p1-06 state-update commit.
+
+## Boundary Violations
+- None introduced by p1-07. Existing imports in `lib/convex` and sync-provider/auth infrastructure are intentional infrastructure boundaries, not new violations from this task.
+
+## Verdict
+- Overall assessment: accept with comments.
+- Required changes: none to application code.
+- Recommended: record a dedicated no-op/task-completion commit if the orchestrator requires one task = one commit, and mark p1-07 done in refactor state.
