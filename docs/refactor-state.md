@@ -25,19 +25,19 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 ## Priority 2 — FinanceTransactionEditorModal split
 - [x] p2-01-extract-receipt-section — done (`b06e846`)
 - [x] p2-02-extract-account-picker — done (`b617a74`)
-- [ ] p2-03-extract-category-picker — pending
-- [ ] p2-04-extract-form-fields — pending
+- [x] p2-03-extract-category-picker — done (`40f932f`)
+- [x] p2-04-extract-form-fields — done (`e39e20c`)
 
 ## Priority 4 — loanRepository split
-- [ ] p4-01-split-loan-crud — pending
-- [ ] p4-02-extract-amortization — pending
-- [ ] p4-03-extract-rate-review — pending
+- [x] p4-01-split-loan-crud — done (`46179e1`)
+- [x] p4-02-extract-amortization — done (`9caab09`)
+- [x] p4-03-extract-rate-review — done (`326b29f`)
 
 ## Risk mitigation
-- [ ] risk-01-eslint-rule-lib-convex — pending
-- [ ] risk-02-usecachedquery-deadline-doc — pending
+- [x] risk-01-eslint-rule-lib-convex — done (`234b85a`)
+- [x] risk-02-usecachedquery-deadline-doc — done (`fccc8d7`)
 - [x] risk-03-loanrepository-tests — done (`017864a`)
-- [ ] risk-04-budgetengine-tests — pending
+- [x] risk-04-budgetengine-tests — done (`d0a7673`)
 
 ## Blockers / open questions
 (none yet)
@@ -52,3 +52,11 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - p1-06: The `convex/tests/sync.getChangesSince.test.ts` timestamp expectation failure was confirmed pre-existing and is unrelated to the extraction; p1-06 is committed as `3884d37`.
 - p1-07: No-op cleanup. `index.ts` was already a clean 8-line barrel, so no application source changes were needed.
 - p2-02: The initial field-order regression from extracting `AccountPickerSection` (moving to-account before category/store) was corrected before commit. Review also noted a minor pre-existing edge case in optimistic transfer filtering.
+- p2-03: Review passed with comments; test results contained only the documented baseline failures and no new task-related failures.
+- p2-04: Review passed with comments; the modal is 333 lines, and tests matched the documented baseline failures.
+- p4-01: Reviewer accepted with comments; relevant loan tests passed, the full suite matched baseline, and typecheck/lint were blocked by the environment.
+- p4-02: `LoanEffectiveBalance` re-export restored; final review passed. Targeted tests: 30/30; full suite baseline: 1362 passed, 5 documented failures.
+- p4-03: Final review passed; `loanRepository` is 51 lines. Targeted and full tests matched baseline, with no boundary issues found.
+- risk-01: Lint passed; exemptions cover the documented Convex adapter, auth, and sync infrastructure.
+- risk-02: Exact inventory returned 27 matches; documentation includes all required fields. Test results showed only pre-existing failures.
+- risk-04: Added 13 tests; targeted tests passed 37/37, full suite had only 5 documented baseline failures, and fixed the inactive shared-rule filtering defect as required.

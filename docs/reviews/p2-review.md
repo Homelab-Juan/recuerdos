@@ -79,3 +79,63 @@ The account picker was extracted and the full test suite was run. The documented
 - Overall assessment: **flag-for-human**.
 - Required change: restore the original source/category/store/to-account visual order while retaining the extraction.
 - Recommended follow-up: add or update a focused contract test for source/to-account ordering and optimistic transfer filtering, especially excluding a newly created source account from target options.
+
+# Review: p2-03 — Extract CategoryStorePicker
+
+## Status
+PASS_WITH_COMMENTS
+
+## Summary
+The category/store picker and associated form modals were extracted successfully. Review passed with comments; test results contained only the documented baseline failures, with no new task-related failures.
+
+## Findings
+- `CategoryStorePicker.tsx` exists, is used by the modal, and the modal is shorter.
+- Category/store state, picker behavior, form handling, theming, and i18n were preserved.
+- No new domain-boundary or direct Convex import violations were introduced.
+- Commit `40f932f` records the completed task.
+
+## Verdict
+- Overall assessment: accept with comments.
+- Required changes: none.
+
+# Review: p2-04 — Extract TransactionFormFields
+
+## Status
+PASS_WITH_COMMENTS
+
+## Summary
+The extraction preserves the original normal-editor field sequence and behavior. The full test run matches the documented baseline (140 passed files, 3 failed files; 1362 passed tests, 5 failed tests). No task-related failure or boundary violation was found.
+
+## Requirements Verification
+- `TransactionFormFields.tsx` exists and is composed by the modal: satisfied.
+- `FinanceTransactionEditorModal.tsx` is 333 lines (<400): satisfied; the extracted component is 110 lines.
+- Exact normal-editor order is preserved: amount/receipt/split, name, kind, receipt status, date, time, followed by the already-separated account/category sections.
+- Receipt capture/status behavior is preserved: capture remains only for new income/expense transactions; needs-model and error status remain in the same position and use the same callbacks/settings route.
+- Split actions are preserved: disabled while submitting, same accessibility label and themed button, same existing-vs-new snapshot behavior, and existing split closes the modal.
+- Kind filtering is preserved: `initial_balance` remains conditional on `allowInitialBalance`, with the same localized labels.
+- Date/time behavior is preserved: the same picker components and form setters are used.
+- Split-parent read-only branch is unchanged and remains outside the extracted normal fields, including read-only amount/name and edit-split/delete actions.
+- Tests: pass against baseline; failures are the known `transactionTime`, `LoanDetailScreen`, and `useRecurringStatus` failures (5 tests total), with no new failure attributable to p2-04.
+
+## Code Quality Findings
+- No blocking behavior regression found. The extracted component uses `useTheme()` and localized strings; no new hardcoded user-facing text was introduced.
+- No scope creep in application code: the task diff is limited to the modal and the new form-fields component. The working tree also contains pre-existing/unrelated documentation modifications (`docs/refactor-state.md` and this review file), which should not be included in the task commit unless intentionally staged.
+- The builder changes are uncommitted, so one-task/one-commit sequencing cannot yet be verified.
+- The task wording mentions notes/tags, but those fields were not present in the pre-refactor modal; this extraction preserves the actual pre-refactor field set rather than inventing new fields.
+
+## Boundary Violations
+- None introduced in the changed files. No direct `convex/` import or domain-internal cross-domain import was found.
+- The existing `@/lib/convex/queries` type import remains in the modal; it predates this task and is not a new `lib/ → convex/` violation.
+
+## Verdict
+- Overall assessment: accept with comments.
+- Required changes: none for behavior or requirements.
+- Recommended: commit only the two intended application files for this task; keep documentation changes separate as appropriate.
+
+### p2-04
+- **Commit**: uncommitted working tree; HEAD `40f932f`
+- **Behavior match**: yes
+- **Scope creep**: none in application code; unrelated docs are also modified in the working tree
+- **Rule violations**: one-task/one-commit cannot yet be verified because changes are uncommitted
+- **Boundary violations**: none introduced
+- **Verdict**: accept
