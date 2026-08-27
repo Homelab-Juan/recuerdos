@@ -55,7 +55,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 (none yet)
 
 ## Backlog / Suggested next steps
-- [ ] Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
+- [x] stage-2-persistent-finance-tabs — done (`PENDING_COMMIT`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [ ] Add focused temporal hook tests covering refresh behavior, refresh failures, successful empty results, and out-of-order request completion.
 - [ ] sync-web-persistence — Investigate the web `:memory:`/OPFS history and implement safe best-effort web SQLite persistence with a tested fallback to the current `:memory:` behavior if OPFS is unavailable or corrupted. Do not begin until the local-first render/readiness step is complete (commit `5093328`).
 
@@ -83,3 +83,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - bug-04: Refined transitive table and grant scopes to keep invalidation limited to affected data.
 - bug-05: Serialized and coalesced sync cycles to avoid overlapping or redundant work.
 - bug-06: Stage 1 stale-while-revalidate completed. The implementation touched shared finance hooks (`useFinanceSharing`, `useFinanceScreenData`, `useTransactions`); `WealthScreen.tsx` and Wealth-specific files remained unchanged.
+- stage-2-persistent-finance-tabs: Stage 2 uses a URL-selected persistent container with five mounted screens, including configuration. Secondary finance routes remain Slot-driven. Reviewer noted that runtime deep-link/back-gesture coverage is not automated, and `RouteErrorBoundary` wrappers were removed from persistent route wrappers.

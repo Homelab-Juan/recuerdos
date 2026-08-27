@@ -90,9 +90,11 @@ describe('Route patterns', () => {
     expect(content).toContain("import { HealthScreen } from '@/domains/health'");
   });
 
-  it('app/finance/index.tsx wraps ResumenMovimientosScreen (merged resumen + movimientos)', () => {
+  it('FinanceShell owns the persistent finance overview screen', () => {
     const content = fs.readFileSync(path.join(PROJECT_ROOT, 'app/finance/index.tsx'), 'utf-8');
-    expect(content).toContain("import { ResumenMovimientosScreen } from '@/domains/finance'");
+    const shell = fs.readFileSync(path.join(PROJECT_ROOT, 'domains/finance/FinanceShell.tsx'), 'utf-8');
+    expect(content).toContain('return null');
+    expect(shell).toContain('ResumenMovimientosScreen');
   });
 
   it('app/finance/transactions.tsx no longer exists (merged into SwipeableTabs)', () => {

@@ -6,7 +6,49 @@ import { Screen } from '@/shared/ui/layout';
 import { useAccountForm } from '@/domains/finance/hooks/useAccountForm';
 import { AccountFormModal } from '@/domains/finance/components/forms';
 import { useState } from 'react';
+import { View } from 'react-native';
 import { Slot } from 'expo-router';
+import {
+  isFinancePersistentTabPath,
+  isFinanceSecondaryPath,
+  normalizeFinancePath,
+} from './constants/tabRoutes';
+import { usePathname } from 'expo-router';
+import { BudgetScreen } from './screens/BudgetScreen';
+import { ConfigurationScreen } from './screens/ConfigurationScreen';
+import { RecurrentesScreen } from './screens/RecurrentesScreen';
+import { ResumenMovimientosScreen } from './screens/ResumenMovimientosScreen';
+import { WealthScreen } from './screens/WealthScreen';
+
+const persistentTabs = [
+  { path: '/finance', Screen: ResumenMovimientosScreen },
+  { path: '/finance/budget', Screen: BudgetScreen },
+  { path: '/finance/wealth', Screen: WealthScreen },
+  { path: '/finance/recurrentes', Screen: RecurrentesScreen },
+  { path: '/finance/configuration', Screen: ConfigurationScreen },
+] as const;
+
+function PersistentFinanceTabs({ pathname }: { pathname: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      {persistentTabs.map(({ path, Screen }) => (
+        <View key={path} style={{ flex: 1, display: pathname === path ? 'flex' : 'none' }}>
+          <Screen />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function FinanceRouteContent() {
+  const pathname = usePathname();
+
+  if (isFinancePersistentTabPath(pathname)) {
+    return <PersistentFinanceTabs pathname={normalizeFinancePath(pathname)} />;
+  }
+
+  return isFinanceSecondaryPath(pathname) ? <Slot /> : null;
+}
 
 function FinanceLayoutContent() {
   const { isLoading, hasAccounts } = useFinanceSetupStatus();
@@ -44,7 +86,7 @@ function FinanceLayoutContent() {
     );
   }
 
-  return <Slot />;
+  return <FinanceRouteContent />;
 }
 
 export function FinanceShell() {
