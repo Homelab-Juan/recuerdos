@@ -7,6 +7,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - `convex/tests/transactionTime.test.ts` — 1 failure (closePendingCycle edge case)
 - `domains/finance/screens/LoanDetailScreen.test.ts` — 1 failure (stat card count assertion)
 - `domains/finance/hooks/useRecurringStatus.test.ts` — 3 failures (missing useRecurringStatus import in source)
+- `convex/tests/sync.getChangesSince.test.ts` — 1 failure (timestamp expectation)
 
 ## Priority 3 — extract math utilities out of convex/
 - [x] p3-01-move-budgetmath — done (`74e8d14`)
@@ -18,7 +19,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] p1-03-extract-grants — done (`39a8d21`)
 - [x] p1-04-extract-strategies — done (`e4767c0`)
 - [x] p1-05-extract-applychanges — done (`41db4a5`)
-- [ ] p1-06-extract-getchanges — pending
+- [x] p1-06-extract-getchanges — done (`3884d37`)
 - [ ] p1-07-delete-dead-code — pending
 
 ## Priority 2 — FinanceTransactionEditorModal split
@@ -48,3 +49,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - p1-02: Task was a no-op. The watermark logic (`bumpWatermark`, `watch` query) already lives in `convex/sync/watermark.ts`. The remaining references in `index.ts` are one-line call-site wiring that cannot be meaningfully extracted.
 - p1-04: `scripts/check-sync-strategy-creationtime.sh` reads from both `strategies.ts` (TABLE_SYNC_STRATEGY extraction) and `index.ts` (switch/case parsing). Initially updated to read only from `strategies.ts` which broke Phase 2 of the script; fixed in review to read from both files.
 - p1-05: The scheduler failure was independently reproduced as nondeterministic and accepted as the documented convex-test scheduler flake; p1-05 is committed as `41db4a5`.
+- p1-06: The `convex/tests/sync.getChangesSince.test.ts` timestamp expectation failure was confirmed pre-existing and is unrelated to the extraction; p1-06 is committed as `3884d37`.
