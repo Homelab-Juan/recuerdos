@@ -11,6 +11,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 
 ## Features
 - [x] feat-goal-emergency-fund — done (`c6e5501`)
+- [x] feat-wealth-ui-refinements — done (`ab90f92`)
 
 ## Priority 3 — extract math utilities out of convex/
 - [x] p3-01-move-budgetmath — done (`74e8d14`)
