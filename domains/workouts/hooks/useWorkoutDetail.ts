@@ -2,15 +2,17 @@ import { useCurrentUserId } from '@/lib/auth';
 import { workoutRepository } from '@/lib/repositories';
 import type { WorkoutDetail } from '@/lib/types/fitness';
 import { useSwipeableTab } from '@/shared/ui/components';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export function useWorkoutDetail(workoutId: string) {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['fitness_workouts', 'fitness_workout_logs', 'fitness_exercise_notes']);
   const [workout, setWorkout] = useState<WorkoutDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     if (!userId || !workoutId) {
       setWorkout(null);
       return;
@@ -18,12 +20,12 @@ export function useWorkoutDetail(workoutId: string) {
     setIsLoading(true);
     try {
       const data = await workoutRepository.getById(userId, workoutId);
-      setWorkout(data);
+      if (currentRequest === requestId.current) setWorkout(data);
     } catch (e) {
       console.error('[useWorkoutDetail] load failed', e);
-      setWorkout(null);
+      // Keep the last successful snapshot visible during a failed refresh.
     } finally {
-      setIsLoading(false);
+      if (currentRequest === requestId.current) setIsLoading(false);
     }
   }, [userId, workoutId]);
 
@@ -32,16 +34,14 @@ export function useWorkoutDetail(workoutId: string) {
   const saveUserMetadata = useCallback(async (data: { url?: string; lugar?: string }) => {
     if (!userId || !workoutId) return null;
     const result = await workoutRepository.updateUserMetadata(userId, workoutId, data);
-    await load();
     return result;
-  }, [userId, workoutId, load]);
+  }, [userId, workoutId]);
 
   const removeWorkout = useCallback(async () => {
     if (!userId || !workoutId) return null;
     const result = await workoutRepository.deleteWorkout(userId, workoutId);
-    await load();
     return result;
-  }, [userId, workoutId, load]);
+  }, [userId, workoutId]);
 
   return { workout, isLoading, saveUserMetadata, removeWorkout };
 }

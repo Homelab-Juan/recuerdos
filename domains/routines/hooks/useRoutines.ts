@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCurrentUserId } from '@/lib/auth';
 import { routineRepository } from '@/lib/repositories';
 import { useSwipeableTab } from '@/shared/ui/components';
@@ -26,28 +26,22 @@ export function useRoutines() {
   const [selectedId, setSelectedId] = useState<RoutineId | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  // Local counter to force re-read of exercises after mutations.  Keeps the
-  // list in sync even if the global writeCount should already trigger it;
-  // it is cheap insurance against any races in the write-counter plumbing.
-  const [exerciseRefreshKey, setExerciseRefreshKey] = useState(0);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     if (!userId) return;
     setIsLoading(true);
     try {
       const data = await routineRepository.list(userId);
-      setRoutines(data);
+      if (currentRequest === requestId.current) setRoutines(data);
     } catch (e) {
       console.error('[useRoutines] load failed', e);
-      setRoutines([]);
+      // Keep the last successful snapshot visible during a failed refresh.
     } finally {
-      setIsLoading(false);
+      if (currentRequest === requestId.current) setIsLoading(false);
     }
   }, [userId]);
-
-  const refreshExercises = useCallback(() => {
-    setExerciseRefreshKey((k) => k + 1);
-  }, []);
 
   useEffect(() => { load(); }, [load, refreshKey, writeCount]);
 
@@ -72,21 +66,20 @@ export function useRoutines() {
       if (!cancelled) setExercises(refs.map((ref) => exerciseRefToDomain(ref, selectedId)));
     });
     return () => { cancelled = true; };
-  }, [selectedId, refreshKey, writeCount, exerciseRefreshKey]);
+  }, [selectedId, refreshKey, writeCount]);
 
   const handleCreate = useCallback(async (name: string) => {
     if (!userId) return;
     const result = await routineRepository.create({ userId, name });
-    await load();
     if (result.data.id) {
       setSelectedId(result.data.id);
     }
-  }, [userId, load]);
+  }, [userId]);
 
   const handleDelete = useCallback(() => {
     if (!selectedRoutine) return;
-    routineRepository.delete(selectedRoutine.id).then(() => load());
-  }, [selectedRoutine, load]);
+    void routineRepository.delete(selectedRoutine.id);
+  }, [selectedRoutine]);
 
   const handleAddExercise = useCallback(async (values: {
     name: string;
@@ -104,9 +97,7 @@ export function useRoutines() {
       ...(values.trackSides ? { trackSides: true } : {}),
       ...(values.notes.trim() ? { notes: values.notes.trim() } : {}),
     });
-    await load();
-    refreshExercises();
-  }, [selectedId, userId, load, refreshExercises]);
+  }, [selectedId, userId]);
 
   const handleSaveEdit = useCallback(async (
     exerciseId: ExerciseId,
@@ -119,16 +110,11 @@ export function useRoutines() {
       trackSides: values.trackSides,
       notes: values.notes.trim(),
     });
-    await load();
-    refreshExercises();
-  }, [load, refreshExercises]);
+  }, []);
 
   const handleDeleteExercise = useCallback((exercise: Exercise) => {
-    routineRepository.deleteExercise(exercise.id).then(() => {
-      load();
-      refreshExercises();
-    });
-  }, [load, refreshExercises]);
+    void routineRepository.deleteExercise(exercise.id);
+  }, []);
 
   const handleReorder = useCallback((orderedKeys: string[]) => {
     routineRepository.reorderExercises(
@@ -136,18 +122,15 @@ export function useRoutines() {
         id: id as ExerciseId,
         order: index,
       })),
-    ).then(() => {
-      load();
-      refreshExercises();
-    });
-  }, [load, refreshExercises]);
+    );
+  }, []);
 
   const commitRename = useCallback((name: string) => {
     const trimmed = name.trim();
     if (selectedId && trimmed) {
-      routineRepository.update(selectedId, { name: trimmed }).then(() => load());
+      void routineRepository.update(selectedId, { name: trimmed });
     }
-  }, [selectedId, load]);
+  }, [selectedId]);
 
   return {
     routines,

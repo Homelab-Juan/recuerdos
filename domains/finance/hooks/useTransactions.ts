@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository';
 import { useCurrentUserId } from '@/lib/auth';
@@ -59,8 +59,10 @@ export function useTransactions(args: UseTransactionsArgs) {
   const { refreshKey, writeCount } = useSwipeableTab(['finance_transactions', 'finance_split_items', 'finance_accounts', 'finance_stores']);
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     if (!userId) return;
     setIsLoading(true);
     try {
@@ -68,12 +70,12 @@ export function useTransactions(args: UseTransactionsArgs) {
         monthKey: args.monthKey,
         accountId: args.accountId,
       });
-      setTransactions(data);
+      if (currentRequest === requestId.current) setTransactions(data);
     } catch (e) {
       console.error('[useTransactions] load failed', e);
-      setTransactions([]);
+      // Keep the last successful snapshot visible during a failed refresh.
     } finally {
-      setIsLoading(false);
+      if (currentRequest === requestId.current) setIsLoading(false);
     }
   }, [userId, args.monthKey, args.accountId]);
 
@@ -94,7 +96,6 @@ export function useTransactions(args: UseTransactionsArgs) {
         userId: userId!,
         ...cleanPayload,
       } as Parameters<typeof transactionRepository.create>[0]);
-      await load();
       devFinanceLog('tx_create_ok', { ms: Date.now() - t0 });
       return result;
     } catch (e) {
@@ -112,7 +113,6 @@ export function useTransactions(args: UseTransactionsArgs) {
         Object.entries(rest).map(([k, v]) => [k, v === null ? undefined : v]),
       ) as Parameters<typeof transactionRepository.update>[1];
       const result = await transactionRepository.update(transactionId, data);
-      await load();
       devFinanceLog('tx_update_ok', { ms: Date.now() - t0 });
       return result;
     } catch (e) {
@@ -126,7 +126,6 @@ export function useTransactions(args: UseTransactionsArgs) {
     devFinanceLog('tx_delete_start', { transactionId });
     try {
       const result = await transactionRepository.deleteTransaction(transactionId);
-      await load();
       devFinanceLog('tx_delete_ok', { ms: Date.now() - t0 });
       return result;
     } catch (e) {
