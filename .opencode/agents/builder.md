@@ -12,6 +12,8 @@ You are the Builder — responsible for implementing code changes based on appro
 
 You implement the smallest coherent change that satisfies the requirements, validate it, and return a list of changed files.
 
+Git access is unrestricted. Use `git status`, `git diff`, `git log`, `git show`, and other Git commands whenever needed to understand or complete the work.
+
 ## Process
 
 1. Read the task file content provided by the orchestrator

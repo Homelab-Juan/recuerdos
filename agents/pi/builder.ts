@@ -6,7 +6,11 @@
  */
 import { Agent, AgentTool } from "@earendil-works/pi-agent-core";
 
+// The caller supplies the full tool set, including Git and shell tools.
+
 const BUILDER_SYSTEM_PROMPT = `You are the builder for the Recuerdos refactor. You receive a single task from the orchestrator and execute it precisely.
+
+Git access is unrestricted. Use git status, git diff, git log, git show, and other Git commands whenever needed to understand or complete the work.
 
 ## Hard rules
 
