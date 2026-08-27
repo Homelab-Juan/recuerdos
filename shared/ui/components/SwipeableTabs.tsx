@@ -1,7 +1,7 @@
 import { useTheme } from '@/shared/ui/theme';
 import { V, VFont } from '@/shared/ui/theme/victorianTokens';
 import { useWriteCount, type WriteScope } from '@/lib/repositories/writeCounter';
-import React, { Children, createContext, isValidElement, useContext, useEffect, useRef, useState } from 'react';
+import React, { Children, createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   NativeScrollEvent,
@@ -110,6 +110,7 @@ function SwipeableTabsMain({
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const activeIndexRef = useRef(activeIndex);
   const [tabRefreshKey, setTabRefreshKey] = useState(0);
+  const tabContextValue = useMemo(() => ({ refreshKey: tabRefreshKey }), [tabRefreshKey]);
   const isFirstMount = useRef(true);
 
   useEffect(() => {
@@ -355,7 +356,7 @@ function SwipeableTabsMain({
               visible={renderedIndices.includes(index)}
               width={containerWidth}
             >
-              <SwipeableTabContext.Provider value={{ refreshKey: tabRefreshKey }}>
+              <SwipeableTabContext.Provider value={tabContextValue}>
                 {screen.props.children}
               </SwipeableTabContext.Provider>
             </LazyTab>

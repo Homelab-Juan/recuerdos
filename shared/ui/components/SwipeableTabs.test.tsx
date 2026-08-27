@@ -38,6 +38,16 @@ describe('SwipeableTabs — static source contract', () => {
     expect(src).toContain('activeIndex + 1');
   });
 
+  it('memoizes the tab refresh context value and retains active-index refreshes', () => {
+    const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
+    expect(src).toContain('useMemo');
+    expect(src).toContain(
+      'const tabContextValue = useMemo(() => ({ refreshKey: tabRefreshKey }), [tabRefreshKey]);',
+    );
+    expect(src).toContain('value={tabContextValue}');
+    expect(src).toContain('setTabRefreshKey((k) => k + 1);');
+  });
+
   it('documents v1 horizontal-scroll restriction in code', () => {
     const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
     // Warn text or comment about disallowing nested horizontal scrollables
