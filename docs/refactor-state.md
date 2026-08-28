@@ -66,6 +66,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] perf-04-session-cache-cleanup — done (`a7ab98e`).
 - [x] perf-05-visible-accounts-runtime-migration — done (`276845f`).
 - [x] perf-06-stores-runtime-migration — done (`7b6a8f2`).
+- [x] perf-07-categories-runtime-migration — done (`40813eb`).
 - [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [x] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; done (`0c2f702`).
 - [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
@@ -114,3 +115,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - perf-04-session-cache-cleanup: Session cache cleanup completed in commit `a7ab98e`.
 - perf-05-visible-accounts-runtime-migration: Visible accounts runtime migration completed in commit `276845f`; no deviation from plan.
 - perf-06-stores-runtime-migration: Stores runtime migration completed in commit `7b6a8f2`.
+- perf-07-categories-runtime-migration: Categories runtime migration completed in commit `40813eb`.
