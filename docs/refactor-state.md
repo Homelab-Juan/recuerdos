@@ -50,6 +50,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] bug-04-scope-refinements — done (`0580994`)
 - [x] bug-05-sync-coalescing — done (`514b8ed`)
 - [x] bug-06-stage-1-stale-while-revalidate — done (`a9ec966`)
+- [x] bug-navigation-transition-surfaces — done (`e9bf10c`)
 
 ## Blockers / open questions
 (none yet)
@@ -88,6 +89,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - bug-04: Refined transitive table and grant scopes to keep invalidation limited to affected data.
 - bug-05: Serialized and coalesced sync cycles to avoid overlapping or redundant work.
 - bug-06: Stage 1 stale-while-revalidate completed. The implementation touched shared finance hooks (`useFinanceSharing`, `useFinanceScreenData`, `useTransactions`); `WealthScreen.tsx` and Wealth-specific files remained unchanged.
+- bug-navigation-transition-surfaces: Review passed; full tests retained the two documented pre-existing failures. Native visual smoke testing was unavailable, so skeleton work is deferred pending smoke testing.
 - stage-2-persistent-finance-tabs: Stage 2 uses a URL-selected persistent container with five mounted screens, including configuration. Secondary finance routes remain Slot-driven. Reviewer noted that runtime deep-link/back-gesture coverage is not automated, and `RouteErrorBoundary` wrappers were removed from persistent route wrappers.
 - local-data-hooks: Continuation implemented; sixth-attempt independent review passed.
 - local-data-hooks: Full suite retained the two documented baseline failures; lint, check-domains, and typecheck were blocked by environment permissions.
