@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useCurrentUserId } from '@/lib/auth';
 import { budgetRuleRepository, categoryRepository, budgetRepository } from '@/lib/repositories';
 import type { BudgetRuleWithId } from '@/lib/repositories/finance/budgetRuleRepository';
 import type { Category } from '@/lib/types/finance';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { measurePerformance } from '@/lib/performance/diagnostics';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 
 export type BudgetScreenRule = BudgetRuleWithId & {
   ruleId: string;
@@ -20,58 +21,56 @@ export type UseBudgetScreenDataResult = {
   restoreFromMonth: (categoryId: string, pillar: 'income' | 'expense', monthKey: string) => Promise<void>;
 };
 
+type BudgetScreenData = {
+  rules: BudgetScreenRule[];
+  categories: Category[];
+};
+
 export function useBudgetScreenData(): UseBudgetScreenDataResult {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_categories', 'share_grants']);
-  const [rules, setRules] = useState<BudgetScreenRule[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const key = userId ? `user:${userId}:finance.budget-screen-data:v1` : 'finance.budget-screen-data:anonymous';
+  const previousRefreshKey = useRef(refreshKey);
+  const snapshot = useQueryRuntime<BudgetScreenData>(key, () => {
+    if (!userId) return Promise.resolve({ rules: [], categories: [] });
+    return measurePerformance('finance.budget-screen-data', () => Promise.all([
+      budgetRepository.getActive(userId),
+      categoryRepository.list(userId),
+    ]), { reads: 2 }).then(async ([activeBudget, categoryRows]) => {
+      const budgetId = activeBudget?.id ?? null;
+      const ruleRows = await (budgetId
+        ? budgetRuleRepository.listByBudget(budgetId)
+        : budgetRuleRepository.listByUser(userId));
+      return {
+        rules: ruleRows.map((r) => ({
+          ...r,
+          ruleId: r.id,
+          ownerId: r.userId as unknown as string,
+          isShared: false,
+        })),
+        categories: categoryRows,
+      };
+    }).catch((e) => {
+      console.error('[useBudgetScreenData] load failed', e);
+      throw e;
+    });
+  }, {
+    userId: userId ?? undefined,
+    scopes: ['finance_budgets', 'finance_budget_rules', 'finance_categories', 'share_grants'],
+  });
 
   useEffect(() => {
-    if (!userId) {
-      setRules([]);
-      setCategories([]);
-      return;
+    if (previousRefreshKey.current !== refreshKey) {
+      previousRefreshKey.current = refreshKey;
+      queryRuntime.invalidate({ key });
     }
-    let cancelled = false;
-    setIsLoading(true);
+  }, [key, refreshKey]);
 
-    const load = async () => {
-      try {
-        const [activeBudget, categoryRows] = await measurePerformance('finance.budget-screen-data', () => Promise.all([
-          budgetRepository.getActive(userId),
-          categoryRepository.list(userId),
-        ]), { reads: 2 });
-        const budgetId = activeBudget?.id ?? null;
-        const ruleRows = await (budgetId
-          ? budgetRuleRepository.listByBudget(budgetId)
-          : budgetRuleRepository.listByUser(userId));
-        if (cancelled) return;
-        setRules(
-          ruleRows.map((r) => ({
-            ...r,
-            ruleId: r.id,
-            ownerId: r.userId as unknown as string,
-            isShared: false,
-          })),
-        );
-        setCategories(categoryRows);
-      } catch (e) {
-        console.error('[useBudgetScreenData] load failed', e);
-        if (!cancelled) {
-          setRules([]);
-          setCategories([]);
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, refreshKey, writeCount]);
+  void writeCount;
+  const data = snapshot?.data;
+  const rules = snapshot?.error ? [] : (data?.rules ?? []);
+  const categories = snapshot?.error ? [] : (data?.categories ?? []);
+  const isLoading = Boolean(snapshot?.isRefreshing);
 
   const archiveFromMonth = useCallback(
     async (ruleId: string, fromMonthKey: string) => {

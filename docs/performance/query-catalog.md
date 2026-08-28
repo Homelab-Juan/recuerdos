@@ -65,7 +65,8 @@ support a causal bottleneck ranking or optimization claim.
 | Current evidence | `perf-00-baseline.md`; runtime contract added, timing pending |
 | Owner / next action | FIN-00 and FIN-02 intentionally remain unmigrated |
 
-FIN-00 and FIN-02 are explicitly out of scope for this migration.
+FIN-00 remains out of scope for this migration. FIN-02 is covered by
+`perf-02-budget-runtime-migration.md`.
 
 ## FIN-02 — Budget screen data
 
@@ -75,24 +76,24 @@ FIN-00 and FIN-02 are explicitly out of scope for this migration.
 | Domain | finance |
 | Consumer hook | `useBudgetScreenData` in `domains/finance/hooks/useBudgetScreenData.ts` |
 | Repository / Convex query | `budgetRepository.getActive` + `categoryRepository.list` + `budgetRuleRepository.listByBudget/listByUser` |
-| Query key | user + active budget + category scope + budget version |
+| Query key | `user:${userId}:finance.budget-screen-data:v1` |
 | Inputs | user, active budget, category/grant scope |
 | Output snapshot | budget rules and categories; empty/loading states |
 | Criticality | important |
 | User-visible deadline | first viewport/interaction |
-| Freshness policy | refresh key/write count driven |
+| Freshness policy | shared runtime snapshot; refresh key invalidates the keyed entry |
 | Source of truth | SQLite |
 | Local-first behavior | budgets and categories available offline |
 | Invalidation scope | budgets, budget rules, categories, grants |
 | Remote invalidation | delta sync/watermark |
-| Cancellation | effect cancellation guard |
-| Deduplication | active budget/category group plus dependent rules; pending |
-| Retention | while mounted |
+| Cancellation | logical generation guard; no transport cancellation |
+| Deduplication | one in-flight promise per key across the initial pair and dependent rules |
+| Retention | bounded shared runtime (100 entries), user/all clear support |
 | Preload | never measured; no change |
 | Mounting | on demand |
 | Concurrency | initial pair coordinated; rules follow active budget |
 | Restore/logout behavior | existing repository queue and DB clear |
 | Error contract | existing screen error fallback |
 | Metrics | `finance.budget-screen-data` opt-in duration; SQL/render pending |
-| Current evidence | `perf-00-baseline.md`; ownership documented, runtime timing pending |
-| Owner / next action | `perf-01-query-runtime-contract-and-finance-inventory` |
+| Current evidence | `perf-00-baseline.md`; runtime migration preserves the existing read order |
+| Owner / next action | follow-up performance measurement |
