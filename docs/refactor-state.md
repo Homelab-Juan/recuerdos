@@ -61,6 +61,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 ## Backlog / Suggested next steps
 - [x] perf-00-baseline — accepted with limitations (2026-08-28): coarse Android release-APK evidence from Android 15/API 35 physical hardware and an API 37 emulator is accepted only for limited documentation closure and starting architecture discovery; Android 10/API 29, runtime instrumentation, the full diagnostic matrix, and offline/restore/logout evidence remain follow-ups. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. No causal bottleneck ranking or optimization claim was made. See `docs/performance/perf-00-baseline.md`.
 - [x] perf-01-query-runtime-contract-and-finance-inventory — done (`a447106`): bounded slice migrated Transactions to the runtime; logout wiring and FIN-00/FIN-02 migration remain follow-ups.
+- [x] perf-02-budget-runtime-migration — done (`2b2b3a6`).
 - [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [x] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; done (`0c2f702`).
 - [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
@@ -104,3 +105,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - app-performance-program: Documentation approved in commit `43e9cb5`.
 - perf-00-baseline: Accepted with limitations on 2026-08-28. Coarse Android evidence was sufficient only for limited documentation closure and starting architecture discovery, but runtime instrumentation produced no records; Android 10, the full matrix, offline/restore/logout validation, and causal bottleneck analysis remain open. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. Suggested next task is `perf-01-query-runtime-contract-and-finance-inventory`; no task file was created.
 - perf-01-query-runtime-contract-and-finance-inventory: Bounded slice migrated Transactions to the runtime; logout wiring and FIN-00/FIN-02 migration remain follow-ups.
+- perf-02-budget-runtime-migration: FIN-02 is now runtime-backed; dashboard migration and logout wiring remain follow-ups.
