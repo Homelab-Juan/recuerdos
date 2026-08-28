@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { invalidateQueryRuntime } from '@/lib/queryRuntime'
 
 /**
  * Table-scoped write versions for local-first reactivity.
@@ -43,6 +44,7 @@ export function subscribeToWriteCount(scope: WriteScope, listener: () => void): 
 /** Notify consumers that a local row in this table changed. */
 export function bumpWriteCount(tableName: string): void {
   _versions.set(tableName, ++_nextVersion)
+  invalidateQueryRuntime(tableName)
   for (const cb of _listeners.get(tableName) ?? []) cb()
 }
 

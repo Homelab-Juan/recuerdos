@@ -43,27 +43,29 @@ support a causal bottleneck ranking or optimization claim.
 | Domain | finance |
 | Consumer hook | `useTransactionsScreenData` in `domains/finance/hooks/useTransactionsScreenData.ts` |
 | Repository / Convex query | `transactionRepository.list(userId, {}, 1)` + `recurringRepository.listUpcoming(userId)` |
-| Query key | user + transaction scope/filter/page + recurring horizon + version |
+| Query key | `user:${userId}:finance.transactions-screen-data:v1` |
 | Inputs | user, current finance scope, first transaction page, upcoming horizon |
 | Output snapshot | hasTransactions boolean and upcoming recurring entries |
 | Criticality | important |
 | User-visible deadline | first viewport |
-| Freshness policy | refresh key/write count driven |
+| Freshness policy | shared snapshot, 1s fresh window, stale-while-refresh |
 | Source of truth | SQLite |
 | Local-first behavior | first page and recurring entries available offline |
 | Invalidation scope | transactions, recurring, grants |
 | Remote invalidation | delta sync/watermark |
-| Cancellation | effect cancellation guard |
-| Deduplication | two coordinated reads; duplicate-read count pending |
-| Retention | while mounted |
+| Cancellation | logical generation guard; no transport cancellation |
+| Deduplication | one in-flight promise per key around the existing `Promise.all` pair |
+| Retention | bounded shared runtime (100 entries), user/all clear support |
 | Preload | never measured; no change |
 | Mounting | on demand |
 | Concurrency | bounded coordinated reads under existing policy |
 | Restore/logout behavior | existing repository queue and DB clear |
 | Error contract | existing screen error fallback |
 | Metrics | `finance.transactions-screen-data` opt-in duration; SQL/render pending |
-| Current evidence | `perf-00-baseline.md`; ownership documented, runtime timing pending |
-| Owner / next action | `perf-01-query-runtime-contract-and-finance-inventory` |
+| Current evidence | `perf-00-baseline.md`; runtime contract added, timing pending |
+| Owner / next action | FIN-00 and FIN-02 intentionally remain unmigrated |
+
+FIN-00 and FIN-02 are explicitly out of scope for this migration.
 
 ## FIN-02 — Budget screen data
 
