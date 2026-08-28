@@ -59,6 +59,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 (none yet)
 
 ## Backlog / Suggested next steps
+- [ ] perf-00-baseline — pending; prerequisites: none. Approved app performance program decisions: Android-first; keep the Android API 24 distribution floor; use Android 10 as the baseline and iOS 16.4; release APK/emulator first, then a physical LineageOS phone if emulator evidence is insufficient; SQLite remains the source of truth; keep SyncEngine serialized; use selective preload/snapshots; add bounded concurrency/workers only after measurement; logout clears the database; writes during restore queue safely; Social is phase two; OPFS is separate.
 - [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [x] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; done (`0c2f702`).
 - [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
@@ -99,3 +100,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - bug-finance-fitness-entry: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 22/22, and the full suite passed 1481 tests with two documented pre-existing failures. Native smoke testing remains required. No prohibited files changed.
 - bug-finance-startup-optimization: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 34/34, and the full suite passed 1482 tests with two documented pre-existing failures. Typecheck and domain checks were permission-blocked; native/manual verification remains recommended. No prohibited files changed.
 - bug-finance-overview-warm-loading: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 5/5, and the full suite passed 1483 tests with three documented pre-existing failures. Typecheck and domain checks were permission-blocked; native smoke testing remains recommended. No prohibited files changed.
+- app-performance-program: Documentation approved in commit `43e9cb5`.
