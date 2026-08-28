@@ -1,8 +1,9 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
 import type { HealthEvent } from '@/lib/types/health';
+import { useStaleWhileRevalidate } from '@/shared/hooks';
 
 function dataAsRecord(data: unknown): Record<string, unknown> {
   return (data ?? {}) as Record<string, unknown>;
@@ -66,10 +67,10 @@ interface InjectionCycleItem {
 }
 
 interface HealthTimelineData {
-  weightHistory: WeightHistoryItem[] | undefined;
-  measurementHistory: MeasurementHistoryItem[] | undefined;
-  healthMeasurementHistory: HealthMeasurementHistoryItem[] | undefined;
-  injectionCycles: InjectionCycleItem[] | undefined;
+  weightHistory: WeightHistoryItem[];
+  measurementHistory: MeasurementHistoryItem[];
+  healthMeasurementHistory: HealthMeasurementHistoryItem[];
+  injectionCycles: InjectionCycleItem[];
 }
 
 export function useHealthTimeline(
@@ -81,38 +82,13 @@ export function useHealthTimeline(
 ) {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
-  const prevEnabledRef = useRef<boolean | undefined>(undefined);
-  const [data, setData] = useState<HealthTimelineData | undefined>(undefined);
-
-  useEffect(() => {
-    // Only clear state when enabled transitions off — never skip reloads when
-    // refreshKey / other deps change while still enabled (local SQLite reads
-    // must re-run after config saves on other SwipeableTabs screens).
-    if (!enabled) {
-      if (prevEnabledRef.current !== false) {
-        setData({
-          weightHistory: [],
-          measurementHistory: [],
-          healthMeasurementHistory: [],
-          injectionCycles: [],
-        });
-        prevEnabledRef.current = false;
-      }
-      return;
-    }
-
-    prevEnabledRef.current = true;
-    if (!userId) return;
-
-    let cancelled = false;
-
-    Promise.all([
+  const load = useCallback(async (): Promise<HealthTimelineData> => {
+    if (!userId) return { weightHistory: [], measurementHistory: [], healthMeasurementHistory: [], injectionCycles: [] };
+    const [weightTrackers, measurementTrackers, medicationTrackers] = await Promise.all([
       trackerRepository.list(userId, { type: 'weight' }),
       trackerRepository.list(userId, { type: 'measurement' }),
       trackerRepository.list(userId, { type: 'medication' }),
-    ]).then(([weightTrackers, measurementTrackers, medicationTrackers]) => {
-      if (cancelled) return;
-
+    ]);
       const weightTracker = weightTrackers[0];
       const measurementTracker = measurementTrackers[0];
       const medicationTracker = medicationTrackers[0];
@@ -120,7 +96,7 @@ export function useHealthTimeline(
       const now = Date.now();
       const since = now - 365 * 24 * 60 * 60 * 1000;
 
-      Promise.all([
+    const [weightEvents, measurementEvents, medicationEvents] = await Promise.all([
         weightTracker
           ? eventRepository.listByTracker(userId, weightTracker.id, { limit: Math.max(limit, 365), since })
           : Promise.resolve<HealthEvent[]>([]),
@@ -133,10 +109,9 @@ export function useHealthTimeline(
               since,
             })
           : Promise.resolve<HealthEvent[]>([]),
-      ]).then(([weightEvents, measurementEvents, medicationEvents]) => {
-        if (cancelled) return;
+    ]);
 
-        const weightHistory: WeightHistoryItem[] = weightEvents
+    const weightHistory: WeightHistoryItem[] = weightEvents
           .filter(isWeightEvent)
           .map((event) => {
             const data = dataAsRecord(event.data);
@@ -221,22 +196,28 @@ export function useHealthTimeline(
               })
           : [];
 
-        setData({
+    return {
           weightHistory,
           measurementHistory,
           healthMeasurementHistory,
           injectionCycles,
-        });
-      });
-    });
-
-    return () => { cancelled = true; };
-  }, [userId, enabled, todayKey, limit, includeInjectionCycles, refreshKey, localRefreshKey, writeCount]);
-
-  return data ?? {
-    weightHistory: undefined,
-    measurementHistory: undefined,
-    healthMeasurementHistory: undefined,
-    injectionCycles: undefined,
+        };
+  }, [userId, todayKey, limit, includeInjectionCycles]);
+  const result = useStaleWhileRevalidate(load, {
+    enabled,
+    resourceKey: `${userId}:${todayKey}:${limit}:${includeInjectionCycles}`,
+    refreshKey: `${refreshKey}:${localRefreshKey}:${writeCount}`,
+  });
+  return {
+    ...(result.data ?? {
+    weightHistory: [],
+    measurementHistory: [],
+    healthMeasurementHistory: [],
+    injectionCycles: [],
+    }),
+    isLoading: result.isLoading,
+    isRefreshing: result.isRefreshing,
+    error: result.error,
+    refetch: result.refetch,
   };
 }

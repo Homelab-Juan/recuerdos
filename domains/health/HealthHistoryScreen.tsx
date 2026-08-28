@@ -22,6 +22,7 @@ import { devHealthLog } from './devLog';
 import { EntryEditModal } from './components/editors/EntryEditModal';
 import { InjectionDayEditor } from './components/editors/InjectionDayEditor';
 import { useHealthTimeline } from './hooks/useHealthTimeline';
+import { useStaleWhileRevalidate } from '@/shared/hooks';
 import { useInjectionCycle } from './hooks/useInjectionCycle';
 import type { HealthHistoryTab } from './types/health.types';
 import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants/healthDefaults';
@@ -44,16 +45,9 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const todayKey = toDayKey(new Date());
   const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
   // Local setup — matches configuration/dashboard (SQLite), not Convex cloud state.
-  const [setup, setSetup] = React.useState<LocalHistorySetup | undefined>(undefined);
-
-  React.useEffect(() => {
-    if (!userId) {
-      setSetup(undefined);
-      return;
-    }
-    let cancelled = false;
-    void trackerRepository.list(userId, { enabled: true }).then((trackers) => {
-      if (cancelled) return;
+  const setupQuery = React.useCallback(async (): Promise<LocalHistorySetup> => {
+    if (!userId) return { isConfigured: false, medication: 'none', measurementFields: [] };
+    const trackers = await trackerRepository.list(userId, { enabled: true });
       const weightTracker = trackers.find((tracker) => tracker.type === 'weight');
       const medicationTracker = trackers.find((tracker) => tracker.type === 'medication');
       const measurementTracker = trackers.find((tracker) => tracker.type === 'measurement');
@@ -62,7 +56,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
       const selectedFieldsRaw = Array.isArray(measurementConfig.fields)
         ? measurementConfig.fields
         : [];
-      setSetup({
+       return {
         isConfigured: Boolean(weightTracker),
         medication:
           typeof medicationConfig.selectedMedication === 'string'
@@ -71,12 +65,9 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
         measurementFields: selectedFieldsRaw.filter(
           (item): item is string => typeof item === 'string',
         ),
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, refreshKey, writeCount]);
+       };
+  }, [userId]);
+  const { data: setup, isLoading: isSetupLoading } = useStaleWhileRevalidate(setupQuery, { enabled: Boolean(userId), resourceKey: userId, refreshKey: `${refreshKey}:${writeCount}` });
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
   const [editingWeight, setEditingWeight] = React.useState<null | { id: HealthEventId; dayKey: string; weight: string; note: string }>(null);
@@ -88,7 +79,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const refresh = React.useCallback(() => setLocalRefresh((prev) => prev + 1), []);
   const hasMedicationTracking = setup?.medication !== 'none';
 
-  const { weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles } = useHealthTimeline(
+  const { weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles, isLoading: isTimelineLoading, isRefreshing: isTimelineRefreshing } = useHealthTimeline(
     Boolean(setup?.isConfigured),
     todayKey,
     140,
@@ -126,16 +117,14 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   React.useEffect(() => {
     if (!__DEV__) return;
     devHealthLog('history_query_state', {
-      setupState: setup === undefined ? 'loading' : setup === null ? 'null' : 'ready',
+      setupState: isSetupLoading ? 'loading' : setup === null ? 'null' : 'ready',
       isConfigured: setup?.isConfigured,
       refDataState: 'ready',
-      weightsState: weightHistory === undefined ? 'loading' : 'ready',
-      measurementsState: measurementHistory === undefined ? 'loading' : 'ready',
-      constantsState: healthMeasurementHistory === undefined ? 'loading' : 'ready',
-      injectionsState: injectionCycles === undefined ? 'loading' : 'ready',
+      timelineState: isTimelineLoading ? 'loading' : 'ready',
+      isRefreshing: isTimelineRefreshing,
       activeTab,
     });
-  }, [setup, weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles, activeTab]);
+  }, [setup, isSetupLoading, isTimelineLoading, isTimelineRefreshing, activeTab]);
 
   const onConfirmDelete = React.useCallback((onConfirm: () => void) => {
     showConfirm({
@@ -168,7 +157,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     setEditingHealthMeasurement({ id: item.eventId as HealthEventId, type: item.type, occurredAt: item.occurredAt, values, note: item.note ?? '' });
   };
 
-  if (!setup) {
+  if (isSetupLoading) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
         <Body>{t('health.loading')}</Body>
@@ -176,7 +165,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     );
   }
 
-  if (!setup.isConfigured) {
+  if (!setup?.isConfigured) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', paddingHorizontal: 16 }}>
         <EmptyState
@@ -193,12 +182,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const healthMeasurementRows = buildHealthMeasurementHistoryItems(healthMeasurementHistory as any);
 
   const renderTabContent = () => {
-    const isLoadingWeights = activeTab === 'weights' && weightHistory === undefined;
-    const isLoadingMeasurements = activeTab === 'measurements' && measurementHistory === undefined;
-    const isLoadingConstants = activeTab === 'constants' && healthMeasurementHistory === undefined;
-    const isLoadingInjections = activeTab === 'injections' && injectionCycles === undefined;
-
-    if (isLoadingWeights || isLoadingMeasurements || isLoadingConstants || isLoadingInjections) {
+    if (isTimelineLoading) {
       return (
         <Card>
           <View className="min-h-28 items-center justify-center gap-3">
@@ -208,9 +192,15 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
       );
     }
 
+    const refreshIndicator = isTimelineRefreshing
+      ? <Body color="subtext">{t('common.loading')}</Body>
+      : null;
+
     if (activeTab === 'weights') {
       return (
-        <HistoryList
+        <>
+          {refreshIndicator}
+          <HistoryList
           items={weightRows}
           emptyText={t('health.history_empty_weights')}
           onPressItem={openWeightEditor}
@@ -225,13 +215,16 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
-        />
+          />
+        </>
       );
     }
 
     if (activeTab === 'measurements') {
       return (
-        <HistoryList
+        <>
+          {refreshIndicator}
+          <HistoryList
           items={measurementRows}
           emptyText={t('health.history_empty_measurements')}
           onPressItem={openMeasurementsEditor}
@@ -246,13 +239,16 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
-        />
+          />
+        </>
       );
     }
 
     if (activeTab === 'constants') {
       return (
-        <HistoryList
+        <>
+          {refreshIndicator}
+          <HistoryList
           items={healthMeasurementRows}
           emptyText={t('health.history_empty_constants')}
           onPressItem={openHealthMeasurementEditor}
@@ -267,12 +263,14 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
-        />
+          />
+        </>
       );
     }
 
     return (
       <Stack space={12}>
+        {refreshIndicator}
         {(injectionCycles ?? []).length === 0 ? (
           <EmptyState title={t('health.history_empty_injections')} />
         ) : (

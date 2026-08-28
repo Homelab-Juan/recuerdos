@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useCurrentUserId } from '@/lib/auth';
 import { routineRepository } from '@/lib/repositories';
 import { useSwipeableTab } from '@/shared/ui/components';
 import type { ExerciseRef } from '@/lib/types/fitness';
 import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
 import type { ExerciseId, RoutineId } from '@/lib/types/branded';
+import { useStaleWhileRevalidate } from '@/shared/hooks';
 
 function exerciseRefToDomain(ref: ExerciseRef, routineId: RoutineId): Exercise {
   return {
@@ -22,34 +23,19 @@ function exerciseRefToDomain(ref: ExerciseRef, routineId: RoutineId): Exercise {
 export function useRoutines() {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['fitness_routines', 'fitness_exercises']);
-  const [routines, setRoutines] = useState<Routine[]>([]);
   const [selectedId, setSelectedId] = useState<RoutineId | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const requestId = useRef(0);
-
-  const load = useCallback(async () => {
-    const currentRequest = ++requestId.current;
-    if (!userId) return;
-    setIsLoading(true);
-    try {
-      const data = await routineRepository.list(userId);
-      if (currentRequest === requestId.current) setRoutines(data);
-    } catch (e) {
-      console.error('[useRoutines] load failed', e);
-      // Keep the last successful snapshot visible during a failed refresh.
-    } finally {
-      if (currentRequest === requestId.current) setIsLoading(false);
-    }
-  }, [userId]);
-
-  useEffect(() => { load(); }, [load, refreshKey, writeCount]);
+  const load = useCallback(() => userId ? routineRepository.list(userId) : Promise.resolve([]), [userId]);
+  const result = useStaleWhileRevalidate(load, { resourceKey: userId, refreshKey: `${refreshKey}:${writeCount}` });
+  const routines: Routine[] = result.data ?? [];
 
   useEffect(() => {
     if (!routines.length) return;
     if (selectedId === null && routines.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedId(routines[0].id);
     } else if (selectedId !== null && !routines.find((r) => r.id === selectedId)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedId(routines[0]?.id ?? null);
     }
   }, [routines, selectedId]);
@@ -58,6 +44,7 @@ export function useRoutines() {
 
   useEffect(() => {
     if (!selectedId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setExercises([]);
       return;
     }
@@ -138,6 +125,10 @@ export function useRoutines() {
     setSelectedId,
     selectedRoutine,
     exercises,
+    isLoading: result.isLoading,
+    isRefreshing: result.isRefreshing,
+    error: result.error,
+    refetch: result.refetch,
     handleCreate,
     handleDelete,
     handleAddExercise,

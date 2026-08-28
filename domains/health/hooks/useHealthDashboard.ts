@@ -1,9 +1,10 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
 import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
 import type { HealthEvent } from '@/lib/types/health';
+import { useStaleWhileRevalidate } from '@/shared/hooks';
 
 const DEFAULT_MEDICATIONS = [
   'mounjaro',
@@ -329,49 +330,36 @@ export function useHealthDashboard() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
   const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
-
-  const [setup, setSetup] = useState<SetupState | undefined>(undefined);
-  const [dashboard, setDashboard] = useState<DashboardData | null | undefined>(undefined);
-
-  useEffect(() => {
-    if (!userId) { setSetup(undefined); return; }
-    let cancelled = false;
-
-    Promise.all([
+  const load = useCallback(async () => {
+    if (!userId) return null;
+    const [trackers, dashboardData, weightTrackers] = await Promise.all([
       trackerRepository.list(userId, { enabled: true }),
       trackerRepository.getDashboardData(userId, todayKey),
       trackerRepository.list(userId, { type: 'weight' }),
-    ]).then(async ([trackers, dashboardData, weightTrackers]) => {
-      if (cancelled) return;
-
-      const weightTracker = weightTrackers.find((t) => t.type === 'weight');
-      let weightHistory: { dayKey: string; weight: number }[] = [];
-      let latestWeightEvent: HealthEvent | null = null;
-      if (weightTracker) {
-        const allWeightEvents = await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1000 });
-        if (cancelled) return;
-        weightHistory = allWeightEvents.map((e) => {
-          const data = dataAsRecord(e.data);
+    ]);
+    const weightTracker = weightTrackers.find((t) => t.type === 'weight');
+    let weightHistory: { dayKey: string; weight: number }[] = [];
+    let latestWeightEvent: HealthEvent | null = null;
+    if (weightTracker) {
+      const allWeightEvents = await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1000 });
+      weightHistory = allWeightEvents.map((e) => {
+            const data = dataAsRecord(e.data);
           if (e.trackerType === 'weight' && typeof data.weight === 'number') {
             return { dayKey: e.dayKey, weight: data.weight as number };
           }
           return null;
-        }).filter((x): x is { dayKey: string; weight: number } => x !== null).reverse();
-        // Use the latest weight from all time, not just today
-        if (allWeightEvents.length > 0) {
-          latestWeightEvent = allWeightEvents[0];
-        }
-      }
-
-      const setupState = deriveSetupState(trackers, latestWeightEvent);
-      setSetup(setupState);
-
-      const db = buildDashboard(setupState, trackers, dashboardData.todayEvents, todayKey, weightHistory);
-      setDashboard(db);
-    });
-
-    return () => { cancelled = true; };
-  }, [userId, todayKey, refreshKey, writeCount]);
+      }).filter((x): x is { dayKey: string; weight: number } => x !== null).reverse();
+      if (allWeightEvents.length > 0) latestWeightEvent = allWeightEvents[0];
+    }
+    const setupState = deriveSetupState(trackers, latestWeightEvent);
+    return { setup: setupState, dashboard: buildDashboard(setupState, trackers, dashboardData.todayEvents, todayKey, weightHistory) };
+  }, [userId, todayKey]);
+  const result = useStaleWhileRevalidate(load, {
+    resourceKey: userId,
+    refreshKey: `${refreshKey}:${writeCount}`,
+  });
+  const setup = result.data?.setup;
+  const dashboard = result.data?.dashboard;
 
   const hasMedicationTracking = setup?.medication !== 'none';
 
@@ -380,7 +368,10 @@ export function useHealthDashboard() {
   const showDashboardEmpty = !showSetup && dashboard === null;
 
   return {
-    isLoading: !setup,
+    isLoading: result.isLoading,
+    isRefreshing: result.isRefreshing,
+    error: result.error,
+    refetch: result.refetch,
     setup,
     dashboard,
     hasMedicationTracking,

@@ -2,8 +2,9 @@ import { useCurrentUserId } from '@/lib/auth';
 import { eventRepository, trackerRepository, workoutRepository } from '@/lib/repositories';
 import type { HealthEvent, HealthTracker } from '@/lib/types/health';
 import { useSwipeableTab } from '@/shared/ui/components';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { Workout } from '@/lib/types/fitness';
+import { useStaleWhileRevalidate } from '@/shared/hooks';
 
 export interface StepsHistoryEntry {
   dayKey: string;
@@ -145,39 +146,19 @@ export function useActivityDay(selectedDayKey: string, limit = 90, _historyDays 
   const { refreshKey: healthRefreshKey, writeCount: healthWriteCount } = useSwipeableTab(['health_trackers', 'health_events']);
   const monthKey = selectedDayKey.substring(0, 7);
 
-  const [ingestedWorkouts, setIngestedWorkouts] = useState<Workout[] | undefined>(undefined);
-  const [stepsTracker, setStepsTracker] = useState<HealthTracker | null | undefined>(undefined);
-  const [stepsEvents, setStepsEvents] = useState<HealthEvent[] | undefined>(undefined);
   const [stepsRefreshNonce, setStepsRefreshNonce] = useState(0);
-
-  useEffect(() => {
-    if (!userId) { setIngestedWorkouts(undefined); return; }
-    let cancelled = false;
-    workoutRepository.listWorkouts(userId, { userId, limit }).then((data) => {
-      if (cancelled) return;
-      setIngestedWorkouts(data);
-    });
-    return () => { cancelled = true; };
-  }, [userId, limit, fitnessRefreshKey, fitnessWriteCount]);
-
-  useEffect(() => {
-    if (!userId) { setStepsTracker(undefined); setStepsEvents(undefined); return; }
-    let cancelled = false;
-    trackerRepository.list(userId, { type: 'steps' }).then((trackers) => {
-      if (cancelled) return;
-      const tracker = trackers[0];
-      setStepsTracker(tracker ?? null);
-      if (!tracker) {
-        setStepsEvents([]);
-        return;
-      }
-      eventRepository.listByTracker(userId, tracker.id, { limit }).then((events) => {
-        if (cancelled) return;
-        setStepsEvents(events);
-      });
-    });
-    return () => { cancelled = true; };
-  }, [userId, limit, healthRefreshKey, stepsRefreshNonce, healthWriteCount]);
+  const workoutsQuery = useCallback(() => userId ? workoutRepository.listWorkouts(userId, { userId, limit }) : Promise.resolve<Workout[]>([]), [userId, limit]);
+  const workoutsResult = useStaleWhileRevalidate(workoutsQuery, { enabled: Boolean(userId), resourceKey: userId, refreshKey: `${fitnessRefreshKey}:${fitnessWriteCount}` });
+  const { data: ingestedWorkouts } = workoutsResult;
+  const trackerQuery = useCallback(async () => {
+    if (!userId) return { tracker: null as HealthTracker | null, events: [] as HealthEvent[] };
+    const tracker = (await trackerRepository.list(userId, { type: 'steps' }))[0] ?? null;
+    return { tracker, events: tracker ? await eventRepository.listByTracker(userId, tracker.id, { limit }) : [] };
+  }, [userId, limit]);
+  const stepsResult = useStaleWhileRevalidate(trackerQuery, { enabled: Boolean(userId), resourceKey: `${userId}:${limit}`, refreshKey: `${healthRefreshKey}:${healthWriteCount}:${stepsRefreshNonce}` });
+  const { data: stepsData } = stepsResult;
+  const stepsTracker = stepsData?.tracker;
+  const stepsEvents = stepsData?.events;
 
   const refreshSteps = useCallback(() => setStepsRefreshNonce((n) => n + 1), []);
 
@@ -208,5 +189,8 @@ export function useActivityDay(selectedDayKey: string, limit = 90, _historyDays 
     stepsDashboard,
     stepsTracker,
     refreshSteps,
+    isLoading: workoutsResult.isLoading || stepsResult.isLoading,
+    isRefreshing: workoutsResult.isRefreshing || stepsResult.isRefreshing,
+    error: workoutsResult.error ?? stepsResult.error,
   };
 }

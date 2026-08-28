@@ -94,6 +94,7 @@
     "eslint-config-expo": "~57.0.0",
     "knip": "^6.29.0",
     "postcss": "^8.5.8",
+    "react-test-renderer": "^19.2.3",
     "tailwindcss": "^4.2.1",
     "typescript": "~6.0.3",
     "vitest": "^2.1.8"

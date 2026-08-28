@@ -4,6 +4,7 @@ import { trackerRepository, eventRepository } from '@/lib/repositories';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { parseLocalizedDecimal } from '@/shared/utils/numberUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useStaleWhileRevalidate } from '@/shared/hooks';
 
 const DEFAULT_MEDICATIONS = [
   'mounjaro',
@@ -61,7 +62,31 @@ export function useHealthSettings() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
   const writeCount = useWriteCount(['health_trackers', 'health_events']);
-  const [setup, setSetup] = useState<SetupState | undefined>(undefined);
+  const loadSetup = useCallback(async (): Promise<SetupState> => {
+    if (!userId) return { isConfigured: false, currentWeight: undefined, currentSteps: undefined, goalForMonth: undefined, defaultDailyGoalSteps: undefined, dailyGoalCalories: undefined, goalWeight: undefined, desiredLossRate: 0.5, medication: 'none', measurementFields: [] };
+    const trackers = await trackerRepository.list(userId, { enabled: true });
+    const weightTracker = trackers.find((t) => t.type === 'weight');
+    const stepsTracker = trackers.find((t) => t.type === 'steps');
+    const caloriesTracker = trackers.find((t) => t.type === 'calories');
+    const medicationTracker = trackers.find((t) => t.type === 'medication');
+    const measurementTracker = trackers.find((t) => t.type === 'measurement');
+    const weightEvents = weightTracker ? await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1 }) : [];
+    const weightData = (weightEvents.find((e) => (e.data as any)?.entryType === 'weight')?.data ?? {}) as Record<string, unknown>;
+    const weightConfig = (weightTracker?.config ?? {}) as Record<string, unknown>;
+    const stepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
+    const caloriesConfig = (caloriesTracker?.config ?? {}) as Record<string, unknown>;
+    const medicationConfig = (medicationTracker?.config ?? {}) as Record<string, unknown>;
+    const measurementConfig = (measurementTracker?.config ?? {}) as Record<string, unknown>;
+    const calories = typeof caloriesConfig.goalDailyCalories === 'number' ? caloriesConfig.goalDailyCalories : caloriesConfig.goalDaily;
+    return { isConfigured: Boolean(weightTracker), currentWeight: typeof weightData.weight === 'number' ? weightData.weight : undefined, currentSteps: undefined, goalForMonth: undefined,
+      defaultDailyGoalSteps: typeof stepsConfig.defaultDailyGoalSteps === 'number' ? stepsConfig.defaultDailyGoalSteps : undefined,
+      dailyGoalCalories: typeof calories === 'number' && calories > 0 ? Math.round(calories) : undefined,
+      goalWeight: typeof weightConfig.goalWeight === 'number' ? weightConfig.goalWeight : undefined,
+      desiredLossRate: typeof weightConfig.desiredLossRate === 'number' ? weightConfig.desiredLossRate : 0.5,
+      medication: coerceMedication(typeof medicationConfig.selectedMedication === 'string' ? medicationConfig.selectedMedication : 'none'),
+      measurementFields: Array.isArray(measurementConfig.fields) ? measurementConfig.fields.filter((x): x is string => typeof x === 'string') : [] };
+  }, [userId]);
+  const { data: setup, isLoading } = useStaleWhileRevalidate(loadSetup, { enabled: Boolean(userId), resourceKey: userId, refreshKey: writeCount });
   const [savingSetup, setSavingSetup] = useState(false);
 
   const [currentWeight, setCurrentWeight] = useState('');
@@ -89,87 +114,6 @@ export function useHealthSettings() {
     });
   }, []);
 
-  useEffect(() => {
-    if (!userId) { setSetup(undefined); return; }
-    let cancelled = false;
-
-    trackerRepository.list(userId, { enabled: true }).then(async (trackers) => {
-      if (cancelled) return;
-
-      const weightTracker = trackers.find((t) => t.type === 'weight');
-      const stepsTracker = trackers.find((t) => t.type === 'steps');
-      const caloriesTracker = trackers.find((t) => t.type === 'calories');
-      const medicationTracker = trackers.find((t) => t.type === 'medication');
-      const measurementTracker = trackers.find((t) => t.type === 'measurement');
-
-      let currentWeightVal: number | undefined;
-      if (weightTracker) {
-        const weightEvents = await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1 });
-        const latestWeightEvent = weightEvents.find((e) => {
-          const d = (e.data ?? {}) as unknown as Record<string, unknown>;
-          return d.entryType === 'weight' && typeof d.weight === 'number';
-        });
-        const latestWeightData = (latestWeightEvent?.data ?? {}) as unknown as Record<string, unknown>;
-        currentWeightVal =
-          typeof latestWeightData.weight === 'number' ? latestWeightData.weight : undefined;
-      }
-
-      const medicationConfig = (medicationTracker?.config ?? {}) as Record<string, unknown>;
-      const selectedMedication = coerceMedication(
-        typeof medicationConfig.selectedMedication === 'string'
-          ? medicationConfig.selectedMedication
-          : 'none',
-      );
-
-      const measurementConfig = (measurementTracker?.config ?? {}) as Record<string, unknown>;
-      const selectedFieldsRaw = Array.isArray(measurementConfig.fields)
-        ? measurementConfig.fields
-        : [];
-      const measurementFieldsVal = selectedFieldsRaw.filter(
-        (item): item is string => typeof item === 'string',
-      );
-
-      const weightConfig = (weightTracker?.config ?? {}) as Record<string, unknown>;
-      const savedGoalWeight = typeof weightConfig.goalWeight === 'number'
-        ? weightConfig.goalWeight
-        : undefined;
-      const savedDesiredLossRate = typeof weightConfig.desiredLossRate === 'number'
-        ? weightConfig.desiredLossRate
-        : 0.5;
-
-      const stepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
-      const defaultDailyGoalSteps = typeof stepsConfig.defaultDailyGoalSteps === 'number'
-        ? stepsConfig.defaultDailyGoalSteps
-        : undefined;
-
-      const caloriesConfig = (caloriesTracker?.config ?? {}) as Record<string, unknown>;
-      const dailyGoalCaloriesRaw =
-        typeof caloriesConfig.goalDailyCalories === 'number'
-          ? caloriesConfig.goalDailyCalories
-          : typeof caloriesConfig.goalDaily === 'number'
-            ? caloriesConfig.goalDaily
-            : undefined;
-      const dailyGoalCalories =
-        typeof dailyGoalCaloriesRaw === 'number' && dailyGoalCaloriesRaw > 0
-          ? Math.round(dailyGoalCaloriesRaw)
-          : undefined;
-
-      setSetup({
-        isConfigured: Boolean(weightTracker),
-        currentWeight: currentWeightVal,
-        currentSteps: undefined,
-        goalForMonth: undefined,
-        defaultDailyGoalSteps,
-        dailyGoalCalories,
-        goalWeight: savedGoalWeight,
-        desiredLossRate: savedDesiredLossRate,
-        medication: selectedMedication,
-        measurementFields: measurementFieldsVal,
-      });
-    });
-
-    return () => { cancelled = true; };
-  }, [userId, writeCount]);
 
   const medications = useMemo(() => {
     if (setup?.medication && setup.medication !== 'none') {
@@ -353,7 +297,7 @@ export function useHealthSettings() {
   }, [userId, currentWeight, goalWeight, lossRate, dailyCaloriesGoal, todayKey]);
 
   return {
-    isLoading: !setup,
+    isLoading,
     medications,
     availableMeasurements,
     savingSetup,

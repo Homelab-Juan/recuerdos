@@ -1,4 +1,4 @@
-import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/workout.types';
+import type { Log, NoteDoc } from '@/domains/workouts/types/workout.types';
 import { useCurrentUserId } from '@/lib/auth';
 import { routineRepository, trackerRepository, workoutRepository } from '@/lib/repositories';
 import { toDayKey } from '@/shared/utils/dateUtils';
@@ -6,8 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { useActivityDay } from './useActivityDay';
 import type { ExerciseId, RoutineId } from '@/lib/types/branded';
-import type { CalendarAssignment, ExerciseNote, WorkoutLog } from '@/lib/types/fitness';
+import type { ExerciseNote, WorkoutLog } from '@/lib/types/fitness';
 import type { HealthTracker } from '@/lib/types/health';
+import { useStaleWhileRevalidate } from '@/shared/hooks';
 
 function devLog(event: string, data?: Record<string, unknown>) {
   if (__DEV__) console.log(`[workout] ${event}`, data);
@@ -35,127 +36,86 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
   const prevSessionDayKeyRef = useRef<string | null>(null);
+  type PendingWrite<T> = { sequence: number; value: T; result?: T; failed?: boolean };
+  type WriteState<T> = { base: T | undefined; writes: Map<number, PendingWrite<T>> };
+  const logWritesRef = useRef(new Map<string, WriteState<WorkoutLog>>());
+  const noteWritesRef = useRef(new Map<string, WriteState<ExerciseNote>>());
+  const writeSequenceRef = useRef(0);
+  const writeScope = `${userId}:${selectedDayKey}`;
+  const activeWriteScopeRef = useRef(writeScope);
+  activeWriteScopeRef.current = writeScope;
+
+  useEffect(() => {
+    logWritesRef.current.clear();
+    noteWritesRef.current.clear();
+  }, [userId, selectedDayKey]);
+
+  // Writes are replayed in sequence order, so overlapping saves cannot roll back
+  // a newer optimistic value when an older request settles later.
+  const reconcileWrite = useCallback(<T,>(
+    result: { updateData: (updater: (current: T[] | undefined) => T[]) => void },
+    states: Map<string, WriteState<T>>,
+    key: string,
+    sequence: number,
+    success: T | undefined,
+    matches: (value: T) => boolean,
+  ) => {
+    const state = states.get(key);
+    if (!state) return;
+    const write = state.writes.get(sequence);
+    if (!write) return;
+    write.result = success;
+    write.failed = success === undefined;
+    const latest = [...state.writes.values()]
+      .filter((entry) => !entry.failed)
+      .sort((a, b) => a.sequence - b.sequence)
+      .at(-1);
+    const replacement = latest?.result ?? latest?.value ?? state.base;
+    result.updateData((current = []) => {
+      const withoutTarget = current.filter((value) => !matches(value));
+      return replacement === undefined ? withoutTarget : [...withoutTarget, replacement];
+    });
+    if ([...state.writes.values()].every((entry) => entry.failed !== undefined || entry.result !== undefined)) states.delete(key);
+  }, []);
 
   const monthKey = monthKeyFromDayKey(selectedDayKey);
-
-  // ── Local state (fitness data from repositories) ─────────────────────
-  const [assignment, setAssignment] = useState<CalendarAssignment | null | undefined>(undefined);
-  const [assignmentRoutineName, setAssignmentRoutineName] = useState<string | undefined>(undefined);
-  const [exercises, setExercises] = useState<Exercise[]>([]);
-  const [rawLogs, setRawLogs] = useState<WorkoutLog[]>([]);
-  const [rawNotes, setRawNotes] = useState<ExerciseNote[]>([]);
-  const [rawPrevLogs, setRawPrevLogs] = useState<WorkoutLog[]>([]);
-  const [rawPrevNotes, setRawPrevNotes] = useState<ExerciseNote[]>([]);
-  const [plannerRoutines, setPlannerRoutines] = useState<Routine[]>([]);
-  const [weekVolume, setWeekVolume] = useState<{ dayKey: string; volume: number }[]>([]);
-
-  const routineId: RoutineId | undefined = assignment?.routineId;
-  const exerciseIds = useMemo(() => exercises.map((e) => e.id), [exercises]);
-
-  // ── Load calendar assignment ─────────────────────────────────────────
-  useEffect(() => {
-    if (!userId) { setAssignment(undefined); return; }
-    let cancelled = false;
-    workoutRepository.getAssignmentForDay(userId, selectedDayKey).then((a) => {
-      if (cancelled) return;
-      setAssignment(a);
-      if (a) {
-        routineRepository.getById(a.routineId).then((r) => {
-          if (!cancelled) setAssignmentRoutineName(r?.name);
-        });
-      } else {
-        setAssignmentRoutineName(undefined);
-      }
-    });
-    return () => { cancelled = true; };
-  }, [userId, selectedDayKey, calendarRefreshKey, calendarWriteCount]);
-
-  // ── Load exercises when routine is known ──────────────────────────────
-  const prevRoutineRef = useRef<RoutineId | undefined>(undefined);
-  useEffect(() => {
-    if (!userId || !routineId) {
-      if (prevRoutineRef.current !== undefined) {
-        setExercises([]);
-        setRawPrevLogs([]);
-        setRawPrevNotes([]);
-        prevRoutineRef.current = undefined;
-      }
-      return;
-    }
-    prevRoutineRef.current = routineId;
-    let cancelled = false;
-    routineRepository.listExercises(routineId).then((refs) => {
-      if (cancelled) return;
-      setExercises(refs.map((ref) => ({
-        id: ref.exerciseId,
-        name: ref.name,
-        sets: ref.sets,
-        reps: ref.reps,
-        trackSides: ref.trackSides,
-        notes: ref.notes,
-      })));
-    });
-    return () => { cancelled = true; };
-  }, [userId, routineId, exerciseRefreshKey, exerciseWriteCount]);
-
-  // ── Load session data (logs + notes for the selected day) ────────────
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    Promise.all([
-      workoutRepository.getLogsForDay(userId, selectedDayKey),
-      workoutRepository.getNotesForDay(userId, selectedDayKey),
-    ]).then(([logsData, notesData]) => {
-      if (cancelled) return;
-      setRawLogs(logsData);
-      setRawNotes(notesData);
-    });
-    return () => { cancelled = true; };
-  }, [userId, selectedDayKey, logRefreshKey, logWriteCount]);
-
-  // ── Previous logs/notes ──────────────────────────────────────────────
-  useEffect(() => {
-    if (!userId || exerciseIds.length === 0) return;
-    let cancelled = false;
-    Promise.all([
-      workoutRepository.getPreviousLogsForExercises(userId, exerciseIds, selectedDayKey),
-      workoutRepository.getPreviousNotesForExercises(userId, exerciseIds, selectedDayKey),
-    ]).then(([logsData, notesData]) => {
-      if (cancelled) return;
-      setRawPrevLogs(logsData);
-      setRawPrevNotes(notesData);
-    });
-    return () => { cancelled = true; };
-  }, [userId, exerciseIds, selectedDayKey, logRefreshKey, logWriteCount]);
-
-  // ── Load planner routines ────────────────────────────────────────────
-  useEffect(() => {
-    if (!userId || !plannerVisible) { setPlannerRoutines([]); return; }
-    let cancelled = false;
-    routineRepository.list(userId).then((data) => {
-      if (cancelled) return;
-      setPlannerRoutines(data.map((r) => ({ id: r.id, name: r.name })));
-    });
-    return () => { cancelled = true; };
-  }, [userId, plannerVisible, routineRefreshKey, routineWriteCount]);
-
-  // ── Volume for range ─────────────────────────────────────────────────
   const today = new Date();
   const stripStartKey = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - pastDays));
-  const stripEndKey   = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7));
+  const stripEndKey = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7));
 
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    workoutRepository.getVolumeForRange(userId, stripStartKey, stripEndKey).then((data) => {
-      if (cancelled) return;
-      setWeekVolume(data);
-    });
-    return () => { cancelled = true; };
-  }, [userId, stripStartKey, stripEndKey, workoutRefreshKey, workoutWriteCount]);
+  const assignmentResult = useStaleWhileRevalidate(
+    useCallback(() => userId ? workoutRepository.getAssignmentForDay(userId, selectedDayKey) : Promise.resolve(null), [userId, selectedDayKey]),
+    { enabled: Boolean(userId), resourceKey: `${userId}:${selectedDayKey}`, refreshKey: `${calendarRefreshKey}:${calendarWriteCount}` },
+  );
+  const assignment = assignmentResult.data?.dayKey === selectedDayKey ? assignmentResult.data : undefined;
+  const routineId: RoutineId | undefined = assignment?.routineId;
+  const routineNameResult = useStaleWhileRevalidate(
+    useCallback(() => routineId ? routineRepository.getById(routineId).then((r) => r?.name) : Promise.resolve(undefined), [routineId]),
+    { enabled: Boolean(routineId), resourceKey: routineId, refreshKey: `${calendarRefreshKey}:${calendarWriteCount}` },
+  );
+  const exercisesResult = useStaleWhileRevalidate(
+    useCallback(() => routineId ? routineRepository.listExercises(routineId).then((refs) => refs.map((ref) => ({ id: ref.exerciseId, name: ref.name, sets: ref.sets, reps: ref.reps, trackSides: ref.trackSides, notes: ref.notes }))) : Promise.resolve([]), [routineId]),
+    { enabled: Boolean(routineId), resourceKey: routineId, refreshKey: `${exerciseRefreshKey}:${exerciseWriteCount}` },
+  );
+  const exercises = exercisesResult.data ?? [];
+  const exerciseIds = useMemo(() => exercises.map((e) => e.id), [exercises]);
+  const logsResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getLogsForDay(userId, selectedDayKey) : Promise.resolve([]), [userId, selectedDayKey]), { enabled: Boolean(userId), resourceKey: `${userId}:${selectedDayKey}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
+  const notesResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getNotesForDay(userId, selectedDayKey) : Promise.resolve([]), [userId, selectedDayKey]), { enabled: Boolean(userId), resourceKey: `${userId}:${selectedDayKey}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
+  const prevLogsResult = useStaleWhileRevalidate(useCallback(() => userId && assignment && exerciseIds.length ? workoutRepository.getPreviousLogsForExercises(userId, exerciseIds, selectedDayKey) : Promise.resolve([]), [userId, assignment, exerciseIds, selectedDayKey]), { enabled: Boolean(userId && assignment && exerciseIds.length), resourceKey: `${userId}:${selectedDayKey}:${exerciseIds.join(',')}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
+  const prevNotesResult = useStaleWhileRevalidate(useCallback(() => userId && assignment && exerciseIds.length ? workoutRepository.getPreviousNotesForExercises(userId, exerciseIds, selectedDayKey) : Promise.resolve([]), [userId, assignment, exerciseIds, selectedDayKey]), { enabled: Boolean(userId && assignment && exerciseIds.length), resourceKey: `${userId}:${selectedDayKey}:${exerciseIds.join(',')}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
+  const plannerResult = useStaleWhileRevalidate(useCallback(() => userId ? routineRepository.list(userId).then((data) => data.map((r) => ({ id: r.id, name: r.name }))) : Promise.resolve([]), [userId]), { enabled: Boolean(userId && plannerVisible), resourceKey: userId, refreshKey: `${routineRefreshKey}:${routineWriteCount}` });
+  const volumeResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getVolumeForRange(userId, stripStartKey, stripEndKey) : Promise.resolve([]), [userId, stripStartKey, stripEndKey]), { enabled: Boolean(userId), resourceKey: `${userId}:${stripStartKey}:${stripEndKey}`, refreshKey: `${workoutRefreshKey}:${workoutWriteCount}` });
+  const assignmentRoutineName = routineNameResult.data;
+  const rawLogs = logsResult.data ?? [];
+  const rawNotes = notesResult.data ?? [];
+  const rawPrevLogs = prevLogsResult.data ?? [];
+  const rawPrevNotes = prevNotesResult.data ?? [];
+  const plannerRoutines = plannerResult.data ?? [];
+  const weekVolume = volumeResult.data ?? [];
 
   // ── Local health/steps data ─────────────────────────────────────────
-  const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard, stepsTracker, refreshSteps } = useActivityDay(selectedDayKey);
+  const activityDay = useActivityDay(selectedDayKey);
+  const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard, stepsTracker, refreshSteps } = activityDay;
 
   const monthlyGoalsData = useMemo(() => {
     const goals: Record<string, { goal: number; isOverride: boolean }> = {};
@@ -178,21 +138,41 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     (exerciseId: ExerciseId, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
       if (!userId) return Promise.resolve();
       const t0 = Date.now();
+      const key = `${exerciseId}:${setNumber}:${side ?? ''}`;
+      const sequence = ++writeSequenceRef.current;
+      const optimistic: WorkoutLog = {
+        id: `optimistic-log-${sequence}`,
+        userId,
+        exerciseId,
+        dayKey: selectedDayKey,
+        setNumber,
+        reps,
+        weight,
+        ...(side ? { side } : {}),
+        createdAt: t0,
+        updatedAt: t0,
+      };
+      let state = logWritesRef.current.get(key);
+      if (!state) {
+        state = { base: undefined, writes: new Map() };
+        logWritesRef.current.set(key, state);
+      }
+      const writeState = state;
+      logsResult.updateData((current = []) => {
+        if (writeState.base === undefined) writeState.base = current.find((l) => l.exerciseId === exerciseId && l.setNumber === setNumber && l.side === (side ?? undefined));
+        writeState.writes.set(sequence, { sequence, value: optimistic });
+        return [...current.filter((l) => !(l.exerciseId === exerciseId && l.setNumber === setNumber && l.side === (side ?? undefined))), optimistic];
+      });
       const promise = workoutRepository.logSet(userId, { exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
       promise.then(
         ({ data }) => {
           devLog('set_save_ok', { exerciseId, setNumber, side, ms: Date.now() - t0 });
-          setRawLogs((prev) => {
-            const idx = prev.findIndex((l) => l.exerciseId === exerciseId && l.setNumber === setNumber && l.side === (side ?? undefined));
-            if (idx >= 0) {
-              const next = [...prev];
-              next[idx] = data;
-              return next;
-            }
-            return [...prev, data];
-          });
+          if (activeWriteScopeRef.current === writeScope) reconcileWrite(logsResult, logWritesRef.current, key, sequence, data, (l) => l.exerciseId === exerciseId && l.setNumber === setNumber && l.side === (side ?? undefined));
         },
-        (err: unknown) => devLog('set_save_fail', { exerciseId, setNumber, side, ms: Date.now() - t0, error: String(err) }),
+        (err: unknown) => {
+          devLog('set_save_fail', { exerciseId, setNumber, side, ms: Date.now() - t0, error: String(err) });
+          if (activeWriteScopeRef.current === writeScope) reconcileWrite(logsResult, logWritesRef.current, key, sequence, undefined, (l) => l.exerciseId === exerciseId && l.setNumber === setNumber && l.side === (side ?? undefined));
+        },
       );
       return promise;
     },
@@ -203,21 +183,30 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     (exerciseId: ExerciseId, notes: string) => {
       if (!userId) return Promise.resolve();
       const t0 = Date.now();
+      const key = String(exerciseId);
+      const sequence = ++writeSequenceRef.current;
+      const optimistic: ExerciseNote = { id: `optimistic-note-${sequence}`, userId, exerciseId, dayKey: selectedDayKey, notes, createdAt: t0, updatedAt: t0 };
+      let state = noteWritesRef.current.get(key);
+      if (!state) {
+        state = { base: undefined, writes: new Map() };
+        noteWritesRef.current.set(key, state);
+      }
+      const writeState = state;
+      notesResult.updateData((current = []) => {
+        if (writeState.base === undefined) writeState.base = current.find((n) => n.exerciseId === exerciseId);
+        writeState.writes.set(sequence, { sequence, value: optimistic });
+        return [...current.filter((n) => n.exerciseId !== exerciseId), optimistic];
+      });
       const promise = workoutRepository.upsertNote(userId, { exerciseId, dayKey: selectedDayKey, notes });
       promise.then(
         ({ data }) => {
           devLog('note_save_ok', { exerciseId, ms: Date.now() - t0 });
-          setRawNotes((prev) => {
-            const idx = prev.findIndex((n) => n.exerciseId === exerciseId);
-            if (idx >= 0) {
-              const next = [...prev];
-              next[idx] = data;
-              return next;
-            }
-            return [...prev, data];
-          });
+          if (activeWriteScopeRef.current === writeScope) reconcileWrite(notesResult, noteWritesRef.current, key, sequence, data, (n) => n.exerciseId === exerciseId);
         },
-        (err: unknown) => devLog('note_save_fail', { exerciseId, ms: Date.now() - t0, error: String(err) }),
+        (err: unknown) => {
+          devLog('note_save_fail', { exerciseId, ms: Date.now() - t0, error: String(err) });
+          if (activeWriteScopeRef.current === writeScope) reconcileWrite(notesResult, noteWritesRef.current, key, sequence, undefined, (n) => n.exerciseId === exerciseId);
+        },
       );
       return promise;
     },
@@ -228,9 +217,9 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     (nextRoutineId: RoutineId) => {
       if (!userId) return Promise.resolve();
       return workoutRepository.assignRoutine(userId, selectedDayKey, nextRoutineId).then(async ({ data }) => {
-        setAssignment(data);
+        assignmentResult.updateData(data);
         const r = await routineRepository.getById(nextRoutineId);
-        setAssignmentRoutineName(r?.name);
+        routineNameResult.updateData(r?.name);
       });
     },
     [userId, selectedDayKey],
@@ -240,8 +229,8 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     () => {
       if (!userId) return Promise.resolve();
       return workoutRepository.unassignDay(userId, selectedDayKey).then(() => {
-        setAssignment(null);
-        setAssignmentRoutineName(undefined);
+        assignmentResult.updateData(null);
+        routineNameResult.updateData(undefined);
       });
     },
     [userId, selectedDayKey],
@@ -301,7 +290,13 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const displayPreviousNotes = rawPrevNotes.map(noteFromRepo);
   const displayPreviousLogs = rawPrevLogs.map(logFromRepo);
 
-  const isLoading = assignment === undefined;
+  const isLoading = assignmentResult.isLoading || routineNameResult.isLoading || exercisesResult.isLoading ||
+    logsResult.isLoading || notesResult.isLoading || prevLogsResult.isLoading || prevNotesResult.isLoading ||
+    volumeResult.isLoading || (plannerVisible && plannerResult.isLoading) || activityDay.isLoading;
+  const isRefreshing = [assignmentResult, routineNameResult, exercisesResult, logsResult, notesResult,
+    prevLogsResult, prevNotesResult, plannerResult, volumeResult].some((result) => result.isRefreshing) || activityDay.isRefreshing;
+  const error = [assignmentResult, routineNameResult, exercisesResult, logsResult, notesResult,
+    prevLogsResult, prevNotesResult, plannerResult, volumeResult].find((result) => result.error)?.error ?? activityDay.error;
 
   const goalForMonth = healthSetup?.goalForMonth;
   const defaultDailyGoalSteps = healthSetup?.defaultDailyGoalSteps;
@@ -429,6 +424,8 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
 
   return {
     isLoading,
+    isRefreshing,
+    error,
     displayContext,
     displayExercises,
     displayLogs,
@@ -448,7 +445,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     handleSaveStepsGoal,
     handleStartEditingStepsGoal,
     routineId,
-    plannerLoading: plannerVisible && plannerRoutines.length === 0,
+    plannerLoading: plannerVisible && plannerResult.isLoading,
     plannerRoutines,
     handleLog,
     handleSaveNote,
