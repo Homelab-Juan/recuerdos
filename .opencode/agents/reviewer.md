@@ -19,6 +19,9 @@ permission:
     "ls *": allow
     "find *": allow
     "npm run test*": allow
+    "python*": allow
+    "tee *": allow
+    "printf *": allow
   read: allow
   glob: allow
   grep: allow
@@ -101,3 +104,4 @@ If you find a **major** violation (behavior change, significant scope creep), se
 - You MUST produce a review artifact
 - You MUST be independent from the Builder
 - You MUST NOT run code generation commands (npx convex codegen, npm run build, etc.)
+- The allowed `python`, `tee`, and `printf` commands are only for appending review artifacts under `docs/reviews/`.
