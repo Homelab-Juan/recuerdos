@@ -1,7 +1,8 @@
 import { useWriteCount } from '@/lib/repositories/writeCounter'
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
+import { useQueryRuntime } from '@/lib/queryRuntime'
 import { accountRepository } from '@/lib/repositories/finance/accountRepository'
 import { grantRepository } from '@/lib/repositories/finance/grantRepository'
 import type { Id } from '@/lib/convex/queries'
@@ -21,39 +22,25 @@ export type FinanceGrantListItem = {
 
 export function useVisibleAccounts() {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount(['share_grants', 'finance_accounts'])
-  const [accounts, setAccounts] = useState<FinanceAccount[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const [error, setError] = useState<unknown>()
-  const requestId = useRef(0)
-  const hasLoaded = useRef(false)
-
-  const load = useCallback(async () => {
-    const currentRequest = ++requestId.current
-    if (!userId) return
-    setIsLoading(!hasLoaded.current)
-    setIsRefreshing(hasLoaded.current)
-    setError(undefined)
-    try {
-      const data = await accountRepository.list(userId)
-      if (currentRequest === requestId.current) {
-        setAccounts(data as unknown as FinanceAccount[])
-        hasLoaded.current = true
-      }
-    } catch (e) {
-      if (currentRequest === requestId.current) setError(e)
-    } finally {
-      if (currentRequest === requestId.current) {
-        setIsLoading(false)
-        setIsRefreshing(false)
-      }
-    }
+  const runtimeKey = userId
+    ? `user:${userId}:finance.visible-accounts:v1`
+    : 'finance.visible-accounts:anonymous:v1'
+  const load = useCallback(() => {
+    if (!userId) return Promise.resolve([] as FinanceAccount[])
+    return accountRepository.list(userId) as unknown as Promise<FinanceAccount[]>
   }, [userId])
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['finance_accounts', 'share_grants'],
+  }), [userId])
+  const snapshot = useQueryRuntime<FinanceAccount[]>(runtimeKey, load, runtimeOptions)
 
-  useEffect(() => { load() }, [load, writeCount])
-
-  return { accounts, isLoading, isRefreshing, error }
+  return {
+    accounts: snapshot?.data ?? [],
+    isLoading: snapshot?.data === undefined && (snapshot === undefined || snapshot.isRefreshing),
+    isRefreshing: snapshot?.isRefreshing ?? false,
+    error: snapshot?.error,
+  }
 }
 
 export function useSharedAccounts() {

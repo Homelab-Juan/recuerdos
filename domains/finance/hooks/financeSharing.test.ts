@@ -28,4 +28,23 @@ describe('finance sharing hooks', () => {
     expect(content).toContain('listGrantsForEntity');
     expect(content).toContain('listMyGrants');
   });
+
+  it('uses query runtime for visible accounts with user-scoped keys and exact scopes', () => {
+    const content = fs.readFileSync(path.join(HOOKS_DIR, 'useFinanceSharing.ts'), 'utf-8');
+
+    expect(content).toContain('user:${userId}:finance.visible-accounts:v1');
+    expect(content).toContain("'finance.visible-accounts:anonymous:v1'");
+    expect(content).toContain("scopes: ['finance_accounts', 'share_grants']");
+    expect(content).toContain('accountRepository.list(userId)');
+    expect(content).toContain('useQueryRuntime<FinanceAccount[]>(runtimeKey, load, runtimeOptions)');
+  });
+
+  it('preserves the visible accounts result shape and stale runtime snapshots', () => {
+    const content = fs.readFileSync(path.join(HOOKS_DIR, 'useFinanceSharing.ts'), 'utf-8');
+
+    expect(content).toContain('accounts: snapshot?.data ?? []');
+    expect(content).toContain('isRefreshing: snapshot?.isRefreshing ?? false');
+    expect(content).toContain('error: snapshot?.error');
+    expect(content).toContain('isLoading: snapshot?.data === undefined');
+  });
 });
