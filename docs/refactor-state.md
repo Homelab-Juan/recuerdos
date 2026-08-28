@@ -59,6 +59,8 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [ ] Add focused temporal hook tests covering refresh behavior, refresh failures, successful empty results, and out-of-order request completion.
 - [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
 - [x] Reassess and, if appropriate, restore RouteErrorBoundary handling for persistent finance tab screens — done (`PENDING_COMMIT`).
+- [ ] Add an Expo Router/device-level test harness for native back and gesture navigation behavior.
+- [ ] Add retry/reset behavior for persistent finance tab error boundaries.
 - [ ] sync-web-persistence — Investigate the web `:memory:`/OPFS history and implement safe best-effort web SQLite persistence with a tested fallback to the current `:memory:` behavior if OPFS is unavailable or corrupted. Do not begin until the local-first render/readiness step is complete (commit `5093328`).
 
 ## Deviations from plan
