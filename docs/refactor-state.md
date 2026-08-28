@@ -56,7 +56,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 
 ## Backlog / Suggested next steps
 - [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
-- [ ] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; pending independent review.
+- [x] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; done (`0c2f702`).
 - [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
 - [x] Reassess and, if appropriate, restore RouteErrorBoundary handling for persistent finance tab screens — done (`PENDING_COMMIT`).
 - [ ] Add an Expo Router/device-level test harness for native back and gesture navigation behavior.
@@ -89,4 +89,5 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - bug-05: Serialized and coalesced sync cycles to avoid overlapping or redundant work.
 - bug-06: Stage 1 stale-while-revalidate completed. The implementation touched shared finance hooks (`useFinanceSharing`, `useFinanceScreenData`, `useTransactions`); `WealthScreen.tsx` and Wealth-specific files remained unchanged.
 - stage-2-persistent-finance-tabs: Stage 2 uses a URL-selected persistent container with five mounted screens, including configuration. Secondary finance routes remain Slot-driven. Reviewer noted that runtime deep-link/back-gesture coverage is not automated, and `RouteErrorBoundary` wrappers were removed from persistent route wrappers.
-- local-data-hooks: Continuation implemented; independent review remains required before marking the refactor fully complete.
+- local-data-hooks: Continuation implemented; sixth-attempt independent review passed.
+- local-data-hooks: Full suite retained the two documented baseline failures; lint, check-domains, and typecheck were blocked by environment permissions.
