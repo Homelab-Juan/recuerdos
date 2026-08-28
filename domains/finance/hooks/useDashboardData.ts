@@ -1,10 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-
 import { dashboardRepository } from '@/lib/repositories/finance/dashboardRepository';
 import { useCurrentUserId } from '@/lib/auth';
-import { createBoundedMemoryCache } from '../utils/memoryCache';
-
-const dashboardCache = createBoundedMemoryCache<unknown>(24);
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 export function useDashboardData<T>(
   method: 'getFullDashboard' | 'getDashboardAsOf',
@@ -13,62 +10,44 @@ export function useDashboardData<T>(
   refreshKey?: number,
 ): { data: T | undefined; hasData: boolean; isLoading: boolean; isRefreshing: boolean; error?: unknown } {
   const userId = useCurrentUserId();
-  const [data, setData] = useState<T | undefined>(undefined);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState<unknown>();
-  const [dataIdentity, setDataIdentity] = useState<string | undefined>();
-  const requestId = useRef(0);
-  const hasData = useRef(false);
-  const cacheKey = userId ? `${userId}:${method}:${key}` : undefined;
-
-  const load = useCallback(async () => {
-    const currentRequest = ++requestId.current;
-    setDataIdentity(cacheKey);
-    const cached = cacheKey ? dashboardCache.get(cacheKey) as T | undefined : undefined;
-    if (cached !== undefined) {
-      setData(cached);
-      hasData.current = true;
-    }
-    if (!userId || skip) {
-      setIsLoading(false);
-      setIsRefreshing(false);
-      return;
-    }
-    setIsLoading(!hasData.current);
-    setIsRefreshing(hasData.current);
-    setError(undefined);
-    try {
-      if (method === 'getFullDashboard') {
-        const result = await dashboardRepository.getFullDashboard(userId, key);
-        if (currentRequest === requestId.current) {
-           setData(result as unknown as T);
-           dashboardCache.set(cacheKey!, result);
-          hasData.current = true;
-        }
-      } else {
-        const result = await dashboardRepository.getDashboardAsOf(userId, key);
-        if (currentRequest === requestId.current) {
-           setData(result as unknown as T);
-           dashboardCache.set(cacheKey!, result);
-          hasData.current = true;
-        }
-      }
-    } catch (e) {
-      console.error(`[useDashboardData] ${method} failed`, e);
-      if (currentRequest === requestId.current) setError(e);
-    } finally {
-      if (currentRequest === requestId.current) {
-        setIsLoading(false);
-        setIsRefreshing(false);
-      }
-    }
-  }, [userId, method, key, skip, cacheKey]);
+  const runtimeKey = userId
+    ? `user:${userId}:finance.dashboard.${method === 'getFullDashboard' ? 'full' : 'as-of'}:${key}:v1`
+    : `finance.dashboard.${method}:anonymous:v1`;
+  const load = useCallback(() => {
+    if (!userId || skip) return Promise.resolve(undefined);
+    return method === 'getFullDashboard'
+      ? dashboardRepository.getFullDashboard(userId, key) as Promise<T>
+      : dashboardRepository.getDashboardAsOf(userId, key) as Promise<T>;
+  }, [userId, skip, method, key]);
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants'],
+  }), [userId]);
+  const snapshot = useQueryRuntime<T | undefined>(runtimeKey, load, runtimeOptions);
+  const previousRefreshKey = useRef(refreshKey);
+  const previousSkip = useRef(skip);
 
   useEffect(() => {
-    load();
-  }, [load, refreshKey]);
+    if (previousSkip.current && !skip) {
+      void queryRuntime.fetch(runtimeKey, load, runtimeOptions).catch(() => undefined);
+    }
+    previousSkip.current = skip;
+  }, [load, runtimeKey, runtimeOptions, skip]);
 
-  const visibleData = dataIdentity === cacheKey ? data : undefined;
-  return { data: visibleData, hasData: visibleData !== undefined, isLoading: visibleData === undefined || isLoading, isRefreshing, error };
+  useEffect(() => {
+    if (previousRefreshKey.current !== refreshKey) {
+      previousRefreshKey.current = refreshKey;
+      queryRuntime.invalidate({ key: runtimeKey });
+    }
+  }, [refreshKey, runtimeKey]);
+
+  if (skip) return { data: undefined, hasData: false, isLoading: false, isRefreshing: false, error: undefined };
+  const data = snapshot?.data;
+  return {
+    data,
+    hasData: data !== undefined,
+    isLoading: data === undefined && (snapshot === undefined || snapshot.isRefreshing),
+    isRefreshing: snapshot?.isRefreshing ?? false,
+    error: snapshot?.error,
+  };
 }

@@ -13,27 +13,27 @@ support a causal bottleneck ranking or optimization claim.
 | Domain | finance |
 | Consumer hook | `useFinanceOverview` in `domains/finance/hooks/useFinanceOverview.ts` |
 | Repository / Convex query | `useFinanceDashboardAsOf` → finance dashboard repositories |
-| Query key | user identity + finance scope + selected day + dashboard version |
+| Query key | `user:${userId}:finance.dashboard.as-of:${dayKey}:v1` (full dashboard uses `user:${userId}:finance.dashboard.full:${monthKey}:v1`) |
 | Inputs | user, scope, selected day/month |
 | Output snapshot | summary, accounts, loans, recurring, expense totals; nullable while loading |
 | Criticality | critical |
 | User-visible deadline | first Finance viewport |
-| Freshness policy | repository/local invalidation and screen refresh |
+| Freshness policy | shared query runtime snapshot; stale-while-refresh and screen refresh invalidation |
 | Source of truth | SQLite |
 | Local-first behavior | locally available dashboard renders offline |
 | Invalidation scope | finance tables, grants, selected scope |
 | Remote invalidation | delta sync/watermark |
-| Cancellation | hook lifecycle guard; exact query cancellation pending |
-| Deduplication | not cataloged |
-| Retention | while focused/current existing behavior |
+| Cancellation | logical generation guard; no transport cancellation |
+| Deduplication | one in-flight promise per user/method/input key |
+| Retention | bounded shared runtime (100 entries), user/all clear support |
 | Preload | never measured; no change |
 | Mounting | on demand |
 | Concurrency | serialized SQLite policy |
 | Restore/logout behavior | existing restore and full logout DB clear |
 | Error contract | existing localized repository error handling |
 | Metrics | pending startup, repository, SQLite, render metrics |
-| Current evidence | `perf-00-baseline.md`; ownership documented, runtime timing pending |
-| Owner / next action | `perf-01-query-runtime-contract-and-finance-inventory` |
+| Current evidence | `perf-00-baseline.md`; runtime migration preserves repository selection |
+| Owner / next action | follow-up performance measurement |
 
 ## FIN-01 — Transactions screen data
 
@@ -65,8 +65,8 @@ support a causal bottleneck ranking or optimization claim.
 | Current evidence | `perf-00-baseline.md`; runtime contract added, timing pending |
 | Owner / next action | FIN-00 and FIN-02 intentionally remain unmigrated |
 
-FIN-00 remains out of scope for this migration. FIN-02 is covered by
-`perf-02-budget-runtime-migration.md`.
+FIN-02 is covered by `perf-02-budget-runtime-migration.md`. FIN-00 is covered
+by `perf-03-dashboard-runtime-migration.md`.
 
 ## FIN-02 — Budget screen data
 
