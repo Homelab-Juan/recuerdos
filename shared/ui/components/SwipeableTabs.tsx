@@ -55,7 +55,7 @@ SwipeableTabsScreen.displayName = 'SwipeableTabs.Screen';
 type LazyTabProps = {
   visible: boolean;
   children: React.ReactNode;
-  width: number;
+  width?: number;
 };
 
 function LazyTab({ visible, children, width }: LazyTabProps) {
@@ -68,7 +68,7 @@ function LazyTab({ visible, children, width }: LazyTabProps) {
   }, [visible, hasMounted]);
 
   return (
-    <View style={{ width, flex: 1 }}>
+    <View style={[styles.lazyTab, width ? { width } : undefined]}>
       {hasMounted ? children : null}
     </View>
   );
@@ -83,6 +83,8 @@ type SwipeableTabsProps = {
   containerStyle?: StyleProp<ViewStyle>;
   tabBarContainerStyle?: StyleProp<ViewStyle>;
   waitFor?: React.RefObject<any>[];
+  /** Finance keeps its dashboard mounted while the first layout is measured. */
+  financeCompatibility?: boolean;
 };
 
 // TabHeaderLayout is imported from swipeableTabsUtils
@@ -94,6 +96,7 @@ function SwipeableTabsMain({
   containerStyle,
   tabBarContainerStyle,
   waitFor,
+  financeCompatibility = false,
 }: SwipeableTabsProps) {
   const { themeName, colors } = useTheme();
   const isModern = themeName === 'modern';
@@ -348,13 +351,13 @@ function SwipeableTabsMain({
           disableIntervalMomentum={true}
           waitFor={waitFor}
           style={styles.screensScrollView}
-          contentContainerStyle={{ width: totalTabs * containerWidth }}
+           contentContainerStyle={{ width: totalTabs * containerWidth }}
         >
           {screens.map((screen, index) => (
             <LazyTab
               key={index}
               visible={renderedIndices.includes(index)}
-              width={containerWidth}
+               width={containerWidth}
             >
               <SwipeableTabContext.Provider value={tabContextValue}>
                 {screen.props.children}
@@ -362,6 +365,14 @@ function SwipeableTabsMain({
             </LazyTab>
           ))}
         </AnimatedGHSWScrollView>
+      ) : financeCompatibility ? (
+        <View style={styles.screensScrollView}>
+          <LazyTab visible width={undefined}>
+            <SwipeableTabContext.Provider value={tabContextValue}>
+              {screens[initialIndex]?.props.children}
+            </SwipeableTabContext.Provider>
+          </LazyTab>
+        </View>
       ) : (
         <View style={styles.screensScrollView} />
       )}
@@ -381,6 +392,9 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
   },
   screensScrollView: {
+    flex: 1,
+  },
+  lazyTab: {
     flex: 1,
   },
 });

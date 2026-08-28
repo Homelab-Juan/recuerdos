@@ -109,6 +109,9 @@ export function DayStripDatePicker({
   }, [prependPastDates]);
 
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    // initialScrollIndex determines the first viewport; do not treat the
+    // FlatList's initial callback as a request to prepend older dates.
+    if (!initializedRef.current) return;
     if (!viewableItems?.length) return;
     const indexes = viewableItems
       .map((item) => item.index)
@@ -179,6 +182,7 @@ export function DayStripDatePicker({
       renderItem={renderItem}
       keyExtractor={keyExtractor}
       getItemLayout={getItemLayout}
+      initialScrollIndex={Math.max(0, todayIndex - 2)}
       onViewableItemsChanged={onViewableItemsChanged}
       viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
     />

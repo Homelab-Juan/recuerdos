@@ -25,7 +25,8 @@ describe('FinanceShell persistent routing contract', () => {
     expect(SOURCE).toContain('isFinanceSecondaryPath(pathname) ? <Slot /> : null');
     expect(SOURCE).not.toContain('return <Slot />;');
     expect(SOURCE).toContain('FinanceScopeProvider');
-    expect(SOURCE).toContain('useFinanceSetupStatus');
+    expect(SOURCE).not.toContain('useFinanceSetupStatus');
+    expect(SOURCE).toContain('<FinanceRouteContent />');
   });
 
   it('normalizes the selected pathname before rendering the mounted tabs', () => {
