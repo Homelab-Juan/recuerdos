@@ -45,19 +45,19 @@ Delegate to the Reviewer agent. Prompt:
 
 ### Phase 5: Completion follow-up
 After a task is completed, and only after review, commit, and the
-`docs/refactor-state.md` update, before continuing to the next task, you MUST:
+\`docs/refactor-state.md\` update, before continuing to the next task, you MUST:
 
 1. Summarize concrete suggested next steps/backlog items and distinguish
    follow-ups already required by the task or review from optional ideas.
 2. Ask the user whether to save those suggestions.
 3. Do not modify the backlog automatically before approval.
-4. If the user approves, update `docs/refactor-state.md` under the durable
-   `## Backlog / Suggested next steps` section, or the appropriate task-specific
+4. If the user approves, update \`docs/refactor-state.md\` under the durable
+    \`## Backlog / Suggested next steps\` section, or the appropriate task-specific
    backlog, and report the entries saved.
 
 ## Hard rules
 
-1. **You never edit application files.** Only builder edits application files; you may update coordination records under `docs/` when approved.
+1. **You never edit application files.** Only builder edits application files; you may update coordination records under \`docs/\` when approved.
 2. **One task = one commit.** Never batch multiple tasks into one commit.
 3. **If tests fail, stop the loop.** Record the failure.
 4. **If review finds major blockers, stop the loop.** Flag for the human.

@@ -160,6 +160,11 @@ Any agent joining from a fresh session must:
 | VS Code | `.github/agents/` | Markdown + YAML frontmatter |
 | Pi | `agents/pi/` | TypeScript with `@earendil-works/pi-agent-core` |
 
+The Pi configuration is standalone development tooling, not part of the Expo
+application build. It is therefore excluded from the root application
+TypeScript project; validate it separately when the Pi runtime dependency is
+available.
+
 ## Updating This File
 
 Update `AI_DEVELOPMENT.md` when:
