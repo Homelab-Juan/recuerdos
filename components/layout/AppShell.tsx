@@ -66,7 +66,7 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       colors: {
         ...DefaultTheme.colors,
         primary: colors.primary,
-        background: 'transparent',
+        background: colors.background,
         card: colors.card,
         text: colors.text,
         border: colors.border,
@@ -81,9 +81,8 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       <Stack
         screenOptions={{
           headerShadowVisible: false,
-          headerStyle: { backgroundColor: 'transparent' },
-          contentStyle: { backgroundColor: 'transparent' },
-          animation: 'none',
+          headerStyle: { backgroundColor: colors.background },
+          contentStyle: { backgroundColor: colors.background },
           headerTintColor,
           headerTitleAlign: 'center',
           headerTitleStyle: { color: headerTintColor, fontSize: 16, ...headerFont },

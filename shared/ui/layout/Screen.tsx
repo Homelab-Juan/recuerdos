@@ -2,6 +2,7 @@ import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Edge, SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme } from '@/shared/ui/theme';
 
 type ScreenProps = {
   children: React.ReactNode;
@@ -24,14 +25,16 @@ export function Screen({
   className,
   contentClassName,
 }: ScreenProps) {
+  const { colors } = useTheme();
+
   if (scrollable) {
     const contentContainerClassName = `${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`;
 
     if (keyboardAware) {
       return (
-        <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: 'transparent' }}>
+        <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: colors.background }}>
           <KeyboardAwareScrollView
-            style={{ flex: 1, backgroundColor: 'transparent' }}
+            style={{ flex: 1, backgroundColor: colors.background }}
             contentContainerClassName={contentContainerClassName}
             keyboardShouldPersistTaps="handled"
             bottomOffset={bottomOffset}
@@ -43,9 +46,9 @@ export function Screen({
     }
 
     return (
-      <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: 'transparent' }}>
+      <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: colors.background }}>
         <ScrollView
-          style={{ flex: 1, backgroundColor: 'transparent' }}
+          style={{ flex: 1, backgroundColor: colors.background }}
           contentContainerClassName={contentContainerClassName}
           keyboardShouldPersistTaps="handled"
         >
@@ -56,8 +59,8 @@ export function Screen({
   }
 
   return (
-    <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: 'transparent' }}>
-      <View style={{ flex: 1, backgroundColor: 'transparent' }} className={`${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}>
+    <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: colors.background }} className={`${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}>
         {children}
       </View>
     </SafeAreaView>
