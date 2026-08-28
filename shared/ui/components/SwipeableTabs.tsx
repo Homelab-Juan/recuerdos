@@ -85,6 +85,8 @@ type SwipeableTabsProps = {
   waitFor?: React.RefObject<any>[];
   /** Finance keeps its dashboard mounted while the first layout is measured. */
   financeCompatibility?: boolean;
+  /** Opt out of the default adjacent-tab preload while retaining visited tabs. */
+  activeOnly?: boolean;
 };
 
 // TabHeaderLayout is imported from swipeableTabsUtils
@@ -97,6 +99,7 @@ function SwipeableTabsMain({
   tabBarContainerStyle,
   waitFor,
   financeCompatibility = false,
+  activeOnly = false,
 }: SwipeableTabsProps) {
   const { themeName, colors } = useTheme();
   const isModern = themeName === 'modern';
@@ -154,23 +157,24 @@ function SwipeableTabsMain({
   }, [containerWidth, activeIndex, containerWidthShared, scrollX]);
 
   // Preloading sliding window: render current tab + adjacent neighbors
-  const [renderedIndices, setRenderedIndices] = useState<number[]>([
-    initialIndex,
-    initialIndex - 1,
-    initialIndex + 1,
-  ]);
+  const [renderedIndices, setRenderedIndices] = useState<number[]>(
+    activeOnly
+      ? [initialIndex]
+      : [initialIndex, initialIndex - 1, initialIndex + 1],
+  );
 
   useEffect(() => {
     setRenderedIndices((prev) => {
       const next = [...prev];
       if (!next.includes(activeIndex)) next.push(activeIndex);
+      if (activeOnly) return next;
       if (activeIndex > 0 && !next.includes(activeIndex - 1)) next.push(activeIndex - 1);
       if (activeIndex < totalTabs - 1 && !next.includes(activeIndex + 1)) {
         next.push(activeIndex + 1);
       }
       return next;
     });
-  }, [activeIndex, totalTabs]);
+  }, [activeIndex, totalTabs, activeOnly]);
 
   const screensScrollRef = useRef<ScrollView>(null);
   const headerScrollRef = useRef<ScrollView>(null);
@@ -367,9 +371,9 @@ function SwipeableTabsMain({
         </AnimatedGHSWScrollView>
       ) : financeCompatibility ? (
         <View style={styles.screensScrollView}>
-          <LazyTab visible width={undefined}>
+          <LazyTab visible={renderedIndices.includes(activeIndex)} width={undefined}>
             <SwipeableTabContext.Provider value={tabContextValue}>
-              {screens[initialIndex]?.props.children}
+              {screens[activeIndex]?.props.children}
             </SwipeableTabContext.Provider>
           </LazyTab>
         </View>

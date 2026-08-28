@@ -38,6 +38,14 @@ describe('SwipeableTabs — static source contract', () => {
     expect(src).toContain('activeIndex + 1');
   });
 
+  it('supports Finance active-only tabs without changing the default', () => {
+    const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
+    expect(src).toContain('activeOnly?: boolean');
+    expect(src).toContain('if (activeOnly) return next;');
+    expect(src).toContain('? [initialIndex]');
+    expect(src).toContain('<LazyTab visible={renderedIndices.includes(activeIndex)}');
+  });
+
   it('memoizes the tab refresh context value and retains active-index refreshes', () => {
     const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
     expect(src).toContain('useMemo');

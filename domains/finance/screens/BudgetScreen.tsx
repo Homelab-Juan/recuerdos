@@ -308,6 +308,7 @@ export function BudgetScreen() {
         <SwipeableTabs
           initialIndex={TAB_INDEX[tab]}
           onChangeTab={(index) => setTab(INDEX_TAB[index])}
+          activeOnly
         >
           <SwipeableTabs.Screen title={t('finance.tab_bubbles')}>
             <Screen

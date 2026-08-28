@@ -37,12 +37,14 @@ export function useBudgetScreenData(): UseBudgetScreenDataResult {
 
     const load = async () => {
       try {
-        const activeBudget = await budgetRepository.getActive(userId);
-        const budgetId = activeBudget?.id ?? null;
-        const [ruleRows, categoryRows] = await Promise.all([
-          budgetId ? budgetRuleRepository.listByBudget(budgetId) : budgetRuleRepository.listByUser(userId),
+        const [activeBudget, categoryRows] = await Promise.all([
+          budgetRepository.getActive(userId),
           categoryRepository.list(userId),
         ]);
+        const budgetId = activeBudget?.id ?? null;
+        const ruleRows = await (budgetId
+          ? budgetRuleRepository.listByBudget(budgetId)
+          : budgetRuleRepository.listByUser(userId));
         if (cancelled) return;
         setRules(
           ruleRows.map((r) => ({

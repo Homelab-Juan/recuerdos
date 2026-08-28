@@ -10,12 +10,21 @@ export function useFinanceSetupStatus() {
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [error, setError] = useState<unknown>()
+  const [hasAccounts, setHasAccounts] = useState<boolean | undefined>(undefined)
   const requestId = useRef(0)
   const hasLoaded = useRef(false)
 
   const load = useCallback(async () => {
     const currentRequest = ++requestId.current
-    if (!userId) return
+    if (!userId) {
+      setAccounts([])
+      setHasAccounts(undefined)
+      setError(undefined)
+      setIsLoading(false)
+      setIsRefreshing(false)
+      hasLoaded.current = false
+      return
+    }
     setIsLoading(!hasLoaded.current)
     setIsRefreshing(hasLoaded.current)
     setError(undefined)
@@ -23,6 +32,7 @@ export function useFinanceSetupStatus() {
       const data = await accountRepository.list(userId)
       if (currentRequest === requestId.current) {
         setAccounts(data)
+        setHasAccounts(data.length > 0)
         hasLoaded.current = true
       }
     } catch (e) {
@@ -43,7 +53,8 @@ export function useFinanceSetupStatus() {
     isLoading,
     isRefreshing,
     error,
-    hasAccounts: accountCount > 0,
+    hasAccounts,
+    isResolved: hasAccounts !== undefined && !error,
     accountCount,
     accounts,
   }

@@ -1,5 +1,6 @@
 import { FinanceScopeProvider } from '@/domains/finance/context/FinanceScopeProvider';
 import { t } from '@/i18n';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Slot } from 'expo-router';
 import { RouteErrorBoundary } from '@/shared/ui/components/RouteErrorBoundary';
@@ -24,15 +25,27 @@ const persistentTabs = [
 ] as const;
 
 function PersistentFinanceTabs({ pathname }: { pathname: string }) {
+  const [visitedPaths, setVisitedPaths] = useState(() => new Set([pathname]));
+
+  useEffect(() => {
+    setVisitedPaths((visited) => {
+      if (visited.has(pathname)) return visited;
+      return new Set(visited).add(pathname);
+    });
+  }, [pathname]);
+
   return (
     <View style={{ flex: 1 }}>
-      {persistentTabs.map(({ path, Screen, contextLabel }) => (
-        <View key={path} style={{ flex: 1, display: pathname === path ? 'flex' : 'none' }}>
-          <RouteErrorBoundary contextLabel={t(contextLabel)}>
-            <Screen />
-          </RouteErrorBoundary>
-        </View>
-      ))}
+      {persistentTabs.map(({ path, Screen, contextLabel }) => {
+        if (!visitedPaths.has(path)) return null;
+        return (
+          <View key={path} style={{ flex: 1, display: pathname === path ? 'flex' : 'none' }}>
+            <RouteErrorBoundary contextLabel={t(contextLabel)}>
+              <Screen />
+            </RouteErrorBoundary>
+          </View>
+        );
+      })}
     </View>
   );
 }

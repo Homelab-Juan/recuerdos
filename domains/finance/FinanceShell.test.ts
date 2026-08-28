@@ -7,6 +7,8 @@ const SOURCE = fs.readFileSync(path.resolve(__dirname, 'FinanceShell.tsx'), 'utf
 describe('FinanceShell persistent routing contract', () => {
   it('mounts each finance tab once and toggles visibility from the URL', () => {
     expect(SOURCE).toContain('PersistentFinanceTabs');
+    expect(SOURCE).toContain('const [visitedPaths, setVisitedPaths]');
+    expect(SOURCE).toContain('if (!visitedPaths.has(path)) return null;');
     expect(SOURCE).toContain("display: pathname === path ? 'flex' : 'none'");
     expect(SOURCE).toContain('ResumenMovimientosScreen');
     expect(SOURCE).toContain('BudgetScreen');

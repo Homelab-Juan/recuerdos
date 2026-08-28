@@ -2,7 +2,7 @@ import { SwipeableTabs, FloatingActionButton } from '@/shared/ui/components';
 import { t } from '@/i18n';
 import { useRef } from 'react';
 import { View } from 'react-native';
-import { Body, EmptyState } from '@/shared/ui/components';
+import { EmptyState } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { OverviewScreen } from '@/domains/finance/screens/OverviewScreen';
 import { TransactionsScreen, type TransactionsScreenHandle } from '@/domains/finance/screens/TransactionsScreen';
@@ -13,15 +13,11 @@ import { useState } from 'react';
 
 export function ResumenMovimientosScreen() {
   const transactionsRef = useRef<TransactionsScreenHandle>(null);
-  const { isLoading, hasAccounts } = useFinanceSetupStatus();
+  const { hasAccounts, isResolved } = useFinanceSetupStatus();
   const [showAccountModal, setShowAccountModal] = useState(false);
   const accountForm = useAccountForm();
 
-  const setupContent = isLoading ? (
-    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-      <Body>{t('common.loading')}</Body>
-    </Screen>
-  ) : (
+  const setupContent = (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <EmptyState
         title={t('finance.no_accounts')}
@@ -36,9 +32,9 @@ export function ResumenMovimientosScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <SwipeableTabs initialIndex={0} financeCompatibility>
+      <SwipeableTabs initialIndex={0} financeCompatibility activeOnly>
         <SwipeableTabs.Screen title={t('finance.dashboard')}>
-          {hasAccounts ? <OverviewScreen /> : setupContent}
+          {hasAccounts === false && isResolved ? setupContent : <OverviewScreen />}
         </SwipeableTabs.Screen>
         <SwipeableTabs.Screen title={t('finance.transactions')}>
           <TransactionsScreen ref={transactionsRef} />
