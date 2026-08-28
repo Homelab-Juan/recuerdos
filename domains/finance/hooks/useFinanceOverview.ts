@@ -13,7 +13,7 @@ export function useFinanceOverview() {
   const dayKey = useMemo(() => toDayKey(selectedDate), [selectedDate]);
   const monthKey = useMemo(() => toMonthKey(selectedDate), [selectedDate]);
 
-  const { dashboard, isLoading } = useFinanceDashboardAsOf(dayKey);
+  const { dashboard, hasData, isLoading, isRefreshing } = useFinanceDashboardAsOf(dayKey);
   const scope = useFinanceScope();
 
   const isToday = dayKey === getTodayKey();
@@ -63,6 +63,8 @@ export function useFinanceOverview() {
 
   return {
     isLoading,
+    isRefreshing,
+    hasData,
     selectedDate,
     setSelectedDate,
     dayKey,

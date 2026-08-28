@@ -6,7 +6,7 @@ import { useDashboardData } from './useDashboardData';
 export function useFinanceDashboardAsOf(dayKey: string) {
   const { refreshKey, writeCount } = useSwipeableTab(['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants']);
 
-  const { data: dashboard, isLoading } = useDashboardData<FinanceDashboard>(
+  const { data: dashboard, hasData, isLoading, isRefreshing } = useDashboardData<FinanceDashboard>(
     'getDashboardAsOf',
     dayKey,
     false,
@@ -15,6 +15,8 @@ export function useFinanceDashboardAsOf(dayKey: string) {
 
   return {
     isLoading,
+    isRefreshing,
+    hasData,
     dayKey,
     dashboard,
   };

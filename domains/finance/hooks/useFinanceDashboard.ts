@@ -22,7 +22,7 @@ export function useFinanceDashboard(monthKey?: string) {
   const resolvedMonthKey = useMemo(() => monthKey ?? toMonthKey(new Date()), [monthKey]);
   const writeCount = useWriteCount(['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants']);
 
-  const { data: dashboard, isLoading, isRefreshing, error } = useDashboardData<FinanceDashboard>(
+  const { data: dashboard, hasData, isLoading, isRefreshing, error } = useDashboardData<FinanceDashboard>(
     'getFullDashboard',
     resolvedMonthKey,
     false,
@@ -38,6 +38,7 @@ export function useFinanceDashboard(monthKey?: string) {
 
   return {
     isLoading,
+    hasData,
     isRefreshing,
     error,
     monthKey: resolvedMonthKey,

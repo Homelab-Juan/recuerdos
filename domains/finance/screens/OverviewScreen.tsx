@@ -24,15 +24,18 @@ export function OverviewScreen() {
   }, []);
 
   const overview = useFinanceOverview();
-  const { isLoading, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations } = overview;
+  const { hasData, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations } = overview;
   // Sum of all open credit-card cycles' running totals in the active
   // scope. Each cycle's `amount` is the denormalized counter maintained
   // by applyTransactionToCreditCardCycle
   // (convex/finance/cycleAccumulation.ts). Replaces the legacy
   // `summary.creditExpense` field (which summed transactions in the
   // current calendar month and pre-dated the billing-cycle feature).
-  const { cycles: openCycles } = useOpenBillingCycles();
+  const { cycles: openCycles, isResolved: areCyclesResolved } = useOpenBillingCycles();
   const creditCycleAccrued = openCycles.reduce((sum, c) => sum + c.amount, 0);
+  const placeholder = '—';
+  const amount = (value: number) => hasData ? formatFinanceAmount(value) : placeholder;
+  const signedAmount = (value: number) => hasData ? formatFinanceSignedAmount(value) : placeholder;
   const [helpStat, setHelpStat] = useState<string | null>(null);
   const activeHelp = helpStat
     ? ({
@@ -50,16 +53,6 @@ export function OverviewScreen() {
         loans_monthly: { title: t('finance.loans_monthly'), body: t('finance.loans_monthly_help') },
       } as Record<string, { title: string; body: string }>)[helpStat]
     : null;
-
-  if (isLoading) {
-    return (
-      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Body>{t('common.loading')}</Body>
-        </View>
-      </Screen>
-    );
-  }
 
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -84,7 +77,7 @@ export function OverviewScreen() {
               style={[styles.totalAmount, { color: colors.text }]}
             >
               <Text style={{ color: netWorth < 0 ? colors.danger : colors.text }}>
-                {formatFinanceSignedAmount(netWorth)}
+                {signedAmount(netWorth)}
               </Text>
             </Text>
           </View>
@@ -93,7 +86,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="🏦" />}
               label={t('finance.balance_checking').toUpperCase()}
-              value={formatFinanceSignedAmount(checkingBalance)}
+               value={signedAmount(checkingBalance)}
               valueColor={checkingBalance < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -105,7 +98,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="💵" />}
               label={t('finance.balance_checking_net').toUpperCase()}
-              value={formatFinanceSignedAmount(availableAfterObligations)}
+               value={signedAmount(availableAfterObligations)}
               valueColor={availableAfterObligations < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -117,7 +110,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="🐷" />}
               label={t('finance.balance_savings').toUpperCase()}
-              value={formatFinanceSignedAmount(savingsBalance)}
+               value={signedAmount(savingsBalance)}
               valueColor={savingsBalance < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -129,7 +122,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="📈" />}
               label={t('finance.balance_investments').toUpperCase()}
-              value={formatFinanceSignedAmount(investmentBalance)}
+               value={signedAmount(investmentBalance)}
               valueColor={investmentBalance < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -149,7 +142,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="📥" />}
               label={t('finance.income').toUpperCase()}
-              value={formatFinanceAmount(summary?.effectiveIncome ?? summary?.income ?? 0)}
+               value={hasData ? formatFinanceAmount(summary?.effectiveIncome ?? summary?.income ?? 0) : placeholder}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
@@ -160,7 +153,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="📤" />}
               label={t('finance.expense').toUpperCase()}
-              value={formatFinanceAmount(summary?.effectiveExpense ?? summary?.expense ?? 0)}
+               value={hasData ? formatFinanceAmount(summary?.effectiveExpense ?? summary?.expense ?? 0) : placeholder}
               valueColor={colors.danger}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -172,7 +165,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="💳" />}
               label={t('finance.credit_expense').toUpperCase()}
-              value={formatFinanceAmount(creditCycleAccrued)}
+               value={areCyclesResolved ? formatFinanceAmount(creditCycleAccrued) : placeholder}
               valueColor={colors.primary}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -185,7 +178,7 @@ export function OverviewScreen() {
                 density="compact"
                 leading={<StatIcon emoji="☕" />}
                 label={t('finance.today_expenses').toUpperCase()}
-                value={formatFinanceAmount(overview.todayExpenses)}
+                 value={amount(overview.todayExpenses)}
                 valueColor={overview.todayExpenses > 0 ? colors.danger : undefined}
                 labelNumberOfLines={2}
                 valueNumberOfLines={2}
@@ -197,7 +190,7 @@ export function OverviewScreen() {
                 density="compact"
                 leading={<StatIcon emoji="☕" />}
                 label="GASTOS DEL DÍA"
-                value={formatFinanceAmount(overview.selectedDayExpenses)}
+                 value={amount(overview.selectedDayExpenses)}
                 valueColor={overview.selectedDayExpenses > 0 ? colors.danger : undefined}
                 labelNumberOfLines={2}
                 valueNumberOfLines={2}
@@ -209,7 +202,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="🔥" />}
               label={t('finance.fixed_costs').toUpperCase()}
-              value={formatFinanceAmount(summary?.effectiveFijos ?? 0)}
+               value={hasData ? formatFinanceAmount(summary?.effectiveFijos ?? 0) : placeholder}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
@@ -228,7 +221,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="💰" />}
               label={t('finance.loans_total').toUpperCase()}
-              value={formatFinanceAmount(loansTotalRemaining)}
+               value={amount(loansTotalRemaining)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
@@ -239,7 +232,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="📅" />}
               label={t('finance.loans_monthly').toUpperCase()}
-              value={formatFinanceAmount(loansMonthlyPayment)}
+               value={amount(loansMonthlyPayment)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
@@ -258,7 +251,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="📋" />}
               label={t('finance.recurring_budget').toUpperCase()}
-              value={formatFinanceAmount(recurringBudget)}
+               value={amount(recurringBudget)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
@@ -269,7 +262,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="✅" />}
               label={t('finance.recurring_actual').toUpperCase()}
-              value={formatFinanceAmount(recurringActual)}
+               value={amount(recurringActual)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}

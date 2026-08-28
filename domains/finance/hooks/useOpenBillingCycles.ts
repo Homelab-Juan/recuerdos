@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
 import { useSwipeableTab } from '@/shared/ui/components'
@@ -6,8 +6,11 @@ import {
   billingCycleRepository,
   type OpenBillingCycleRow,
 } from '@/lib/repositories/finance/billingCycleRepository'
+import { createBoundedMemoryCache } from '../utils/memoryCache'
 
 export type { OpenBillingCycleRow }
+
+const cyclesCache = createBoundedMemoryCache<OpenBillingCycleRow[]>(16)
 
 /**
  * Returns the open credit-card billing cycle for each credit
@@ -28,21 +31,29 @@ export function useOpenBillingCycles() {
   const { refreshKey, writeCount } = useSwipeableTab(['finance_recurring'])
   const [cycles, setCycles] = useState<OpenBillingCycleRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [isResolved, setIsResolved] = useState(false)
+  const requestId = useRef(0)
 
   const load = useCallback(async () => {
-    if (!userId) return
+    const currentRequest = ++requestId.current
+    if (!userId) { setIsResolved(false); setIsLoading(false); return }
+    const cached = cyclesCache.get(userId)
+    if (cached !== undefined) { setCycles(cached); setIsResolved(true) }
     setIsLoading(true)
     try {
       const data = await billingCycleRepository.listOpen(userId)
-      setCycles(data)
+       if (currentRequest !== requestId.current) return
+       setCycles(data)
+       cyclesCache.set(userId, data)
+       setIsResolved(true)
     } catch {
-      setCycles([])
+      if (currentRequest === requestId.current) { setCycles([]); setIsResolved(true) }
     } finally {
-      setIsLoading(false)
+      if (currentRequest === requestId.current) setIsLoading(false)
     }
   }, [userId])
 
   useEffect(() => { load() }, [load, refreshKey, writeCount])
 
-  return { cycles, isLoading }
+  return { cycles, isLoading, isResolved }
 }
