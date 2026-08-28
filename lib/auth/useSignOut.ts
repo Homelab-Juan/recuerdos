@@ -1,5 +1,6 @@
 import { useAuthActions } from '@convex-dev/auth/react';
 import { clearAll, clearConvexCache } from '@/lib/kvStore';
+import { queryRuntime } from '@/lib/queryRuntime';
 import { clearEncryptionKey } from '@/lib/sync/keyStore';
 
 export interface SignOutHandle {
@@ -24,6 +25,7 @@ export function useSignOut(): SignOutHandle {
     } finally {
       clearConvexCache();
       clearAll();
+      queryRuntime.clearAll();
       await clearEncryptionKey();
     }
   };

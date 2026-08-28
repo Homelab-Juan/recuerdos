@@ -156,7 +156,19 @@ export const queryRuntime = {
     for (const [key, entry] of entries) if (entry.userId === userId) entries.delete(key);
   },
 
-  clearAll() { entries.clear(); },
+  clearAll() {
+    // Invalidate the entry objects before removing them. A loader may still
+    // settle after logout; its callbacks must not publish into a replacement
+    // entry or use stale refresh intent to start another request.
+    for (const entry of entries.values()) {
+      entry.generation++;
+      entry.needsRefresh = false;
+      entry.listeners.clear();
+      entry.loader = undefined;
+      entry.inFlight = undefined;
+    }
+    entries.clear();
+  },
 };
 
 export function useQueryRuntime<T>(key: string, loader: () => Promise<T>, options: QueryRuntimeOptions = {}) {

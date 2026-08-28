@@ -75,4 +75,25 @@ describe('query runtime contract', () => {
     unsubscribe();
     clock.mockRestore();
   });
+
+  it('does not publish or restart a request that settles after clearAll', async () => {
+    queryRuntime.clearAll();
+    let resolveRequest!: (value: string) => void;
+    const loader = vi.fn(() => new Promise<string>((resolve) => { resolveRequest = resolve; }));
+    const listener = vi.fn();
+
+    const unsubscribe = queryRuntime.subscribe('late', listener);
+    const request = queryRuntime.fetch('late', loader, { userId: 'u1' });
+    queryRuntime.invalidate({ key: 'late' });
+    const notificationsBeforeClear = listener.mock.calls.length;
+    queryRuntime.clearAll();
+    resolveRequest('stale');
+    await expect(request).resolves.toBe('stale');
+    await Promise.resolve();
+
+    expect(queryRuntime.getSnapshot('late')).toBeUndefined();
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledTimes(notificationsBeforeClear);
+    unsubscribe();
+  });
 });
