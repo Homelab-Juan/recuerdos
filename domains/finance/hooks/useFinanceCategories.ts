@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime'
 import { categoryRepository } from '@/lib/repositories'
 import type { Category } from '@/lib/types/finance'
 import { useSwipeableTab } from '@/shared/ui/components'
@@ -29,21 +30,34 @@ export function useFinanceCategories(): {
 } {
   const userId = useCurrentUserId()
   const { refreshKey, writeCount } = useSwipeableTab(['finance_categories'])
-  const [data, setData] = useState<Category[] | undefined>(undefined)
+  const runtimeKey = userId
+    ? `user:${userId}:finance.categories:v1`
+    : 'finance.categories:anonymous:v1'
 
   const load = useCallback(async () => {
-    if (!userId) return
-    const rows = await categoryRepository.listAll()
-    setData(rows)
+    if (!userId) return undefined
+    return categoryRepository.listAll()
   }, [userId])
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['finance_categories', 'share_grants'],
+  }), [userId])
+  const snapshot = useQueryRuntime<Category[] | undefined>(runtimeKey, load, runtimeOptions)
+  const previousRefreshKey = useRef(refreshKey)
+  const previousWriteCount = useRef(writeCount)
 
   useEffect(() => {
-    setData(undefined)
-    load()
-  }, [load, refreshKey, writeCount])
+    const refreshChanged = previousRefreshKey.current !== refreshKey
+    const writeChanged = previousWriteCount.current !== writeCount
+    if (refreshChanged || writeChanged) {
+      queryRuntime.invalidate({ key: runtimeKey })
+    }
+    previousRefreshKey.current = refreshKey
+    previousWriteCount.current = writeCount
+  }, [refreshKey, runtimeKey, writeCount])
 
   return {
-    categories: data,
-    isLoading: data === undefined,
+    categories: snapshot?.data,
+    isLoading: snapshot?.data === undefined && (snapshot === undefined || snapshot.isRefreshing),
   }
 }
