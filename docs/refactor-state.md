@@ -56,7 +56,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] bug-finance-overview-warm-loading — done (664a343)
 
 ## Blockers / open questions
-(none yet)
+- perf-08 is blocked/not started: `categoryRepository.list(userId)` can include unrelated synced categories when shared categories exist, creating a category visibility security issue. A separately designed category visibility correctness fix is required before retrying deduplication.
 
 ## Backlog / Suggested next steps
 - [x] perf-00-baseline — accepted with limitations (2026-08-28): coarse Android release-APK evidence from Android 15/API 35 physical hardware and an API 37 emulator is accepted only for limited documentation closure and starting architecture discovery; Android 10/API 29, runtime instrumentation, the full diagnostic matrix, and offline/restore/logout evidence remain follow-ups. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. No causal bottleneck ranking or optimization claim was made. See `docs/performance/perf-00-baseline.md`.
@@ -67,6 +67,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] perf-05-visible-accounts-runtime-migration — done (`276845f`).
 - [x] perf-06-stores-runtime-migration — done (`7b6a8f2`).
 - [x] perf-07-categories-runtime-migration — done (`40813eb`).
+- [ ] perf-08 — blocked/not started: no performance migration was committed because `categoryRepository.list(userId)` can include unrelated synced categories when shared categories exist. Design and implement a separate category visibility correctness fix before retrying deduplication.
 - [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [x] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; done (`0c2f702`).
 - [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
@@ -116,3 +117,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - perf-05-visible-accounts-runtime-migration: Visible accounts runtime migration completed in commit `276845f`; no deviation from plan.
 - perf-06-stores-runtime-migration: Stores runtime migration completed in commit `7b6a8f2`.
 - perf-07-categories-runtime-migration: Categories runtime migration completed in commit `40813eb`.
+- perf-08: Blocked/not started due to a category visibility security issue: `categoryRepository.list(userId)` can include unrelated synced categories when shared categories exist. No performance migration was committed; a separately designed correctness fix is required before retrying deduplication.
