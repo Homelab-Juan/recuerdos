@@ -31,6 +31,25 @@ describe('useRecurringStatus: local-first recurring status (Task 3)', () => {
     expect(src).toContain('writeCount');
   });
 
+  it('uses a user/month query runtime key and exact-key invalidation', () => {
+    const src = read('domains/finance/hooks/useRecurringStatus.ts');
+    expect(src).toContain("import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime'");
+    expect(src).toContain('user:${userId}:finance.recurring-status:${monthKey ?? \'all\'}:v1');
+    expect(src).toContain("finance.recurring-status:${monthKey ?? 'all'}:anonymous:v1");
+    expect(src).toContain('useQueryRuntime');
+    expect(src).toContain('queryRuntime.invalidate({ key: runtimeKey })');
+  });
+
+  it('does not read recurring status while anonymous', () => {
+    const src = read('domains/finance/hooks/useRecurringStatus.ts');
+    expect(src).toMatch(/if \(!userId\) return undefined/);
+  });
+
+  it('configures exactly the recurring status scopes', () => {
+    const src = read('domains/finance/hooks/useRecurringStatus.ts');
+    expect(src).toContain("scopes: ['finance_recurring', 'finance_transactions', 'share_grants']");
+  });
+
   it('accepts monthKey and passes it to listRecurringStatus', () => {
     const src = read('domains/finance/hooks/useRecurringStatus.ts');
     expect(src).toContain('monthKey');

@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime'
 import { recurringRepository, type RecurringStatusRow } from '@/lib/repositories/finance/recurringRepository'
 import { useSwipeableTab } from '@/shared/ui/components'
 
@@ -26,21 +27,34 @@ export function useRecurringStatus(monthKey?: string): {
 } {
   const userId = useCurrentUserId()
   const { refreshKey, writeCount } = useSwipeableTab(['finance_recurring', 'finance_transactions', 'share_grants'])
-  const [data, setData] = useState<{ recurring: RecurringStatusRow[] } | undefined>(undefined)
+  const runtimeKey = userId
+    ? `user:${userId}:finance.recurring-status:${monthKey ?? 'all'}:v1`
+    : `finance.recurring-status:${monthKey ?? 'all'}:anonymous:v1`
 
   const load = useCallback(async () => {
-    if (!userId) return
-    const result = await recurringRepository.listRecurringStatus(userId, monthKey)
-    setData(result)
+    if (!userId) return undefined
+    return recurringRepository.listRecurringStatus(userId, monthKey)
   }, [userId, monthKey])
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['finance_recurring', 'finance_transactions', 'share_grants'],
+  }), [userId])
+  const snapshot = useQueryRuntime<{ recurring: RecurringStatusRow[] } | undefined>(runtimeKey, load, runtimeOptions)
+  const previousRefreshKey = useRef(refreshKey)
+  const previousWriteCount = useRef(writeCount)
 
   useEffect(() => {
-    setData(undefined)
-    load()
-  }, [load, refreshKey, writeCount])
+    const refreshChanged = previousRefreshKey.current !== refreshKey
+    const writeChanged = previousWriteCount.current !== writeCount
+    if (refreshChanged || writeChanged) {
+      queryRuntime.invalidate({ key: runtimeKey })
+    }
+    previousRefreshKey.current = refreshKey
+    previousWriteCount.current = writeCount
+  }, [refreshKey, runtimeKey, writeCount])
 
   return {
-    recurring: data?.recurring,
-    isLoading: data === undefined,
+    recurring: snapshot?.data?.recurring,
+    isLoading: snapshot?.data === undefined && (snapshot === undefined || snapshot.isRefreshing),
   }
 }
