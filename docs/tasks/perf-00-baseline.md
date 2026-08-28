@@ -2,7 +2,11 @@
 
 ## Status
 
-Pending
+Accepted with limitations
+
+Closed 2026-08-28. The available coarse Android release-APK evidence is accepted
+for closure, with the limitations and follow-up work recorded below. This task
+does not claim a causal bottleneck ranking or an optimization opportunity.
 
 ## Purpose
 
@@ -137,3 +141,23 @@ Do not include query-runtime work, preload, worker/concurrency changes, renderin
 rewrites, schema/migration changes, native changes, package changes, test rewrites,
 or unrelated cleanup. If the boundary cannot be respected, stop before editing and
 return the blocker.
+
+## Closure and limitations
+
+- Coarse Android evidence from the available Android 15/API 35 physical device and
+  API 37 emulator is accepted; the required Android 10/API 29 profile was not
+  available.
+- Runtime instrumentation did not emit records in the release APK, so internal
+  startup, query, SQLite, Finance-readiness, and SyncEngine durations are not
+  claimed.
+- The full diagnostic matrix was not completed. Offline/restore/logout validation,
+  Android 10 coverage, and runtime instrumentation are follow-up work.
+- The observed frame and memory counters are coarse, single-run/system-level
+  observations and are not causal attribution.
+- No causal bottleneck ranking or optimization claim is made, and no optimization
+  is included in this closure.
+
+Suggested next architecture task: `perf-01-query-runtime-contract-and-finance-inventory`.
+It should define the query-runtime contract and complete the Finance inventory;
+the missing Android 10, runtime-instrumentation, full-matrix, and offline/restore/
+logout evidence should follow as a later evidence task.

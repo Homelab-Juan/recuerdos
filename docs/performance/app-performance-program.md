@@ -151,9 +151,14 @@ native-vs-JS frame cost before replacing components or adding a native implement
 Instrument without changing production behavior. Capture startup, navigation, query,
 SQLite, sync, frame, memory, and battery evidence in a release APK, beginning with an
 Android emulator. Create the query catalog and identify the worst Finance variants.
-See `docs/tasks/perf-00-baseline.md`.
+See `docs/tasks/perf-00-baseline.md`. **Closure state:** accepted with limitations.
+Coarse Android evidence is accepted, but Android 10 coverage, runtime
+instrumentation, the full matrix, and offline/restore/logout evidence remain
+follow-ups. No causal bottleneck ranking or optimization claim was made.
 
 ### Phase 1 — Query inventory and runtime contract
+
+Suggested next architecture task: `perf-01-query-runtime-contract-and-finance-inventory`.
 
 Catalog Screen -> Hook -> Repository/Convex query paths. Define keys, freshness,
 cancellation, invalidation scopes, and criticality. Add a minimal snapshot runtime

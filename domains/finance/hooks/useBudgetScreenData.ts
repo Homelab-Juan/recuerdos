@@ -4,6 +4,7 @@ import { budgetRuleRepository, categoryRepository, budgetRepository } from '@/li
 import type { BudgetRuleWithId } from '@/lib/repositories/finance/budgetRuleRepository';
 import type { Category } from '@/lib/types/finance';
 import { useSwipeableTab } from '@/shared/ui/components';
+import { measurePerformance } from '@/lib/performance/diagnostics';
 
 export type BudgetScreenRule = BudgetRuleWithId & {
   ruleId: string;
@@ -37,10 +38,10 @@ export function useBudgetScreenData(): UseBudgetScreenDataResult {
 
     const load = async () => {
       try {
-        const [activeBudget, categoryRows] = await Promise.all([
+        const [activeBudget, categoryRows] = await measurePerformance('finance.budget-screen-data', () => Promise.all([
           budgetRepository.getActive(userId),
           categoryRepository.list(userId),
-        ]);
+        ]), { reads: 2 });
         const budgetId = activeBudget?.id ?? null;
         const ruleRows = await (budgetId
           ? budgetRuleRepository.listByBudget(budgetId)

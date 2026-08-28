@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { getLocale, t } from '@/i18n'
 import { Body, EmptyState, Input, Micro, SwipeableTabs } from '@/shared/ui/components'
@@ -18,14 +18,22 @@ import { useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import type { EmergencyFundAccountSelection, GoalPurpose } from '@/lib/types/finance'
 import { formatFinanceAmount } from '@/domains/finance/utils'
+import { markPerformanceOnce } from '@/lib/performance/diagnostics'
 import { formatDisplayDate } from '@/shared/utils/dateUtils'
 import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
 import type { InvestmentAssetType } from '@/lib/types/wealth'
 import type { InvestmentGroupId } from '@/lib/types/branded'
 
 export function WealthScreen() {
+  const readyMarked = useRef(false)
   const { colors } = useTheme()
     const { goals, assets, groups, assetContributions, emergencyFund, savingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, topUpEmergencyFund, deactivateEmergencyFund } = useWealthManagement()
+    useEffect(() => {
+      if (!readyMarked.current && !isLoading) {
+        readyMarked.current = true
+        markPerformanceOnce('finance.wealth-ready')
+      }
+    }, [isLoading])
     const [goalModalVisible, setGoalModalVisible] = useState(false)
     const [goalTypeSheetVisible, setGoalTypeSheetVisible] = useState(false)
     const [emergencyFundTopUpVisible, setEmergencyFundTopUpVisible] = useState(false)

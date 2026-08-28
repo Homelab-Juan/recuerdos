@@ -6,7 +6,7 @@ import { Screen } from '@/shared/ui/layout';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
 import { Eye, EyeOff, LayoutGrid, List, Table } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
@@ -29,6 +29,7 @@ import {
 } from '../hooks';
 import { toMonthKey } from '../hooks/useFinanceDashboard';
 import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
+import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
 /** Tablet/web cutoff for the table/planning view. The "useResponsiveLayout"
  *  hook reports `compact: true` below 380px width. We use a
@@ -89,18 +90,25 @@ function ViewToggleGroup({
 }
 
 export function BudgetScreen() {
+  const readyMarked = useRef(false);
   const { colors } = useTheme();
   const { showConfirm } = useConfirm();
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const [tableYear, setTableYear] = useState<number>(new Date().getFullYear());
-  const { tree } = useBudgetTree(selectedMonthKey);
+  const { tree, isLoading: treeLoading } = useBudgetTree(selectedMonthKey);
   const { viewMode, setViewMode } = useBudgetViewMode();
   const { width } = useResponsiveLayout();
   const showTableOption = width >= TABLE_MIN_WIDTH;
   const tableGrid = useBudgetYearGrid(tableYear);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
-  const { rules: allRules, categories, archiveFromMonth, restoreFromMonth } = useBudgetScreenData();
+  const { rules: allRules, categories, isLoading: screenDataLoading, archiveFromMonth, restoreFromMonth } = useBudgetScreenData();
+  useEffect(() => {
+    if (!readyMarked.current && !treeLoading && !screenDataLoading) {
+      readyMarked.current = true;
+      markPerformanceOnce('finance.budget-ready');
+    }
+  }, [screenDataLoading, treeLoading]);
   const editForm = useEditBudgetRuleForm(editingRuleId);
 
   const { tab, setTab } = useBudgetActiveTab();

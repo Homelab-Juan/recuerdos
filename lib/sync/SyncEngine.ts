@@ -8,6 +8,7 @@ import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 import type { SyncProvider, SyncChange, SyncResult } from './SyncProvider'
 import type { RestoreStage } from './restoreState'
 import { logSyncEvent, runSyncCycle, addCycleStat, type SyncTrigger } from './logger'
+import { measurePerformance } from '@/lib/performance/diagnostics'
 
 type Listener = () => void
 
@@ -280,14 +281,14 @@ export class SyncEngine {
             this.pendingPush = false
             await runSyncCycle(trigger, async () => {
               if (this.stopped) return
-              await this.doPush()
+              await measurePerformance('sync.push', () => this.doPush())
               if (this.stopped) return
-              await this.pull()
+              await measurePerformance('sync.pull', () => this.pull())
             })
             continue
           }
           this.pendingPush = false
-          await runSyncCycle('enqueue', () => this.doPush())
+          await runSyncCycle('enqueue', () => measurePerformance('sync.push', () => this.doPush()))
         }
       } finally {
         this.setSyncing(false)

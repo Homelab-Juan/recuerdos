@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { convexClient } from '@/lib/convex/client';
 import { initializeDatabase } from '@/lib/db/migrate';
@@ -10,6 +10,7 @@ import { ConfirmDialogProvider } from '@/shared/ui/components/sheets/ConfirmDial
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
 function AppContent() {
   useSyncEngine()
@@ -18,7 +19,13 @@ function AppContent() {
 }
 
 export default function RootLayout() {
+  const startupMarked = useRef(false)
+  const firstFrameMarked = useRef(false)
   useEffect(() => {
+    if (!startupMarked.current) { startupMarked.current = true; markPerformanceOnce('startup.root-mounted') }
+    requestAnimationFrame(() => {
+      if (!firstFrameMarked.current) { firstFrameMarked.current = true; markPerformanceOnce('startup.first-frame') }
+    })
     initializeDatabase().catch(err => {
       console.error('[db] initialize failed', err)
     })

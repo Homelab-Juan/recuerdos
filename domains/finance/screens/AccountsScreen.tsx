@@ -9,6 +9,7 @@ import { useTheme } from '@/shared/ui/theme';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil, RefreshCw, Share2 } from 'lucide-react-native';
 import React, { useCallback, useRef, useState } from 'react';
+import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 import { Alert, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
@@ -147,7 +148,14 @@ const ACCOUNT_ORDER_KEY = 'finance:account-order:v1';
 const ACCOUNT_ITEM_HEIGHT = 140;
 
 export function AccountsScreen() {
+  const readyMarked = useRef(false);
   const { isLoading, accounts } = useFinanceAccountsData();
+  React.useEffect(() => {
+    if (!readyMarked.current && !isLoading && accounts !== undefined) {
+      readyMarked.current = true;
+      markPerformanceOnce('finance.accounts-ready');
+    }
+  }, [accounts, isLoading]);
   const fontScale = useFontScale();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;

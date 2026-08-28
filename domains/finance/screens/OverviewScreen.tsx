@@ -5,26 +5,30 @@ import { DataCardSection } from '@/shared/ui/components/DataCard';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
 import { useFinanceOverview, useOpenBillingCycles } from '../hooks';
 import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
+import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
 export function OverviewScreen() {
+  const readyMarked = useRef(false);
   const { colors } = useTheme();
   const { singleColumn } = useResponsiveLayout();
   const statCardStyle = [styles.statCard, singleColumn ? { width: '100%' as const } : { width: '48%' as const }];
 
+  const overview = useFinanceOverview();
+  const { hasData, isLoading, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations } = overview;
+
   useEffect(() => {
+    if (!readyMarked.current && hasData && !isLoading) { readyMarked.current = true; markPerformanceOnce('finance.overview-ready') }
     if (!__DEV__) return;
     devFinanceLog('route_finance_mount');
     return () => devFinanceLog('route_finance_unmount');
-  }, []);
+  }, [hasData, isLoading]);
 
-  const overview = useFinanceOverview();
-  const { hasData, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations } = overview;
   // Sum of all open credit-card cycles' running totals in the active
   // scope. Each cycle's `amount` is the denormalized counter maintained
   // by applyTransactionToCreditCardCycle

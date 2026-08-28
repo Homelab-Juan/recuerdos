@@ -20,6 +20,7 @@ import {
 import type { FinanceTransactionFilter } from '../hooks';
 import { useFinanceScope, useFinanceTransactions, useTransactionsScreenData } from '../hooks';
 import type { FinanceTransactionRowItem } from '../types/finance.types';
+import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
 type FilterType = FinanceTransactionFilter;
 type FlatTransaction = FinanceTransactionRowItem & { dayKey: string; label: string };
@@ -86,6 +87,7 @@ export type TransactionsScreenHandle = {
 };
 
 export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function TransactionsScreen(_props, ref) {
+  const readyMarked = useRef(false);
   const {
     isLoading,
     isLoadingMore,
@@ -103,6 +105,12 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
   } = useFinanceTransactions();
   const { scope, setScope } = useFinanceScope();
   const { hasTransactions, upcomingRecurring } = useTransactionsScreenData();
+  useEffect(() => {
+    if (!readyMarked.current && !isLoading && hasTransactions !== undefined && upcomingRecurring !== undefined) {
+      readyMarked.current = true;
+      markPerformanceOnce('finance.transactions-ready');
+    }
+  }, [hasTransactions, isLoading, upcomingRecurring]);
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isFiltersSheetOpen, setIsFiltersSheetOpen] = useState(false);
   const [filtersState, setFiltersState] = useState<FiltersSheetState>(EMPTY_FILTERS);

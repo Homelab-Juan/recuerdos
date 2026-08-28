@@ -9,6 +9,7 @@ import { enqueueWrite } from '@/lib/sync/queue'
 import { resolveFkField } from '@/lib/sync/syncIdMap'
 import { applyTransactionTriggers } from './triggers'
 import { getVisibleAccountIds } from './grantRepository'
+import { measurePerformance } from '@/lib/performance/diagnostics'
 
 async function loadCategoryIdMap(db: any): Promise<Map<string, string>> {
   const rows = await db.select().from(financeCategories)
@@ -490,4 +491,8 @@ async function attachRunningBalances(
   return enriched
 }
 
-export const transactionRepository = { list, listPage, getById, create, update, deleteTransaction }
+export const transactionRepository = {
+  list: (...args: Parameters<typeof list>) => measurePerformance('finance.repository.transactions-list', () => list(...args)),
+  listPage: (...args: Parameters<typeof listPage>) => measurePerformance('finance.repository.transactions-page', () => listPage(...args)),
+  getById, create, update, deleteTransaction,
+}

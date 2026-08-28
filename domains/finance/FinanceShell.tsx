@@ -1,6 +1,6 @@
 import { FinanceScopeProvider } from '@/domains/finance/context/FinanceScopeProvider';
 import { t } from '@/i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Slot } from 'expo-router';
 import { RouteErrorBoundary } from '@/shared/ui/components/RouteErrorBoundary';
@@ -15,6 +15,7 @@ import { ConfigurationScreen } from './screens/ConfigurationScreen';
 import { RecurrentesScreen } from './screens/RecurrentesScreen';
 import { ResumenMovimientosScreen } from './screens/ResumenMovimientosScreen';
 import { WealthScreen } from './screens/WealthScreen';
+import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
 const persistentTabs = [
   { path: '/finance', Screen: ResumenMovimientosScreen, contextLabel: 'finance.dashboard' },
@@ -61,6 +62,8 @@ function FinanceRouteContent() {
 }
 
 export function FinanceShell() {
+  const marked = useRef(false)
+  useEffect(() => { if (!marked.current) { marked.current = true; markPerformanceOnce('finance.route-mounted') } }, [])
   return (
     <FinanceScopeProvider>
       <FinanceRouteContent />

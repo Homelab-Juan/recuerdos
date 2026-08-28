@@ -17,9 +17,10 @@ import { useAuthState } from '@/lib/auth';
 import { useRestore } from '@/domains/settings/hooks/useRestore';
 import { RestoreScreen } from '@/domains/settings/components/RestoreScreen';
 import { Stack, usePathname, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { t } from '@/i18n';
+import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
 function BottomNavigation() {
   const pathname = usePathname();
@@ -107,6 +108,9 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
 }
 
 export function AppShell() {
+  const shellMarked = useRef(false)
+  const interactiveMarked = useRef(false)
+  useEffect(() => { if (!shellMarked.current) { shellMarked.current = true; markPerformanceOnce('startup.app-shell-mounted') } }, [])
   const { themeName, useWallpaper } = useTheme();
   const themeDef = themes[themeName];
   const router = useRouter();
@@ -206,7 +210,9 @@ export function AppShell() {
   const restoreInBackground = isAuthenticated && restoreStatus !== 'done';
 
   return (
-    <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
+    <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }} onLayout={() => {
+      if (!interactiveMarked.current) { interactiveMarked.current = true; markPerformanceOnce('startup.interactive') }
+    }}>
       {useWallpaper && <WallpaperBackground />}
       <View className="flex-1">
         <StackNavigator onOpenSidebar={() => setSidebarOpen(true)} />

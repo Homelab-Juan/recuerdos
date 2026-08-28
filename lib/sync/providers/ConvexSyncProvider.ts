@@ -4,6 +4,7 @@ import type { SyncProvider, SyncChange, SyncResult, PullResult } from '../SyncPr
 import { payloadCrypto } from '../crypto'
 import { loadEncryptionKey } from '../keyStore'
 import { logSyncEvent } from '../logger'
+import { measurePerformance } from '@/lib/performance/diagnostics'
 
 /**
  * Returns true when `s` looks like an AES-256-GCM envelope
@@ -81,10 +82,10 @@ export class ConvexSyncProvider implements SyncProvider {
       return change
     }))
 
-    const result = await convexClient.mutation(
+    const result = await measurePerformance('sync.push.remote', () => convexClient.mutation(
       api['sync/index'].applyChanges,
       { changes: parsedChanges },
-    )
+    ), { rows: changes.length })
 
     return {
       pushed: result.accepted.length,
@@ -97,11 +98,11 @@ export class ConvexSyncProvider implements SyncProvider {
   }
 
   async pull(since: number, cursor?: string): Promise<PullResult> {
-    const result = await convexClient.action(api['sync/index'].getChangesSince, {
+    const result = await measurePerformance('sync.pull.remote', () => convexClient.action(api['sync/index'].getChangesSince, {
       since,
       cursor: cursor ?? null,
       batchSize: 200,
-    })
+    }), { since, batchSize: 200 })
 
     const keyB64 = await loadEncryptionKey()
 

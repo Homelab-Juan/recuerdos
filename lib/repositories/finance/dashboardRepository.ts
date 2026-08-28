@@ -13,6 +13,7 @@ import {
 import type { Id } from '@/lib/convex/queries'
 import { getVisibleAccountIds } from './grantRepository'
 import { loanRepository } from '@/lib/repositories/finance/loanRepository'
+import { measurePerformance, recordPerformanceEvent } from '@/lib/performance/diagnostics'
 
 // ── Public types ──────────────────────────────────────────────────────────
 
@@ -770,4 +771,13 @@ async function getDashboardAsOf(
   return { dayKey, monthKey, summary, accounts: accountsPayload, loans: loansPayload, savings: savingsPayload, loansSummary, recurringSummary: effective.recurringSummary, todayExpenses: dayExpenses.todayExpenses, selectedDayExpenses: dayExpenses.selectedDayExpenses }
 }
 
-export const dashboardRepository = { getMonthlySummary, getFullDashboard, getDashboardAsOf }
+const measuredRead = <T>(name: string, operation: () => Promise<T>) =>
+  measurePerformance(name, operation).then((result) => {
+    recordPerformanceEvent({ name: `${name}.result`, data: { result: Array.isArray(result) ? 'array' : 'object' } })
+    return result
+  })
+export const dashboardRepository = {
+  getMonthlySummary: (userId: string, monthKey: string) => measuredRead('finance.repository.dashboard-month', () => getMonthlySummary(userId, monthKey)),
+  getFullDashboard: (userId: string, monthKey: string) => measuredRead('finance.repository.dashboard-full', () => getFullDashboard(userId, monthKey)),
+  getDashboardAsOf: (userId: string, dayKey: string) => measuredRead('finance.repository.dashboard-as-of', () => getDashboardAsOf(userId, dayKey)),
+}

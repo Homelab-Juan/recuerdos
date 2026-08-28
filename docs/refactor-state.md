@@ -1,6 +1,6 @@
 # Refactor state
 
-Last updated: 2026-08-27
+Last updated: 2026-08-28
 Baseline test result (before any task): 3 failed files / 5 failed tests (pre-existing) at commit `6ced676`
 
 ## Pre-existing failures (not regressions)
@@ -59,7 +59,8 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 (none yet)
 
 ## Backlog / Suggested next steps
-- [ ] perf-00-baseline — pending; prerequisites: none. Approved app performance program decisions: Android-first; keep the Android API 24 distribution floor; use Android 10 as the baseline and iOS 16.4; release APK/emulator first, then a physical LineageOS phone if emulator evidence is insufficient; SQLite remains the source of truth; keep SyncEngine serialized; use selective preload/snapshots; add bounded concurrency/workers only after measurement; logout clears the database; writes during restore queue safely; Social is phase two; OPFS is separate.
+- [x] perf-00-baseline — accepted with limitations (2026-08-28): coarse Android release-APK evidence from Android 15/API 35 physical hardware and an API 37 emulator is accepted only for limited documentation closure and starting architecture discovery; Android 10/API 29, runtime instrumentation, the full diagnostic matrix, and offline/restore/logout evidence remain follow-ups. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. No causal bottleneck ranking or optimization claim was made. See `docs/performance/perf-00-baseline.md`.
+- [ ] perf-01-query-runtime-contract-and-finance-inventory — suggested next architecture task: define the query-runtime contract and complete the Finance Screen → Hook → Repository inventory using the accepted coarse baseline; schedule the missing Android 10, runtime-instrumentation, full-matrix, and offline/restore/logout evidence as later follow-up work. No task file created yet.
 - [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [x] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; done (`0c2f702`).
 - [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
@@ -101,3 +102,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - bug-finance-startup-optimization: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 34/34, and the full suite passed 1482 tests with two documented pre-existing failures. Typecheck and domain checks were permission-blocked; native/manual verification remains recommended. No prohibited files changed.
 - bug-finance-overview-warm-loading: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 5/5, and the full suite passed 1483 tests with three documented pre-existing failures. Typecheck and domain checks were permission-blocked; native smoke testing remains recommended. No prohibited files changed.
 - app-performance-program: Documentation approved in commit `43e9cb5`.
+- perf-00-baseline: Accepted with limitations on 2026-08-28. Coarse Android evidence was sufficient only for limited documentation closure and starting architecture discovery, but runtime instrumentation produced no records; Android 10, the full matrix, offline/restore/logout validation, and causal bottleneck analysis remain open. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. Suggested next task is `perf-01-query-runtime-contract-and-finance-inventory`; no task file was created.
