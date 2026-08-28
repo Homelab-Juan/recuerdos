@@ -53,6 +53,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] bug-navigation-transition-surfaces — done (`e9bf10c`)
 - [x] bug-finance-fitness-entry — done (09b5e90)
 - [x] bug-finance-startup-optimization — done (982e066)
+- [x] bug-finance-overview-warm-loading — done (664a343)
 
 ## Blockers / open questions
 (none yet)
@@ -97,3 +98,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - local-data-hooks: Full suite retained the two documented baseline failures; lint, check-domains, and typecheck were blocked by environment permissions.
 - bug-finance-fitness-entry: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 22/22, and the full suite passed 1481 tests with two documented pre-existing failures. Native smoke testing remains required. No prohibited files changed.
 - bug-finance-startup-optimization: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 34/34, and the full suite passed 1482 tests with two documented pre-existing failures. Typecheck and domain checks were permission-blocked; native/manual verification remains recommended. No prohibited files changed.
+- bug-finance-overview-warm-loading: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 5/5, and the full suite passed 1483 tests with three documented pre-existing failures. Typecheck and domain checks were permission-blocked; native smoke testing remains recommended. No prohibited files changed.
