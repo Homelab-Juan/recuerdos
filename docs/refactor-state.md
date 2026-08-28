@@ -68,6 +68,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] perf-06-stores-runtime-migration — done (`7b6a8f2`).
 - [x] perf-07-categories-runtime-migration — done (`40813eb`).
 - [ ] perf-08 — blocked/not started: no performance migration was committed because `categoryRepository.list(userId)` can include unrelated synced categories when shared categories exist. The category visibility correctness fix is blocked/not committed because the full test suite includes a directly related stale `useFinanceCategories` contract failure after changing `listAll` to require `userId`. No security-sensitive change was committed; reconcile the test/API contract before retrying deduplication.
+- [x] perf-09-recurring-status-runtime — done (`ade2f2f`).
 - [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [x] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; done (`0c2f702`).
 - [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
@@ -119,3 +120,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - perf-07-categories-runtime-migration: Categories runtime migration completed in commit `40813eb`.
 - category-visibility-correctness: Blocked/not committed. The full test suite includes a directly related stale `useFinanceCategories` contract failure after changing `listAll` to require `userId`. No security-sensitive change was committed; reconcile the test/API contract before retrying.
 - perf-08: Blocked/not started due to a category visibility security issue: `categoryRepository.list(userId)` can include unrelated synced categories when shared categories exist. No performance migration was committed; reconcile the test/API contract and complete a separately designed correctness fix before retrying deduplication.
+- perf-09-recurring-status-runtime: Recurring status runtime migration completed in commit `ade2f2f`.
