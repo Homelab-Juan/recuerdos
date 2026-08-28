@@ -13,6 +13,12 @@ describe('FinanceShell persistent routing contract', () => {
     expect(SOURCE).toContain('WealthScreen');
     expect(SOURCE).toContain('RecurrentesScreen');
     expect(SOURCE).toContain('ConfigurationScreen');
+    expect(SOURCE).toContain('contextLabel: \'finance.dashboard\'');
+    expect(SOURCE).toContain('contextLabel: \'finance.budget_title\'');
+    expect(SOURCE).toContain('contextLabel: \'wealth.title\'');
+    expect(SOURCE).toContain('contextLabel: \'finance.recurring\'');
+    expect(SOURCE).toContain('contextLabel: \'finance.configuration\'');
+    expect(SOURCE).toContain('<RouteErrorBoundary contextLabel={t(contextLabel)}>');
   });
 
   it('uses Slot only for non-tab finance routes', () => {
@@ -20,5 +26,13 @@ describe('FinanceShell persistent routing contract', () => {
     expect(SOURCE).not.toContain('return <Slot />;');
     expect(SOURCE).toContain('FinanceScopeProvider');
     expect(SOURCE).toContain('useFinanceSetupStatus');
+  });
+
+  it('normalizes the selected pathname before rendering the mounted tabs', () => {
+    expect(SOURCE).toContain('normalizeFinancePath(pathname)');
+    expect(SOURCE).toContain('pathname === path');
+    expect(SOURCE).toContain('<Slot />');
+    expect(SOURCE.match(/<Screen \/>/g)).toHaveLength(1);
+    expect(SOURCE).not.toMatch(/persistentTabs\.map[\s\S]*?return <Screen/);
   });
 });

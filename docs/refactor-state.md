@@ -55,10 +55,10 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 (none yet)
 
 ## Backlog / Suggested next steps
-- [x] stage-2-persistent-finance-tabs — done (`PENDING_COMMIT`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
+- [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [ ] Add focused temporal hook tests covering refresh behavior, refresh failures, successful empty results, and out-of-order request completion.
-- [ ] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs.
-- [ ] Reassess and, if appropriate, restore RouteErrorBoundary handling for persistent finance tab screens.
+- [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
+- [x] Reassess and, if appropriate, restore RouteErrorBoundary handling for persistent finance tab screens — done (`PENDING_COMMIT`).
 - [ ] sync-web-persistence — Investigate the web `:memory:`/OPFS history and implement safe best-effort web SQLite persistence with a tested fallback to the current `:memory:` behavior if OPFS is unavailable or corrupted. Do not begin until the local-first render/readiness step is complete (commit `5093328`).
 
 ## Deviations from plan
@@ -76,6 +76,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - p4-01: Reviewer accepted with comments; relevant loan tests passed, the full suite matched baseline, and typecheck/lint were blocked by the environment.
 - p4-02: `LoanEffectiveBalance` re-export restored; final review passed. Targeted tests: 30/30; full suite baseline: 1362 passed, 5 documented failures.
 - p4-03: Final review passed; `loanRepository` is 51 lines. Targeted and full tests matched baseline, with no boundary issues found.
+- Persistent finance tab coverage uses deterministic pure route/history modeling rather than mounted Expo Router/native gesture runtime testing; per-tab boundaries intentionally remain mounted, with caught errors persisting on revisit.
 - risk-01: Lint passed; exemptions cover the documented Convex adapter, auth, and sync infrastructure.
 - risk-02: Exact inventory returned 27 matches; documentation includes all required fields. Test results showed only pre-existing failures.
 - risk-04: Added 13 tests; targeted tests passed 37/37, full suite had only 5 documented baseline failures, and fixed the inactive shared-rule filtering defect as required.

@@ -8,6 +8,7 @@ import { AccountFormModal } from '@/domains/finance/components/forms';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Slot } from 'expo-router';
+import { RouteErrorBoundary } from '@/shared/ui/components/RouteErrorBoundary';
 import {
   isFinancePersistentTabPath,
   isFinanceSecondaryPath,
@@ -21,19 +22,21 @@ import { ResumenMovimientosScreen } from './screens/ResumenMovimientosScreen';
 import { WealthScreen } from './screens/WealthScreen';
 
 const persistentTabs = [
-  { path: '/finance', Screen: ResumenMovimientosScreen },
-  { path: '/finance/budget', Screen: BudgetScreen },
-  { path: '/finance/wealth', Screen: WealthScreen },
-  { path: '/finance/recurrentes', Screen: RecurrentesScreen },
-  { path: '/finance/configuration', Screen: ConfigurationScreen },
+  { path: '/finance', Screen: ResumenMovimientosScreen, contextLabel: 'finance.dashboard' },
+  { path: '/finance/budget', Screen: BudgetScreen, contextLabel: 'finance.budget_title' },
+  { path: '/finance/wealth', Screen: WealthScreen, contextLabel: 'wealth.title' },
+  { path: '/finance/recurrentes', Screen: RecurrentesScreen, contextLabel: 'finance.recurring' },
+  { path: '/finance/configuration', Screen: ConfigurationScreen, contextLabel: 'finance.configuration' },
 ] as const;
 
 function PersistentFinanceTabs({ pathname }: { pathname: string }) {
   return (
     <View style={{ flex: 1 }}>
-      {persistentTabs.map(({ path, Screen }) => (
+      {persistentTabs.map(({ path, Screen, contextLabel }) => (
         <View key={path} style={{ flex: 1, display: pathname === path ? 'flex' : 'none' }}>
-          <Screen />
+          <RouteErrorBoundary contextLabel={t(contextLabel)}>
+            <Screen />
+          </RouteErrorBoundary>
         </View>
       ))}
     </View>
