@@ -1028,6 +1028,8 @@ const en = {
     emergency_fund_delete_confirm: "The fund will be deactivated and its history preserved. Continue?",
     emergency_fund_delete_action: "Delete fund",
     emergency_fund_allocation_total_hint: "The distribution must total {amount}.",
+    emergency_fund_account_assigned: "Already assigned: {amount}",
+    emergency_fund_split_evenly: "Split evenly",
     goal_contribution_title: "Contribute to {name}",
     goal_contribution_button: "Contribute",
     goal_contribution_reserved_hint: "This amount will be reserved for the goal: {amount} remaining.",

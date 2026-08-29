@@ -29,7 +29,6 @@ import {
 } from 'react-native-reanimated';
 
 import { t } from '@/i18n';
-import { Body } from '@/shared/ui/components';
 
 import { useBudgetPillarViewData } from '../../hooks';
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
@@ -729,18 +728,17 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
 
   if (isLoading || !layout) {
     return (
-      <View style={styles.loading}>
+      <>
         <BubbleBreadcrumb
-          activeName=""
-          realized={0}
-          planned={0}
-          childCount={0}
-          canGoBack={false}
-          onBack={() => {}}
-          placeholder
+          activeName={active.name}
+          realized={active.R}
+          planned={active.P}
+          childCount={active.childCount}
+          canGoBack={path.length > 0}
+          onBack={handleBack}
         />
-        <Body color="subtext">{t('common.loading')}</Body>
-      </View>
+        <View style={styles.canvas} />
+      </>
     );
   }
 
@@ -857,11 +855,6 @@ function renderMergedLevels(target: {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  loading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   // The bubble layout is computed for a 390px-wide canvas.
   // On narrow phones, `maxWidth: '100%'` caps the canvas to fit

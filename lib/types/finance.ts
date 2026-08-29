@@ -371,8 +371,8 @@ export type EmergencyFundAllocation = {
 
 /** Which savings accounts a top-up draws from. */
 export type EmergencyFundAccountSelection =
-  | { scope: 'all' }
-  | { scope: 'selected'; accountIds: AccountId[] };
+  | { scope: 'all'; accountAmounts?: Record<string, number> }
+  | { scope: 'selected'; accountIds: AccountId[]; accountAmounts?: Record<string, number> };
 
 /** A visible savings account with its current balance, for the top-up UI. */
 export type EmergencyFundAccountBalance = {

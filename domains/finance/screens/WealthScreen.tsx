@@ -256,6 +256,7 @@ export function WealthScreen() {
         visible={emergencyFundTopUpVisible}
         onClose={() => setEmergencyFundTopUpVisible(false)}
         savingsAccounts={availableSavingsAccounts}
+        currentAllocations={emergencyFund.allocations}
         targetAmount={emergencyFund.fund?.targetAmount ?? 0}
         totalAllocated={emergencyFund.fund?.totalAllocated ?? 0}
         onTopUp={(amount, selection: EmergencyFundAccountSelection) => {

@@ -1,0 +1,51 @@
+# finance-budget-month-calendar
+
+Status: to-do
+Owner: Orchestrator → Planner → Builder → Reviewer
+Dependencies: none
+
+## Goal
+
+Add a month-calendar view to Budget, exposed as a new view button beside the existing budget/pillar views. For the selected month, show planned dated items: active monthly/recurring payments, loan installments, and budgeted planned amounts the user has intentionally configured.
+
+## Scope
+
+- Reuse the existing Budget month navigation and local-first repository/hook chain.
+- Define one normalized calendar-item model for recurring items, loans, and budget rules, including date, amount, label, account/category context, and source kind.
+- Resolve collisions and month-end day handling consistently with existing recurring schedule logic.
+- Add responsive calendar UI, empty/loading states, accessibility labels, and both Spanish and English translations.
+- Add focused pure calculation/source-contract tests; preserve domain boundaries and theming rules.
+
+## Decisions required from Planner/Designer
+
+- Whether the calendar is a new `viewMode` or a sibling tab, while keeping the requested button next to pillars.
+- Exact inclusion semantics for budget rules that have no specific day; do not invent dates silently—surface them as undated/planned or define a documented fallback.
+- How loan schedules and recurring records are deduplicated when a loan already creates a recurring entry.
+- Whether selecting a day opens existing transaction/planning UI or is read-only in the first slice.
+
+## Approved product decisions (2026-08-29)
+
+- Budget rules without a payment day appear in a separate “undated planned items” section; they are never assigned an arbitrary date.
+- Loan-linked recurring entries are canonical; direct loan projection is only the fallback for legacy loans without a recurring record.
+- Calendar day selection is read-only in the first slice.
+- Calendar and account funding must consume one shared normalized planned-item calculation.
+
+## Planner findings (2026-08-29)
+
+- Extend `useBudgetViewMode` with `calendar`; add the button/branch in `BudgetScreen` and a new `BudgetCalendarView` plus `useBudgetCalendar`.
+- Reuse or extract recurring month-occurrence logic and loan payment-day logic; do not duplicate schedule semantics.
+- Loan creation already creates a linked recurring, so deduplicate by `loanId`/linked IDs. Legacy orphan loans need an explicit fallback.
+- Budget rules generally lack a day; represent them as undated unless a documented scheduling policy is approved.
+- Keep all reads local-first and user/month/active-budget scoped with invalidation for budget rules, recurrings, loans/rate periods, accounts, categories, and grants.
+
+## Acceptance criteria
+
+- User can switch Budget to the calendar view and navigate months.
+- Every included planned item appears on the correct day with source identification and amount.
+- Loan/recurring duplicates are not double-counted.
+- Calendar works on compact and wide layouts, follows `useTheme`, and has i18n in `i18n/es.ts` and `i18n/en.ts`.
+- Focused tests cover month boundaries, last-day schedules, deduplication, and empty months.
+
+## Expected files
+
+Planner must confirm exact paths. Likely areas: `domains/finance/screens/BudgetScreen.tsx`, `domains/finance/components/budget/`, `domains/finance/hooks/`, finance planning repositories/utils, locale files, and co-located tests.

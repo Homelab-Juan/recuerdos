@@ -142,9 +142,9 @@ export function useBudgetPillarViewData(
   // Expand split parents into their child lines so that per-category
   // realized amounts correctly include each split line's category.
   const [expandedTransactions, setExpandedTransactions] = useState<RawTransaction[]>([]);
-  const expandedTransactionsKey = useRef<string | null>(null);
+  const [expandedTransactionsKey, setExpandedTransactionsKey] = useState<string | null>(null);
   const [wealthEntries, setWealthEntries] = useState<Array<{ transactionId: string; monthKey: string; lines: import('@/lib/types/wealth').WealthAllocationLine[] }>>([]);
-  const wealthSnapshotKey = useRef<string | null>(null);
+  const [wealthSnapshotKey, setWealthSnapshotKey] = useState<string | null>(null);
   const wealthLabelDefaults = { fixed: t('finance.allocation_fixed'), free: t('finance.allocation_free'), goal: t('finance.allocation_goal'), asset: t('finance.allocation_asset') };
   const [wealthLabels, setWealthLabels] = useState<{ goals: Record<string, string>; assets: Record<string, string>; fixed: string; free: string; goal: string; asset: string }>({ goals: {}, assets: {}, ...wealthLabelDefaults });
   const [wealthPlanned, setWealthPlanned] = useState({ savings: 0, investment: 0 });
@@ -176,7 +176,7 @@ export function useBudgetPillarViewData(
         investment: plannedGoalsFor('investment'),
       });
       setWealthEntries((((transactions as any[]) ?? []).map((transaction: any) => ({ transactionId: String(transaction.id), monthKey: transaction.dayKey?.slice(0, 7) ?? monthKey, lines: allocationMap.get(String(transaction.id)) ?? [] }))));
-      wealthSnapshotKey.current = `${monthKey}:${transactions}`;
+      setWealthSnapshotKey(`${monthKey}:${transactions}`);
     });
     return () => { cancelled = true };
   }, [monthKey, transactions, userId, wealthWriteCount]);
@@ -193,7 +193,7 @@ export function useBudgetPillarViewData(
     const splitParents = txs.filter((tx: any) => tx.isSplit === true);
     if (splitParents.length === 0) {
       setExpandedTransactions(txs as RawTransaction[]);
-      expandedTransactionsKey.current = `${monthKey}:${txs}`;
+      setExpandedTransactionsKey(`${monthKey}:${txs}`);
       return;
     }
     let cancelled = false;
@@ -229,7 +229,7 @@ export function useBudgetPillarViewData(
       }
       if (!cancelled) {
         setExpandedTransactions(expanded);
-        expandedTransactionsKey.current = `${monthKey}:${txs}`;
+        setExpandedTransactionsKey(`${monthKey}:${txs}`);
       }
     })();
     return () => { cancelled = true; };
@@ -377,8 +377,8 @@ export function useBudgetPillarViewData(
     isLoading ||
     transactionsLoading ||
     recurringStatus.isLoading ||
-    expandedTransactionsKey.current !== transactionsSnapshotKey ||
-    wealthSnapshotKey.current !== transactionsSnapshotKey;
+    expandedTransactionsKey !== transactionsSnapshotKey ||
+    wealthSnapshotKey !== transactionsSnapshotKey;
 
   return {
     isLoading: isLoadingCoherentSnapshot,

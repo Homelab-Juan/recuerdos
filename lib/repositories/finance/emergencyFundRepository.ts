@@ -274,6 +274,17 @@ async function topUp(params: {
   if (!fund) fail('emergency_fund_not_found')
   if (!fund.isActive) fail('emergency_fund_inactive')
 
+  if (selection.accountAmounts) {
+    const allAccounts = await loadSavingsAccounts(userId)
+    const accessible = new Set(allAccounts.map((account) => String(account.accountId)))
+    if (Object.keys(selection.accountAmounts).some((id) => !accessible.has(id))) fail('emergency_fund_account_not_accessible')
+    const lines = allAccounts
+      .map((account) => ({ accountId: account.accountId, amount: selection.accountAmounts![String(account.accountId)] ?? 0 }))
+    const total = Object.values(selection.accountAmounts).reduce((sum, value) => sum + value, 0)
+    if (!Number.isFinite(total) || total <= 0 || Math.abs(total - amount) > 0.0001 || lines.some((line) => !Number.isFinite(line.amount) || line.amount < 0 || line.amount > (allAccounts.find((account) => String(account.accountId) === String(line.accountId))?.balance ?? 0) + 0.0001)) fail('emergency_fund_amount_exceeds_balance')
+    return update({ userId, emergencyFundId, name: fund.name, targetAmount: fund.targetAmount, allocations: lines })
+  }
+
   const accounts = await resolveSelectedAccounts(userId, selection)
   if (accounts.length === 0) fail('emergency_fund_no_accounts_selected')
 
@@ -287,17 +298,29 @@ async function topUp(params: {
     String(a.accountId) < String(b.accountId) ? -1 : String(a.accountId) > String(b.accountId) ? 1 : 0,
   )
 
-  let remaining = amount
   const lines: Array<{ accountId: AccountId; amount: number }> = []
-  for (const account of ordered) {
-    if (remaining <= 0) break
-    const take = Math.min(account.balance, remaining)
-    if (take > 0) {
-      lines.push({ accountId: account.accountId, amount: take })
-      remaining -= take
+  if (selection.accountAmounts) {
+    const selectedKeys = new Set(accounts.map((account) => String(account.accountId)))
+    let distributed = 0
+    for (const account of ordered) {
+      const requested = selection.accountAmounts[String(account.accountId)] ?? 0
+      if (!Number.isFinite(requested) || requested < 0 || requested > account.balance + 0.0001) fail('emergency_fund_amount_exceeds_balance')
+      if (requested > 0) lines.push({ accountId: account.accountId, amount: requested })
+      distributed += requested
     }
+    if (Object.keys(selection.accountAmounts).some((id) => !selectedKeys.has(id)) || Math.abs(distributed - amount) > 0.0001) fail('emergency_fund_amount_exceeds_balance')
+  } else {
+    let remaining = amount
+    for (const account of ordered) {
+      if (remaining <= 0) break
+      const take = Math.min(account.balance, remaining)
+      if (take > 0) {
+        lines.push({ accountId: account.accountId, amount: take })
+        remaining -= take
+      }
+    }
+    if (remaining > 0.0001) fail('emergency_fund_amount_exceeds_balance')
   }
-  if (remaining > 0.0001) fail('emergency_fund_amount_exceeds_balance')
 
   const now = Date.now()
   const newTotalAllocated = fund.totalAllocated + amount
@@ -366,18 +389,19 @@ async function update(params: {
   }
   if (params.allocations) {
     const total = params.allocations.reduce((sum, line) => sum + line.amount, 0)
-    if (params.allocations.some((line) => !Number.isFinite(line.amount) || line.amount < 0) || Math.abs(total - fund.totalAllocated) > 0.0001) fail('emergency_fund_allocation_total_mismatch')
+    if (params.allocations.some((line) => !Number.isFinite(line.amount) || line.amount < 0)) fail('emergency_fund_allocation_total_mismatch')
     const accounts = await loadSavingsAccounts(params.userId)
     const accessible = new Set(accounts.map((account) => String(account.accountId)))
     if (params.allocations.some((line) => !accessible.has(String(line.accountId)))) fail('emergency_fund_account_not_accessible')
   }
 
   const now = Date.now()
-  const updatedFund: EmergencyFund = { ...fund, name, targetAmount: params.targetAmount, updatedAt: now }
+  const totalAllocated = params.allocations ? params.allocations.reduce((sum, line) => sum + line.amount, 0) : fund.totalAllocated
+  const updatedFund: EmergencyFund = { ...fund, name, targetAmount: params.targetAmount, totalAllocated, updatedAt: now }
   const db = await getDb()
   await db
     .update(financeEmergencyFunds)
-    .set({ name, targetAmount: params.targetAmount, updatedAt: now })
+    .set({ name, targetAmount: params.targetAmount, totalAllocated, updatedAt: now })
     .where(eq(financeEmergencyFunds.convexId, params.emergencyFundId as string))
   await enqueueWrite({
     operation: 'update',

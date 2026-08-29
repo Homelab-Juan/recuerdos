@@ -18,6 +18,9 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 
 Ordered by dependency and user value:
 
+0. [`finance-budget-month-calendar`](finance-budget-month-calendar.md) — month calendar of recurring, loan, and planned budget items; planner analysis complete.
+0. [`finance-account-monthly-funding`](finance-account-monthly-funding.md) — per-account monthly requirement and transfer-needed recommendation; planner analysis complete.
+
 1. [`sync-conflict-protocol`](sync-conflict-protocol.md) — [#4](https://github.com/moto999999/recuerdos/issues/4) — versioned
    base/local/remote snapshots and optimistic concurrency.
 2. [`sync-durable-conflicts`](sync-durable-conflicts.md) — [#5](https://github.com/moto999999/recuerdos/issues/5) — durable conflict

@@ -1030,6 +1030,8 @@ const es = {
     emergency_fund_delete_confirm: "Se desactivará el fondo y se conservará su historial. ¿Continuar?",
     emergency_fund_delete_action: "Eliminar fondo",
     emergency_fund_allocation_total_hint: "El reparto debe sumar {amount}.",
+    emergency_fund_account_assigned: "Ya asignado: {amount}",
+    emergency_fund_split_evenly: "Repartir",
     goal_contribution_title: "Aportar a {name}",
     goal_contribution_button: "Aportar",
     goal_contribution_reserved_hint: "Este importe quedará reservado para la meta: {amount} restante.",

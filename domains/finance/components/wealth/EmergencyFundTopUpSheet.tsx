@@ -1,13 +1,17 @@
-import { useMemo, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { Split } from 'lucide-react-native'
+import { View } from 'react-native'
 import { t } from '@/i18n'
 import { Body, Input, Micro } from '@/shared/ui/components'
 import { Button } from '@/shared/ui/components/Button'
+import { IconButton } from '@/shared/ui/components/IconButton'
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
+import { useTheme } from '@/shared/ui/theme'
 import type {
   EmergencyFundAccountBalance,
+  EmergencyFundAllocation,
   EmergencyFundAccountSelection,
 } from '@/lib/types/finance'
 import type { AccountId } from '@/lib/types/branded'
@@ -20,37 +24,7 @@ export type EmergencyFundTopUpSheetProps = {
   targetAmount: number
   totalAllocated: number
   onTopUp: (amount: number, selection: EmergencyFundAccountSelection) => void
-}
-
-type ContributionPreviewLine = {
-  accountId: string
-  name: string
-  amount: number
-}
-
-function parseAmount(value: string): number {
-  return Number.parseFloat(value.replace(',', '.'))
-}
-
-function previewLines(
-  accounts: EmergencyFundAccountBalance[],
-  amount: number,
-): ContributionPreviewLine[] {
-  if (!Number.isFinite(amount) || amount <= 0) return []
-  const ordered = [...accounts].sort((a, b) =>
-    String(a.accountId) < String(b.accountId) ? -1 : String(a.accountId) > String(b.accountId) ? 1 : 0,
-  )
-  let remaining = amount
-  const lines: ContributionPreviewLine[] = []
-  for (const account of ordered) {
-    if (remaining <= 0) break
-    const take = Math.min(account.balance, remaining)
-    if (take > 0) {
-      lines.push({ accountId: String(account.accountId), name: account.name, amount: take })
-      remaining -= take
-    }
-  }
-  return lines
+  currentAllocations: EmergencyFundAllocation[]
 }
 
 export function EmergencyFundTopUpSheet({
@@ -60,34 +34,47 @@ export function EmergencyFundTopUpSheet({
   targetAmount,
   totalAllocated,
   onTopUp,
+  currentAllocations,
 }: EmergencyFundTopUpSheetProps) {
+  const { colors } = useTheme()
   const [scope, setScope] = useState<'all' | 'selected'>('all')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [amount, setAmount] = useState('')
+  const [distributionValues, setDistributionValues] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    if (visible) setDistributionValues(Object.fromEntries(savingsAccounts.map((account) => [String(account.accountId), String(currentAllocations.filter((allocation) => String(allocation.accountId) === String(account.accountId)).reduce((sum, allocation) => sum + allocation.amount, 0))])))
+  }, [currentAllocations, savingsAccounts, visible])
 
   const selectedBalances = useMemo(() => {
     if (scope === 'all') return savingsAccounts
     return savingsAccounts.filter((account) => selectedIds.includes(String(account.accountId)))
   }, [scope, selectedIds, savingsAccounts])
 
-  const capacity = selectedBalances.reduce((sum, account) => sum + account.balance, 0)
-  const amountValue = parseAmount(amount)
-  const hasInvalidAmount = !Number.isFinite(amountValue) || amountValue <= 0
-  const exceedsCapacity = Number.isFinite(amountValue) && amountValue > capacity + 0.0001
+  const assignedByAccount = useMemo(() => currentAllocations.reduce((result, allocation) => {
+    const key = String(allocation.accountId)
+    result.set(key, (result.get(key) ?? 0) + allocation.amount)
+    return result
+  }, new Map<string, number>()), [currentAllocations])
+  const amountValue = savingsAccounts.reduce((sum, account) => sum + (Number.parseFloat((distributionValues[String(account.accountId)] ?? '0').replace(',', '.')) || 0), 0)
+  const hasInvalidAmount = amountValue <= 0
+  const exceedsCapacity = savingsAccounts.some((account) => {
+    const assigned = assignedByAccount.get(String(account.accountId)) ?? 0
+    const desired = Number.parseFloat((distributionValues[String(account.accountId)] ?? '0').replace(',', '.')) || 0
+    return desired > account.balance + assigned + 0.0001
+  })
   const goalExceeded =
     Number.isFinite(amountValue) && amountValue > 0 && targetAmount > 0 && totalAllocated + amountValue > targetAmount
-  const lines = previewLines(selectedBalances, amountValue)
   const hasNoAccounts = savingsAccounts.length === 0
 
-  const canSave = !hasInvalidAmount && !exceedsCapacity && !hasNoAccounts && lines.length > 0
+  const canSave = !hasInvalidAmount && !exceedsCapacity && !hasNoAccounts && amountValue >= totalAllocated - 0.0001
 
   const handleSave = () => {
     if (!canSave) return
     const selection: EmergencyFundAccountSelection =
-      scope === 'all' ? { scope: 'all' } : { scope: 'selected', accountIds: selectedIds.map((id) => id as AccountId) }
+      scope === 'all' ? { scope: 'all', accountAmounts: Object.fromEntries(savingsAccounts.map((account) => [String(account.accountId), Number.parseFloat((distributionValues[String(account.accountId)] ?? '0').replace(',', '.')) || 0])) } : { scope: 'selected', accountIds: selectedIds.map((id) => id as AccountId), accountAmounts: Object.fromEntries(savingsAccounts.map((account) => [String(account.accountId), Number.parseFloat((distributionValues[String(account.accountId)] ?? '0').replace(',', '.')) || 0])) }
     onTopUp(amountValue, selection)
     onClose()
-    setAmount('')
+    setDistributionValues({})
     setSelectedIds([])
     setScope('all')
   }
@@ -128,7 +115,7 @@ export function EmergencyFundTopUpSheet({
               onChange={(value) => setScope(value)}
             />
             {scope === 'selected' && (
-              <View style={{ marginTop: 8 }}>
+              <View style={{ marginTop: 12, marginLeft: 4, paddingLeft: 12, borderLeftWidth: 3, borderLeftColor: colors.primary }}>
                 <ChipGroup<string>
                   multiValue={selectedIds}
                   onMultiChange={setSelectedIds}
@@ -141,41 +128,42 @@ export function EmergencyFundTopUpSheet({
             )}
           </SheetSection>
 
-          <SheetSection label={t('wealth.emergency_fund_amount_label')}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  value={amount}
-                  onChangeText={setAmount}
-                  placeholder={t('wealth.emergency_fund_amount_placeholder')}
-                  keyboardType="decimal-pad"
-                />
-              </View>
-              <Button label={t('wealth.max')} variant="secondary" fullWidth={false} onPress={() => setAmount(String(Math.round(capacity * 100) / 100))} />
+          <View style={{ gap: 12, marginBottom: -12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <Body style={{ fontWeight: '700', letterSpacing: 0.8 }}>{t('wealth.emergency_fund_account_breakdown').toUpperCase()}</Body>
+              <IconButton
+                icon={<Split size={19} />}
+                tone="edit"
+                disabled={selectedBalances.length < 2}
+                accessibilityLabel={t('wealth.emergency_fund_split_evenly')}
+                onPress={() => {
+                const visibleAccounts = selectedBalances
+                if (visibleAccounts.length === 0) return
+                const target = Math.max(totalAllocated, amountValue)
+                const share = target / visibleAccounts.length
+                setDistributionValues((current) => ({ ...current, ...Object.fromEntries(visibleAccounts.map((account) => [String(account.accountId), String(Math.min(account.balance + (assignedByAccount.get(String(account.accountId)) ?? 0), share))])) }))
+              }} />
             </View>
-            <Micro color="subtext" style={{ marginTop: 4 }}>
-              {t('wealth.emergency_fund_available_capacity', { amount: formatFinanceAmount(capacity) })}
-            </Micro>
-            {exceedsCapacity && (
-              <Micro color="danger" style={{ marginTop: 4 }}>
-                {t('wealth.emergency_fund_insufficient_balance')}
-              </Micro>
-            )}
-          </SheetSection>
-
-          {lines.length > 0 && (
-            <SheetSection label={t('wealth.emergency_fund_contribution_preview')}>
-              <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-                {lines.map((line) => (
-                  <View key={line.accountId} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 }}>
-                    <Body>{line.name}</Body>
-                    <Body>{formatFinanceAmount(line.amount)}</Body>
+            <View style={{ gap: 10, marginTop: 4 }}>
+              {selectedBalances.map((account) => (
+                <View key={String(account.accountId)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 4 }}>
+                  <View style={{ flex: 1 }}>
+                    <Body>{account.name}</Body>
                   </View>
-                ))}
-              </ScrollView>
-              <Body style={{ marginTop: 4 }}>{t('wealth.emergency_fund_total', { amount: formatFinanceAmount(lines.reduce((sum, line) => sum + line.amount, 0)) })}</Body>
-            </SheetSection>
-          )}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <View style={{ width: 112 }}>
+                      <Input value={distributionValues[String(account.accountId)] ?? '0'} onChangeText={(value) => setDistributionValues((current) => ({ ...current, [String(account.accountId)]: value }))} placeholder="0" keyboardType="decimal-pad" />
+                    </View>
+                    <Button label={t('wealth.max')} variant="secondary" fullWidth={false} onPress={() => setDistributionValues((current) => ({ ...current, [String(account.accountId)]: String(account.balance + (assignedByAccount.get(String(account.accountId)) ?? 0)) }))} />
+                  </View>
+                </View>
+              ))}
+              {exceedsCapacity && <Micro color="danger">{t('wealth.emergency_fund_insufficient_balance')}</Micro>}
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
+              <Body>{t('wealth.emergency_fund_total', { amount: formatFinanceAmount(amountValue) })}</Body>
+            </View>
+          </View>
         </>
       )}
     </Sheet>

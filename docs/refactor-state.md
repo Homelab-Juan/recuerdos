@@ -65,6 +65,8 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - Category visibility correctness is blocked/not committed: the full test suite includes a directly related stale `useFinanceCategories` contract failure after changing `listAll` to require `userId`. No security-sensitive change was committed; reconcile the test/API contract before retrying.
 
 ## Backlog / Suggested next steps
+- [ ] finance-budget-month-calendar — new Budget calendar view for dated recurring, loan, and planned items; planner analysis complete, awaiting design decisions and implementation.
+- [ ] finance-account-monthly-funding — per-account monthly requirement and transfer-needed recommendation; planner analysis complete, should share normalized planned-item semantics with the calendar task.
 - [ ] sync-conflict-protocol — design versioned base/local/remote snapshots and optimistic concurrency checks before applying remote overwrites.
 - [ ] sync-durable-conflicts — add user-scoped durable conflict records with Keep local, Keep remote, and Review later actions.
 - [ ] sync-field-level-merge-ui — support three-way field merging and prompt only when both devices changed the same field.
