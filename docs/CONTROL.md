@@ -3,6 +3,12 @@
 Read this file immediately after the project instruction files for every new
 request. It is intentionally short.
 
+This is an AI-first control plane: optimize for the fewest files and tokens an
+agent must read to make a correct decision. Prefer stable IDs, one-line status
+entries, explicit dependencies, and links to detail over duplicated narrative.
+The Orchestrator owns this compression and updates the index whenever task
+state changes.
+
 ## Current state
 
 - **NOW:** no committed task in progress.
@@ -33,13 +39,24 @@ Use exactly these statuses in new task indexes and current state records. The
 historical sections of `refactor-state.md` may retain older labels for
 traceability; `tasks/INDEX.md` is authoritative for current status:
 
-- `not-started` — scoped, no implementation begun.
+- `to-do` — scoped and ready when selected; no implementation begun.
 - `in-progress` — builder work or review is active.
 - `blocked` — cannot proceed without a known fix/decision.
 - `completed` — review passed, commit recorded.
 - `deferred` — intentionally postponed; keep the reason.
+- `needs-triage` — documented work exists but has no current task contract.
 
 `blocked` and `deferred` are necessary states; do not hide them as pending.
+
+Documentation rules:
+
+- Put current status, dependencies, scope, and acceptance evidence near the
+  top of task files.
+- Keep detail in one canonical file and link to it; never duplicate full plans.
+- Update `tasks/INDEX.md` for every status transition and `project-status.md`
+  when an open path or priority changes.
+- Keep `refactor-state.md` for history, deviations, and commit records; mark
+  stale or superseded notes instead of presenting them as current.
 
 ## Token-efficient reading
 

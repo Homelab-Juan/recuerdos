@@ -3,6 +3,10 @@
 This directory is the durable source of truth for planning, architecture,
 performance work, and unfinished improvements.
 
+It is maintained AI-first: `CONTROL.md` and `tasks/INDEX.md` are the compact
+routing layer. Keep them short, status-driven, dependency-aware, and link-based
+so agents do not need to scan historical notes.
+
 The canonical startup order is `AGENTS.md` → `AI_DEVELOPMENT.md` →
 `docs/CONTROL.md` → `docs/README.md` → `docs/project-status.md` →
 `docs/refactor-state.md`.
@@ -41,5 +45,7 @@ Use that order before routing a task to a narrower document.
 - Record blockers and deviations immediately in `refactor-state.md`.
 - Keep historical reviews; do not delete them to make the directory look clean.
 - When a backlog item is completed, mark it `completed` with commit and evidence.
+- Keep current status in `tasks/INDEX.md`; do not make agents infer it from
+  legacy task headings or commit history.
 - If a new improvement is discovered during review, add it under the backlog
   instead of silently expanding the current task.

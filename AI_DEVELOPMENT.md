@@ -20,6 +20,15 @@ protocol; startup/sync performance; UI preload and runtime evidence; the
 category visibility blocker; web persistence; and navigation/error-boundary
 test gaps. Use `docs/project-status.md` to confirm priority and sequencing.
 
+### AI-first documentation requirement
+
+The Orchestrator keeps project memory token-efficient for future agents.
+`docs/CONTROL.md` and `docs/tasks/INDEX.md` are the compact routing layer:
+stable task IDs, one-line statuses, explicit dependencies, and links to detail.
+Avoid duplicated plans, keep current facts above historical detail, and label
+stale or superseded notes. Every status transition updates the task index;
+every completed task records review evidence and its commit.
+
 ## Agent Roles
 
 ### Orchestrator

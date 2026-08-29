@@ -50,6 +50,15 @@ Then inspect `git status` and recent history. Preserve unrelated dirty-worktree 
 
 Use `docs/tasks/INDEX.md` as the task status index. Do not scan every task file by default. Read the selected task and its prerequisites only. Reconcile status/commit claims against Git before acting, and update durable state when work changes.
 
+### AI-first documentation
+
+Keep future agent calls token-efficient. `docs/CONTROL.md` and
+`docs/tasks/INDEX.md` must answer “what is this request, what is open, and what
+should be read next?” with minimal tokens. Use stable IDs, one-line statuses,
+dependencies, and links; do not duplicate plans or make agents scan historical
+reviews. Update the index on every status transition and mark stale notes as
+superseded instead of presenting them as current.
+
 ## The loop (plan → implement → review)
 
 For each task, execute these phases in order. Do NOT stop between phases — loop until all tasks are done or a task fails.

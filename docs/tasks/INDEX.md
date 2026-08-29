@@ -1,37 +1,106 @@
 # Task index
 
-Canonical status index. Detailed task files are linked only when needed.
+Canonical current status. Read this file to route work; do not infer status
+from legacy `Status: pending` text in completed task contracts.
+
+Last reconciled: 2026-08-29. Completed entries include the commit that closed
+them. Detailed contracts and reviews remain in place for traceability.
 
 ## in-progress
 
 None.
 
-## not-started
+## to-do
 
-- [`sync-conflict-protocol`](sync-conflict-protocol.md) — versioned
-  base/local/remote snapshots and optimistic concurrency.
-- [`sync-durable-conflicts`](sync-durable-conflicts.md) — durable conflict
-  records and explicit resolution actions.
-- [`sync-field-level-merge-ui`](sync-field-level-merge-ui.md) — three-way
-  field merge and targeted prompts.
-- `sync-web-persistence` — safe OPFS-backed web SQLite with fallback.
-- `navigation-device-harness` — native back/gesture/deep-link coverage.
-- `navigation-error-boundaries` — retry/reset behavior for persistent tabs.
+Ordered by dependency and user value:
+
+1. [`sync-conflict-protocol`](sync-conflict-protocol.md) — versioned
+   base/local/remote snapshots and optimistic concurrency.
+2. [`sync-durable-conflicts`](sync-durable-conflicts.md) — durable conflict
+   records and explicit Keep local / Keep remote / Review later actions.
+3. [`sync-field-level-merge-ui`](sync-field-level-merge-ui.md) — three-way
+   field merge and targeted prompts.
+4. `sync-web-persistence` — safe OPFS-backed web SQLite with a tested fallback.
+5. `navigation-device-harness` — native back, gesture, and deep-link coverage.
+6. `navigation-error-boundaries` — retry/reset behavior for persistent tabs.
 
 ## blocked
 
-- `perf-08` — category visibility API/test contract must be reconciled first.
+- `perf-08` / category visibility — reconcile the `listAll(userId)` API and
+  stale contract test before changing category runtime behavior.
 
 ## deferred
 
-- Runtime startup matrix and Android 10 evidence — waiting for device/runtime
-  instrumentation coverage.
+- `perf-00` follow-up evidence — Android 10/API 29, runtime instrumentation,
+  offline/restore/logout validation, and the full startup matrix.
+
+## needs-triage
+
+These are documented workstreams or recent changes without a current task
+contract. Do not implement from this section without first creating a scoped
+task or explicitly classifying the request:
+
+- `local-ai/` — model/driver/UI documentation and progress ledger.
+- `wealth/` — wealth design, status, progress, and task notes.
+- `sync-logging/` — logging plan.
+- `usecachedquery-remaining.md` — remaining legacy Convex query inventory.
+- Recent commit-only work: `2c16abb` (DB initialization/UI loading), `52090b3`
+  (recurring cache), `85f72c6` (local AI model/runtime update). Verify scope
+  before opening follow-ups.
 
 ## completed
 
-- `perf-10-offline-first-startup` — `d5098eb`
-- adjacent-tab preload/skeleton UI — `6a0be06`
-- persistent finance tabs — `e9832f6`
-- local data hooks — `0c2f702`
+### Recent startup and UI
+
+- `perf-10-offline-first-startup` — [`d5098eb`](../../commit/d5098eb)
+- adjacent dashboard-tab preload and skeleton UI — [`6a0be06`](../../commit/6a0be06)
+- persistent finance tabs — [`e9832f6`](../../commit/e9832f6)
+- navigation transition surfaces — [`e9bf10c`](../../commit/e9bf10c)
+- finance/fitness entry warm-up — [`09b5e90`](../../commit/09b5e90)
+- finance startup optimization — [`982e066`](../../commit/982e066)
+- finance overview warm loading — [`664a343`](../../commit/664a343)
+
+### Performance/runtime program
+
+- `perf-00` baseline, accepted with limitations — [`8879257`](../../commit/8879257)
+- `perf-01` query runtime contract/inventory — [`a447106`](../../commit/a447106)
+- `perf-02` budget runtime — [`2b2b3a6`](../../commit/2b2b3a6)
+- `perf-03` dashboard runtime — [`77b2e69`](../../commit/77b2e69)
+- `perf-04` session cache cleanup — [`a7ab98e`](../../commit/a7ab98e)
+- `perf-05` visible accounts runtime — [`276845f`](../../commit/276845f)
+- `perf-06` stores runtime — [`7b6a8f2`](../../commit/7b6a8f2)
+- `perf-07` categories runtime — [`40813eb`](../../commit/40813eb)
+- `perf-09` recurring status runtime — [`ade2f2f`](../../commit/ade2f2f)
+- local data hooks continuation — [`0c2f702`](../../commit/0c2f702)
+
+### Features and bug fixes
+
+- emergency fund — [`c6e5501`](../../commit/c6e5501)
+- wealth UI refinements — [`ab90f92`](../../commit/ab90f92)
+- stale-while-revalidate — [`a9ec966`](../../commit/a9ec966)
+- scoped write invalidation — [`514b8ed`](../../commit/514b8ed)
+- scoped invalidation refinements — [`0580994`](../../commit/0580994)
+- duplicate post-write refresh removal — [`54e62b0`](../../commit/54e62b0)
+- finance tab context stabilization — [`a5b5b1d`](../../commit/a5b5b1d)
+
+### Structural refactors and risk controls
+
+- sync/index extraction `p1-01`…`p1-07` — [`1d4bac3`](../../commit/1d4bac3)
+- transaction modal extraction `p2-01`…`p2-04` — [`e39e20c`](../../commit/e39e20c)
+- shared math/import cleanup `p3-01`…`p3-02` — [`385bedf`](../../commit/385bedf)
+- loan repository split `p4-01`…`p4-03` — [`326b29f`](../../commit/326b29f)
+- ESLint repository boundary — [`234b85a`](../../commit/234b85a)
+- useCachedQuery inventory — [`fccc8d7`](../../commit/fccc8d7)
+- loan repository tests — [`017864a`](../../commit/017864a)
+- budget engine tests — [`d0a7673`](../../commit/d0a7673)
+
+## Status rules
+
+- `in-progress`: implementation or review is actively running.
+- `to-do`: scoped and ready when selected.
+- `blocked`: known issue prevents safe progress.
+- `deferred`: intentionally postponed, with a reason.
+- `needs-triage`: documented but not yet a committed task contract.
+- `completed`: review/acceptance exists and the closing commit is recorded.
 
 The complete historical ledger is [`../refactor-state.md`](../refactor-state.md).

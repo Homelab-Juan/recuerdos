@@ -65,6 +65,12 @@ For multi-file architectural work, create or update a task contract under
 record with progress, review evidence, and the resulting commit. Do not let
 architectural work live only in conversation history.
 
+Documentation is AI-first and token-efficient: the Orchestrator keeps
+`docs/CONTROL.md` and `docs/tasks/INDEX.md` as the compact source for routing,
+status, dependencies, and next work. Use stable IDs and links, avoid copying
+plans between files, keep current facts above historical detail, and mark
+stale/superseded notes. Update the index whenever status changes.
+
 ### Current improvement areas
 
 Use `docs/project-status.md` as the source of truth for sequencing these open
