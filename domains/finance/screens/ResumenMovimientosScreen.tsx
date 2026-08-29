@@ -32,7 +32,7 @@ export function ResumenMovimientosScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <SwipeableTabs initialIndex={0} financeCompatibility activeOnly>
+      <SwipeableTabs initialIndex={0}>
         <SwipeableTabs.Screen title={t('finance.dashboard')}>
           {hasAccounts === false && isResolved ? setupContent : <OverviewScreen />}
         </SwipeableTabs.Screen>

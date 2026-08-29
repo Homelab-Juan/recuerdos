@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Button, Section, SwipeableTabs, ThemedCard, ThemedFrame } from '@/shared/ui/components';
+import { Body, Button, ScreenSkeleton, Section, SwipeableTabs, ThemedCard, ThemedFrame } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
@@ -19,11 +19,7 @@ export function SettingsScreen() {
   const { user, initials, isSigningOut, handleSignOut, ingestionSecret, isGeneratingSecret, isRegeneratingSecret, copySecret, regenerateSecret } = useUserSettings();
 
   if (!user) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-        <Body>{t('user.loading_info')}</Body>
-      </View>
-    );
+    return <ScreenSkeleton rows={4} />;
   }
 
   return (

@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
 import { useFontScale } from '@/shared/hooks';
 import { useViewer } from '@/shared/hooks/useViewer';
-import { Body, Caption, EmptyState, IconButton } from '@/shared/ui/components';
+import { Body, Caption, EmptyState, IconButton, ScreenSkeleton } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
@@ -264,13 +264,7 @@ export function AccountsScreen() {
   );
 
   if (isLoading) {
-    return (
-      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Body>{t('common.loading')}</Body>
-        </View>
-      </Screen>
-    );
+    return <ScreenSkeleton rows={4} />;
   }
 
   return (

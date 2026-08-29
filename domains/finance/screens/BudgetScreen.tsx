@@ -1,7 +1,7 @@
 
 import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
 import { t } from '@/i18n';
-import { Body, EmptyState, SwipeableTabs } from '@/shared/ui/components';
+import { Body, EmptyState, ScreenSkeleton, SwipeableTabs } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
@@ -288,7 +288,9 @@ export function BudgetScreen() {
             />
           </View>
 
-          {tree && tree.isEmpty ? (
+          {treeLoading && !tree ? (
+            <ScreenSkeleton rows={3} showHeader={false} />
+          ) : tree && tree.isEmpty ? (
             emptyEngineState
           ) : tree ? (
             viewMode === 'bubble' ? (
@@ -316,7 +318,6 @@ export function BudgetScreen() {
         <SwipeableTabs
           initialIndex={TAB_INDEX[tab]}
           onChangeTab={(index) => setTab(INDEX_TAB[index])}
-          activeOnly
         >
           <SwipeableTabs.Screen title={t('finance.tab_bubbles')}>
             <Screen

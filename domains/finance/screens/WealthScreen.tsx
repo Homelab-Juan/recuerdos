@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { getLocale, t } from '@/i18n'
-import { Body, EmptyState, Input, Micro, SwipeableTabs } from '@/shared/ui/components'
+import { Body, EmptyState, Input, Micro, ScreenSkeleton, SwipeableTabs } from '@/shared/ui/components'
 import { Button } from '@/shared/ui/components/Button'
 import { SortableList } from '@/shared/ui/components/SortableList'
 import { DataCard } from '@/shared/ui/components/DataCard'
@@ -101,13 +101,7 @@ export function WealthScreen() {
   ])
 
   if (isLoading) {
-    return (
-      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Body>{t('common.loading')}</Body>
-        </View>
-      </Screen>
-    );
+    return <ScreenSkeleton rows={4} />;
   }
 
   return (

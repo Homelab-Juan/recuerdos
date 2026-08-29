@@ -35,10 +35,18 @@ function PersistentFinanceTabs({ pathname }: { pathname: string }) {
     });
   }, [pathname]);
 
+  const activeIndex = persistentTabs.findIndex((tab) => tab.path === pathname);
+  const preloadedPaths = new Set(visitedPaths);
+  for (const index of [activeIndex - 1, activeIndex + 1]) {
+    if (index >= 0 && index < persistentTabs.length) {
+      preloadedPaths.add(persistentTabs[index].path);
+    }
+  }
+
   return (
     <View style={{ flex: 1 }}>
       {persistentTabs.map(({ path, Screen, contextLabel }) => {
-        if (!visitedPaths.has(path)) return null;
+        if (!preloadedPaths.has(path)) return null;
         return (
           <View key={path} style={{ flex: 1, display: pathname === path ? 'flex' : 'none' }}>
             <RouteErrorBoundary contextLabel={t(contextLabel)}>

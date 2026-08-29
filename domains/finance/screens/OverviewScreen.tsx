@@ -1,6 +1,6 @@
 import { useResponsiveLayout } from '@/shared/hooks';
 import { t } from '@/i18n';
-import { Body, StatCard, StatIcon } from '@/shared/ui/components';
+import { Body, ScreenSkeleton, StatCard, StatIcon } from '@/shared/ui/components';
 import { DataCardSection } from '@/shared/ui/components/DataCard';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
@@ -57,6 +57,8 @@ export function OverviewScreen() {
         loans_monthly: { title: t('finance.loans_monthly'), body: t('finance.loans_monthly_help') },
       } as Record<string, { title: string; body: string }>)[helpStat]
     : null;
+
+  if (isLoading && !hasData) return <ScreenSkeleton rows={3} />;
 
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>

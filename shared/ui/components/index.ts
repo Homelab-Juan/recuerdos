@@ -18,9 +18,9 @@ export { Section } from '@/shared/ui/components/Section';
 export { SharedEditorModal } from '@/shared/ui/components/SharedEditorModal';
 export { StatCard } from '@/shared/ui/components/StatCard';
 export { StatIcon } from '@/shared/ui/components/StatIcon';
+export { ScreenSkeleton, Skeleton } from '@/shared/ui/components/Skeleton';
 export { ThemedCard } from '@/shared/ui/components/ThemedCard';
 export { ThemedFrame } from '@/shared/ui/components/ThemedFrame';
 export { Body, Caption, Micro, TitleL, TitleM, TitleXL } from '@/shared/ui/components/Typography';
 export { SwipeableTabs, useSwipeableTab } from '@/shared/ui/components/SwipeableTabs';
 export { FloatingActionButton } from '@/shared/ui/components/FloatingActionButton';
-

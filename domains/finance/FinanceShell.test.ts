@@ -5,10 +5,13 @@ import { describe, expect, it } from 'vitest';
 const SOURCE = fs.readFileSync(path.resolve(__dirname, 'FinanceShell.tsx'), 'utf8');
 
 describe('FinanceShell persistent routing contract', () => {
-  it('mounts each finance tab once and toggles visibility from the URL', () => {
+  it('keeps visited finance tabs mounted and toggles visibility from the URL', () => {
     expect(SOURCE).toContain('PersistentFinanceTabs');
     expect(SOURCE).toContain('const [visitedPaths, setVisitedPaths]');
-    expect(SOURCE).toContain('if (!visitedPaths.has(path)) return null;');
+    expect(SOURCE).toContain('if (!preloadedPaths.has(path)) return null;');
+    expect(SOURCE).toContain('const preloadedPaths = new Set(visitedPaths);');
+    expect(SOURCE).toContain('activeIndex - 1');
+    expect(SOURCE).toContain('activeIndex + 1');
     expect(SOURCE).toContain("display: pathname === path ? 'flex' : 'none'");
     expect(SOURCE).toContain('ResumenMovimientosScreen');
     expect(SOURCE).toContain('BudgetScreen');

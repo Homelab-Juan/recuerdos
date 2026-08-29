@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Caption, Chip, EmptyState, Micro } from '@/shared/ui/components';
+import { Body, Caption, Chip, EmptyState, Micro, ScreenSkeleton } from '@/shared/ui/components';
 import { FilterActiveBadge } from '@/shared/ui/components/sheets/FilterActiveBadge';
 import { Screen } from '@/shared/ui/layout';
 import { useCallback, useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react';
@@ -433,13 +433,7 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
   );
 
   if (isLoading) {
-    return (
-      <Screen safeAreaEdges={['left', 'right']}>
-        <View style={styles.loadingContainer}>
-          <Body>{t('common.loading')}</Body>
-        </View>
-      </Screen>
-    );
+    return <ScreenSkeleton rows={5} />;
   }
   return (
     <>

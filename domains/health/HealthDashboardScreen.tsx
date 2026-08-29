@@ -1,6 +1,6 @@
 import { useHealthDashboard } from '@/domains/health/hooks/useHealthDashboard';
 import { t } from '@/i18n';
-import { Body, Button, EmptyState, ThemedCard, ThemedFrame } from '@/shared/ui/components';
+import { Body, Button, EmptyState, ScreenSkeleton, ThemedCard, ThemedFrame } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { devHealthLog } from './devLog';
@@ -47,11 +47,7 @@ export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProp
   }, [showSetup, showDashboardLoading, showDashboardEmpty, dashboard]);
 
   if (isLoading) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
-        <Body>{t('health.loading')}</Body>
-      </View>
-    );
+    return <ScreenSkeleton rows={3} />;
   }
 
   return (

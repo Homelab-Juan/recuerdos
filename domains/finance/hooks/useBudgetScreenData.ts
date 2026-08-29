@@ -70,7 +70,7 @@ export function useBudgetScreenData(): UseBudgetScreenDataResult {
   const data = snapshot?.data;
   const rules = snapshot?.error ? [] : (data?.rules ?? []);
   const categories = snapshot?.error ? [] : (data?.categories ?? []);
-  const isLoading = Boolean(snapshot?.isRefreshing);
+  const isLoading = snapshot === undefined || Boolean(snapshot.isRefreshing);
 
   const archiveFromMonth = useCallback(
     async (ruleId: string, fromMonthKey: string) => {

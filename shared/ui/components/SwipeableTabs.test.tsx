@@ -31,18 +31,17 @@ describe('SwipeableTabs — static source contract', () => {
     expect(src).toContain('disableIntervalMomentum={true}');
   });
 
-  it('preloads adjacent tabs (keep-alive window pattern)', () => {
+  it('preloads adjacent tabs and retains visited pages', () => {
     const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
-    // Checks that both neighbours of activeIndex are included in the rendered set
-    expect(src).toContain('activeIndex - 1');
-    expect(src).toContain('activeIndex + 1');
+    expect(src).toContain('initialIndex - 1');
+    expect(src).toContain('initialIndex + 1');
+    expect(src).toContain('Visited pages remain mounted');
   });
 
-  it('supports Finance active-only tabs without changing the default', () => {
+  it('does not provide an active-only escape hatch', () => {
     const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
-    expect(src).toContain('activeOnly?: boolean');
-    expect(src).toContain('if (activeOnly) return next;');
-    expect(src).toContain('? [initialIndex]');
+    expect(src).not.toContain('activeOnly?: boolean');
+    expect(src).not.toContain('if (activeOnly) return next;');
     expect(src).toContain('<LazyTab visible={renderedIndices.includes(activeIndex)}');
   });
 

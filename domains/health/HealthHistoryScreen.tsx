@@ -8,7 +8,7 @@ import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState, useSwipeableTab } from '@/shared/ui/components';
+import { Body, Card, EmptyState, ScreenSkeleton, useSwipeableTab } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import {
@@ -158,11 +158,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   };
 
   if (isSetupLoading) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
-        <Body>{t('health.loading')}</Body>
-      </View>
-    );
+    return <ScreenSkeleton rows={4} />;
   }
 
   if (!setup?.isConfigured) {

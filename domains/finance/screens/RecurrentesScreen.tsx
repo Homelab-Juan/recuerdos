@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
 import { useFontScale } from '@/shared/hooks';
 import { useViewer } from '@/shared/hooks/useViewer';
-import { Body, Button, EmptyState, IconButton } from '@/shared/ui/components';
+import { Body, Button, EmptyState, IconButton, ScreenSkeleton } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
@@ -380,13 +380,7 @@ export function RecurrentesScreen() {
   );
 
   if (isLoading) {
-    return (
-      <Screen scrollable safeAreaEdges={['left', 'right']}>
-        <View style={styles.loadingContainer}>
-          <Body>{t('common.loading')}</Body>
-        </View>
-      </Screen>
-    );
+    return <ScreenSkeleton rows={5} />;
   }
 
   const hasAnyItems = filteredList.length > 0;

@@ -1,6 +1,6 @@
 import { useHealthSettings } from '@/domains/health/hooks/useHealthSettings';
 import { t } from '@/i18n';
-import { Body } from '@/shared/ui/components';
+import { ScreenSkeleton } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { HealthSetupCard } from './components/setup/HealthSetupCard';
 import { View } from 'react-native';
@@ -31,11 +31,7 @@ export function HealthSettingsScreen() {
   } = useHealthSettings();
 
   if (isLoading) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
-        <Body>{t('health.loading')}</Body>
-      </View>
-    );
+    return <ScreenSkeleton rows={3} />;
   }
 
   return (

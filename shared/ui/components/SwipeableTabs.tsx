@@ -83,10 +83,6 @@ type SwipeableTabsProps = {
   containerStyle?: StyleProp<ViewStyle>;
   tabBarContainerStyle?: StyleProp<ViewStyle>;
   waitFor?: React.RefObject<any>[];
-  /** Finance keeps its dashboard mounted while the first layout is measured. */
-  financeCompatibility?: boolean;
-  /** Opt out of the default adjacent-tab preload while retaining visited tabs. */
-  activeOnly?: boolean;
 };
 
 // TabHeaderLayout is imported from swipeableTabsUtils
@@ -98,8 +94,6 @@ function SwipeableTabsMain({
   containerStyle,
   tabBarContainerStyle,
   waitFor,
-  financeCompatibility = false,
-  activeOnly = false,
 }: SwipeableTabsProps) {
   const { themeName, colors } = useTheme();
   const isModern = themeName === 'modern';
@@ -156,25 +150,23 @@ function SwipeableTabsMain({
     scrollX.value = activeIndex * containerWidth;
   }, [containerWidth, activeIndex, containerWidthShared, scrollX]);
 
-  // Preloading sliding window: render current tab + adjacent neighbors
-  const [renderedIndices, setRenderedIndices] = useState<number[]>(
-    activeOnly
-      ? [initialIndex]
-      : [initialIndex, initialIndex - 1, initialIndex + 1],
+  // Preload the current page and its neighbours. Visited pages remain mounted
+  // so returning to them is instant without doing all tab work at startup.
+  const [renderedIndices, setRenderedIndices] = useState<number[]>(() =>
+    [initialIndex, initialIndex - 1, initialIndex + 1].filter(
+      (index) => index >= 0 && index < totalTabs,
+    ),
   );
 
   useEffect(() => {
-    setRenderedIndices((prev) => {
-      const next = [...prev];
-      if (!next.includes(activeIndex)) next.push(activeIndex);
-      if (activeOnly) return next;
-      if (activeIndex > 0 && !next.includes(activeIndex - 1)) next.push(activeIndex - 1);
-      if (activeIndex < totalTabs - 1 && !next.includes(activeIndex + 1)) {
-        next.push(activeIndex + 1);
+    setRenderedIndices((previous) => {
+      const next = [...previous];
+      for (const index of [activeIndex - 1, activeIndex, activeIndex + 1]) {
+        if (index >= 0 && index < totalTabs && !next.includes(index)) next.push(index);
       }
       return next;
     });
-  }, [activeIndex, totalTabs, activeOnly]);
+  }, [activeIndex, totalTabs]);
 
   const screensScrollRef = useRef<ScrollView>(null);
   const headerScrollRef = useRef<ScrollView>(null);
@@ -369,7 +361,7 @@ function SwipeableTabsMain({
             </LazyTab>
           ))}
         </AnimatedGHSWScrollView>
-      ) : financeCompatibility ? (
+      ) : (
         <View style={styles.screensScrollView}>
           <LazyTab visible={renderedIndices.includes(activeIndex)} width={undefined}>
             <SwipeableTabContext.Provider value={tabContextValue}>
@@ -377,8 +369,6 @@ function SwipeableTabsMain({
             </SwipeableTabContext.Provider>
           </LazyTab>
         </View>
-      ) : (
-        <View style={styles.screensScrollView} />
       )}
     </View>
   );
