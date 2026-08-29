@@ -6,6 +6,8 @@ import migrationConfig from '../migrations'
 let _sqlite: ExpoSQLite.SQLiteDatabase | null = null
 let _db: ReturnType<typeof drizzle> | null = null
 let _migrated = false
+let _openPromise: Promise<ExpoSQLite.SQLiteDatabase> | null = null
+let _migrationPromise: Promise<void> | null = null
 
 function isVfsError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err)
@@ -227,6 +229,8 @@ async function resetDbConnection() {
   _sqlite = null
   _db = null
   _migrated = false
+  _openPromise = null
+  _migrationPromise = null
 }
 
 async function openDbWithRetry(): Promise<ExpoSQLite.SQLiteDatabase> {
@@ -235,22 +239,36 @@ async function openDbWithRetry(): Promise<ExpoSQLite.SQLiteDatabase> {
 }
 
 async function ensureOpen() {
-  if (!_sqlite) {
-    // Use :memory: on web — AccessHandlePoolVFS + OPFS is unreliable in the
-    // current expo-sqlite web build. Data is re-pulled from Convex on each
-    // page load via the sync engine.
-    _sqlite = await openDbWithRetry()
-    _db = drizzle(_sqlite, { schema })
+  if (_sqlite) return { sqlite: _sqlite, db: _db! }
+
+  // Multiple local-first reads start at the same time during web bootstrap.
+  // Keep the in-flight open shared: the browser permits only one access
+  // handle for a file, and expo-sqlite may map even :memory: to its OPFS VFS.
+  if (!_openPromise) {
+    _openPromise = openDbWithRetry().catch((error) => {
+      _openPromise = null
+      throw error
+    })
   }
+
+  _sqlite = await _openPromise
+  _db = drizzle(_sqlite, { schema })
   return { sqlite: _sqlite, db: _db! }
 }
 
 export async function getWaSqliteDb() {
   const { sqlite, db } = await ensureOpen()
-  if (!_migrated) {
-    _migrated = true
+  if (!_migrated && !_migrationPromise) {
+    _migrationPromise = runMigrations(sqlite).catch((err) => {
+      _migrationPromise = null
+      _migrated = false
+      throw err
+    })
+  }
+  if (_migrationPromise) {
     try {
-      await runMigrations(sqlite)
+      await _migrationPromise
+      _migrated = true
     } catch (err) {
       if (isVfsError(err)) {
         console.warn('[db] VFS error during migrations; resetting web DB connection')
