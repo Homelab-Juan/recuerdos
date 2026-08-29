@@ -42,9 +42,34 @@ REQUEST → ORCHESTRATOR → PLANNER → BUILDER → REVIEWER → DONE
 
 - `AGENTS.md` — this file (project overview + agent roles)
 - `AI_DEVELOPMENT.md` — full lifecycle and methodology
+- `docs/README.md` — documentation map and read-order index
+- `docs/project-status.md` — concise current architecture, open paths, and next work
 - `docs/refactor-state.md` — current refactor state (orchestrator memory)
 - `docs/tasks/` — task definitions
 - `docs/reviews/` — review outcomes
+
+### Mandatory startup/read order
+
+At the start of every task, read `AGENTS.md`, `AI_DEVELOPMENT.md`,
+`docs/README.md`, `docs/project-status.md`, and `docs/refactor-state.md` in
+that order. Treat `docs/project-status.md` as the concise current map; treat
+`docs/refactor-state.md` as the historical/task ledger and durable record of
+commits, blockers, deviations, and backlog. Then inspect `git status` and
+identify unrelated dirty-worktree changes before editing or staging anything.
+Preserve those changes and stage only files owned by the current task.
+
+For multi-file architectural work, create or update a task contract under
+`docs/tasks/` before implementation, and update the durable state and task
+record with progress, review evidence, and the resulting commit. Do not let
+architectural work live only in conversation history.
+
+### Current improvement areas
+
+Use `docs/project-status.md` as the source of truth for sequencing these open
+paths: offline-first reconciliation and the conflict protocol; startup and
+sync performance; UI preload with runtime evidence; the category visibility
+correctness blocker; safe web persistence; and navigation/error-boundary test
+gaps.
 
 ## Agent Orientation (read this first)
 

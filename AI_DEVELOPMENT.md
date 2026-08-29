@@ -4,6 +4,21 @@
 
 This document defines the AI development lifecycle for the Recuerdos project. It is the canonical description of how AI agents collaborate to develop software.
 
+## Required session orientation
+
+Every task starts by reading `AGENTS.md`, `AI_DEVELOPMENT.md`,
+`docs/README.md`, `docs/project-status.md`, and `docs/refactor-state.md` in
+that order. `docs/project-status.md` is the concise current map of open paths
+and recommended work; `docs/refactor-state.md` is the historical/task ledger
+and durable record of commits, blockers, deviations, and backlog. Before
+editing or staging, inspect `git status`, identify unrelated dirty-worktree
+changes, preserve them, and stage only files owned by the current task.
+
+The current improvement areas are: offline-first reconciliation/conflict
+protocol; startup/sync performance; UI preload and runtime evidence; the
+category visibility blocker; web persistence; and navigation/error-boundary
+test gaps. Use `docs/project-status.md` to confirm priority and sequencing.
+
 ## Agent Roles
 
 ### Orchestrator
@@ -14,11 +29,13 @@ The control-plane agent. Coordinates work without implementing code.
 
 **Responsibilities:**
 - Read `docs/refactor-state.md` for current state
+- Read `docs/README.md` and `docs/project-status.md` for the current map and open paths
 - Determine next task based on dependencies
 - Delegate to Planner, Builder, and Reviewer
 - Run verification commands
 - Manage Git commits (one task = one commit)
 - Log deviations in `docs/refactor-state.md`
+- Ensure multi-file architectural work has a task contract and durable state updates
 
 ### Planner
 
@@ -108,6 +125,7 @@ Orchestrator → docs/refactor-state.md + Git commits
 
 - **One task = one commit** — never batch multiple tasks
 - Commit messages describe what changed and why
+- Inspect `git status` before work and preserve unrelated dirty-worktree changes
 - Inspect `git diff` before committing
 - No secrets or credentials committed
 
@@ -140,9 +158,11 @@ Any agent joining from a fresh session must:
 ```
 1. Read AGENTS.md
 2. Read AI_DEVELOPMENT.md
-3. Read docs/refactor-state.md
-4. Inspect Git status/history
-5. Continue from documented state
+3. Read docs/README.md
+4. Read docs/project-status.md
+5. Read docs/refactor-state.md
+6. Inspect Git status/history and preserve unrelated changes
+7. Continue from documented state
 ```
 
 ## Persistent Context Rules
