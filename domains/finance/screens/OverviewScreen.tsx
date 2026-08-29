@@ -67,13 +67,11 @@ export function OverviewScreen() {
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <View style={styles.monthNavWrapper}>
         <FinanceDatePicker
-          selectedDate={overview.selectedDate}
-          onDateChange={overview.setSelectedDate}
-          onPrevDay={overview.handlePrevDay}
-          onNextDay={overview.handleNextDay}
+          monthKey={overview.monthKey}
           onPrevMonth={overview.handlePrevMonth}
           onNextMonth={overview.handleNextMonth}
-          onGoToToday={overview.goToToday}
+          onPrevYear={overview.handlePrevYear}
+          onNextYear={overview.handleNextYear}
         />
       </View>
         <DataCardSection style={styles.totalCard} density="compact">
@@ -184,11 +182,6 @@ export function OverviewScreen() {
               contentAlign="center"
               infoAction={{ onPress: () => setHelpStat('credit'), accessibilityLabel: t('finance.credit_expense_help') }}
             />
-            {overview.isToday ? (
-              <StatCard density="compact" leading={<StatIcon emoji="☕" />} label={t('finance.today_expenses').toUpperCase()} value={amount(overview.todayExpenses)} valueColor={overview.todayExpenses > 0 ? colors.danger : undefined} labelNumberOfLines={2} valueNumberOfLines={2} cardStyle={statCardStyle} contentAlign="center" />
-            ) : overview.selectedDayExpenses > 0 ? (
-              <StatCard density="compact" leading={<StatIcon emoji="☕" />} label={t('finance.selected_day_expenses').toUpperCase()} value={amount(overview.selectedDayExpenses)} valueColor={overview.selectedDayExpenses > 0 ? colors.danger : undefined} labelNumberOfLines={2} valueNumberOfLines={2} cardStyle={statCardStyle} contentAlign="center" />
-            ) : null}
             <StatCard
               density="compact"
               leading={<StatIcon emoji="🔥" />}
