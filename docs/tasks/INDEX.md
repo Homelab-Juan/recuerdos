@@ -9,7 +9,7 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 
 ## in-progress
 
-- [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — [#16](https://github.com/moto999999/recuerdos/issues/16) — define and implement snapshot-first local navigation; current phase is architecture planning.
+- [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — [#16](https://github.com/moto999999/recuerdos/issues/16) — runtime foundation and Budget snapshot migration in progress.
 
 ## to-do
 

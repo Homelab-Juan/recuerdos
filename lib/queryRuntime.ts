@@ -8,6 +8,17 @@ export type QueryRuntimeOptions = {
   retentionMs?: number;
 };
 
+export type QueryPrewarmJob<T = unknown> = {
+  key: string;
+  loader: () => Promise<T>;
+  options?: QueryRuntimeOptions;
+};
+
+export type QueryPrewarmOptions = {
+  /** Maximum number of SQLite reads started by this warm-up batch. */
+  concurrency?: number;
+};
+
 export type QuerySnapshot<T> = {
   data?: T;
   error?: unknown;
@@ -131,6 +142,38 @@ export const queryRuntime = {
     }
     evict();
     return refresh(entry, loader);
+  },
+
+  /**
+   * Warm local data without mounting a screen or subscribing a consumer.
+   *
+   * Warm-up is deliberately bounded: callers can schedule likely-next
+   * resources without turning navigation into an eager all-screen read. Each
+   * job still goes through fetch(), so an active subscriber or another warm-up
+   * request shares the same in-flight promise.
+   */
+  async prewarm(
+    jobs: readonly QueryPrewarmJob[],
+    { concurrency = 1 }: QueryPrewarmOptions = {},
+  ): Promise<void> {
+    if (jobs.length === 0) return;
+    const workerCount = Math.max(1, Math.min(Math.floor(concurrency) || 1, jobs.length));
+    let nextIndex = 0;
+
+    const worker = async () => {
+      while (nextIndex < jobs.length) {
+        const job = jobs[nextIndex++];
+        try {
+          await this.fetch(job.key, job.loader, job.options);
+        } catch {
+          // A warm read is opportunistic. The visible hook owns error state;
+          // one unavailable warm resource must not cancel the rest of the
+          // batch.
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
   },
 
   subscribe(key: string, listener: () => void): () => void {

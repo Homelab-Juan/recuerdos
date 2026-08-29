@@ -1,10 +1,11 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useCallback, useMemo, useRef } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { budgetEngineRepository } from '@/lib/repositories';
 import { defaultMonthKey } from './useFinanceDashboard';
 import { useActiveBudgetRow } from './useBudgets';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 
 // Type definitions mirror the Convex `getBudgetTree` response shape
 // in `convex/finance/budgetTree.ts`. The hook file is the type
@@ -98,42 +99,48 @@ export function useBudgetTree(monthKey?: string): UseBudgetTreeResult {
   const userId = useCurrentUserId();
   const { active } = useActiveBudgetRow();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_goals', 'finance_categories', 'finance_accounts', 'finance_recurring', 'finance_transactions', 'finance_split_items', 'share_grants']);
-  const [tree, setTree] = useState<BudgetTree | undefined>(undefined);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<unknown>();
-  const requestId = useRef(0);
-  const hasTree = useRef(false);
-
-  const load = useCallback(async () => {
-    const currentRequest = ++requestId.current;
-    if (!userId) return;
-    setIsLoading(!hasTree.current);
-    setIsRefreshing(hasTree.current);
-    setError(undefined);
-    try {
-      const result = await budgetEngineRepository.getBudgetTree(userId, resolvedMonthKey, active?._id);
-      if (currentRequest === requestId.current) {
-        setTree(result);
-        hasTree.current = true;
-      }
-    } catch (e) {
-      if (currentRequest === requestId.current) setError(e);
-    } finally {
-      if (currentRequest === requestId.current) setIsRefreshing(false);
-      if (currentRequest === requestId.current) setIsLoading(false);
-    }
-  }, [userId, resolvedMonthKey, active?._id]);
+  const activeBudgetId = active?._id;
+  const runtimeKey = userId
+    ? `user:${userId}:finance.budget-tree:v1:month=${resolvedMonthKey}&budget=${activeBudgetId ?? 'none'}`
+    : `finance.budget-tree:anonymous:v1:month=${resolvedMonthKey}&budget=${activeBudgetId ?? 'none'}`;
+  const load = useCallback(() => {
+    if (!userId) return Promise.resolve(undefined);
+    return budgetEngineRepository.getBudgetTree(userId, resolvedMonthKey, activeBudgetId);
+  }, [userId, resolvedMonthKey, activeBudgetId]);
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: [
+      'finance_budgets',
+      'finance_budget_rules',
+      'finance_goals',
+      'finance_categories',
+      'finance_accounts',
+      'finance_recurring',
+      'finance_transactions',
+      'finance_split_items',
+      'share_grants',
+    ],
+  }), [userId]);
+  const snapshot = useQueryRuntime<BudgetTree | undefined>(runtimeKey, load, runtimeOptions);
+  const previousRefreshKey = useRef(refreshKey);
+  const previousWriteCount = useRef(writeCount);
 
   useEffect(() => {
-    load();
-  }, [load, refreshKey, writeCount]);
+    const refreshChanged = previousRefreshKey.current !== refreshKey;
+    const writeChanged = previousWriteCount.current !== writeCount;
+    if (refreshChanged || writeChanged) queryRuntime.invalidate({ key: runtimeKey });
+    previousRefreshKey.current = refreshKey;
+    previousWriteCount.current = writeCount;
+  }, [refreshKey, runtimeKey, writeCount]);
+
+  const tree = snapshot?.data;
+  const hasSnapshot = tree !== undefined;
 
   return {
-    isLoading,
-    isRefreshing,
-    error,
-    tree,
+    isLoading: !hasSnapshot && (snapshot === undefined || snapshot.isRefreshing),
+    isRefreshing: hasSnapshot && snapshot?.isRefreshing === true,
+    error: snapshot?.error,
+    tree: tree,
     monthKey: resolvedMonthKey,
   };
 }

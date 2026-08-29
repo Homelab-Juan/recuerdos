@@ -133,4 +133,50 @@ describe('query runtime contract', () => {
     expect(listener).toHaveBeenCalledTimes(notificationsBeforeClear);
     unsubscribe();
   });
+
+  it('prewarms data with bounded concurrency and continues after a warm read fails', async () => {
+    queryRuntime.clearAll();
+    let active = 0;
+    let peak = 0;
+    const resolvers: (() => void)[] = [];
+    const loaders = [0, 1, 2].map((index) => vi.fn(() => new Promise<void>((resolve, reject) => {
+      active++;
+      peak = Math.max(peak, active);
+      resolvers[index] = () => {
+        active--;
+        if (index === 1) reject(new Error('warm read failed'));
+        else resolve();
+      };
+    })));
+
+    const warm = queryRuntime.prewarm(
+      loaders.map((loader, index) => ({
+        key: `warm:${index}`,
+        loader,
+        options: { userId: 'u1', scopes: ['finance_budgets'] },
+      })),
+      { concurrency: 2 },
+    );
+
+    await Promise.resolve();
+    expect(peak).toBe(2);
+    expect(loaders[2]).not.toHaveBeenCalled();
+    resolvers[0]();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(loaders[2]).toHaveBeenCalledTimes(1);
+    resolvers[1]();
+    resolvers[2]();
+    await expect(warm).resolves.toBeUndefined();
+    expect(queryRuntime.getSnapshot('warm:0')?.data).toBeUndefined();
+    expect(queryRuntime.getSnapshot('warm:1')?.error).toBeInstanceOf(Error);
+  });
+
+  it('treats an empty local result as a loaded snapshot', async () => {
+    queryRuntime.clearAll();
+    await queryRuntime.fetch('empty', async () => [] as string[], { userId: 'u1' });
+
+    const snapshot = queryRuntime.getSnapshot<string[]>('empty');
+    expect(snapshot?.data).toEqual([]);
+    expect(snapshot?.isRefreshing).toBe(false);
+  });
 });
