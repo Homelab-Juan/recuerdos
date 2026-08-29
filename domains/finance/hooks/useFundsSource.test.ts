@@ -55,6 +55,6 @@ describe('FundsSourceSelector component', () => {
 
   it('emits allocations to the parent via onChange', () => {
     const content = fs.readFileSync(SELECTOR, 'utf-8')
-    expect(content).toContain('onChange(')
+    expect(content).toMatch(/onChange(?:Ref\.current)?\(/)
   })
 })

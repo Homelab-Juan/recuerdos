@@ -12,7 +12,7 @@ import { useTheme } from '@/shared/ui/theme'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive } from 'lucide-react-native'
-import { GoalDetailSheet, GoalFormModal, EmergencyFundTopUpSheet } from '@/domains/finance/components'
+import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
 import { useGoalForm, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
 import { useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
@@ -27,7 +27,7 @@ import type { InvestmentGroupId } from '@/lib/types/branded'
 export function WealthScreen() {
   const readyMarked = useRef(false)
   const { colors } = useTheme()
-    const { goals, assets, groups, assetContributions, emergencyFund, savingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, topUpEmergencyFund, deactivateEmergencyFund } = useWealthManagement()
+    const { goals, assets, groups, assetContributions, emergencyFund, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, topUpEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
     useEffect(() => {
       if (!readyMarked.current && !isLoading) {
         readyMarked.current = true
@@ -36,7 +36,9 @@ export function WealthScreen() {
     }, [isLoading])
     const [goalModalVisible, setGoalModalVisible] = useState(false)
     const [goalTypeSheetVisible, setGoalTypeSheetVisible] = useState(false)
-    const [emergencyFundTopUpVisible, setEmergencyFundTopUpVisible] = useState(false)
+  const [emergencyFundTopUpVisible, setEmergencyFundTopUpVisible] = useState(false)
+  const [emergencyFundDetailVisible, setEmergencyFundDetailVisible] = useState(false)
+  const [goalContribution, setGoalContribution] = useState<GoalProgress | null>(null)
     const [recurringGoalPickerVisible, setRecurringGoalPickerVisible] = useState(false)
   const [selectedGoal, setSelectedGoal] = useState<GoalProgress | null>(null)
   const [editingGoal, setEditingGoal] = useState<GoalProgress['goal'] | null>(null)
@@ -129,22 +131,24 @@ export function WealthScreen() {
             ) : (
               <View style={styles.cardGrid}>
                 {savingsGoals.map(({ goal, current, remaining, percent, plannedMonthly, monthsLeft }: GoalProgress) => (
-                  <DataCard
-                    key={String(goal.name) + goal.startDayKey}
-                    leadingColor={PILLAR_COLORS.savings}
-                    title={goal.name}
-                    accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
-                    onPress={() => setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
-                    headerValue={{ value: `${Math.round(percent)}%`, valueColor: 'primary' }}
-                    meta={[
-                      { label: t('wealth.current'), value: formatFinanceAmount(current) },
-                      { label: t('wealth.target'), value: formatFinanceAmount(goal.targetAmount) },
-                      { label: goal.userMonthlyPace !== undefined ? t('wealth.goal_pace') : t('wealth.goal_monthly_contribution'), value: plannedMonthly > 0 ? formatFinanceAmount(plannedMonthly) : t('common.value_not_available'), valueColor: 'primary' },
-                      { label: t('wealth.goal_deadline'), value: goal.estimatedGoalDayKey ? formatDisplayDate(goal.estimatedGoalDayKey, locale) : t('common.value_not_available') },
-                    ]}
-                    metaColumns={1}
-                    progress={{ ratio: Math.min(percent / 100, 1), color: PILLAR_COLORS.savings }}
-                  />
+                  <View key={String(goal.name) + goal.startDayKey} style={styles.goalCardContainer}>
+                    <DataCard
+                      leadingColor={PILLAR_COLORS.savings}
+                      title={goal.name}
+                      accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
+                      onPress={() => setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
+                      headerValue={{ value: `${Math.round(percent)}%`, valueColor: 'primary' }}
+                      meta={[
+                        { label: t('wealth.current'), value: formatFinanceAmount(current) },
+                        { label: t('wealth.target'), value: formatFinanceAmount(goal.targetAmount) },
+                        { label: goal.userMonthlyPace !== undefined ? t('wealth.goal_pace') : t('wealth.goal_monthly_contribution'), value: plannedMonthly > 0 ? formatFinanceAmount(plannedMonthly) : t('common.value_not_available'), valueColor: 'primary' },
+                        { label: t('wealth.goal_deadline'), value: goal.estimatedGoalDayKey ? formatDisplayDate(goal.estimatedGoalDayKey, locale) : t('common.value_not_available') },
+                      ]}
+                      metaColumns={1}
+                      progress={{ ratio: Math.min(percent / 100, 1), color: PILLAR_COLORS.savings }}
+                    />
+                    <Button label={t('wealth.goal_contribution_button')} variant="secondary" fullWidth={false} onPress={() => setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft })} />
+                  </View>
                 ))}
               </View>
             )}
@@ -156,6 +160,7 @@ export function WealthScreen() {
                   leadingColor={PILLAR_COLORS.savings}
                   title={emergencyFund.fund.name}
                   accessibilityLabel={t('wealth.emergency_fund_accessibility', { name: emergencyFund.fund.name })}
+                  onPress={() => setEmergencyFundDetailVisible(true)}
                   headerValue={{ value: formatFinanceAmount(emergencyFund.fund.totalAllocated), valueColor: 'primary' }}
                   badge={emergencyFund.fund.totalAllocated > emergencyFund.fund.targetAmount ? { label: t('wealth.emergency_fund_goal_exceeded'), tone: 'success' } : undefined}
                   meta={[
@@ -173,21 +178,6 @@ export function WealthScreen() {
                     showConfirm({ title: t('wealth.emergency_fund_deactivate_confirm_title'), message: t('wealth.emergency_fund_deactivate_confirm_message'), confirmLabel: t('wealth.emergency_fund_deactivate'), onConfirm: () => void deactivateEmergencyFund(fund.id) })
                   }} />
                 </View>
-                {emergencyFund.allocations.length > 0 ? (
-                  <View style={styles.allocationList}>
-                    {emergencyFund.allocations.map((allocation) => {
-                      const account = savingsAccounts.find((a) => String(a.accountId) === String(allocation.accountId))
-                      const exceedsBalance = account ? allocation.amount > account.balance : false
-                      return (
-                        <View key={String(allocation.id)} style={styles.allocationRow}>
-                          <Body style={{ flex: 1 }}>{account?.name ?? String(allocation.accountId)}</Body>
-                          <Body>{formatFinanceAmount(allocation.amount)}</Body>
-                          {exceedsBalance ? <Micro color="subtext" style={{ marginLeft: 8 }}>{t('wealth.emergency_fund_allocation_exceeds_balance')}</Micro> : null}
-                        </View>
-                      )
-                    })}
-                  </View>
-                ) : null}
               </View>
             ) : null}
 
@@ -266,7 +256,7 @@ export function WealthScreen() {
       <EmergencyFundTopUpSheet
         visible={emergencyFundTopUpVisible}
         onClose={() => setEmergencyFundTopUpVisible(false)}
-        savingsAccounts={savingsAccounts}
+        savingsAccounts={availableSavingsAccounts}
         targetAmount={emergencyFund.fund?.targetAmount ?? 0}
         totalAllocated={emergencyFund.fund?.totalAllocated ?? 0}
         onTopUp={(amount, selection: EmergencyFundAccountSelection) => {
@@ -275,6 +265,13 @@ export function WealthScreen() {
           void topUpEmergencyFund({ emergencyFundId: fund.id, amount, selection })
         }}
       />
+      {emergencyFund.fund ? <EmergencyFundDetailSheet
+        visible={emergencyFundDetailVisible}
+        onClose={() => setEmergencyFundDetailVisible(false)}
+        fund={emergencyFund.fund}
+        allocations={emergencyFund.allocations}
+        savingsAccounts={savingsAccounts}
+      /> : null}
       <Sheet visible={goalTypeSheetVisible} onClose={() => setGoalTypeSheetVisible(false)} title={t('finance.goals_add')} mode="list">
         <SheetSection label={t('finance.goal_type_label')}>
           <View style={{ gap: 8 }}>
@@ -316,6 +313,15 @@ export function WealthScreen() {
         }}
         progress={selectedGoal}
       />
+      {goalContribution ? <GoalContributionSheet
+        visible
+        onClose={() => setGoalContribution(null)}
+        goalName={goalContribution.goal.name}
+        savingsAccounts={availableSavingsAccounts}
+        targetAmount={goalContribution.goal.targetAmount}
+        currentAmount={goalContribution.current}
+        onContribute={(amount, selection) => { void contributeToGoal({ goalId: String(goalContribution.goal.id), goalName: goalContribution.goal.name, amount, selection }).then(reload) }}
+      /> : null}
       <Sheet visible={assetModalVisible} onClose={() => setAssetModalVisible(false)} title={t('wealth.add_asset')} mode="edit" footerActions={{ save: { label: t('common.create'), disabled: !assetName.trim(), onPress: () => { void createAsset({ name: assetName.trim(), assetType: assetType as InvestmentAssetType, ...(assetSymbol.trim() ? { symbol: assetSymbol.trim() } : {}), ...(assetProvider.trim() ? { provider: assetProvider.trim() } : {}), ...(assetGroup ? { parentGroupId: assetGroup } : {}) }).then(() => { setAssetName(''); setAssetSymbol(''); setAssetProvider(''); setAssetGroup(undefined); setAssetModalVisible(false) }) } } }}>
         <SheetSection label={t('wealth.asset_name')}><Input value={assetName} onChangeText={setAssetName} placeholder={t('wealth.asset_name')} /></SheetSection>
         <SheetSection label={t('wealth.asset_type')}><ChipGroup options={assetTypes} value={assetType as InvestmentAssetType} onChange={setAssetType} /></SheetSection>
@@ -363,6 +369,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
     marginBottom: 8,
+  },
+  goalCardContainer: {
+    gap: 8,
+    width: '100%',
   },
   priorityRow: {
     minHeight: 42,
@@ -414,15 +424,5 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
     paddingHorizontal: 4,
-  },
-  allocationList: {
-    gap: 4,
-    paddingHorizontal: 4,
-  },
-  allocationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 2,
   },
 })

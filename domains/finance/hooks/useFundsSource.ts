@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { t } from '@/i18n'
 import { useCurrentUserId } from '@/lib/auth'
 import { goalRepository } from '@/lib/repositories'
+import { emergencyFundRepository } from '@/lib/repositories'
 import { useWriteCount } from '@/lib/repositories/writeCounter'
 import { hasValidWithdrawalAllocation, withdrawalTotal } from '@/lib/finance/wealthAccounting'
 import type { WealthAllocationLine, WealthPillar } from '@/lib/types/wealth'
 import { useWealthAllocationPriority } from './useWealthAllocationPriority'
 
-export type FundSourceLine = WealthAllocationLine & { label: string }
+export type FundSourceLine = WealthAllocationLine & { label: string; sourceId?: string }
 
 export type UseFundsSourceResult = {
   lines: FundSourceLine[]
@@ -34,8 +35,9 @@ export type UseFundsSourceResult = {
  */
 export function useFundsSource(pillar: WealthPillar, transactionAmount: number, initialLines?: WealthAllocationLine[]): UseFundsSourceResult {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount(['finance_goals', 'finance_budget_rules', 'finance_transactions', 'finance_wealth_allocations'])
+  const writeCount = useWriteCount(['finance_goals', 'finance_budget_rules', 'finance_transactions', 'finance_wealth_allocations', 'finance_emergency_funds', 'finance_emergency_fund_allocations'])
   const [goals, setGoals] = useState<Array<{ id: string; name: string; available: number }>>([])
+  const [emergencyFund, setEmergencyFund] = useState<{ id: string; name: string; available: number } | null>(null)
   const [amountsByGoal, setAmountsByGoal] = useState<Record<string, number>>(() => {
     const initial: Record<string, number> = {}
     for (const line of initialLines ?? []) {
@@ -50,7 +52,8 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     Promise.all([
       goalRepository.list(userId, { active: true, pillar }),
       goalRepository.listWithProgress(userId, pillar),
-    ]).then(([goalRows, progressRows]) => {
+      emergencyFundRepository.list(userId),
+    ]).then(([goalRows, progressRows, funds]) => {
       if (cancelled) return
       const progress = new Map(progressRows.map((row) => [row.goalId, row.currentValue]))
       setGoals(goalRows.map((goal) => ({
@@ -58,6 +61,8 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
         name: goal.name,
         available: Math.max(0, progress.get(String(goal.id)) ?? 0),
       })))
+      const activeFund = pillar === 'savings' ? funds.find((fund) => fund.isActive) : undefined
+      setEmergencyFund(activeFund ? { id: String(activeFund.id), name: activeFund.name, available: activeFund.totalAllocated } : null)
     })
     return () => { cancelled = true }
   }, [pillar, userId, writeCount])
@@ -67,7 +72,10 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
   // render and the selector's emit effect loops (Maximum update depth).
   const goalIdList = useMemo(() => goals.map((goal) => goal.id), [goals])
   const priorityConfig = useWealthAllocationPriority(pillar, goalIdList)
-  const goalLimits = useMemo(() => Object.fromEntries(goals.map((goal) => [goal.id, goal.available])), [goals])
+  const goalLimits = useMemo(() => ({
+    ...Object.fromEntries(goals.map((goal) => [goal.id, goal.available])),
+    ...(emergencyFund ? { [emergencyFund.id]: emergencyFund.available } : {}),
+  }), [emergencyFund, goals])
 
   const goalLines = useMemo<FundSourceLine[]>(() => {
     const selected = priorityConfig.selectedGoalIds
@@ -83,22 +91,34 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     }))
   }, [amountsByGoal, goals, pillar, priorityConfig.selectedGoalIds])
 
+  const emergencyLine = useMemo<FundSourceLine | null>(() => emergencyFund ? {
+    pillar,
+    purpose: 'emergency_fund',
+    amount: -(amountsByGoal[emergencyFund.id] ?? 0),
+    order: 0,
+    label: emergencyFund.name,
+    sourceId: emergencyFund.id,
+  } as FundSourceLine : null, [amountsByGoal, emergencyFund, pillar])
+
+  const sourceLines = useMemo(() => emergencyLine ? [emergencyLine, ...goalLines] : goalLines, [emergencyLine, goalLines])
+
   // The flyweight `free` line must keep a stable reference so the selector's
   // emit effect doesn't fire on every render.
   const free = useMemo<FundSourceLine>(() => ({
     pillar,
     purpose: 'free',
-    amount: -(Math.max(0, Math.abs(transactionAmount) - withdrawalTotal(goalLines))),
-    order: goalLines.length,
+    amount: -(Math.max(0, Math.abs(transactionAmount) - withdrawalTotal(sourceLines))),
+    order: sourceLines.length,
     label: t('finance.funds_source_general'),
-  }), [goalLines, pillar, transactionAmount])
+  }), [pillar, sourceLines, transactionAmount])
 
   const setAmount = useCallback((index: number, amount: number) => {
-    const goal = goalLines[index]
-    if (!goal?.goalId) return
-    const limit = goalLimits[goal.goalId] ?? 0
-    setAmountsByGoal((prev) => ({ ...prev, [goal.goalId!]: Math.min(Math.max(0, amount), limit) }))
-  }, [goalLines, goalLimits])
+    const source = sourceLines[index]
+    const sourceId = source?.goalId ?? source?.sourceId
+    if (!sourceId) return
+    const limit = goalLimits[sourceId] ?? 0
+    setAmountsByGoal((prev) => ({ ...prev, [sourceId]: Math.min(Math.max(0, amount), limit) }))
+  }, [goalLimits, sourceLines])
 
   const addGoal = useCallback((id: string) => {
     priorityConfig.addGoal(id)
@@ -114,14 +134,14 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     })
   }, [priorityConfig])
 
-  const lines = useMemo(() => [...goalLines, free], [goalLines, free])
+  const lines = useMemo(() => [...sourceLines, free], [sourceLines, free])
   const total = withdrawalTotal(lines)
   const remaining = Math.abs(transactionAmount) - total
 
   const isValid = useMemo(() => {
     if (!hasValidWithdrawalAllocation(lines, Math.abs(transactionAmount))) return false
-    return goalLines.every((line) => (line.amount ?? 0) >= -(goalLimits[line.goalId ?? ''] ?? 0))
-  }, [goalLines, goalLimits, lines, transactionAmount])
+    return sourceLines.every((line) => (line.amount ?? 0) >= -(goalLimits[line.goalId ?? line.sourceId ?? ''] ?? 0))
+  }, [goalLimits, lines, sourceLines, transactionAmount])
 
   const reset = useCallback(() => {
     setAmountsByGoal({})

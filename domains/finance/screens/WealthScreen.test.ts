@@ -63,6 +63,19 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('wealth.emergency_fund_topup_button')
   })
 
+  it('opens account-level emergency-fund allocation details from the card', () => {
+    expect(SOURCE).toContain('EmergencyFundDetailSheet')
+    expect(SOURCE).toContain('setEmergencyFundDetailVisible(true)')
+    expect(SOURCE).toContain('allocations={emergencyFund.allocations}')
+    expect(SOURCE).toContain('savingsAccounts={savingsAccounts}')
+  })
+
+  it('exposes a contribution action for every savings goal', () => {
+    expect(SOURCE).toContain('goal_contribution_button')
+    expect(SOURCE).toContain('setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft })')
+    expect(SOURCE).toContain('GoalContributionSheet')
+  })
+
   it('switches to a goal-exceeded visual state when the fund exceeds its target', () => {
     expect(SOURCE).toContain('emergencyFund.fund.totalAllocated > emergencyFund.fund.targetAmount')
     expect(SOURCE).toContain('wealth.emergency_fund_goal_exceeded')

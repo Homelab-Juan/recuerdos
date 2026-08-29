@@ -18,6 +18,7 @@ import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { resolveFkField } from '@/lib/sync/syncIdMap'
+import { wealthRepository } from './wealthRepository'
 
 // Each code maps to a key under `errors.*` in i18n/es.ts + i18n/en.ts.
 export class EmergencyFundError extends Error {
@@ -135,6 +136,17 @@ async function resolveSelectedAccounts(
   selection: EmergencyFundAccountSelection,
 ): Promise<EmergencyFundAccountBalance[]> {
   const all = await loadSavingsAccounts(userId)
+
+  const activeFund = await getActive(userId)
+  if (activeFund) {
+    const existingAllocations = await listAllocations(userId, activeFund.id)
+    const reservedByAccount = await wealthRepository.getGoalReservedByAccount(userId)
+    for (const allocation of existingAllocations) {
+      const accountId = String(allocation.accountId)
+      reservedByAccount.set(accountId, (reservedByAccount.get(accountId) ?? 0) + allocation.amount)
+    }
+    for (const account of all) account.balance = Math.max(0, account.balance - (reservedByAccount.get(String(account.accountId)) ?? 0))
+  }
 
   if (selection.scope === 'all') return all
 

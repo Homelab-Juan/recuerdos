@@ -37,6 +37,7 @@ type WealthManagementSnapshot = {
   assetContributions: Record<string, number>
   emergencyFund: EmergencyFundSummary
   savingsAccounts: EmergencyFundAccountBalance[]
+  availableSavingsAccounts: EmergencyFundAccountBalance[]
   wealthTotals: WealthTotals
 }
 
@@ -47,6 +48,7 @@ const EMPTY_WEALTH_SNAPSHOT: WealthManagementSnapshot = {
   assetContributions: {},
   emergencyFund: { fund: null, allocations: [], availableToAllocate: 0 },
   savingsAccounts: [],
+  availableSavingsAccounts: [],
   wealthTotals: {
     savingsAccountsTotal: 0,
     investmentAccountsTotal: 0,
@@ -77,6 +79,15 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
     userId,
     transactions.map((transaction) => String(transaction.id)),
   )
+  const reservedByAccount = await wealthRepository.getGoalReservedByAccount(userId)
+  for (const allocation of allocations) {
+    const accountId = String(allocation.accountId)
+    reservedByAccount.set(accountId, (reservedByAccount.get(accountId) ?? 0) + allocation.amount)
+  }
+  const availableSavingsAccounts = savings.map((account) => ({
+    ...account,
+    balance: Math.max(0, account.balance - (reservedByAccount.get(String(account.accountId)) ?? 0)),
+  }))
   const contributions: Record<string, number> = {}
   for (const lines of allocationMap.values()) {
     for (const line of lines) {
@@ -107,6 +118,7 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
       availableToAllocate: activeFund ? Math.max(0, activeFund.targetAmount - activeFund.totalAllocated) : 0,
     },
     savingsAccounts: savings,
+    availableSavingsAccounts,
     wealthTotals: {
       savingsAccountsTotal: savings.reduce((sum, account) => sum + account.balance, 0),
       investmentAccountsTotal: accountRows
@@ -206,6 +218,11 @@ export function useWealthManagement() {
     await emergencyFundRepository.deactivate(userId, emergencyFundId)
   }, [userId])
 
+  const contributeToGoal = useCallback(async (params: { goalId: string; goalName: string; amount: number; selection: EmergencyFundAccountSelection }) => {
+    if (!userId) return
+    await goalRepository.contributeFromAccounts({ userId, goalId: params.goalId as never, goalName: params.goalName, amount: params.amount, selection: params.selection, accounts: data?.availableSavingsAccounts ?? [] })
+  }, [data?.availableSavingsAccounts, userId])
+
   return {
     goals: data?.goals ?? [],
     assets: data?.assets ?? [],
@@ -213,6 +230,7 @@ export function useWealthManagement() {
     assetContributions: data?.assetContributions ?? {},
     emergencyFund: data?.emergencyFund ?? EMPTY_WEALTH_SNAPSHOT.emergencyFund,
     savingsAccounts: data?.savingsAccounts ?? [],
+    availableSavingsAccounts: data?.availableSavingsAccounts ?? [],
     wealthTotals: data?.wealthTotals ?? EMPTY_WEALTH_SNAPSHOT.wealthTotals,
     isLoading: data === undefined && (snapshot === undefined || snapshot.isRefreshing),
     isRefreshing: data !== undefined && snapshot?.isRefreshing === true,
@@ -227,5 +245,6 @@ export function useWealthManagement() {
     createEmergencyFund,
     topUpEmergencyFund,
     deactivateEmergencyFund,
+    contributeToGoal,
   }
 }

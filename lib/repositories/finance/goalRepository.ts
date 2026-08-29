@@ -9,6 +9,10 @@ import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { resolveFkField } from '@/lib/sync/syncIdMap'
 import { mergeGoalRealized } from './goalProgress'
+import { transactionRepository } from './transactionRepository'
+import { wealthRepository } from './wealthRepository'
+import type { EmergencyFundAccountBalance, EmergencyFundAccountSelection } from '@/lib/types/finance'
+import { toDayKey } from '@/shared/utils/dateUtils'
 
 export interface GoalWithProgress {
   goalId: string
@@ -296,4 +300,45 @@ async function listWithProgress(
   }))
 }
 
-export const goalRepository = { list, getById, create, update, deleteGoal, listWithProgress }
+async function contributeFromAccounts(params: {
+  userId: string
+  goalId: GoalId
+  goalName: string
+  amount: number
+  selection: EmergencyFundAccountSelection
+  accounts: EmergencyFundAccountBalance[]
+}): Promise<void> {
+  if (!Number.isFinite(params.amount) || params.amount <= 0) throw new Error('Goal contribution must be positive')
+  const selectedIds = params.selection.scope === 'selected' ? (params.selection.accountIds ?? []) : null
+  const available = selectedIds === null
+    ? params.accounts
+    : params.accounts.filter((account) => selectedIds.some((id) => String(id) === String(account.accountId)))
+  if (available.length === 0 || params.amount > available.reduce((sum, account) => sum + account.balance, 0) + 0.0001) {
+    throw new Error('Goal contribution exceeds available balance')
+  }
+  let remaining = params.amount
+  const ordered = [...available].sort((a, b) => String(a.accountId).localeCompare(String(b.accountId)))
+  for (const account of ordered) {
+    if (remaining <= 0) break
+    const contribution = Math.min(account.balance, remaining)
+    if (contribution <= 0) continue
+    const dayKey = toDayKey(new Date())
+    const result = await transactionRepository.create({
+      userId: params.userId as never,
+      accountId: account.accountId,
+      name: `Aportación a ${params.goalName}`,
+      amount: contribution,
+      kind: 'expense',
+      pillar: 'savings',
+      occurredAt: Date.now(),
+      dayKey,
+      source: 'goal_contribution',
+      excludeFromBudget: true,
+    })
+    await wealthRepository.replaceAllocations(params.userId, result.id, [{ pillar: 'savings', purpose: 'goal', amount: contribution, goalId: params.goalId, order: 0 }])
+    remaining -= contribution
+  }
+  if (remaining > 0.0001) throw new Error('Goal contribution exceeds available balance')
+}
+
+export const goalRepository = { list, getById, create, update, deleteGoal, listWithProgress, contributeFromAccounts }

@@ -1,6 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeInvestmentAssets, financeInvestmentGroups, financeWealthAllocations } from '@/lib/db/schema'
+import { financeInvestmentAssets, financeInvestmentGroups, financeWealthAllocations, financeTransactions } from '@/lib/db/schema'
 import type { InvestmentAsset, InvestmentGroup, WealthAllocationLine } from '@/lib/types/wealth'
 import type { InvestmentAssetId, InvestmentGroupId } from '@/lib/types/branded'
 import { generateId } from '@/lib/sync/idGenerator'
@@ -29,6 +29,30 @@ async function assertValidParent(id: string | undefined, movingId?: string): Pro
 }
 
 export const wealthRepository = {
+  async getGoalReservedByAccount(userId: string): Promise<Map<string, number>> {
+    const db: any = await getDb()
+    const [transactionRows, allocationRows] = await Promise.all([
+      db.select().from(financeTransactions).where(eq(financeTransactions.userId, userId)),
+      db.select().from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.purpose, 'goal'))),
+    ])
+    const transactionsById = new Map<string, any>()
+    for (const transaction of transactionRows) {
+      transactionsById.set(String(transaction.id), transaction)
+      if (transaction.convexId) transactionsById.set(String(transaction.convexId), transaction)
+    }
+    const reserved = new Map<string, number>()
+    for (const allocation of allocationRows) {
+      const row = transactionsById.get(String(allocation.transactionId))
+      if (!row) continue
+      // Expense transactions already reduce the source account balance. Only
+      // incoming/transfer allocations need to be reserved on top of it.
+      if (row.kind === 'expense' || allocation.amount <= 0) continue
+      const accountId = row.kind === 'transfer' ? row.toAccountId : row.accountId
+      if (!accountId) continue
+      reserved.set(accountId, (reserved.get(accountId) ?? 0) + allocation.amount)
+    }
+    return reserved
+  },
   async createGroup(data: GroupInput): Promise<WriteResult<InvestmentGroup>> {
     const db = await getDb(); const id = generateId(); const now = Date.now()
     await assertValidParent(data.parentGroupId)
