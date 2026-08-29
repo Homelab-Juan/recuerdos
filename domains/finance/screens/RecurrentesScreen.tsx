@@ -1,15 +1,15 @@
 import { t } from '@/i18n';
 import { useFontScale } from '@/shared/hooks';
 import { useViewer } from '@/shared/hooks/useViewer';
-import { Body, Button, EmptyState, IconButton, ScreenSkeleton } from '@/shared/ui/components';
+import { Button, EmptyState, IconButton, ScreenSkeleton } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
-import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil } from 'lucide-react-native';
+import { ArrowDownWideNarrow, ArrowUpWideNarrow, ChevronDown, ChevronUp, GripVertical, Pencil } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { CategoriesStoresBar, LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
@@ -110,12 +110,16 @@ function LoanProgressRow({
   isDragging,
   suppressPress,
   onEdit,
+  expanded,
+  onToggleExpanded,
 }: {
   loan: LoanRow;
   isShared: boolean;
   isDragging?: boolean;
   suppressPress?: boolean;
   onEdit: () => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
 }) {
   const { colors } = useTheme();
   const router = useRouter();
@@ -144,13 +148,29 @@ function LoanProgressRow({
     <Animated.View style={animatedStyle}>
       <DataCard
         title={loan.name}
+        subtitle={!expanded ? t('finance.loan_cuota') : undefined}
         shared={isShared}
         badge={{ label: rateTypeLabel, tone: 'neutral' }}
-        meta={meta}
-        amount={{ label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) }}
-        progress={{ ratio: loan.progress, color: undefined, overColor: undefined }}
-        hint={`${progressPercent}% ${t('finance.loan_completed')}`}
+        headerValue={!expanded ? {
+          value: loan.recurringId ? formatFinanceAmount(loan.currentInstallment) : '—',
+        } : undefined}
+        meta={expanded ? meta : undefined}
+        amount={expanded ? { label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) } : undefined}
+        progress={expanded ? { ratio: loan.progress, color: undefined, overColor: undefined } : undefined}
+        hint={expanded ? `${progressPercent}% ${t('finance.loan_completed')}` : undefined}
         leading={<GripVertical size={18} color={colors.subtext} />}
+        trailing={(
+          <Pressable
+            onPress={onToggleExpanded}
+            disabled={suppressPress}
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? t('finance.collapse_loan') : t('finance.expand_loan')}
+            accessibilityState={{ expanded }}
+            hitSlop={8}
+          >
+            {expanded ? <ChevronUp size={20} color={colors.subtext} /> : <ChevronDown size={20} color={colors.subtext} />}
+          </Pressable>
+        )}
         onPress={() => {
           if (suppressPress) return;
           router.push(`/finance/loans/${loan.loanId}`);
@@ -175,6 +195,8 @@ function LoanProgressRow({
 function getFrequencyLabel(recurring: RecurringRow): string {
   const freq = recurring.frequency;
   switch (freq) {
+    case 'manual':
+      return t('finance.frequency_manual');
     case 'daily':
       return t('finance.frequency_daily');
     case 'weekly': {
@@ -268,15 +290,15 @@ const PLANNING_ORDER_KEY = 'finance:planning-order:v1';
 const PLANNING_ITEM_HEIGHT = 160;
 
 export function RecurrentesScreen() {
-  const { isLoading, loanRows, recurringRows, leafCategories, categoryTreeForSelector, accounts } = useFinancePlanningData();
+  const { isLoading, loanRows, recurringRows, categoryTreeForSelector, accounts } = useFinancePlanningData();
   const fontScale = useFontScale();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
-  const router = useRouter();
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [editingLoanInstallment, setEditingLoanInstallment] = useState<number | undefined>(undefined);
   const [filter, setFilter] = useState<'all' | 'recurring' | 'loan'>('all');
+  const [expandedLoans, setExpandedLoans] = useState<Record<string, boolean>>({});
   const loanForm = useLoanForm();
   const recurringForm = useRecurringForm();
   const dragGuardRef = useRef(false);
@@ -445,7 +467,9 @@ export function RecurrentesScreen() {
           {filteredList.length > 0 && (
             <SortableList
               data={filteredList}
-              itemHeight={(item) => Math.round((item.type === 'loan' ? 260 : PLANNING_ITEM_HEIGHT) * fontScale)}
+              itemHeight={(item) => Math.round((item.type === 'loan'
+                ? (expandedLoans[item.loan!.loanId] ? 260 : 100)
+                : PLANNING_ITEM_HEIGHT) * fontScale)}
               keyExtractor={(item) =>
                 item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`
               }
@@ -474,6 +498,11 @@ export function RecurrentesScreen() {
                       isShared={item.isShared}
                       isDragging={isDragging}
                       suppressPress={suppressPress}
+                      expanded={expandedLoans[loan.loanId] ?? false}
+                      onToggleExpanded={() => setExpandedLoans((current) => ({
+                        ...current,
+                        [loan.loanId]: !(current[loan.loanId] ?? false),
+                      }))}
                       onEdit={() => openEditLoanModal(loan)}
                     />
                   </View>
@@ -521,12 +550,3 @@ export function RecurrentesScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-  },
-});

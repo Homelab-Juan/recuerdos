@@ -83,7 +83,7 @@ export function WealthScreen() {
     goalForm.prefill({
       name: selected.name,
       targetAmount: String(selected.amount),
-      deadline: selected.nextDayKey,
+      ...(selected.nextDayKey ? { deadline: selected.nextDayKey } : {}),
       purpose: 'expense_saving',
       recurringId: selected.recurringId,
     })

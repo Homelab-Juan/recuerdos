@@ -115,6 +115,11 @@ describe('nextOccurrenceForRecurring (intervalYears) does not hang', () => {
 })
 
 describe('nextOccurrenceForRecurring (other frequencies)', () => {
+  it('keeps manual recurring items dispatchable without inventing a calendar date', () => {
+    const now = new Date(2026, 7, 24, 12);
+    expect(nextOccurrenceForRecurring({ frequency: 'manual' }, now)).toEqual(now);
+  });
+
   it('monthly: due day not yet reached returns this month', () => {
     expect(iso(nextOccurrenceForRecurring({ frequency: 'monthly', dayOfMonth: 25 }, aug24_2026))).toBe('2026-08-25')
   })

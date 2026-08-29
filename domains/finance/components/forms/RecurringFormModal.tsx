@@ -34,6 +34,7 @@ type RecurringFormModalProps = {
 };
 
 const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
+  { value: 'manual', label: t('finance.frequency_manual') },
   { value: 'daily', label: t('finance.frequency_daily') },
   { value: 'weekly', label: t('finance.frequency_weekly') },
   { value: 'semiMonthly', label: t('finance.frequency_semiMonthly') },
@@ -350,7 +351,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
         />
       </SheetSection>
 
-      <SheetSection>
+      {form.frequency !== 'manual' ? <SheetSection>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Body style={{ fontWeight: '600' }}>
@@ -368,7 +369,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
             thumbColor={form.weekendRule === 'next' ? colors.primary : colors.text}
           />
         </View>
-      </SheetSection>
+      </SheetSection> : null}
 
       {needsDayOfWeek ? (
         <SheetSection label={t('finance.day_of_week')}>

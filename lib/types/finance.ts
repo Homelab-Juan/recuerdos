@@ -156,6 +156,7 @@ export type CategoryRow = {
 };
 
 export type RecurringFrequency =
+  | "manual"
   | "daily"
   | "weekly"
   | "semiMonthly"

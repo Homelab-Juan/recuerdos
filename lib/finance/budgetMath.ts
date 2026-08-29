@@ -6,6 +6,7 @@
 // from the backend source of truth.
 
 export type RecurringFrequency =
+  | "manual"
   | "daily"
   | "weekly"
   | "semiMonthly"
@@ -20,6 +21,8 @@ export function getMonthlyAmount(r: {
   interval?: number;
 }): number {
   switch (r.frequency) {
+    case "manual":
+      return 0;
     case "daily":
       return r.amount * 30.44;
     case "weekly":
@@ -58,6 +61,8 @@ export function expectedOccurrencesInMonth(
   const monthEnd = new Date(Date.UTC(y, m, 1));
 
   switch (r.frequency as RecurringFrequency) {
+    case "manual":
+      return 0;
     case "daily": {
       const todayMonth = today.getUTCMonth() + 1;
       const todayYear = today.getUTCFullYear();

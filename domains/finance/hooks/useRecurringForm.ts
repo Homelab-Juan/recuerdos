@@ -9,6 +9,7 @@ import { resolveIntervalAnchorMonth } from '../utils';
 const currentMonthString = () => String(new Date().getMonth() + 1);
 
 export type RecurringFrequency =
+  | 'manual'
   | 'daily'
   | 'weekly'
   | 'semiMonthly'

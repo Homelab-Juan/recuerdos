@@ -23,6 +23,7 @@
  */
 
 export type RecurringFrequency =
+  | "manual"
   | "daily"
   | "weekly"
   | "semiMonthly"
@@ -54,6 +55,8 @@ export function deriveActiveMonths(cadence: RecurringCadence): number[] {
   const { frequency, monthOfYear, interval, createdAt } = cadence;
 
   switch (frequency) {
+    case "manual":
+      return [];
     case "daily":
     case "weekly":
     case "semiMonthly":

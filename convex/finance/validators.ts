@@ -17,6 +17,7 @@ export const financePillarValidator = v.union(
 );
 
 export const RECURRING_FREQUENCIES = [
+  "manual",
   "daily",
   "weekly",
   "semiMonthly",
@@ -29,6 +30,7 @@ export const RECURRING_FREQUENCIES = [
 export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
 
 export const recurringFrequencyValidator = v.union(
+  v.literal("manual"),
   v.literal("daily"),
   v.literal("weekly"),
   v.literal("semiMonthly"),

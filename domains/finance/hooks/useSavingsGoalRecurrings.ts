@@ -14,6 +14,7 @@ export type EligibleGoalRecurring = {
 }
 
 function isMoreThanMonthly(frequency: string, interval?: number): boolean {
+  if (frequency === 'manual') return true
   if (frequency === 'yearly') return true
   if (frequency === 'intervalMonths' && (interval ?? 1) > 1) return true
   if (frequency === 'intervalYears' && (interval ?? 1) > 1) return true

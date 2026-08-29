@@ -19,6 +19,8 @@ function refGetMonthlyAmount(r: {
   interval?: number;
 }): number {
   switch (r.frequency) {
+    case 'manual':
+      return 0;
     case 'daily':
       return r.amount * 30.44;
     case 'weekly':

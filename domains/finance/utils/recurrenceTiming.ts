@@ -96,6 +96,10 @@ function computeNextOccurrence(recurring: RecurrenceTimingInput, now: Date): Dat
   const freq = recurring.frequency;
   const dayOfMonth = recurring.dayOfMonth ?? 1;
 
+  // Manual items have no calendar occurrence. The pending-payments flow uses
+  // the local listUpcoming adapter to offer an on-demand dispatch instead.
+  if (freq === 'manual') return now;
+
   if (freq === 'daily') {
     return new Date(year, month, today + 1);
   }

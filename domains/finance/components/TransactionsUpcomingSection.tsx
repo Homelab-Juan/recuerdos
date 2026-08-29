@@ -29,7 +29,8 @@ function formatDayKey(dayKey: string): string {
 function getSubtitle(item: UpcomingRecurringEntry): string {
   const freq = item.frequency ?? 'monthly';
   let freqLabel = t('finance.frequency_monthly');
-  if (freq === 'daily') freqLabel = t('finance.frequency_daily');
+  if (freq === 'manual') freqLabel = t('finance.frequency_manual');
+  else if (freq === 'daily') freqLabel = t('finance.frequency_daily');
   else if (freq === 'weekly') freqLabel = t('finance.frequency_weekly');
   else if (freq === 'semiMonthly') freqLabel = t('finance.frequency_semiMonthly');
   else if (freq === 'intervalMonths')

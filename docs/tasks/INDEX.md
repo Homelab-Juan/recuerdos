@@ -9,6 +9,8 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 
 ## in-progress
 
+- [`finance-manual-recurring-goal`](finance-manual-recurring-goal.md) — manual
+  recurring expenses can be dispatched on demand and linked to a deadline goal.
 - [`finance-calendar-density-redesign`](finance-calendar-density-redesign.md) — replace cramped payment pills with day summaries and readable details.
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail.
 - [`perf-15-health-measurement-write-path`](perf-15-health-measurement-write-path.md) — narrow repeated measurement-chip persistence to the measurement tracker.
