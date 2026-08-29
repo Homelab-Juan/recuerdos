@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useCurrentUserId } from '@/lib/auth'
 import {
   goalRepository,
@@ -9,6 +9,7 @@ import {
 } from '@/lib/repositories'
 import { planMonthlyContribution } from '@/lib/repositories/finance/budgetEngine'
 import { useWriteCount } from '@/lib/repositories/writeCounter'
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime'
 import type {
   EmergencyFundAccountBalance,
   EmergencyFundAccountSelection,
@@ -29,6 +30,93 @@ export type GoalProgress = {
   monthsLeft: number
 }
 
+type WealthManagementSnapshot = {
+  goals: GoalProgress[]
+  assets: InvestmentAsset[]
+  groups: InvestmentGroup[]
+  assetContributions: Record<string, number>
+  emergencyFund: EmergencyFundSummary
+  savingsAccounts: EmergencyFundAccountBalance[]
+  wealthTotals: WealthTotals
+}
+
+const EMPTY_WEALTH_SNAPSHOT: WealthManagementSnapshot = {
+  goals: [],
+  assets: [],
+  groups: [],
+  assetContributions: {},
+  emergencyFund: { fund: null, allocations: [], availableToAllocate: 0 },
+  savingsAccounts: [],
+  wealthTotals: {
+    savingsAccountsTotal: 0,
+    investmentAccountsTotal: 0,
+    emergencyFundAllocated: 0,
+  },
+}
+
+async function loadWealthManagementSnapshot(userId: string | null | undefined): Promise<WealthManagementSnapshot> {
+  if (!userId) return EMPTY_WEALTH_SNAPSHOT
+
+  const [goalRows, progressRows, assetRows, groupRows, transactions, funds] = await Promise.all([
+    goalRepository.list(userId),
+    goalRepository.listWithProgress(userId),
+    wealthRepository.listAssets(userId),
+    wealthRepository.listGroups(userId),
+    transactionRepository.list(userId, undefined, 1000),
+    emergencyFundRepository.list(userId),
+  ])
+  const activeFund = funds.find((fund) => fund.isActive) ?? null
+  const [allocations, savings, accountRows] = await Promise.all([
+    activeFund
+      ? emergencyFundRepository.listAllocations(userId, activeFund.id)
+      : Promise.resolve([] as EmergencyFundAllocation[]),
+    emergencyFundRepository.getAccountBalances(userId),
+    accountRepository.list(userId),
+  ])
+  const allocationMap = await wealthRepository.listAllocationsForTransactions(
+    userId,
+    transactions.map((transaction) => String(transaction.id)),
+  )
+  const contributions: Record<string, number> = {}
+  for (const lines of allocationMap.values()) {
+    for (const line of lines) {
+      if (line.assetId) contributions[line.assetId] = (contributions[line.assetId] ?? 0) + line.amount
+    }
+  }
+  const progress = new Map(progressRows.map((row) => [row.goalId, row.currentValue]))
+
+  return {
+    goals: goalRows.map((goal) => {
+      const current = progress.get(String(goal.id)) ?? 0
+      const computation = planMonthlyContribution(goal, current, new Date())
+      return {
+        goal,
+        current,
+        remaining: Math.max(0, goal.targetAmount - current),
+        percent: goal.targetAmount > 0 ? current / goal.targetAmount * 100 : 0,
+        plannedMonthly: computation.plannedMonthly,
+        monthsLeft: computation.monthsLeft,
+      }
+    }),
+    assets: assetRows,
+    groups: groupRows,
+    assetContributions: contributions,
+    emergencyFund: {
+      fund: activeFund,
+      allocations,
+      availableToAllocate: activeFund ? Math.max(0, activeFund.targetAmount - activeFund.totalAllocated) : 0,
+    },
+    savingsAccounts: savings,
+    wealthTotals: {
+      savingsAccountsTotal: savings.reduce((sum, account) => sum + account.balance, 0),
+      investmentAccountsTotal: accountRows
+        .filter((account) => account.type === 'investment')
+        .reduce((sum, account) => sum + account.currentBalance, 0),
+      emergencyFundAllocated: activeFund ? activeFund.totalAllocated : 0,
+    },
+  }
+}
+
 export function useWealthManagement() {
   const userId = useCurrentUserId()
   const writeCount = useWriteCount([
@@ -41,96 +129,37 @@ export function useWealthManagement() {
     'finance_emergency_funds',
     'finance_emergency_fund_allocations',
   ])
-  const [goals, setGoals] = useState<GoalProgress[]>([])
-  const [assets, setAssets] = useState<InvestmentAsset[]>([])
-  const [groups, setGroups] = useState<InvestmentGroup[]>([])
-  const [assetContributions, setAssetContributions] = useState<Record<string, number>>({})
-  const [emergencyFund, setEmergencyFund] = useState<EmergencyFundSummary>({
-    fund: null,
-    allocations: [],
-    availableToAllocate: 0,
-  })
-  const [savingsAccounts, setSavingsAccounts] = useState<EmergencyFundAccountBalance[]>([])
-  const [wealthTotals, setWealthTotals] = useState<WealthTotals>({
-    savingsAccountsTotal: 0,
-    investmentAccountsTotal: 0,
-    emergencyFundAllocated: 0,
-  })
-  const [isLoading, setIsLoading] = useState(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const requestId = useRef(0)
+  const runtimeKey = userId
+    ? `user:${userId}:finance.wealth-management:v1`
+    : 'finance.wealth-management:anonymous:v1'
+  const load = useCallback(() => loadWealthManagementSnapshot(userId), [userId])
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: [
+      'finance_wealth_allocations',
+      'finance_investment_groups',
+      'finance_investment_assets',
+      'finance_goals',
+      'finance_transactions',
+      'share_grants',
+      'finance_emergency_funds',
+      'finance_emergency_fund_allocations',
+      'finance_accounts',
+    ],
+  }), [userId])
+  const snapshot = useQueryRuntime<WealthManagementSnapshot>(runtimeKey, load, runtimeOptions)
+  const previousWriteCount = useRef(writeCount)
 
-  const load = useCallback(async () => {
-    const currentRequest = ++requestId.current
-    setIsRefreshing(true)
-    if (!userId) {
-      setGoals([]); setAssets([]); setGroups([]); setIsLoading(false)
-      setEmergencyFund({ fund: null, allocations: [], availableToAllocate: 0 })
-      setSavingsAccounts([])
-      setWealthTotals({ savingsAccountsTotal: 0, investmentAccountsTotal: 0, emergencyFundAllocated: 0 })
-      if (currentRequest === requestId.current) setIsRefreshing(false)
-      return
-    }
-    try {
-      const [goalRows, progressRows, assetRows, groupRows, transactions, funds] = await Promise.all([
-        goalRepository.list(userId),
-        goalRepository.listWithProgress(userId),
-        wealthRepository.listAssets(userId),
-        wealthRepository.listGroups(userId),
-        transactionRepository.list(userId, undefined, 1000),
-        emergencyFundRepository.list(userId),
-      ])
-      const activeFund = funds.find((fund) => fund.isActive) ?? null
-      const [allocations, savings, accountRows] = await Promise.all([
-        activeFund
-          ? emergencyFundRepository.listAllocations(userId, activeFund.id)
-          : Promise.resolve([] as EmergencyFundAllocation[]),
-        emergencyFundRepository.getAccountBalances(userId),
-        accountRepository.list(userId),
-      ])
-      const allocationMap = await wealthRepository.listAllocationsForTransactions(userId, transactions.map((transaction) => String(transaction.id)))
-      const contributions: Record<string, number> = {}
-      for (const lines of allocationMap.values()) for (const line of lines) if (line.assetId) contributions[line.assetId] = (contributions[line.assetId] ?? 0) + line.amount
-      const progress = new Map(progressRows.map((row) => [row.goalId, row.currentValue]))
-      if (currentRequest !== requestId.current) return
-      setGoals(goalRows.map((goal) => {
-        const current = progress.get(String(goal.id)) ?? 0
-        const computation = planMonthlyContribution(goal, current, new Date())
-        return {
-          goal,
-          current,
-          remaining: Math.max(0, goal.targetAmount - current),
-          percent: goal.targetAmount > 0 ? current / goal.targetAmount * 100 : 0,
-          plannedMonthly: computation.plannedMonthly,
-          monthsLeft: computation.monthsLeft,
-        }
-      }))
-      setAssets(assetRows); setGroups(groupRows)
-      setAssetContributions(contributions)
-      setEmergencyFund({
-        fund: activeFund,
-        allocations,
-        availableToAllocate: activeFund ? Math.max(0, activeFund.targetAmount - activeFund.totalAllocated) : 0,
-      })
-      setSavingsAccounts(savings)
-      setWealthTotals({
-        savingsAccountsTotal: savings.reduce((sum, account) => sum + account.balance, 0),
-        investmentAccountsTotal: accountRows
-          .filter((account) => account.type === 'investment')
-          .reduce((sum, account) => sum + account.currentBalance, 0),
-        emergencyFundAllocated: activeFund ? activeFund.totalAllocated : 0,
-      })
-    } catch (error) {
-      console.error('Failed to load wealth data', error)
-    } finally {
-      if (currentRequest === requestId.current) {
-        setIsLoading(false)
-        setIsRefreshing(false)
-      }
-    }
-  }, [userId])
+  useEffect(() => {
+    if (previousWriteCount.current !== writeCount) queryRuntime.invalidate({ key: runtimeKey })
+    previousWriteCount.current = writeCount
+  }, [runtimeKey, writeCount])
 
-  useEffect(() => { void load() }, [load, writeCount])
+  const data = snapshot?.data
+  const reload = useCallback(() => {
+    queryRuntime.invalidate({ key: runtimeKey })
+    return queryRuntime.fetch(runtimeKey, load, runtimeOptions)
+  }, [load, runtimeKey, runtimeOptions])
 
   const createGroup = useCallback(async (name: string, parentGroupId?: InvestmentGroupId) => {
     if (!userId || !name.trim()) return
@@ -177,5 +206,26 @@ export function useWealthManagement() {
     await emergencyFundRepository.deactivate(userId, emergencyFundId)
   }, [userId])
 
-  return { goals, assets, groups, assetContributions, emergencyFund, savingsAccounts, wealthTotals, isLoading, isRefreshing, reload: load, createGroup, updateGroup, deleteGroup, createAsset, updateAsset, deleteAsset, deleteGoal, createEmergencyFund, topUpEmergencyFund, deactivateEmergencyFund }
+  return {
+    goals: data?.goals ?? [],
+    assets: data?.assets ?? [],
+    groups: data?.groups ?? [],
+    assetContributions: data?.assetContributions ?? {},
+    emergencyFund: data?.emergencyFund ?? EMPTY_WEALTH_SNAPSHOT.emergencyFund,
+    savingsAccounts: data?.savingsAccounts ?? [],
+    wealthTotals: data?.wealthTotals ?? EMPTY_WEALTH_SNAPSHOT.wealthTotals,
+    isLoading: data === undefined && (snapshot === undefined || snapshot.isRefreshing),
+    isRefreshing: data !== undefined && snapshot?.isRefreshing === true,
+    reload,
+    createGroup,
+    updateGroup,
+    deleteGroup,
+    createAsset,
+    updateAsset,
+    deleteAsset,
+    deleteGoal,
+    createEmergencyFund,
+    topUpEmergencyFund,
+    deactivateEmergencyFund,
+  }
 }

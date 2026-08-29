@@ -17,7 +17,9 @@ describe('useWealthManagement emergency-fund integration', () => {
     expect(SOURCE).toContain('createEmergencyFund');
     expect(SOURCE).toContain('topUpEmergencyFund');
     expect(SOURCE).toContain('deactivateEmergencyFund');
-    expect(SOURCE).toContain('emergencyFund, savingsAccounts, wealthTotals');
+    expect(SOURCE).toContain('emergencyFund: EmergencyFundSummary');
+    expect(SOURCE).toContain('savingsAccounts: EmergencyFundAccountBalance[]');
+    expect(SOURCE).toContain('wealthTotals: WealthTotals');
     expect(SOURCE).toContain('emergencyFundRepository.create');
     expect(SOURCE).toContain('emergencyFundRepository.topUp');
     expect(SOURCE).toContain('emergencyFundRepository.deactivate');
@@ -34,9 +36,21 @@ describe('useWealthManagement emergency-fund integration', () => {
     expect(SOURCE).toContain("'finance_emergency_fund_allocations'");
   });
 
-  it('preserves request-id stale-load protection', () => {
-    expect(SOURCE).toContain('const requestId = useRef(0)');
-    expect(SOURCE).toContain('const currentRequest = ++requestId.current');
-    expect(SOURCE).toContain('if (currentRequest !== requestId.current) return');
+  it('uses one user-scoped aggregate snapshot and keeps stale data during refresh', () => {
+    expect(SOURCE).toContain("finance.wealth-management:v1");
+    expect(SOURCE).toContain('useQueryRuntime<WealthManagementSnapshot>(runtimeKey, load, runtimeOptions)');
+    expect(SOURCE).toContain('queryRuntime.invalidate({ key: runtimeKey })');
+    expect(SOURCE).toContain('isRefreshing: data !== undefined && snapshot?.isRefreshing === true');
+    expect(SOURCE).toContain('isLoading: data === undefined');
+  });
+
+  it('keeps the complete aggregate in the runtime snapshot', () => {
+    expect(SOURCE).toContain('goals: GoalProgress[]');
+    expect(SOURCE).toContain('assets: InvestmentAsset[]');
+    expect(SOURCE).toContain('groups: InvestmentGroup[]');
+    expect(SOURCE).toContain('assetContributions: Record<string, number>');
+    expect(SOURCE).toContain('emergencyFund: EmergencyFundSummary');
+    expect(SOURCE).toContain('savingsAccounts: EmergencyFundAccountBalance[]');
+    expect(SOURCE).toContain('wealthTotals: WealthTotals');
   });
 });
