@@ -96,6 +96,13 @@ export function BudgetScreen() {
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const [tableYear, setTableYear] = useState<number>(new Date().getFullYear());
   const { tree, isLoading: treeLoading } = useBudgetTree(selectedMonthKey);
+  // Keep the bubble canvas mounted while a new runtime key is warming
+  // (for example when the active budget resolves after the first render).
+  // Unmounting it here causes a visible blank frame and loses its stable
+  // bubble snapshot.
+  const lastTreeRef = useRef<typeof tree>(undefined);
+  if (tree) lastTreeRef.current = tree;
+  const visibleTree = tree ?? lastTreeRef.current;
   const { viewMode, setViewMode } = useBudgetViewMode();
   const { width } = useResponsiveLayout();
   const showTableOption = width >= TABLE_MIN_WIDTH;
@@ -288,11 +295,13 @@ export function BudgetScreen() {
             />
           </View>
 
-          {treeLoading && !tree ? (
+          {/* Keep the last tree mounted while the active-budget key warms. */}
+          {/* eslint-disable-next-line react-hooks/refs */}
+          {treeLoading && !visibleTree ? (
             <ScreenSkeleton rows={3} showHeader={false} />
-          ) : tree && tree.isEmpty ? (
+          ) : visibleTree && visibleTree.isEmpty ? (
             emptyEngineState
-          ) : tree ? (
+          ) : visibleTree ? (
             viewMode === 'bubble' ? (
               <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} onRestoreForThisMonth={handleRestoreForThisMonth} allRules={allRules as any} />
             ) : (

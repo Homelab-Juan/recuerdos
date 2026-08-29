@@ -145,7 +145,7 @@ function AccountRow({
 
 const ACCOUNT_ORDER_KEY = 'finance:account-order:v1';
 
-const ACCOUNT_ITEM_HEIGHT = 140;
+const ACCOUNT_ITEM_HEIGHT = 170;
 
 export function AccountsScreen() {
   const readyMarked = useRef(false);
@@ -296,7 +296,7 @@ export function AccountsScreen() {
         {sortedAccounts.length > 0 && (
           <SortableList
             data={sortedAccounts}
-            itemHeight={Math.round(ACCOUNT_ITEM_HEIGHT * fontScale)}
+            itemHeight={(account) => Math.round((account.type === 'credit' ? 220 : ACCOUNT_ITEM_HEIGHT) * fontScale)}
             keyExtractor={(account: DashboardAccountRow) => account.accountId}
             onReorder={handleReorder}
             renderItem={(account, isDragging, index, count) => {

@@ -20,10 +20,7 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { ScrollView as GHSWScrollView } from 'react-native-gesture-handler';
-import {
-  interpolateIndicator,
-  TabHeaderLayout,
-} from '@/shared/ui/components/swipeableTabsUtils';
+import { TabHeaderLayout } from '@/shared/ui/components/swipeableTabsUtils';
 
 const AnimatedGHSWScrollView = Animated.createAnimatedComponent(GHSWScrollView);
 
@@ -131,15 +128,6 @@ function SwipeableTabsMain({
   // Measure tab layouts to position the active indicator
   const [layouts, setLayouts] = useState<TabHeaderLayout[]>([]);
   const layoutsRef = useRef<TabHeaderLayout[]>([]);
-  const layoutsShared = useSharedValue<TabHeaderLayout[]>([]);
-
-  // Update Reanimated shared value when layout finishes measuring
-  useEffect(() => {
-    if (layouts.length === totalTabs && layouts.every(Boolean)) {
-      layoutsShared.value = layouts;
-    }
-  }, [layouts, totalTabs, layoutsShared]);
-
   // Track scroll position of the tabs container using a Reanimated shared value
   const scrollX = useSharedValue(initialIndex * containerWidth);
   const containerWidthShared = useSharedValue(containerWidth);
@@ -221,21 +209,6 @@ function SwipeableTabsMain({
     }
   };
 
-  // Reanimated style for the sliding indicator
-  const indicatorStyle = useAnimatedStyle(() => {
-    const layoutsVal = layoutsShared.value;
-    const w = containerWidthShared.value;
-    const scrollXVal = scrollX.value;
-
-    const res = interpolateIndicator(scrollXVal, w, layoutsVal);
-
-    return {
-      transform: [{ translateX: res.x }],
-      width: res.width,
-      opacity: res.opacity,
-    };
-  });
-
 
   if (totalTabs === 0) return null;
 
@@ -263,17 +236,6 @@ function SwipeableTabsMain({
         accessibilityRole="tablist"
       >
         {/* Animated active-tab sliding indicator line (outside ScrollView to avoid coordinate mismatch) */}
-        {layouts.length === totalTabs && (
-          <Animated.View
-            style={[
-              isModern ? mStyles.indicator : vStyles.indicator,
-              { backgroundColor: isModern ? colors.primary : undefined },
-              indicatorStyle,
-            ]}
-            testID="tab-indicator"
-          />
-        )}
-
         <ScrollView
           ref={headerScrollRef}
           horizontal
@@ -292,6 +254,7 @@ function SwipeableTabsMain({
                 onPress={() => handleTabPress(index)}
                 style={[
                   isModern ? mStyles.tabButton : vStyles.tabButton,
+                  isModern && isActive && mStyles.tabButtonActive,
                   !isModern && isActive && vStyles.tabButtonActive,
                 ]}
                 activeOpacity={isModern ? 0.7 : 0.85}
@@ -406,17 +369,14 @@ const mStyles = StyleSheet.create({
     justifyContent: 'center',
     minWidth: 90,
   },
+  tabButtonActive: {
+    borderBottomWidth: 3,
+    borderBottomColor: '#8b6b45',
+  },
   tabText: {
     fontSize: 14,
     includeFontPadding: false,
     letterSpacing: 0.3,
-  },
-  indicator: {
-    position: 'absolute',
-    bottom: 0,
-    height: 3,
-    borderRadius: 1.5,
-    zIndex: 2,
   },
 });
 
@@ -443,22 +403,13 @@ const vStyles = StyleSheet.create({
   tabButtonActive: {
     backgroundColor: 'rgba(237, 232, 220, 0.55)',
     borderColor: V.goldDark,
-    borderBottomColor: 'rgba(237, 232, 220, 0.55)', // hide/overlap indicator or frame border line
+    borderBottomColor: V.gold,
+    borderBottomWidth: 3,
   },
   tabText: {
     fontSize: 16,
     includeFontPadding: false,
     ...VFont.label,
-  },
-  indicator: {
-    position: 'absolute',
-    bottom: -1,
-    height: 4,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: V.goldDark,
-    backgroundColor: V.gold,
-    zIndex: 1,
   },
 });
 

@@ -265,7 +265,7 @@ function RecurringRowItem({
 }
 
 const PLANNING_ORDER_KEY = 'finance:planning-order:v1';
-const PLANNING_ITEM_HEIGHT = 190;
+const PLANNING_ITEM_HEIGHT = 160;
 
 export function RecurrentesScreen() {
   const { isLoading, loanRows, recurringRows, leafCategories, categoryTreeForSelector, accounts } = useFinancePlanningData();
@@ -445,7 +445,7 @@ export function RecurrentesScreen() {
           {filteredList.length > 0 && (
             <SortableList
               data={filteredList}
-              itemHeight={Math.round(PLANNING_ITEM_HEIGHT * fontScale)}
+              itemHeight={(item) => Math.round((item.type === 'loan' ? 260 : PLANNING_ITEM_HEIGHT) * fontScale)}
               keyExtractor={(item) =>
                 item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`
               }

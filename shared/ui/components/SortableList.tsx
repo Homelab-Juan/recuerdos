@@ -157,7 +157,7 @@ function SortableItem<T>({
 type SortableListProps<T> = {
   data: T[];
   /** Estimated height per item. Used as fallback before measurement. Defaults to 80. */
-  itemHeight?: number;
+  itemHeight?: number | ((item: T) => number);
   renderItem: (item: T, isDragging: boolean, index: number, count: number) => React.ReactNode;
   keyExtractor: (item: T) => string;
   /** Called with keys in new visual order after a drop */
@@ -173,7 +173,11 @@ export function SortableList<T>({
 }: SortableListProps<T>) {
   const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
 
-  const heightsArray = data.map((item) => measuredHeights[keyExtractor(item)] ?? fallbackHeight);
+  const estimateFor = useCallback(
+    (item: T) => typeof fallbackHeight === 'function' ? fallbackHeight(item) : fallbackHeight,
+    [fallbackHeight],
+  );
+  const heightsArray = data.map((item) => measuredHeights[keyExtractor(item)] ?? estimateFor(item));
   const totalHeight = heightsArray.reduce((sum, h) => sum + h, 0);
 
   const slots = useSharedValue<number[]>(data.map((_, i) => i));
@@ -223,7 +227,7 @@ export function SortableList<T>({
             item={item}
             index={index}
             count={data.length}
-            estimatedHeight={fallbackHeight}
+            estimatedHeight={estimateFor(item)}
             slots={slots}
             heights={heightsShared}
             renderItem={renderItem}

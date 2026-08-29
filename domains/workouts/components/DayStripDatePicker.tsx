@@ -55,11 +55,16 @@ export function DayStripDatePicker({
     return makeDateRange(shiftDays(today, -INITIAL_PAST_DAYS), shiftDays(today, FUTURE_DAYS));
   });
 
-  const [visibleStartIndex, setVisibleStartIndex] = useState(0);
+  // The initial range always contains 14 past days, so the first viewport
+  // starts two cards before today. Seed this directly instead of doing a
+  // second native scroll after FlatList's initialScrollIndex.
+  const [visibleStartIndex, setVisibleStartIndex] = useState(() => Math.max(0, INITIAL_PAST_DAYS - 2));
 
   const listRef = useRef<FlatList<Date> | null>(null);
   const initializedRef = useRef(false);
+  const previousSelectedDayKeyRef = useRef(selectedDayKey);
   const isPrependingRef = useRef(false);
+  const userScrolledRef = useRef(false);
   const datesRef = useRef<Date[]>(dates);
 
   useEffect(() => {
@@ -69,14 +74,12 @@ export function DayStripDatePicker({
   const todayIndex = useMemo(() => dates.findIndex((d) => toDayKey(d) === todayKey), [dates, todayKey]);
 
   useEffect(() => {
-    if (initializedRef.current || todayIndex === -1) return;
-    const initialIndex = Math.max(0, todayIndex - 2);
-    setVisibleStartIndex(initialIndex);
-    listRef.current?.scrollToIndex({ index: initialIndex, animated: false });
-    initializedRef.current = true;
+    if (todayIndex !== -1) initializedRef.current = true;
   }, [todayIndex]);
 
   useEffect(() => {
+    if (previousSelectedDayKeyRef.current === selectedDayKey) return;
+    previousSelectedDayKeyRef.current = selectedDayKey;
     if (selectedDayKey !== todayKey || todayIndex === -1) return;
     const targetIndex = Math.max(0, todayIndex - 2);
     setVisibleStartIndex(targetIndex);
@@ -122,7 +125,7 @@ export function DayStripDatePicker({
     const first = indexes[0];
     setVisibleStartIndex(first);
 
-    if (first <= 2) {
+    if (userScrolledRef.current && first <= 2) {
       prependRef.current();
     }
   }).current;
@@ -182,7 +185,13 @@ export function DayStripDatePicker({
       renderItem={renderItem}
       keyExtractor={keyExtractor}
       getItemLayout={getItemLayout}
-      initialScrollIndex={Math.max(0, todayIndex - 2)}
+      // A nonzero initialScrollIndex can leave FlatList's viewport empty
+      // until its first measurement pass. An initial offset preserves the
+      // same position while allowing the cells to mount immediately.
+      contentOffset={{ x: CARD_STRIDE * Math.max(0, todayIndex - 2), y: 0 }}
+      onScrollBeginDrag={() => {
+        userScrolledRef.current = true;
+      }}
       onViewableItemsChanged={onViewableItemsChanged}
       viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
     />

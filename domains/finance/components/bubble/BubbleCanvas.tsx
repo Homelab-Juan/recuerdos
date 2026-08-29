@@ -388,14 +388,14 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
   // Update the current-level ref every render. We use this to know
   // which peers are "old" once a drill begins.
   useEffect(() => {
-    if (!drillTarget) {
+    if (!drillTarget && !isLoading) {
       currentLevelRef.current = {
         layout: layout!,
         active,
         bubbles: currentBubbles,
       };
     }
-  }, [layout, active, currentBubbles, drillTarget]);
+  }, [layout, active, currentBubbles, drillTarget, isLoading]);
 
   // ── Drill-in / drill-out ───────────────────────────────────────────
 
@@ -726,7 +726,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
     setPath((p) => p.slice(0, -1));
   }, []);
 
-  if (isLoading || !layout) {
+  if ((!layout && !currentLevelRef.current?.bubbles.length) || (isLoading && !currentLevelRef.current?.bubbles.length)) {
     return (
       <>
         <BubbleBreadcrumb
@@ -744,12 +744,16 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
 
   const pLabel = t('finance.budget_p');
   const rLabel = t('finance.budget_r');
-  const renderable = drillTarget
+  const renderable = (!layout || isLoading) && currentLevelRef.current
+    ? currentLevelRef.current.bubbles
+    : drillTarget
     ? renderMergedLevels(drillTarget)
     : currentBubbles;
 
   const breadcrumb = drillTarget
     ? drillTarget.prevActive
+    : (!layout || isLoading) && currentLevelRef.current
+      ? currentLevelRef.current.active
     : active;
 
   return (
