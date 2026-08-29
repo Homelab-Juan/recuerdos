@@ -5,13 +5,14 @@ import { describe, expect, it } from 'vitest';
 const SOURCE = fs.readFileSync(path.resolve(__dirname, 'FinanceShell.tsx'), 'utf8');
 
 describe('FinanceShell persistent routing contract', () => {
-  it('keeps visited finance tabs mounted and toggles visibility from the URL', () => {
+  it('mounts only the visible route until a data-only warm registry exists', () => {
     expect(SOURCE).toContain('PersistentFinanceTabs');
-    expect(SOURCE).toContain('const [visitedPaths, setVisitedPaths]');
-    expect(SOURCE).toContain('if (!preloadedPaths.has(path)) return null;');
-    expect(SOURCE).toContain('const preloadedPaths = new Set(visitedPaths);');
-    expect(SOURCE).toContain('activeIndex - 1');
-    expect(SOURCE).toContain('activeIndex + 1');
+    expect(SOURCE).toContain('const [mountedPaths, setMountedPaths]');
+    expect(SOURCE).toContain('Do not mount an invisible route');
+    expect(SOURCE).toContain('prewarm would have to duplicate that contract');
+    expect(SOURCE).toContain("if (!mountedPaths.has(path) && path !== pathname) return null;");
+    expect(SOURCE).toContain('InteractionManager.runAfterInteractions');
+    expect(SOURCE).toContain('mount a hidden screen');
     expect(SOURCE).toContain("display: pathname === path ? 'flex' : 'none'");
     expect(SOURCE).toContain('ResumenMovimientosScreen');
     expect(SOURCE).toContain('BudgetScreen');

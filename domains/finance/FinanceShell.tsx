@@ -1,7 +1,7 @@
 import { FinanceScopeProvider } from '@/domains/finance/context/FinanceScopeProvider';
 import { t } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { InteractionManager, View } from 'react-native';
 import { Slot } from 'expo-router';
 import { RouteErrorBoundary } from '@/shared/ui/components/RouteErrorBoundary';
 import {
@@ -26,27 +26,33 @@ const persistentTabs = [
 ] as const;
 
 function PersistentFinanceTabs({ pathname }: { pathname: string }) {
-  const [visitedPaths, setVisitedPaths] = useState(() => new Set([pathname]));
+  const [mountedPaths, setMountedPaths] = useState(() => new Set([pathname]));
 
   useEffect(() => {
-    setVisitedPaths((visited) => {
-      if (visited.has(pathname)) return visited;
-      return new Set(visited).add(pathname);
+    // This records identity after the visible route has rendered. It does not
+    // mount a hidden screen or start a route's SQLite loaders.
+    const task = InteractionManager.runAfterInteractions(() => {
+      setMountedPaths((mounted) => {
+        if (mounted.has(pathname)) return mounted;
+        const nextMounted = new Set(mounted);
+        nextMounted.add(pathname);
+        return nextMounted;
+      });
     });
+    return () => task.cancel();
   }, [pathname]);
-
-  const activeIndex = persistentTabs.findIndex((tab) => tab.path === pathname);
-  const preloadedPaths = new Set(visitedPaths);
-  for (const index of [activeIndex - 1, activeIndex + 1]) {
-    if (index >= 0 && index < persistentTabs.length) {
-      preloadedPaths.add(persistentTabs[index].path);
-    }
-  }
 
   return (
     <View style={{ flex: 1 }}>
       {persistentTabs.map(({ path, Screen, contextLabel }) => {
-        if (!preloadedPaths.has(path)) return null;
+        // Do not mount an invisible route to make its hooks perform reads.
+        // Finance hooks own the runtime loaders and keys, so a shell-level
+        // prewarm would have to duplicate that contract. Until those loaders
+        // are exposed through a shared route-warm registry, mounting only the
+        // selected route is the safe bounded policy: it avoids starting all
+        // adjacent SQLite work and keeps route changes from competing with
+        // the visible screen for the emulator's frame budget.
+        if (!mountedPaths.has(path) && path !== pathname) return null;
         return (
           <View key={path} style={{ flex: 1, display: pathname === path ? 'flex' : 'none' }}>
             <RouteErrorBoundary contextLabel={t(contextLabel)}>
