@@ -1,31 +1,21 @@
 import { useMemo, useCallback, useState } from 'react';
 
-import { getTodayKey, toDayKey } from '@/shared/utils/dateUtils';
-
 import { formatFinanceMonthLabel } from '../utils';
-import { useFinanceDashboardAsOf } from './useFinanceDashboardAsOf';
+import { toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
 import { useFinanceScope } from './useFinanceScope';
-import { toMonthKey } from './useFinanceDashboard';
 
 export function useFinanceOverview() {
   const [selectedMonthDate, setSelectedMonthDate] = useState(new Date());
 
   const monthKey = useMemo(() => toMonthKey(selectedMonthDate), [selectedMonthDate]);
-  const dayKey = useMemo(() => {
-    const today = new Date();
-    if (toMonthKey(today) === monthKey) return getTodayKey();
-    return toDayKey(new Date(selectedMonthDate.getFullYear(), selectedMonthDate.getMonth() + 1, 0));
-  }, [monthKey, selectedMonthDate]);
-
-  const { dashboard, hasData, isLoading, isRefreshing } = useFinanceDashboardAsOf(dayKey);
+  const { dashboard, hasData, isLoading, isRefreshing } = useFinanceDashboard(monthKey);
   const scope = useFinanceScope();
 
   const handlePrevMonth = useCallback(() => {
     setSelectedMonthDate((prev) => {
       const d = new Date(prev);
-      const currentDay = d.getDate();
+      d.setDate(1);
       d.setMonth(d.getMonth() - 1);
-      if (d.getDate() !== currentDay) d.setDate(0);
       return d;
     });
   }, []);
@@ -33,18 +23,24 @@ export function useFinanceOverview() {
   const handleNextMonth = useCallback(() => {
     setSelectedMonthDate((prev) => {
       const d = new Date(prev);
-      const currentDay = d.getDate();
+      d.setDate(1);
       d.setMonth(d.getMonth() + 1);
-      if (d.getDate() !== currentDay) d.setDate(0);
       return d;
     });
+  }, []);
+
+  const handlePrevYear = useCallback(() => {
+    setSelectedMonthDate((prev) => new Date(prev.getFullYear() - 1, prev.getMonth(), 1));
+  }, []);
+
+  const handleNextYear = useCallback(() => {
+    setSelectedMonthDate((prev) => new Date(prev.getFullYear() + 1, prev.getMonth(), 1));
   }, []);
 
   return {
     isLoading,
     isRefreshing,
     hasData,
-    dayKey,
     monthKey,
     monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
     summary: dashboard?.summary,
@@ -62,6 +58,8 @@ export function useFinanceOverview() {
     availableAfterObligations: dashboard?.accounts?.checkingMinusCreditBalance ?? 0,
     handlePrevMonth,
     handleNextMonth,
+    handlePrevYear,
+    handleNextYear,
     scope,
   };
 }

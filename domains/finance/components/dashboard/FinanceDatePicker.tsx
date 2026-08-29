@@ -8,24 +8,42 @@ type FinanceDatePickerProps = {
   monthKey: string;
   onPrevMonth: () => void;
   onNextMonth: () => void;
+  onPrevYear: () => void;
+  onNextYear: () => void;
 };
 
 export function FinanceDatePicker({
   monthKey,
   onPrevMonth,
   onNextMonth,
+  onPrevYear,
+  onNextYear,
 }: FinanceDatePickerProps) {
   const { colors } = useTheme();
   const locale = getLocale();
 
-  const formattedMonth = useMemo(
-    () => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' })
-      .format(new Date(`${monthKey}-01T12:00:00`)),
+  const formattedMonth = useMemo(() => {
+    const date = new Date(`${monthKey}-01T12:00:00`);
+    const month = new Intl.DateTimeFormat(locale, { month: 'long' }).format(date);
+    const capitalizedMonth = month.charAt(0).toLocaleUpperCase(locale) + month.slice(1);
+    return date.getFullYear() === new Date().getFullYear()
+      ? capitalizedMonth
+      : `${capitalizedMonth} ${date.getFullYear()}`;
+  },
     [monthKey, locale],
   );
 
   return (
     <View style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.card }]}>
+      <Pressable
+        onPress={onPrevYear}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Año anterior"
+        style={styles.arrowButton}
+      >
+        <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u00AB'}</Text>
+      </Pressable>
       <Pressable
         onPress={onPrevMonth}
         hitSlop={8}
@@ -44,6 +62,15 @@ export function FinanceDatePicker({
         style={styles.arrowButton}
       >
         <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u203A'}</Text>
+      </Pressable>
+      <Pressable
+        onPress={onNextYear}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Año siguiente"
+        style={styles.arrowButton}
+      >
+        <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u00BB'}</Text>
       </Pressable>
     </View>
   );
@@ -76,6 +103,5 @@ const styles = StyleSheet.create({
   },
   monthLabel: {
     fontWeight: '700',
-    textTransform: 'capitalize',
   },
 });

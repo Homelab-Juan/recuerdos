@@ -69,6 +69,8 @@ export function OverviewScreen() {
           monthKey={overview.monthKey}
           onPrevMonth={overview.handlePrevMonth}
           onNextMonth={overview.handleNextMonth}
+          onPrevYear={overview.handlePrevYear}
+          onNextYear={overview.handleNextYear}
         />
       </View>
         <DataCardSection style={styles.totalCard} density="compact">
