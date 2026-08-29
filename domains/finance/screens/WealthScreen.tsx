@@ -14,7 +14,7 @@ import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
 import { useGoalForm, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
-import { useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
+import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import type { EmergencyFundAccountSelection, GoalPurpose } from '@/lib/types/finance'
 import { formatFinanceAmount } from '@/domains/finance/utils'
@@ -136,7 +136,7 @@ export function WealthScreen() {
                       leadingColor={PILLAR_COLORS.savings}
                       title={goal.name}
                       accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
-                      onPress={() => setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
+                      onPress={() => isGeneralSavingsGoal(goal) ? setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft }) : setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
                       headerValue={{ value: `${Math.round(percent)}%`, valueColor: 'primary' }}
                       meta={[
                         { label: t('wealth.current'), value: formatFinanceAmount(current) },
@@ -301,12 +301,14 @@ export function WealthScreen() {
         onClose={() => setSelectedGoal(null)}
         onEdit={() => {
           if (!selectedGoal) return
+          if (isGeneralSavingsGoal(selectedGoal.goal)) return
           setEditingGoal(selectedGoal.goal)
           setSelectedGoal(null)
           setGoalModalVisible(true)
         }}
         onDelete={() => {
           if (!selectedGoal) return
+          if (isGeneralSavingsGoal(selectedGoal.goal)) return
           const goalId = String(selectedGoal.goal.id)
           setSelectedGoal(null)
           void deleteGoal(goalId)

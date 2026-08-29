@@ -300,6 +300,43 @@ async function listWithProgress(
   }))
 }
 
+async function contributeToGeneralSavings(params: {
+  userId: string
+  amount: number
+  selection: EmergencyFundAccountSelection
+  accounts: EmergencyFundAccountBalance[]
+}): Promise<void> {
+  if (!Number.isFinite(params.amount) || params.amount <= 0) throw new Error('General savings contribution must be positive')
+  const selectedIds = params.selection.scope === 'selected' ? (params.selection.accountIds ?? []) : null
+  const available = selectedIds === null
+    ? params.accounts
+    : params.accounts.filter((account) => selectedIds.some((id) => String(id) === String(account.accountId)))
+  if (available.length === 0 || params.amount > available.reduce((sum, account) => sum + account.balance, 0) + 0.0001) {
+    throw new Error('General savings contribution exceeds available balance')
+  }
+  let remaining = params.amount
+  const ordered = [...available].sort((a, b) => String(a.accountId).localeCompare(String(b.accountId)))
+  for (const account of ordered) {
+    if (remaining <= 0) break
+    const contribution = Math.min(account.balance, remaining)
+    if (contribution <= 0) continue
+    await transactionRepository.create({
+      userId: params.userId as never,
+      accountId: account.accountId,
+      name: 'Aportación a Ahorro general',
+      amount: contribution,
+      kind: 'expense',
+      pillar: 'savings',
+      occurredAt: Date.now(),
+      dayKey: toDayKey(new Date()),
+      source: 'general_savings_contribution',
+      excludeFromBudget: true,
+    })
+    remaining -= contribution
+  }
+  if (remaining > 0.0001) throw new Error('General savings contribution exceeds available balance')
+}
+
 async function contributeFromAccounts(params: {
   userId: string
   goalId: GoalId
@@ -341,4 +378,4 @@ async function contributeFromAccounts(params: {
   if (remaining > 0.0001) throw new Error('Goal contribution exceeds available balance')
 }
 
-export const goalRepository = { list, getById, create, update, deleteGoal, listWithProgress, contributeFromAccounts }
+export const goalRepository = { list, getById, create, update, deleteGoal, listWithProgress, contributeFromAccounts, contributeToGeneralSavings }

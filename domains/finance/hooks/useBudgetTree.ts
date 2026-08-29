@@ -5,7 +5,7 @@ import { useSwipeableTab } from '@/shared/ui/components';
 import { budgetEngineRepository } from '@/lib/repositories';
 import { defaultMonthKey } from './useFinanceDashboard';
 import { useActiveBudgetRow } from './useBudgets';
-import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
+import { queryRuntime, useQueryRuntime, type QueryPrewarmJob } from '@/lib/queryRuntime';
 
 // Type definitions mirror the Convex `getBudgetTree` response shape
 // in `convex/finance/budgetTree.ts`. The hook file is the type
@@ -82,6 +82,21 @@ export type UseBudgetTreeResult = {
   monthKey: string;
 };
 
+export function createBudgetTreePrewarmJob(
+  userId: string,
+  monthKey: string,
+  activeBudgetId?: string,
+): QueryPrewarmJob<BudgetTree | undefined> {
+  return {
+    key: `user:${userId}:finance.budget-tree:v1:month=${monthKey}&budget=${activeBudgetId ?? 'none'}`,
+    loader: () => budgetEngineRepository.getBudgetTree(userId, monthKey, activeBudgetId),
+    options: {
+      userId,
+      scopes: ['finance_budgets', 'finance_budget_rules', 'finance_goals', 'finance_categories', 'finance_accounts', 'finance_recurring', 'finance_transactions', 'finance_split_items', 'share_grants'],
+    },
+  };
+}
+
 /**
  * Hook that subscribes to the category-tree budget engine.
  *
@@ -100,13 +115,14 @@ export function useBudgetTree(monthKey?: string): UseBudgetTreeResult {
   const { active } = useActiveBudgetRow();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_goals', 'finance_categories', 'finance_accounts', 'finance_recurring', 'finance_transactions', 'finance_split_items', 'share_grants']);
   const activeBudgetId = active?._id;
+  const warmJob = useMemo(() => userId ? createBudgetTreePrewarmJob(userId, resolvedMonthKey, activeBudgetId) : undefined, [activeBudgetId, resolvedMonthKey, userId]);
   const runtimeKey = userId
-    ? `user:${userId}:finance.budget-tree:v1:month=${resolvedMonthKey}&budget=${activeBudgetId ?? 'none'}`
+    ? warmJob!.key
     : `finance.budget-tree:anonymous:v1:month=${resolvedMonthKey}&budget=${activeBudgetId ?? 'none'}`;
   const load = useCallback(() => {
     if (!userId) return Promise.resolve(undefined);
-    return budgetEngineRepository.getBudgetTree(userId, resolvedMonthKey, activeBudgetId);
-  }, [userId, resolvedMonthKey, activeBudgetId]);
+    return warmJob!.loader();
+  }, [userId, warmJob]);
   const runtimeOptions = useMemo(() => ({
     userId: userId ?? undefined,
     scopes: [

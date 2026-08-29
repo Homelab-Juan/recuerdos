@@ -3,7 +3,7 @@ export { useAccounts } from './useAccounts';
 export { useBillingCycleRepair } from './useBillingCycleRepair';
 export { useBudgetRuleForm } from './useBudgetRuleForm';
 export type { BudgetRuleFormKind } from './useBudgetRuleForm';
-export { useBudgetTree } from './useBudgetTree';
+export { createBudgetTreePrewarmJob, useBudgetTree } from './useBudgetTree';
 export type { BudgetTree, BudgetTreeNode, UseBudgetTreeResult } from './useBudgetTree';
 export { useBudgetYearGrid } from './useBudgetYearGrid';
 export type { BudgetYearGrid, UseBudgetYearGridResult } from './useBudgetYearGrid';
@@ -133,7 +133,7 @@ export type { ReceiptExtractionState, UseReceiptExtractionReturn } from './useRe
 export { useOpenBillingCycles } from './useOpenBillingCycles';
 export type { OpenBillingCycleRow } from './useOpenBillingCycles';
 export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries';
-export { useWealthManagement } from './useWealthManagement';
+export { createWealthManagementPrewarmJob, useWealthManagement } from './useWealthManagement';
 export type { GoalProgress } from './useWealthManagement';
 export { useSavingsGoalRecurrings } from './useSavingsGoalRecurrings';
 export type { EligibleGoalRecurring } from './useSavingsGoalRecurrings';

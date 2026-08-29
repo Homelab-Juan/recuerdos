@@ -8,9 +8,10 @@ describe('finance planning snapshot contract', () => {
     expect(source).toContain('finance.categories:v2:planning');
     expect(source).toContain('finance.loan-status:v2:planning');
     expect(source).toContain('finance.recurring-list:v2:planning');
-    expect(source).toContain('useQueryRuntime<FinanceCategory[]>(categoriesKey, categoriesLoad');
-    expect(source).toContain('useQueryRuntime<{ loans: LoanStatusRow[] }>(loansKey, loansLoad');
-    expect(source).toContain('useQueryRuntime<{ recurring: RecurringRow[] }>(recurringKey, recurringLoad');
+    expect(source).toContain('createPlanningPrewarmJobs');
+    expect(source).toContain('useQueryRuntime<FinanceCategory[]>(categoriesKey, categoriesJob?.loader');
+    expect(source).toContain('useQueryRuntime<{ loans: LoanStatusRow[] }>(loansKey, loansJob?.loader');
+    expect(source).toContain('useQueryRuntime<{ recurring: RecurringRow[] }>(recurringKey, recurringJob?.loader');
   });
 
   it('invalidates each planning snapshot by its own write scope and keeps empty data loaded', () => {

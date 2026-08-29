@@ -1,6 +1,6 @@
 import { dashboardRepository } from '@/lib/repositories/finance/dashboardRepository';
 import { useCurrentUserId } from '@/lib/auth';
-import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
+import { queryRuntime, useQueryRuntime, type QueryPrewarmJob } from '@/lib/queryRuntime';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 export function useDashboardData<T>(
@@ -10,19 +10,18 @@ export function useDashboardData<T>(
   refreshKey?: number,
 ): { data: T | undefined; hasData: boolean; isLoading: boolean; isRefreshing: boolean; error?: unknown } {
   const userId = useCurrentUserId();
-  const runtimeKey = userId
-    ? `user:${userId}:finance.dashboard.${method === 'getFullDashboard' ? 'full' : 'as-of'}:${key}:v1`
-    : `finance.dashboard.${method}:anonymous:v1`;
+  const warmJob = useMemo(() => userId ? createDashboardPrewarmJob<T>(userId, method, key) : undefined, [key, method, userId]);
+  const runtimeKey = warmJob?.key ?? `finance.dashboard.${method}:anonymous:v1`;
   const load = useCallback(() => {
     if (!userId || skip) return Promise.resolve(undefined);
     return method === 'getFullDashboard'
       ? dashboardRepository.getFullDashboard(userId, key) as Promise<T>
       : dashboardRepository.getDashboardAsOf(userId, key) as Promise<T>;
   }, [userId, skip, method, key]);
-  const runtimeOptions = useMemo(() => ({
+  const runtimeOptions = useMemo(() => warmJob?.options ?? ({
     userId: userId ?? undefined,
     scopes: ['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants'],
-  }), [userId]);
+  }), [userId, warmJob]);
   const snapshot = useQueryRuntime<T | undefined>(runtimeKey, load, runtimeOptions);
   const previousRefreshKey = useRef(refreshKey);
   const previousSkip = useRef(skip);
@@ -49,5 +48,24 @@ export function useDashboardData<T>(
     isLoading: data === undefined && (snapshot === undefined || snapshot.isRefreshing),
     isRefreshing: snapshot?.isRefreshing ?? false,
     error: snapshot?.error,
+  };
+}
+
+/** The exact dashboard query contract used by useDashboardData and route warming. */
+export function createDashboardPrewarmJob<T>(
+  userId: string,
+  method: 'getFullDashboard' | 'getDashboardAsOf',
+  key: string,
+): QueryPrewarmJob<T> {
+  const runtimeKey = `user:${userId}:finance.dashboard.${method === 'getFullDashboard' ? 'full' : 'as-of'}:${key}:v1`;
+  return {
+    key: runtimeKey,
+    loader: () => method === 'getFullDashboard'
+      ? dashboardRepository.getFullDashboard(userId, key) as Promise<T>
+      : dashboardRepository.getDashboardAsOf(userId, key) as Promise<T>,
+    options: {
+      userId,
+      scopes: ['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants'],
+    },
   };
 }

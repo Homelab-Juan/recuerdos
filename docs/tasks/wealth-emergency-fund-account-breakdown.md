@@ -18,6 +18,11 @@ and remains part of the existing transaction-based goal progress.
 - Keep top-up, deactivation, and allocation persistence unchanged.
 - Add Spanish and English copy plus source-contract coverage.
 - Add an account-selection contribution sheet for every savings goal.
+- Add a one-tap "Todos" action to select every named savings goal as a
+  withdrawal source.
+- Show unallocated savings as the system goal "Ahorro general" in Patrimonio.
+- Record contributions to "Ahorro general" as excluded-from-budget savings
+  transactions without introducing a synthetic foreign key.
 
 ## Acceptance
 
@@ -26,4 +31,6 @@ and remains part of the existing transaction-based goal progress.
 - Empty and inaccessible/legacy account IDs remain understandable.
 - Goal contributions cannot exceed the selected accounts' current balances.
 - Goal contributions are linked to the goal and excluded from budget planning.
+- "Ahorro general" is visible with its current amount and contribution action.
+- "Todos" selects all available named savings goals in the withdrawal editor.
 - Existing wealth and emergency-fund tests continue to pass.

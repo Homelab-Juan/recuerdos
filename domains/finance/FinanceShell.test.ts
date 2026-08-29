@@ -5,11 +5,16 @@ import { describe, expect, it } from 'vitest';
 const SOURCE = fs.readFileSync(path.resolve(__dirname, 'FinanceShell.tsx'), 'utf8');
 
 describe('FinanceShell persistent routing contract', () => {
-  it('mounts only the visible route until a data-only warm registry exists', () => {
+  it('warms one exact next-route data contract without mounting hidden screens', () => {
     expect(SOURCE).toContain('PersistentFinanceTabs');
     expect(SOURCE).toContain('const [mountedPaths, setMountedPaths]');
+    expect(SOURCE).toContain('createNextRouteWarmJobs');
+    expect(SOURCE).toContain('queryRuntime.prewarm(jobs, { concurrency: 1 })');
+    expect(SOURCE).toContain('createBudgetTreePrewarmJob');
+    expect(SOURCE).toContain('createWealthManagementPrewarmJob');
+    expect(SOURCE).toContain('createPlanningPrewarmJobs');
+    expect(SOURCE).toContain('createVisibleAccountsPrewarmJob');
     expect(SOURCE).toContain('Do not mount an invisible route');
-    expect(SOURCE).toContain('prewarm would have to duplicate that contract');
     expect(SOURCE).toContain("if (!mountedPaths.has(path) && path !== pathname) return null;");
     expect(SOURCE).toContain('InteractionManager.runAfterInteractions');
     expect(SOURCE).toContain('mount a hidden screen');

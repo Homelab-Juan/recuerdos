@@ -5,8 +5,8 @@ const source = readFileSync(new URL('./useBudgetTree.ts', import.meta.url), 'utf
 
 describe('useBudgetTree snapshot contract', () => {
   it('uses a user, month, and active-budget scoped runtime snapshot', () => {
-    expect(source).toContain("import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';");
-    expect(source).toContain('finance.budget-tree:v1:month=${resolvedMonthKey}&budget=${activeBudgetId ?? \'none\'}');
+    expect(source).toContain("import { queryRuntime, useQueryRuntime, type QueryPrewarmJob } from '@/lib/queryRuntime';");
+    expect(source).toContain('finance.budget-tree:v1:month=${monthKey}&budget=${activeBudgetId ?? \'none\'}');
     expect(source).toContain('useQueryRuntime<BudgetTree | undefined>(runtimeKey, load, runtimeOptions)');
     expect(source).toContain('queryRuntime.invalidate({ key: runtimeKey })');
   });

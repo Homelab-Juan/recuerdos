@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { budgetRepository, budgetRuleRepository } from '@/lib/repositories';
 import type { BudgetId, UserId } from '@/lib/types/branded';
@@ -82,47 +83,35 @@ export function useActiveBudgetRow(): {
 } {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules']);
-  const [active, setActive] = useState<BudgetRow | null | undefined>(undefined);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<unknown>();
-  const requestId = useRef(0);
-  const hasActive = useRef(false);
-
+  const runtimeKey = userId ? `user:${userId}:finance.active-budget:v1` : 'finance.active-budget:anonymous:v1';
   const load = useCallback(async () => {
-    const currentRequest = ++requestId.current;
-    if (!userId) return;
-    setIsLoading(!hasActive.current);
-    setIsRefreshing(hasActive.current);
-    setError(undefined);
-    try {
-      const activeBudget = await budgetRepository.getActive(userId);
-      if (!activeBudget) {
-        if (currentRequest === requestId.current) {
-          setActive(null);
-          hasActive.current = true;
-        }
-        return;
-      }
-      const all = await budgetRepository.list(userId);
-      const enriched = all.find((b) => b.id === activeBudget.id);
-      if (currentRequest === requestId.current) {
-        setActive(enriched ? toBudgetRow(enriched, userId) : toBudgetRow(activeBudget, userId));
-        hasActive.current = true;
-      }
-    } catch (e) {
-      if (currentRequest === requestId.current) setError(e);
-    } finally {
-      if (currentRequest === requestId.current) setIsRefreshing(false);
-      if (currentRequest === requestId.current) setIsLoading(false);
-    }
+    if (!userId) return null;
+    const activeBudget = await budgetRepository.getActive(userId);
+    if (!activeBudget) return null;
+    const all = await budgetRepository.list(userId);
+    const enriched = all.find((b) => b.id === activeBudget.id);
+    return enriched ? toBudgetRow(enriched, userId) : toBudgetRow(activeBudget, userId);
   }, [userId]);
-
+  const snapshot = useQueryRuntime<BudgetRow | null>(runtimeKey, load, {
+    userId: userId ?? undefined,
+    scopes: ['finance_budgets', 'finance_budget_rules'],
+  });
+  const previousRefreshKey = useRef(refreshKey);
+  const previousWriteCount = useRef(writeCount);
   useEffect(() => {
-    load();
-  }, [load, refreshKey, writeCount]);
+    if (previousRefreshKey.current !== refreshKey || previousWriteCount.current !== writeCount) {
+      queryRuntime.invalidate({ key: runtimeKey });
+    }
+    previousRefreshKey.current = refreshKey;
+    previousWriteCount.current = writeCount;
+  }, [refreshKey, runtimeKey, writeCount]);
 
-  return { active, isLoading, isRefreshing, error };
+  return {
+    active: snapshot?.data,
+    isLoading: snapshot?.data === undefined && (snapshot === undefined || snapshot.isRefreshing),
+    isRefreshing: snapshot?.data !== undefined && snapshot.isRefreshing,
+    error: snapshot?.error,
+  };
 }
 
 export function useCreateBudget(): {

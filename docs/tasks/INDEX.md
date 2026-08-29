@@ -9,7 +9,8 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 
 ## in-progress
 
-- [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — [#16](https://github.com/moto999999/recuerdos/issues/16) — runtime foundation and Budget snapshot migration in progress.
+- [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail.
+- [`perf-12-fitness-local-snapshots`](perf-12-fitness-local-snapshots.md) — share local SQLite snapshots across workouts and routines.
 
 ## to-do
 
@@ -29,6 +30,7 @@ Ordered by dependency and user value:
 
 - `perf-08` / category visibility — [#10](https://github.com/moto999999/recuerdos/issues/10) — reconcile the `listAll(userId)` API and
   stale contract test before changing category runtime behavior.
+- [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — [#16](https://github.com/moto999999/recuerdos/issues/16) — true route warming review failed; fix TypeScript/contracts, deduplicate dashboard loader, and isolate concurrent finance edits.
 
 ## deferred
 

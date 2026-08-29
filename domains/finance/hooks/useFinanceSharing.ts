@@ -2,7 +2,7 @@ import { useWriteCount } from '@/lib/repositories/writeCounter'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
-import { useQueryRuntime } from '@/lib/queryRuntime'
+import { useQueryRuntime, type QueryPrewarmJob } from '@/lib/queryRuntime'
 import { accountRepository } from '@/lib/repositories/finance/accountRepository'
 import { grantRepository } from '@/lib/repositories/finance/grantRepository'
 import type { Id } from '@/lib/convex/queries'
@@ -20,19 +20,23 @@ export type FinanceGrantListItem = {
   createdAt: number
 }
 
+export function createVisibleAccountsPrewarmJob(userId: string): QueryPrewarmJob<FinanceAccount[]> {
+  return {
+    key: `user:${userId}:finance.visible-accounts:v1`,
+    loader: () => accountRepository.list(userId) as unknown as Promise<FinanceAccount[]>,
+    options: { userId, scopes: ['finance_accounts', 'share_grants'] },
+  }
+}
+
 export function useVisibleAccounts() {
   const userId = useCurrentUserId()
-  const runtimeKey = userId
-    ? `user:${userId}:finance.visible-accounts:v1`
-    : 'finance.visible-accounts:anonymous:v1'
-  const load = useCallback(() => {
-    if (!userId) return Promise.resolve([] as FinanceAccount[])
-    return accountRepository.list(userId) as unknown as Promise<FinanceAccount[]>
-  }, [userId])
-  const runtimeOptions = useMemo(() => ({
+  const warmJob = useMemo(() => userId ? createVisibleAccountsPrewarmJob(userId) : undefined, [userId])
+  const runtimeKey = warmJob?.key ?? 'finance.visible-accounts:anonymous:v1'
+  const load = useCallback(() => warmJob?.loader() ?? Promise.resolve([] as FinanceAccount[]), [warmJob])
+  const runtimeOptions = useMemo(() => warmJob?.options ?? ({
     userId: userId ?? undefined,
     scopes: ['finance_accounts', 'share_grants'],
-  }), [userId])
+  }), [userId, warmJob])
   const snapshot = useQueryRuntime<FinanceAccount[]>(runtimeKey, load, runtimeOptions)
 
   return {

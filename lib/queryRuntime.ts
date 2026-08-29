@@ -144,6 +144,15 @@ export const queryRuntime = {
     return refresh(entry, loader);
   },
 
+  /** Publish an optimistic/local value without starting a SQLite read. */
+  setData<T>(key: string, data: T, options: QueryRuntimeOptions = {}) {
+    const entry = getEntry<T>(key, options);
+    entry.scopes = options.scopes ?? entry.scopes;
+    entry.userId = options.userId ?? entry.userId;
+    entry.snapshot = { data, updatedAt: Date.now(), isRefreshing: entry.inFlight !== undefined };
+    notify(entry);
+  },
+
   /**
    * Warm local data without mounting a screen or subscribing a consumer.
    *

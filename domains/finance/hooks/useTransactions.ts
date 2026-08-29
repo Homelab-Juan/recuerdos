@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository';
 import { useCurrentUserId } from '@/lib/auth';
 import { useSwipeableTab } from '@/shared/ui/components';
-import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
+import { queryRuntime, useQueryRuntime, type QueryPrewarmJob } from '@/lib/queryRuntime';
 import type { TransactionRow, TransactionKind } from '@/lib/types/finance';
 import type { TransactionId, AccountId, CategoryId, LoanId, SavingId, UserId } from '@/lib/types/branded';
 
@@ -55,19 +55,23 @@ type UpdateTransactionArgs = {
   receiptPath?: string | null;
 };
 
+export function createTransactionsPrewarmJob(userId: string, monthKey?: string, accountId?: AccountId): QueryPrewarmJob<TransactionRow[]> {
+  return {
+    key: `user:${userId}:finance.transactions:v2:month=${monthKey ?? 'all'}&account=${accountId ?? 'all'}`,
+    loader: () => transactionRepository.list(userId, { monthKey, accountId }),
+    options: { userId, scopes: ['finance_transactions', 'finance_split_items', 'share_grants'] },
+  };
+}
+
 export function useTransactions(args: UseTransactionsArgs) {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_transactions', 'finance_split_items', 'share_grants']);
-  const runtimeKey = userId
-    ? `user:${userId}:finance.transactions:v2:month=${args.monthKey ?? 'all'}&account=${args.accountId ?? 'all'}`
-    : `finance.transactions:anonymous:v2:month=${args.monthKey ?? 'all'}&account=${args.accountId ?? 'all'}`;
+  const warmJob = useMemo(() => userId ? createTransactionsPrewarmJob(userId, args.monthKey, args.accountId) : undefined, [args.accountId, args.monthKey, userId]);
+  const runtimeKey = warmJob?.key ?? `finance.transactions:anonymous:v2:month=${args.monthKey ?? 'all'}&account=${args.accountId ?? 'all'}`;
   const load = useCallback(() => {
     if (!userId) return Promise.resolve([] as TransactionRow[]);
-    return transactionRepository.list(userId, {
-      monthKey: args.monthKey,
-      accountId: args.accountId,
-    });
-  }, [userId, args.monthKey, args.accountId]);
+    return warmJob!.loader();
+  }, [userId, warmJob]);
   const runtimeOptions = useMemo(() => ({
     userId: userId ?? undefined,
     scopes: ['finance_transactions', 'finance_split_items', 'share_grants'],

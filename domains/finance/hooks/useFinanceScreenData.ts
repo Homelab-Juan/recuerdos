@@ -1,12 +1,12 @@
 import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useCurrentUserId } from '@/lib/auth';
-import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 import { t } from '@/i18n';
-import { getTodayKey } from '@/shared/utils/dateUtils';
+import { useCurrentUserId } from '@/lib/auth';
+import { queryRuntime, useQueryRuntime, type QueryPrewarmJob } from '@/lib/queryRuntime';
 import { categoryRepository, loanRepository, recurringRepository } from '@/lib/repositories';
 import type { LoanStatusRow } from '@/lib/repositories/finance/loanRepository';
+import { getTodayKey } from '@/shared/utils/dateUtils';
 
 type RecurringRow = {
   recurringId: string;
@@ -46,6 +46,26 @@ export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer'
 const PLANNING_CATEGORY_SCOPES = ['finance_categories', 'share_grants'] as const;
 const PLANNING_LOAN_SCOPES = ['finance_loans', 'share_grants'] as const;
 const PLANNING_RECURRING_SCOPES = ['finance_recurring', 'share_grants'] as const;
+
+export function createPlanningPrewarmJobs(userId: string): QueryPrewarmJob[] {
+  return [
+    {
+      key: `user:${userId}:finance.categories:v2:planning`,
+      loader: () => categoryRepository.list(userId) as unknown as Promise<FinanceCategory[]>,
+      options: { userId, scopes: PLANNING_CATEGORY_SCOPES },
+    },
+    {
+      key: `user:${userId}:finance.loan-status:v2:planning`,
+      loader: async () => ({ loans: await loanRepository.getStatusList(userId) }),
+      options: { userId, scopes: PLANNING_LOAN_SCOPES },
+    },
+    {
+      key: `user:${userId}:finance.recurring-list:v2:planning`,
+      loader: async () => ({ recurring: (await recurringRepository.list(userId)).map((row) => ({ ...row, recurringId: row.id })) as RecurringRow[] }),
+      options: { userId, scopes: PLANNING_RECURRING_SCOPES },
+    },
+  ];
+}
 
 export function useFinanceOverviewData(monthKey: string) {
   const { dashboard, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard(monthKey);
@@ -455,50 +475,32 @@ export function useFinanceAccountsData() {
 
 export function useFinancePlanningData() {
   const userId = useCurrentUserId();
+  const planningJobs = useMemo(() => userId ? createPlanningPrewarmJobs(userId) : [], [userId]);
   const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);
   const loanWriteCount = useWriteCount(['finance_loans', 'share_grants']);
   const recurringWriteCount = useWriteCount(['finance_recurring', 'share_grants']);
   const { monthKey, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard();
-  const categoriesKey = userId ? `user:${userId}:finance.categories:v2:planning` : 'finance.categories:anonymous:v2:planning';
-  const categoriesLoad = useMemo(() => async () => {
-    if (!userId) return [] as FinanceCategory[];
-    return categoryRepository.list(userId) as unknown as FinanceCategory[];
-  }, [userId]);
-  const categoriesSnapshot = useQueryRuntime<FinanceCategory[]>(categoriesKey, categoriesLoad, {
-    userId: userId ?? undefined,
-    scopes: PLANNING_CATEGORY_SCOPES,
-  });
+  const categoriesJob = planningJobs[0];
+  const categoriesKey = categoriesJob?.key ?? 'finance.categories:anonymous:v2:planning';
+  const categoriesSnapshot = useQueryRuntime<FinanceCategory[]>(categoriesKey, categoriesJob?.loader ?? (() => Promise.resolve([])), categoriesJob?.options);
   const previousCategoryWriteCount = useRef(categoryWriteCount);
   useEffect(() => {
     if (previousCategoryWriteCount.current !== categoryWriteCount) queryRuntime.invalidate({ key: categoriesKey });
     previousCategoryWriteCount.current = categoryWriteCount;
   }, [categoriesKey, categoryWriteCount]);
 
-  const loansKey = userId ? `user:${userId}:finance.loan-status:v2:planning` : 'finance.loan-status:anonymous:v2:planning';
-  const loansLoad = useMemo(() => async () => {
-    if (!userId) return { loans: [] as LoanStatusRow[] };
-    return { loans: await loanRepository.getStatusList(userId) };
-  }, [userId]);
-  const loansSnapshot = useQueryRuntime<{ loans: LoanStatusRow[] }>(loansKey, loansLoad, {
-    userId: userId ?? undefined,
-    scopes: PLANNING_LOAN_SCOPES,
-  });
+  const loansJob = planningJobs[1];
+  const loansKey = loansJob?.key ?? 'finance.loan-status:anonymous:v2:planning';
+  const loansSnapshot = useQueryRuntime<{ loans: LoanStatusRow[] }>(loansKey, loansJob?.loader ?? (() => Promise.resolve({ loans: [] })), loansJob?.options);
   const previousLoanWriteCount = useRef(loanWriteCount);
   useEffect(() => {
     if (previousLoanWriteCount.current !== loanWriteCount) queryRuntime.invalidate({ key: loansKey });
     previousLoanWriteCount.current = loanWriteCount;
   }, [loanWriteCount, loansKey]);
 
-  const recurringKey = userId ? `user:${userId}:finance.recurring-list:v2:planning` : 'finance.recurring-list:anonymous:v2:planning';
-  const recurringLoad = useMemo(() => async () => {
-    if (!userId) return { recurring: [] as RecurringRow[] };
-    const rows = await recurringRepository.list(userId);
-    return { recurring: rows.map((row) => ({ ...row, recurringId: row.id })) as RecurringRow[] };
-  }, [userId]);
-  const recurringSnapshot = useQueryRuntime<{ recurring: RecurringRow[] }>(recurringKey, recurringLoad, {
-    userId: userId ?? undefined,
-    scopes: PLANNING_RECURRING_SCOPES,
-  });
+  const recurringJob = planningJobs[2];
+  const recurringKey = recurringJob?.key ?? 'finance.recurring-list:anonymous:v2:planning';
+  const recurringSnapshot = useQueryRuntime<{ recurring: RecurringRow[] }>(recurringKey, recurringJob?.loader ?? (() => Promise.resolve({ recurring: [] })), recurringJob?.options);
   const previousRecurringWriteCount = useRef(recurringWriteCount);
   useEffect(() => {
     if (previousRecurringWriteCount.current !== recurringWriteCount) queryRuntime.invalidate({ key: recurringKey });

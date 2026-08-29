@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 
 export type StaleWhileRevalidateOptions<T> = {
   enabled?: boolean;
@@ -7,6 +8,10 @@ export type StaleWhileRevalidateOptions<T> = {
   resourceKey?: unknown;
   initialData?: T;
   onError?: (error: unknown) => void;
+  /** Optional stable namespace for sharing this query across hook instances. */
+  queryKey?: string;
+  /** User scope for runtime isolation when the query is identity-dependent. */
+  userId?: string;
 };
 
 export type StaleWhileRevalidateResult<T> = {
@@ -23,80 +28,65 @@ export function useStaleWhileRevalidate<T>(
   query: () => Promise<T>,
   options: StaleWhileRevalidateOptions<T> = {},
 ): StaleWhileRevalidateResult<T> {
-  const { enabled = true, refreshKey, resourceKey, initialData, onError } = options;
+  const { enabled = true, refreshKey, resourceKey, initialData, onError, queryKey, userId } = options;
   const queryRef = useRef(query);
   const errorHandlerRef = useRef(onError);
-  const resourceRef = useRef(resourceKey);
-  const [data, setData] = useState<T | undefined>(initialData);
-  const [loaded, setLoaded] = useState(Boolean(initialData !== undefined));
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState<unknown>(undefined);
-  const requestRef = useRef(0);
-  const enabledRef = useRef(enabled);
-  const loadedRef = useRef(initialData !== undefined);
+  const queryIdentityRef = useRef(queryKey ?? `anonymous-${Math.random().toString(36).slice(2)}`);
+  const resourceIdentity = useMemo(() => {
+    if (resourceKey === undefined) return 'default';
+    try { return JSON.stringify(resourceKey); } catch { return String(resourceKey); }
+  }, [resourceKey]);
+  const runtimeKey = `swr:${queryIdentityRef.current}:${resourceIdentity}`;
+  const runtimeOptions = useMemo(() => ({ userId }), [userId]);
+  const snapshot = useQueryRuntime(runtimeKey, () => queryRef.current(), runtimeOptions);
+  const initializedKeyRef = useRef(runtimeKey);
+  const lastErrorRef = useRef<unknown>(undefined);
 
   useEffect(() => { queryRef.current = query; errorHandlerRef.current = onError; }, [query, onError]);
 
   const refetch = useCallback(async () => {
     if (!enabled) return;
-    const request = ++requestRef.current;
-    setIsRefreshing(loadedRef.current);
-    setError(undefined);
     try {
-      const next = await queryRef.current();
-      if (request !== requestRef.current) return;
-      setData(next);
-       loadedRef.current = true;
-       setLoaded(true);
+      await queryRuntime.fetch(runtimeKey, () => queryRef.current(), runtimeOptions);
     } catch (caught: unknown) {
-      if (request !== requestRef.current) return;
-      setError(caught);
       errorHandlerRef.current?.(caught);
-    } finally {
-      if (request === requestRef.current) setIsRefreshing(false);
     }
-  }, [enabled]);
+  }, [enabled, runtimeKey, runtimeOptions]);
 
   const updateData = useCallback((updater: T | ((current: T | undefined) => T)) => {
-    setData((current) => typeof updater === 'function'
+    const current = queryRuntime.getSnapshot<T>(runtimeKey)?.data;
+    const next = typeof updater === 'function'
       ? (updater as (value: T | undefined) => T)(current)
-      : updater);
-    loadedRef.current = true;
-    setLoaded(true);
-  }, []);
+      : updater;
+    queryRuntime.setData(runtimeKey, next, runtimeOptions);
+  }, [runtimeKey, runtimeOptions]);
 
   useEffect(() => {
-    const resourceChanged = !Object.is(resourceRef.current, resourceKey);
-    if (resourceChanged) {
-      resourceRef.current = resourceKey;
-      requestRef.current += 1;
-      setData(initialData);
-      loadedRef.current = false;
-      setLoaded(false);
-      setError(undefined);
+    if (initializedKeyRef.current !== runtimeKey) initializedKeyRef.current = runtimeKey;
+    if (initialData !== undefined && queryRuntime.getSnapshot<T>(runtimeKey) === undefined) {
+      queryRuntime.setData(runtimeKey, initialData, runtimeOptions);
     }
-    if (enabledRef.current && !enabled) {
-      requestRef.current += 1;
-      setIsRefreshing(false);
-    }
-    if (!enabledRef.current && enabled) {
-      loadedRef.current = false;
-      setLoaded(false);
-    }
-    enabledRef.current = enabled;
     if (!enabled) {
       return;
     }
     // The effect is the subscription boundary for the async repository query.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refetch();
-  }, [enabled, refreshKey, resourceKey, refetch]);
+  }, [enabled, refreshKey, runtimeKey, initialData, refetch, runtimeOptions]);
+
+  useEffect(() => {
+    const error = snapshot?.error;
+    if (error !== undefined && error !== lastErrorRef.current) {
+      lastErrorRef.current = error;
+      errorHandlerRef.current?.(error);
+    }
+  }, [snapshot?.error]);
 
   return {
-    data,
-    isLoading: enabled && !loaded,
-    isRefreshing: enabled && isRefreshing,
-    error,
+    data: snapshot?.data,
+    isLoading: enabled && snapshot?.data === undefined && snapshot?.isRefreshing === true,
+    isRefreshing: enabled && snapshot?.data !== undefined && snapshot.isRefreshing,
+    error: snapshot?.error,
     refetch,
     updateData,
   };

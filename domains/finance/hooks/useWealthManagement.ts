@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { t } from '@/i18n'
 import { useCurrentUserId } from '@/lib/auth'
 import {
   goalRepository,
@@ -9,7 +10,7 @@ import {
 } from '@/lib/repositories'
 import { planMonthlyContribution } from '@/lib/repositories/finance/budgetEngine'
 import { useWriteCount } from '@/lib/repositories/writeCounter'
-import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime'
+import { queryRuntime, useQueryRuntime, type QueryPrewarmJob } from '@/lib/queryRuntime'
 import type {
   EmergencyFundAccountBalance,
   EmergencyFundAccountSelection,
@@ -19,7 +20,13 @@ import type {
   WealthTotals,
 } from '@/lib/types/finance'
 import type { InvestmentAsset, InvestmentAssetType, InvestmentGroup } from '@/lib/types/wealth'
-import type { EmergencyFundId, InvestmentAssetId, InvestmentGroupId } from '@/lib/types/branded'
+import type { EmergencyFundId, GoalId, InvestmentAssetId, InvestmentGroupId } from '@/lib/types/branded'
+
+export const GENERAL_SAVINGS_GOAL_ID = 'general-savings' as GoalId
+
+export function isGeneralSavingsGoal(goal: FinanceGoal): boolean {
+  return String(goal.id) === String(GENERAL_SAVINGS_GOAL_ID)
+}
 
 export type GoalProgress = {
   goal: FinanceGoal
@@ -88,6 +95,30 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
     ...account,
     balance: Math.max(0, account.balance - (reservedByAccount.get(String(account.accountId)) ?? 0)),
   }))
+  const savingsAccountIds = new Set(savings.map((account) => String(account.accountId)))
+  const generalContributionTotal = transactions
+    .filter((transaction) => transaction.kind === 'expense' && transaction.source === 'general_savings_contribution' && savingsAccountIds.has(String(transaction.accountId)))
+    .reduce((sum, transaction) => sum + Math.max(0, transaction.amount), 0)
+  const generalCurrent = availableSavingsAccounts.reduce((sum, account) => sum + account.balance, 0) + generalContributionTotal
+  const generalGoal: GoalProgress = {
+    goal: {
+      id: GENERAL_SAVINGS_GOAL_ID,
+      userId: userId as never,
+      name: t('wealth.general_savings'),
+      pillar: 'savings',
+      purpose: 'goal',
+      targetAmount: Math.max(1, generalCurrent),
+      startDayKey: '1970-01-01',
+      isActive: true,
+      createdAt: 0,
+      updatedAt: 0,
+    },
+    current: generalCurrent,
+    remaining: 0,
+    percent: 100,
+    plannedMonthly: 0,
+    monthsLeft: 0,
+  }
   const contributions: Record<string, number> = {}
   for (const lines of allocationMap.values()) {
     for (const line of lines) {
@@ -97,7 +128,7 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
   const progress = new Map(progressRows.map((row) => [row.goalId, row.currentValue]))
 
   return {
-    goals: goalRows.map((goal) => {
+    goals: [...goalRows.map((goal) => {
       const current = progress.get(String(goal.id)) ?? 0
       const computation = planMonthlyContribution(goal, current, new Date())
       return {
@@ -108,7 +139,7 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
         plannedMonthly: computation.plannedMonthly,
         monthsLeft: computation.monthsLeft,
       }
-    }),
+    }), generalGoal],
     assets: assetRows,
     groups: groupRows,
     assetContributions: contributions,
@@ -129,6 +160,17 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
   }
 }
 
+export function createWealthManagementPrewarmJob(userId: string): QueryPrewarmJob<WealthManagementSnapshot> {
+  return {
+    key: `user:${userId}:finance.wealth-management:v1`,
+    loader: () => loadWealthManagementSnapshot(userId),
+    options: {
+      userId,
+      scopes: ['finance_wealth_allocations', 'finance_investment_groups', 'finance_investment_assets', 'finance_goals', 'finance_transactions', 'share_grants', 'finance_emergency_funds', 'finance_emergency_fund_allocations', 'finance_accounts'],
+    },
+  }
+}
+
 export function useWealthManagement() {
   const userId = useCurrentUserId()
   const writeCount = useWriteCount([
@@ -141,11 +183,10 @@ export function useWealthManagement() {
     'finance_emergency_funds',
     'finance_emergency_fund_allocations',
   ])
-  const runtimeKey = userId
-    ? `user:${userId}:finance.wealth-management:v1`
-    : 'finance.wealth-management:anonymous:v1'
-  const load = useCallback(() => loadWealthManagementSnapshot(userId), [userId])
-  const runtimeOptions = useMemo(() => ({
+  const warmJob = useMemo(() => userId ? createWealthManagementPrewarmJob(userId) : undefined, [userId])
+  const runtimeKey = warmJob?.key ?? 'finance.wealth-management:anonymous:v1'
+  const load = useCallback(() => warmJob?.loader() ?? Promise.resolve(EMPTY_WEALTH_SNAPSHOT), [warmJob])
+  const runtimeOptions = useMemo(() => warmJob?.options ?? ({
     userId: userId ?? undefined,
     scopes: [
       'finance_wealth_allocations',
@@ -158,7 +199,7 @@ export function useWealthManagement() {
       'finance_emergency_fund_allocations',
       'finance_accounts',
     ],
-  }), [userId])
+  }), [userId, warmJob])
   const snapshot = useQueryRuntime<WealthManagementSnapshot>(runtimeKey, load, runtimeOptions)
   const previousWriteCount = useRef(writeCount)
 
@@ -220,6 +261,10 @@ export function useWealthManagement() {
 
   const contributeToGoal = useCallback(async (params: { goalId: string; goalName: string; amount: number; selection: EmergencyFundAccountSelection }) => {
     if (!userId) return
+    if (String(params.goalId) === String(GENERAL_SAVINGS_GOAL_ID)) {
+      await goalRepository.contributeToGeneralSavings({ userId, amount: params.amount, selection: params.selection, accounts: data?.availableSavingsAccounts ?? [] })
+      return
+    }
     await goalRepository.contributeFromAccounts({ userId, goalId: params.goalId as never, goalName: params.goalName, amount: params.amount, selection: params.selection, accounts: data?.availableSavingsAccounts ?? [] })
   }, [data?.availableSavingsAccounts, userId])
 

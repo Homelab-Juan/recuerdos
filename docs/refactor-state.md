@@ -86,6 +86,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [ ] Add an Expo Router/device-level test harness for native back and gesture navigation behavior.
 - [ ] Add retry/reset behavior for persistent finance tab error boundaries.
 - [ ] sync-web-persistence — Investigate the web `:memory:`/OPFS history and implement safe best-effort web SQLite persistence with a tested fallback to the current `:memory:` behavior if OPFS is unavailable or corrupted. Do not begin until the local-first render/readiness step is complete (commit `5093328`).
+- [ ] perf-11-local-first-instant-navigation — Phase 0 + Budget snapshot slice committed as `e315434`; continue with transaction/planning/wealth route data warming and measured navigation evidence.
 
 ## Deviations from plan
 - perf-10: Initial review found a first-frame/DB-readiness race and stale previous-user dashboard state after logout/identity mismatch. A follow-up builder pass added explicit first-frame state and user-scope invalidation tests; independent review passed. Full typecheck still has unrelated pre-existing errors outside the task files.
@@ -113,6 +114,8 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - bug-04: Refined transitive table and grant scopes to keep invalidation limited to affected data.
 - bug-05: Serialized and coalesced sync cycles to avoid overlapping or redundant work.
 - bug-06: Stage 1 stale-while-revalidate completed. The implementation touched shared finance hooks (`useFinanceSharing`, `useFinanceScreenData`, `useTransactions`); `WealthScreen.tsx` and Wealth-specific files remained unchanged.
+- perf-11 finance warming: Reviewer returned FAIL; do not stage. Findings: three TypeScript errors in `useFinanceScreenData.ts`, two failing `useTransactions` contract tests, duplicated dashboard warm loader, and unrelated concurrent finance changes mixed into the working tree. Prior reviewed commits remain valid.
+- perf-11 Phase 0/Budget: Reviewer returned PASS_WITH_COMMENTS; focused tests passed 10/10, lint, domain-boundary, sync validation, and diff checks passed. Typecheck retained only unrelated baseline errors. Follow-up comments require explicit prewarm deduplication and stronger user-scoped key tests before broader route warming.
 - bug-navigation-transition-surfaces: Review passed; full tests retained the two documented pre-existing failures. Native visual smoke testing was unavailable, so skeleton work is deferred pending smoke testing.
 - stage-2-persistent-finance-tabs: Stage 2 uses a URL-selected persistent container with five mounted screens, including configuration. Secondary finance routes remain Slot-driven. Reviewer noted that runtime deep-link/back-gesture coverage is not automated, and `RouteErrorBoundary` wrappers were removed from persistent route wrappers.
 - local-data-hooks: Continuation implemented; sixth-attempt independent review passed.

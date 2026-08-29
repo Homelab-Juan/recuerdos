@@ -16,6 +16,29 @@ import { RecurrentesScreen } from './screens/RecurrentesScreen';
 import { ResumenMovimientosScreen } from './screens/ResumenMovimientosScreen';
 import { WealthScreen } from './screens/WealthScreen';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
+import { queryRuntime, type QueryPrewarmJob } from '@/lib/queryRuntime';
+import { useCurrentUserId } from '@/lib/auth';
+import { defaultMonthKey } from './hooks/useFinanceDashboard';
+import { createBudgetTreePrewarmJob } from './hooks/useBudgetTree';
+import { createPlanningPrewarmJobs } from './hooks/useFinanceScreenData';
+import { createWealthManagementPrewarmJob } from './hooks/useWealthManagement';
+import { createVisibleAccountsPrewarmJob } from './hooks/useFinanceSharing';
+import { useActiveBudgetRow } from './hooks/useBudgets';
+
+function createNextRouteWarmJobs(pathname: string, userId: string, activeBudgetId?: string): QueryPrewarmJob[] {
+  switch (pathname) {
+    case '/finance':
+      return activeBudgetId ? [createBudgetTreePrewarmJob(userId, defaultMonthKey(), activeBudgetId)] : [];
+    case '/finance/budget':
+      return [createWealthManagementPrewarmJob(userId)];
+    case '/finance/wealth':
+      return createPlanningPrewarmJobs(userId);
+    case '/finance/recurrentes':
+      return [createVisibleAccountsPrewarmJob(userId)];
+    default:
+      return [];
+  }
+}
 
 const persistentTabs = [
   { path: '/finance', Screen: ResumenMovimientosScreen, contextLabel: 'finance.dashboard' },
@@ -76,6 +99,20 @@ function FinanceRouteContent() {
 }
 
 export function FinanceShell() {
+  const userId = useCurrentUserId();
+  const { active } = useActiveBudgetRow();
+  const pathname = normalizeFinancePath(usePathname());
+  const warmGeneration = useRef(0);
+  useEffect(() => {
+    const generation = ++warmGeneration.current;
+    if (!userId || !isFinancePersistentTabPath(pathname)) return;
+    const task = InteractionManager.runAfterInteractions(() => {
+      if (generation !== warmGeneration.current) return;
+      const jobs = createNextRouteWarmJobs(pathname, userId, active?._id);
+      void queryRuntime.prewarm(jobs, { concurrency: 1 });
+    });
+    return () => task.cancel();
+  }, [active?._id, pathname, userId]);
   const marked = useRef(false)
   useEffect(() => { if (!marked.current) { marked.current = true; markPerformanceOnce('finance.route-mounted') } }, [])
   return (

@@ -1,12 +1,16 @@
 # perf-11 — Local-first instant navigation
 
-Status: in-progress
+Status: blocked
 Owner: Orchestrator
 Dependencies: `perf-01` through `perf-09`, persistent finance tabs
 Priority: P1
 
-Implementation resumed after builder capacity became available. Phase 0 plus
-the Budget snapshot migration is the active bounded slice.
+Implementation resumed after builder capacity became available. Reviewed
+runtime/Budget, transaction/planning, Wealth, health, and bounded route slices
+have landed in separate commits. The current true-warming slice is blocked by
+review findings: TypeScript errors, failing transaction contracts, duplicated
+dashboard warm-loader logic, and unrelated concurrent finance edits in the
+working tree.
 
 ## Objective
 
