@@ -27,6 +27,16 @@ const DEFAULT_MEASUREMENT_FIELDS = [
   'neck',
 ] as const;
 
+export function getNextMeasurementFields(current: readonly string[], field: string): string[] {
+  return current.includes(field)
+    ? current.filter((item) => item !== field)
+    : [...current, field];
+}
+
+function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value) => right.includes(value));
+}
+
 const DEFAULT_MEDICATION_NAMES = [
   'mounjaro',
   'ozempic',
@@ -112,6 +122,7 @@ export function useHealthSettings() {
 
   const medicationRef = useRef(medication);
   const measurementFieldsRef = useRef(measurementFields);
+  const pendingMeasurementFieldsRef = useRef<string[] | null>(null);
 
   const handleSetMedication = useCallback((value: string) => {
     medicationRef.current = value;
@@ -119,13 +130,10 @@ export function useHealthSettings() {
   }, []);
 
   const toggleMeasureField = useCallback((field: string) => {
-    setMeasurementFields((prev) => {
-      const next = prev.includes(field)
-        ? prev.filter((item) => item !== field)
-        : [...prev, field];
-      measurementFieldsRef.current = next;
-      return next;
-    });
+    const next = getNextMeasurementFields(measurementFieldsRef.current, field);
+    measurementFieldsRef.current = next;
+    pendingMeasurementFieldsRef.current = next;
+    setMeasurementFields(next);
   }, []);
 
 
@@ -145,8 +153,20 @@ export function useHealthSettings() {
     setDailyCaloriesGoal(setup.dailyGoalCalories !== undefined ? String(setup.dailyGoalCalories) : '');
     if (setup.goalWeight !== undefined) setGoalWeight(String(setup.goalWeight));
     if (setup.desiredLossRate !== undefined) setLossRate(String(setup.desiredLossRate));
-    setMedication(setup.medication ?? 'none');
-    setMeasurementFields(setup.measurementFields ?? []);
+    const nextMedication = setup.medication ?? 'none';
+    const nextMeasurementFields = setup.measurementFields ?? [];
+    medicationRef.current = nextMedication;
+    setMedication(nextMedication);
+
+    const pendingMeasurementFields = pendingMeasurementFieldsRef.current;
+    if (pendingMeasurementFields && !sameStringSet(pendingMeasurementFields, nextMeasurementFields)) {
+      // A write-triggered snapshot can briefly contain the previous value.
+      // Keep the optimistic chip selection until SQLite reflects the write.
+      return;
+    }
+    pendingMeasurementFieldsRef.current = null;
+    measurementFieldsRef.current = nextMeasurementFields;
+    setMeasurementFields(nextMeasurementFields);
   }, [setup]);
 
   const handleSaveSetup = useCallback(async () => {
