@@ -5,19 +5,19 @@ import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isLoaded, isAuthenticated } = useAuthState();
+  const { isLoaded, isAuthenticated, resolution } = useAuthState();
   const router = useRouter();
   const redirectedRef = useRef(false);
 
   useEffect(() => {
-    if (isLoaded && !isAuthenticated && !redirectedRef.current) {
+    if (isLoaded && resolution === 'signed_out' && !redirectedRef.current) {
       redirectedRef.current = true;
       router.replace('/auth/signin');
     }
     if (isAuthenticated) {
       redirectedRef.current = false;
     }
-  }, [isLoaded, isAuthenticated, router]);
+  }, [isLoaded, isAuthenticated, resolution, router]);
 
   // Keep the protected UI mounted while auth resolves. Its local-first hooks
   // are safe with a null user and can paint the shell/cards immediately;

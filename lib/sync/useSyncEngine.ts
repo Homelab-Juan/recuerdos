@@ -6,23 +6,25 @@ import { useAuthState } from '@/lib/auth'
 import { ensureEncryptionKeyForUser } from './keyStore'
 import { convexClient } from '@/lib/convex/client'
 import { pruneSyncedQueue, pruneSyncLogs } from './prune'
+import { markSyncReady, waitForFirstFrame } from '@/lib/startup/startupCoordinator'
 
 export type SyncStatus = 'ok' | 'error' | 'initializing'
 
 export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error | null } {
-  const { isLoaded, isAuthenticated, userId } = useAuthState()
+  const { isAuthenticated, verifiedUserId } = useAuthState()
   const engineRef = useRef<SyncEngine | null>(null)
   const subRef = useRef<ReturnType<typeof AppState.addEventListener> | null>(null)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('initializing')
   const [syncInitError, setSyncInitError] = useState<Error | null>(null)
 
   useEffect(() => {
-    if (!isLoaded || !isAuthenticated || !userId) return
+    if (!isAuthenticated || !verifiedUserId) return
 
     let cancelled = false
 
-    const uid: string = userId
+    const uid: string = verifiedUserId
     async function init() {
+      await waitForFirstFrame()
       await ensureEncryptionKeyForUser(uid, convexClient)
       if (cancelled) return
 
@@ -45,6 +47,7 @@ export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error 
 
       void pruneSyncedQueue().catch(() => {})
       void pruneSyncLogs().catch(() => {})
+      markSyncReady('ready')
     }
 
     void (async () => {
@@ -53,7 +56,8 @@ export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error 
         await init()
         setSyncStatus('ok')
       } catch (err) {
-        console.error('[sync] engine init failed:', err, { userId })
+        console.error('[sync] engine init failed:', err, { userId: uid })
+        markSyncReady('failed')
         setSyncInitError(err instanceof Error ? err : new Error(String(err)))
         try {
           await new Promise((r) => setTimeout(r, 3000))
@@ -62,7 +66,8 @@ export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error 
           setSyncStatus('ok')
           setSyncInitError(null)
         } catch (err2) {
-          console.error('[sync] engine init retry failed:', err2, { userId })
+          console.error('[sync] engine init retry failed:', err2, { userId: uid })
+          markSyncReady('failed')
           setSyncInitError(err2 instanceof Error ? err2 : new Error(String(err2)))
           setSyncStatus('error')
         }
@@ -78,7 +83,7 @@ export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error 
         engineRef.current = null
       }
     }
-  }, [isLoaded, isAuthenticated, userId])
+  }, [isAuthenticated, verifiedUserId])
 
   return { syncStatus, syncInitError }
 }

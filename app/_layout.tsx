@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { convexClient } from '@/lib/convex/client';
-import { initializeDatabase } from '@/lib/db/migrate';
 import { secureStorage } from '@/lib/kvStore';
 import { AuthRootProvider } from '@/lib/auth';
 import { useSyncEngine } from '@/lib/sync/useSyncEngine';
@@ -11,11 +10,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { markPerformanceOnce, measurePerformanceOnce } from '@/lib/performance/diagnostics';
+import { markFirstFrame, startLocalBootstrap } from '@/lib/startup/startupCoordinator';
 
 // Start SQLite setup as soon as the module is evaluated, instead of waiting
 // for the first React effect. It is intentionally not awaited by rendering:
 // repositories can render their empty/stale state and refresh when ready.
-void initializeDatabase().catch(err => {
+void startLocalBootstrap().catch(err => {
   console.error('[db] initialize failed', err)
 })
 
@@ -31,7 +31,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!startupMarked.current) { startupMarked.current = true; markPerformanceOnce('startup.root-mounted') }
     requestAnimationFrame(() => {
-      if (!firstFrameMarked.current) { firstFrameMarked.current = true; markPerformanceOnce('startup.first-frame') }
+      if (!firstFrameMarked.current) { firstFrameMarked.current = true; markFirstFrame() }
       measurePerformanceOnce('startup.db-to-first-frame', 'startup.db-ready', 'startup.first-frame')
     })
   }, [])

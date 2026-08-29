@@ -59,6 +59,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - Category visibility correctness is blocked/not committed: the full test suite includes a directly related stale `useFinanceCategories` contract failure after changing `listAll` to require `userId`. No security-sensitive change was committed; reconcile the test/API contract before retrying.
 
 ## Backlog / Suggested next steps
+- [x] perf-10-offline-first-startup — done (`85a310c`): Phase 1 decouples the first frame from Convex auth/restore/sync, hydrates a cache-only local session scope, and preserves cached dashboard usability offline. Conflict detection, durable conflict records, and resolution UI remain later phases.
 - [x] perf-00-baseline — accepted with limitations (2026-08-28): coarse Android release-APK evidence from Android 15/API 35 physical hardware and an API 37 emulator is accepted only for limited documentation closure and starting architecture discovery; Android 10/API 29, runtime instrumentation, the full diagnostic matrix, and offline/restore/logout evidence remain follow-ups. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. No causal bottleneck ranking or optimization claim was made. See `docs/performance/perf-00-baseline.md`.
 - [x] perf-01-query-runtime-contract-and-finance-inventory — done (`a447106`): bounded slice migrated Transactions to the runtime; logout wiring and FIN-00/FIN-02 migration remain follow-ups.
 - [x] perf-02-budget-runtime-migration — done (`2b2b3a6`).
@@ -78,6 +79,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [ ] sync-web-persistence — Investigate the web `:memory:`/OPFS history and implement safe best-effort web SQLite persistence with a tested fallback to the current `:memory:` behavior if OPFS is unavailable or corrupted. Do not begin until the local-first render/readiness step is complete (commit `5093328`).
 
 ## Deviations from plan
+- perf-10: Initial review found a first-frame/DB-readiness race and stale previous-user dashboard state after logout/identity mismatch. A follow-up builder pass added explicit first-frame state and user-scope invalidation tests; independent review passed. Full typecheck still has unrelated pre-existing errors outside the task files.
 - p3-01: Task spec Step 2 showed `@/lib/finance/budgetMath` for the re-export shim, but the Convex bundler doesn't resolve `@/` aliases outside `convex/`. Fixed to use relative path `../../lib/finance/budgetMath` instead.
 - p3-02: `dayDiff` in `shared/utils/dateUtils.ts` uses local-noon date anchoring (`dayKey + 'T12:00:00'`) while the original in `convex/shared/dateUtils.ts` uses UTC midnight. Both produce identical results for integer day-counting because the timezone offset cancels when both inputs share the same anchor.
 - risk-03: The 4 new CRUD tests are shallow (name-only update, no cascade verification, no list test). The review flagged this as acceptable given existing `loanLifecycleDelete.test.ts` coverage, but notes the gap for P4 split work.

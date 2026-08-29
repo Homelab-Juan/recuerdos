@@ -28,8 +28,13 @@ export function useHomeData() {
 
   const activityCards = useActivityOverview(todayKey);
   const [financeDashboard, setFinanceDashboard] = useState<FinanceDashboard | null | undefined>(undefined);
+  const [activeScopeUserId, setActiveScopeUserId] = useState(userId);
 
   useEffect(() => {
+    // Invalidate the complete dashboard scope before loading another user's
+    // data. Protected routes intentionally stay mounted during auth changes.
+    setActiveScopeUserId(userId);
+    setFinanceDashboard(undefined);
     if (!userId) return;
     let isMounted = true;
     dashboardRepository
@@ -48,7 +53,13 @@ export function useHomeData() {
   }, [userId, todayKey, writeCount]);
 
   const domainCards = useMemo((): readonly DomainCard[] => {
-    const cards: DomainCard[] = [...activityCards];
+    const scopeIsCurrent = userId !== null && activeScopeUserId === userId;
+    const cards: DomainCard[] = activityCards.map((card) => ({
+      ...card,
+      // Never expose activity values from the previous local scope while a
+      // logout or identity switch is being reconciled.
+      metrics: scopeIsCurrent ? card.metrics : card.metrics.map((metric) => ({ ...metric, value: '—' })),
+    }));
 
     cards.push({
       id: 'finance',
@@ -59,7 +70,7 @@ export function useHomeData() {
         {
           label: t('finance.current_balance'),
           value:
-            financeDashboard === undefined
+              !scopeIsCurrent || financeDashboard === undefined
               ? '—'
               : financeDashboard === null
                 ? '—'
@@ -68,7 +79,7 @@ export function useHomeData() {
         {
           label: t('finance.monthly_net'),
           value:
-            financeDashboard === undefined
+              !scopeIsCurrent || financeDashboard === undefined
               ? '—'
               : financeDashboard === null
                 ? '—'
@@ -88,7 +99,7 @@ export function useHomeData() {
     });
 
     return cards;
-  }, [activityCards, financeDashboard]);
+  }, [activeScopeUserId, activityCards, financeDashboard, userId]);
 
   return {
     domainCards,

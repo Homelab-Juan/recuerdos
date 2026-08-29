@@ -9,6 +9,7 @@ import {
   type RestoreStage,
 } from '@/lib/sync/restoreState'
 import { getSyncEngine, type SyncEngine } from '@/lib/sync/SyncEngine'
+import { markRestoreReady, waitForFirstFrame } from '@/lib/startup/startupCoordinator'
 
 export interface RestoreController {
   status: 'idle' | 'pending' | 'done' | 'failed'
@@ -58,7 +59,7 @@ async function runRestore(
     console.error('[restore] failed to restore data:', e)
     if (isActive()) {
       await markRestoreFailed(userId)
-      if (isActive()) setStage('failed')
+      if (isActive()) { setStage('failed'); markRestoreReady('failed') }
     }
     throw e
   }
@@ -95,6 +96,7 @@ export function useRestore(): RestoreController {
     }
     if (!userId) return () => { cancelled = true; mountedRef.current = false }
     const initialPromise = (async () => {
+      await waitForFirstFrame()
       let ready: boolean
       let required: boolean
       try {
@@ -117,6 +119,7 @@ export function useRestore(): RestoreController {
       if (!active()) return
       if (!required) {
         setStatus('done')
+        markRestoreReady('skipped')
         return
       }
       triggeredRef.current = true
@@ -131,6 +134,7 @@ export function useRestore(): RestoreController {
           // re-block the shell by querying the empty database again.
           setLocalDataReady('ready')
           setStatus('done')
+          markRestoreReady('ready')
         }
       } catch {
         if (active()) setStatus('failed')
@@ -159,7 +163,7 @@ export function useRestore(): RestoreController {
     const promise = runRestore(userId, setStage, isRetryActive)
     restorePromiseRef.current = promise
     void promise.then(() => {
-      if (isRetryActive()) { setLocalDataReady('ready'); setStatus('done') }
+        if (isRetryActive()) { setLocalDataReady('ready'); setStatus('done'); markRestoreReady('ready') }
     }).catch(() => { if (isRetryActive()) setStatus('failed') }).finally(() => {
       if (restorePromiseRef.current === promise) restorePromiseRef.current = null
     })

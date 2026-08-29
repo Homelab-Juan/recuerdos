@@ -1,20 +1,24 @@
 import { useQuery } from 'convex/react';
+import { useConvexAuth } from 'convex/react';
+import { useEffect } from 'react';
 import { api } from '@/lib/convex/queries';
 import type { UserId } from '@/lib/types/branded';
+import { localSessionStore } from './localSession';
+import { markAuthReady } from '@/lib/startup/startupCoordinator';
+
+export type AuthResolution = 'unknown' | 'authenticated' | 'signed_out' | 'offline'
 
 export interface AuthState {
-  /** Branded user id, or null when signed out. */
+  /** Effective local scope for SQLite reads; may be cached and unverified. */
   userId: UserId | null;
-  /**
-   * True once the auth provider has resolved sign-in vs. sign-out.
-   * False during the initial load (network / cookie fetch in progress).
-   */
-  isLoaded: boolean;
-  /**
-   * Always equal to `userId !== null`. Provided as a convenience for JSX
-   * conditions and naming clarity.
-   */
+  /** Convex-verified identity, or null before/without verification. */
+  verifiedUserId: UserId | null;
+  /** True only after Convex has verified the current authenticated session. */
   isAuthenticated: boolean;
+  /** True once the remote auth provider has resolved. */
+  isLoaded: boolean;
+  resolution: AuthResolution;
+  isLocalScopeVerified: boolean;
 }
 
 /**
@@ -24,14 +28,40 @@ export interface AuthState {
  * return shape is preserved.
  */
 export function useAuthState(): AuthState {
+  const { isLoading: authLoading, isAuthenticated: authAuthenticated } = useConvexAuth();
   const viewer = useQuery(api.users.viewer);
-  // `viewer === undefined` during the initial fetch (Convex pushes that
-  // sentinel for not-yet-known queries).
-  const isLoaded = viewer !== undefined;
-  const userId = (viewer?._id as UserId | undefined) ?? null;
+  const cachedSession = localSessionStore.readCachedSession();
+  const verifiedUserId = (viewer?._id as UserId | undefined) ?? null;
+  const isVerified = authAuthenticated && viewer !== undefined && verifiedUserId !== null;
+  const isSignedOut = !authLoading && !authAuthenticated;
+  const isLoaded = !authLoading;
+
+  // A cache scope is useful for local reads but cannot authorize Convex.
+  // During an identity mismatch, hide the old scope for this render before
+  // promoting the newly verified identity.
+  const identityMismatch = isVerified && cachedSession?.userId !== verifiedUserId;
+  const userId = identityMismatch || isSignedOut ? null : isVerified ? verifiedUserId : cachedSession?.userId ?? null;
+
+  useEffect(() => {
+    if (isVerified && verifiedUserId) {
+      localSessionStore.writeVerifiedSession(verifiedUserId);
+      markAuthReady('ready');
+      return;
+    }
+    if (isSignedOut) {
+      localSessionStore.clearCachedSession();
+      markAuthReady('signed_out');
+    } else if (isLoaded && !authAuthenticated) {
+      markAuthReady('offline');
+    }
+  }, [authAuthenticated, isLoaded, isSignedOut, isVerified, verifiedUserId]);
+
   return {
     userId,
+    verifiedUserId: isVerified ? verifiedUserId : null,
     isLoaded,
-    isAuthenticated: userId !== null,
+    isAuthenticated: isVerified,
+    resolution: isVerified ? 'authenticated' : isSignedOut ? 'signed_out' : isLoaded && !authAuthenticated ? 'offline' : 'unknown',
+    isLocalScopeVerified: isVerified && !identityMismatch,
   };
 }
