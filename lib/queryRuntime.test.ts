@@ -1,5 +1,7 @@
+import { act, create } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
-import { queryRuntime } from './queryRuntime';
+import { createElement, useEffect } from 'react';
+import { queryRuntime, useQueryRuntime } from './queryRuntime';
 
 describe('query runtime contract', () => {
   it('coalesces, protects generations, filters scopes, serves stale snapshots, and clears', async () => {
@@ -43,6 +45,41 @@ describe('query runtime contract', () => {
     queryRuntime.clearUser('u1');
     expect(queryRuntime.getSnapshot('u1:key')).toBeUndefined();
     expect(queryRuntime.getSnapshot<string>('u2:key')?.data).toBe('two');
+  });
+
+  it('reflects resolved data in a subscribing hook without leaving stale loading snapshots behind', async () => {
+    queryRuntime.clearAll();
+    let resolveRequest!: (value: string) => void;
+    const loader = vi.fn(() => new Promise<string>((resolve) => { resolveRequest = resolve; }));
+    let latestSnapshot: ReturnType<typeof useQueryRuntime<string>> | undefined;
+
+    function Probe() {
+      const snapshot = useQueryRuntime<string>('hook-key', loader, { userId: 'u1', scopes: ['finance_transactions'] });
+      latestSnapshot = snapshot;
+      useEffect(() => {
+        if (snapshot?.data) {
+          // no op; the hook render itself is the regression signal.
+        }
+      }, [snapshot]);
+      return null;
+    }
+
+    let testRenderer: ReturnType<typeof create>;
+
+    await act(async () => {
+      testRenderer = create(createElement(Probe));
+      await Promise.resolve();
+    });
+
+    expect(latestSnapshot?.data).toBeUndefined();
+
+    await act(async () => {
+      resolveRequest('ready');
+      await Promise.resolve();
+    });
+
+    expect(latestSnapshot?.data).toBe('ready');
+    testRenderer!.unmount();
   });
 
   it('does not invalidate a different user key when invalidating by key', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 export type QueryRuntimeOptions = {
   scopes?: readonly string[];
@@ -126,7 +126,9 @@ export const queryRuntime = {
     entry.retentionMs = options.retentionMs ?? entry.retentionMs;
     entry.loader = loader;
     const staleTime = options.staleTimeMs ?? 0;
-    if (entry.snapshot && Date.now() - entry.snapshot.updatedAt < staleTime) return Promise.resolve(entry.snapshot.data as T);
+    if (entry.snapshot && Date.now() - entry.snapshot.updatedAt < staleTime) {
+      return Promise.resolve(entry.snapshot.data as T);
+    }
     evict();
     return refresh(entry, loader);
   },
@@ -172,14 +174,17 @@ export const queryRuntime = {
 };
 
 export function useQueryRuntime<T>(key: string, loader: () => Promise<T>, options: QueryRuntimeOptions = {}) {
-  const [, rerender] = useState(0);
-  const snapshot = queryRuntime.getSnapshot<T>(key);
+  const snapshot = useSyncExternalStore(
+    (listener) => queryRuntime.subscribe(key, listener),
+    () => queryRuntime.getSnapshot<T>(key),
+    () => queryRuntime.getSnapshot<T>(key),
+  );
+
   useEffect(() => {
-    const unsubscribe = queryRuntime.subscribe(key, () => rerender((value) => value + 1));
     void queryRuntime.fetch(key, loader, options).catch(() => undefined);
-    return unsubscribe;
-  }, [key]);
-  return queryRuntime.getSnapshot<T>(key) ?? snapshot;
+  }, [key, loader, options.userId, options.scopes, options.staleTimeMs, options.retentionMs]);
+
+  return snapshot;
 }
 
 export function invalidateQueryRuntime(scopes: readonly string[] | string) {

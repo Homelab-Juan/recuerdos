@@ -465,7 +465,9 @@ export function useFinancePlanningData() {
 
   useEffect(() => {
     if (!userId) {
-      setCategories(undefined);
+      setCategories([]);
+      loaded.current.categories = true;
+      setCategoriesRefreshing(false);
       return;
     }
     let cancelled = false;
@@ -477,14 +479,21 @@ export function useFinancePlanningData() {
       loaded.current.categories = true;
       setCategoriesRefreshing(false);
     }).catch((e) => {
-      if (!cancelled) { setError(e); setCategoriesRefreshing(false); }
+      if (!cancelled) {
+        setCategories([]);
+        loaded.current.categories = true;
+        setError(e);
+        setCategoriesRefreshing(false);
+      }
     });
     return () => { cancelled = true; };
   }, [userId, categoryWriteCount]);
 
   useEffect(() => {
     if (!userId) {
-      setLoanStatus(undefined);
+      setLoanStatus({ loans: [] });
+      loaded.current.loans = true;
+      setLoanRefreshing(false);
       return;
     }
     let cancelled = false;
@@ -495,14 +504,21 @@ export function useFinancePlanningData() {
       loaded.current.loans = true;
       setLoanRefreshing(false);
     }).catch((e) => {
-      if (!cancelled) { setError(e); setLoanRefreshing(false); }
+      if (!cancelled) {
+        setLoanStatus({ loans: [] });
+        loaded.current.loans = true;
+        setError(e);
+        setLoanRefreshing(false);
+      }
     });
     return () => { cancelled = true; };
   }, [userId, loanWriteCount]);
 
   useEffect(() => {
     if (!userId) {
-      setRecurringStatus(undefined);
+      setRecurringStatus({ recurring: [] });
+      loaded.current.recurring = true;
+      setRecurringRefreshing(false);
       return;
     }
     let cancelled = false;
@@ -515,7 +531,12 @@ export function useFinancePlanningData() {
       loaded.current.recurring = true;
       setRecurringRefreshing(false);
     }).catch((e) => {
-      if (!cancelled) { setError(e); setRecurringRefreshing(false); }
+      if (!cancelled) {
+        setRecurringStatus({ recurring: [] });
+        loaded.current.recurring = true;
+        setError(e);
+        setRecurringRefreshing(false);
+      }
     });
     return () => { cancelled = true; };
   }, [userId, recurringWriteCount]);
