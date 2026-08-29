@@ -3,7 +3,7 @@
 Documentation and implementation tracking for the savings and investment
 wealth model.
 
-Read these files in order:
+Read [`INDEX.md`](INDEX.md) for the folder map, then these files in order:
 
 1. [`STATUS.md`](STATUS.md) - authoritative current state and decisions.
 2. [`DESIGN.md`](DESIGN.md) - detailed product and architecture design.

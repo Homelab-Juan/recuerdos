@@ -37,6 +37,8 @@ Use that order before routing a task to a narrower document.
   replacement for updating the durable state.
 - **Local AI:** [`local-ai/PROGRESS.md`](local-ai/PROGRESS.md) is the entry
   point; numbered notes contain implementation detail.
+- **Wealth:** [`wealth/INDEX.md`](wealth/INDEX.md) is the entry point; status,
+  design, progress, and tasks stay together.
 
 ## Maintenance rules
 

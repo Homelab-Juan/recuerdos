@@ -43,7 +43,7 @@ PASS_WITH_COMMENTS
 
 ## Summary
 
-`docs/usecachedquery-remaining.md` exists and contains 27 inventory rows. The exact
+`docs/tasks/usecachedquery-remaining.md` exists and contains 27 inventory rows. The exact
 command from the task was re-run and returned 27 matches, with file paths and line
 numbers matching the document. The document explicitly separates invocations from
 imports, comments/references, and shared infrastructure implementation.

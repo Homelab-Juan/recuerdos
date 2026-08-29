@@ -5,35 +5,34 @@ from legacy `Status: pending` text in completed task contracts.
 
 Last reconciled: 2026-08-29. Completed entries include the commit that closed
 them. Detailed contracts and reviews remain in place for traceability.
-GitHub mirror: not synchronized; `gh` auth/API connectivity is currently
-blocked. See [`../github-tracking.md`](../github-tracking.md).
+GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md).
 
 ## in-progress
 
-None.
+- [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — [#16](https://github.com/moto999999/recuerdos/issues/16) — define and implement snapshot-first local navigation; current phase is architecture planning.
 
 ## to-do
 
 Ordered by dependency and user value:
 
-1. [`sync-conflict-protocol`](sync-conflict-protocol.md) — versioned
+1. [`sync-conflict-protocol`](sync-conflict-protocol.md) — [#4](https://github.com/moto999999/recuerdos/issues/4) — versioned
    base/local/remote snapshots and optimistic concurrency.
-2. [`sync-durable-conflicts`](sync-durable-conflicts.md) — durable conflict
+2. [`sync-durable-conflicts`](sync-durable-conflicts.md) — [#5](https://github.com/moto999999/recuerdos/issues/5) — durable conflict
    records and explicit Keep local / Keep remote / Review later actions.
-3. [`sync-field-level-merge-ui`](sync-field-level-merge-ui.md) — three-way
+3. [`sync-field-level-merge-ui`](sync-field-level-merge-ui.md) — [#6](https://github.com/moto999999/recuerdos/issues/6) — three-way
    field merge and targeted prompts.
-4. `sync-web-persistence` — safe OPFS-backed web SQLite with a tested fallback.
-5. `navigation-device-harness` — native back, gesture, and deep-link coverage.
-6. `navigation-error-boundaries` — retry/reset behavior for persistent tabs.
+4. `sync-web-persistence` — [#7](https://github.com/moto999999/recuerdos/issues/7) — safe OPFS-backed web SQLite with a tested fallback.
+5. `navigation-device-harness` — [#8](https://github.com/moto999999/recuerdos/issues/8) — native back, gesture, and deep-link coverage.
+6. `navigation-error-boundaries` — [#9](https://github.com/moto999999/recuerdos/issues/9) — retry/reset behavior for persistent tabs.
 
 ## blocked
 
-- `perf-08` / category visibility — reconcile the `listAll(userId)` API and
+- `perf-08` / category visibility — [#10](https://github.com/moto999999/recuerdos/issues/10) — reconcile the `listAll(userId)` API and
   stale contract test before changing category runtime behavior.
 
 ## deferred
 
-- `perf-00` follow-up evidence — Android 10/API 29, runtime instrumentation,
+- `perf-00` follow-up evidence — [#11](https://github.com/moto999999/recuerdos/issues/11) — Android 10/API 29, runtime instrumentation,
   offline/restore/logout validation, and the full startup matrix.
 
 ## needs-triage
@@ -42,10 +41,11 @@ These are documented workstreams or recent changes without a current task
 contract. Do not implement from this section without first creating a scoped
 task or explicitly classifying the request:
 
-- `local-ai/` — model/driver/UI documentation and progress ledger.
-- `wealth/` — wealth design, status, progress, and task notes.
-- `sync-logging/` — logging plan.
-- `usecachedquery-remaining.md` — remaining legacy Convex query inventory.
+- `local-ai/` — [#13](https://github.com/moto999999/recuerdos/issues/13) — model/driver/UI documentation and progress ledger.
+- `wealth/` — [#14](https://github.com/moto999999/recuerdos/issues/14) — wealth design, status, progress, and task notes.
+- `sync-logging/` — [#15](https://github.com/moto999999/recuerdos/issues/15) — logging plan.
+- [`usecachedquery-remaining.md`](usecachedquery-remaining.md) — [#12](https://github.com/moto999999/recuerdos/issues/12) — remaining
+  legacy Convex query inventory.
 - Recent commit-only work: `2c16abb` (DB initialization/UI loading), `52090b3`
   (recurring cache), `85f72c6` (local AI model/runtime update). Verify scope
   before opening follow-ups.
