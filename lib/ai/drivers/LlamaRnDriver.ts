@@ -43,6 +43,7 @@ export class LlamaRnDriver implements LocalModelDriver {
   readonly manifest: ModelManifest;
 
   private state: LlamaRnDriverState = { kind: 'uninited' };
+  private mtpAvailable = false;
 
   constructor(manifest: ModelManifest) {
     this.manifest = manifest;
@@ -119,22 +120,38 @@ export class LlamaRnDriver implements LocalModelDriver {
     }
 
     const t0 = Date.now();
+    const mtpFile = this.manifest.files.find((f) => f.role === 'mtp');
+    const mtpPath = mtpFile ? await getModelPath(mtpFile.filename) : null;
     console.log('[ai-llama] initLlama...', modelPath, {
       n_ctx: this.manifest.contextWindowTokens,
       n_gpu_layers: 99,
       modelSizeBytes: modelFile.sizeBytes,
       mmprojSizeBytes: mmprojFile?.sizeBytes,
+      mtpEnabled: !!mtpPath,
     });
     let context: any;
     try {
-      context = await mod.initLlama({
+      const initParams: Record<string, unknown> = {
         model: modelPath,
         n_ctx: this.manifest.contextWindowTokens,
         n_gpu_layers: 99,
         use_mlock: true,
         ctx_shift: false,
         devices: ['HTP0'],
-      });
+        // Performance optimizations
+        n_batch: 2048,
+        n_ubatch: 512,
+        flash_attn_type: 'auto',
+        cache_type_k: 'q8_0',
+        cache_type_v: 'q8_0',
+      };
+
+      // Enable MTP speculative decoding if drafter model is available
+      if (mtpPath) {
+        initParams.speculative = { type: 'draft-mtp', n_max: 3 };
+      }
+
+      context = await mod.initLlama(initParams);
       console.log('[ai-llama] initLlama done', { ms: Date.now() - t0 });
     } catch (initErr) {
       console.error('[ai-llama] initLlama FAILED:', initErr);
@@ -156,6 +173,7 @@ export class LlamaRnDriver implements LocalModelDriver {
     }
 
     this.state = { kind: 'ready', context, mmproj };
+    this.mtpAvailable = !!mtpPath;
   }
 
   private async allFilesPresent(): Promise<boolean> {
@@ -211,16 +229,20 @@ export class LlamaRnDriver implements LocalModelDriver {
 
     let result: any;
     try {
-      result = await ctx.completion(
-        {
-          messages,
-          n_predict: 512,
-          temperature: 0.1,
-          stop: stopWords,
-          enable_thinking: false,
-        },
-        undefined,
-      );
+      const completionParams: Record<string, unknown> = {
+        messages,
+        n_predict: 512,
+        temperature: 0.1,
+        stop: stopWords,
+        enable_thinking: false,
+      };
+
+      // Use MTP speculative decoding if available
+      if (this.mtpAvailable) {
+        completionParams.speculative = { type: 'draft-mtp', n_max: 3 };
+      }
+
+      result = await ctx.completion(completionParams, undefined);
     } catch (inferErr) {
       console.error('[ai-llama] completion FAILED:', inferErr);
       console.log('[ai-llama] state at failure:', {

@@ -5,7 +5,7 @@ export interface ModelFile {
   hfRepo: string;
   hfRevision?: string;
   sizeBytes: number;
-  role: 'model' | 'mmproj';
+  role: 'model' | 'mmproj' | 'mtp';
 }
 
 export interface ModelManifest {

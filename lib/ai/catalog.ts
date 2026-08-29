@@ -1,76 +1,74 @@
 import type { ModelManifest } from './types';
 
-export const QWEN35_2B_MANIFEST: ModelManifest = {
-  id: 'qwen3.5-2b',
-  displayName: 'Qwen3.5 2B',
-  description: 'Vision-language model for receipt OCR. ~1.6 GB download.',
+/**
+ * Gemma 4 E2B — Unsloth Q4_K_M GGUF (~2.9 GB).
+ * Google's edge-optimized multimodal model, explicitly trained for OCR,
+ * receipt parsing, and document understanding. 2.3B effective parameters,
+ * 128K context window, vision + audio support.
+ */
+export const GEMMA_4_E2B_MANIFEST: ModelManifest = {
+  id: 'gemma-4-e2b-it',
+  displayName: 'Gemma 4 E2B',
+  description: 'Google edge model for on-device AI. OCR, vision, receipt parsing. ~2.9 GB download.',
   version: '1.0.0',
   driverId: 'llama-rn',
   contextWindowTokens: 4096,
   vision: true,
-  url: 'https://huggingface.co/unsloth/Qwen3.5-2B-GGUF',
+  url: 'https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF',
   files: [
     {
-      filename: 'Qwen3.5-2B-Q4_K_M.gguf',
-      hfRepo: 'unsloth/Qwen3.5-2B-GGUF',
-      sizeBytes: 1_280_835_840,
+      filename: 'gemma-4-E2B-it-Q4_K_M.gguf',
+      hfRepo: 'unsloth/gemma-4-E2B-it-GGUF',
+      sizeBytes: 3_106_738_272,
       role: 'model',
     },
     {
-      filename: 'Qwen3.5-2B.mmproj-q8_0.gguf',
-      hfRepo: 'prithivMLmods/Qwen3.5-2B-f32-GGUF',
-      sizeBytes: 364_664_384,
+      filename: 'mmproj-BF16.gguf',
+      hfRepo: 'unsloth/gemma-4-E2B-it-GGUF',
+      sizeBytes: 986_833_728,
       role: 'mmproj',
+    },
+    {
+      filename: 'mtp-gemma-4-E2B-it.gguf',
+      hfRepo: 'unsloth/gemma-4-E2B-it-GGUF',
+      sizeBytes: 97_817_664,
+      role: 'mtp',
     },
   ],
 };
 
-export const QWEN35_0_8B_MANIFEST: ModelManifest = {
-  id: 'qwen3.5-0.8b',
-  displayName: 'Qwen3.5 0.8B',
-  description: 'Smallest Qwen3.5 vision model. Fast, ~620 MB download.',
+/**
+ * Gemma 4 E4B — Unsloth Q4_K_M GGUF (~4.6 GB).
+ * Larger edge model with 4.5B effective parameters. More capable reasoning
+ * and vision, still runs on-device. 128K context, vision + audio.
+ */
+export const GEMMA_4_E4B_MANIFEST: ModelManifest = {
+  id: 'gemma-4-e4b-it',
+  displayName: 'Gemma 4 E4B',
+  description: 'Larger Google edge model. More accurate, ~4.6 GB download.',
   version: '1.0.0',
   driverId: 'llama-rn',
   contextWindowTokens: 4096,
   vision: true,
-  url: 'https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF',
+  url: 'https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF',
   files: [
     {
-      filename: 'Qwen3.5-0.8B-Q4_K_M.gguf',
-      hfRepo: 'unsloth/Qwen3.5-0.8B-GGUF',
-      sizeBytes: 532_517_120,
+      filename: 'gemma-4-E4B-it-Q4_K_M.gguf',
+      hfRepo: 'unsloth/gemma-4-E4B-it-GGUF',
+      sizeBytes: 4_977_171_584,
       role: 'model',
     },
     {
-      filename: 'Qwen3.5-0.8B.mmproj-q8_0.gguf',
-      hfRepo: 'prithivMLmods/Qwen3.5-0.8B-f32-GGUF',
-      sizeBytes: 115_923_680,
+      filename: 'mmproj-BF16.gguf',
+      hfRepo: 'unsloth/gemma-4-E4B-it-GGUF',
+      sizeBytes: 991_552_320,
       role: 'mmproj',
     },
-  ],
-};
-
-export const QWEN35_4B_MANIFEST: ModelManifest = {
-  id: 'qwen3.5-4b',
-  displayName: 'Qwen3.5 4B',
-  description: 'Largest Qwen3.5 vision model. Most accurate, ~3.1 GB download.',
-  version: '1.0.0',
-  driverId: 'llama-rn',
-  contextWindowTokens: 4096,
-  vision: true,
-  url: 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF',
-  files: [
     {
-      filename: 'Qwen3.5-4B-Q4_K_M.gguf',
-      hfRepo: 'unsloth/Qwen3.5-4B-GGUF',
-      sizeBytes: 2_740_937_888,
-      role: 'model',
-    },
-    {
-      filename: 'Qwen3.5-4B.mmproj-q8_0.gguf',
-      hfRepo: 'prithivMLmods/Qwen3.5-4B-f32-GGUF',
-      sizeBytes: 366_894_656,
-      role: 'mmproj',
+      filename: 'mtp-gemma-4-E4B-it.gguf',
+      hfRepo: 'unsloth/gemma-4-E4B-it-GGUF',
+      sizeBytes: 98_653_248,
+      role: 'mtp',
     },
   ],
 };
@@ -112,9 +110,8 @@ export const GEMINI_3_5_FLASH_LITE_MANIFEST: ModelManifest = {
 };
 
 export const MODEL_CATALOG: ModelManifest[] = [
-  QWEN35_0_8B_MANIFEST,
-  QWEN35_2B_MANIFEST,
-  QWEN35_4B_MANIFEST,
+  GEMMA_4_E2B_MANIFEST,
+  GEMMA_4_E4B_MANIFEST,
   GEMMA_4_26B_MANIFEST,
   GEMMA_4_31B_MANIFEST,
   GEMINI_3_5_FLASH_LITE_MANIFEST,

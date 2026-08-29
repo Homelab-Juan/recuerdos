@@ -1,7 +1,7 @@
 import { Paths, File, Directory, DownloadTask } from 'expo-file-system';
 import type { DownloadPauseState } from 'expo-file-system';
 import { getStringItem, setStringItem, removeItem } from '@/lib/kvStore';
-import { MODEL_CATALOG, QWEN35_2B_MANIFEST } from './catalog';
+import { MODEL_CATALOG, GEMMA_4_E2B_MANIFEST } from './catalog';
 import type { ModelFile, ModelManifest } from './types';
 
 const INSTALLED_KEY = 'ai_installed_models';
@@ -107,7 +107,7 @@ export function isInstalled(manifestId: string): boolean {
 export function getDefaultManifest(): ModelManifest {
   const defaultId = getStringItem(DEFAULT_KEY);
   const found = MODEL_CATALOG.find((m) => m.id === defaultId);
-  return found ?? MODEL_CATALOG[0] ?? QWEN35_2B_MANIFEST;
+  return found ?? MODEL_CATALOG[0] ?? GEMMA_4_E2B_MANIFEST;
 }
 
 export function setDefaultModel(manifestId: string): void {
