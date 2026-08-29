@@ -397,13 +397,13 @@ export type UpcomingRecurringEntry = {
   nextDayKey: string;
 };
 
-function resolveDayOfMonth(dayOfMonth: number, year: number, month: number): number {
+export function resolveDayOfMonth(dayOfMonth: number, year: number, month: number): number {
   const lastDay = new Date(year, month, 0).getDate();
   if (dayOfMonth === 0) return lastDay;
   return Math.min(dayOfMonth, lastDay);
 }
 
-function getDueDatesInMonth(
+export function getDueDatesInMonth(
   r: {
     frequency: string;
     dayOfMonth: number;

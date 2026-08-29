@@ -114,9 +114,13 @@ function SortableItem<T>({
       }
     }
 
+    // Do not spring ordinary rows into their measured positions. The first
+    // onLayout pass is automatic, and animating that correction makes cards
+    // visibly overlap before settling. Dragged rows still use the gesture
+    // offset and spring back in onFinalize.
     const y = isActive.value
       ? startY.value + dragOffset.value
-      : withSpring(targetY, SPRING);
+      : targetY;
 
     const h = heights.value[index] ?? estimatedHeight;
 
