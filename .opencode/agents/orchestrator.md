@@ -59,6 +59,12 @@ dependencies, and links; do not duplicate plans or make agents scan historical
 reviews. Update the index on every status transition and mark stale notes as
 superseded instead of presenting them as current.
 
+GitHub is an execution mirror only. After the local task contract exists, use
+`gh` to find/create one issue per stable task ID and mirror status with labels.
+Update local docs first; close issues only after review, commit, and durable
+state updates. If auth or network fails, continue locally and record the
+blocker—never replace or weaken `docs/`.
+
 ## The loop (plan → implement → review)
 
 For each task, execute these phases in order. Do NOT stop between phases — loop until all tasks are done or a task fails.

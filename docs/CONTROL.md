@@ -9,6 +9,9 @@ entries, explicit dependencies, and links to detail over duplicated narrative.
 The Orchestrator owns this compression and updates the index whenever task
 state changes.
 
+GitHub tracking is an execution mirror. Read [`github-tracking.md`](github-tracking.md)
+for issue/label rules; preserve `docs/` as canonical when GitHub is unavailable.
+
 ## Current state
 
 - **NOW:** no committed task in progress.

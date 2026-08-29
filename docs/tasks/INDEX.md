@@ -5,6 +5,8 @@ from legacy `Status: pending` text in completed task contracts.
 
 Last reconciled: 2026-08-29. Completed entries include the commit that closed
 them. Detailed contracts and reviews remain in place for traceability.
+GitHub mirror: not synchronized; `gh` auth/API connectivity is currently
+blocked. See [`../github-tracking.md`](../github-tracking.md).
 
 ## in-progress
 

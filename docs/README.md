@@ -21,6 +21,7 @@ Use that order before routing a task to a narrower document.
 5. [`tasks/`](tasks/) — implementation contracts. A task is not complete until
    its review passes, it is committed, and `refactor-state.md` records the
    commit.
+6. [`github-tracking.md`](github-tracking.md) — GitHub issue/label mirror rules.
 
 ## By concern
 
@@ -42,6 +43,7 @@ Use that order before routing a task to a narrower document.
 - Add a task before starting a multi-file architectural change.
 - Keep one task and one commit; link the commit in `refactor-state.md`.
 - The Orchestrator owns Git commits and durable state updates.
+- GitHub issues mirror stable task IDs; `docs/` remains canonical.
 - Record blockers and deviations immediately in `refactor-state.md`.
 - Keep historical reviews; do not delete them to make the directory look clean.
 - When a backlog item is completed, mark it `completed` with commit and evidence.

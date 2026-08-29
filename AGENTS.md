@@ -71,6 +71,11 @@ status, dependencies, and next work. Use stable IDs and links, avoid copying
 plans between files, keep current facts above historical detail, and mark
 stale/superseded notes. Update the index whenever status changes.
 
+GitHub Issues are an execution mirror for stable task IDs. The Orchestrator
+uses `gh` to create/update one issue per task and mirror status labels, but
+`docs/` always remains canonical. Update local docs first; if GitHub auth or
+network is unavailable, record the blocker and continue with the local workflow.
+
 ### Current improvement areas
 
 Use `docs/project-status.md` as the source of truth for sequencing these open
