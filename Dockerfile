@@ -8,6 +8,9 @@ ENV CI=1 \
 
 # Install deps first for better layer caching.
 COPY package.json package-lock.json ./
+# The root postinstall runs before the rest of the source tree is copied.
+# Copy its build-tool patch up front so npm ci can execute it successfully.
+COPY scripts/patch-expo-worker-chunks.js ./scripts/patch-expo-worker-chunks.js
 RUN npm ci --no-audit --no-fund
 
 # Copy the entire source tree in one layer. .dockerignore filters out
