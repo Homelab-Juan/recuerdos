@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository';
 import { useCurrentUserId } from '@/lib/auth';
 import { useSwipeableTab } from '@/shared/ui/components';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 import type { TransactionRow, TransactionKind } from '@/lib/types/finance';
 import type { TransactionId, AccountId, CategoryId, LoanId, SavingId, UserId } from '@/lib/types/branded';
 
@@ -57,41 +58,37 @@ type UpdateTransactionArgs = {
 export function useTransactions(args: UseTransactionsArgs) {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_transactions', 'finance_split_items', 'share_grants']);
-  const [transactions, setTransactions] = useState<TransactionRow[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState<unknown>();
-  const requestId = useRef(0);
-  const hasTransactions = useRef(false);
-
-  const load = useCallback(async () => {
-    const currentRequest = ++requestId.current;
-    if (!userId) return;
-    setIsLoading(!hasTransactions.current);
-    setIsRefreshing(hasTransactions.current);
-    setError(undefined);
-    try {
-      const data = await transactionRepository.list(userId, {
-        monthKey: args.monthKey,
-        accountId: args.accountId,
-      });
-      if (currentRequest === requestId.current) {
-        setTransactions(data);
-        hasTransactions.current = true;
-      }
-    } catch (e) {
-      console.error('[useTransactions] load failed', e);
-      if (currentRequest === requestId.current) setError(e);
-      // Keep the last successful snapshot visible during a failed refresh.
-    } finally {
-      if (currentRequest === requestId.current) {
-        setIsLoading(false);
-        setIsRefreshing(false);
-      }
-    }
+  const runtimeKey = userId
+    ? `user:${userId}:finance.transactions:v2:month=${args.monthKey ?? 'all'}&account=${args.accountId ?? 'all'}`
+    : `finance.transactions:anonymous:v2:month=${args.monthKey ?? 'all'}&account=${args.accountId ?? 'all'}`;
+  const load = useCallback(() => {
+    if (!userId) return Promise.resolve([] as TransactionRow[]);
+    return transactionRepository.list(userId, {
+      monthKey: args.monthKey,
+      accountId: args.accountId,
+    });
   }, [userId, args.monthKey, args.accountId]);
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['finance_transactions', 'finance_split_items', 'share_grants'],
+  }), [userId]);
+  const snapshot = useQueryRuntime<TransactionRow[]>(runtimeKey, load, runtimeOptions);
+  const previousRefreshKey = useRef(refreshKey);
+  const previousWriteCount = useRef(writeCount);
 
-  useEffect(() => { load(); }, [load, refreshKey, writeCount]);
+  useEffect(() => {
+    if (previousRefreshKey.current !== refreshKey || previousWriteCount.current !== writeCount) {
+      queryRuntime.invalidate({ key: runtimeKey });
+    }
+    previousRefreshKey.current = refreshKey;
+    previousWriteCount.current = writeCount;
+  }, [refreshKey, runtimeKey, writeCount]);
+
+  const transactions = snapshot?.data ?? [];
+  const hasSnapshot = snapshot?.data !== undefined;
+  const isLoading = !hasSnapshot && (snapshot === undefined || snapshot.isRefreshing);
+  const isRefreshing = hasSnapshot && snapshot?.isRefreshing === true;
+  const error = snapshot?.error;
 
   const createTransaction = async (payload: CreateTransactionArgs) => {
     const t0 = Date.now();

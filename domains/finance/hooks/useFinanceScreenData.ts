@@ -2,6 +2,7 @@ import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 import { t } from '@/i18n';
 import { getTodayKey } from '@/shared/utils/dateUtils';
 import { categoryRepository, loanRepository, recurringRepository } from '@/lib/repositories';
@@ -41,6 +42,10 @@ import { useStores } from './useStores';
 import { useTransactions } from './useTransactions';
 
 export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer';
+
+const PLANNING_CATEGORY_SCOPES = ['finance_categories', 'share_grants'] as const;
+const PLANNING_LOAN_SCOPES = ['finance_loans', 'share_grants'] as const;
+const PLANNING_RECURRING_SCOPES = ['finance_recurring', 'share_grants'] as const;
 
 export function useFinanceOverviewData(monthKey: string) {
   const { dashboard, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard(monthKey);
@@ -454,92 +459,59 @@ export function useFinancePlanningData() {
   const loanWriteCount = useWriteCount(['finance_loans', 'share_grants']);
   const recurringWriteCount = useWriteCount(['finance_recurring', 'share_grants']);
   const { monthKey, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard();
-  const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
-  const [loanStatus, setLoanStatus] = useState<{ loans: LoanStatusRow[] } | undefined>(undefined);
-  const [recurringStatus, setRecurringStatus] = useState<{ recurring: RecurringRow[] } | undefined>(undefined);
-  const [categoriesRefreshing, setCategoriesRefreshing] = useState(false);
-  const [loanRefreshing, setLoanRefreshing] = useState(false);
-  const [recurringRefreshing, setRecurringRefreshing] = useState(false);
-  const [error, setError] = useState<unknown>();
-  const loaded = useRef({ categories: false, loans: false, recurring: false });
-
+  const categoriesKey = userId ? `user:${userId}:finance.categories:v2:planning` : 'finance.categories:anonymous:v2:planning';
+  const categoriesLoad = useMemo(() => async () => {
+    if (!userId) return [] as FinanceCategory[];
+    return categoryRepository.list(userId) as unknown as FinanceCategory[];
+  }, [userId]);
+  const categoriesSnapshot = useQueryRuntime<FinanceCategory[]>(categoriesKey, categoriesLoad, {
+    userId: userId ?? undefined,
+    scopes: PLANNING_CATEGORY_SCOPES,
+  });
+  const previousCategoryWriteCount = useRef(categoryWriteCount);
   useEffect(() => {
-    if (!userId) {
-      setCategories([]);
-      loaded.current.categories = true;
-      setCategoriesRefreshing(false);
-      return;
-    }
-    let cancelled = false;
-    setCategoriesRefreshing(loaded.current.categories);
-    setError(undefined);
-    categoryRepository.list(userId).then((rows) => {
-      if (cancelled) return;
-      setCategories(rows as unknown as FinanceCategory[]);
-      loaded.current.categories = true;
-      setCategoriesRefreshing(false);
-    }).catch((e) => {
-      if (!cancelled) {
-        setCategories([]);
-        loaded.current.categories = true;
-        setError(e);
-        setCategoriesRefreshing(false);
-      }
-    });
-    return () => { cancelled = true; };
-  }, [userId, categoryWriteCount]);
+    if (previousCategoryWriteCount.current !== categoryWriteCount) queryRuntime.invalidate({ key: categoriesKey });
+    previousCategoryWriteCount.current = categoryWriteCount;
+  }, [categoriesKey, categoryWriteCount]);
 
+  const loansKey = userId ? `user:${userId}:finance.loan-status:v2:planning` : 'finance.loan-status:anonymous:v2:planning';
+  const loansLoad = useMemo(() => async () => {
+    if (!userId) return { loans: [] as LoanStatusRow[] };
+    return { loans: await loanRepository.getStatusList(userId) };
+  }, [userId]);
+  const loansSnapshot = useQueryRuntime<{ loans: LoanStatusRow[] }>(loansKey, loansLoad, {
+    userId: userId ?? undefined,
+    scopes: PLANNING_LOAN_SCOPES,
+  });
+  const previousLoanWriteCount = useRef(loanWriteCount);
   useEffect(() => {
-    if (!userId) {
-      setLoanStatus({ loans: [] });
-      loaded.current.loans = true;
-      setLoanRefreshing(false);
-      return;
-    }
-    let cancelled = false;
-    setLoanRefreshing(loaded.current.loans);
-    loanRepository.getStatusList(userId).then((rows) => {
-      if (cancelled) return;
-      setLoanStatus({ loans: rows });
-      loaded.current.loans = true;
-      setLoanRefreshing(false);
-    }).catch((e) => {
-      if (!cancelled) {
-        setLoanStatus({ loans: [] });
-        loaded.current.loans = true;
-        setError(e);
-        setLoanRefreshing(false);
-      }
-    });
-    return () => { cancelled = true; };
-  }, [userId, loanWriteCount]);
+    if (previousLoanWriteCount.current !== loanWriteCount) queryRuntime.invalidate({ key: loansKey });
+    previousLoanWriteCount.current = loanWriteCount;
+  }, [loanWriteCount, loansKey]);
 
+  const recurringKey = userId ? `user:${userId}:finance.recurring-list:v2:planning` : 'finance.recurring-list:anonymous:v2:planning';
+  const recurringLoad = useMemo(() => async () => {
+    if (!userId) return { recurring: [] as RecurringRow[] };
+    const rows = await recurringRepository.list(userId);
+    return { recurring: rows.map((row) => ({ ...row, recurringId: row.id })) as RecurringRow[] };
+  }, [userId]);
+  const recurringSnapshot = useQueryRuntime<{ recurring: RecurringRow[] }>(recurringKey, recurringLoad, {
+    userId: userId ?? undefined,
+    scopes: PLANNING_RECURRING_SCOPES,
+  });
+  const previousRecurringWriteCount = useRef(recurringWriteCount);
   useEffect(() => {
-    if (!userId) {
-      setRecurringStatus({ recurring: [] });
-      loaded.current.recurring = true;
-      setRecurringRefreshing(false);
-      return;
-    }
-    let cancelled = false;
-    setRecurringRefreshing(loaded.current.recurring);
-    recurringRepository.list(userId).then((rows) => {
-      if (cancelled) return;
-      setRecurringStatus({
-        recurring: rows.map((r) => ({ ...r, recurringId: r.id })) as RecurringRow[],
-      });
-      loaded.current.recurring = true;
-      setRecurringRefreshing(false);
-    }).catch((e) => {
-      if (!cancelled) {
-        setRecurringStatus({ recurring: [] });
-        loaded.current.recurring = true;
-        setError(e);
-        setRecurringRefreshing(false);
-      }
-    });
-    return () => { cancelled = true; };
-  }, [userId, recurringWriteCount]);
+    if (previousRecurringWriteCount.current !== recurringWriteCount) queryRuntime.invalidate({ key: recurringKey });
+    previousRecurringWriteCount.current = recurringWriteCount;
+  }, [recurringKey, recurringWriteCount]);
+
+  const categories = categoriesSnapshot?.data;
+  const loanStatus = loansSnapshot?.data;
+  const recurringStatus = recurringSnapshot?.data;
+  const categoriesRefreshing = Boolean(categoriesSnapshot?.data !== undefined && categoriesSnapshot.isRefreshing);
+  const loanRefreshing = Boolean(loansSnapshot?.data !== undefined && loansSnapshot.isRefreshing);
+  const recurringRefreshing = Boolean(recurringSnapshot?.data !== undefined && recurringSnapshot.isRefreshing);
+  const error = categoriesSnapshot?.error ?? loansSnapshot?.error ?? recurringSnapshot?.error;
 
   const { accounts, isLoading: accountsLoading, isRefreshing: accountsRefreshing, error: accountsError } = useVisibleAccounts();
 
