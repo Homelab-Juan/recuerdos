@@ -1,47 +1,57 @@
 import { useMemo, useCallback, useState } from 'react';
 
+import { getTodayKey, toDayKey } from '@/shared/utils/dateUtils';
 import { formatFinanceMonthLabel } from '../utils';
-import { toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
+import { useFinanceDashboardAsOf } from './useFinanceDashboardAsOf';
+import { toMonthKey } from './useFinanceDashboard';
 import { useFinanceScope } from './useFinanceScope';
 
 export function useFinanceOverview() {
-  const [selectedMonthDate, setSelectedMonthDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(new Date());
 
-  const monthKey = useMemo(() => toMonthKey(selectedMonthDate), [selectedMonthDate]);
-  const { dashboard, hasData, isLoading, isRefreshing } = useFinanceDashboard(monthKey);
+  const dayKey = useMemo(() => toDayKey(selectedDate), [selectedDate]);
+  const monthKey = useMemo(() => toMonthKey(selectedDate), [selectedDate]);
+  const { dashboard, hasData, isLoading, isRefreshing } = useFinanceDashboardAsOf(dayKey);
   const scope = useFinanceScope();
+  const isToday = dayKey === getTodayKey();
 
   const handlePrevMonth = useCallback(() => {
-    setSelectedMonthDate((prev) => {
+    setSelectedDate((prev) => {
       const d = new Date(prev);
-      d.setDate(1);
+      const currentDay = d.getDate();
       d.setMonth(d.getMonth() - 1);
+      if (d.getDate() !== currentDay) d.setDate(0);
       return d;
     });
   }, []);
 
   const handleNextMonth = useCallback(() => {
-    setSelectedMonthDate((prev) => {
+    setSelectedDate((prev) => {
       const d = new Date(prev);
-      d.setDate(1);
+      const currentDay = d.getDate();
       d.setMonth(d.getMonth() + 1);
+      if (d.getDate() !== currentDay) d.setDate(0);
       return d;
     });
   }, []);
 
-  const handlePrevYear = useCallback(() => {
-    setSelectedMonthDate((prev) => new Date(prev.getFullYear() - 1, prev.getMonth(), 1));
+  const handlePrevDay = useCallback(() => {
+    setSelectedDate((prev) => { const d = new Date(prev); d.setDate(d.getDate() - 1); return d; });
   }, []);
 
-  const handleNextYear = useCallback(() => {
-    setSelectedMonthDate((prev) => new Date(prev.getFullYear() + 1, prev.getMonth(), 1));
+  const handleNextDay = useCallback(() => {
+    setSelectedDate((prev) => { const d = new Date(prev); d.setDate(d.getDate() + 1); return d; });
+  }, []);
+
+  const goToToday = useCallback(() => {
+    setSelectedDate(new Date());
   }, []);
 
   return {
     isLoading,
     isRefreshing,
     hasData,
-    monthKey,
+    selectedDate, setSelectedDate, dayKey, monthKey, isToday,
     monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
     summary: dashboard?.summary,
     netWorth: dashboard?.accounts?.netWorth ?? 0,
@@ -56,10 +66,11 @@ export function useFinanceOverview() {
     recurringActual: dashboard?.recurringSummary?.actual ?? 0,
     recurringEffectiveCost: dashboard?.recurringSummary?.effectiveCost ?? 0,
     availableAfterObligations: dashboard?.accounts?.checkingMinusCreditBalance ?? 0,
+    todayExpenses: dashboard?.todayExpenses ?? 0,
+    selectedDayExpenses: dashboard?.selectedDayExpenses ?? 0,
     handlePrevMonth,
     handleNextMonth,
-    handlePrevYear,
-    handleNextYear,
+    handlePrevDay, handleNextDay, goToToday,
     scope,
   };
 }

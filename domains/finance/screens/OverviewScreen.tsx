@@ -12,6 +12,7 @@ import { devFinanceLog } from '../devLog';
 import { useFinanceOverview, useMonthlyPlanning, useOpenBillingCycles } from '../hooks';
 import { formatFinanceAmount, formatFinanceMonthLabel, formatFinanceSignedAmount } from '../utils';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 
 export function OverviewScreen() {
   const readyMarked = useRef(false);
@@ -66,11 +67,13 @@ export function OverviewScreen() {
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <View style={styles.monthNavWrapper}>
         <FinanceDatePicker
-          monthKey={overview.monthKey}
+          selectedDate={overview.selectedDate}
+          onDateChange={overview.setSelectedDate}
+          onPrevDay={overview.handlePrevDay}
+          onNextDay={overview.handleNextDay}
           onPrevMonth={overview.handlePrevMonth}
           onNextMonth={overview.handleNextMonth}
-          onPrevYear={overview.handlePrevYear}
-          onNextYear={overview.handleNextYear}
+          onGoToToday={overview.goToToday}
         />
       </View>
         <DataCardSection style={styles.totalCard} density="compact">
@@ -181,6 +184,11 @@ export function OverviewScreen() {
               contentAlign="center"
               infoAction={{ onPress: () => setHelpStat('credit'), accessibilityLabel: t('finance.credit_expense_help') }}
             />
+            {overview.isToday ? (
+              <StatCard density="compact" leading={<StatIcon emoji="☕" />} label={t('finance.today_expenses').toUpperCase()} value={amount(overview.todayExpenses)} valueColor={overview.todayExpenses > 0 ? colors.danger : undefined} labelNumberOfLines={2} valueNumberOfLines={2} cardStyle={statCardStyle} contentAlign="center" />
+            ) : overview.selectedDayExpenses > 0 ? (
+              <StatCard density="compact" leading={<StatIcon emoji="☕" />} label={t('finance.selected_day_expenses').toUpperCase()} value={amount(overview.selectedDayExpenses)} valueColor={overview.selectedDayExpenses > 0 ? colors.danger : undefined} labelNumberOfLines={2} valueNumberOfLines={2} cardStyle={statCardStyle} contentAlign="center" />
+            ) : null}
             <StatCard
               density="compact"
               leading={<StatIcon emoji="🔥" />}
@@ -265,7 +273,7 @@ export function OverviewScreen() {
         <Body color="subtext">{activeHelp?.body ?? ''}</Body>
       </Sheet>
       <Sheet visible={calendarVisible} onClose={() => setCalendarVisible(false)} title={t('finance.monthly_calendar')} subtitle={formatFinanceMonthLabel(overview.monthKey, 'long')} mode="single" scrollable maxHeight={700} footerActions={{ action: { label: t('common.close'), onPress: () => setCalendarVisible(false) } }}>
-        {monthlyPlanning.isLoading && !monthlyPlanning.model ? <ScreenSkeleton rows={5} showHeader={false} /> : monthlyPlanning.model ? <BudgetCalendarView model={monthlyPlanning.model} /> : <Body color="subtext">{t('finance.monthly_planning_empty')}</Body>}
+        {monthlyPlanning.isLoading && !monthlyPlanning.model ? <ScreenSkeleton rows={5} showHeader={false} /> : monthlyPlanning.error ? <Body color="danger" accessibilityRole="alert">{resolveErrorMessage(monthlyPlanning.error)}</Body> : monthlyPlanning.model ? <BudgetCalendarView model={monthlyPlanning.model} /> : <Body color="subtext">{t('finance.monthly_planning_empty')}</Body>}
       </Sheet>
     </Screen>
   );

@@ -1,6 +1,6 @@
 # finance-account-monthly-funding
 
-Status: blocked
+Status: completed
 Owner: Orchestrator → Planner → Designer → Builder → Reviewer
 Dependencies: share the normalized planning projection with `finance-budget-month-calendar`; calendar modal may be implemented independently after the shared model exists.
 
@@ -48,6 +48,16 @@ shared planning files. No funding UI, Budget integration, tests, or review
 exists. Resume with a fresh builder when delegation is available; first audit
 the partial shared planning implementation and preserve the approved formula.
 
+## Review failure (2026-08-29)
+
+Review: [`finance-month-planning-review`](../reviews/finance-month-planning-review.md).
+The shared implementation failed due to planning-source correctness, scope
+contamination, and missing UI/error/accessibility/test coverage.
+
+Final review remains failed because the shared projection bypasses canonical
+budget-rule frequency semantics and the implementation still has scope and
+theme/i18n/accessibility blockers. Review: [`finance-month-planning-final-review`](../reviews/finance-month-planning-final-review.md).
+
 ## Acceptance criteria
 
 - User can select a month and see an overall monthly requirement.
@@ -55,6 +65,11 @@ the partial shared planning implementation and preserve the approved formula.
 - Current balances refresh from local account/balance data and do not mutate account balances.
 - Unallocated planned costs are surfaced separately and included in the overall total only once.
 - Focused tests cover zero/low/sufficient/negative balances, month-end schedules, duplicate loan/recurring links, and unallocated costs.
+
+## Completion evidence
+
+- Commit: `baddb1c8`
+- Final review: [`finance-month-planning-final-review-5`](../reviews/finance-month-planning-final-review-5.md) — PASS.
 
 ## Expected files
 

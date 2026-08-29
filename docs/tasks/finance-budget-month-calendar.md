@@ -1,6 +1,6 @@
 # finance-budget-month-calendar
 
-Status: blocked
+Status: completed
 Owner: Orchestrator → Planner → Builder → Reviewer
 Dependencies: none
 
@@ -46,13 +46,31 @@ review exists. Resume with a fresh builder when delegation is available; first
 audit `domains/finance/utils/monthlyPlanning.ts` and
 `domains/finance/hooks/useMonthlyPlanning.ts` before extending them.
 
+## Review failure (2026-08-29)
+
+Review: [`finance-month-planning-review`](../reviews/finance-month-planning-review.md).
+The implementation failed because non-occurring recurrings were counted as
+undated, linked-loan deduplication was incomplete, existing dashboard day
+behavior was removed, unrelated `SortableList` work was included, and required
+UI/error/accessibility/test coverage was missing.
+
+Final review also found that budget rules bypass canonical frequency/yearly/
+goal projection, `SortableList` contamination remains, and new UI contains
+hardcoded color/text plus incomplete accessibility and active-budget coverage.
+Review: [`finance-month-planning-final-review`](../reviews/finance-month-planning-final-review.md).
+
 ## Acceptance criteria
 
-- User can switch Budget to the calendar view and navigate months.
+- User can open the calendar from Dashboard `Mes` and navigate the selected month.
 - Every included planned item appears on the correct day with source identification and amount.
 - Loan/recurring duplicates are not double-counted.
 - Calendar modal works on compact and wide layouts, follows `useTheme`, and has i18n in `i18n/es.ts` and `i18n/en.ts`.
 - Focused tests cover month boundaries, last-day schedules, deduplication, and empty months.
+
+## Completion evidence
+
+- Commit: `baddb1c8`
+- Final review: [`finance-month-planning-final-review-5`](../reviews/finance-month-planning-final-review-5.md) — PASS.
 
 ## Expected files
 

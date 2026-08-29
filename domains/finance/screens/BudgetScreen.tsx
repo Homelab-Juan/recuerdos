@@ -31,6 +31,7 @@ import {
 import { toMonthKey } from '../hooks/useFinanceDashboard';
 import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 
 /** Tablet/web cutoff for the table/planning view. The "useResponsiveLayout"
  *  hook reports `compact: true` below 380px width. We use a
@@ -301,7 +302,7 @@ export function BudgetScreen() {
           {/* Keep the last tree mounted while the active-budget key warms. */}
           {/* eslint-disable-next-line react-hooks/refs */}
           {viewMode === 'funding' ? (
-            monthlyPlanning.isLoading && !monthlyPlanning.model ? <ScreenSkeleton rows={4} showHeader={false} /> : monthlyPlanning.model ? <MonthlyFundingView model={monthlyPlanning.model} /> : <Body color="subtext" align="center" style={{ paddingVertical: 60 }}>{t('finance.monthly_planning_empty')}</Body>
+            monthlyPlanning.isLoading && !monthlyPlanning.model ? <ScreenSkeleton rows={4} showHeader={false} /> : monthlyPlanning.error ? <Body color="danger" align="center" accessibilityRole="alert" style={{ paddingVertical: 60 }}>{resolveErrorMessage(monthlyPlanning.error)}</Body> : monthlyPlanning.model ? <MonthlyFundingView model={monthlyPlanning.model} /> : <Body color="subtext" align="center" style={{ paddingVertical: 60 }}>{t('finance.monthly_planning_empty')}</Body>
           ) : treeLoading && !visibleTree ? (
             <ScreenSkeleton rows={3} showHeader={false} />
           ) : visibleTree && visibleTree.isEmpty ? (

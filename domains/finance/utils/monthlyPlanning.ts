@@ -1,3 +1,5 @@
+import { nextBusinessDay, previousBusinessDay } from '@/shared/utils/dateUtils';
+
 export type PlannedItemSource = 'recurring' | 'loan' | 'budgetRule';
 export type PlannedItemKind = 'expense' | 'income' | 'transfer';
 
@@ -33,6 +35,23 @@ export type PlanningSource = {
 
 export type PlanningAccount = { id: string; name: string; currentBalance: number; type?: string };
 
+export type LoanPlanningLink = { id: string; convexId?: string; recurringId?: string };
+export type RecurringPlanningLink = { id: string; convexId?: string; loanId?: string };
+
+/** True when a loan already has a recurring cash-flow row to represent it. */
+export function isLoanCoveredByRecurring(
+  loan: LoanPlanningLink,
+  recurrings: RecurringPlanningLink[],
+): boolean {
+  const loanIds = new Set([loan.id, loan.convexId].filter(Boolean).map(String));
+  const recurringIds = new Set([loan.recurringId].filter(Boolean).map(String));
+  return recurrings.some((recurring) =>
+    (recurring.loanId && loanIds.has(String(recurring.loanId))) ||
+    recurringIds.has(recurring.id) ||
+    (!!recurring.convexId && recurringIds.has(String(recurring.convexId))),
+  );
+}
+
 export type MonthlyPlanningModel = {
   monthKey: string;
   datedItems: MonthlyPlannedItem[];
@@ -54,6 +73,7 @@ export function buildMonthlyPlanningModel(
   for (const source of sources) {
     const amount = Math.abs(Number(source.amount));
     if (!Number.isFinite(amount) || amount <= 0) continue;
+    if (!source.dayKeys?.length && source.source !== 'budgetRule') continue;
     const days = source.dayKeys?.length ? source.dayKeys : [undefined];
     for (const dayKey of days) {
       const id = `${source.source}:${source.id}:${dayKey ?? 'undated'}:${source.accountId ?? 'unallocated'}`;
@@ -90,4 +110,41 @@ export function monthKeyParts(monthKey: string): { year: number; month: number }
 
 export function formatDayKey(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * Returns recurring dates by effective payment date. A weekend adjustment can
+ * move a scheduled date into the adjacent month, so include both boundaries
+ * while keeping the selected month as the final source of truth.
+ */
+export function getEffectiveRecurringDayKeys(
+  monthKey: string,
+  weekendRule: string | null | undefined,
+  getScheduledDays: (year: number, month: number) => number[],
+): string[] {
+  const { year, month } = monthKeyParts(monthKey);
+  const offsets = weekendRule === 'next' || weekendRule === 'previous' ? [-1, 0, 1] : [0];
+  const dayKeys = new Set<string>();
+
+  for (const offset of offsets) {
+    const scheduledMonth = new Date(year, month - 1 + offset, 1);
+    const scheduledYear = scheduledMonth.getFullYear();
+    const scheduledMonthNumber = scheduledMonth.getMonth() + 1;
+    for (const scheduledDay of getScheduledDays(scheduledYear, scheduledMonthNumber)) {
+      const scheduledDate = new Date(scheduledYear, scheduledMonthNumber - 1, scheduledDay);
+      const effectiveDate = weekendRule === 'next'
+        ? nextBusinessDay(scheduledDate)
+        : weekendRule === 'previous'
+          ? previousBusinessDay(scheduledDate)
+          : scheduledDate;
+      const effectiveDayKey = formatDayKey(
+        effectiveDate.getFullYear(),
+        effectiveDate.getMonth() + 1,
+        effectiveDate.getDate(),
+      );
+      if (effectiveDayKey.startsWith(monthKey)) dayKeys.add(effectiveDayKey);
+    }
+  }
+
+  return [...dayKeys].sort();
 }

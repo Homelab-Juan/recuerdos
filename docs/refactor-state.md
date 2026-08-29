@@ -65,8 +65,8 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - Category visibility correctness is blocked/not committed: the full test suite includes a directly related stale `useFinanceCategories` contract failure after changing `listAll` to require `userId`. No security-sensitive change was committed; reconcile the test/API contract before retrying.
 
 ## Backlog / Suggested next steps
-- [ ] finance-budget-month-calendar — new Budget calendar view for dated recurring, loan, and planned items; planner analysis complete, awaiting design decisions and implementation.
-- [ ] finance-account-monthly-funding — per-account monthly requirement and transfer-needed recommendation; planner analysis complete, should share normalized planned-item semantics with the calendar task.
+- [x] finance-budget-month-calendar — completed in `baddb1c8`: Dashboard `Mes` calendar modal with shared monthly planning projection.
+- [x] finance-account-monthly-funding — completed in `baddb1c8`: Budget per-account monthly requirement and transfer-needed view.
 - [ ] sync-conflict-protocol — design versioned base/local/remote snapshots and optimistic concurrency checks before applying remote overwrites.
 - [ ] sync-durable-conflicts — add user-scoped durable conflict records with Keep local, Keep remote, and Review later actions.
 - [ ] sync-field-level-merge-ui — support three-way field merging and prompt only when both devices changed the same field.
@@ -92,6 +92,9 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 
 ## Deviations from plan
 - finance monthly planning views: revised placement is Dashboard `Mes` modal for the calendar and Presupuesto funding view. Builder delegation hit the platform usage limit after creating partial `domains/finance/utils/monthlyPlanning.ts` and `domains/finance/hooks/useMonthlyPlanning.ts`; no UI, tests, review, or commit exists. Resume with a fresh builder and audit those files first.
+- finance monthly planning views: independent review failed commits `4eb5a3dc` and `15976ca7`. Blockers: non-occurring recurrings counted as undated, incomplete linked-loan deduplication, removal of existing dashboard day behavior, unrelated `SortableList` contamination, and missing UI/error/accessibility/test coverage. Stop until corrected; see `docs/reviews/finance-month-planning-review.md`.
+- finance monthly planning views: final independent review failed the repair diff. Blockers: budget rules bypass canonical frequency/yearly/goal projection, `SortableList` contamination remains, hardcoded calendar color and dashboard text violate theme/i18n rules, and accessibility plus active-budget coverage is incomplete. No commit accepted; see `docs/reviews/finance-month-planning-final-review.md`.
+- finance monthly planning views: final review passed in `finance-month-planning-final-review-5`; committed as `baddb1c8`. Remaining repository TypeScript failures are pre-existing baseline errors.
 - perf-10: Initial review found a first-frame/DB-readiness race and stale previous-user dashboard state after logout/identity mismatch. A follow-up builder pass added explicit first-frame state and user-scope invalidation tests; independent review passed. Full typecheck still has unrelated pre-existing errors outside the task files.
 - p3-01: Task spec Step 2 showed `@/lib/finance/budgetMath` for the re-export shim, but the Convex bundler doesn't resolve `@/` aliases outside `convex/`. Fixed to use relative path `../../lib/finance/budgetMath` instead.
 - p3-02: `dayDiff` in `shared/utils/dateUtils.ts` uses local-noon date anchoring (`dayKey + 'T12:00:00'`) while the original in `convex/shared/dateUtils.ts` uses UTC midnight. Both produce identical results for integer day-counting because the timezone offset cancels when both inputs share the same anchor.
