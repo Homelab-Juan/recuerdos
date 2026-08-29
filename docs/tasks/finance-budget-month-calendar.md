@@ -1,16 +1,16 @@
 # finance-budget-month-calendar
 
-Status: to-do
+Status: in-progress
 Owner: Orchestrator → Planner → Builder → Reviewer
 Dependencies: none
 
 ## Goal
 
-Add a month-calendar view to Budget, exposed as a new view button beside the existing budget/pillar views. For the selected month, show planned dated items: active monthly/recurring payments, loan installments, and budgeted planned amounts the user has intentionally configured.
+Add a reusable month-calendar modal opened from the Finance Dashboard’s `Mes` section. For the selected month, show planned dated items: active monthly/recurring payments, loan installments, and budgeted planned amounts the user has intentionally configured.
 
 ## Scope
 
-- Reuse the existing Budget month navigation and local-first repository/hook chain.
+- Reuse the existing Finance Dashboard month context and local-first repository/hook chain.
 - Define one normalized calendar-item model for recurring items, loans, and budget rules, including date, amount, label, account/category context, and source kind.
 - Resolve collisions and month-end day handling consistently with existing recurring schedule logic.
 - Add responsive calendar UI, empty/loading states, accessibility labels, and both Spanish and English translations.
@@ -18,7 +18,7 @@ Add a month-calendar view to Budget, exposed as a new view button beside the exi
 
 ## Decisions required from Planner/Designer
 
-- Whether the calendar is a new `viewMode` or a sibling tab, while keeping the requested button next to pillars.
+- Whether the modal opens from the whole `Mes` card or only the monthly summary content; default recommendation is the whole section/card with an explicit accessibility label.
 - Exact inclusion semantics for budget rules that have no specific day; do not invent dates silently—surface them as undated/planned or define a documented fallback.
 - How loan schedules and recurring records are deduplicated when a loan already creates a recurring entry.
 - Whether selecting a day opens existing transaction/planning UI or is read-only in the first slice.
@@ -43,9 +43,9 @@ Add a month-calendar view to Budget, exposed as a new view button beside the exi
 - User can switch Budget to the calendar view and navigate months.
 - Every included planned item appears on the correct day with source identification and amount.
 - Loan/recurring duplicates are not double-counted.
-- Calendar works on compact and wide layouts, follows `useTheme`, and has i18n in `i18n/es.ts` and `i18n/en.ts`.
+- Calendar modal works on compact and wide layouts, follows `useTheme`, and has i18n in `i18n/es.ts` and `i18n/en.ts`.
 - Focused tests cover month boundaries, last-day schedules, deduplication, and empty months.
 
 ## Expected files
 
-Planner must confirm exact paths. Likely areas: `domains/finance/screens/BudgetScreen.tsx`, `domains/finance/components/budget/`, `domains/finance/hooks/`, finance planning repositories/utils, locale files, and co-located tests.
+Planner must confirm exact paths. Likely areas: `domains/finance/screens/OverviewScreen.tsx`, `domains/finance/components/dashboard/`, a reusable planning/calendar component and hook, finance planning repositories/utils, locale files, and co-located tests.

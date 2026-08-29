@@ -5,7 +5,7 @@
 
 ## Decision
 
-Both Budget calendar and account-funding views consume one pure, month-scoped
+The Finance Dashboard calendar modal and Budget account-funding view consume one pure, month-scoped
 normalized planned-item projection built from local repository data. The
 projection distinguishes dated and undated items, preserves source identity,
 and calculates account funding from current balances.

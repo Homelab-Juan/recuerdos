@@ -915,7 +915,7 @@ const en = {
     tab_bubbles: "Budget",
     tab_recurrentes: "Recurring",
     tab_prestamos: "Loans",
-    tab_plantillas: "Templates",
+    tab_plantillas: "Configuration",
     tab_accounts: "Cuentas",
 
     // Pillar list view (drill-down).

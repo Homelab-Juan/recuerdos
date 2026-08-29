@@ -727,15 +727,17 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
   }, []);
 
   if ((!layout && !currentLevelRef.current?.bubbles.length) || (isLoading && !currentLevelRef.current?.bubbles.length)) {
+    const stableLevel = currentLevelRef.current;
     return (
       <>
         <BubbleBreadcrumb
-          activeName={active.name}
-          realized={active.R}
-          planned={active.P}
-          childCount={active.childCount}
-          canGoBack={path.length > 0}
+          activeName={stableLevel?.active.name ?? ''}
+          realized={stableLevel?.active.R ?? 0}
+          planned={stableLevel?.active.P ?? 0}
+          childCount={stableLevel?.active.childCount ?? 0}
+          canGoBack={stableLevel ? path.length > 0 : false}
           onBack={handleBack}
+          placeholder={!stableLevel}
         />
         <View style={styles.canvas} />
       </>

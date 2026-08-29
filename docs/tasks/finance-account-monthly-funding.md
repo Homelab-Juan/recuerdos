@@ -1,8 +1,8 @@
 # finance-account-monthly-funding
 
-Status: to-do
+Status: in-progress
 Owner: Orchestrator → Planner → Designer → Builder → Reviewer
-Dependencies: none; coordinate shared planning calculations with `finance-budget-month-calendar` if both are implemented together.
+Dependencies: share the normalized planning projection with `finance-budget-month-calendar`; calendar modal may be implemented independently after the shared model exists.
 
 ## Goal
 

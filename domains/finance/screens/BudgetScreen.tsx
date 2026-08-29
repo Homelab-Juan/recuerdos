@@ -313,7 +313,12 @@ export function BudgetScreen() {
     </>
   );
 
-  const plantillasContent = <BudgetTabContent />;
+  const plantillasContent = (
+    <>
+      <CategoriesStoresBar />
+      <BudgetTabContent />
+    </>
+  );
 
   const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, plantillas: 1 };
   const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'plantillas' };
@@ -321,9 +326,6 @@ export function BudgetScreen() {
   return (
     <>
       <View style={{ flex: 1 }}>
-        <View style={{ paddingHorizontal: 8 }}>
-          <CategoriesStoresBar />
-        </View>
         <SwipeableTabs
           initialIndex={TAB_INDEX[tab]}
           onChangeTab={(index) => setTab(INDEX_TAB[index])}

@@ -9,6 +9,8 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 
 ## in-progress
 
+- [`finance-budget-month-calendar`](finance-budget-month-calendar.md) — Dashboard `Mes` modal calendar; shared monthly planning projection.
+- [`finance-account-monthly-funding`](finance-account-monthly-funding.md) — Budget per-account monthly requirement and transfer-needed view.
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail.
 - [`perf-15-health-measurement-write-path`](perf-15-health-measurement-write-path.md) — narrow repeated measurement-chip persistence to the measurement tracker.
 - [`perf-14-health-toggle-frame-priority`](perf-14-health-toggle-frame-priority.md) — prioritize optimistic chip rendering before setup persistence.
@@ -18,8 +20,6 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 
 Ordered by dependency and user value:
 
-0. [`finance-budget-month-calendar`](finance-budget-month-calendar.md) — month calendar of recurring, loan, and planned budget items; planner analysis complete.
-0. [`finance-account-monthly-funding`](finance-account-monthly-funding.md) — per-account monthly requirement and transfer-needed recommendation; planner analysis complete.
 
 1. [`sync-conflict-protocol`](sync-conflict-protocol.md) — [#4](https://github.com/moto999999/recuerdos/issues/4) — versioned
    base/local/remote snapshots and optimistic concurrency.

@@ -7,10 +7,10 @@
 ## Goal
 
 Provide one month-scoped, local-first planned-cash-flow projection consumed by
-both Budget views:
+two finance surfaces:
 
-- Calendar: dated planned items plus a visible undated section.
-- Account funding: monthly requirement, current balance, and transfer needed.
+- Dashboard calendar modal: dated planned items plus a visible undated section.
+- Budget account-funding view: monthly requirement, current balance, and transfer needed.
 
 The projection is read-only. It must not create transactions, alter balances,
 or call Convex directly.
@@ -108,8 +108,9 @@ costs are shown separately and do not receive an invented destination account.
 ## Data flow
 
 ```text
+Finance Dashboard / `Mes` modal(monthKey)
+  └─ useBudgetCalendar(monthKey, budgetId)
 BudgetScreen(selectedMonthKey, activeBudget)
-  ├─ useBudgetCalendar(monthKey, budgetId)
   └─ useBudgetMonthlyFunding(monthKey, budgetId)
        └─ monthlyPlanningRepository/read adapter
             ├─ accountRepository.list(userId)
@@ -130,10 +131,14 @@ recurring, loans, loan rate periods, accounts/balances, categories, and grants.
 
 ## View integration
 
-Extend `PresupuestoViewMode` with `calendar` and `funding` in one coordinated
-change. Add both buttons beside the existing bubble/list/table controls,
-subject to the existing responsive table rule. Reuse BudgetScreen's selected
-month navigation for both new modes; funding and calendar are month views.
+Extend `PresupuestoViewMode` with `funding` only. Add the funding button beside
+the existing bubble/list/table controls, subject to the existing responsive
+table rule. Reuse BudgetScreen's selected month navigation for the funding view.
+
+The calendar is opened from the Finance Dashboard `Mes` section and rendered
+in a modal. The modal owns close behavior and reuses the dashboard's selected
+month; it must not create a second conflicting month state. The calendar
+component itself remains reusable and read-only.
 
 `BudgetScreen` remains orchestration-only: select mode, pass month/model,
 render loading/error/empty states. `BudgetCalendarView` renders seven columns
