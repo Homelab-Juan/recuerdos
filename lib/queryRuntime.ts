@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 export type QueryRuntimeOptions = {
+  enabled?: boolean;
   scopes?: readonly string[];
   userId?: string;
   staleTimeMs?: number;
@@ -233,8 +234,12 @@ export function useQueryRuntime<T>(key: string, loader: () => Promise<T>, option
   );
 
   useEffect(() => {
+    if (options.enabled === false) return;
     void queryRuntime.fetch(key, loader, options).catch(() => undefined);
-  }, [key, loader, options.userId, options.scopes, options.staleTimeMs, options.retentionMs]);
+  // Loaders are commonly closures created by hooks. The cache key is the
+  // identity boundary; changing the closure must not restart a read.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, options.enabled, options.userId, options.scopes, options.staleTimeMs, options.retentionMs]);
 
   return snapshot;
 }

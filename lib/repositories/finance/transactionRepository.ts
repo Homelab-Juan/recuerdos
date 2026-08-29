@@ -68,6 +68,7 @@ function toTransactionRow(row: typeof financeTransactions.$inferSelect, category
     amount: row.amount,
     ...(categoryId ? { categoryId: categoryId as TransactionRow['categoryId'] } : {}),
     kind: row.kind as TransactionRow['kind'],
+    ...(row.source ? { source: row.source } : {}),
     ...(row.pillar ? { pillar: row.pillar as TransactionRow['pillar'] } : {}),
     ...(row.name ? { name: row.name } : {}),
     ...(row.storeId ? { storeId: row.storeId as TransactionRow['storeId'] } : {}),

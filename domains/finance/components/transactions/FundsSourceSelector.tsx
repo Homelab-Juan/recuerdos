@@ -32,7 +32,7 @@ export function FundsSourceSelector({ pillar, transactionAmount, initialLines, o
 
   return <View style={styles.root}>
     <View style={styles.heading}><Body style={{ color: colors.text, fontWeight: '700' }}>{t('finance.funds_source_title')}</Body><Caption color="subtext">{t('finance.funds_source_total', { amount: formatFinanceAmount(Math.abs(transactionAmount)) })}</Caption></View>
-    <View style={styles.addRow}><Body style={{ color: colors.text }}>{t('finance.funds_source_selected_goals')}</Body><Button label={t('finance.add_priority_goal')} variant="secondary" fullWidth={false} onPress={() => setGoalPickerVisible(true)} /></View>
+    <View style={styles.addRow}><Body style={{ color: colors.text }}>{t('finance.funds_source_selected_goals')}</Body><View style={styles.addActions}><Button label={t('finance.funds_source_all')} variant="secondary" fullWidth={false} onPress={funds.selectAllGoals} /><Button label={t('finance.add_priority_goal')} variant="secondary" fullWidth={false} onPress={() => setGoalPickerVisible(true)} /></View></View>
     {selectedGoals.map((goal, index) => <View key={goal.id} style={[styles.selectedGoal, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.goalNumber}>{index + 1}.</Body><Body style={styles.goalName}>{goal.name}</Body><Caption color="subtext">{t('finance.funds_source_available', { amount: formatFinanceAmount(goal.available) })}</Caption><Pressable onPress={() => funds.removeGoal(goal.id)}><Caption color="danger">{t('common.delete')}</Caption></Pressable></View>)}
     {funds.lines.map((line, index) => {
       const sourceId = line.goalId ?? line.sourceId
@@ -47,6 +47,7 @@ const styles = StyleSheet.create({
   root: { width: '100%', alignSelf: 'flex-start', flexGrow: 0, flexShrink: 0, gap: 8 },
   heading: { gap: 3 },
   addRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  addActions: { flexDirection: 'row', gap: 6 },
   selectedGoal: { minHeight: 42, borderWidth: 1, borderRadius: 8, padding: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   goalNumber: { width: 24, fontWeight: '700' },
   goalName: { flex: 1 },

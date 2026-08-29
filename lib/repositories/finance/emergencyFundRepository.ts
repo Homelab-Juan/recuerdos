@@ -350,6 +350,57 @@ async function topUp(params: {
   return { data: updatedFund, queued: true }
 }
 
+async function update(params: {
+  userId: string
+  emergencyFundId: EmergencyFundId
+  name: string
+  targetAmount: number
+  allocations?: Array<{ accountId: AccountId; amount: number }>
+}): Promise<WriteResult<EmergencyFund>> {
+  const fund = await getById(params.userId, params.emergencyFundId)
+  if (!fund) fail('emergency_fund_not_found')
+
+  const name = params.name.trim()
+  if (!name || !Number.isFinite(params.targetAmount) || params.targetAmount <= 0) {
+    fail('emergency_fund_invalid_target')
+  }
+  if (params.allocations) {
+    const total = params.allocations.reduce((sum, line) => sum + line.amount, 0)
+    if (params.allocations.some((line) => !Number.isFinite(line.amount) || line.amount < 0) || Math.abs(total - fund.totalAllocated) > 0.0001) fail('emergency_fund_allocation_total_mismatch')
+    const accounts = await loadSavingsAccounts(params.userId)
+    const accessible = new Set(accounts.map((account) => String(account.accountId)))
+    if (params.allocations.some((line) => !accessible.has(String(line.accountId)))) fail('emergency_fund_account_not_accessible')
+  }
+
+  const now = Date.now()
+  const updatedFund: EmergencyFund = { ...fund, name, targetAmount: params.targetAmount, updatedAt: now }
+  const db = await getDb()
+  await db
+    .update(financeEmergencyFunds)
+    .set({ name, targetAmount: params.targetAmount, updatedAt: now })
+    .where(eq(financeEmergencyFunds.convexId, params.emergencyFundId as string))
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_emergency_funds',
+    recordId: params.emergencyFundId as string,
+    payload: updatedFund as unknown as Record<string, unknown>,
+  })
+
+  if (params.allocations) {
+    const oldRows = await db.select().from(financeEmergencyFundAllocations).where(and(eq(financeEmergencyFundAllocations.userId, params.userId), eq(financeEmergencyFundAllocations.emergencyFundId, params.emergencyFundId as string))).all()
+    await db.delete(financeEmergencyFundAllocations).where(and(eq(financeEmergencyFundAllocations.userId, params.userId), eq(financeEmergencyFundAllocations.emergencyFundId, params.emergencyFundId as string)))
+    for (const oldRow of oldRows) await enqueueWrite({ operation: 'delete', tableName: 'finance_emergency_fund_allocations', recordId: oldRow.id, payload: { id: oldRow.id } })
+    for (const line of params.allocations.filter((candidate) => candidate.amount > 0)) {
+      const id = generateId()
+      const allocationAccountId = (await resolveFkField('finance_accounts', line.accountId as string)) ?? line.accountId
+      const row = { id, userId: params.userId, emergencyFundId: params.emergencyFundId as string, accountId: allocationAccountId as string, amount: line.amount, createdAt: now, updatedAt: now, convexId: id }
+      await db.insert(financeEmergencyFundAllocations).values(row)
+      await enqueueWrite({ operation: 'insert', tableName: 'finance_emergency_fund_allocations', recordId: id, payload: { id, userId: params.userId, emergencyFundId: params.emergencyFundId as string, accountId: allocationAccountId as string, amount: line.amount, createdAt: now, updatedAt: now } })
+    }
+  }
+  return { data: updatedFund, queued: true }
+}
+
 async function deactivate(
   userId: string,
   fundId: EmergencyFundId,
@@ -401,6 +452,7 @@ export const emergencyFundRepository = {
   getAccountBalances,
   getSelectedAccountCapacity,
   create,
+  update,
   topUp,
   deactivate,
   listAllocations,

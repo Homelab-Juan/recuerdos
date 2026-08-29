@@ -22,11 +22,10 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('sectionHeader')
     expect(SOURCE).toContain('PILLAR_COLORS.savings')
     expect(SOURCE).toContain('PILLAR_COLORS.investment')
-    expect(SOURCE).toContain('onPress={() => setSelectedGoal')
-    expect(SOURCE).toContain('plannedMonthly')
-    expect(SOURCE).toContain('wealth.goal_monthly_contribution')
-    expect(SOURCE).toContain('wealth.goal_pace')
-    expect(SOURCE).toContain('wealth.goal_deadline')
+    expect(SOURCE).toContain('setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })')
+    expect(SOURCE).toContain('formatFinanceAmount(goal.targetAmount)')
+    expect(SOURCE).toContain('formatFinanceAmount(current)} / ${formatFinanceAmount(goal.targetAmount)}')
+    expect(SOURCE).toContain('isGeneralSavingsGoal')
     expect(SOURCE).toContain('onEdit={() =>')
   })
 
@@ -77,7 +76,7 @@ describe('Wealth screen contract', () => {
   })
 
   it('switches to a goal-exceeded visual state when the fund exceeds its target', () => {
-    expect(SOURCE).toContain('emergencyFund.fund.totalAllocated > emergencyFund.fund.targetAmount')
+    expect(SOURCE).toContain('fund.totalAllocated > fund.targetAmount')
     expect(SOURCE).toContain('wealth.emergency_fund_goal_exceeded')
   })
 

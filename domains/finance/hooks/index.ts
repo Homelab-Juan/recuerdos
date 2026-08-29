@@ -40,6 +40,7 @@ export type {
   UseGlobalCreateReturn,
 } from './useGlobalCreate';
 export { useGoalForm } from './useGoalForm';
+export { usePersistedOrder } from './usePersistedOrder';
 export { useWealthAllocationPriority } from './useWealthAllocationPriority';
 export { useMonthlySummary } from './useMonthlySummary';
 export { usePaginatedTransactions } from './usePaginatedTransactions';
@@ -133,7 +134,7 @@ export type { ReceiptExtractionState, UseReceiptExtractionReturn } from './useRe
 export { useOpenBillingCycles } from './useOpenBillingCycles';
 export type { OpenBillingCycleRow } from './useOpenBillingCycles';
 export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries';
-export { createWealthManagementPrewarmJob, useWealthManagement } from './useWealthManagement';
+export { GENERAL_SAVINGS_GOAL_ID, createWealthManagementPrewarmJob, isGeneralSavingsGoal, useWealthManagement } from './useWealthManagement';
 export type { GoalProgress } from './useWealthManagement';
 export { useSavingsGoalRecurrings } from './useSavingsGoalRecurrings';
 export type { EligibleGoalRecurring } from './useSavingsGoalRecurrings';

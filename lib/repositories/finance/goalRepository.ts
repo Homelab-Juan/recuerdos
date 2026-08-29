@@ -302,6 +302,7 @@ async function listWithProgress(
 
 async function contributeToGeneralSavings(params: {
   userId: string
+  goalName: string
   amount: number
   selection: EmergencyFundAccountSelection
   accounts: EmergencyFundAccountBalance[]
@@ -323,7 +324,7 @@ async function contributeToGeneralSavings(params: {
     await transactionRepository.create({
       userId: params.userId as never,
       accountId: account.accountId,
-      name: 'Aportación a Ahorro general',
+      name: `Aportación a ${params.goalName}`,
       amount: contribution,
       kind: 'expense',
       pillar: 'savings',

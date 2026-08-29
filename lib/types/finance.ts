@@ -127,6 +127,7 @@ export type TransactionRow = {
   amount: number;
   categoryId?: CategoryId;
   kind: TransactionKind;
+  source?: string;
   pillar?: FinancePillar;
   parentName?: string;
   name?: string;

@@ -50,6 +50,11 @@ type DataCardHeaderValue = {
   valueNumberOfLines?: number;
 };
 
+type DataCardSummary = {
+  value: string;
+  valueColor?: MetaColor;
+};
+
 type DataCardProgress = {
   ratio: number;
   color?: string;
@@ -96,6 +101,7 @@ type DataCardProps = {
    * `amount` instead.
    */
   headerValue?: DataCardHeaderValue;
+  summary?: DataCardSummary;
   amount?: DataCardAmount;
   progress?: DataCardProgress;
   hint?: string;
@@ -138,6 +144,7 @@ export function DataCard({
   metaColumns = 'auto',
   divider = false,
   headerValue,
+  summary,
   amount,
   progress,
   hint,
@@ -271,6 +278,19 @@ export function DataCard({
           </View>
         ) : null}
       </View>
+
+      {summary ? (
+        <Body
+          style={[
+            { fontWeight: '700', fontSize: 18 },
+            summary.valueColor ? { color: colors[summary.valueColor] } : null,
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {summary.value}
+        </Body>
+      ) : null}
 
       {hasMeta ? (
         <View

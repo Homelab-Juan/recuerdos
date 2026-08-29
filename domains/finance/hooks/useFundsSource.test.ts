@@ -57,4 +57,10 @@ describe('FundsSourceSelector component', () => {
     const content = fs.readFileSync(SELECTOR, 'utf-8')
     expect(content).toMatch(/onChange(?:Ref\.current)?\(/)
   })
+
+  it('supports selecting all named source goals at once', () => {
+    const content = fs.readFileSync(SELECTOR, 'utf-8')
+    expect(content).toContain("finance.funds_source_all")
+    expect(content).toContain('funds.selectAllGoals')
+  })
 })

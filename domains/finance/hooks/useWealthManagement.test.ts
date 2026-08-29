@@ -53,4 +53,10 @@ describe('useWealthManagement emergency-fund integration', () => {
     expect(SOURCE).toContain('savingsAccounts: EmergencyFundAccountBalance[]');
     expect(SOURCE).toContain('wealthTotals: WealthTotals');
   });
+
+  it('exposes unallocated savings as a reservable system goal', () => {
+    expect(SOURCE).toContain('GENERAL_SAVINGS_GOAL_ID');
+    expect(SOURCE).toContain("t('wealth.general_savings')");
+    expect(SOURCE).toContain('contributeToGeneralSavings');
+  });
 });

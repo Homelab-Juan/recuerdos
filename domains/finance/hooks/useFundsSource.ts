@@ -22,6 +22,7 @@ export type UseFundsSourceResult = {
   selectedGoalIds: string[]
   setSelectedGoalIds: (ids: string[]) => void
   addGoal: (id: string) => void
+  selectAllGoals: () => void
   removeGoal: (id: string) => void
 }
 
@@ -125,6 +126,10 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     setAmountsByGoal((prev) => (prev[id] !== undefined ? prev : { ...prev, [id]: 0 }))
   }, [priorityConfig])
 
+  const selectAllGoals = useCallback(() => {
+    priorityConfig.setSelectedGoalIds(goals.map((goal) => goal.id))
+  }, [goals, priorityConfig])
+
   const removeGoal = useCallback((id: string) => {
     priorityConfig.removeGoal(id)
     setAmountsByGoal((prev) => {
@@ -160,6 +165,7 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     selectedGoalIds: priorityConfig.selectedGoalIds,
     setSelectedGoalIds: priorityConfig.setSelectedGoalIds,
     addGoal,
+    selectAllGoals,
     removeGoal,
   }
 }

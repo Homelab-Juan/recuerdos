@@ -254,6 +254,11 @@ export function useWealthManagement() {
     await emergencyFundRepository.topUp({ userId, emergencyFundId: params.emergencyFundId, amount: params.amount, selection: params.selection })
   }, [userId])
 
+  const updateEmergencyFund = useCallback(async (params: { emergencyFundId: EmergencyFundId; name: string; targetAmount: number; allocations?: Array<{ accountId: string; amount: number }> }) => {
+    if (!userId) return
+    await emergencyFundRepository.update({ userId, ...params, allocations: params.allocations?.map((line) => ({ ...line, accountId: line.accountId as never })) })
+  }, [userId])
+
   const deactivateEmergencyFund = useCallback(async (emergencyFundId: EmergencyFundId) => {
     if (!userId) return
     await emergencyFundRepository.deactivate(userId, emergencyFundId)
@@ -262,7 +267,7 @@ export function useWealthManagement() {
   const contributeToGoal = useCallback(async (params: { goalId: string; goalName: string; amount: number; selection: EmergencyFundAccountSelection }) => {
     if (!userId) return
     if (String(params.goalId) === String(GENERAL_SAVINGS_GOAL_ID)) {
-      await goalRepository.contributeToGeneralSavings({ userId, amount: params.amount, selection: params.selection, accounts: data?.availableSavingsAccounts ?? [] })
+      await goalRepository.contributeToGeneralSavings({ userId, goalName: params.goalName, amount: params.amount, selection: params.selection, accounts: data?.availableSavingsAccounts ?? [] })
       return
     }
     await goalRepository.contributeFromAccounts({ userId, goalId: params.goalId as never, goalName: params.goalName, amount: params.amount, selection: params.selection, accounts: data?.availableSavingsAccounts ?? [] })
@@ -289,6 +294,7 @@ export function useWealthManagement() {
     deleteGoal,
     createEmergencyFund,
     topUpEmergencyFund,
+    updateEmergencyFund,
     deactivateEmergencyFund,
     contributeToGoal,
   }

@@ -37,6 +37,15 @@ REQUEST → ORCHESTRATOR → PLANNER → BUILDER → REVIEWER → DONE
 | OpenCode | `.opencode/agents/` | `@planner`, `@builder`, `@reviewer`, `@designer` |
 | VS Code | `.github/agents/` | Select from agents dropdown or use handoffs |
 | Pi | `agents/pi/` | `createPipeline(model)` factory |
+| Codex | `AGENTS.md` + `.opencode/agents/` | Project instructions are loaded automatically; role files are prompt references, not independently registered Codex agents |
+
+Codex does not currently load OpenCode agent front matter or register
+`.opencode/agents/*.md` as callable agents. Do not symlink these files into a
+`.codex/agents/` directory: the Codex CLI's `agents` command browses agent
+sessions, not repository agent definitions. In Codex, preserve the role
+contracts in this file and the role prompts in `.opencode/agents/`; use the
+available Codex delegation/session features when present, or apply the
+appropriate role prompt explicitly in the current task.
 
 ### Agent Entry Points
 
