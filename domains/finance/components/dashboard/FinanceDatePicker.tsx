@@ -1,113 +1,51 @@
 import { getLocale } from '@/i18n';
 import { Body } from '@/shared/ui/components';
-import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
-import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 type FinanceDatePickerProps = {
-  selectedDate: Date;
-  onDateChange: (date: Date) => void;
-  onPrevDay: () => void;
-  onNextDay: () => void;
+  monthKey: string;
   onPrevMonth: () => void;
   onNextMonth: () => void;
-  onGoToToday: () => void;
 };
 
-function formatPillDate(date: Date, locale: string, currentYear: number): string {
-  const formatted = new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'long',
-  }).format(date);
-  if (date.getFullYear() === currentYear) {
-    return formatted;
-  }
-  const yy = String(date.getFullYear()).slice(-2);
-  return `${formatted}/${yy}`;
-}
-
 export function FinanceDatePicker({
-  selectedDate,
-  onDateChange,
-  onPrevDay,
-  onNextDay,
+  monthKey,
   onPrevMonth,
   onNextMonth,
-  onGoToToday,
 }: FinanceDatePickerProps) {
   const { colors } = useTheme();
-  const [showDatePicker, setShowDatePicker] = useState(false);
-
   const locale = getLocale();
 
-  const formattedDate = useMemo(
-    () => formatPillDate(selectedDate, locale, new Date().getFullYear()),
-    [selectedDate, locale],
+  const formattedMonth = useMemo(
+    () => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' })
+      .format(new Date(`${monthKey}-01T12:00:00`)),
+    [monthKey, locale],
   );
 
   return (
-    <>
-      <View style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.card }]}>
-        <Pressable
-          onPress={onPrevMonth}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Mes anterior"
-          style={styles.arrowButton}
-        >
-          <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u00AB'}</Text>
-        </Pressable>
-        <Pressable
-          onPress={onPrevDay}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Día anterior"
-          style={styles.arrowButton}
-        >
-          <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u2039'}</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setShowDatePicker(true)}
-          onLongPress={onGoToToday}
-          style={styles.labelButton}
-          accessibilityRole="button"
-          accessibilityLabel="Elegir fecha"
-        >
-          <Body style={styles.dateLabel}>{formattedDate}</Body>
-        </Pressable>
-        <Pressable
-          onPress={onNextDay}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Día siguiente"
-          style={styles.arrowButton}
-        >
-          <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u203A'}</Text>
-        </Pressable>
-        <Pressable
-          onPress={onNextMonth}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Mes siguiente"
-          style={styles.arrowButton}
-        >
-          <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u00BB'}</Text>
-        </Pressable>
-      </View>
-
-      <DatePickerField
-        value={toDayKey(selectedDate)}
-        onChange={(dayKey) => {
-          setShowDatePicker(false);
-          onDateChange(dayKeyToDate(dayKey));
-        }}
-        open={showDatePicker}
-        onOpenChange={setShowDatePicker}
-        inline={false}
-      />
-    </>
+    <View style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.card }]}>
+      <Pressable
+        onPress={onPrevMonth}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Mes anterior"
+        style={styles.arrowButton}
+      >
+        <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u2039'}</Text>
+      </Pressable>
+      <Body style={styles.monthLabel}>{formattedMonth}</Body>
+      <Pressable
+        onPress={onNextMonth}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Mes siguiente"
+        style={styles.arrowButton}
+      >
+        <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u203A'}</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -136,11 +74,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 18,
   },
-  labelButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  dateLabel: {
+  monthLabel: {
     fontWeight: '700',
+    textTransform: 'capitalize',
   },
 });

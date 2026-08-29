@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { getItem, setItem } from '@/lib/kvStore';
 
-export type PresupuestoViewMode = 'bubble' | 'list' | 'table';
+export type PresupuestoViewMode = 'bubble' | 'list' | 'table' | 'funding';
 
 const VIEW_MODE_KEY = 'finance:presupuesto:view-mode:v1';
 
 function coerceViewMode(value: unknown): PresupuestoViewMode {
-  if (value === 'bubble' || value === 'list' || value === 'table') {
+  if (value === 'bubble' || value === 'list' || value === 'table' || value === 'funding') {
     return value;
   }
   return 'bubble';

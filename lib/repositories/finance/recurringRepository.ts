@@ -863,4 +863,4 @@ async function listRecurringStatus(
 }
 
 export const recurringRepository = { list, getById, create, update,  deleteRecurring,
-  listUpcoming, getYearProjection, listRecurringStatus }
+  listUpcoming, getYearProjection, listRecurringStatus, getDueDatesInMonth }

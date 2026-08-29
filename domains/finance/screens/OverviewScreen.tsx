@@ -6,11 +6,11 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { FinanceDatePicker } from '../components';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { BudgetCalendarView, FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
-import { useFinanceOverview, useOpenBillingCycles } from '../hooks';
-import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
+import { useFinanceOverview, useMonthlyPlanning, useOpenBillingCycles } from '../hooks';
+import { formatFinanceAmount, formatFinanceMonthLabel, formatFinanceSignedAmount } from '../utils';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
 export function OverviewScreen() {
@@ -41,6 +41,8 @@ export function OverviewScreen() {
   const amount = (value: number) => hasData ? formatFinanceAmount(value) : placeholder;
   const signedAmount = (value: number) => hasData ? formatFinanceSignedAmount(value) : placeholder;
   const [helpStat, setHelpStat] = useState<string | null>(null);
+  const [calendarVisible, setCalendarVisible] = useState(false);
+  const monthlyPlanning = useMonthlyPlanning(overview.monthKey);
   const activeHelp = helpStat
     ? ({
         checking: { title: t('finance.balance_checking'), body: t('finance.balance_checking_help') },
@@ -64,13 +66,9 @@ export function OverviewScreen() {
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <View style={styles.monthNavWrapper}>
         <FinanceDatePicker
-          selectedDate={overview.selectedDate}
-          onDateChange={overview.setSelectedDate}
-          onPrevDay={overview.handlePrevDay}
-          onNextDay={overview.handleNextDay}
+          monthKey={overview.monthKey}
           onPrevMonth={overview.handlePrevMonth}
           onNextMonth={overview.handleNextMonth}
-          onGoToToday={overview.goToToday}
         />
       </View>
         <DataCardSection style={styles.totalCard} density="compact">
@@ -141,7 +139,9 @@ export function OverviewScreen() {
 
         <DataCardSection style={styles.monthCard} density="compact">
           <View style={styles.sectionHeader}>
-            <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.month').toUpperCase()}</Body>
+            <TouchableOpacity onPress={() => setCalendarVisible(true)} accessibilityRole="button" accessibilityLabel={t('finance.open_month_calendar')}>
+              <Body style={[styles.sectionLabel, { color: colors.primary }]}>{t('finance.month').toUpperCase()} ▸</Body>
+            </TouchableOpacity>
           </View>
           <View style={styles.statGrid}>
             <StatCard
@@ -179,31 +179,6 @@ export function OverviewScreen() {
               contentAlign="center"
               infoAction={{ onPress: () => setHelpStat('credit'), accessibilityLabel: t('finance.credit_expense_help') }}
             />
-            {overview.isToday ? (
-              <StatCard
-                density="compact"
-                leading={<StatIcon emoji="☕" />}
-                label={t('finance.today_expenses').toUpperCase()}
-                 value={amount(overview.todayExpenses)}
-                valueColor={overview.todayExpenses > 0 ? colors.danger : undefined}
-                labelNumberOfLines={2}
-                valueNumberOfLines={2}
-                cardStyle={statCardStyle}
-                contentAlign="center"
-              />
-            ) : overview.selectedDayExpenses > 0 ? (
-              <StatCard
-                density="compact"
-                leading={<StatIcon emoji="☕" />}
-                label="GASTOS DEL DÍA"
-                 value={amount(overview.selectedDayExpenses)}
-                valueColor={overview.selectedDayExpenses > 0 ? colors.danger : undefined}
-                labelNumberOfLines={2}
-                valueNumberOfLines={2}
-                cardStyle={statCardStyle}
-                contentAlign="center"
-              />
-            ) : null}
             <StatCard
               density="compact"
               leading={<StatIcon emoji="🔥" />}
@@ -286,6 +261,9 @@ export function OverviewScreen() {
         footerActions={{ action: { label: t('common.close'), onPress: () => setHelpStat(null) } }}
       >
         <Body color="subtext">{activeHelp?.body ?? ''}</Body>
+      </Sheet>
+      <Sheet visible={calendarVisible} onClose={() => setCalendarVisible(false)} title={t('finance.monthly_calendar')} subtitle={formatFinanceMonthLabel(overview.monthKey, 'long')} mode="single" scrollable maxHeight={700} footerActions={{ action: { label: t('common.close'), onPress: () => setCalendarVisible(false) } }}>
+        {monthlyPlanning.isLoading && !monthlyPlanning.model ? <ScreenSkeleton rows={5} showHeader={false} /> : monthlyPlanning.model ? <BudgetCalendarView model={monthlyPlanning.model} /> : <Body color="subtext">{t('finance.monthly_planning_empty')}</Body>}
       </Sheet>
     </Screen>
   );

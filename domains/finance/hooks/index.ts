@@ -70,6 +70,7 @@ export {
 } from './useBudgets';
 export { useBudgetViewMode } from './useBudgetViewMode';
 export type { PresupuestoViewMode } from './useBudgetViewMode';
+export { useMonthlyPlanning } from './useMonthlyPlanning';
 export { useRecurringForm } from './useRecurringForm';
 export { useLoanForm } from './useLoanForm';
 export {

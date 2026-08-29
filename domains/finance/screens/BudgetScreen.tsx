@@ -5,13 +5,13 @@ import { Body, EmptyState, ScreenSkeleton, SwipeableTabs } from '@/shared/ui/com
 import { Screen } from '@/shared/ui/layout';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
-import { Eye, EyeOff, LayoutGrid, List, Table } from 'lucide-react-native';
+import { Eye, EyeOff, LayoutGrid, List, Table, WalletCards } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { type Id } from '@/lib/convex/queries';
-import { CategoriesStoresBar, GlobalCreateFab, PillarListView } from '../components';
+import { BudgetCalendarView, CategoriesStoresBar, GlobalCreateFab, MonthlyFundingView, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { BudgetTabContent } from '../components/budget/BudgetTabContent';
@@ -24,6 +24,7 @@ import {
   useBudgetActiveTab,
   useBudgetViewMode,
   useBudgetScreenData,
+  useMonthlyPlanning,
   type PresupuestoActiveTab,
   type PresupuestoViewMode,
 } from '../hooks';
@@ -56,6 +57,7 @@ function ViewToggleGroup({
   if (showTable) {
     options.push({ key: 'table', icon: Table, label: t('finance.budget_view_table') });
   }
+  options.push({ key: 'funding', icon: WalletCards, label: t('finance.budget_view_funding') });
   return (
     <View
       style={[
@@ -110,6 +112,7 @@ export function BudgetScreen() {
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
   const { rules: allRules, categories, isLoading: screenDataLoading, archiveFromMonth, restoreFromMonth } = useBudgetScreenData();
+  const monthlyPlanning = useMonthlyPlanning(selectedMonthKey);
   useEffect(() => {
     if (!readyMarked.current && !treeLoading && !screenDataLoading) {
       readyMarked.current = true;
@@ -297,7 +300,9 @@ export function BudgetScreen() {
 
           {/* Keep the last tree mounted while the active-budget key warms. */}
           {/* eslint-disable-next-line react-hooks/refs */}
-          {treeLoading && !visibleTree ? (
+          {viewMode === 'funding' ? (
+            monthlyPlanning.isLoading && !monthlyPlanning.model ? <ScreenSkeleton rows={4} showHeader={false} /> : monthlyPlanning.model ? <MonthlyFundingView model={monthlyPlanning.model} /> : <Body color="subtext" align="center" style={{ paddingVertical: 60 }}>{t('finance.monthly_planning_empty')}</Body>
+          ) : treeLoading && !visibleTree ? (
             <ScreenSkeleton rows={3} showHeader={false} />
           ) : visibleTree && visibleTree.isEmpty ? (
             emptyEngineState

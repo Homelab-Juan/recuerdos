@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { t } from '@/i18n';
 import { useCurrentUserId } from '@/lib/auth';
 import { accountRepository, budgetRepository, budgetRuleRepository, loanRepository, recurringRepository } from '@/lib/repositories';
 import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { nextBusinessDay, previousBusinessDay } from '@/shared/utils/dateUtils';
-import { buildMonthlyPlanningModel, monthKeyParts, type MonthlyPlanningModel, type PlanningSource } from '../utils/monthlyPlanning';
+import { buildMonthlyPlanningModel, formatDayKey, monthKeyParts, type MonthlyPlanningModel, type PlanningSource } from '../utils/monthlyPlanning';
 
 export function useMonthlyPlanning(monthKey: string): { model?: MonthlyPlanningModel; isLoading: boolean; error?: unknown } {
   const userId = useCurrentUserId();
@@ -29,7 +30,7 @@ export function useMonthlyPlanning(monthKey: string): { model?: MonthlyPlanningM
       const dayKeys = rawDays.map((day) => {
         const base = new Date(year, month - 1, day);
         const effective = recurring.weekendRule === 'next' ? nextBusinessDay(base) : recurring.weekendRule === 'previous' ? previousBusinessDay(base) : base;
-        return `${effective.getFullYear()}-${String(effective.getMonth() + 1).padStart(2, '0')}-${String(effective.getDate()).padStart(2, '0')}`;
+        return formatDayKey(effective.getFullYear(), effective.getMonth() + 1, effective.getDate());
       }).filter((dayKey) => dayKey.startsWith(monthKey));
       sources.push({ id: String((recurring as { id?: string }).id ?? recurring.name), source: 'recurring', kind: recurring.kind === 'income' ? 'income' : 'expense', amount: recurring.amount, label: recurring.name, accountId: String(recurring.accountId), categoryId: String(recurring.categoryId), dayKeys, ...(recurring.loanId ? { loanId: String(recurring.loanId), recurringId: String((recurring as { id?: string }).id ?? '') } : {}) });
     }
@@ -39,9 +40,9 @@ export function useMonthlyPlanning(monthKey: string): { model?: MonthlyPlanningM
       if (!loan.accountId || !loan.categoryId || loan.currentInstallment <= 0) continue;
       const rawDay = loan.paymentDay === 0 ? new Date(year, month, 0).getDate() : Math.min(loan.paymentDay, new Date(year, month, 0).getDate());
       const day = new Date(year, month - 1, rawDay);
-      const firstMonth = loan.firstInstallmentDayKey.slice(0, 7);
+      const firstMonth = loan.firstInstallmentDayKey?.slice(0, 7) ?? loan.startDate.slice(0, 7);
       if (monthKey < firstMonth) continue;
-      sources.push({ id: loanId, source: 'loan', kind: 'expense', amount: loan.currentInstallment, label: loan.name, accountId: String(loan.accountId), categoryId: String(loan.categoryId), dayKeys: [`${monthKey}-${String(day.getDate()).padStart(2, '0')}`], loanId });
+      sources.push({ id: loanId, source: 'loan', kind: 'expense', amount: loan.currentInstallment, label: loan.name, accountId: String(loan.accountId), categoryId: String(loan.categoryId), dayKeys: [formatDayKey(year, month, day.getDate())], loanId });
     }
     const recurringRuleIds = new Set(recurrings.map((r) => r.budgetRuleId ? String(r.budgetRuleId) : ''));
     for (const rule of rules) {
@@ -49,7 +50,7 @@ export function useMonthlyPlanning(monthKey: string): { model?: MonthlyPlanningM
       if (rule.kind === 'one_month' && rule.monthKey !== monthKey) continue;
       if (rule.kind === 'fixed' && rule.monthKey && rule.monthKey !== monthKey) continue;
       if (!rule.amount || rule.amount <= 0) continue;
-      sources.push({ id: String(rule.id), source: 'budgetRule', kind: 'expense', amount: rule.amount, label: `Budget`, categoryId: String(rule.categoryId) });
+      sources.push({ id: String(rule.id), source: 'budgetRule', kind: 'expense', amount: rule.amount, label: t('finance.budgeted_item'), categoryId: String(rule.categoryId) });
     }
     return buildMonthlyPlanningModel(monthKey, sources, accounts.map((account) => ({ id: String(account.id), name: account.name, currentBalance: account.currentBalance, type: account.type })));
   }, { userId: userId ?? undefined, scopes: ['finance_budgets', 'finance_budget_rules', 'finance_recurring', 'finance_loans', 'finance_loan_rate_periods', 'finance_accounts', 'finance_account_balances', 'finance_transactions', 'share_grants'] });

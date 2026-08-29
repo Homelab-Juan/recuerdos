@@ -27,6 +27,8 @@ export type PlanningSource = {
   dayKeys?: string[];
   loanId?: string;
   recurringId?: string;
+  /** Source identity of a linked budget rule; used to avoid double counting. */
+  budgetRuleId?: string;
 };
 
 export type PlanningAccount = { id: string; name: string; currentBalance: number; type?: string };
@@ -35,7 +37,7 @@ export type MonthlyPlanningModel = {
   monthKey: string;
   datedItems: MonthlyPlannedItem[];
   undatedItems: MonthlyPlannedItem[];
-  byAccount: Record<string, { monthlyRequired: number; currentBalance: number; transferNeeded: number; items: MonthlyPlannedItem[] }>;
+  byAccount: Record<string, { name: string; type?: string; monthlyRequired: number; currentBalance: number; transferNeeded: number; items: MonthlyPlannedItem[] }>;
   unallocated: { monthlyRequired: number; items: MonthlyPlannedItem[] };
   totals: { monthlyRequired: number; transferNeeded: number };
 };
@@ -62,7 +64,7 @@ export function buildMonthlyPlanningModel(
   }
   const expenseItems = items.filter((item) => item.kind === 'expense');
   const byAccount: MonthlyPlanningModel['byAccount'] = {};
-  for (const account of accounts) byAccount[account.id] = { monthlyRequired: 0, currentBalance: account.currentBalance, transferNeeded: 0, items: [] };
+  for (const account of accounts) byAccount[account.id] = { name: account.name, ...(account.type ? { type: account.type } : {}), monthlyRequired: 0, currentBalance: account.currentBalance, transferNeeded: 0, items: [] };
   const unallocated = { monthlyRequired: 0, items: [] as MonthlyPlannedItem[] };
   for (const item of expenseItems) {
     if (item.accountId && byAccount[item.accountId]) {
@@ -84,4 +86,8 @@ export function buildMonthlyPlanningModel(
 export function monthKeyParts(monthKey: string): { year: number; month: number } {
   const [year, month] = monthKey.split('-').map(Number);
   return { year, month };
+}
+
+export function formatDayKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
