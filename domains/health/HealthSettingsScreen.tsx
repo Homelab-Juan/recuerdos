@@ -3,7 +3,6 @@ import { t } from '@/i18n';
 import { ScreenSkeleton } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { HealthSetupCard } from './components/setup/HealthSetupCard';
-import { View } from 'react-native';
 
 function optionLabel(domain: 'medication' | 'measurements', value: string): string {
   return t(`${domain}.${value}`);
@@ -26,9 +25,9 @@ export function HealthSettingsScreen() {
     setGoalWeight,
     setLossRate,
     setMedication,
-    toggleMeasureField,
+    toggleMeasureFieldAndSave,
     handleSaveSetup,
-  } = useHealthSettings();
+    } = useHealthSettings();
 
   if (isLoading) {
     return <ScreenSkeleton rows={3} />;
@@ -48,7 +47,7 @@ export function HealthSettingsScreen() {
           onSelectMedication={setMedication}
           medications={medications}
           measurementFields={measurementFields}
-          onToggleMeasurementField={toggleMeasureField}
+          onToggleMeasurementField={toggleMeasureFieldAndSave}
           availableMeasurements={availableMeasurements}
           lossRate={lossRate}
           onChangeLossRate={setLossRate}

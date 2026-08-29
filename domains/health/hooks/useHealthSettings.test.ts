@@ -18,6 +18,10 @@ describe('health settings measurement selection', () => {
     expect(getNextMeasurementFields(current, 'waist')).toEqual(['body_fat']);
     expect(source).toMatch(/measurementFieldsRef\.current = next;\s*pendingMeasurementFieldsRef\.current = next;/);
     expect(source).toMatch(/const selectedFields = measurementFieldsRef\.current\.filter/);
+    expect(source).toMatch(/toggleMeasureField\(field\);[\s\S]*requestAnimationFrame\(/);
+    expect(source).toMatch(/toggleMeasureFieldAndSave/);
+    expect(source.indexOf('toggleMeasureField(field)')).toBeLessThan(source.indexOf('requestAnimationFrame('));
+    expect(source).toMatch(/scheduledMeasurementSaveRef\.current = requestAnimationFrame/);
   });
 
   it('supports rapid toggles from the latest selection', () => {

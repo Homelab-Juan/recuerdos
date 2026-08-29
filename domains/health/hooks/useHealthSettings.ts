@@ -123,6 +123,7 @@ export function useHealthSettings() {
   const medicationRef = useRef(medication);
   const measurementFieldsRef = useRef(measurementFields);
   const pendingMeasurementFieldsRef = useRef<string[] | null>(null);
+  const scheduledMeasurementSaveRef = useRef<number | null>(null);
 
   const handleSetMedication = useCallback((value: string) => {
     medicationRef.current = value;
@@ -331,6 +332,25 @@ export function useHealthSettings() {
     }
   }, [userId, currentWeight, goalWeight, lossRate, dailyCaloriesGoal, todayKey]);
 
+  // Let the optimistic chip render win the current interaction frame before
+  // starting the full tracker read/write sequence. The refs above keep this
+  // safe when several fields are toggled before the frame runs.
+  const toggleMeasureFieldAndSave = useCallback((field: string) => {
+    toggleMeasureField(field);
+    if (scheduledMeasurementSaveRef.current !== null) return;
+    scheduledMeasurementSaveRef.current = requestAnimationFrame(() => {
+      scheduledMeasurementSaveRef.current = null;
+      void handleSaveSetup();
+    });
+  }, [handleSaveSetup, toggleMeasureField]);
+
+  useEffect(() => () => {
+    if (scheduledMeasurementSaveRef.current !== null) {
+      cancelAnimationFrame(scheduledMeasurementSaveRef.current);
+      scheduledMeasurementSaveRef.current = null;
+    }
+  }, []);
+
   return {
     isLoading,
     medications,
@@ -348,6 +368,7 @@ export function useHealthSettings() {
     setLossRate,
     setMedication: handleSetMedication,
     toggleMeasureField,
+    toggleMeasureFieldAndSave,
     handleSaveSetup,
   };
 }

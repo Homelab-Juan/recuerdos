@@ -88,7 +88,7 @@ export function HealthSetupCard({
           <Body>{t("health.track_measurements")}</Body>
           <View className="flex-row flex-wrap gap-2">
             {availableMeasurements.map((field) => (
-              <Chip key={field} selected={measurementFields.includes(field)} onPress={() => { onToggleMeasurementField(field); onSave(); }}>
+              <Chip key={field} selected={measurementFields.includes(field)} onPress={() => onToggleMeasurementField(field)}>
                 {optionLabel('measurements', field)}
               </Chip>
             ))}

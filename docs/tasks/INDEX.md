@@ -10,6 +10,7 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 ## in-progress
 
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail.
+- [`perf-14-health-toggle-frame-priority`](perf-14-health-toggle-frame-priority.md) — prioritize optimistic chip rendering before setup persistence.
 - [`perf-13-health-settings-instant-toggle`](perf-13-health-settings-instant-toggle.md) — make measurement chip changes immediate and persist the new selection.
 
 ## to-do
@@ -56,6 +57,7 @@ task or explicitly classifying the request:
 
 - `perf-12-fitness-local-snapshots` — shared local snapshots for health history, workouts, and routines; commit recorded in history.
 - `perf-13-health-settings-instant-toggle` — instant optimistic measurement selection and same-event persistence; commit recorded in history.
+- `perf-14-health-toggle-frame-priority` — frame-prioritized optimistic measurement toggles; commit recorded in history.
 
 ### Recent startup and UI
 
