@@ -10,7 +10,6 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 ## in-progress
 
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail.
-- [`perf-12-fitness-local-snapshots`](perf-12-fitness-local-snapshots.md) — share local SQLite snapshots across workouts and routines.
 
 ## to-do
 
@@ -53,6 +52,8 @@ task or explicitly classifying the request:
   before opening follow-ups.
 
 ## completed
+
+- `perf-12-fitness-local-snapshots` — shared local snapshots for health history, workouts, and routines; commit recorded in history.
 
 ### Recent startup and UI
 

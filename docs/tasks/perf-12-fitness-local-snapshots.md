@@ -1,9 +1,13 @@
 # perf-12 — Fitness local snapshots
 
-Status: in-progress
+Status: completed
 Owner: Orchestrator
 Dependencies: `perf-11` runtime contract
 Priority: P1
+
+Completed in this task commit. Review passed with comments after adding user
+identity to compatibility-wrapper keys, resolving targeted fitness lint
+errors, and adding cross-user/disabled-query isolation coverage.
 
 ## Objective
 

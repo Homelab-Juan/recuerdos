@@ -1,5 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
+
+const queryIds = new WeakMap<() => Promise<unknown>, number>();
+let nextQueryId = 1;
+
+function getQueryIdentity(query: () => Promise<unknown>): string {
+  const existing = queryIds.get(query);
+  if (existing) return `query-${existing}`;
+  const identity = nextQueryId++;
+  queryIds.set(query, identity);
+  return `query-${identity}`;
+}
 
 export type StaleWhileRevalidateOptions<T> = {
   enabled?: boolean;
@@ -31,16 +42,24 @@ export function useStaleWhileRevalidate<T>(
   const { enabled = true, refreshKey, resourceKey, initialData, onError, queryKey, userId } = options;
   const queryRef = useRef(query);
   const errorHandlerRef = useRef(onError);
-  const queryIdentityRef = useRef(queryKey ?? `anonymous-${Math.random().toString(36).slice(2)}`);
+  const [queryIdentity] = useState(() => queryKey ?? getQueryIdentity(query));
   const resourceIdentity = useMemo(() => {
     if (resourceKey === undefined) return 'default';
     try { return JSON.stringify(resourceKey); } catch { return String(resourceKey); }
   }, [resourceKey]);
-  const runtimeKey = `swr:${queryIdentityRef.current}:${resourceIdentity}`;
-  const runtimeOptions = useMemo(() => ({ userId }), [userId]);
-  const snapshot = useQueryRuntime(runtimeKey, () => queryRef.current(), runtimeOptions);
-  const initializedKeyRef = useRef(runtimeKey);
+  // The compatibility wrapper is used by identity-dependent queries across
+  // domains. Keep the user boundary in the key itself, not only in entry
+  // metadata, so a user switch cannot synchronously expose the prior user's
+  // snapshot before the new local read completes.
+  const userIdentity = userId ? `user:${userId}` : 'anonymous';
+  const runtimeKey = `swr:${userIdentity}:${queryIdentity}:${resourceIdentity}`;
+  const runtimeOptions = useMemo(() => ({ enabled, userId }), [enabled, userId]);
+  // Pass the render's query for key changes (for example when a day gains an
+  // assignment); the runtime intentionally does not treat closure identity as
+  // a cache-key change.
+  const snapshot = useQueryRuntime(runtimeKey, query, runtimeOptions);
   const lastErrorRef = useRef<unknown>(undefined);
+  const previousRefreshKeyRef = useRef(refreshKey);
 
   useEffect(() => { queryRef.current = query; errorHandlerRef.current = onError; }, [query, onError]);
 
@@ -62,31 +81,31 @@ export function useStaleWhileRevalidate<T>(
   }, [runtimeKey, runtimeOptions]);
 
   useEffect(() => {
-    if (initializedKeyRef.current !== runtimeKey) initializedKeyRef.current = runtimeKey;
     if (initialData !== undefined && queryRuntime.getSnapshot<T>(runtimeKey) === undefined) {
       queryRuntime.setData(runtimeKey, initialData, runtimeOptions);
     }
-    if (!enabled) {
-      return;
-    }
-    // The effect is the subscription boundary for the async repository query.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void refetch();
+    const refreshChanged = !Object.is(previousRefreshKeyRef.current, refreshKey);
+    previousRefreshKeyRef.current = refreshKey;
+    if (enabled && refreshChanged) void refetch();
   }, [enabled, refreshKey, runtimeKey, initialData, refetch, runtimeOptions]);
 
   useEffect(() => {
+    if (!enabled) {
+      lastErrorRef.current = undefined;
+      return;
+    }
     const error = snapshot?.error;
     if (error !== undefined && error !== lastErrorRef.current) {
       lastErrorRef.current = error;
       errorHandlerRef.current?.(error);
     }
-  }, [snapshot?.error]);
+  }, [enabled, snapshot?.error]);
 
   return {
-    data: snapshot?.data,
-    isLoading: enabled && snapshot?.data === undefined && snapshot?.isRefreshing === true,
+    data: enabled ? snapshot?.data : undefined,
+    isLoading: enabled && snapshot?.data === undefined,
     isRefreshing: enabled && snapshot?.data !== undefined && snapshot.isRefreshing,
-    error: snapshot?.error,
+    error: enabled ? snapshot?.error : undefined,
     refetch,
     updateData,
   };

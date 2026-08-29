@@ -86,14 +86,76 @@ describe('useStaleWhileRevalidate', () => {
     expect(hook.value.data).toBe('ready');
   });
 
-  it('ignores a first request that resolves after the second request', async () => {
+  it('does not reuse a snapshot across users', async () => {
+    let userId = 'user-a';
+    const query = vi.fn(() => Promise.resolve(userId));
+    const hook = mount(() => useStaleWhileRevalidate(query, {
+      userId,
+      queryKey: 'fitness.same-resource',
+      resourceKey: 'all',
+    }));
+
+    await flush();
+    expect(hook.value.data).toBe('user-a');
+
+    userId = 'user-b';
+    hook.rerender();
+    expect(hook.value.data).toBeUndefined();
+
+    await flush();
+    expect(hook.value.data).toBe('user-b');
+  });
+
+  it('does not read or expose a snapshot while disabled', async () => {
+    const query = vi.fn(async () => 'should-not-load');
+    const hook = mount(() => useStaleWhileRevalidate(query, {
+      enabled: false,
+      userId: 'disabled-user',
+      queryKey: 'fitness.disabled-resource',
+      resourceKey: 'all',
+    }));
+
+    expect(query).not.toHaveBeenCalled();
+    expect(hook.value.data).toBeUndefined();
+    expect(hook.value.isLoading).toBe(false);
+    expect(hook.value.isRefreshing).toBe(false);
+  });
+
+  it('hides the cached snapshot when transitioning from enabled to disabled', async () => {
+    let enabled = true;
+    const failure = new Error('refresh failed');
+    const query = vi.fn().mockResolvedValueOnce('cached').mockRejectedValueOnce(failure);
+    const hook = mount(() => useStaleWhileRevalidate(query, {
+      enabled,
+      userId: 'toggle-user',
+      queryKey: 'fitness.toggle-resource',
+      resourceKey: 'all',
+    }));
+
+    await flush();
+    expect(hook.value.data).toBe('cached');
+
+    await act(async () => { await hook.value.refetch(); });
+    expect(hook.value.data).toBe('cached');
+    expect(hook.value.error).toBe(failure);
+
+    enabled = false;
+    hook.rerender();
+    expect(hook.value.data).toBeUndefined();
+    expect(hook.value.error).toBeUndefined();
+    expect(hook.value.isLoading).toBe(false);
+    expect(hook.value.isRefreshing).toBe(false);
+  });
+
+  it('deduplicates an explicit refresh while the first request is in flight', async () => {
     const first = deferred<string>(); const second = deferred<string>();
     let refreshKey = 0;
     const query = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const hook = mount(() => useStaleWhileRevalidate(query, { refreshKey }));
     refreshKey = 1; hook.rerender();
-    await act(async () => { second.resolve('new'); await second.promise; first.resolve('old'); await first.promise; });
-    expect(hook.value.data).toBe('new');
+    await act(async () => { first.resolve('old'); await first.promise; });
+    expect(query).toHaveBeenCalledOnce();
+    expect(hook.value.data).toBe('old');
   });
 
   it('retains data during refresh and updateData supports optimistic snapshots', async () => {

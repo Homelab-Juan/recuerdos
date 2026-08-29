@@ -1,10 +1,10 @@
 import { useCurrentUserId } from '@/lib/auth';
-import { eventRepository, trackerRepository, workoutRepository } from '@/lib/repositories';
+import { eventRepository, trackerRepository } from '@/lib/repositories';
 import type { HealthEvent, HealthTracker } from '@/lib/types/health';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { useCallback, useMemo, useState } from 'react';
-import type { Workout } from '@/lib/types/fitness';
 import { useStaleWhileRevalidate } from '@/shared/hooks';
+import { useWorkoutList } from './useWorkoutList';
 
 export interface StepsHistoryEntry {
   dayKey: string;
@@ -147,15 +147,14 @@ export function useActivityDay(selectedDayKey: string, limit = 90, _historyDays 
   const monthKey = selectedDayKey.substring(0, 7);
 
   const [stepsRefreshNonce, setStepsRefreshNonce] = useState(0);
-  const workoutsQuery = useCallback(() => userId ? workoutRepository.listWorkouts(userId, { userId, limit }) : Promise.resolve<Workout[]>([]), [userId, limit]);
-  const workoutsResult = useStaleWhileRevalidate(workoutsQuery, { enabled: Boolean(userId), resourceKey: userId, refreshKey: `${fitnessRefreshKey}:${fitnessWriteCount}` });
+  const workoutsResult = useWorkoutList(limit, `${fitnessRefreshKey}:${fitnessWriteCount}`);
   const { data: ingestedWorkouts } = workoutsResult;
   const trackerQuery = useCallback(async () => {
     if (!userId) return { tracker: null as HealthTracker | null, events: [] as HealthEvent[] };
     const tracker = (await trackerRepository.list(userId, { type: 'steps' }))[0] ?? null;
     return { tracker, events: tracker ? await eventRepository.listByTracker(userId, tracker.id, { limit }) : [] };
   }, [userId, limit]);
-  const stepsResult = useStaleWhileRevalidate(trackerQuery, { enabled: Boolean(userId), resourceKey: `${userId}:${limit}`, refreshKey: `${healthRefreshKey}:${healthWriteCount}:${stepsRefreshNonce}` });
+  const stepsResult = useStaleWhileRevalidate(trackerQuery, { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'fitness.steps.activity', resourceKey: `limit=${limit}`, refreshKey: `${healthRefreshKey}:${healthWriteCount}:${stepsRefreshNonce}` });
   const { data: stepsData } = stepsResult;
   const stepsTracker = stepsData?.tracker;
   const stepsEvents = stepsData?.events;

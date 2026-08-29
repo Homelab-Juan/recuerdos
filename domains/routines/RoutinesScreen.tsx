@@ -5,7 +5,7 @@ import { t } from '@/i18n';
 import type { Exercise } from '@/domains/routines/types/routine.types';
 import type { ExerciseId } from '@/lib/types/branded';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
-import { IconButton, EmptyState, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
+import { IconButton, EmptyState, ScreenSkeleton, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
 import { Alert, View } from 'react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
@@ -24,6 +24,7 @@ export function RoutinesScreen() {
   const fontScale = useFontScale();
   const {
     routines,
+    isLoading,
     selectedId,
     setSelectedId,
     selectedRoutine,
@@ -129,7 +130,7 @@ export function RoutinesScreen() {
           onClose={() => setEditingId(null)}
         />
 
-        {routines.length === 0 ? <EmptyState title={t('routines.no_routines')} /> : null}
+        {isLoading ? <ScreenSkeleton rows={3} showHeader={false} /> : routines.length === 0 ? <EmptyState title={t('routines.no_routines')} /> : null}
 
         {exercises && exercises.length > 0 ? (
           <ThemedFrame contentStyle={{ paddingHorizontal: 8, paddingVertical: 4 }}>

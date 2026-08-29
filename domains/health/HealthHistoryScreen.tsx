@@ -67,7 +67,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
         ),
        };
   }, [userId]);
-  const { data: setup, isLoading: isSetupLoading } = useStaleWhileRevalidate(setupQuery, { enabled: Boolean(userId), resourceKey: userId, refreshKey: `${refreshKey}:${writeCount}` });
+  const { data: setup, isLoading: isSetupLoading } = useStaleWhileRevalidate(setupQuery, { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'health.history.setup', resourceKey: 'all', refreshKey: `${refreshKey}:${writeCount}` });
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
   const [editingWeight, setEditingWeight] = React.useState<null | { id: HealthEventId; dayKey: string; weight: string; note: string }>(null);
@@ -104,6 +104,8 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
 
   React.useEffect(() => {
     if (!hasMedicationTracking && activeTab === 'injections') {
+      // Keep the selected tab valid when medication tracking is disabled.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveTab('weights');
     }
   }, [hasMedicationTracking, activeTab]);

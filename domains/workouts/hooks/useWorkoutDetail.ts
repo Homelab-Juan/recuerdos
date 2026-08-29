@@ -12,7 +12,9 @@ export function useWorkoutDetail(workoutId: string) {
     ? workoutRepository.getById(userId, workoutId)
     : Promise.resolve(null), [userId, workoutId]);
   const result = useStaleWhileRevalidate<WorkoutDetail | null>(load, {
-    resourceKey: `${userId}:${workoutId}`,
+    userId: userId ?? undefined,
+    queryKey: 'fitness.workout.detail',
+    resourceKey: workoutId,
     refreshKey: `${refreshKey}:${writeCount}`,
   });
 

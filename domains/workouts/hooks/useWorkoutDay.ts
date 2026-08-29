@@ -7,7 +7,6 @@ import { useSwipeableTab } from '@/shared/ui/components';
 import { useActivityDay } from './useActivityDay';
 import type { ExerciseId, RoutineId } from '@/lib/types/branded';
 import type { ExerciseNote, WorkoutLog } from '@/lib/types/fitness';
-import type { HealthTracker } from '@/lib/types/health';
 import { useStaleWhileRevalidate } from '@/shared/hooks';
 
 function devLog(event: string, data?: Record<string, unknown>) {
@@ -33,7 +32,8 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const { refreshKey: logRefreshKey, writeCount: logWriteCount } = useSwipeableTab(['fitness_workout_logs', 'fitness_exercise_notes']);
   const { refreshKey: routineRefreshKey, writeCount: routineWriteCount } = useSwipeableTab(['fitness_routines']);
   const { refreshKey: workoutRefreshKey, writeCount: workoutWriteCount } = useSwipeableTab(['fitness_workouts', 'fitness_workout_logs']);
-  const dayOpenTimeRef = useRef<number | null>(Date.now());
+  const [initialDayOpenTime] = useState(() => Date.now());
+  const dayOpenTimeRef = useRef<number | null>(initialDayOpenTime);
   const prevSessionRequestTimeRef = useRef<number | null>(null);
   const prevSessionDayKeyRef = useRef<string | null>(null);
   type PendingWrite<T> = { sequence: number; value: T; result?: T; failed?: boolean };
@@ -43,7 +43,10 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const writeSequenceRef = useRef(0);
   const writeScope = `${userId}:${selectedDayKey}`;
   const activeWriteScopeRef = useRef(writeScope);
-  activeWriteScopeRef.current = writeScope;
+
+  useEffect(() => {
+    activeWriteScopeRef.current = writeScope;
+  }, [writeScope]);
 
   useEffect(() => {
     logWritesRef.current.clear();
@@ -85,26 +88,26 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
 
   const assignmentResult = useStaleWhileRevalidate(
     useCallback(() => userId ? workoutRepository.getAssignmentForDay(userId, selectedDayKey) : Promise.resolve(null), [userId, selectedDayKey]),
-    { enabled: Boolean(userId), resourceKey: `${userId}:${selectedDayKey}`, refreshKey: `${calendarRefreshKey}:${calendarWriteCount}` },
+    { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'fitness.assignment.day', resourceKey: selectedDayKey, refreshKey: `${calendarRefreshKey}:${calendarWriteCount}` },
   );
   const assignment = assignmentResult.data?.dayKey === selectedDayKey ? assignmentResult.data : undefined;
   const routineId: RoutineId | undefined = assignment?.routineId;
   const routineNameResult = useStaleWhileRevalidate(
     useCallback(() => routineId ? routineRepository.getById(routineId).then((r) => r?.name) : Promise.resolve(undefined), [routineId]),
-    { enabled: Boolean(routineId), resourceKey: routineId, refreshKey: `${calendarRefreshKey}:${calendarWriteCount}` },
+    { enabled: Boolean(routineId), userId: userId ?? undefined, queryKey: 'fitness.routine.name', resourceKey: routineId, refreshKey: `${calendarRefreshKey}:${calendarWriteCount}` },
   );
   const exercisesResult = useStaleWhileRevalidate(
     useCallback(() => routineId ? routineRepository.listExercises(routineId).then((refs) => refs.map((ref) => ({ id: ref.exerciseId, name: ref.name, sets: ref.sets, reps: ref.reps, trackSides: ref.trackSides, notes: ref.notes }))) : Promise.resolve([]), [routineId]),
-    { enabled: Boolean(routineId), resourceKey: routineId, refreshKey: `${exerciseRefreshKey}:${exerciseWriteCount}` },
+    { enabled: Boolean(routineId), userId: userId ?? undefined, queryKey: 'fitness.routine.exercises', resourceKey: routineId, refreshKey: `${exerciseRefreshKey}:${exerciseWriteCount}` },
   );
   const exercises = exercisesResult.data ?? [];
   const exerciseIds = useMemo(() => exercises.map((e) => e.id), [exercises]);
-  const logsResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getLogsForDay(userId, selectedDayKey) : Promise.resolve([]), [userId, selectedDayKey]), { enabled: Boolean(userId), resourceKey: `${userId}:${selectedDayKey}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
-  const notesResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getNotesForDay(userId, selectedDayKey) : Promise.resolve([]), [userId, selectedDayKey]), { enabled: Boolean(userId), resourceKey: `${userId}:${selectedDayKey}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
-  const prevLogsResult = useStaleWhileRevalidate(useCallback(() => userId && assignment && exerciseIds.length ? workoutRepository.getPreviousLogsForExercises(userId, exerciseIds, selectedDayKey) : Promise.resolve([]), [userId, assignment, exerciseIds, selectedDayKey]), { enabled: Boolean(userId && assignment && exerciseIds.length), resourceKey: `${userId}:${selectedDayKey}:${exerciseIds.join(',')}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
-  const prevNotesResult = useStaleWhileRevalidate(useCallback(() => userId && assignment && exerciseIds.length ? workoutRepository.getPreviousNotesForExercises(userId, exerciseIds, selectedDayKey) : Promise.resolve([]), [userId, assignment, exerciseIds, selectedDayKey]), { enabled: Boolean(userId && assignment && exerciseIds.length), resourceKey: `${userId}:${selectedDayKey}:${exerciseIds.join(',')}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
-  const plannerResult = useStaleWhileRevalidate(useCallback(() => userId ? routineRepository.list(userId).then((data) => data.map((r) => ({ id: r.id, name: r.name }))) : Promise.resolve([]), [userId]), { enabled: Boolean(userId && plannerVisible), resourceKey: userId, refreshKey: `${routineRefreshKey}:${routineWriteCount}` });
-  const volumeResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getVolumeForRange(userId, stripStartKey, stripEndKey) : Promise.resolve([]), [userId, stripStartKey, stripEndKey]), { enabled: Boolean(userId), resourceKey: `${userId}:${stripStartKey}:${stripEndKey}`, refreshKey: `${workoutRefreshKey}:${workoutWriteCount}` });
+  const logsResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getLogsForDay(userId, selectedDayKey) : Promise.resolve([]), [userId, selectedDayKey]), { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'fitness.logs.day', resourceKey: selectedDayKey, refreshKey: `${logRefreshKey}:${logWriteCount}` });
+  const notesResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getNotesForDay(userId, selectedDayKey) : Promise.resolve([]), [userId, selectedDayKey]), { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'fitness.notes.day', resourceKey: selectedDayKey, refreshKey: `${logRefreshKey}:${logWriteCount}` });
+  const prevLogsResult = useStaleWhileRevalidate(useCallback(() => userId && assignment && exerciseIds.length ? workoutRepository.getPreviousLogsForExercises(userId, exerciseIds, selectedDayKey) : Promise.resolve([]), [userId, assignment, exerciseIds, selectedDayKey]), { enabled: Boolean(userId && assignment && exerciseIds.length), userId: userId ?? undefined, queryKey: 'fitness.logs.previous', resourceKey: `${selectedDayKey}:${exerciseIds.join(',')}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
+  const prevNotesResult = useStaleWhileRevalidate(useCallback(() => userId && assignment && exerciseIds.length ? workoutRepository.getPreviousNotesForExercises(userId, exerciseIds, selectedDayKey) : Promise.resolve([]), [userId, assignment, exerciseIds, selectedDayKey]), { enabled: Boolean(userId && assignment && exerciseIds.length), userId: userId ?? undefined, queryKey: 'fitness.notes.previous', resourceKey: `${selectedDayKey}:${exerciseIds.join(',')}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
+  const plannerResult = useStaleWhileRevalidate(useCallback(() => userId ? routineRepository.list(userId).then((data) => data.map((r) => ({ id: r.id, name: r.name }))) : Promise.resolve([]), [userId]), { enabled: Boolean(userId && plannerVisible), userId: userId ?? undefined, queryKey: 'fitness.routines.planner', resourceKey: 'all', refreshKey: `${routineRefreshKey}:${routineWriteCount}` });
+  const volumeResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getVolumeForRange(userId, stripStartKey, stripEndKey) : Promise.resolve([]), [userId, stripStartKey, stripEndKey]), { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'fitness.volume.range', resourceKey: `${stripStartKey}:${stripEndKey}`, refreshKey: `${workoutRefreshKey}:${workoutWriteCount}` });
   const assignmentRoutineName = routineNameResult.data;
   const rawLogs = logsResult.data ?? [];
   const rawNotes = notesResult.data ?? [];

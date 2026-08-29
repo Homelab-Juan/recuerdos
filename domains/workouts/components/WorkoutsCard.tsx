@@ -1,14 +1,11 @@
-import { useCurrentUserId } from '@/lib/auth';
-import { workoutRepository } from '@/lib/repositories';
 import { useWriteCount } from '@/lib/repositories/writeCounter';
-import type { Workout } from '@/lib/types/fitness';
 import { t } from '@/i18n';
 import { formatDuration } from '@/shared/utils/numberUtils';
 import { ActivityIndicator, FlatList, View } from 'react-native';
 import { Body, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useTheme } from '@/shared/ui/theme';
-import { useEffect, useState } from 'react';
+import { useWorkoutList } from '../hooks/useWorkoutList';
 
 type WorkoutsCardProps = {
   dayKey?: string;
@@ -18,22 +15,10 @@ type WorkoutsCardProps = {
 
 export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: WorkoutsCardProps) {
   const { colors } = useTheme();
-  const userId = useCurrentUserId();
   const writeCount = useWriteCount(['fitness_workouts']);
-  const [workouts, setWorkouts] = useState<Workout[] | undefined>(undefined);
-
-  useEffect(() => {
-    if (!userId) { setWorkouts(undefined); return; }
-    let cancelled = false;
-    workoutRepository.listWorkouts(userId, { userId, limit: dayKey ? 50 : 10 }).then((data) => {
-      if (cancelled) return;
-      const filtered = dayKey
-        ? data.filter((w) => w.dayKey === dayKey)
-        : data;
-      setWorkouts(filtered);
-    });
-    return () => { cancelled = true; };
-  }, [userId, dayKey, writeCount]);
+  const listResult = useWorkoutList(dayKey ? 90 : 10, writeCount);
+  const workouts = listResult.data
+    ?.filter((workout) => !dayKey || workout.dayKey === dayKey);
 
   if (workouts === undefined) {
     return (
