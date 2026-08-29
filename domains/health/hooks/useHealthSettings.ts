@@ -332,17 +332,44 @@ export function useHealthSettings() {
     }
   }, [userId, currentWeight, goalWeight, lossRate, dailyCaloriesGoal, todayKey]);
 
+  const persistMeasurementFields = useCallback(async (fields: readonly string[]) => {
+    if (!userId) return;
+
+    const selectedFields = fields.filter((field) =>
+      (DEFAULT_MEASUREMENT_FIELDS as readonly string[]).includes(field),
+    );
+    const measurementTracker = (await trackerRepository.list(userId, { type: 'measurement' }))[0];
+    const patch = {
+      enabled: selectedFields.length > 0,
+      config: { fields: selectedFields },
+    };
+
+    if (measurementTracker) {
+      await trackerRepository.update(measurementTracker.id, patch);
+    } else {
+      await trackerRepository.create({
+        userId,
+        type: 'measurement',
+        name: 'Measurements',
+        enabled: patch.enabled,
+        sortOrder: 4,
+        config: patch.config,
+      });
+    }
+  }, [userId]);
+
   // Let the optimistic chip render win the current interaction frame before
-  // starting the full tracker read/write sequence. The refs above keep this
-  // safe when several fields are toggled before the frame runs.
+  // persisting only the measurement tracker. The refs above keep this safe
+  // when several fields are toggled before the frame runs.
   const toggleMeasureFieldAndSave = useCallback((field: string) => {
     toggleMeasureField(field);
     if (scheduledMeasurementSaveRef.current !== null) return;
     scheduledMeasurementSaveRef.current = requestAnimationFrame(() => {
       scheduledMeasurementSaveRef.current = null;
-      void handleSaveSetup();
+      const fields = pendingMeasurementFieldsRef.current ?? measurementFieldsRef.current;
+      void persistMeasurementFields(fields);
     });
-  }, [handleSaveSetup, toggleMeasureField]);
+  }, [persistMeasurementFields, toggleMeasureField]);
 
   useEffect(() => () => {
     if (scheduledMeasurementSaveRef.current !== null) {

@@ -17,11 +17,16 @@ describe('health settings measurement selection', () => {
     expect(getNextMeasurementFields(current, 'hips')).toEqual(['body_fat', 'waist', 'hips']);
     expect(getNextMeasurementFields(current, 'waist')).toEqual(['body_fat']);
     expect(source).toMatch(/measurementFieldsRef\.current = next;\s*pendingMeasurementFieldsRef\.current = next;/);
-    expect(source).toMatch(/const selectedFields = measurementFieldsRef\.current\.filter/);
+    expect(source).toMatch(/const selectedFields = fields\.filter/);
+    expect(source).toMatch(/trackerRepository\.list\(userId, \{ type: 'measurement' \}\)/);
+    expect(source).toMatch(/trackerRepository\.update\(measurementTracker\.id, patch\)/);
+    expect(source).toMatch(/trackerRepository\.create\([\s\S]*type: 'measurement'/);
     expect(source).toMatch(/toggleMeasureField\(field\);[\s\S]*requestAnimationFrame\(/);
     expect(source).toMatch(/toggleMeasureFieldAndSave/);
     expect(source.indexOf('toggleMeasureField(field)')).toBeLessThan(source.indexOf('requestAnimationFrame('));
     expect(source).toMatch(/scheduledMeasurementSaveRef\.current = requestAnimationFrame/);
+    const toggleHandler = source.slice(source.indexOf('const toggleMeasureFieldAndSave'));
+    expect(toggleHandler).not.toMatch(/handleSaveSetup\(\)/);
   });
 
   it('supports rapid toggles from the latest selection', () => {
