@@ -1,6 +1,7 @@
 import { useQuery } from 'convex/react';
 import { useConvexAuth } from 'convex/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { api } from '@/lib/convex/queries';
 import type { UserId } from '@/lib/types/branded';
 import { localSessionStore } from './localSession';
@@ -30,7 +31,14 @@ export interface AuthState {
 export function useAuthState(): AuthState {
   const { isLoading: authLoading, isAuthenticated: authAuthenticated } = useConvexAuth();
   const viewer = useQuery(api.users.viewer);
-  const cachedSession = localSessionStore.readCachedSession();
+  // Browser static rendering cannot see localStorage. Read the cached scope
+  // after hydration so server and first client render have identical output.
+  const [cachedSession, setCachedSession] = useState(() => (
+    Platform.OS === 'web' ? null : localSessionStore.readCachedSession()
+  ));
+  useEffect(() => {
+    if (Platform.OS === 'web') setCachedSession(localSessionStore.readCachedSession());
+  }, []);
   const verifiedUserId = (viewer?._id as UserId | undefined) ?? null;
   const isVerified = authAuthenticated && viewer !== undefined && verifiedUserId !== null;
   const isSignedOut = !authLoading && !authAuthenticated;

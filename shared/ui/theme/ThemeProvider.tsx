@@ -4,7 +4,8 @@ import { tokens } from '@/shared/ui/theme/tokens';
 import { VFont } from '@/shared/ui/theme/victorianTokens';
 import { vars } from 'nativewind';
 import React, { createContext, useCallback, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { useEffect } from 'react';
 
 type ThemeFonts = {
   display: { fontFamily: string; fontWeight: '400' | '600' | '700' };
@@ -45,10 +46,19 @@ function persistTheme(name: ThemeName) {
 }
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
-  // kvStore's native read is synchronous and already memory-backed. Read it
-  // during state initialization so the first committed frame uses the user's
-  // theme instead of briefly painting the Victorian default.
-  const [themeName, setThemeName] = useState<ThemeName>(() => readStoredTheme() ?? DEFAULT_THEME);
+  // Browser static rendering has no access to the user's localStorage. Delay
+  // that read until after hydration so the server and first client render use
+  // the same theme; native storage remains synchronous for fast startup.
+  const [themeName, setThemeName] = useState<ThemeName>(() => (
+    Platform.OS === 'web' ? DEFAULT_THEME : readStoredTheme() ?? DEFAULT_THEME
+  ));
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const storedTheme = readStoredTheme();
+      if (storedTheme) setThemeName(storedTheme);
+    }
+  }, []);
 
   const setTheme = useCallback((name: ThemeName) => {
     setThemeName(name);
