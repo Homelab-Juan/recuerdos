@@ -1,0 +1,69 @@
+# Current project status
+
+Last reviewed: 2026-08-29
+
+## Product direction
+
+Recuerdos is a local-first personal dashboard. SQLite on the device is the
+source of truth; Convex is authentication, cloud replica, and background sync.
+The initial shell and dashboard must remain usable offline and must not wait
+for restore or sync.
+
+## Current startup path
+
+```text
+cached theme/session + SQLite bootstrap
+  → shell/dashboard first frame
+  → remote auth verification
+  → encryption + restore (if needed)
+  → serialized background sync + watermark subscription
+```
+
+The first-frame/offline startup work is complete in commit `d5098eb`.
+Cached identity scopes local reads only; it is never authorization. User-scoped
+dashboard state is cleared on logout or identity changes.
+
+## Open paths
+
+### Highest priority: safe reconciliation
+
+The current sync behavior is effectively last-write-wins. Before adding a
+conflict popup, implement these in order:
+
+1. `sync-conflict-protocol` — versioned base/local/remote snapshots and
+   optimistic concurrency checks.
+2. `sync-durable-conflicts` — durable user-scoped conflict records and explicit
+   Keep local / Keep remote / Review later actions.
+3. `sync-field-level-merge-ui` — three-way field merge, prompting only when
+   both devices changed the same field.
+
+Do not overwrite a remote or local value before its counterpart is preserved.
+
+### Performance follow-ups
+
+- Remove redundant watermark-triggered startup sync cycles.
+- Reduce empty-page retries and table scanning in the pull protocol without
+  weakening pagination correctness.
+- Combine dashboard reads or add a local summary/cache where measured data
+  shows the ~300 ms workout/dashboard query is still visible.
+- Collect runtime startup markers on target Android versions; do not claim a
+  measured improvement from bundle times alone.
+- Investigate safe persistent web SQLite storage and fallback behavior.
+
+### Reliability and coverage
+
+- Add an Expo Router/device harness for native back and gesture history.
+- Add retry/reset behavior for persistent finance tab error boundaries.
+- Resolve the category visibility correctness blocker before resuming perf-08.
+- Add explicit queue ownership before multi-account logout/quarantine work.
+
+## Rules for future agents
+
+- Read [`AGENTS.md`](../AGENTS.md) → [`AI_DEVELOPMENT.md`](../AI_DEVELOPMENT.md)
+  → [`docs/CONTROL.md`](CONTROL.md) → [`docs/README.md`](README.md) → this file →
+  [`refactor-state.md`](refactor-state.md) before planning.
+- Preserve unrelated dirty-worktree changes; inspect ownership before staging.
+- For Convex changes, read `convex/_generated/ai/guidelines.md` and
+  `docs/sync-pitfalls.md` first, then run codegen.
+- Never make network availability a prerequisite for local rendering or CRUD.
+- Treat conflict handling as a data-integrity feature, not a UI-only feature.

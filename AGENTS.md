@@ -3,9 +3,9 @@
 This project uses [Convex](https://convex.dev) as its sync/backend. **SQLite on
 device is the source of truth.** Convex is a sync transport + cloud replica.
 
-When working on Convex code, **always read
-`convex/_generated/ai/guidelines.md` first** for important guidelines on
-how to correctly use Convex APIs and patterns.
+After completing the canonical startup/read order below, when working on
+Convex code, read `convex/_generated/ai/guidelines.md` before editing for
+important guidelines on how to correctly use Convex APIs and patterns.
 
 Convex agent skills for common tasks can be installed by running
 `npx convex ai-files install`.
@@ -24,11 +24,11 @@ REQUEST → ORCHESTRATOR → PLANNER → BUILDER → REVIEWER → DONE
 
 | Role | Responsibility | Permissions |
 |------|----------------|-------------|
-| **Orchestrator** | Coordinates work, manages Git, updates docs state | Git-only bash, docs edits, delegation |
+| **Orchestrator** | Coordinates work, manages Git, updates docs state | Read-only inspection/coordination checks, docs edits, Git commits, delegation |
 | **Planner** | Analyzes code, produces implementation plans | Read-only |
-| **Designer** | Creates designs, records ADRs | Read-only |
+| **Designer** | Creates designs, records ADRs | Read-only inspection plus edits under `docs/designs/` and `docs/decisions/` |
 | **Builder** | Executes code changes | File edits, read-only inspection, approved tooling |
-| **Reviewer** | Independent quality gate | Read-only, Git diff, tests |
+| **Reviewer** | Independent quality gate | Read-only inspection, Git diff, test execution, and docs/reviews edits |
 
 ### Platform Agent Configurations
 
@@ -42,6 +42,7 @@ REQUEST → ORCHESTRATOR → PLANNER → BUILDER → REVIEWER → DONE
 
 - `AGENTS.md` — this file (project overview + agent roles)
 - `AI_DEVELOPMENT.md` — full lifecycle and methodology
+- `docs/CONTROL.md` — token-efficient request router and status vocabulary
 - `docs/README.md` — documentation map and read-order index
 - `docs/project-status.md` — concise current architecture, open paths, and next work
 - `docs/refactor-state.md` — current refactor state (orchestrator memory)
@@ -51,8 +52,9 @@ REQUEST → ORCHESTRATOR → PLANNER → BUILDER → REVIEWER → DONE
 ### Mandatory startup/read order
 
 At the start of every task, read `AGENTS.md`, `AI_DEVELOPMENT.md`,
-`docs/README.md`, `docs/project-status.md`, and `docs/refactor-state.md` in
-that order. Treat `docs/project-status.md` as the concise current map; treat
+`docs/CONTROL.md`, `docs/README.md`, `docs/project-status.md`, and
+`docs/refactor-state.md` in that order. Treat `docs/CONTROL.md` as the request
+classifier and status router; treat `docs/project-status.md` as the concise current map; treat
 `docs/refactor-state.md` as the historical/task ledger and durable record of
 commits, blockers, deviations, and backlog. Then inspect `git status` and
 identify unrelated dirty-worktree changes before editing or staging anything.
@@ -634,11 +636,14 @@ For shared UI patterns (DataCard, typography, layout, section headers, list rend
 ## Quick Reference for New Agents
 
 ```
-Read AGENTS.md          ← you are here
-Read AI_DEVELOPMENT.md  ← understand the lifecycle
-Read docs/refactor-state.md  ← current state
-Inspect docs/tasks/     ← task definitions
-Inspect Git log         ← history
-Inspect source/         ← implementation
+Read AGENTS.md              ← you are here
+Read AI_DEVELOPMENT.md      ← understand the lifecycle
+Read docs/CONTROL.md        ← request router and status vocabulary
+Read docs/README.md         ← documentation map
+Read docs/project-status.md ← current architecture and open paths
+Read docs/refactor-state.md ← durable historical task and commit ledger
+Inspect Git status/history  ← preserve unrelated changes
+Read docs/tasks/INDEX.md    ← current task statuses
+Inspect source/             ← implementation
 Continue from documented state
 ```

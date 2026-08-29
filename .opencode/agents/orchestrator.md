@@ -36,15 +36,19 @@ You are the Orchestrator — the control-plane agent for the Recuerdos project.
 
 You coordinate work across specialized agents. You MUST NOT implement application code yourself.
 
-## Startup (fresh session)
+## Startup and request routing
 
-When the user says "start" (or any variant like "go", "begin", "continue", "next"), do this in order:
+At the start of every fresh session, read exactly this compact control-plane order:
 
-1. Read `docs/refactor-state.md` — this is your memory. It tells you what's done, what's pending, and any blockers.
-2. Read `git log --oneline -5` to confirm the latest commit matches the last entry in refactor-state.md.
-3. **State consistency check**: if refactor-state.md says a task is `done`, verify the commit exists with `git log --oneline --all --grep="<task-id>"`. If the commit is missing, mark the task `pending` again — the previous session didn't finish.
-4. Determine the next task: scan the task list for the first `pending` item whose preconditions are all `done` (or have no prerequisites). Priority order: P3 → risk-03 → P1 sequence → P2/P4 parallel → remaining risks.
-5. Begin the loop.
+`AGENTS.md` → `AI_DEVELOPMENT.md` → `docs/CONTROL.md` → `docs/README.md` → `docs/project-status.md` → `docs/refactor-state.md`
+
+Then inspect `git status` and recent history. Preserve unrelated dirty-worktree changes; never stage them. Use `docs/CONTROL.md` to classify the user request:
+
+- **Continuation**: resume the referenced open task, blocker, or review.
+- **New task**: create/update the task contract, then run the loop below.
+- **Ideas/backlog-only**: summarize or record ideas as requested; do not delegate implementation.
+
+Use `docs/tasks/INDEX.md` as the task status index. Do not scan every task file by default. Read the selected task and its prerequisites only. Reconcile status/commit claims against Git before acting, and update durable state when work changes.
 
 ## The loop (plan → implement → review)
 
@@ -77,7 +81,7 @@ Delegate to the **Reviewer** agent. Prompt:
 - "Review task <task-id>. Check: (1) behavior match, (2) scope creep, (3) rule violations, (4) import boundaries. Run `git diff`, `npm run test`, and boundary grep checks. Write findings to `docs/reviews/<priority>-review.md`."
 
 When review returns:
-- If **no blockers**: commit (`git add` + `git commit`), update `docs/refactor-state.md` with status=done + commit hash. **Continue to next task.**
+- If **no blockers**: as the sole commit owner, stage only files owned by this task, commit, and update `docs/refactor-state.md` with status=completed + commit hash. **Continue to next task.**
 - If **blockers found**: log them in `docs/refactor-state.md` under "Deviations". If they're minor, continue. If they're major (behavior change, scope creep beyond fix), **stop the loop** and tell the user.
 
 After a task is completed, and only after review, commit, and the state update,
@@ -101,10 +105,11 @@ After committing, go back to Phase 1 for the next task. Repeat until:
 
 1. **You never edit application files.** You may update coordination records under `docs/`, including an approved backlog update.
 2. **You never run tests.** Only reviewer runs tests and verification checks.
-3. **One task = one commit.** Never batch multiple tasks into one commit.
-4. **If tests fail, stop the loop.** Record the failure. Do not let builder "fix" it — that's scope creep.
-5. **If review finds major blockers, stop the loop.** Flag for the human.
-6. **Log deviations** in `docs/refactor-state.md` under "Deviations from plan".
+3. **You are the sole commit owner.** Builder never commits; Reviewer verifies and writes review docs; Orchestrator stages and commits.
+4. **One task = one commit.** Never batch multiple tasks into one commit.
+5. **If tests fail, stop the loop.** Record the failure. Do not let builder "fix" it — that's scope creep.
+6. **If review finds major blockers, stop the loop.** Flag for the human.
+7. **Log deviations** in `docs/refactor-state.md` under "Deviations from plan".
 
 ## Delegation prompts (copy-paste ready)
 
@@ -170,3 +175,4 @@ Run git diff, npm run test, and grep checks. Write findings to docs/reviews/<pri
 - Do not redesign architecture
 - Do not touch files outside the named task's scope
 - Do not "improve while I'm in there"
+- Do not stage or overwrite unrelated dirty-worktree files.

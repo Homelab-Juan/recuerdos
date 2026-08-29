@@ -1,6 +1,12 @@
 # Refactor state
 
-Last updated: 2026-08-28
+Last updated: 2026-08-29
+
+For a concise current map, read [`docs/project-status.md`](project-status.md).
+This file retains the complete historical task and deviation record.
+Historical entries below retain their original checkbox/`done` wording for
+traceability. Use [`docs/tasks/INDEX.md`](tasks/INDEX.md) and
+[`docs/CONTROL.md`](CONTROL.md) for canonical current statuses.
 Baseline test result (before any task): 3 failed files / 5 failed tests (pre-existing) at commit `6ced676`
 
 ## Pre-existing failures (not regressions)
@@ -62,7 +68,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [ ] sync-conflict-protocol — design versioned base/local/remote snapshots and optimistic concurrency checks before applying remote overwrites.
 - [ ] sync-durable-conflicts — add user-scoped durable conflict records with Keep local, Keep remote, and Review later actions.
 - [ ] sync-field-level-merge-ui — support three-way field merging and prompt only when both devices changed the same field.
-- [x] perf-10-offline-first-startup — done (`85a310c`): Phase 1 decouples the first frame from Convex auth/restore/sync, hydrates a cache-only local session scope, and preserves cached dashboard usability offline. Conflict detection, durable conflict records, and resolution UI remain later phases.
+- [x] perf-10-offline-first-startup — done (`d5098eb`): Phase 1 decouples the first frame from Convex auth/restore/sync, hydrates a cache-only local session scope, and preserves cached dashboard usability offline. Conflict detection, durable conflict records, and resolution UI remain later phases.
 - [x] perf-00-baseline — accepted with limitations (2026-08-28): coarse Android release-APK evidence from Android 15/API 35 physical hardware and an API 37 emulator is accepted only for limited documentation closure and starting architecture discovery; Android 10/API 29, runtime instrumentation, the full diagnostic matrix, and offline/restore/logout evidence remain follow-ups. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. No causal bottleneck ranking or optimization claim was made. See `docs/performance/perf-00-baseline.md`.
 - [x] perf-01-query-runtime-contract-and-finance-inventory — done (`a447106`): bounded slice migrated Transactions to the runtime; logout wiring and FIN-00/FIN-02 migration remain follow-ups.
 - [x] perf-02-budget-runtime-migration — done (`2b2b3a6`).
@@ -75,8 +81,8 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] perf-09-recurring-status-runtime — done (`ade2f2f`).
 - [x] stage-2-persistent-finance-tabs — done (`e9832f6`): Implement persistent tab container routing to keep finance tab screens mounted and eliminate remount-related reload flashes.
 - [x] local-data-hooks continuation — primitive temporal runtime tests and Health/Fitness migrations implemented; done (`0c2f702`).
-- [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`PENDING_COMMIT`).
-- [x] Reassess and, if appropriate, restore RouteErrorBoundary handling for persistent finance tab screens — done (`PENDING_COMMIT`).
+- [x] Add runtime navigation/deep-link/back-button and gesture-history tests for persistent finance tabs — done (`7309bda`).
+- [ ] Reassess and, if appropriate, restore RouteErrorBoundary handling for persistent finance tab screens — pending; revisit with the native navigation/error-boundary harness.
 - [ ] Add an Expo Router/device-level test harness for native back and gesture navigation behavior.
 - [ ] Add retry/reset behavior for persistent finance tab error boundaries.
 - [ ] sync-web-persistence — Investigate the web `:memory:`/OPFS history and implement safe best-effort web SQLite persistence with a tested fallback to the current `:memory:` behavior if OPFS is unavailable or corrupted. Do not begin until the local-first render/readiness step is complete (commit `5093328`).

@@ -6,8 +6,9 @@ This document defines the AI development lifecycle for the Recuerdos project. It
 
 ## Required session orientation
 
-Every task starts by reading `AGENTS.md`, `AI_DEVELOPMENT.md`,
-`docs/README.md`, `docs/project-status.md`, and `docs/refactor-state.md` in
+Every task starts by reading `AGENTS.md` → `AI_DEVELOPMENT.md` →
+`docs/CONTROL.md` → `docs/README.md` → `docs/project-status.md` →
+`docs/refactor-state.md`, in
 that order. `docs/project-status.md` is the concise current map of open paths
 and recommended work; `docs/refactor-state.md` is the historical/task ledger
 and durable record of commits, blockers, deviations, and backlog. Before
@@ -25,14 +26,14 @@ test gaps. Use `docs/project-status.md` to confirm priority and sequencing.
 
 The control-plane agent. Coordinates work without implementing code.
 
-**Permissions:** Git operations, coordination-document edits under `docs/`, and delegation to subagents. Verification is delegated to Reviewer.
+**Permissions:** Read-only inspection and coordination checks, coordination-document edits under `docs/`, Git commits, and delegation to subagents. Verification and test execution belong to Reviewer.
 
 **Responsibilities:**
 - Read `docs/refactor-state.md` for current state
 - Read `docs/README.md` and `docs/project-status.md` for the current map and open paths
 - Determine next task based on dependencies
 - Delegate to Planner, Builder, and Reviewer
-- Run verification commands
+- Run read-only coordination checks needed to prepare or hand off work
 - Manage Git commits (one task = one commit)
 - Log deviations in `docs/refactor-state.md`
 - Ensure multi-file architectural work has a task contract and durable state updates
@@ -53,7 +54,8 @@ Analyzes code and produces implementation plans.
 
 Creates implementation designs for architectural changes.
 
-**Permissions:** Read-only, no edits.
+**Permissions:** Read-only inspection plus edits under `docs/designs/` and
+`docs/decisions/`.
 
 **Responsibilities:**
 - Convert plans into detailed designs
@@ -64,19 +66,19 @@ Creates implementation designs for architectural changes.
 
 Executes code changes for the refactor.
 
-**Permissions:** Unrestricted project access. The Builder may edit files, run any shell command, use project tooling, validate, and commit the implementation.
+**Permissions:** Edit task-scoped files, run approved project tooling as needed for implementation, and return the changed-file list. The Builder never commits; Git commits belong to the Orchestrator.
 
 **Responsibilities:**
 - Execute the task using engineering judgment
 - Surface significant deviations when they are necessary
-- Run tests and validation as needed
+- Use project tooling as needed for implementation; verification is owned by Reviewer
 - Return a list of changed files
 
 ### Reviewer
 
 Independent quality gate.
 
-**Permissions:** Read-only, Git diff, test execution.
+**Permissions:** Read-only inspection, Git diff, test execution, and edits under `docs/reviews/`.
 
 **Responsibilities:**
 - Verify behavior match
@@ -92,7 +94,7 @@ REQUEST
   │
   ▼
 ORCHESTRATOR
-  │  reads docs/refactor-state.md, determines next task
+  │  reads the canonical startup documents, determines next task
   ▼
 PLANNER
   │  analyzes code, produces structured analysis
@@ -100,15 +102,15 @@ PLANNER
 BUILDER
   │  executes changes, returns file list
   ▼
-ORCHESTRATOR (verify)
+REVIEWER (verify)
   │  runs tests, checks boundaries
   ▼
-REVIEWER
-  │  independent quality gate
+ORCHESTRATOR
+  │  records review result, commits, updates durable state
   │
-  ├── PASS → commit, update refactor-state.md, next task
+  ├── PASS → next task
   │
-  └── FAIL → log deviation, stop loop
+  └── FAIL → log deviation, return to Planner
 ```
 
 ## Documentation Flow
@@ -158,11 +160,12 @@ Any agent joining from a fresh session must:
 ```
 1. Read AGENTS.md
 2. Read AI_DEVELOPMENT.md
-3. Read docs/README.md
-4. Read docs/project-status.md
-5. Read docs/refactor-state.md
-6. Inspect Git status/history and preserve unrelated changes
-7. Continue from documented state
+3. Read docs/CONTROL.md
+4. Read docs/README.md
+5. Read docs/project-status.md
+6. Read docs/refactor-state.md
+7. Inspect Git status/history and preserve unrelated changes
+8. Continue from documented state
 ```
 
 ## Persistent Context Rules
