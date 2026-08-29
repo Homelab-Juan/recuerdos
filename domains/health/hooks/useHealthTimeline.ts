@@ -1,9 +1,9 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
 import type { HealthEvent } from '@/lib/types/health';
-import { useStaleWhileRevalidate } from '@/shared/hooks';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 
 function dataAsRecord(data: unknown): Record<string, unknown> {
   return (data ?? {}) as Record<string, unknown>;
@@ -83,6 +83,7 @@ export function useHealthTimeline(
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
   const load = useCallback(async (): Promise<HealthTimelineData> => {
+    if (!enabled) return { weightHistory: [], measurementHistory: [], healthMeasurementHistory: [], injectionCycles: [] };
     if (!userId) return { weightHistory: [], measurementHistory: [], healthMeasurementHistory: [], injectionCycles: [] };
     const [weightTrackers, measurementTrackers, medicationTrackers] = await Promise.all([
       trackerRepository.list(userId, { type: 'weight' }),
@@ -202,22 +203,44 @@ export function useHealthTimeline(
           healthMeasurementHistory,
           injectionCycles,
         };
-  }, [userId, todayKey, limit, includeInjectionCycles]);
-  const result = useStaleWhileRevalidate(load, {
-    enabled,
-    resourceKey: `${userId}:${todayKey}:${limit}:${includeInjectionCycles}`,
-    refreshKey: `${refreshKey}:${localRefreshKey}:${writeCount}`,
-  });
+  }, [enabled, userId, todayKey, limit, includeInjectionCycles]);
+  const runtimeKey = userId
+    ? `user:${userId}:health.timeline:v1:enabled=${enabled}&day=${todayKey}&limit=${limit}&injections=${includeInjectionCycles}`
+    : `health.timeline:anonymous:v1:enabled=${enabled}&day=${todayKey}&limit=${limit}&injections=${includeInjectionCycles}`;
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['health_trackers', 'health_events'] as const,
+  }), [userId]);
+  const snapshot = useQueryRuntime<HealthTimelineData>(runtimeKey, load, runtimeOptions);
+  const previousRefreshKey = useRef(refreshKey);
+  const previousLocalRefreshKey = useRef(localRefreshKey);
+  const previousWriteCount = useRef(writeCount);
+  useEffect(() => {
+    if (
+      previousRefreshKey.current !== refreshKey ||
+      previousLocalRefreshKey.current !== localRefreshKey ||
+      previousWriteCount.current !== writeCount
+    ) {
+      queryRuntime.invalidate({ key: runtimeKey });
+    }
+    previousRefreshKey.current = refreshKey;
+    previousLocalRefreshKey.current = localRefreshKey;
+    previousWriteCount.current = writeCount;
+  }, [localRefreshKey, refreshKey, runtimeKey, writeCount]);
+  const data = snapshot?.data;
+  const refetch = useCallback(async () => {
+    await queryRuntime.fetch(runtimeKey, load, runtimeOptions);
+  }, [load, runtimeKey, runtimeOptions]);
   return {
-    ...(result.data ?? {
+    ...(data ?? {
     weightHistory: [],
     measurementHistory: [],
     healthMeasurementHistory: [],
     injectionCycles: [],
     }),
-    isLoading: result.isLoading,
-    isRefreshing: result.isRefreshing,
-    error: result.error,
-    refetch: result.refetch,
+    isLoading: enabled && (snapshot === undefined || (data === undefined && snapshot.isRefreshing)),
+    isRefreshing: enabled && data !== undefined && snapshot?.isRefreshing === true,
+    error: snapshot?.error,
+    refetch,
   };
 }

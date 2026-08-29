@@ -1,10 +1,10 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
 import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
 import type { HealthEvent } from '@/lib/types/health';
-import { useStaleWhileRevalidate } from '@/shared/hooks';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 
 const DEFAULT_MEDICATIONS = [
   'mounjaro',
@@ -354,24 +354,45 @@ export function useHealthDashboard() {
     const setupState = deriveSetupState(trackers, latestWeightEvent);
     return { setup: setupState, dashboard: buildDashboard(setupState, trackers, dashboardData.todayEvents, todayKey, weightHistory) };
   }, [userId, todayKey]);
-  const result = useStaleWhileRevalidate(load, {
-    resourceKey: userId,
-    refreshKey: `${refreshKey}:${writeCount}`,
-  });
-  const setup = result.data?.setup;
-  const dashboard = result.data?.dashboard;
+  const runtimeKey = userId
+    ? `user:${userId}:health.dashboard:v1:day=${todayKey}`
+    : `health.dashboard:anonymous:v1:day=${todayKey}`;
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['health_trackers', 'health_events'] as const,
+  }), [userId]);
+  const snapshot = useQueryRuntime<{ setup: SetupState; dashboard: DashboardData } | null>(
+    runtimeKey,
+    load,
+    runtimeOptions,
+  );
+  const previousRefreshKey = useRef(refreshKey);
+  const previousWriteCount = useRef(writeCount);
+  useEffect(() => {
+    if (previousRefreshKey.current !== refreshKey || previousWriteCount.current !== writeCount) {
+      queryRuntime.invalidate({ key: runtimeKey });
+    }
+    previousRefreshKey.current = refreshKey;
+    previousWriteCount.current = writeCount;
+  }, [refreshKey, runtimeKey, writeCount]);
+
+  const setup = snapshot?.data?.setup;
+  const dashboard = snapshot?.data?.dashboard;
 
   const hasMedicationTracking = setup?.medication !== 'none';
 
   const showSetup = !setup?.isConfigured;
   const showDashboardLoading = !showSetup && dashboard === undefined;
   const showDashboardEmpty = !showSetup && dashboard === null;
+  const refetch = useCallback(async () => {
+    await queryRuntime.fetch(runtimeKey, load, runtimeOptions);
+  }, [load, runtimeKey, runtimeOptions]);
 
   return {
-    isLoading: result.isLoading,
-    isRefreshing: result.isRefreshing,
-    error: result.error,
-    refetch: result.refetch,
+    isLoading: snapshot === undefined || (snapshot.data === undefined && snapshot.isRefreshing),
+    isRefreshing: snapshot?.data !== undefined && snapshot.isRefreshing,
+    error: snapshot?.error,
+    refetch,
     setup,
     dashboard,
     hasMedicationTracking,

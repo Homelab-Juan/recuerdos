@@ -16,4 +16,12 @@ describe('useHealthDashboard — local-first tab reactivity regression', () => {
     expect(src).not.toContain('useCachedQuery');
     expect(src).not.toContain("from '@/lib/convex/queries'");
   });
+
+  it('uses a user/day snapshot and preserves data while refreshing', () => {
+    const src = fs.readFileSync(USE_HEALTH_DASHBOARD_FILE, 'utf-8');
+    expect(src).toContain("useQueryRuntime");
+    expect(src).toContain('health.dashboard:v1:day=${todayKey}');
+    expect(src).toContain('snapshot?.data !== undefined && snapshot.isRefreshing');
+    expect(src).toContain("queryRuntime.invalidate({ key: runtimeKey })");
+  });
 });

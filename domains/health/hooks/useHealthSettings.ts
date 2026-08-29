@@ -4,7 +4,7 @@ import { trackerRepository, eventRepository } from '@/lib/repositories';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { parseLocalizedDecimal } from '@/shared/utils/numberUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useStaleWhileRevalidate } from '@/shared/hooks';
+import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 
 const DEFAULT_MEDICATIONS = [
   'mounjaro',
@@ -86,7 +86,21 @@ export function useHealthSettings() {
       medication: coerceMedication(typeof medicationConfig.selectedMedication === 'string' ? medicationConfig.selectedMedication : 'none'),
       measurementFields: Array.isArray(measurementConfig.fields) ? measurementConfig.fields.filter((x): x is string => typeof x === 'string') : [] };
   }, [userId]);
-  const { data: setup, isLoading } = useStaleWhileRevalidate(loadSetup, { enabled: Boolean(userId), resourceKey: userId, refreshKey: writeCount });
+  const runtimeKey = userId
+    ? `user:${userId}:health.setup:v1`
+    : 'health.setup:anonymous:v1';
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['health_trackers', 'health_events'] as const,
+  }), [userId]);
+  const snapshot = useQueryRuntime<SetupState>(runtimeKey, loadSetup, runtimeOptions);
+  const previousWriteCount = useRef(writeCount);
+  useEffect(() => {
+    if (previousWriteCount.current !== writeCount) queryRuntime.invalidate({ key: runtimeKey });
+    previousWriteCount.current = writeCount;
+  }, [runtimeKey, writeCount]);
+  const setup = snapshot?.data;
+  const isLoading = snapshot === undefined || (setup === undefined && snapshot.isRefreshing);
   const [savingSetup, setSavingSetup] = useState(false);
 
   const [currentWeight, setCurrentWeight] = useState('');
@@ -115,12 +129,13 @@ export function useHealthSettings() {
   }, []);
 
 
+  const setupMedication = setup?.medication;
   const medications = useMemo(() => {
-    if (setup?.medication && setup.medication !== 'none') {
-      return [setup.medication, ...DEFAULT_MEDICATION_NAMES.filter((m) => m !== setup.medication), 'none'] as const;
+    if (setupMedication && setupMedication !== 'none') {
+      return [setupMedication, ...DEFAULT_MEDICATION_NAMES.filter((m) => m !== setupMedication), 'none'] as const;
     }
     return DEFAULT_MEDICATIONS;
-  }, [setup?.medication]);
+  }, [setupMedication]);
 
   const availableMeasurements = DEFAULT_MEASUREMENT_FIELDS as readonly string[];
 
