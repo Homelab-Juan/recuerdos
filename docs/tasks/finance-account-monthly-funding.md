@@ -1,6 +1,6 @@
 # finance-account-monthly-funding
 
-Status: in-progress
+Status: blocked
 Owner: Orchestrator → Planner → Designer → Builder → Reviewer
 Dependencies: share the normalized planning projection with `finance-budget-month-calendar`; calendar modal may be implemented independently after the shared model exists.
 
@@ -40,6 +40,13 @@ Add a Budget view that answers, per account, how much is needed for the month an
 - Reuse recurring month-occurrence logic and treat linked loan recurrings as the canonical cash-flow source, with direct-loan fallback only for orphan legacy loans.
 - Rules without account assignment must be surfaced as unallocated and counted once in the overall total.
 - Coordinate the shared `useBudgetViewMode` union and normalized planned-item model with `finance-budget-month-calendar` before implementation.
+
+## Blocker (2026-08-29)
+
+Builder delegation hit the platform usage limit after creating only partial
+shared planning files. No funding UI, Budget integration, tests, or review
+exists. Resume with a fresh builder when delegation is available; first audit
+the partial shared planning implementation and preserve the approved formula.
 
 ## Acceptance criteria
 

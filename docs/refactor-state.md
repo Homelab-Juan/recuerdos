@@ -91,6 +91,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [ ] perf-11-local-first-instant-navigation — Phase 0 + Budget snapshot slice committed as `e315434`; continue with transaction/planning/wealth route data warming and measured navigation evidence.
 
 ## Deviations from plan
+- finance monthly planning views: revised placement is Dashboard `Mes` modal for the calendar and Presupuesto funding view. Builder delegation hit the platform usage limit after creating partial `domains/finance/utils/monthlyPlanning.ts` and `domains/finance/hooks/useMonthlyPlanning.ts`; no UI, tests, review, or commit exists. Resume with a fresh builder and audit those files first.
 - perf-10: Initial review found a first-frame/DB-readiness race and stale previous-user dashboard state after logout/identity mismatch. A follow-up builder pass added explicit first-frame state and user-scope invalidation tests; independent review passed. Full typecheck still has unrelated pre-existing errors outside the task files.
 - p3-01: Task spec Step 2 showed `@/lib/finance/budgetMath` for the re-export shim, but the Convex bundler doesn't resolve `@/` aliases outside `convex/`. Fixed to use relative path `../../lib/finance/budgetMath` instead.
 - p3-02: `dayDiff` in `shared/utils/dateUtils.ts` uses local-noon date anchoring (`dayKey + 'T12:00:00'`) while the original in `convex/shared/dateUtils.ts` uses UTC midnight. Both produce identical results for integer day-counting because the timezone offset cancels when both inputs share the same anchor.

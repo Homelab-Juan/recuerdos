@@ -1,6 +1,6 @@
 # finance-budget-month-calendar
 
-Status: in-progress
+Status: blocked
 Owner: Orchestrator → Planner → Builder → Reviewer
 Dependencies: none
 
@@ -37,6 +37,14 @@ Add a reusable month-calendar modal opened from the Finance Dashboard’s `Mes` 
 - Loan creation already creates a linked recurring, so deduplicate by `loanId`/linked IDs. Legacy orphan loans need an explicit fallback.
 - Budget rules generally lack a day; represent them as undated unless a documented scheduling policy is approved.
 - Keep all reads local-first and user/month/active-budget scoped with invalidation for budget rules, recurrings, loans/rate periods, accounts, categories, and grants.
+
+## Blocker (2026-08-29)
+
+Builder delegation hit the platform usage limit after creating only partial
+shared planning files. No calendar modal, dashboard integration, tests, or
+review exists. Resume with a fresh builder when delegation is available; first
+audit `domains/finance/utils/monthlyPlanning.ts` and
+`domains/finance/hooks/useMonthlyPlanning.ts` before extending them.
 
 ## Acceptance criteria
 

@@ -9,8 +9,6 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 
 ## in-progress
 
-- [`finance-budget-month-calendar`](finance-budget-month-calendar.md) — Dashboard `Mes` modal calendar; shared monthly planning projection.
-- [`finance-account-monthly-funding`](finance-account-monthly-funding.md) — Budget per-account monthly requirement and transfer-needed view.
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail.
 - [`perf-15-health-measurement-write-path`](perf-15-health-measurement-write-path.md) — narrow repeated measurement-chip persistence to the measurement tracker.
 - [`perf-14-health-toggle-frame-priority`](perf-14-health-toggle-frame-priority.md) — prioritize optimistic chip rendering before setup persistence.
@@ -33,6 +31,8 @@ Ordered by dependency and user value:
 
 ## blocked
 
+- [`finance-budget-month-calendar`](finance-budget-month-calendar.md) — implementation builder hit platform usage limit after partial shared planning files; no UI or review yet.
+- [`finance-account-monthly-funding`](finance-account-monthly-funding.md) — implementation builder hit platform usage limit after partial shared planning files; no UI or review yet.
 - `perf-08` / category visibility — [#10](https://github.com/moto999999/recuerdos/issues/10) — reconcile the `listAll(userId)` API and
   stale contract test before changing category runtime behavior.
 - [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — [#16](https://github.com/moto999999/recuerdos/issues/16) — true route warming review failed; fix TypeScript/contracts, deduplicate dashboard loader, and isolate concurrent finance edits.
