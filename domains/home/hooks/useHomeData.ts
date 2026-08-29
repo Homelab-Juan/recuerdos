@@ -60,7 +60,7 @@ export function useHomeData() {
           label: t('finance.current_balance'),
           value:
             financeDashboard === undefined
-              ? t('common.loading')
+              ? '—'
               : financeDashboard === null
                 ? '—'
                 : formatCurrency(financeDashboard.accounts.netWorth),
@@ -69,7 +69,7 @@ export function useHomeData() {
           label: t('finance.monthly_net'),
           value:
             financeDashboard === undefined
-              ? t('common.loading')
+              ? '—'
               : financeDashboard === null
                 ? '—'
                 : formatCurrency(financeDashboard.summary.effectiveNetBalance),

@@ -31,7 +31,9 @@ export function useActivityOverview(selectedDayKey: string): readonly ActivityCa
   const workoutMetrics = useMemo<readonly SummaryMetric[]>(
     () => [
       { label: t('activity.today_routine'), value: workoutName ?? t('activity.no_routine') },
-      { label: t('health.steps_module_title'), value: workoutDay.isLoading ? t('common.loading') : new Intl.NumberFormat().format(workoutSteps) },
+      // Keep the card visible while local data is being read; data loading is
+      // a value state, not a screen state.
+      { label: t('health.steps_module_title'), value: workoutDay.isLoading ? '—' : new Intl.NumberFormat().format(workoutSteps) },
     ],
     [workoutDay.isLoading, workoutName, workoutSteps],
   );
@@ -54,7 +56,7 @@ export function useActivityOverview(selectedDayKey: string): readonly ActivityCa
       },
       {
         label: t('activity.tracking'),
-        value: healthLoading ? t('common.loading') : `${healthRecordCount} ${t('activity.records')}`,
+        value: healthLoading ? '—' : `${healthRecordCount} ${t('activity.records')}`,
       },
     ],
     [healthLoading, healthRecordCount, latestHealthDayKey],

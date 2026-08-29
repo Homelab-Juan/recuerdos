@@ -108,6 +108,10 @@ function createQueuedClient<T extends object>(target: T): T {
 }
 
 async function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
+  const targetVersion = migrationConfig.journal.entries.length
+  const currentVersion = Number((await sqlite.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version ?? 0)
+  if (currentVersion >= targetVersion) return
+
   for (const entry of migrationConfig.journal.entries) {
     const key = 'm' + entry.idx.toString().padStart(4, '0')
     const sql = migrationConfig.migrations[key]
@@ -138,6 +142,8 @@ async function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
       console.log(`[db] ${entry.tag}: ${skipped} statement(s) skipped (already applied)`)
     }
   }
+
+  await sqlite.execAsync(`PRAGMA user_version = ${targetVersion}`)
 
   // Keep the web bootstrap safe when the generated migration bundle predates
   // a newly added local-first table. This is idempotent and also covers the

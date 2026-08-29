@@ -5,12 +5,10 @@ import { fileURLToPath } from 'node:url'
 const source = readFileSync(fileURLToPath(new URL('./AppShell.tsx', import.meta.url)), 'utf8')
 
 describe('AppShell restore readiness contract', () => {
-  it('explicitly blocks every non-ready authenticated state', () => {
-    expect(source).toContain("localDataReady === 'checking'")
-    expect(source).toContain("localDataReady === 'error'")
-    expect(source).toContain("localDataReady === 'error'")
-    expect(source).toContain("localDataReady === 'empty'")
+  it('always mounts the navigator while restore runs', () => {
+    expect(source).toContain('restoreInBackground')
     expect(source).toContain('<StackNavigator')
+    expect(source).not.toContain('<RestoreScreen')
   })
 
   it('keeps pending and failed restores in the compact background indicator', () => {
@@ -19,8 +17,8 @@ describe('AppShell restore readiness contract', () => {
     expect(source).toContain('ActivityIndicator')
   })
 
-  it('allows the shell after a zero-row restore succeeds', () => {
-    expect(source).toContain("restoreStatus !== 'done'")
+  it('keeps the shell mounted after a zero-row restore succeeds', () => {
+    expect(source).toContain("restoreStatus === 'pending'")
     expect(source).toContain('<StackNavigator')
   })
 })

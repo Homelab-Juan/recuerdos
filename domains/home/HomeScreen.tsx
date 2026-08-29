@@ -36,7 +36,15 @@ function HomeScreenContent() {
           {domainCards.map((card) => {
             const cellWidth = singleColumn ? '100%' : '48%';
             return (
-              <View key={card.id} style={{ width: cellWidth as `${number}%` }}>
+              <View
+                key={card.id}
+                style={{
+                  width: cellWidth as `${number}%`,
+                  // Reserve the two-column card height before async values
+                  // arrive, so the dashboard does not jump between states.
+                  ...(singleColumn ? {} : { minHeight: 176 }),
+                }}
+              >
                 <DataCard
                   title={card.title}
                   subtitle={card.subtitle}
@@ -44,6 +52,7 @@ function HomeScreenContent() {
                   metaColumns={1}
                   onPress={() => openDomain(card)}
                   accessibilityLabel={card.title}
+                  style={singleColumn ? undefined : { flex: 1 }}
                 />
               </View>
             );

@@ -3,7 +3,7 @@ import { DEFAULT_THEME, themes, type ThemeColors, type ThemeName } from '@/share
 import { tokens } from '@/shared/ui/theme/tokens';
 import { VFont } from '@/shared/ui/theme/victorianTokens';
 import { vars } from 'nativewind';
-import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 type ThemeFonts = {
@@ -45,14 +45,10 @@ function persistTheme(name: ThemeName) {
 }
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
-  const [themeName, setThemeName] = useState<ThemeName>(DEFAULT_THEME);
-
-  useEffect(() => {
-    const storedTheme = readStoredTheme();
-    if (storedTheme) {
-      setThemeName(storedTheme);
-    }
-  }, []);
+  // kvStore's native read is synchronous and already memory-backed. Read it
+  // during state initialization so the first committed frame uses the user's
+  // theme instead of briefly painting the Victorian default.
+  const [themeName, setThemeName] = useState<ThemeName>(() => readStoredTheme() ?? DEFAULT_THEME);
 
   const setTheme = useCallback((name: ThemeName) => {
     setThemeName(name);

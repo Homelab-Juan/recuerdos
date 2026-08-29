@@ -15,7 +15,6 @@ import { WallpaperBackground } from '@/shared/ui/victorian';
 import { DefaultTheme, ThemeProvider as NavThemeProvider } from "expo-router/react-navigation";
 import { useAuthState } from '@/lib/auth';
 import { useRestore } from '@/domains/settings/hooks/useRestore';
-import { RestoreScreen } from '@/domains/settings/components/RestoreScreen';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
@@ -173,41 +172,13 @@ export function AppShell() {
   const { isAuthenticated } = useAuthState();
   const {
     status: restoreStatus,
-    stage: restoreStage,
     retry: restoreRetry,
-    localDataReady,
   } = useRestore();
 
-  if (isAuthenticated && localDataReady === 'checking') {
-    return (
-      <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
-        {useWallpaper && <WallpaperBackground />}
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={themeDef.colors.primary} />
-        </View>
-      </View>
-    )
-  }
-
-  if (
-    isAuthenticated &&
-    restoreStatus !== 'done' &&
-    (localDataReady === 'checking' || localDataReady === 'error' || localDataReady === 'empty')
-  ) {
-    return (
-      <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
-        {useWallpaper && <WallpaperBackground />}
-        <RestoreScreen
-          stage={restoreStage ?? 'connecting'}
-          {...(restoreStatus === 'failed' && restoreRetry
-            ? { onRetry: restoreRetry }
-            : {})}
-        />
-      </View>
-    )
-  }
-
-  const restoreInBackground = isAuthenticated && restoreStatus !== 'done';
+  // Restore is deliberately non-blocking. The navigator and its screens can
+  // render from SQLite immediately while the first cloud pull runs in the
+  // background. This avoids making the app feel like it has multiple boots.
+  const restoreInBackground = isAuthenticated && (restoreStatus === 'pending' || restoreStatus === 'failed');
 
   return (
     <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }} onLayout={() => {

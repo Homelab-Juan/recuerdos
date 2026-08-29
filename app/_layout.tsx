@@ -10,7 +10,14 @@ import { ConfirmDialogProvider } from '@/shared/ui/components/sheets/ConfirmDial
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { markPerformanceOnce } from '@/lib/performance/diagnostics';
+import { markPerformanceOnce, measurePerformanceOnce } from '@/lib/performance/diagnostics';
+
+// Start SQLite setup as soon as the module is evaluated, instead of waiting
+// for the first React effect. It is intentionally not awaited by rendering:
+// repositories can render their empty/stale state and refresh when ready.
+void initializeDatabase().catch(err => {
+  console.error('[db] initialize failed', err)
+})
 
 function AppContent() {
   useSyncEngine()
@@ -25,9 +32,7 @@ export default function RootLayout() {
     if (!startupMarked.current) { startupMarked.current = true; markPerformanceOnce('startup.root-mounted') }
     requestAnimationFrame(() => {
       if (!firstFrameMarked.current) { firstFrameMarked.current = true; markPerformanceOnce('startup.first-frame') }
-    })
-    initializeDatabase().catch(err => {
-      console.error('[db] initialize failed', err)
+      measurePerformanceOnce('startup.db-to-first-frame', 'startup.db-ready', 'startup.first-frame')
     })
   }, [])
 

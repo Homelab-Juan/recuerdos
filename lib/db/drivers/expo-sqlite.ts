@@ -11,6 +11,10 @@ let _migrated = false
 
 function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
   const startedAt = globalThis.performance?.now?.() ?? Date.now()
+  const targetVersion = migrationConfig.journal.entries.length
+  const currentVersion = Number(sqlite.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0)
+  if (currentVersion >= targetVersion) return
+
   for (const entry of migrationConfig.journal.entries) {
     const key = 'm' + entry.idx.toString().padStart(4, '0')
     const sql = migrationConfig.migrations[key]
@@ -45,6 +49,7 @@ function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
       console.log(`[db] ${entry.tag}: ${skipped} statement(s) skipped (already applied)`)
     }
   }
+  sqlite.execSync(`PRAGMA user_version = ${targetVersion}`)
   const finishedAt = globalThis.performance?.now?.() ?? Date.now()
   recordPerformanceEvent({ name: 'sqlite.migrations', durationMs: finishedAt - startedAt })
 }

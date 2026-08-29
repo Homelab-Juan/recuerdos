@@ -19,15 +19,9 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     }
   }, [isLoaded, isAuthenticated, router]);
 
-  if (!isLoaded) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator />
-        <Text>{t('app.loading')}</Text>
-      </View>
-    );
-  }
-
+  // Keep the protected UI mounted while auth resolves. Its local-first hooks
+  // are safe with a null user and can paint the shell/cards immediately;
+  // the effect above still redirects unauthenticated users once known.
   return <>{children}</>;
 }
 
