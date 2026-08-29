@@ -815,6 +815,7 @@ const es = {
     monthly_undated: "Planificado sin fecha",
     monthly_planning_empty: "No hay planificación para este mes",
     monthly_payments: "pagos",
+    monthly_payment_count: "{count} pagos",
     monthly_source_recurring: "Recurrente",
     monthly_source_loan: "Préstamo",
     monthly_source_budgetRule: "Presupuesto",

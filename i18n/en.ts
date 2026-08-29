@@ -813,6 +813,7 @@ const en = {
     monthly_undated: "Planned without date",
     monthly_planning_empty: "No planning for this month",
     monthly_payments: "payments",
+    monthly_payment_count: "{count} payments",
     monthly_source_recurring: "Recurring",
     monthly_source_loan: "Loan",
     monthly_source_budgetRule: "Budgeted",
