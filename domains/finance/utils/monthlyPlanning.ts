@@ -58,7 +58,27 @@ export function isLoanCoveredByRecurring(
   );
 }
 
+export type FundingCategory = 'checking' | 'savings' | 'investment';
+
+export const DEFAULT_FUNDING_CATEGORY_ORDER: FundingCategory[] = ['checking', 'savings', 'investment'];
+
+export type FundingSourcePreferences = {
+  categoryOrder: FundingCategory[];
+  accountOrder: Partial<Record<FundingCategory, string[]>>;
+  disabledAccountIds: string[];
+};
+
+export type SuggestedTransfer = {
+  fromAccountId: string;
+  fromAccountName: string;
+  fromAccountType: string;
+  toAccountId: string;
+  toAccountName: string;
+  amount: number;
+};
+
 export type AccountFundingRow = {
+  id?: string;
   name: string;
   type?: string;
   monthlyRequired: number;
@@ -68,6 +88,7 @@ export type AccountFundingRow = {
   parentAccountName?: string;
   isCredit?: boolean;
   creditDebt?: number;
+  childCreditObligation?: number;
   items: MonthlyPlannedItem[];
 };
 
@@ -78,9 +99,94 @@ export type MonthlyPlanningModel = {
   byAccount: Record<string, AccountFundingRow>;
   unallocated: { monthlyRequired: number; items: MonthlyPlannedItem[] };
   totals: { monthlyRequired: number; transferNeeded: number };
+  suggestedTransfers?: SuggestedTransfer[];
 };
 
 const cents = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
+
+export function calculateSuggestedTransfers(
+  model: MonthlyPlanningModel,
+  preferences?: Partial<FundingSourcePreferences>,
+): SuggestedTransfer[] {
+  const deficitAccounts: { id: string; name: string; needed: number }[] = [];
+  for (const [id, row] of Object.entries(model.byAccount)) {
+    if (!row.isCredit && row.transferNeeded > 0) {
+      deficitAccounts.push({ id, name: row.name, needed: row.transferNeeded });
+    }
+  }
+
+  if (deficitAccounts.length === 0) return [];
+
+  const disabledSet = new Set(preferences?.disabledAccountIds ?? []);
+  const categoryOrder = preferences?.categoryOrder ?? DEFAULT_FUNDING_CATEGORY_ORDER;
+  const accountOrderByCategory = preferences?.accountOrder ?? {};
+
+  const surplusAccounts: { id: string; name: string; type: string; available: number }[] = [];
+  for (const [id, row] of Object.entries(model.byAccount)) {
+    if (row.isCredit || disabledSet.has(id)) continue;
+    const available = cents(Math.max(0, row.currentBalance - row.monthlyRequired));
+    if (available > 0) {
+      surplusAccounts.push({
+        id,
+        name: row.name,
+        type: row.type ?? 'checking',
+        available,
+      });
+    }
+  }
+
+  if (surplusAccounts.length === 0) return [];
+
+  surplusAccounts.sort((a, b) => {
+    const catA = categoryOrder.indexOf(a.type as FundingCategory);
+    const catB = categoryOrder.indexOf(b.type as FundingCategory);
+    const orderA = catA === -1 ? 999 : catA;
+    const orderB = catB === -1 ? 999 : catB;
+    if (orderA !== orderB) return orderA - orderB;
+
+    const list = accountOrderByCategory[a.type as FundingCategory] ?? [];
+    const idxA = list.indexOf(a.id);
+    const idxB = list.indexOf(b.id);
+    const rankA = idxA === -1 ? 999 : idxA;
+    const rankB = idxB === -1 ? 999 : idxB;
+    if (rankA !== rankB) return rankA - rankB;
+
+    if (b.available !== a.available) return b.available - a.available;
+    return a.name.localeCompare(b.name);
+  });
+
+  const transfers: SuggestedTransfer[] = [];
+  let surplusIdx = 0;
+
+  for (const target of deficitAccounts) {
+    let remainingNeeded = target.needed;
+    while (remainingNeeded > 0 && surplusIdx < surplusAccounts.length) {
+      const source = surplusAccounts[surplusIdx];
+      if (source.id === target.id || source.available <= 0) {
+        surplusIdx++;
+        continue;
+      }
+      const transferAmount = cents(Math.min(remainingNeeded, source.available));
+      if (transferAmount > 0) {
+        transfers.push({
+          fromAccountId: source.id,
+          fromAccountName: source.name,
+          fromAccountType: source.type,
+          toAccountId: target.id,
+          toAccountName: target.name,
+          amount: transferAmount,
+        });
+        source.available = cents(source.available - transferAmount);
+        remainingNeeded = cents(remainingNeeded - transferAmount);
+      }
+      if (source.available <= 0) {
+        surplusIdx++;
+      }
+    }
+  }
+
+  return transfers;
+}
 
 export function buildMonthlyPlanningModel(
   monthKey: string,
@@ -108,6 +214,7 @@ export function buildMonthlyPlanningModel(
     const isCredit = account.type === 'credit';
     const parentAccount = account.parentAccountId ? accountMap.get(String(account.parentAccountId)) : undefined;
     byAccount[account.id] = {
+      id: String(account.id),
       name: account.name,
       ...(account.type ? { type: account.type } : {}),
       monthlyRequired: 0,
@@ -115,7 +222,7 @@ export function buildMonthlyPlanningModel(
       transferNeeded: 0,
       ...(account.parentAccountId ? { parentAccountId: String(account.parentAccountId) } : {}),
       ...(parentAccount ? { parentAccountName: parentAccount.name } : {}),
-      ...(isCredit ? { isCredit: true, creditDebt: cents(Math.max(0, -account.currentBalance)) } : {}),
+      ...(isCredit ? { isCredit: true, creditDebt: cents(Math.abs(account.currentBalance)) } : {}),
       items: [],
     };
   }
@@ -132,10 +239,12 @@ export function buildMonthlyPlanningModel(
 
   // Calculate credit card obligations (accumulated debt + planned credit expenses) to route to linked parent accounts
   const creditObligationsByParent = new Map<string, number>();
+  let totalCreditDebt = 0;
   for (const account of accounts) {
     if (account.type === 'credit') {
       const row = byAccount[account.id];
-      const creditDebt = cents(Math.max(0, -account.currentBalance));
+      const creditDebt = cents(Math.abs(account.currentBalance));
+      totalCreditDebt = cents(totalCreditDebt + creditDebt);
       const creditObligation = cents(creditDebt + (row ? row.monthlyRequired : 0));
       if (account.parentAccountId) {
         const parentId = String(account.parentAccountId);
@@ -151,12 +260,24 @@ export function buildMonthlyPlanningModel(
       row.transferNeeded = 0;
     } else {
       const childCreditObligation = creditObligationsByParent.get(id) ?? 0;
-      row.transferNeeded = cents(Math.max(0, row.monthlyRequired + childCreditObligation - row.currentBalance));
+      row.childCreditObligation = childCreditObligation;
+      row.monthlyRequired = cents(row.monthlyRequired + childCreditObligation);
+      row.transferNeeded = cents(Math.max(0, row.monthlyRequired - row.currentBalance));
       transferNeeded = cents(transferNeeded + row.transferNeeded);
     }
   }
 
-  return { monthKey, datedItems: items.filter((item) => item.dayKey), undatedItems: items.filter((item) => !item.dayKey), byAccount, unallocated, totals: { monthlyRequired: cents(expenseItems.reduce((sum, item) => sum + item.amount, 0)), transferNeeded } };
+  return {
+    monthKey,
+    datedItems: items.filter((item) => item.dayKey),
+    undatedItems: items.filter((item) => !item.dayKey),
+    byAccount,
+    unallocated,
+    totals: {
+      monthlyRequired: cents(expenseItems.reduce((sum, item) => sum + item.amount, 0) + totalCreditDebt),
+      transferNeeded,
+    },
+  };
 }
 
 export function monthKeyParts(monthKey: string): { year: number; month: number } {

@@ -1,23 +1,40 @@
 import { t } from '@/i18n';
 import { useFontScale } from '@/shared/hooks';
 import { useViewer } from '@/shared/hooks/useViewer';
-import { Button, EmptyState, IconButton, ScreenSkeleton } from '@/shared/ui/components';
-import { DataCard } from '@/shared/ui/components/DataCard';
+import { Badge, Body, Button, Caption, EmptyState, IconButton, ScreenSkeleton, TitleM } from '@/shared/ui/components';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
-import { ArrowDownWideNarrow, ArrowUpWideNarrow, ChevronDown, ChevronUp, GripVertical, Pencil, PiggyBank } from 'lucide-react-native';
+import {
+  ArrowDownLeft,
+  ArrowDownWideNarrow,
+  ArrowUpRight,
+  ArrowUpWideNarrow,
+  ChevronDown,
+  ChevronUp,
+  GripVertical,
+  Landmark,
+  Pencil,
+  PiggyBank,
+  Users,
+} from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { AmortizationFormModal, CategoriesStoresBar, LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
+import {
+  AmortizationFormModal,
+  CategoriesStoresBar,
+  LoanFormModal,
+  RecurringFormModal,
+  RecurringsScreenFab,
+} from '../components';
 import { useFinancePlanningData, useRecurringForm } from '../hooks';
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
-import { formatFinanceAmount, nextOccurrenceForLoan, nextOccurrenceForRecurring } from '../utils';
+import { formatFinanceAmount, formatFinanceSignedAmount, nextOccurrenceForLoan, nextOccurrenceForRecurring } from '../utils';
 
 type UnifiedItem = {
   type: 'recurring' | 'loan';
@@ -81,7 +98,7 @@ type LoanRow = {
   firstInstallmentOverride?: number;
   nextReviewDate?: string;
   lastReviewedAt?: string;
-  weekendRule?: "none" | "next" | "previous";
+  weekendRule?: 'none' | 'next' | 'previous';
   completedAt?: number;
 };
 
@@ -97,7 +114,7 @@ type RecurringRow = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
-  weekendRule?: "none" | "next" | "previous";
+  weekendRule?: 'none' | 'next' | 'previous';
   createdAt?: number;
   hour: number;
   accountId: string;
@@ -105,8 +122,98 @@ type RecurringRow = {
   loanId?: string;
 };
 
-function LoanProgressRow({
+function getFrequencyLabel(recurring: RecurringRow): string {
+  const freq = recurring.frequency;
+  switch (freq) {
+    case 'manual':
+      return t('finance.frequency_manual');
+    case 'daily':
+      return t('finance.frequency_daily');
+    case 'weekly': {
+      const dayNames = [
+        t('finance.sunday'),
+        t('finance.monday'),
+        t('finance.tuesday'),
+        t('finance.wednesday'),
+        t('finance.thursday'),
+        t('finance.friday'),
+        t('finance.saturday'),
+      ];
+      return `${t('finance.frequency_weekly')} · ${dayNames[recurring.dayOfWeek ?? 1]}`;
+    }
+    case 'semiMonthly':
+      return `${t('finance.frequency_semiMonthly')} · ${(recurring.daysOfMonth ?? [1, 15]).join(', ')}`;
+    case 'monthly': {
+      const dayLabel = recurring.dayOfMonth === 0 ? t('finance.last_day') : `${recurring.dayOfMonth}`;
+      return `${t('finance.frequency_monthly')} · ${t('finance.day')} ${dayLabel}`;
+    }
+    case 'intervalMonths':
+      return `${t('finance.every_n_months').replace('N', String(recurring.interval ?? 2))} · ${t('finance.day')} ${recurring.dayOfMonth}`;
+    case 'yearly': {
+      const monthNames = [
+        '',
+        t('finance.january'),
+        t('finance.february'),
+        t('finance.march'),
+        t('finance.april'),
+        t('finance.may'),
+        t('finance.june'),
+        t('finance.july'),
+        t('finance.august'),
+        t('finance.september'),
+        t('finance.october'),
+        t('finance.november'),
+        t('finance.december'),
+      ];
+      return `${t('finance.frequency_yearly')} · ${monthNames[recurring.monthOfYear ?? 1]} ${recurring.dayOfMonth}`;
+    }
+    case 'intervalYears': {
+      const monthNames = [
+        '',
+        t('finance.january'),
+        t('finance.february'),
+        t('finance.march'),
+        t('finance.april'),
+        t('finance.may'),
+        t('finance.june'),
+        t('finance.july'),
+        t('finance.august'),
+        t('finance.september'),
+        t('finance.october'),
+        t('finance.november'),
+        t('finance.december'),
+      ];
+      return `${t('finance.every_n_years').replace('N', String(recurring.interval ?? 2))} · ${monthNames[recurring.monthOfYear ?? 1]} ${recurring.dayOfMonth}`;
+    }
+    default:
+      return `${t('finance.frequency_monthly')} · ${t('finance.day')} ${recurring.dayOfMonth}`;
+  }
+}
+
+function normalizeToMonthly(recurring: RecurringRow): number {
+  switch (recurring.frequency) {
+    case 'daily':
+      return recurring.amount * 30;
+    case 'weekly':
+      return (recurring.amount * 52) / 12;
+    case 'semiMonthly':
+      return recurring.amount * 2;
+    case 'monthly':
+      return recurring.amount;
+    case 'intervalMonths':
+      return recurring.amount / (recurring.interval ?? 2);
+    case 'yearly':
+      return recurring.amount / 12;
+    case 'intervalYears':
+      return recurring.amount / ((recurring.interval ?? 2) * 12);
+    default:
+      return recurring.amount;
+  }
+}
+
+function LoanProgressCard({
   loan,
+  accountName,
   isShared,
   isDragging,
   suppressPress,
@@ -116,6 +223,7 @@ function LoanProgressRow({
   onToggleExpanded,
 }: {
   loan: LoanRow;
+  accountName?: string;
   isShared: boolean;
   isDragging?: boolean;
   suppressPress?: boolean;
@@ -134,12 +242,6 @@ function LoanProgressRow({
         ? t('finance.loan_kind_variable')
         : t('finance.loan_kind_mixed');
   const progressPercent = Math.round(Math.min(loan.progress, 1) * 100);
-  const meta = [
-    { label: t('finance.loan_interes').toUpperCase(), value: `${loan.initialRate}%` },
-    { label: t('finance.loan_plazo').toUpperCase(), value: `${loan.termMonths} ${t('finance.months_short')}` },
-    { label: t('finance.paid').toUpperCase(), value: formatFinanceAmount(loan.totalPaid) },
-    { label: t('finance.loan_remaining_principal').toUpperCase(), value: formatFinanceAmount(loan.remainingPrincipal) },
-  ];
 
   React.useEffect(() => {
     scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
@@ -147,126 +249,168 @@ function LoanProgressRow({
 
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
-  const trailingRef = React.useRef(false);
-
   return (
     <Animated.View style={animatedStyle}>
-      <Pressable
+      <TouchableOpacity
+        activeOpacity={0.75}
         onPress={() => {
-          if (suppressPress || trailingRef.current) {
-            trailingRef.current = false;
-            return;
-          }
+          if (suppressPress) return;
           router.push(`/finance/loans/${loan.loanId}`);
         }}
-        disabled={suppressPress}
+        style={[
+          styles.itemCard,
+          {
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            shadowColor: '#000',
+          },
+        ]}
       >
-        <DataCard
-          density="compact"
-          title={loan.name}
-          subtitle={`${t('finance.frequency_monthly')} · ${t('finance.day')} ${loan.paymentDay}`}
-          shared={isShared}
-          badge={{ label: `${t('finance.loan_id')} · ${rateTypeLabel}`, tone: 'primary' }}
-          headerValue={{
-            value: loan.recurringId ? `-${formatFinanceAmount(loan.currentInstallment)}` : '—',
-          }}
-          leading={<GripVertical size={18} color={colors.subtext} />}
-          meta={expanded ? meta : undefined}
-          amount={expanded ? { label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) } : undefined}
-          progress={{ ratio: loan.progress, color: undefined, overColor: undefined }}
-          hint={`${progressPercent}% ${t('finance.loan_completed')}${!expanded ? ` · ${t('finance.loan_remaining_principal')}: ${formatFinanceAmount(loan.remainingPrincipal)}` : ''}`}
-          trailing={
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <IconButton
-                icon={expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                tone="neutral"
-                onPress={() => {
-                  trailingRef.current = true;
-                  onToggleExpanded();
-                }}
-                accessibilityLabel={expanded ? t('finance.collapse_loan') : t('finance.expand_loan')}
-                style={{ width: 34, height: 34 }}
-              />
-              <IconButton
-                icon={<PiggyBank size={16} />}
-                tone="edit"
-                onPress={() => {
-                  trailingRef.current = true;
-                  onAmortize();
-                }}
-                accessibilityLabel={t('finance.loan_add_amortization')}
-                style={{ width: 34, height: 34 }}
-              />
-              <IconButton
-                icon={<Pencil size={16} />}
-                tone="neutral"
-                onPress={() => {
-                  trailingRef.current = true;
-                  onEdit();
-                }}
-                accessibilityLabel={t('finance.edit_loan')}
-                style={{ width: 34, height: 34 }}
-              />
+        {/* Header */}
+        <View style={styles.cardHeader}>
+          <View style={styles.headerLeft}>
+            <View style={{ marginRight: 2 }}>
+              <GripVertical size={18} color={colors.subtext} />
             </View>
-          }
-          accessibilityLabel={loan.name}
-        />
-      </Pressable>
+            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+              <Landmark size={16} color={colors.primary} />
+            </View>
+            <TitleM style={styles.itemTitle}>{loan.name}</TitleM>
+            <Badge tone="primary" label={`${t('finance.loans')} · ${rateTypeLabel}`} />
+            {isShared ? (
+              <View style={{ marginLeft: 2 }}>
+                <Users size={15} color={colors.subtext} />
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.headerActions}>
+            <IconButton
+              icon={expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              tone="neutral"
+              onPress={onToggleExpanded}
+              accessibilityLabel={expanded ? t('finance.collapse_loan') : t('finance.expand_loan')}
+              style={styles.actionButton}
+            />
+            <IconButton
+              icon={<PiggyBank size={15} />}
+              tone="edit"
+              onPress={onAmortize}
+              accessibilityLabel={t('finance.loan_add_amortization')}
+              style={styles.actionButton}
+            />
+            <IconButton
+              icon={<Pencil size={15} />}
+              tone="neutral"
+              onPress={onEdit}
+              accessibilityLabel={t('finance.edit_loan')}
+              style={styles.actionButton}
+            />
+          </View>
+        </View>
+
+        {/* Metrics Grid */}
+        <View style={styles.metricsGrid}>
+          {/* 1. Cuota mensual */}
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.installment_months').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+              {loan.recurringId ? `-${formatFinanceAmount(loan.currentInstallment)}` : '—'}
+            </Body>
+          </View>
+
+          {/* 2. Capital pendiente */}
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.loan_remaining_principal').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>
+              {formatFinanceAmount(loan.remainingPrincipal)}
+            </Body>
+          </View>
+
+          {/* 3. Total pagado */}
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.paid').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '600' }]}>
+              {formatFinanceAmount(loan.totalPaid)}
+            </Body>
+          </View>
+        </View>
+
+        {/* Progress bar */}
+        <View style={styles.progressContainer}>
+          <View style={[styles.track, { backgroundColor: colors.border }]}>
+            <View
+              style={[
+                styles.bar,
+                {
+                  width: `${Math.min(100, progressPercent)}%`,
+                  backgroundColor: colors.primary,
+                },
+              ]}
+            />
+          </View>
+          <View style={styles.progressFooter}>
+            <Caption color="subtext">
+              {`${progressPercent}% ${t('finance.loan_completed')} · ${t('finance.frequency_monthly')} · ${t('finance.day')} ${loan.paymentDay}`}
+            </Caption>
+            {accountName ? (
+              <Caption color="subtext" style={{ fontWeight: '500' }}>
+                {accountName}
+              </Caption>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Expanded Meta Details */}
+        {expanded ? (
+          <View style={[styles.expandedMetaGrid, { borderTopColor: colors.border }]}>
+            <View style={styles.metaCell}>
+              <Caption color="subtext" style={styles.metricLabel}>
+                {t('finance.interest_rate').toUpperCase()}
+              </Caption>
+              <Body style={styles.expandedMetaValue}>{`${loan.initialRate}%`}</Body>
+            </View>
+            <View style={styles.metaCell}>
+              <Caption color="subtext" style={styles.metricLabel}>
+                {t('finance.loan_plazo').toUpperCase()}
+              </Caption>
+              <Body style={styles.expandedMetaValue}>{`${loan.termMonths} ${t('finance.months_short')}`}</Body>
+            </View>
+            <View style={styles.metaCell}>
+              <Caption color="subtext" style={styles.metricLabel}>
+                {t('wealth.goal_start_date').toUpperCase()}
+              </Caption>
+              <Body style={styles.expandedMetaValue}>{loan.startDate || '—'}</Body>
+            </View>
+            <View style={styles.metaCell}>
+              <Caption color="subtext" style={styles.metricLabel}>
+                {t('finance.loan_next_review').toUpperCase()}
+              </Caption>
+              <Body style={styles.expandedMetaValue}>{loan.nextReviewDate || '—'}</Body>
+            </View>
+          </View>
+        ) : null}
+      </TouchableOpacity>
     </Animated.View>
   );
 }
 
-function getFrequencyLabel(recurring: RecurringRow): string {
-  const freq = recurring.frequency;
-  switch (freq) {
-    case 'manual':
-      return t('finance.frequency_manual');
-    case 'daily':
-      return t('finance.frequency_daily');
-    case 'weekly': {
-      const dayNames = [
-        t('finance.sunday'), t('finance.monday'), t('finance.tuesday'),
-        t('finance.wednesday'), t('finance.thursday'), t('finance.friday'), t('finance.saturday'),
-      ];
-      return `${t('finance.frequency_weekly')} · ${dayNames[recurring.dayOfWeek ?? 1]}`;
-    }
-    case 'semiMonthly':
-      return `${t('finance.frequency_semiMonthly')} · ${(recurring.daysOfMonth ?? [1, 15]).join(', ')}`;
-    case 'monthly': {
-      const dayLabel = recurring.dayOfMonth === 0 ? t('finance.last_day') : `${recurring.dayOfMonth}`;
-      return `${t('finance.frequency_monthly')} · ${t('finance.day')} ${dayLabel}`;
-    }
-    case 'intervalMonths':
-      return `${t('finance.every_n_months').replace('N', String(recurring.interval ?? 2))} · ${t('finance.day')} ${recurring.dayOfMonth}`;
-    case 'yearly': {
-      const monthNames = [
-        '', t('finance.january'), t('finance.february'), t('finance.march'), t('finance.april'),
-        t('finance.may'), t('finance.june'), t('finance.july'), t('finance.august'),
-        t('finance.september'), t('finance.october'), t('finance.november'), t('finance.december'),
-      ];
-      return `${t('finance.frequency_yearly')} · ${monthNames[recurring.monthOfYear ?? 1]} ${recurring.dayOfMonth}`;
-    }
-    case 'intervalYears': {
-      const monthNames = [
-        '', t('finance.january'), t('finance.february'), t('finance.march'), t('finance.april'),
-        t('finance.may'), t('finance.june'), t('finance.july'), t('finance.august'),
-        t('finance.september'), t('finance.october'), t('finance.november'), t('finance.december'),
-      ];
-      return `${t('finance.every_n_years').replace('N', String(recurring.interval ?? 2))} · ${monthNames[recurring.monthOfYear ?? 1]} ${recurring.dayOfMonth}`;
-    }
-    default:
-      return `${t('finance.frequency_monthly')} · ${t('finance.day')} ${recurring.dayOfMonth}`;
-  }
-}
-
-function RecurringRowItem({
+function RecurringCardRow({
   recurring,
+  accountName,
   isShared,
   isDragging,
   suppressPress,
   onEdit,
 }: {
   recurring: RecurringRow;
+  accountName?: string;
   isShared: boolean;
   isDragging?: boolean;
   suppressPress?: boolean;
@@ -286,47 +430,114 @@ function RecurringRowItem({
 
   return (
     <Animated.View style={animatedStyle}>
-      <DataCard
-        density="compact"
-        title={recurring.name}
-        subtitle={frequencyLabel}
-        shared={isShared}
-        badge={{
-          label: kindLabel,
-          tone: isIncome ? 'success' : 'neutral',
-        }}
-        headerValue={{
-          value: `${isIncome ? '+' : '-'}${formatFinanceAmount(recurring.amount)}`,
-          valueColor: isIncome ? 'success' : undefined,
-        }}
-        leading={<GripVertical size={18} color={colors.subtext} />}
-        actions={[
-          {
-            icon: <Pencil size={16} />,
-            tone: 'edit',
-            onPress: () => {
-              if (suppressPress) return;
-              onEdit();
-            },
-            accessibilityLabel: t('finance.edit_recurring'),
-          },
-        ]}
-        actionsDirection="row"
+      <TouchableOpacity
+        activeOpacity={0.75}
         onPress={() => {
           if (suppressPress) return;
           onEdit();
         }}
-        accessibilityLabel={recurring.name}
-      />
+        style={[
+          styles.itemCard,
+          {
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            shadowColor: '#000',
+          },
+        ]}
+      >
+        {/* Header */}
+        <View style={styles.cardHeader}>
+          <View style={styles.headerLeft}>
+            <View style={{ marginRight: 2 }}>
+              <GripVertical size={18} color={colors.subtext} />
+            </View>
+            <View
+              style={[
+                styles.iconBadge,
+                { backgroundColor: isIncome ? colors.successSoft : (colors.inputBg ?? colors.card) },
+              ]}
+            >
+              {isIncome ? (
+                <ArrowDownLeft size={16} color={colors.success} />
+              ) : (
+                <ArrowUpRight size={16} color={colors.danger} />
+              )}
+            </View>
+            <TitleM style={styles.itemTitle}>{recurring.name}</TitleM>
+            <Badge
+              tone={isIncome ? 'success' : 'neutral'}
+              label={kindLabel}
+            />
+            {isShared ? (
+              <View style={{ marginLeft: 2 }}>
+                <Users size={15} color={colors.subtext} />
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.headerActions}>
+            <IconButton
+              icon={<Pencil size={15} />}
+              tone="edit"
+              onPress={onEdit}
+              accessibilityLabel={t('finance.edit_recurring')}
+              style={styles.actionButton}
+            />
+          </View>
+        </View>
+
+        {/* Metrics Grid */}
+        <View style={styles.metricsGrid}>
+          {/* 1. Importe */}
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.amount').toUpperCase()}
+            </Caption>
+            <Body
+              style={[
+                styles.metricValue,
+                {
+                  color: isIncome ? colors.success : colors.danger,
+                  fontWeight: '700',
+                },
+              ]}
+            >
+              {`${isIncome ? '+' : '-'}${formatFinanceAmount(recurring.amount)}`}
+            </Body>
+          </View>
+
+          {/* 2. Frecuencia */}
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.frequency').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.text, fontWeight: '500' }]}>
+              {frequencyLabel}
+            </Body>
+          </View>
+
+          {/* 3. Cuenta asociada */}
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.associated_account').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+              {accountName || '—'}
+            </Body>
+          </View>
+        </View>
+      </TouchableOpacity>
     </Animated.View>
   );
 }
 
 const PLANNING_ORDER_KEY = 'finance:planning-order:v1';
-const PLANNING_ITEM_HEIGHT = 88;
+const PLANNING_ITEM_HEIGHT = 135;
 
 export function RecurrentesScreen() {
-  const { isLoading, loanRows, recurringRows, categoryTreeForSelector, accounts } = useFinancePlanningData();
+  const { colors } = useTheme();
+  const { isLoading, loanRows, recurringRows, categoryTreeForSelector, accounts } =
+    useFinancePlanningData();
   const fontScale = useFontScale();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
@@ -344,6 +555,14 @@ export function RecurrentesScreen() {
   const recurringForm = useRecurringForm();
   const dragGuardRef = useRef(false);
 
+  const accountMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const acc of accounts) {
+      map.set(String(acc.id), acc.name);
+    }
+    return map;
+  }, [accounts]);
+
   const baseList = useMemo(
     () => buildUnifiedList(recurringRows, loanRows, currentUserId),
     [recurringRows, loanRows, currentUserId],
@@ -359,6 +578,29 @@ export function RecurrentesScreen() {
     () => (filter === 'all' ? sortedList : sortedList.filter((item) => item.type === filter)),
     [sortedList, filter],
   );
+
+  const planningTotals = useMemo(() => {
+    let income = 0;
+    let expenses = 0;
+    for (const r of recurringRows) {
+      const monthly = normalizeToMonthly(r);
+      if (r.kind === 'income') {
+        income += monthly;
+      } else {
+        expenses += monthly;
+      }
+    }
+    for (const l of loanRows) {
+      if (l.recurringId) {
+        expenses += l.currentInstallment;
+      }
+    }
+    return {
+      income,
+      expenses,
+      net: income - expenses,
+    };
+  }, [recurringRows, loanRows]);
 
   const openLoanModal = () => {
     loanForm.resetForm();
@@ -454,13 +696,67 @@ export function RecurrentesScreen() {
         <View style={{ paddingHorizontal: 16 }}>
           <CategoriesStoresBar />
         </View>
+
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, paddingTop: 16 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, paddingTop: 12 }}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={{ paddingHorizontal: 4, marginBottom: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+          {/* Top Monthly Recurring Summary Card */}
+          {baseList.length > 0 ? (
+            <View style={styles.topSummaryWrapper}>
+              <View
+                style={[
+                  styles.summaryCard,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.card,
+                    shadowColor: '#000',
+                  },
+                ]}
+              >
+                <View style={styles.summaryCol}>
+                  <Caption color="subtext" style={styles.summaryLabel}>
+                    {t('finance.total_recurring_income').toUpperCase()}
+                  </Caption>
+                  <Body style={[styles.summaryTotalAmount, { color: colors.success }]}>
+                    {formatFinanceAmount(planningTotals.income)}
+                  </Body>
+                </View>
+
+                <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.summaryCol}>
+                  <Caption color="subtext" style={styles.summaryLabel}>
+                    {t('finance.total_recurring_expenses').toUpperCase()}
+                  </Caption>
+                  <Body style={[styles.summaryTotalAmount, { color: colors.danger }]}>
+                    {formatFinanceAmount(planningTotals.expenses)}
+                  </Body>
+                </View>
+
+                <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.summaryCol}>
+                  <Caption color="subtext" style={styles.summaryLabel}>
+                    {t('finance.net_recurring').toUpperCase()}
+                  </Caption>
+                  <Body
+                    style={[
+                      styles.summaryTotalAmount,
+                      { color: planningTotals.net >= 0 ? colors.success : colors.danger },
+                    ]}
+                  >
+                    {formatFinanceSignedAmount(planningTotals.net)}
+                  </Body>
+                </View>
+              </View>
+            </View>
+          ) : null}
+
+          {/* Filter Chips & Sort */}
+          <View style={styles.filterRow}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               <Button
                 label={t('finance.filter_all')}
                 variant={filter === 'all' ? 'primary' : 'secondary'}
@@ -481,18 +777,22 @@ export function RecurrentesScreen() {
               />
             </View>
             <View style={{ flex: 1 }} />
-            <IconButton
-              icon={<ArrowDownWideNarrow size={14} />}
-              tone="neutral"
-              onPress={() => sortPlanning('high')}
-              accessibilityLabel={t('finance.sort_amount_high')}
-            />
-            <IconButton
-              icon={<ArrowUpWideNarrow size={14} />}
-              tone="neutral"
-              onPress={() => sortPlanning('low')}
-              accessibilityLabel={t('finance.sort_amount_low')}
-            />
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              <IconButton
+                icon={<ArrowDownWideNarrow size={14} />}
+                tone="neutral"
+                onPress={() => sortPlanning('high')}
+                accessibilityLabel={t('finance.sort_amount_high')}
+                style={styles.actionButton}
+              />
+              <IconButton
+                icon={<ArrowUpWideNarrow size={14} />}
+                tone="neutral"
+                onPress={() => sortPlanning('low')}
+                accessibilityLabel={t('finance.sort_amount_low')}
+                style={styles.actionButton}
+              />
+            </View>
           </View>
 
           {!hasAnyItems && (
@@ -508,21 +808,28 @@ export function RecurrentesScreen() {
           {filteredList.length > 0 && (
             <SortableList
               data={filteredList}
-              itemHeight={(item) => Math.round((item.type === 'loan'
-                ? (expandedLoans[item.loan!.loanId] ? 280 : 125)
-                : PLANNING_ITEM_HEIGHT) * fontScale)}
+              itemHeight={(item) =>
+                Math.round(
+                  (item.type === 'loan'
+                    ? expandedLoans[item.loan!.loanId]
+                      ? 270
+                      : 165
+                    : PLANNING_ITEM_HEIGHT) * fontScale,
+                )
+              }
               keyExtractor={(item) =>
                 item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`
               }
               onReorder={handleReorder}
-              renderItem={(item, isDragging, _index, _count) => {
+              renderItem={(item, isDragging) => {
                 const suppressPress = dragGuardRef.current;
                 if (item.type === 'recurring') {
                   const recurring = item.recurring as RecurringRow;
                   return (
                     <View style={{ paddingVertical: 6 }}>
-                      <RecurringRowItem
+                      <RecurringCardRow
                         recurring={recurring}
+                        accountName={accountMap.get(recurring.accountId)}
                         isShared={item.isShared}
                         isDragging={isDragging}
                         suppressPress={suppressPress}
@@ -534,16 +841,19 @@ export function RecurrentesScreen() {
                 const loan = item.loan as LoanRow;
                 return (
                   <View style={{ paddingVertical: 6 }}>
-                    <LoanProgressRow
+                    <LoanProgressCard
                       loan={loan}
+                      accountName={accountMap.get(loan.accountId)}
                       isShared={item.isShared}
                       isDragging={isDragging}
                       suppressPress={suppressPress}
                       expanded={expandedLoans[loan.loanId] ?? false}
-                      onToggleExpanded={() => setExpandedLoans((current) => ({
-                        ...current,
-                        [loan.loanId]: !(current[loan.loanId] ?? false),
-                      }))}
+                      onToggleExpanded={() =>
+                        setExpandedLoans((current) => ({
+                          ...current,
+                          [loan.loanId]: !(current[loan.loanId] ?? false),
+                        }))
+                      }
                       onEdit={() => openEditLoanModal(loan)}
                       onAmortize={() => setAmortizingLoan(loan)}
                     />
@@ -554,48 +864,201 @@ export function RecurrentesScreen() {
           )}
 
           <View style={{ height: 24 }} />
-          <RecurringFormModal
-            visible={showRecurringModal}
-            onClose={() => setShowRecurringModal(false)}
-            form={recurringForm}
-            accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name, currentBalance: acc.currentBalance }))}
-            categories={categoryTreeForSelector.map((category: any) => ({
-              id: category.id,
-              name: category.name,
-              depth: category.depth,
-              color: category.color,
-            }))}
-          />
-          <LoanFormModal
-            visible={showLoanModal}
-            onClose={() => {
-              setShowLoanModal(false);
-              setEditingLoanInstallment(undefined);
-            }}
-            form={loanForm}
-            accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name, currentBalance: acc.currentBalance }))}
-            categories={categoryTreeForSelector.map((category: any) => ({
-              id: category.id,
-              name: category.name,
-              depth: category.depth,
-              color: category.color,
-            }))}
-            initialInstallment={editingLoanInstallment}
-          />
-          <AmortizationFormModal
-            visible={amortizingLoan !== null}
-            onClose={() => setAmortizingLoan(null)}
-            form={amortizationForm}
-            remainingPrincipal={amortizingLoan?.remainingPrincipal ?? 0}
-            accounts={accounts.map((a) => ({ id: String(a.id), name: a.name, currentBalance: a.currentBalance }))}
-          />
         </ScrollView>
 
-        <RecurringsScreenFab
-          onAddRecurring={openRecurringModal}
-          onAddLoan={openLoanModal}
+        <RecurringFormModal
+          visible={showRecurringModal}
+          onClose={() => setShowRecurringModal(false)}
+          form={recurringForm}
+          accounts={accounts.map((acc) => ({
+            id: acc.id,
+            name: acc.name,
+            currentBalance: acc.currentBalance,
+          }))}
+          categories={categoryTreeForSelector.map((category: any) => ({
+            id: category.id,
+            name: category.name,
+            depth: category.depth,
+            color: category.color,
+          }))}
         />
+        <LoanFormModal
+          visible={showLoanModal}
+          onClose={() => {
+            setShowLoanModal(false);
+            setEditingLoanInstallment(undefined);
+          }}
+          form={loanForm}
+          accounts={accounts.map((acc) => ({
+            id: acc.id,
+            name: acc.name,
+            currentBalance: acc.currentBalance,
+          }))}
+          categories={categoryTreeForSelector.map((category: any) => ({
+            id: category.id,
+            name: category.name,
+            depth: category.depth,
+            color: category.color,
+          }))}
+          initialInstallment={editingLoanInstallment}
+        />
+        <AmortizationFormModal
+          visible={amortizingLoan !== null}
+          onClose={() => setAmortizingLoan(null)}
+          form={amortizationForm}
+          remainingPrincipal={amortizingLoan?.remainingPrincipal ?? 0}
+          accounts={accounts.map((a) => ({
+            id: String(a.id),
+            name: a.name,
+            currentBalance: a.currentBalance,
+          }))}
+        />
+
+        <RecurringsScreenFab onAddRecurring={openRecurringModal} onAddLoan={openLoanModal} />
       </View>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  topSummaryWrapper: {
+    marginBottom: 12,
+  },
+  summaryCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  summaryCol: {
+    flex: 1,
+    gap: 4,
+  },
+  summaryLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 36,
+    marginHorizontal: 8,
+  },
+  summaryTotalAmount: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  filterRow: {
+    marginBottom: 12,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  itemCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+    gap: 12,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+    flex: 1,
+  },
+  iconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  actionButton: {
+    width: 32,
+    height: 32,
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  metricCell: {
+    flex: 1,
+    gap: 3,
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  metricValue: {
+    fontSize: 15,
+    marginTop: 1,
+  },
+  progressContainer: {
+    gap: 6,
+    marginTop: 2,
+  },
+  track: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  bar: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  progressFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  expandedMetaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderTopWidth: 1,
+    paddingTop: 10,
+    marginTop: 4,
+    gap: 12,
+  },
+  metaCell: {
+    width: '46%',
+    gap: 2,
+  },
+  expandedMetaValue: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+});
+

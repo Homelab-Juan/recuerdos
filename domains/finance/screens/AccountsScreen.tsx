@@ -1,27 +1,40 @@
 import { t } from '@/i18n';
+import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 import { useFontScale } from '@/shared/hooks';
 import { useViewer } from '@/shared/hooks/useViewer';
-import { Body, Caption, EmptyState, IconButton, ScreenSkeleton } from '@/shared/ui/components';
-import { DataCard } from '@/shared/ui/components/DataCard';
+import { Badge, Body, Caption, EmptyState, IconButton, ScreenSkeleton, TitleM } from '@/shared/ui/components';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
-import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil, RefreshCw, Share2 } from 'lucide-react-native';
-import React, { useCallback, useRef, useState } from 'react';
-import { markPerformanceOnce } from '@/lib/performance/diagnostics';
-import { Alert, StyleSheet, View } from 'react-native';
+import {
+  ArrowDownWideNarrow,
+  ArrowUpWideNarrow,
+  CornerDownRight,
+  CreditCard,
+  GripVertical,
+  Landmark,
+  Pencil,
+  PiggyBank,
+  RefreshCw,
+  Share2,
+  TrendingUp,
+  Users,
+  Wallet,
+} from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { AccountFormModal, AccountScreenFab, ShareAccountModal } from '../components';
 import { useAccountForm, useBillingCycleRepair, useFinanceAccountsData } from '../hooks';
-import type { FinanceAccountType } from '../types/finance.types';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
+import type { FinanceAccountType } from '../types/finance.types';
 import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
 type DashboardAccountRow = ReturnType<typeof useFinanceAccountsData>['accounts'][number];
 
-function getAccountTypeLabel(type: string) {
+function getAccountTypeLabel(type?: string): string {
   switch (type) {
     case 'checking':
       return t('finance.account_type_checking');
@@ -32,7 +45,7 @@ function getAccountTypeLabel(type: string) {
     case 'credit':
       return t('finance.account_type_credit');
     default:
-      return type;
+      return type ?? '';
   }
 }
 
@@ -42,12 +55,29 @@ function getAccountTypeBadgeTone(type?: string): 'neutral' | 'primary' | 'succes
       return 'success';
     case 'investment':
       return 'primary';
+    case 'credit':
+      return 'primary';
     default:
       return 'neutral';
   }
 }
 
-function AccountRow({
+function getAccountIcon(type?: string) {
+  switch (type) {
+    case 'checking':
+      return Landmark;
+    case 'savings':
+      return PiggyBank;
+    case 'investment':
+      return TrendingUp;
+    case 'credit':
+      return CreditCard;
+    default:
+      return Wallet;
+  }
+}
+
+function AccountCardRow({
   account,
   allAccounts,
   isShared,
@@ -92,64 +122,235 @@ function AccountRow({
     : 0;
   const creditPercent = Math.round(creditRatio * 100);
 
-  const subtitle = isCredit && availableCredit !== null
-    ? `${t('finance.available_credit')}: ${formatFinanceAmount(availableCredit)}`
-    : !isCredit && remainingAfterCredit !== null
-      ? `${t('finance.available_after_credit')}: ${formatFinanceAmount(remainingAfterCredit)}`
-      : undefined;
+  const parentAccount = isCredit && (account as any).parentAccountId
+    ? allAccounts.find((a) => a.accountId === (account as any).parentAccountId)
+    : null;
 
   React.useEffect(() => {
     scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
   }, [isDragging, scale]);
 
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const IconComponent = getAccountIcon(account.type);
 
   return (
     <Animated.View style={animatedStyle}>
-      <DataCard
-        density="compact"
-        title={account.name}
-        subtitle={subtitle}
-        shared={isShared}
-        badge={{
-          label: getAccountTypeLabel(account.type ?? 'checking'),
-          tone: getAccountTypeBadgeTone(account.type),
-        }}
-        headerValue={{
-          value: formatFinanceSignedAmount(account.balance),
-          valueColor: account.balance < 0 ? 'danger' : undefined,
-        }}
-        leading={<GripVertical size={18} color={colors.subtext} />}
-        progress={isCredit && creditLimit ? { ratio: creditRatio, color: colors.danger } : undefined}
-        hint={isCredit && creditLimit ? `${creditPercent}% ${t('finance.spent')} · ${t('finance.credit_limit')}: ${formatFinanceAmount(creditLimit)}` : undefined}
+      <TouchableOpacity
+        activeOpacity={onPress ? 0.75 : 1}
         onPress={onPress}
-        actions={[
-          { icon: <Pencil size={16} />, tone: 'edit' as const, onPress: onPress ?? (() => {}), accessibilityLabel: t('finance.edit_account') },
-          ...(showRepair && onRepair
-            ? [{ icon: <RefreshCw size={16} />, tone: 'edit' as const, onPress: onRepair, accessibilityLabel: t('finance.repair_cycle') }]
-            : []),
-          { icon: <Share2 size={16} />, tone: 'neutral' as const, onPress: onShare, accessibilityLabel: t('finance.share_account') },
+        style={[
+          styles.accountCard,
+          {
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+            shadowColor: '#000',
+          },
         ]}
-        actionsDirection="row"
-        accessibilityLabel={account.name}
-      />
+      >
+        {/* Card Header */}
+        <View style={styles.cardHeader}>
+          <View style={styles.headerLeft}>
+            <View style={{ marginRight: 2 }}>
+              <GripVertical size={18} color={colors.subtext} />
+            </View>
+            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+              <IconComponent size={16} color={colors.text} />
+            </View>
+            <TitleM style={styles.accountTitle}>{account.name}</TitleM>
+            <Badge
+              tone={getAccountTypeBadgeTone(account.type)}
+              label={getAccountTypeLabel(account.type)}
+            />
+            {isShared ? (
+              <View style={{ marginLeft: 2 }}>
+                <Users size={15} color={colors.subtext} />
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.headerActions}>
+            <IconButton
+              icon={<Pencil size={15} />}
+              tone="edit"
+              onPress={onPress ?? (() => {})}
+              accessibilityLabel={t('finance.edit_account')}
+              style={styles.actionButton}
+            />
+            {showRepair && onRepair ? (
+              <IconButton
+                icon={<RefreshCw size={15} />}
+                tone="edit"
+                onPress={onRepair}
+                accessibilityLabel={t('finance.repair_cycle')}
+                style={styles.actionButton}
+              />
+            ) : null}
+            <IconButton
+              icon={<Share2 size={15} />}
+              tone="neutral"
+              onPress={onShare}
+              accessibilityLabel={t('finance.share_account')}
+              style={styles.actionButton}
+            />
+          </View>
+        </View>
+
+        {/* Metrics Grid */}
+        <View style={styles.metricsGrid}>
+          {isCredit ? (
+            <>
+              {/* 1. Gastado */}
+              <View style={styles.metricCell}>
+                <Caption color="subtext" style={styles.metricLabel}>
+                  {t('finance.spent').toUpperCase()}
+                </Caption>
+                <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+                  {formatFinanceAmount(spent)}
+                </Body>
+              </View>
+
+              {/* 2. Disponible */}
+              <View style={styles.metricCell}>
+                <Caption color="subtext" style={styles.metricLabel}>
+                  {t('finance.available_credit').toUpperCase()}
+                </Caption>
+                <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>
+                  {availableCredit !== null ? formatFinanceAmount(availableCredit) : '—'}
+                </Body>
+              </View>
+
+              {/* 3. Límite */}
+              <View style={styles.metricCell}>
+                <Caption color="subtext" style={styles.metricLabel}>
+                  {t('finance.credit_limit').toUpperCase()}
+                </Caption>
+                <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '600' }]}>
+                  {creditLimit ? formatFinanceAmount(creditLimit) : '—'}
+                </Body>
+              </View>
+            </>
+          ) : (
+            <>
+              {/* 1. Saldo actual */}
+              <View style={styles.metricCell}>
+                <Caption color="subtext" style={styles.metricLabel}>
+                  {t('finance.current_balance').toUpperCase()}
+                </Caption>
+                <Body
+                  style={[
+                    styles.metricValue,
+                    {
+                      color: account.balance < 0 ? colors.danger : colors.text,
+                      fontWeight: '700',
+                    },
+                  ]}
+                >
+                  {formatFinanceSignedAmount(account.balance)}
+                </Body>
+              </View>
+
+              {/* 2. Deuda tarjetas (if checking with child credits) or Tipo */}
+              {childCreditAccounts.length > 0 ? (
+                <View style={styles.metricCell}>
+                  <Caption color="subtext" style={styles.metricLabel}>
+                    {t('finance.child_credit_debt').toUpperCase()}
+                  </Caption>
+                  <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '600' }]}>
+                    {formatFinanceAmount(totalCreditDebt)}
+                  </Body>
+                </View>
+              ) : (
+                <View style={styles.metricCell}>
+                  <Caption color="subtext" style={styles.metricLabel}>
+                    {t('finance.account_type').toUpperCase()}
+                  </Caption>
+                  <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+                    {getAccountTypeLabel(account.type)}
+                  </Body>
+                </View>
+              )}
+
+              {/* 3. Disponible tras crédito (if children) or Moneda */}
+              {childCreditAccounts.length > 0 ? (
+                <View style={styles.metricCell}>
+                  <Caption color="subtext" style={styles.metricLabel}>
+                    {t('finance.available_credit').toUpperCase()}
+                  </Caption>
+                  <Body
+                    style={[
+                      styles.metricValue,
+                      {
+                        color: (remainingAfterCredit ?? 0) < 0 ? colors.danger : colors.primary,
+                        fontWeight: '700',
+                      },
+                    ]}
+                  >
+                    {remainingAfterCredit !== null ? formatFinanceAmount(remainingAfterCredit) : '—'}
+                  </Body>
+                </View>
+              ) : (
+                <View style={styles.metricCell}>
+                  <Caption color="subtext" style={styles.metricLabel}>
+                    {t('finance.currency').toUpperCase()}
+                  </Caption>
+                  <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+                    {account.currency?.toUpperCase() || 'EUR'}
+                  </Body>
+                </View>
+              )}
+            </>
+          )}
+        </View>
+
+        {/* Credit Progress & Auto-Debit Tag */}
+        {isCredit && creditLimit ? (
+          <View style={styles.progressContainer}>
+            <View style={[styles.track, { backgroundColor: colors.border }]}>
+              <View
+                style={[
+                  styles.bar,
+                  {
+                    width: `${Math.min(100, creditPercent)}%`,
+                    backgroundColor: colors.danger,
+                  },
+                ]}
+              />
+            </View>
+            <View style={styles.progressFooter}>
+              <Caption color="subtext">
+                {`${creditPercent}% ${t('finance.spent')} · ${t('finance.credit_limit')}: ${formatFinanceAmount(creditLimit)}`}
+              </Caption>
+              {parentAccount ? (
+                <View style={[styles.autoDebitPill, { backgroundColor: colors.inputBg ?? colors.card }]}>
+                  <CornerDownRight size={12} color={colors.subtext} style={{ marginRight: 4 }} />
+                  <Caption color="subtext" style={{ fontSize: 11, fontWeight: '600' }}>
+                    {t('finance.credit_auto_debit', { account: parentAccount.name })}
+                  </Caption>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+      </TouchableOpacity>
     </Animated.View>
   );
 }
 
 const ACCOUNT_ORDER_KEY = 'finance:account-order:v1';
-
-const ACCOUNT_ITEM_HEIGHT = 88;
+const ACCOUNT_ITEM_HEIGHT = 138;
 
 export function AccountsScreen() {
   const readyMarked = useRef(false);
+  const { colors } = useTheme();
   const { isLoading, accounts } = useFinanceAccountsData();
-  React.useEffect(() => {
+
+  useEffect(() => {
     if (!readyMarked.current && !isLoading && accounts !== undefined) {
       readyMarked.current = true;
       markPerformanceOnce('finance.accounts-ready');
     }
   }, [accounts, isLoading]);
+
   const fontScale = useFontScale();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
@@ -163,6 +364,19 @@ export function AccountsScreen() {
     accounts,
     (a) => a.accountId,
   );
+
+  const totals = useMemo(() => {
+    let totalLiquid = 0;
+    let totalCredit = 0;
+    for (const acc of accounts) {
+      if (acc.type === 'credit') {
+        totalCredit += Math.abs(acc.balance ?? 0);
+      } else {
+        totalLiquid += acc.balance ?? 0;
+      }
+    }
+    return { totalLiquid, totalCredit };
+  }, [accounts]);
 
   const openAccountModal = useCallback(() => {
     accountForm.resetForm();
@@ -264,50 +478,104 @@ export function AccountsScreen() {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={styles.sectionHeader}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
-            <IconButton
-              icon={<ArrowDownWideNarrow size={14} />}
-              tone="neutral"
-              onPress={() => sortAccounts('high')}
-              accessibilityLabel={t('finance.sort_balance_high')}
-            />
-            <IconButton
-              icon={<ArrowUpWideNarrow size={14} />}
-              tone="neutral"
-              onPress={() => sortAccounts('low')}
-              accessibilityLabel={t('finance.sort_balance_low')}
-            />
+        {/* Top Summary Card */}
+        {accounts.length > 0 ? (
+          <View style={styles.topSummaryWrapper}>
+            <View
+              style={[
+                styles.summaryCard,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: colors.card,
+                  shadowColor: '#000',
+                },
+              ]}
+            >
+              <View style={styles.summaryCol}>
+                <Caption color="subtext" style={styles.summaryLabel}>
+                  {t('finance.total_accounts_balance').toUpperCase()}
+                </Caption>
+                <Body style={[styles.summaryTotalAmount, { color: colors.text }]}>
+                  {formatFinanceAmount(totals.totalLiquid)}
+                </Body>
+              </View>
+
+              <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+
+              <View style={styles.summaryCol}>
+                <Caption color="subtext" style={styles.summaryLabel}>
+                  {t('finance.total_credit_debt').toUpperCase()}
+                </Caption>
+                <Body
+                  style={[
+                    styles.summaryTotalAmount,
+                    { color: totals.totalCredit > 0 ? colors.danger : colors.text },
+                  ]}
+                >
+                  {formatFinanceAmount(totals.totalCredit)}
+                </Body>
+              </View>
+
+              <View style={styles.summarySortActions}>
+                <IconButton
+                  icon={<ArrowDownWideNarrow size={15} />}
+                  tone="neutral"
+                  onPress={() => sortAccounts('high')}
+                  accessibilityLabel={t('finance.sort_balance_high')}
+                  style={styles.summarySortBtn}
+                />
+                <IconButton
+                  icon={<ArrowUpWideNarrow size={15} />}
+                  tone="neutral"
+                  onPress={() => sortAccounts('low')}
+                  accessibilityLabel={t('finance.sort_balance_low')}
+                  style={styles.summarySortBtn}
+                />
+              </View>
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {accounts.length === 0 && (
           <View style={styles.emptyContainer}>
-            <EmptyState title={t('finance.no_accounts')} actionLabel={t('finance.add_account')} onAction={openAccountModal} />
+            <EmptyState
+              title={t('finance.no_accounts')}
+              actionLabel={t('finance.add_account')}
+              onAction={openAccountModal}
+            />
           </View>
         )}
 
         {sortedAccounts.length > 0 && (
           <SortableList
             data={sortedAccounts}
-            itemHeight={(account) => Math.round((account.type === 'credit' && (account as any).creditLimit ? 120 : ACCOUNT_ITEM_HEIGHT) * fontScale)}
+            itemHeight={(account) =>
+              Math.round(
+                (account.type === 'credit' && (account as any).creditLimit ? 180 : ACCOUNT_ITEM_HEIGHT) *
+                  fontScale,
+              )
+            }
             keyExtractor={(account: DashboardAccountRow) => account.accountId}
             onReorder={handleReorder}
-            renderItem={(account, isDragging, index, count) => {
+            renderItem={(account, isDragging) => {
               const isOwned = currentUserId === (account as any).userId;
               const isShared = !isOwned;
               const showRepair = isOwned && account.type === 'credit' && needsRepair(account.accountId);
               return (
                 <View style={{ paddingVertical: 6 }}>
-                  <AccountRow
+                  <AccountCardRow
                     account={account}
                     allAccounts={sortedAccounts}
                     isShared={isShared}
                     isDragging={isDragging}
-                    onPress={isOwned ? () => {
-                      if (dragGuardRef.current) return;
-                      openEditAccountModal(account);
-                    } : undefined}
+                    onPress={
+                      isOwned
+                        ? () => {
+                            if (dragGuardRef.current) return;
+                            openEditAccountModal(account);
+                          }
+                        : undefined
+                    }
                     onShare={() => openShareModal(account)}
                     showRepair={showRepair}
                     onRepair={showRepair ? () => handleRepair(account) : undefined}
@@ -325,7 +593,11 @@ export function AccountsScreen() {
         visible={showAccountModal}
         onClose={() => setShowAccountModal(false)}
         form={accountForm}
-        availableAccounts={accounts.map((a: DashboardAccountRow) => ({ id: a.accountId, name: a.name, type: a.type }))}
+        availableAccounts={accounts.map((a: DashboardAccountRow) => ({
+          id: a.accountId,
+          name: a.name,
+          type: a.type,
+        }))}
       />
       <ShareAccountModal
         visible={shareTarget !== null}
@@ -339,15 +611,138 @@ export function AccountsScreen() {
 }
 
 const styles = StyleSheet.create({
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 10,
+  topSummaryWrapper: {
+    paddingHorizontal: 4,
+    marginBottom: 12,
   },
-  sectionTitle: {
-    letterSpacing: 1,
+  summaryCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  summaryCol: {
+    flex: 1,
+    gap: 4,
+  },
+  summaryLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 40,
+    marginHorizontal: 14,
+  },
+  summaryTotalAmount: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  summarySortActions: {
+    flexDirection: 'row',
+    gap: 4,
+    marginLeft: 8,
+  },
+  summarySortBtn: {
+    width: 34,
+    height: 34,
+  },
+  accountCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+    gap: 12,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+    flex: 1,
+  },
+  iconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accountTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  actionButton: {
+    width: 32,
+    height: 32,
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  metricCell: {
+    flex: 1,
+    gap: 3,
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  metricValue: {
+    fontSize: 15,
+    marginTop: 1,
+  },
+  progressContainer: {
+    gap: 6,
+    marginTop: 2,
+  },
+  track: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  bar: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  progressFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  autoDebitPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
   },
   emptyContainer: {
     paddingHorizontal: 16,

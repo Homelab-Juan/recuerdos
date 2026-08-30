@@ -71,6 +71,7 @@ export {
 export { useBudgetViewMode } from './useBudgetViewMode';
 export type { PresupuestoViewMode } from './useBudgetViewMode';
 export { useMonthlyPlanning } from './useMonthlyPlanning';
+export { useFundingSourcePreferences } from './useFundingSourcePreferences';
 export { useRecurringForm } from './useRecurringForm';
 export { useLoanForm } from './useLoanForm';
 export {

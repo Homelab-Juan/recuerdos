@@ -47,6 +47,7 @@ export { SharedBadge } from './budget/SharedBadge';
 export { YearGrid } from './budget/YearGrid';
 export { BudgetCalendarView } from './budget/BudgetCalendarView';
 export { MonthlyFundingView } from './budget/MonthlyFundingView';
+export { FundingSourcePreferencesModal } from './budget/FundingSourcePreferencesModal';
 export { AccountScreenFab } from './create/AccountScreenFab';
 export { BudgetRuleFormModal } from './create/BudgetRuleFormModal';
 export { GlobalCreateFab } from './create/GlobalCreateFab';

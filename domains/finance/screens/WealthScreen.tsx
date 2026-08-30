@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { t } from '@/i18n'
-import { Body, EmptyState, IconButton, Input, Micro, ScreenSkeleton, SwipeableTabs } from '@/shared/ui/components'
+import { Badge, Body, Caption, EmptyState, IconButton, Input, Micro, ScreenSkeleton, SwipeableTabs } from '@/shared/ui/components'
 import { Button } from '@/shared/ui/components/Button'
 import { SortableList } from '@/shared/ui/components/SortableList'
 import { DataCard } from '@/shared/ui/components/DataCard'
@@ -11,7 +11,7 @@ import { Screen } from '@/shared/ui/layout'
 import { useTheme } from '@/shared/ui/theme'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
-import { Archive, GripVertical, PiggyBank } from 'lucide-react-native'
+import { Archive, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
 import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
@@ -109,6 +109,15 @@ export function WealthScreen() {
     <DataCard key={String(group.id)} title={group.name} leadingColor={PILLAR_COLORS.investment} style={{ marginLeft: depth * 16 }} />,
     ...childGroups(group.id, depth + 1),
   ])
+  const totalAllocatedToGoals = useMemo(() => {
+    let total = emergencyFund.fund?.totalAllocated ?? 0;
+    for (const g of savingsGoals) {
+      total += g.current;
+    }
+    return total;
+  }, [emergencyFund.fund, savingsGoals]);
+
+  const freeSavings = Math.max(0, wealthTotals.savingsAccountsTotal - totalAllocatedToGoals);
 
   if (isLoading) {
     return <ScreenSkeleton rows={4} />;
@@ -120,129 +129,496 @@ export function WealthScreen() {
         {/* ─── Resumen tab: Ahorros + Inversiones ─── */}
         <SwipeableTabs.Screen title={t('wealth.summary')}>
           <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-            <View style={styles.sectionHeader}>
-              <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.savings').toUpperCase()}</Micro>
-              <Button label={`+ ${t('wealth.add_goal')}`} variant="secondary" fullWidth={false} onPress={openGoalCreate} />
-            </View>
+            {/* Top Savings Summary Card */}
+            {wealthTotals.savingsAccountsTotal > 0 || orderedSavingsGoals.length > 0 ? (
+              <View style={styles.topSummaryWrapper}>
+                <View
+                  style={[
+                    styles.summaryCard,
+                    {
+                      borderColor: colors.border,
+                      backgroundColor: colors.card,
+                      shadowColor: '#000',
+                    },
+                  ]}
+                >
+                  <View style={styles.summaryCol}>
+                    <Caption color="subtext" style={styles.summaryLabel}>
+                      {t('wealth.total_savings').toUpperCase()}
+                    </Caption>
+                    <Body style={[styles.summaryTotalAmount, { color: colors.text }]}>
+                      {formatFinanceAmount(wealthTotals.savingsAccountsTotal)}
+                    </Body>
+                  </View>
 
-            {wealthTotals.savingsAccountsTotal > 0 ? (
-              <View style={styles.totalRow}>
-                <Body color="subtext">{t('wealth.total_savings')}</Body>
-                <Body style={styles.totalValue}>{formatFinanceAmount(wealthTotals.savingsAccountsTotal)}</Body>
+                  <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+
+                  <View style={styles.summaryCol}>
+                    <Caption color="subtext" style={styles.summaryLabel}>
+                      {t('finance.allocated_to_goals').toUpperCase()}
+                    </Caption>
+                    <Body style={[styles.summaryTotalAmount, { color: colors.primary }]}>
+                      {formatFinanceAmount(totalAllocatedToGoals)}
+                    </Body>
+                  </View>
+
+                  <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+
+                  <View style={styles.summaryCol}>
+                    <Caption color="subtext" style={styles.summaryLabel}>
+                      {t('finance.free_savings').toUpperCase()}
+                    </Caption>
+                    <Body style={[styles.summaryTotalAmount, { color: colors.success }]}>
+                      {formatFinanceAmount(freeSavings)}
+                    </Body>
+                  </View>
+                </View>
               </View>
             ) : null}
 
+            {/* Savings Goals Section Header */}
+            <View style={styles.sectionHeader}>
+              <Micro color="subtext" style={styles.sectionTitle}>
+                {t('wealth.savings').toUpperCase()}
+              </Micro>
+              <Button
+                label={`+ ${t('wealth.add_goal')}`}
+                variant="secondary"
+                fullWidth={false}
+                onPress={openGoalCreate}
+              />
+            </View>
+
             {orderedSavingsGoals.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <EmptyState title={t('wealth.no_goals')} actionLabel={t('wealth.add_goal')} onAction={openGoalCreate} />
+                <EmptyState
+                  title={t('wealth.no_goals')}
+                  actionLabel={t('wealth.add_goal')}
+                  onAction={openGoalCreate}
+                />
               </View>
             ) : (
               <View style={styles.goalList}>
                 <SortableList
                   data={orderedSavingsGoals}
-                  itemHeight={(item) => (item.kind === 'emergency' || (item.kind === 'goal' && !isGeneralSavingsGoal(item.progress.goal) && item.progress.goal.targetAmount > 0) ? 120 : 88)}
-                  keyExtractor={(item) => item.kind === 'goal' ? String(item.progress.goal.id) : 'emergency-fund'}
+                  itemHeight={(item) =>
+                    item.kind === 'emergency' ||
+                    (item.kind === 'goal' &&
+                      !isGeneralSavingsGoal(item.progress.goal) &&
+                      item.progress.goal.targetAmount > 0)
+                      ? 155
+                      : 118
+                  }
+                  keyExtractor={(item) =>
+                    item.kind === 'goal' ? String(item.progress.goal.id) : 'emergency-fund'
+                  }
                   onReorder={setSavingsGoalOrder}
                   renderItem={(item: SavingsCardItem) => {
                     if (item.kind === 'emergency') {
-                      const { fund } = item
-                      const ratio = fund.targetAmount > 0 ? Math.min(1, Math.max(0, fund.totalAllocated / fund.targetAmount)) : 0
-                      const percent = fund.targetAmount > 0 ? (fund.totalAllocated / fund.targetAmount) * 100 : 0
+                      const { fund } = item;
+                      const ratio =
+                        fund.targetAmount > 0
+                          ? Math.min(1, Math.max(0, fund.totalAllocated / fund.targetAmount))
+                          : 0;
+                      const percent =
+                        fund.targetAmount > 0
+                          ? (fund.totalAllocated / fund.targetAmount) * 100
+                          : 0;
+                      const remaining = Math.max(0, fund.targetAmount - fund.totalAllocated);
+
                       return (
                         <View style={styles.goalCardContainer}>
-                          <DataCard
-                            density="compact"
-                            leadingColor={PILLAR_COLORS.savings}
-                            title={fund.name}
-                            subtitle={fund.targetAmount > 0 ? `${formatFinanceAmount(fund.totalAllocated)} / ${formatFinanceAmount(fund.targetAmount)}` : undefined}
-                            accessibilityLabel={t('wealth.emergency_fund_accessibility', { name: fund.name })}
+                          <TouchableOpacity
+                            activeOpacity={0.75}
                             onPress={() => setEmergencyFundDetailVisible(true)}
-                            badge={fund.totalAllocated > fund.targetAmount ? { label: t('wealth.emergency_fund_goal_exceeded'), tone: 'success' } : undefined}
-                            headerValue={{ value: formatFinanceAmount(fund.totalAllocated) }}
-                            progress={fund.targetAmount > 0 ? { ratio, color: colors.primary } : undefined}
-                            hint={fund.targetAmount > 0 ? `${Math.round(percent)}%` : undefined}
-                            leading={<GripVertical size={18} color={colors.subtext} />}
-                            actions={[
+                            style={[
+                              styles.itemCard,
                               {
-                                icon: <PiggyBank size={16} />,
-                                tone: 'edit',
-                                accessibilityLabel: t('wealth.emergency_fund_topup_button'),
-                                onPress: () => setEmergencyFundTopUpVisible(true),
+                                borderColor: colors.border,
+                                backgroundColor: colors.card,
+                                shadowColor: '#000',
                               },
                             ]}
-                            actionsDirection="row"
-                          />
+                          >
+                            {/* Card Header */}
+                            <View style={styles.cardHeader}>
+                              <View style={styles.headerLeft}>
+                                <View style={{ marginRight: 2 }}>
+                                  <GripVertical size={18} color={colors.subtext} />
+                                </View>
+                                <View
+                                  style={[
+                                    styles.iconBadge,
+                                    { backgroundColor: colors.primarySoft ?? colors.inputBg },
+                                  ]}
+                                >
+                                  <PiggyBank size={16} color={colors.primary} />
+                                </View>
+                                <Body style={styles.itemTitle}>{fund.name}</Body>
+                                <Badge
+                                  tone={fund.totalAllocated >= fund.targetAmount && fund.targetAmount > 0 ? 'success' : 'primary'}
+                                  label={t('wealth.emergency_fund_default_name')}
+                                />
+                              </View>
+
+                              <View style={styles.headerActions}>
+                                <IconButton
+                                  icon={<PiggyBank size={15} />}
+                                  tone="edit"
+                                  accessibilityLabel={t('wealth.emergency_fund_topup_button')}
+                                  onPress={() => setEmergencyFundTopUpVisible(true)}
+                                  style={styles.actionButton}
+                                />
+                              </View>
+                            </View>
+
+                            {/* Metrics Grid */}
+                            <View style={styles.metricsGrid}>
+                              {/* 1. Ahorrado */}
+                              <View style={styles.metricCell}>
+                                <Caption color="subtext" style={styles.metricLabel}>
+                                  {t('wealth.current').toUpperCase()}
+                                </Caption>
+                                <Body style={[styles.metricValue, { color: colors.primary, fontWeight: '700' }]}>
+                                  {formatFinanceAmount(fund.totalAllocated)}
+                                </Body>
+                              </View>
+
+                              {/* 2. Objetivo */}
+                              <View style={styles.metricCell}>
+                                <Caption color="subtext" style={styles.metricLabel}>
+                                  {t('wealth.target').toUpperCase()}
+                                </Caption>
+                                <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>
+                                  {fund.targetAmount > 0 ? formatFinanceAmount(fund.targetAmount) : '—'}
+                                </Body>
+                              </View>
+
+                              {/* 3. Restante */}
+                              <View style={styles.metricCell}>
+                                <Caption color="subtext" style={styles.metricLabel}>
+                                  {t('wealth.remaining').toUpperCase()}
+                                </Caption>
+                                <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '600' }]}>
+                                  {fund.targetAmount > 0 ? (remaining === 0 ? t('finance.all_funded') : formatFinanceAmount(remaining)) : '—'}
+                                </Body>
+                              </View>
+                            </View>
+
+                            {/* Progress bar */}
+                            {fund.targetAmount > 0 ? (
+                              <View style={styles.progressContainer}>
+                                <View style={[styles.track, { backgroundColor: colors.border }]}>
+                                  <View
+                                    style={[
+                                      styles.bar,
+                                      {
+                                        width: `${Math.min(100, Math.round(percent))}%`,
+                                        backgroundColor: colors.primary,
+                                      },
+                                    ]}
+                                  />
+                                </View>
+                                <View style={styles.progressFooter}>
+                                  <Caption color="subtext">
+                                    {`${Math.round(percent)}% · ${formatFinanceAmount(fund.totalAllocated)} / ${formatFinanceAmount(fund.targetAmount)}`}
+                                  </Caption>
+                                </View>
+                              </View>
+                            ) : null}
+                          </TouchableOpacity>
                         </View>
-                      )
+                      );
                     }
-                    const { goal, current, remaining, percent, plannedMonthly, monthsLeft } = item.progress
-                    const isGeneral = isGeneralSavingsGoal(goal)
-                    const ratio = goal.targetAmount > 0 ? Math.min(1, Math.max(0, current / goal.targetAmount)) : 0
+
+                    const { goal, current, remaining, percent, plannedMonthly, monthsLeft } =
+                      item.progress;
+                    const isGeneral = isGeneralSavingsGoal(goal);
+                    const ratio =
+                      goal.targetAmount > 0
+                        ? Math.min(1, Math.max(0, current / goal.targetAmount))
+                        : 0;
+
                     return (
                       <View key={String(goal.id)} style={styles.goalCardContainer}>
-                        <DataCard
-                          density="compact"
-                          leadingColor={PILLAR_COLORS.savings}
-                          title={goal.name}
-                          subtitle={
-                            !isGeneral && goal.targetAmount > 0
-                              ? `${formatFinanceAmount(current)} / ${formatFinanceAmount(goal.targetAmount)}`
-                              : undefined
+                        <TouchableOpacity
+                          activeOpacity={0.75}
+                          onPress={() =>
+                            isGeneral
+                              ? setGoalContribution({
+                                  goal,
+                                  current,
+                                  remaining,
+                                  percent,
+                                  plannedMonthly,
+                                  monthsLeft,
+                                })
+                              : setSelectedGoal({
+                                  goal,
+                                  current,
+                                  remaining,
+                                  percent,
+                                  plannedMonthly,
+                                  monthsLeft,
+                                })
                           }
-                          accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
-                          onPress={() => isGeneral ? setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft }) : setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
-                          badge={isGeneral ? { label: t('finance.allocation_free'), tone: 'neutral' } : undefined}
-                          headerValue={{ value: formatFinanceAmount(current) }}
-                          progress={!isGeneral && goal.targetAmount > 0 ? { ratio, color: colors.primary } : undefined}
-                          hint={!isGeneral && goal.targetAmount > 0 ? `${Math.round(percent)}%` : undefined}
-                          leading={<GripVertical size={18} color={colors.subtext} />}
-                          actions={[
+                          style={[
+                            styles.itemCard,
                             {
-                              icon: <PiggyBank size={16} />,
-                              tone: 'edit',
-                              accessibilityLabel: t('wealth.goal_contribution_button'),
-                              onPress: () => setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft }),
+                              borderColor: colors.border,
+                              backgroundColor: colors.card,
+                              shadowColor: '#000',
                             },
                           ]}
-                          actionsDirection="row"
-                        />
+                        >
+                          {/* Card Header */}
+                          <View style={styles.cardHeader}>
+                            <View style={styles.headerLeft}>
+                              <View style={{ marginRight: 2 }}>
+                                <GripVertical size={18} color={colors.subtext} />
+                              </View>
+                              <View
+                                style={[
+                                  styles.iconBadge,
+                                  { backgroundColor: colors.inputBg ?? colors.card },
+                                ]}
+                              >
+                                <PiggyBank size={16} color={colors.text} />
+                              </View>
+                              <Body style={styles.itemTitle}>{goal.name}</Body>
+                              {isGeneral ? (
+                                <Badge tone="neutral" label={t('finance.allocation_free')} />
+                              ) : (
+                                <Badge
+                                  tone={current >= goal.targetAmount && goal.targetAmount > 0 ? 'success' : 'neutral'}
+                                  label={goal.purpose === 'expense_saving' ? t('finance.allocation_expense_saving') : t('finance.allocation_goal')}
+                                />
+                              )}
+                            </View>
+
+                            <View style={styles.headerActions}>
+                              <IconButton
+                                icon={<PiggyBank size={15} />}
+                                tone="edit"
+                                accessibilityLabel={t('wealth.goal_contribution_button')}
+                                onPress={() =>
+                                  setGoalContribution({
+                                    goal,
+                                    current,
+                                    remaining,
+                                    percent,
+                                    plannedMonthly,
+                                    monthsLeft,
+                                  })
+                                }
+                                style={styles.actionButton}
+                              />
+                            </View>
+                          </View>
+
+                          {/* Metrics Grid */}
+                          <View style={styles.metricsGrid}>
+                            {/* 1. Ahorrado */}
+                            <View style={styles.metricCell}>
+                              <Caption color="subtext" style={styles.metricLabel}>
+                                {t('wealth.current').toUpperCase()}
+                              </Caption>
+                              <Body style={[styles.metricValue, { color: colors.text, fontWeight: '700' }]}>
+                                {formatFinanceAmount(current)}
+                              </Body>
+                            </View>
+
+                            {/* 2. Objetivo */}
+                            <View style={styles.metricCell}>
+                              <Caption color="subtext" style={styles.metricLabel}>
+                                {t('wealth.target').toUpperCase()}
+                              </Caption>
+                              <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '600' }]}>
+                                {!isGeneral && goal.targetAmount > 0
+                                  ? formatFinanceAmount(goal.targetAmount)
+                                  : '—'}
+                              </Body>
+                            </View>
+
+                            {/* 3. Restante */}
+                            <View style={styles.metricCell}>
+                              <Caption color="subtext" style={styles.metricLabel}>
+                                {t('wealth.remaining').toUpperCase()}
+                              </Caption>
+                              <Body style={[styles.metricValue, { color: isGeneral ? colors.subtext : (remaining === 0 ? colors.success : colors.primary), fontWeight: '600' }]}>
+                                {!isGeneral && goal.targetAmount > 0
+                                  ? (remaining === 0 ? t('finance.all_funded') : formatFinanceAmount(remaining))
+                                  : '—'}
+                              </Body>
+                            </View>
+                          </View>
+
+                          {/* Progress bar */}
+                          {!isGeneral && goal.targetAmount > 0 ? (
+                            <View style={styles.progressContainer}>
+                              <View style={[styles.track, { backgroundColor: colors.border }]}>
+                                <View
+                                  style={[
+                                    styles.bar,
+                                    {
+                                      width: `${Math.min(100, Math.round(percent))}%`,
+                                      backgroundColor: current >= goal.targetAmount ? colors.success : colors.primary,
+                                    },
+                                  ]}
+                                />
+                              </View>
+                              <View style={styles.progressFooter}>
+                                <Caption color="subtext">
+                                  {`${Math.round(percent)}% · ${formatFinanceAmount(current)} / ${formatFinanceAmount(goal.targetAmount)}`}
+                                </Caption>
+                                {monthsLeft ? (
+                                  <Caption color="subtext">
+                                    {`${monthsLeft} ${t('wealth.goal_months_left').toLowerCase()}`}
+                                  </Caption>
+                                ) : null}
+                              </View>
+                            </View>
+                          ) : null}
+                        </TouchableOpacity>
                       </View>
-                    )
+                    );
                   }}
                 />
               </View>
             )}
 
-            <View style={styles.sectionHeader}>
-              <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.investments').toUpperCase()}</Micro>
-              <Button label={`+ ${t('wealth.add_asset')}`} variant="secondary" fullWidth={false} onPress={() => setAssetModalVisible(true)} />
-            </View>
+            {/* Investments Section */}
+            {wealthTotals.investmentAccountsTotal > 0 || assets.length > 0 ? (
+              <View style={styles.topSummaryWrapper}>
+                <View
+                  style={[
+                    styles.summaryCard,
+                    {
+                      borderColor: colors.border,
+                      backgroundColor: colors.card,
+                      shadowColor: colors.shadow ?? '#000',
+                    },
+                  ]}
+                >
+                  <View style={styles.summaryCol}>
+                    <Caption color="subtext" style={styles.summaryLabel}>
+                      {t('wealth.total_investments').toUpperCase()}
+                    </Caption>
+                    <Body style={[styles.summaryTotalAmount, { color: colors.text }]}>
+                      {formatFinanceAmount(wealthTotals.investmentAccountsTotal)}
+                    </Body>
+                  </View>
 
-            {wealthTotals.investmentAccountsTotal > 0 ? (
-              <View style={styles.totalRow}>
-                <Body color="subtext">{t('wealth.total_investments')}</Body>
-                <Body style={styles.totalValue}>{formatFinanceAmount(wealthTotals.investmentAccountsTotal)}</Body>
+                  <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+
+                  <View style={styles.summaryCol}>
+                    <Caption color="subtext" style={styles.summaryLabel}>
+                      {t('finance.active_assets').toUpperCase()}
+                    </Caption>
+                    <Body style={[styles.summaryTotalAmount, { color: colors.primary }]}>
+                      {assets.length}
+                    </Body>
+                  </View>
+                </View>
               </View>
             ) : null}
 
+            <View style={styles.sectionHeader}>
+              <Micro color="subtext" style={styles.sectionTitle}>
+                {t('wealth.investments').toUpperCase()}
+              </Micro>
+              <Button
+                label={`+ ${t('wealth.add_asset')}`}
+                variant="secondary"
+                fullWidth={false}
+                onPress={() => setAssetModalVisible(true)}
+              />
+            </View>
+
             {assets.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <EmptyState title={t('wealth.no_assets')} actionLabel={`+ ${t('wealth.add_asset')}`} onAction={() => setAssetModalVisible(true)} />
+                <EmptyState
+                  title={t('wealth.no_assets')}
+                  actionLabel={`+ ${t('wealth.add_asset')}`}
+                  onAction={() => setAssetModalVisible(true)}
+                />
               </View>
             ) : (
               <View style={styles.cardGrid}>
                 {assets.map((asset) => (
-                  <DataCard
-                    density="compact"
+                  <View
                     key={String(asset.id)}
-                    leadingColor={PILLAR_COLORS.investment}
-                    title={asset.name}
-                    subtitle={`${assetTypeLabel(asset.assetType)}${asset.symbol ? ` · ${asset.symbol}` : ''}${asset.provider ? ` · ${asset.provider}` : ''}`}
-                    headerValue={{ value: formatFinanceAmount(assetContributions[String(asset.id)] ?? 0) }}
-                    badge={!asset.isActive ? { label: t('common.archived'), tone: 'neutral' } : { label: assetTypeLabel(asset.assetType), tone: 'neutral' }}
-                    actions={asset.isActive ? [{ icon: <Archive size={16} />, tone: 'neutral', onPress: () => void updateAsset(asset.id, { isActive: false }), accessibilityLabel: t('wealth.deactivate_asset') }] : undefined}
-                    actionsDirection="row"
-                  />
+                    style={[
+                      styles.itemCard,
+                      {
+                        borderColor: colors.border,
+                        backgroundColor: colors.card,
+                        shadowColor: colors.shadow ?? '#000',
+                        width: '100%',
+                      },
+                    ]}
+                  >
+                    {/* Header */}
+                    <View style={styles.cardHeader}>
+                      <View style={styles.headerLeft}>
+                        <View
+                          style={[
+                            styles.iconBadge,
+                            { backgroundColor: colors.surface ?? colors.inputBg },
+                          ]}
+                        >
+                          <TrendingUp size={16} color={colors.primary} />
+                        </View>
+                        <Body style={styles.itemTitle}>{asset.name}</Body>
+                        <Badge
+                          tone={asset.isActive ? 'neutral' : 'neutral'}
+                          label={!asset.isActive ? t('common.archived') : assetTypeLabel(asset.assetType)}
+                        />
+                      </View>
+
+                      {asset.isActive ? (
+                        <View style={styles.headerActions}>
+                          <IconButton
+                            icon={<Archive size={15} />}
+                            tone="neutral"
+                            onPress={() => void updateAsset(asset.id, { isActive: false })}
+                            accessibilityLabel={t('wealth.deactivate_asset')}
+                            style={styles.actionButton}
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+
+                    {/* Metrics Grid */}
+                    <View style={styles.metricsGrid}>
+                      <View style={styles.metricCell}>
+                        <Caption color="subtext" style={styles.metricLabel}>
+                          {t('wealth.current').toUpperCase()}
+                        </Caption>
+                        <Body style={[styles.metricValue, { color: colors.text, fontWeight: '700' }]}>
+                          {formatFinanceAmount(assetContributions[String(asset.id)] ?? 0)}
+                        </Body>
+                      </View>
+
+                      <View style={styles.metricCell}>
+                        <Caption color="subtext" style={styles.metricLabel}>
+                          {t('wealth.asset_symbol').toUpperCase()}
+                        </Caption>
+                        <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+                          {asset.symbol || '—'}
+                        </Body>
+                      </View>
+
+                      <View style={styles.metricCell}>
+                        <Caption color="subtext" style={styles.metricLabel}>
+                          {t('wealth.asset_provider').toUpperCase()}
+                        </Caption>
+                        <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+                          {asset.provider || '—'}
+                        </Body>
+                      </View>
+                    </View>
+                  </View>
                 ))}
               </View>
             )}
@@ -385,6 +761,123 @@ function recurringFrequencyLabel(r: { frequency: string; interval?: number }): s
 }
 
 const styles = StyleSheet.create({
+  topSummaryWrapper: {
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  summaryCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  summaryCol: {
+    flex: 1,
+    gap: 4,
+  },
+  summaryLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 36,
+    marginHorizontal: 8,
+  },
+  summaryTotalAmount: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  itemCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+    gap: 12,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+    flex: 1,
+  },
+  iconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  actionButton: {
+    width: 32,
+    height: 32,
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  metricCell: {
+    flex: 1,
+    gap: 3,
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  metricValue: {
+    fontSize: 15,
+    marginTop: 1,
+  },
+  progressContainer: {
+    gap: 6,
+    marginTop: 2,
+  },
+  track: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  bar: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  progressFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
