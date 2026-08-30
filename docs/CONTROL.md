@@ -14,9 +14,11 @@ for issue/label rules; preserve `docs/` as canonical when GitHub is unavailable.
 
 ## Current state
 
-- **NOW:** no committed task in progress.
-- **NEXT:** `sync-conflict-protocol` → `sync-durable-conflicts` →
-  `sync-field-level-merge-ui`.
+- **NOW:** `finance-overview-bottom-sections` (planning phase) — add ACTIVIDAD +
+  ACCIONES RÁPIDAS sections below the four stat sections on `/finance` Resumen.
+- **NEXT:** `home-tab-redesign` (when the current planning pass returns) →
+  `finance-overview-bottom-sections` (after that) → `sync-conflict-protocol` →
+  `sync-durable-conflicts` → `sync-field-level-merge-ui`.
 - **OPEN:** `perf-08` category visibility; web SQLite persistence; native
   navigation/error-boundary harness; measured startup/sync optimization.
 - **DONE:** local-first startup `d5098eb`; adjacent-tab preload `6a0be06`.
