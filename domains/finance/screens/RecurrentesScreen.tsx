@@ -132,10 +132,10 @@ function LoanProgressRow({
         : t('finance.loan_kind_mixed');
   const progressPercent = Math.round(Math.min(loan.progress, 1) * 100);
   const meta = [
-    { label: t('finance.loan_cuota').toUpperCase(), value: loan.recurringId ? formatFinanceAmount(loan.currentInstallment) : '—' },
     { label: t('finance.loan_interes').toUpperCase(), value: `${loan.initialRate}%` },
     { label: t('finance.loan_plazo').toUpperCase(), value: `${loan.termMonths} ${t('finance.months_short')}` },
     { label: t('finance.paid').toUpperCase(), value: formatFinanceAmount(loan.totalPaid) },
+    { label: t('finance.loan_remaining_principal').toUpperCase(), value: formatFinanceAmount(loan.remainingPrincipal) },
   ];
 
   React.useEffect(() => {
@@ -159,44 +159,43 @@ function LoanProgressRow({
         disabled={suppressPress}
       >
         <DataCard
+          density="compact"
           title={loan.name}
-          subtitle={!expanded ? t('finance.loan_cuota') : undefined}
+          subtitle={`${t('finance.frequency_monthly')} · ${t('finance.day')} ${loan.paymentDay}`}
           shared={isShared}
-          badge={{ label: rateTypeLabel, tone: 'neutral' }}
-          headerValue={!expanded ? {
-            value: loan.recurringId ? formatFinanceAmount(loan.currentInstallment) : '—',
-          } : undefined}
+          badge={{ label: `${t('finance.loan_id')} · ${rateTypeLabel}`, tone: 'primary' }}
+          headerValue={{
+            value: loan.recurringId ? `-${formatFinanceAmount(loan.currentInstallment)}` : '—',
+          }}
+          leading={<GripVertical size={18} color={colors.subtext} />}
           meta={expanded ? meta : undefined}
           amount={expanded ? { label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) } : undefined}
-          progress={expanded ? { ratio: loan.progress, color: undefined, overColor: undefined } : undefined}
-          hint={expanded ? `${progressPercent}% ${t('finance.loan_completed')}` : undefined}
-          leading={<GripVertical size={18} color={colors.subtext} />}
-          trailing={(
-            <Pressable
-              onPress={() => {
-                trailingRef.current = true;
-                onToggleExpanded();
-              }}
-              disabled={suppressPress}
-              accessibilityRole="button"
-              accessibilityLabel={expanded ? t('finance.collapse_loan') : t('finance.expand_loan')}
-              accessibilityState={{ expanded }}
-              hitSlop={8}
-            >
-              {expanded ? <ChevronUp size={20} color={colors.subtext} /> : <ChevronDown size={20} color={colors.subtext} />}
-            </Pressable>
-          )}
-          actions={[
-            {
-              icon: <Pencil size={18} />,
-              tone: 'edit',
-              onPress: () => {
-                if (suppressPress) return;
-                onEdit();
-              },
-              accessibilityLabel: t('finance.edit_loan'),
-            },
-          ]}
+          progress={{ ratio: loan.progress, color: undefined, overColor: undefined }}
+          hint={`${progressPercent}% ${t('finance.loan_completed')}${!expanded ? ` · ${t('finance.loan_remaining_principal')}: ${formatFinanceAmount(loan.remainingPrincipal)}` : ''}`}
+          trailing={
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <IconButton
+                icon={expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                tone="neutral"
+                onPress={() => {
+                  trailingRef.current = true;
+                  onToggleExpanded();
+                }}
+                accessibilityLabel={expanded ? t('finance.collapse_loan') : t('finance.expand_loan')}
+                style={{ width: 34, height: 34 }}
+              />
+              <IconButton
+                icon={<Pencil size={16} />}
+                tone="edit"
+                onPress={() => {
+                  trailingRef.current = true;
+                  onEdit();
+                }}
+                accessibilityLabel={t('finance.edit_loan')}
+                style={{ width: 34, height: 34 }}
+              />
+            </View>
+          }
           accessibilityLabel={loan.name}
         />
       </Pressable>
@@ -265,10 +264,6 @@ function RecurringRowItem({
   const isIncome = recurring.kind === 'income';
   const kindLabel = isIncome ? t('finance.kind_income') : t('finance.kind_expense');
   const frequencyLabel = getFrequencyLabel(recurring);
-  const meta = [
-    { label: t('finance.frequency').toUpperCase(), value: frequencyLabel },
-    { label: t('finance.kind').toUpperCase(), value: kindLabel },
-  ];
 
   React.useEffect(() => {
     scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
@@ -279,15 +274,31 @@ function RecurringRowItem({
   return (
     <Animated.View style={animatedStyle}>
       <DataCard
+        density="compact"
         title={recurring.name}
+        subtitle={frequencyLabel}
         shared={isShared}
-        meta={meta}
-        leading={<GripVertical size={18} color={colors.subtext} />}
-        amount={{
-          label: t('finance.amount'),
-          value: `${isIncome ? '+' : '-'}${formatFinanceAmount(recurring.amount)}`,
-          valueColor: isIncome ? 'success' : 'text',
+        badge={{
+          label: kindLabel,
+          tone: isIncome ? 'success' : 'neutral',
         }}
+        headerValue={{
+          value: `${isIncome ? '+' : '-'}${formatFinanceAmount(recurring.amount)}`,
+          valueColor: isIncome ? 'success' : undefined,
+        }}
+        leading={<GripVertical size={18} color={colors.subtext} />}
+        actions={[
+          {
+            icon: <Pencil size={16} />,
+            tone: 'edit',
+            onPress: () => {
+              if (suppressPress) return;
+              onEdit();
+            },
+            accessibilityLabel: t('finance.edit_recurring'),
+          },
+        ]}
+        actionsDirection="row"
         onPress={() => {
           if (suppressPress) return;
           onEdit();
@@ -299,7 +310,7 @@ function RecurringRowItem({
 }
 
 const PLANNING_ORDER_KEY = 'finance:planning-order:v1';
-const PLANNING_ITEM_HEIGHT = 160;
+const PLANNING_ITEM_HEIGHT = 88;
 
 export function RecurrentesScreen() {
   const { isLoading, loanRows, recurringRows, categoryTreeForSelector, accounts } = useFinancePlanningData();
@@ -480,7 +491,7 @@ export function RecurrentesScreen() {
             <SortableList
               data={filteredList}
               itemHeight={(item) => Math.round((item.type === 'loan'
-                ? (expandedLoans[item.loan!.loanId] ? 260 : 100)
+                ? (expandedLoans[item.loan!.loanId] ? 280 : 125)
                 : PLANNING_ITEM_HEIGHT) * fontScale)}
               keyExtractor={(item) =>
                 item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`

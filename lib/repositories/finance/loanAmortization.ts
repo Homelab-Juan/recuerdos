@@ -462,76 +462,73 @@ export async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
 
   const recurringById = new Map(recurringRows.map((r) => [r.convexId ?? String(r.id), r]))
 
-  // Batch-load amortization events so "total paid" can fold in principal-only
-  // amortizations + fees, mirroring the loan detail view (otherwise a
-  // REDUCIR PLAZO payment would be invisible in the list's "Pagado" column).
   const loanIds = rows.map((r) => r.convexId ?? String(r.id))
-  const amortEvents = loanIds.length > 0
-    ? await db
-        .select()
-        .from(financeLoanAmortizationEvents)
-        .where(inArray(financeLoanAmortizationEvents.loanId, loanIds))
-        .all()
-    : []
-  const amortByLoan = new Map<string, NonNullable<typeof amortEvents>>()
-  for (const ev of amortEvents) {
-    const list = amortByLoan.get(ev.loanId) ?? []
-    list.push(ev)
-    amortByLoan.set(ev.loanId, list)
+  if (loanIds.length === 0) return []
+
+  const [trancheRows, amortRows, adjRows] = await Promise.all([
+    db
+      .select()
+      .from(financeLoanRatePeriods)
+      .where(inArray(financeLoanRatePeriods.loanId, loanIds))
+      .all(),
+    db
+      .select()
+      .from(financeLoanAmortizationEvents)
+      .where(inArray(financeLoanAmortizationEvents.loanId, loanIds))
+      .all(),
+    db
+      .select()
+      .from(financeLoanBalanceAdjustments)
+      .where(inArray(financeLoanBalanceAdjustments.loanId, loanIds))
+      .orderBy(desc(financeLoanBalanceAdjustments.dayKey), desc(financeLoanBalanceAdjustments.createdAt))
+      .all(),
+  ])
+
+  const groupByLoanId = <T>(items: T[], key: (item: T) => string): Map<string, T[]> => {
+    const map = new Map<string, T[]>()
+    for (const item of items) {
+      const list = map.get(key(item)) ?? []
+      list.push(item)
+      map.set(key(item), list)
+    }
+    return map
   }
+
+  const tranchesByLoan = groupByLoanId(trancheRows, (t) => t.loanId)
+  const amortByLoan = groupByLoanId(amortRows, (a) => a.loanId)
+  const adjByLoan = groupByLoanId(adjRows, (a) => a.loanId)
 
   const results: LoanStatusRow[] = []
 
   for (const row of rows) {
     const loan = drizzleRowToLoan(row)
-    const today = new Date().toISOString().slice(0, 10)
+    const loanId = row.convexId ?? String(row.id)
+    const tranches = (tranchesByLoan.get(loanId) ?? [])
+      .map((t) => ({ startDate: t.startDate, rate: t.rate }))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+    const amortizationEvents = (amortByLoan.get(loanId) ?? []).map(drizzleRowToAmortizationEvent)
+    const balanceAdjustments: LoanBalanceAdjustment[] = (adjByLoan.get(loanId) ?? []).map((a) => ({
+      loanId: a.loanId,
+      dayKey: a.dayKey,
+      bankBalance: a.bankBalance,
+      reason: a.reason ?? undefined,
+      difference: a.difference,
+      createdAt: a.createdAt,
+    }))
 
-    const originalPrincipal =
-      loan.originalPrincipal !== undefined
-        ? loan.originalPrincipal
-        : Math.max(loan.remainingPrincipal, 0)
-
-    const expectedPayments = expectedPaymentsUpToNow({
-      firstInstallmentDayKey: loan.firstInstallmentDayKey,
-      startDate: loan.startDate,
-      paymentDay: loan.paymentDay,
-      termMonths: loan.termMonths,
-    firstInstallment: loan.firstInstallment,
-    currentInstallment: loan.currentInstallment,
-    weekendRule: loan.weekendRule,
-    today,
-  })
-
-    const filteredExpected = loan.isImport && loan.importedAsOfDayKey
-      ? expectedPayments.filter((p) => p.dayKey > loan.importedAsOfDayKey!)
-      : expectedPayments
-
-    // "Total pagado" = scheduled cuotas paid + principal-only amortizations +
-    // fees (same semantics as the loan detail view). For a 0% TAE loan this
-    // equals the amortized capital; with interest it adds the interest paid.
-    const loanAmortEvents = amortByLoan.get(row.convexId ?? String(row.id)) ?? []
-    const amortPrincipal = loanAmortEvents.reduce((s, a) => s + a.amount, 0)
-    const feeTotal = loanAmortEvents.reduce((s, a) => {
-      if (a.fee && typeof a.fee === 'object' && 'value' in a.fee) {
-        return s + (typeof a.fee.value === 'number' ? a.fee.value : 0)
-      }
-      return s
-    }, 0)
-    const totalPaid =
-      filteredExpected.reduce((s, p) => s + p.amount, 0) + amortPrincipal + feeTotal
-
-    const progress =
-      loan.isImport && originalPrincipal > 0
-        ? Math.min(1, Math.max(0, 1 - loan.remainingPrincipal / originalPrincipal))
-        : originalPrincipal > 0
-          ? Math.min(1, totalPaid / originalPrincipal)
-          : 0
+    const effective = computeLoanEffectiveBalance({
+      loan,
+      loanId,
+      tranches,
+      amortizationEvents,
+      balanceAdjustments,
+    })
 
     const recurringRow = loan.recurringId ? recurringById.get(loan.recurringId) : undefined
     const categoryId = recurringRow?.categoryId ?? undefined
 
     results.push({
-      loanId: row.convexId ?? String(row.id),
+      loanId,
       userId: row.userId,
       accountId: row.accountId ?? '',
       recurringId: loan.recurringId,
@@ -544,10 +541,10 @@ export async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
       firstInstallment: row.firstInstallment,
       firstInstallmentDayKey: row.firstInstallmentDayKey,
       currentInstallment: row.currentInstallment,
-      remainingPrincipal: loan.remainingPrincipal,
-      totalPaid,
-      progress,
-      originalPrincipal,
+      remainingPrincipal: effective.remainingPrincipal,
+      totalPaid: effective.totalPaid,
+      progress: effective.percentPaid,
+      originalPrincipal: effective.originalPrincipal,
       categoryId,
       firstInstallmentOverride: row.firstInstallmentOverride ?? undefined,
       nextReviewDate: row.nextReviewDate ?? undefined,
