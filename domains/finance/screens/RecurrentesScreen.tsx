@@ -144,50 +144,62 @@ function LoanProgressRow({
 
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
+  const trailingRef = React.useRef(false);
+
   return (
     <Animated.View style={animatedStyle}>
-      <DataCard
-        title={loan.name}
-        subtitle={!expanded ? t('finance.loan_cuota') : undefined}
-        shared={isShared}
-        badge={{ label: rateTypeLabel, tone: 'neutral' }}
-        headerValue={!expanded ? {
-          value: loan.recurringId ? formatFinanceAmount(loan.currentInstallment) : '—',
-        } : undefined}
-        meta={expanded ? meta : undefined}
-        amount={expanded ? { label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) } : undefined}
-        progress={expanded ? { ratio: loan.progress, color: undefined, overColor: undefined } : undefined}
-        hint={expanded ? `${progressPercent}% ${t('finance.loan_completed')}` : undefined}
-        leading={<GripVertical size={18} color={colors.subtext} />}
-        trailing={(
-          <Pressable
-            onPress={onToggleExpanded}
-            disabled={suppressPress}
-            accessibilityRole="button"
-            accessibilityLabel={expanded ? t('finance.collapse_loan') : t('finance.expand_loan')}
-            accessibilityState={{ expanded }}
-            hitSlop={8}
-          >
-            {expanded ? <ChevronUp size={20} color={colors.subtext} /> : <ChevronDown size={20} color={colors.subtext} />}
-          </Pressable>
-        )}
+      <Pressable
         onPress={() => {
-          if (suppressPress) return;
+          if (suppressPress || trailingRef.current) {
+            trailingRef.current = false;
+            return;
+          }
           router.push(`/finance/loans/${loan.loanId}`);
         }}
-        actions={[
-          {
-            icon: <Pencil size={18} />,
-            tone: 'edit',
-            onPress: () => {
-              if (suppressPress) return;
-              onEdit();
+        disabled={suppressPress}
+      >
+        <DataCard
+          title={loan.name}
+          subtitle={!expanded ? t('finance.loan_cuota') : undefined}
+          shared={isShared}
+          badge={{ label: rateTypeLabel, tone: 'neutral' }}
+          headerValue={!expanded ? {
+            value: loan.recurringId ? formatFinanceAmount(loan.currentInstallment) : '—',
+          } : undefined}
+          meta={expanded ? meta : undefined}
+          amount={expanded ? { label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) } : undefined}
+          progress={expanded ? { ratio: loan.progress, color: undefined, overColor: undefined } : undefined}
+          hint={expanded ? `${progressPercent}% ${t('finance.loan_completed')}` : undefined}
+          leading={<GripVertical size={18} color={colors.subtext} />}
+          trailing={(
+            <Pressable
+              onPress={() => {
+                trailingRef.current = true;
+                onToggleExpanded();
+              }}
+              disabled={suppressPress}
+              accessibilityRole="button"
+              accessibilityLabel={expanded ? t('finance.collapse_loan') : t('finance.expand_loan')}
+              accessibilityState={{ expanded }}
+              hitSlop={8}
+            >
+              {expanded ? <ChevronUp size={20} color={colors.subtext} /> : <ChevronDown size={20} color={colors.subtext} />}
+            </Pressable>
+          )}
+          actions={[
+            {
+              icon: <Pencil size={18} />,
+              tone: 'edit',
+              onPress: () => {
+                if (suppressPress) return;
+                onEdit();
+              },
+              accessibilityLabel: t('finance.edit_loan'),
             },
-            accessibilityLabel: t('finance.edit_loan'),
-          },
-        ]}
-        accessibilityLabel={loan.name}
-      />
+          ]}
+          accessibilityLabel={loan.name}
+        />
+      </Pressable>
     </Animated.View>
   );
 }
