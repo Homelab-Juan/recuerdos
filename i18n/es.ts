@@ -1353,6 +1353,15 @@ const es = {
     section_coming_soon: "Esta sección estará disponible pronto.",
     title: "Inicio",
     subtitle: "Resumen rápido de tus dominios activos.",
+    stats: { title: "Resumen" },
+    activity: { title: "Actividad" },
+    quick_actions: {
+      title: "Acciones rápidas",
+      add_transaction: "Añadir transacción",
+      add_transaction_help: "Registra un nuevo ingreso o gasto desde la pantalla de transacciones.",
+      open_finance: "Abrir finanzas",
+      open_finance_help: "Ve al resumen del mes con todas tus cuentas y planificación.",
+    },
   },
   sidebar: {
     sections: "Secciones",

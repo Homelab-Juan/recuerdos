@@ -1352,6 +1352,15 @@ const en = {
     section_coming_soon: "This section will be available soon.",
     title: "Home",
     subtitle: "Quick summary of your active domains.",
+    stats: { title: "Summary" },
+    activity: { title: "Activity" },
+    quick_actions: {
+      title: "Quick actions",
+      add_transaction: "Add transaction",
+      add_transaction_help: "Record a new income or expense from the transactions screen.",
+      open_finance: "Open finance",
+      open_finance_help: "Go to the monthly summary with all your accounts and planning.",
+    },
   },
   sidebar: {
     sections: "Sections",

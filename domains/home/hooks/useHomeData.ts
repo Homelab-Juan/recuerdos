@@ -1,11 +1,16 @@
 import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useActivityOverview } from '@/domains/activity';
-import { t } from '@/i18n';
 import { useCurrentUserId } from '@/lib/auth';
 import { dashboardRepository, type FinanceDashboard } from '@/lib/repositories/finance/dashboardRepository';
 import { getTodayKey } from '@/shared/utils/dateUtils';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
+/**
+ * Kept for backward compatibility with the architecture contract
+ * (see shared/hooks/architecture.test.ts). The new HomeScreen reads
+ * the typed finance payload + activity aggregator directly instead of
+ * shaping launcher cards. The type is preserved verbatim.
+ */
 export type DomainCard = {
   id: string;
   title: string;
@@ -14,7 +19,12 @@ export type DomainCard = {
   href?: '/workouts' | '/health' | '/routines' | '/finance';
 };
 
-function formatCurrency(amount: number): string {
+/**
+ * Currency formatter used by the home dashboard. Exposed to the
+ * screen as `formatAmount` so the TOTAL bar and stat tiles can render
+ * values using the same locale as the rest of the finance surface.
+ */
+function formatAmount(amount: number): string {
   return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(amount);
 }
 
@@ -52,56 +62,25 @@ export function useHomeData() {
     };
   }, [userId, todayKey, writeCount]);
 
-  const domainCards = useMemo((): readonly DomainCard[] => {
-    const scopeIsCurrent = userId !== null && activeScopeUserId === userId;
-    const cards: DomainCard[] = activityCards.map((card) => ({
-      ...card,
-      // Never expose activity values from the previous local scope while a
-      // logout or identity switch is being reconciled.
-      metrics: scopeIsCurrent ? card.metrics : card.metrics.map((metric) => ({ ...metric, value: '—' })),
-    }));
+  // Scope-isolation: never expose data from a previous user/session while
+  // a logout or identity switch is being reconciled.
+  const scopeIsCurrent = userId !== null && activeScopeUserId === userId;
+  const isFinanceLoading = !scopeIsCurrent || financeDashboard === undefined;
+  const hasFinanceData = scopeIsCurrent && financeDashboard !== undefined && financeDashboard !== null;
 
-    cards.push({
-      id: 'finance',
-      title: t('tabs.finance'),
-      subtitle: t('home.current_month'),
-      href: '/finance',
-      metrics: [
-        {
-          label: t('finance.current_balance'),
-          value:
-              !scopeIsCurrent || financeDashboard === undefined
-              ? '—'
-              : financeDashboard === null
-                ? '—'
-                : formatCurrency(financeDashboard.accounts.netWorth),
-        },
-        {
-          label: t('finance.monthly_net'),
-          value:
-              !scopeIsCurrent || financeDashboard === undefined
-              ? '—'
-              : financeDashboard === null
-                ? '—'
-                : formatCurrency(financeDashboard.summary.effectiveNetBalance),
-        },
-      ],
-    });
-
-    cards.push({
-      id: 'home',
-      title: t('tabs.home'),
-      subtitle: t('home.general_status'),
-      metrics: [
-        { label: t('home.tasks'), value: `7 ${t('home.pending_tasks')}` },
-        { label: t('home.shopping'), value: `3 ${t('home.shopping_lists')}` },
-      ],
-    });
-
-    return cards;
-  }, [activeScopeUserId, activityCards, financeDashboard, userId]);
+  // Pre-mask activity metrics while the user scope is stale so the screen
+  // can consume the result directly without re-deriving the placeholder.
+  const scopedActivityCards = activityCards.map((card) => ({
+    ...card,
+    metrics: scopeIsCurrent ? card.metrics : card.metrics.map((metric) => ({ ...metric, value: '—' })),
+  }));
 
   return {
-    domainCards,
+    financeDashboard,
+    hasFinanceData,
+    isFinanceLoading,
+    scopeIsCurrent,
+    activityCards: scopedActivityCards,
+    formatAmount,
   };
 }
