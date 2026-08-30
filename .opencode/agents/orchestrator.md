@@ -8,13 +8,27 @@ permission:
     "*": deny
   bash:
     "*": deny
-    "git status*": allow
-    "git log*": allow
-    "git diff*": allow
-    "git show*": allow
-    "git add*": allow
-    "git commit*": allow
-    "git checkout*": allow
+    "git status": allow
+    "git log": allow
+    "git diff": allow
+    "git show": allow
+    "git add": allow
+    "git commit": allow
+    "git checkout": allow
+    "ls": allow
+    "find": allow
+    "cat": allow
+    "head": allow
+    "tail": allow
+    "wc": allow
+    "file": allow
+    "tree": allow
+    "du": allow
+    "stat": allow
+    "which": allow
+    "command -v": allow
+    "echo": allow
+    "gh": allow
   read: allow
   glob: allow
   grep: allow
