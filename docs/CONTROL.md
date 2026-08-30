@@ -14,9 +14,8 @@ for issue/label rules; preserve `docs/` as canonical when GitHub is unavailable.
 
 ## Current state
 
-- **NOW:** no committed task in progress.
-- **NEXT:** `sync-conflict-protocol` → `sync-durable-conflicts` →
-  `sync-field-level-merge-ui`.
+- **NOW:** `finance-overview-visual-upgrade` (planning phase) — bring `/finance` Resumen to the same visual density as Recurrentes/Patrimonio.
+- **NEXT:** `home-tab-redesign` was the prior task (already committed as `7a471dc0`); the revert of `finance-overview-bottom-sections` (commits `65be4404`/`5b06872c`) is also done. After `finance-overview-visual-upgrade` lands, the next open path is `sync-conflict-protocol` → `sync-durable-conflicts` → `sync-field-level-merge-ui`.
 - **OPEN:** `perf-08` category visibility; web SQLite persistence; native
   navigation/error-boundary harness; measured startup/sync optimization.
 - **DONE:** local-first startup `d5098eb`; adjacent-tab preload `6a0be06`.
