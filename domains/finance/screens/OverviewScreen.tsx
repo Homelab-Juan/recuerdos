@@ -1,12 +1,27 @@
-import { useResponsiveLayout } from '@/shared/hooks';
 import { t } from '@/i18n';
-import { Body, ScreenSkeleton, StatCard, StatIcon } from '@/shared/ui/components';
-import { DataCardSection } from '@/shared/ui/components/DataCard';
+import {
+  Body,
+  Caption,
+  DataCardSection,
+  IconButton,
+  Micro,
+  ScreenSkeleton,
+  TitleM,
+} from '@/shared/ui/components';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import {
+  ArrowRight,
+  Calendar,
+  Info,
+  Landmark,
+  Receipt,
+  Wallet,
+} from 'lucide-react-native';
 import { BudgetCalendarView, FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
 import { useFinanceOverview, useMonthlyPlanning, useOpenBillingCycles } from '../hooks';
@@ -17,8 +32,7 @@ import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 export function OverviewScreen() {
   const readyMarked = useRef(false);
   const { colors } = useTheme();
-  const { singleColumn } = useResponsiveLayout();
-  const statCardStyle = [styles.statCard, singleColumn ? { width: '100%' as const } : { width: '48%' as const }];
+  const router = useRouter();
 
   const overview = useFinanceOverview();
   const { hasData, isLoading, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations } = overview;
@@ -41,6 +55,13 @@ export function OverviewScreen() {
   const placeholder = '—';
   const amount = (value: number) => hasData ? formatFinanceAmount(value) : placeholder;
   const signedAmount = (value: number) => hasData ? formatFinanceSignedAmount(value) : placeholder;
+  const savingsAndInvestments = savingsBalance + investmentBalance;
+  const monthIncome = hasData ? (summary?.effectiveIncome ?? summary?.income ?? 0) : 0;
+  const monthExpense = hasData ? (summary?.effectiveExpense ?? summary?.expense ?? 0) : 0;
+  const monthBudgetConsumedPct = clampPercent(monthExpense, monthIncome);
+  const monthOverBudget = monthIncome > 0 && monthExpense > monthIncome;
+  const recurringConsumedPct = clampPercent(recurringActual, recurringBudget);
+  const recurringOverBudget = recurringBudget > 0 && recurringActual > recurringBudget;
   const [helpStat, setHelpStat] = useState<string | null>(null);
   const [calendarVisible, setCalendarVisible] = useState(false);
   const monthlyPlanning = useMonthlyPlanning(overview.monthKey);
@@ -48,18 +69,19 @@ export function OverviewScreen() {
     ? ({
         checking: { title: t('finance.balance_checking'), body: t('finance.balance_checking_help') },
         available: { title: t('finance.balance_checking_net'), body: t('finance.balance_available_help') },
-        savings: { title: t('finance.balance_savings'), body: t('finance.balance_savings_help') },
-        investments: { title: t('finance.balance_investments'), body: t('finance.balance_investments_help') },
         income: { title: t('finance.income'), body: t('finance.income_help') },
         expense: { title: t('finance.expense'), body: t('finance.expense_help') },
         credit: { title: t('finance.credit_expense'), body: t('finance.credit_expense_help') },
-        fijos: { title: t('finance.fixed_costs'), body: t('finance.fixed_costs_help') },
-        recurring_budget: { title: t('finance.recurring_budget'), body: t('finance.recurring_budget_help') },
-        recurring_actual: { title: t('finance.recurring_actual'), body: t('finance.recurring_actual_help') },
         loans_total: { title: t('finance.loans_total'), body: t('finance.loans_total_help') },
         loans_monthly: { title: t('finance.loans_monthly'), body: t('finance.loans_monthly_help') },
+        recurring_actual: { title: t('finance.recurring_actual'), body: t('finance.recurring_actual_help') },
       } as Record<string, { title: string; body: string }>)[helpStat]
     : null;
+
+  function clampPercent(numerator: number, denominator: number): number {
+    if (denominator <= 0) return 0;
+    return Math.min(100, Math.max(0, Math.round((numerator / denominator) * 100)));
+  }
 
   if (isLoading && !hasData) return <ScreenSkeleton rows={3} />;
 
@@ -74,187 +96,286 @@ export function OverviewScreen() {
           onNextYear={overview.handleNextYear}
         />
       </View>
-        <DataCardSection style={styles.totalCard} density="compact">
-          <View style={styles.totalHeader}>
-            <Body style={[styles.totalLabel, { color: colors.subtext }]}>{t('finance.total').toUpperCase()}</Body>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-              style={[styles.totalAmount, { color: colors.text }]}
+
+      {/* Top headline summary card */}
+      <View style={styles.topSummaryWrapper}>
+        <View
+          style={[
+            styles.summaryCard,
+            {
+              borderColor: colors.border,
+              backgroundColor: colors.card,
+              shadowColor: '#000',
+            },
+          ]}
+        >
+          <View style={styles.summaryCol}>
+            <Caption color="subtext" style={styles.summaryLabel}>
+              {t('finance.total').toUpperCase()}
+            </Caption>
+            <Body
+              style={[
+                styles.summaryTotalAmount,
+                { color: netWorth < 0 ? colors.danger : colors.text },
+              ]}
             >
-              <Text style={{ color: netWorth < 0 ? colors.danger : colors.text }}>
-                {signedAmount(netWorth)}
-              </Text>
-            </Text>
+              {signedAmount(netWorth)}
+            </Body>
           </View>
-          <View style={styles.balanceGrid}>
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="🏦" />}
-              label={t('finance.balance_checking').toUpperCase()}
-               value={signedAmount(checkingBalance)}
-              valueColor={checkingBalance < 0 ? colors.danger : undefined}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('checking'), accessibilityLabel: t('finance.balance_checking_help') }}
-            />
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="💵" />}
-              label={t('finance.balance_checking_net').toUpperCase()}
-               value={signedAmount(availableAfterObligations)}
-              valueColor={availableAfterObligations < 0 ? colors.danger : undefined}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('available'), accessibilityLabel: t('finance.balance_available_help') }}
-            />
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="🐷" />}
-              label={t('finance.balance_savings').toUpperCase()}
-               value={signedAmount(savingsBalance)}
-              valueColor={savingsBalance < 0 ? colors.danger : undefined}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('savings'), accessibilityLabel: t('finance.balance_savings_help') }}
-            />
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="📈" />}
-              label={t('finance.balance_investments').toUpperCase()}
-               value={signedAmount(investmentBalance)}
-              valueColor={investmentBalance < 0 ? colors.danger : undefined}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('investments'), accessibilityLabel: t('finance.balance_investments_help') }}
-            />
-          </View>
-        </DataCardSection>
 
-        <DataCardSection style={styles.monthCard} density="compact">
-          <View style={styles.sectionHeader}>
-            <TouchableOpacity onPress={() => setCalendarVisible(true)} accessibilityRole="button" accessibilityLabel={t('finance.open_month_calendar')}>
-              <Body style={[styles.sectionLabel, { color: colors.primary }]}>{t('finance.month').toUpperCase()} ▸</Body>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.statGrid}>
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="📥" />}
-              label={t('finance.income').toUpperCase()}
-               value={hasData ? formatFinanceAmount(summary?.effectiveIncome ?? summary?.income ?? 0) : placeholder}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('income'), accessibilityLabel: t('finance.income_help') }}
-            />
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="📤" />}
-              label={t('finance.expense').toUpperCase()}
-               value={hasData ? formatFinanceAmount(summary?.effectiveExpense ?? summary?.expense ?? 0) : placeholder}
-              valueColor={colors.danger}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('expense'), accessibilityLabel: t('finance.expense_help') }}
-            />
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="💳" />}
-              label={t('finance.credit_expense').toUpperCase()}
-               value={areCyclesResolved ? formatFinanceAmount(creditCycleAccrued) : placeholder}
-              valueColor={colors.primary}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('credit'), accessibilityLabel: t('finance.credit_expense_help') }}
-            />
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="🔥" />}
-              label={t('finance.fixed_costs').toUpperCase()}
-               value={hasData ? formatFinanceAmount(summary?.effectiveFijos ?? 0) : placeholder}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('fijos'), accessibilityLabel: t('finance.fixed_costs_help') }}
-            />
-          </View>
-        </DataCardSection>
+          <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
 
-        <DataCardSection style={styles.monthCard} density="compact">
-          <View style={styles.sectionHeader}>
-            <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.loans_total_label').toUpperCase()}</Body>
+          <View style={styles.summaryCol}>
+            <Caption color="subtext" style={styles.summaryLabel}>
+              {t('finance.balance_checking_net').toUpperCase()}
+            </Caption>
+            <Body
+              style={[
+                styles.summaryTotalAmount,
+                { color: availableAfterObligations < 0 ? colors.danger : colors.text },
+              ]}
+            >
+              {signedAmount(availableAfterObligations)}
+            </Body>
           </View>
-          <View style={styles.statGrid}>
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="💰" />}
-              label={t('finance.loans_total').toUpperCase()}
-               value={amount(loansTotalRemaining)}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('loans_total'), accessibilityLabel: t('finance.loans_total_help') }}
-            />
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="📅" />}
-              label={t('finance.loans_monthly').toUpperCase()}
-               value={amount(loansMonthlyPayment)}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('loans_monthly'), accessibilityLabel: t('finance.loans_monthly_help') }}
-            />
-          </View>
-        </DataCardSection>
 
-        <DataCardSection style={styles.monthCard} density="compact">
-          <View style={styles.sectionHeader}>
-            <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.recurring_title').toUpperCase()}</Body>
+          <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.summaryCol}>
+            <Caption color="subtext" style={styles.summaryLabel}>
+              {`${t('finance.balance_savings').toUpperCase()} + ${t('finance.balance_investments').toUpperCase()}`}
+            </Caption>
+            <Body style={[styles.summaryTotalAmount, { color: colors.success }]}>
+              {signedAmount(savingsAndInvestments)}
+            </Body>
           </View>
-          <View style={styles.statGrid}>
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="📋" />}
-              label={t('finance.recurring_budget').toUpperCase()}
-               value={amount(recurringBudget)}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('recurring_budget'), accessibilityLabel: t('finance.recurring_budget_help') }}
+        </View>
+      </View>
+
+      {/* TOTAL section card */}
+      <DataCardSection style={styles.sectionCard} density="compact">
+        <View style={styles.cardHeader}>
+          <View style={styles.headerLeft}>
+            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+              <Wallet size={16} color={colors.primary} />
+            </View>
+            <TitleM style={styles.itemTitle}>{t('finance.total_balance').toUpperCase()}</TitleM>
+          </View>
+          <View style={styles.headerActions}>
+            <IconButton
+              icon={<Info size={14} />}
+              tone="neutral"
+              onPress={() => setHelpStat('checking')}
+              accessibilityLabel={t('finance.balance_checking_help')}
+              style={styles.actionButton}
             />
-            <StatCard
-              density="compact"
-              leading={<StatIcon emoji="✅" />}
-              label={t('finance.recurring_actual').toUpperCase()}
-               value={amount(recurringActual)}
-              labelNumberOfLines={2}
-              valueNumberOfLines={2}
-              cardStyle={statCardStyle}
-              contentAlign="center"
-              infoAction={{ onPress: () => setHelpStat('recurring_actual'), accessibilityLabel: t('finance.recurring_actual_help') }}
+            <IconButton
+              icon={<ArrowRight size={14} />}
+              tone="neutral"
+              onPress={() => router.push('/finance/accounts')}
+              accessibilityLabel={t('finance.overview_view_accounts')}
+              style={styles.actionButton}
             />
           </View>
-        </DataCardSection>
+        </View>
+        <View style={styles.metricsGrid}>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.balance_checking').toUpperCase()}
+            </Caption>
+            <Body
+              style={[
+                styles.metricValue,
+                { color: checkingBalance < 0 ? colors.danger : colors.text, fontWeight: '700' },
+              ]}
+            >
+              {signedAmount(checkingBalance)}
+            </Body>
+          </View>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.balance_checking_net').toUpperCase()}
+            </Caption>
+            <Body
+              style={[
+                styles.metricValue,
+                { color: availableAfterObligations < 0 ? colors.danger : colors.text, fontWeight: '700' },
+              ]}
+            >
+              {signedAmount(availableAfterObligations)}
+            </Body>
+          </View>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.balance_savings').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.success, fontWeight: '700' }]}>
+              {signedAmount(savingsAndInvestments)}
+            </Body>
+            <Micro color="subtext">
+              {`${t('finance.balance_savings')} ${amount(savingsBalance)} · ${t('finance.balance_investments')} ${amount(investmentBalance)}`}
+            </Micro>
+          </View>
+        </View>
+      </DataCardSection>
+
+      {/* MES section card */}
+      <DataCardSection style={styles.sectionCard} density="compact">
+        <TouchableOpacity
+          onPress={() => setCalendarVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t('finance.open_month_calendar')}
+        >
+          <View style={styles.cardHeader}>
+            <View style={styles.headerLeft}>
+              <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+                <Calendar size={16} color={colors.primary} />
+              </View>
+              <TitleM style={styles.itemTitle}>{t('finance.month').toUpperCase()}</TitleM>
+            </View>
+          </View>
+        </TouchableOpacity>
+        <View style={styles.metricsGrid}>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.income').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.success, fontWeight: '700' }]}>
+              {hasData ? formatFinanceAmount(monthIncome) : placeholder}
+            </Body>
+          </View>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.expense').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+              {hasData ? formatFinanceAmount(monthExpense) : placeholder}
+            </Body>
+          </View>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.credit_expense').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.primary, fontWeight: '700' }]}>
+              {areCyclesResolved ? formatFinanceAmount(creditCycleAccrued) : placeholder}
+            </Body>
+          </View>
+        </View>
+        <View style={styles.progressContainer}>
+          <View style={[styles.track, { backgroundColor: colors.border }]}>
+            <View
+              style={[
+                styles.bar,
+                {
+                  width: `${monthBudgetConsumedPct}%`,
+                  backgroundColor: monthOverBudget ? colors.danger : colors.primary,
+                },
+              ]}
+            />
+          </View>
+          <View style={styles.progressFooter}>
+            <Caption color="subtext">
+              {`${monthBudgetConsumedPct}% ${t('finance.overview_budget_consumed')}`}
+            </Caption>
+          </View>
+        </View>
+      </DataCardSection>
+
+      {/* PRÉSTAMOS section card */}
+      <DataCardSection style={styles.sectionCard} density="compact">
+        <View style={styles.cardHeader}>
+          <View style={styles.headerLeft}>
+            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+              <Landmark size={16} color={colors.primary} />
+            </View>
+            <TitleM style={styles.itemTitle}>{t('finance.loans_total_label').toUpperCase()}</TitleM>
+          </View>
+          <View style={styles.headerActions}>
+            <IconButton
+              icon={<ArrowRight size={14} />}
+              tone="neutral"
+              onPress={() => router.push('/finance/recurrentes')}
+              accessibilityLabel={t('finance.overview_view_loans')}
+              style={styles.actionButton}
+            />
+          </View>
+        </View>
+        <View style={styles.metricsGrid}>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.loans_total').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.text, fontWeight: '700' }]}>
+              {amount(loansTotalRemaining)}
+            </Body>
+          </View>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.loans_monthly').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+              {amount(loansMonthlyPayment)}
+            </Body>
+          </View>
+        </View>
+      </DataCardSection>
+
+      {/* RECURRENTES section card */}
+      <DataCardSection style={styles.sectionCard} density="compact">
+        <View style={styles.cardHeader}>
+          <View style={styles.headerLeft}>
+            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+              <Receipt size={16} color={colors.primary} />
+            </View>
+            <TitleM style={styles.itemTitle}>{t('finance.recurring_title').toUpperCase()}</TitleM>
+          </View>
+          <View style={styles.headerActions}>
+            <IconButton
+              icon={<ArrowRight size={14} />}
+              tone="neutral"
+              onPress={() => router.push('/finance/recurrentes')}
+              accessibilityLabel={t('finance.overview_view_recurring')}
+              style={styles.actionButton}
+            />
+          </View>
+        </View>
+        <View style={styles.metricsGrid}>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.recurring_budget').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.text, fontWeight: '700' }]}>
+              {amount(recurringBudget)}
+            </Body>
+          </View>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.recurring_actual').toUpperCase()}
+            </Caption>
+            <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+              {amount(recurringActual)}
+            </Body>
+          </View>
+        </View>
+        <View style={styles.progressContainer}>
+          <View style={[styles.track, { backgroundColor: colors.border }]}>
+            <View
+              style={[
+                styles.bar,
+                {
+                  width: `${recurringConsumedPct}%`,
+                  backgroundColor: recurringOverBudget ? colors.danger : colors.primary,
+                },
+              ]}
+            />
+          </View>
+          <View style={styles.progressFooter}>
+            <Caption color="subtext">
+              {`${recurringConsumedPct}% ${t('finance.overview_recurring_budget_used')}`}
+            </Caption>
+          </View>
+        </View>
+      </DataCardSection>
 
       <Sheet
         visible={helpStat !== null}
@@ -277,62 +398,124 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 12,
   },
-  totalCard: {
+  topSummaryWrapper: {
     marginHorizontal: 12,
     marginBottom: 12,
+  },
+  summaryCard: {
+    borderWidth: 1,
     borderRadius: 16,
-  },
-  totalHeader: {
+    padding: 16,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    rowGap: 4,
-    columnGap: 8,
-    paddingHorizontal: 8,
-    paddingTop: 0,
-    paddingBottom: 6,
-  },
-  totalLabel: {
-    letterSpacing: 1,
-  },
-  totalAmount: {
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    flexShrink: 1,
-  },
-  balanceGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 4,
-    paddingBottom: 4,
-    gap: 6,
-  },
-  monthCard: {
-    marginHorizontal: 12,
-    marginBottom: 12,
-    borderRadius: 16,
-  },
-  sectionHeader: {
-    paddingHorizontal: 8,
-    paddingTop: 0,
-    paddingBottom: 6,
-  },
-  sectionLabel: {
-    letterSpacing: 1,
-  },
-  statGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 4,
-    paddingBottom: 4,
-    gap: 6,
-  },
-  statCard: {
-    width: '48%',
-    flexGrow: 1,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  summaryCol: {
+    flex: 1,
+    gap: 4,
+  },
+  summaryLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 36,
+    marginHorizontal: 8,
+  },
+  summaryTotalAmount: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  sectionCard: {
+    marginHorizontal: 12,
+    marginBottom: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    gap: 12,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+    flex: 1,
+  },
+  iconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  actionButton: {
+    width: 32,
+    height: 32,
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  metricCell: {
+    flex: 1,
+    gap: 3,
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  metricValue: {
+    fontSize: 15,
+    marginTop: 1,
+  },
+  progressContainer: {
+    gap: 6,
+    marginTop: 2,
+  },
+  track: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  bar: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  progressFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
   },
 });
