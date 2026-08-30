@@ -6,22 +6,27 @@ permission:
   edit: deny
   bash:
     "*": deny
-    "git log*": allow
-    "git diff*": allow
-    "git show*": allow
-    "git status*": allow
-    "git ls-files*": allow
-    "grep *": allow
-    "wc *": allow
-    "head *": allow
-    "tail *": allow
-    "cat *": allow
-    "ls *": allow
-    "find *": allow
-    "npm run test*": allow
-    "python*": allow
-    "tee *": allow
-    "printf *": allow
+    "git log": allow
+    "git diff": allow
+    "git show": allow
+    "git status": allow
+    "git ls-files": allow
+    "grep": allow
+    "wc": allow
+    "head": allow
+    "tail": allow
+    "cat": allow
+    "ls": allow
+    "find": allow
+    "npm run test": allow
+    "npm run lint": allow
+    "npm run check-domains": allow
+    "npm run check-sync": allow
+    "npx --no-install eslint": allow
+    "python": allow
+    "tee": allow
+    "printf": allow
+    "echo": allow
   read: allow
   glob: allow
   grep: allow
