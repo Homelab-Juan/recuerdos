@@ -3,7 +3,7 @@
 Canonical current status. Read this file to route work; do not infer status
 from legacy `Status: pending` text in completed task contracts.
 
-Last reconciled: 2026-08-30. Completed entries include the commit that closed
+Last reconciled: 2026-08-29. Completed entries include the commit that closed
 them. Detailed contracts and reviews remain in place for traceability.
 GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md).
 
@@ -27,17 +27,15 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 Ordered by dependency and user value:
 
 
-0. [`finance-overview-bottom-sections`](finance-overview-bottom-sections.md) — add ACTIVIDAD + ACCIONES RÁPIDAS sections below the four stat sections on `/finance` Resumen.
-1. [`home-tab-redesign`](home-tab-redesign.md) — redesign `/` home tab into a cross-domain dashboard (TOTAL/MES stat grids + Activity tiles + Quick Actions) using the same density as the Finance Overview.
-2. [`sync-conflict-protocol`](sync-conflict-protocol.md) — [#4](https://github.com/moto999999/recuerdos/issues/4) — versioned
+1. [`sync-conflict-protocol`](sync-conflict-protocol.md) — [#4](https://github.com/moto999999/recuerdos/issues/4) — versioned
    base/local/remote snapshots and optimistic concurrency.
-3. [`sync-durable-conflicts`](sync-durable-conflicts.md) — [#5](https://github.com/moto999999/recuerdos/issues/5) — durable conflict
+2. [`sync-durable-conflicts`](sync-durable-conflicts.md) — [#5](https://github.com/moto999999/recuerdos/issues/5) — durable conflict
    records and explicit Keep local / Keep remote / Review later actions.
-4. [`sync-field-level-merge-ui`](sync-field-level-merge-ui.md) — [#6](https://github.com/moto999999/recuerdos/issues/6) — three-way
+3. [`sync-field-level-merge-ui`](sync-field-level-merge-ui.md) — [#6](https://github.com/moto999999/recuerdos/issues/6) — three-way
    field merge and targeted prompts.
-5. `sync-web-persistence` — [#7](https://github.com/moto999999/recuerdos/issues/7) — safe OPFS-backed web SQLite with a tested fallback.
-6. `navigation-device-harness` — [#8](https://github.com/moto999999/recuerdos/issues/8) — native back, gesture, and deep-link coverage.
-7. `navigation-error-boundaries` — [#9](https://github.com/moto999999/recuerdos/issues/9) — retry/reset behavior for persistent tabs.
+4. `sync-web-persistence` — [#7](https://github.com/moto999999/recuerdos/issues/7) — safe OPFS-backed web SQLite with a tested fallback.
+5. `navigation-device-harness` — [#8](https://github.com/moto999999/recuerdos/issues/8) — native back, gesture, and deep-link coverage.
+6. `navigation-error-boundaries` — [#9](https://github.com/moto999999/recuerdos/issues/9) — retry/reset behavior for persistent tabs.
 
 ## blocked
 
