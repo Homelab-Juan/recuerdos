@@ -12,10 +12,12 @@ import {
   FiltersSheet,
   FinanceTransactionEditorModal,
   TransactionsUpcomingSection,
+  TransactionsManualSection,
   SplitTransactionSheet,
   SplitTransactionConflictModal,
   type FiltersSheetState,
   type UpcomingRecurringEntry,
+  type ManualRecurringEntry,
 } from '../components';
 import type { FinanceTransactionFilter } from '../hooks';
 import { useFinanceScope, useFinanceTransactions, useTransactionsScreenData } from '../hooks';
@@ -104,13 +106,19 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
     shiftCycleBoundary,
   } = useFinanceTransactions();
   const { scope, setScope } = useFinanceScope();
-  const { hasTransactions, upcomingRecurring } = useTransactionsScreenData();
+  const { hasTransactions, upcomingRecurring, manualRecurring } = useTransactionsScreenData();
   useEffect(() => {
-    if (!readyMarked.current && !isLoading && hasTransactions !== undefined && upcomingRecurring !== undefined) {
+    if (
+      !readyMarked.current &&
+      !isLoading &&
+      hasTransactions !== undefined &&
+      upcomingRecurring !== undefined &&
+      manualRecurring !== undefined
+    ) {
       readyMarked.current = true;
       markPerformanceOnce('finance.transactions-ready');
     }
-  }, [hasTransactions, isLoading, upcomingRecurring]);
+  }, [hasTransactions, isLoading, upcomingRecurring, manualRecurring]);
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isFiltersSheetOpen, setIsFiltersSheetOpen] = useState(false);
   const [filtersState, setFiltersState] = useState<FiltersSheetState>(EMPTY_FILTERS);
@@ -161,6 +169,21 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
       form.setKind(item.kind as 'income' | 'expense' | 'transfer' | 'initial_balance');
       form.setName(item.name);
       form.setDayKey(item.nextDayKey);
+      form.setRecurringId(item.recurringId as any);
+      if (item.loanId) form.setLoanId(item.loanId as any);
+      setIsTransactionModalOpen(true);
+    },
+    [form],
+  );
+
+  const handleCreateFromManual = useCallback(
+    (item: ManualRecurringEntry) => {
+      form.resetForm();
+      form.setAmountText(String(item.amount));
+      form.setCategoryId(item.categoryId as any);
+      form.setAccountId(item.accountId as any);
+      form.setKind(item.kind as 'income' | 'expense' | 'transfer' | 'initial_balance');
+      form.setName(item.name);
       form.setRecurringId(item.recurringId as any);
       if (item.loanId) form.setLoanId(item.loanId as any);
       setIsTransactionModalOpen(true);
@@ -312,6 +335,11 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
     [upcomingRecurring],
   );
 
+  const manualEntries = useMemo(
+    () => manualRecurring ?? [],
+    [manualRecurring],
+  );
+
   const renderHeader = useCallback(
     () => {
       return (
@@ -343,6 +371,12 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
               <FilterActiveBadge count={activeFilterCount} />
             </Chip>
           </View>
+          <TransactionsManualSection
+            entries={manualEntries}
+            accountNameMap={accountMap}
+            categoryNameMap={categoryMap}
+            onCreateFromManual={handleCreateFromManual}
+          />
           <TransactionsUpcomingSection
             entries={upcomingEntries}
             accountNameMap={accountMap}
@@ -354,7 +388,8 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
     },
     [
       filter, setFilter, scope, setScope, openNewTransaction, activeFilterCount,
-      upcomingEntries, accountMap, handleCreateFromRecurring,
+      manualEntries, upcomingEntries, accountMap, categoryMap,
+      handleCreateFromManual, handleCreateFromRecurring,
     ],
   );
 

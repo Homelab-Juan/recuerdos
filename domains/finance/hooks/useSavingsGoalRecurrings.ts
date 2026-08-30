@@ -31,7 +31,10 @@ export function useSavingsGoalRecurrings() {
     if (!userId) { setRecurrings([]); return }
     setIsLoading(true)
     try {
-      const upcoming = await recurringRepository.listUpcoming(userId)
+      const [upcoming, manual] = await Promise.all([
+        recurringRepository.listUpcoming(userId),
+        recurringRepository.listManual(userId),
+      ])
       const byId = new Map<string, EligibleGoalRecurring>()
       for (const entry of upcoming) {
         if (entry.kind !== 'expense') continue
@@ -46,6 +49,18 @@ export function useSavingsGoalRecurrings() {
           interval: entry.interval,
           nextDayKey: entry.nextDayKey,
         })
+      }
+      for (const entry of manual) {
+        if (entry.kind !== 'expense') continue
+        if (!byId.has(entry.recurringId)) {
+          byId.set(entry.recurringId, {
+            recurringId: entry.recurringId,
+            name: entry.name,
+            amount: entry.amount,
+            frequency: 'manual',
+            nextDayKey: '',
+          })
+        }
       }
       setRecurrings([...byId.values()].sort((a, b) => a.name.localeCompare(b.name)))
     } finally {

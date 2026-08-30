@@ -23,3 +23,20 @@ describe('recurringRepository linked-goal sync', () => {
     expect(source).toContain('goalRepository.deleteGoal')
   })
 })
+
+describe('recurringRepository.listManual', () => {
+  it('exports listManual on recurringRepository', () => {
+    expect(source).toContain('listManual,')
+  })
+
+  it('filters active manual recurring rows', () => {
+    expect(source).toContain("r.frequency === 'manual'")
+  })
+
+  it('excludes manual recurring items from findNextDueDates', () => {
+    expect(source).toContain("if (r.frequency === 'manual')")
+    expect(source).toContain('return [];')
+  })
+})
+
+

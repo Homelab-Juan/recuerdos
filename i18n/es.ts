@@ -993,6 +993,10 @@ const es = {
     scheduled_transactions_one: "1 movimiento programado",
     scheduled_transactions_other: "{count} movimientos programados",
     create_transaction_from_scheduled: "Crear movimiento desde {name}",
+
+    manual_transactions_one: "1 pago manual",
+    manual_transactions_other: "{count} pagos manuales",
+    create_transaction_from_manual: "Crear movimiento desde {name}",
   },
   wealth: {
     title: "Patrimonio",

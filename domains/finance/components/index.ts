@@ -62,3 +62,6 @@ export { RecurringsScreenFab } from './create/RecurringsScreenFab';
 export { RuleTypePickerModal } from './create/RuleTypePickerModal';
 export { TransactionsUpcomingSection } from './TransactionsUpcomingSection';
 export type { UpcomingRecurringEntry } from './TransactionsUpcomingSection';
+export { TransactionsManualSection } from './TransactionsManualSection';
+export type { ManualRecurringEntry } from './TransactionsManualSection';
+

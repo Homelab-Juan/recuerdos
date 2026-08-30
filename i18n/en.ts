@@ -991,6 +991,10 @@ const en = {
     scheduled_transactions_one: "1 scheduled transaction",
     scheduled_transactions_other: "{count} scheduled transactions",
     create_transaction_from_scheduled: "Create transaction from {name}",
+
+    manual_transactions_one: "1 manual payment",
+    manual_transactions_other: "{count} manual payments",
+    create_transaction_from_manual: "Create transaction from {name}",
   },
   wealth: {
     title: "Wealth",
