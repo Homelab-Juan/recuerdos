@@ -3,7 +3,6 @@ import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
 import { t } from '@/i18n';
 import { Body, EmptyState, ScreenSkeleton, SwipeableTabs } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
-import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
 import { Eye, EyeOff, LayoutGrid, List, Table, WalletCards } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
@@ -127,8 +126,6 @@ export function BudgetScreen() {
   const [showDeviation, setShowDeviation] = useState(false);
   const toggleShowDeviation = useCallback(() => setShowDeviation((p) => !p), []);
 
-  const [ySel, mSel] = selectedMonthKey.split('-').map(Number);
-  const selectedDate = useMemo(() => new Date(ySel, mSel - 1, 1), [ySel, mSel]);
   const monthLabel = useMemo(
     () => formatFinanceMonthLabel(selectedMonthKey, 'picker'),
     [selectedMonthKey],
@@ -210,10 +207,6 @@ export function BudgetScreen() {
   const goToPrevYear = useCallback(() => setTableYear((y) => y - 1), []);
   const goToNextYear = useCallback(() => setTableYear((y) => y + 1), []);
 
-  const handleDateChange = useCallback((newDate: Date) => {
-    setSelectedMonthKey(toMonthKey(newDate));
-  }, []);
-
   const emptyEngineState = (
     <EmptyState
       title={t('finance.no_active_budget')}
@@ -279,15 +272,13 @@ export function BudgetScreen() {
         <>
           <View style={styles.toolbarRow}>
             <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
+              <Pressable onPress={goToPrevMonth} style={styles.arrowButton} accessibilityRole="button" accessibilityLabel={t('finance.previous_month')}>
                 <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
               </Pressable>
-              <DatePickerField
-                value={toMonthKey(selectedDate) + '-01'}
-                onChange={(dayKey) => handleDateChange(new Date(dayKey + 'T12:00:00'))}
-                monthLabel={monthLabel}
-              />
-              <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
+              <View style={styles.monthLabelContainer}>
+                <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
+              </View>
+              <Pressable onPress={goToNextMonth} style={styles.arrowButton} accessibilityRole="button" accessibilityLabel={t('finance.next_month')}>
                 <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
               </Pressable>
             </View>

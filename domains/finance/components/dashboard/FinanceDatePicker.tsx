@@ -1,8 +1,9 @@
-import { getLocale, t } from '@/i18n';
+import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { formatFinanceMonthLabel } from '../../utils';
 
 type FinanceDatePickerProps = {
   monthKey: string;
@@ -20,16 +21,10 @@ export function FinanceDatePicker({
   onNextYear,
 }: FinanceDatePickerProps) {
   const { colors } = useTheme();
-  const locale = getLocale();
 
   const formattedMonth = useMemo(() => {
-    const date = new Date(`${monthKey}-01T12:00:00`);
-    const rawMonth = new Intl.DateTimeFormat(locale, { month: 'long' }).format(date);
-    const month = rawMonth.charAt(0).toLocaleUpperCase(locale) + rawMonth.slice(1);
-    return date.getFullYear() === new Date().getFullYear()
-      ? month
-      : `${month} ${date.getFullYear()}`;
-  }, [monthKey, locale]);
+    return formatFinanceMonthLabel(monthKey, 'picker');
+  }, [monthKey]);
 
   return (
     <View style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.card }]}>

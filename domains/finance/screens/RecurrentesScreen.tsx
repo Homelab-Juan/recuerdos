@@ -7,13 +7,14 @@ import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
-import { ArrowDownWideNarrow, ArrowUpWideNarrow, ChevronDown, ChevronUp, GripVertical, Pencil } from 'lucide-react-native';
+import { ArrowDownWideNarrow, ArrowUpWideNarrow, ChevronDown, ChevronUp, GripVertical, Pencil, PiggyBank } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { CategoriesStoresBar, LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
+import { AmortizationFormModal, CategoriesStoresBar, LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
 import { useFinancePlanningData, useRecurringForm } from '../hooks';
+import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
 import { formatFinanceAmount, nextOccurrenceForLoan, nextOccurrenceForRecurring } from '../utils';
@@ -110,6 +111,7 @@ function LoanProgressRow({
   isDragging,
   suppressPress,
   onEdit,
+  onAmortize,
   expanded,
   onToggleExpanded,
 }: {
@@ -118,6 +120,7 @@ function LoanProgressRow({
   isDragging?: boolean;
   suppressPress?: boolean;
   onEdit: () => void;
+  onAmortize: () => void;
   expanded: boolean;
   onToggleExpanded: () => void;
 }) {
@@ -185,8 +188,18 @@ function LoanProgressRow({
                 style={{ width: 34, height: 34 }}
               />
               <IconButton
-                icon={<Pencil size={16} />}
+                icon={<PiggyBank size={16} />}
                 tone="edit"
+                onPress={() => {
+                  trailingRef.current = true;
+                  onAmortize();
+                }}
+                accessibilityLabel={t('finance.loan_add_amortization')}
+                style={{ width: 34, height: 34 }}
+              />
+              <IconButton
+                icon={<Pencil size={16} />}
+                tone="neutral"
                 onPress={() => {
                   trailingRef.current = true;
                   onEdit();
@@ -320,9 +333,14 @@ export function RecurrentesScreen() {
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [editingLoanInstallment, setEditingLoanInstallment] = useState<number | undefined>(undefined);
+  const [amortizingLoan, setAmortizingLoan] = useState<LoanRow | null>(null);
   const [filter, setFilter] = useState<'all' | 'recurring' | 'loan'>('all');
   const [expandedLoans, setExpandedLoans] = useState<Record<string, boolean>>({});
   const loanForm = useLoanForm();
+  const amortizationForm = useAmortizationForm(
+    amortizingLoan?.loanId as any,
+    amortizingLoan?.accountId as any,
+  );
   const recurringForm = useRecurringForm();
   const dragGuardRef = useRef(false);
 
@@ -527,6 +545,7 @@ export function RecurrentesScreen() {
                         [loan.loanId]: !(current[loan.loanId] ?? false),
                       }))}
                       onEdit={() => openEditLoanModal(loan)}
+                      onAmortize={() => setAmortizingLoan(loan)}
                     />
                   </View>
                 );
@@ -562,6 +581,13 @@ export function RecurrentesScreen() {
               color: category.color,
             }))}
             initialInstallment={editingLoanInstallment}
+          />
+          <AmortizationFormModal
+            visible={amortizingLoan !== null}
+            onClose={() => setAmortizingLoan(null)}
+            form={amortizationForm}
+            remainingPrincipal={amortizingLoan?.remainingPrincipal ?? 0}
+            accounts={accounts.map((a) => ({ id: String(a.id), name: a.name, currentBalance: a.currentBalance }))}
           />
         </ScrollView>
 

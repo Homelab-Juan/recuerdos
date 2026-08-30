@@ -11,7 +11,7 @@ import { Screen } from '@/shared/ui/layout'
 import { useTheme } from '@/shared/ui/theme'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
-import { Archive, PiggyBank } from 'lucide-react-native'
+import { Archive, GripVertical, PiggyBank } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
 import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
@@ -140,41 +140,74 @@ export function WealthScreen() {
               <View style={styles.goalList}>
                 <SortableList
                   data={orderedSavingsGoals}
-                  itemHeight={140}
+                  itemHeight={(item) => (item.kind === 'emergency' || (item.kind === 'goal' && !isGeneralSavingsGoal(item.progress.goal) && item.progress.goal.targetAmount > 0) ? 120 : 88)}
                   keyExtractor={(item) => item.kind === 'goal' ? String(item.progress.goal.id) : 'emergency-fund'}
                   onReorder={setSavingsGoalOrder}
                   renderItem={(item: SavingsCardItem) => {
                     if (item.kind === 'emergency') {
                       const { fund } = item
-                      const percent = fund.targetAmount > 0 ? fund.totalAllocated / fund.targetAmount * 100 : 0
-                      return <View style={styles.goalCardContainer}>
-                        <DataCard
-                          leadingColor={PILLAR_COLORS.savings}
-                          title={fund.name}
-                          accessibilityLabel={t('wealth.emergency_fund_accessibility', { name: fund.name })}
-                          onPress={() => setEmergencyFundDetailVisible(true)}
-                          summary={{ value: `${formatFinanceAmount(fund.totalAllocated)} / ${formatFinanceAmount(fund.targetAmount)} · ${Math.round(percent)}%`, valueColor: 'primary' }}
-                          badge={fund.totalAllocated > fund.targetAmount ? { label: t('wealth.emergency_fund_goal_exceeded'), tone: 'success' } : undefined}
-                          trailing={<View style={styles.cardActions}>
-                            <IconButton icon={<PiggyBank size={18} />} tone="edit" accessibilityLabel={t('wealth.emergency_fund_topup_button')} onPress={() => setEmergencyFundTopUpVisible(true)} />
-                          </View>}
-                        />
-                      </View>
+                      const ratio = fund.targetAmount > 0 ? Math.min(1, Math.max(0, fund.totalAllocated / fund.targetAmount)) : 0
+                      const percent = fund.targetAmount > 0 ? (fund.totalAllocated / fund.targetAmount) * 100 : 0
+                      return (
+                        <View style={styles.goalCardContainer}>
+                          <DataCard
+                            density="compact"
+                            leadingColor={PILLAR_COLORS.savings}
+                            title={fund.name}
+                            subtitle={fund.targetAmount > 0 ? `${formatFinanceAmount(fund.totalAllocated)} / ${formatFinanceAmount(fund.targetAmount)}` : undefined}
+                            accessibilityLabel={t('wealth.emergency_fund_accessibility', { name: fund.name })}
+                            onPress={() => setEmergencyFundDetailVisible(true)}
+                            badge={fund.totalAllocated > fund.targetAmount ? { label: t('wealth.emergency_fund_goal_exceeded'), tone: 'success' } : undefined}
+                            headerValue={{ value: formatFinanceAmount(fund.totalAllocated) }}
+                            progress={fund.targetAmount > 0 ? { ratio, color: colors.primary } : undefined}
+                            hint={fund.targetAmount > 0 ? `${Math.round(percent)}%` : undefined}
+                            leading={<GripVertical size={18} color={colors.subtext} />}
+                            actions={[
+                              {
+                                icon: <PiggyBank size={16} />,
+                                tone: 'edit',
+                                accessibilityLabel: t('wealth.emergency_fund_topup_button'),
+                                onPress: () => setEmergencyFundTopUpVisible(true),
+                              },
+                            ]}
+                            actionsDirection="row"
+                          />
+                        </View>
+                      )
                     }
                     const { goal, current, remaining, percent, plannedMonthly, monthsLeft } = item.progress
                     const isGeneral = isGeneralSavingsGoal(goal)
-                    return <View key={String(goal.id)} style={styles.goalCardContainer}>
-                    <DataCard
-                      leadingColor={PILLAR_COLORS.savings}
-                      title={goal.name}
-                      accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
-                      onPress={() => isGeneralSavingsGoal(goal) ? setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft }) : setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
-                      summary={{ value: isGeneral ? formatFinanceAmount(current) : `${formatFinanceAmount(current)} / ${formatFinanceAmount(goal.targetAmount)} · ${Math.round(percent)}%`, valueColor: 'primary' }}
-                      trailing={<View style={styles.cardActions}>
-                        <IconButton icon={<PiggyBank size={18} />} tone="edit" accessibilityLabel={t('wealth.goal_contribution_button')} onPress={() => setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft })} />
-                      </View>}
-                    />
-                  </View>
+                    const ratio = goal.targetAmount > 0 ? Math.min(1, Math.max(0, current / goal.targetAmount)) : 0
+                    return (
+                      <View key={String(goal.id)} style={styles.goalCardContainer}>
+                        <DataCard
+                          density="compact"
+                          leadingColor={PILLAR_COLORS.savings}
+                          title={goal.name}
+                          subtitle={
+                            !isGeneral && goal.targetAmount > 0
+                              ? `${formatFinanceAmount(current)} / ${formatFinanceAmount(goal.targetAmount)}`
+                              : undefined
+                          }
+                          accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
+                          onPress={() => isGeneral ? setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft }) : setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
+                          badge={isGeneral ? { label: t('finance.allocation_free'), tone: 'neutral' } : undefined}
+                          headerValue={{ value: formatFinanceAmount(current) }}
+                          progress={!isGeneral && goal.targetAmount > 0 ? { ratio, color: colors.primary } : undefined}
+                          hint={!isGeneral && goal.targetAmount > 0 ? `${Math.round(percent)}%` : undefined}
+                          leading={<GripVertical size={18} color={colors.subtext} />}
+                          actions={[
+                            {
+                              icon: <PiggyBank size={16} />,
+                              tone: 'edit',
+                              accessibilityLabel: t('wealth.goal_contribution_button'),
+                              onPress: () => setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft }),
+                            },
+                          ]}
+                          actionsDirection="row"
+                        />
+                      </View>
+                    )
                   }}
                 />
               </View>
@@ -200,13 +233,15 @@ export function WealthScreen() {
               <View style={styles.cardGrid}>
                 {assets.map((asset) => (
                   <DataCard
+                    density="compact"
                     key={String(asset.id)}
                     leadingColor={PILLAR_COLORS.investment}
                     title={asset.name}
                     subtitle={`${assetTypeLabel(asset.assetType)}${asset.symbol ? ` · ${asset.symbol}` : ''}${asset.provider ? ` · ${asset.provider}` : ''}`}
                     headerValue={{ value: formatFinanceAmount(assetContributions[String(asset.id)] ?? 0) }}
-                    badge={!asset.isActive ? { label: t('common.archived'), tone: 'neutral' } : undefined}
+                    badge={!asset.isActive ? { label: t('common.archived'), tone: 'neutral' } : { label: assetTypeLabel(asset.assetType), tone: 'neutral' }}
                     actions={asset.isActive ? [{ icon: <Archive size={16} />, tone: 'neutral', onPress: () => void updateAsset(asset.id, { isActive: false }), accessibilityLabel: t('wealth.deactivate_asset') }] : undefined}
+                    actionsDirection="row"
                   />
                 ))}
               </View>

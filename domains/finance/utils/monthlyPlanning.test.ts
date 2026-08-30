@@ -50,6 +50,30 @@ describe('buildMonthlyPlanningModel', () => {
     expect(dayKeys).toEqual(['2026-11-02']);
   });
 
+  it('routes credit card obligations to linked parent account and sets credit card transfer needed to 0', () => {
+    const model = buildMonthlyPlanningModel('2026-08', [
+      expense('bill-checking', 255.05, 'checking'),
+      expense('subscription-credit', 50, 'credit-card'),
+    ], [
+      { id: 'checking', name: 'Prueba', currentBalance: 476.25, type: 'checking' },
+      { id: 'credit-card', name: 'Credito', currentBalance: -500, type: 'credit', parentAccountId: 'checking' },
+    ]);
+
+    // Credit card itself needs 0 direct transfer
+    expect(model.byAccount['credit-card'].isCredit).toBe(true);
+    expect(model.byAccount['credit-card'].creditDebt).toBe(500);
+    expect(model.byAccount['credit-card'].monthlyRequired).toBe(50);
+    expect(model.byAccount['credit-card'].transferNeeded).toBe(0);
+    expect(model.byAccount['credit-card'].parentAccountName).toBe('Prueba');
+
+    // Checking account absorbs credit card debt (500) + credit card monthly required (50) + checking required (255.05) = 805.05 total needed
+    // Minus checking balance (476.25) = 328.80 transfer needed
+    expect(model.byAccount.checking.monthlyRequired).toBe(255.05);
+    expect(model.byAccount.checking.transferNeeded).toBe(328.8);
+    expect(model.totals.monthlyRequired).toBe(305.05);
+    expect(model.totals.transferNeeded).toBe(328.8);
+  });
+
   it('keeps a previous-business-day occurrence crossing into the selected month', () => {
     const dayKeys = getEffectiveRecurringDayKeys('2026-07', 'previous', (year, month) => (
       year === 2026 && month === 8 ? [1] : []

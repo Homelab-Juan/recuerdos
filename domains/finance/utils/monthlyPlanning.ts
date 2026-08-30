@@ -33,7 +33,13 @@ export type PlanningSource = {
   budgetRuleId?: string;
 };
 
-export type PlanningAccount = { id: string; name: string; currentBalance: number; type?: string };
+export type PlanningAccount = {
+  id: string;
+  name: string;
+  currentBalance: number;
+  type?: string;
+  parentAccountId?: string;
+};
 
 export type LoanPlanningLink = { id: string; convexId?: string; recurringId?: string };
 export type RecurringPlanningLink = { id: string; convexId?: string; loanId?: string };
@@ -52,11 +58,24 @@ export function isLoanCoveredByRecurring(
   );
 }
 
+export type AccountFundingRow = {
+  name: string;
+  type?: string;
+  monthlyRequired: number;
+  currentBalance: number;
+  transferNeeded: number;
+  parentAccountId?: string;
+  parentAccountName?: string;
+  isCredit?: boolean;
+  creditDebt?: number;
+  items: MonthlyPlannedItem[];
+};
+
 export type MonthlyPlanningModel = {
   monthKey: string;
   datedItems: MonthlyPlannedItem[];
   undatedItems: MonthlyPlannedItem[];
-  byAccount: Record<string, { name: string; type?: string; monthlyRequired: number; currentBalance: number; transferNeeded: number; items: MonthlyPlannedItem[] }>;
+  byAccount: Record<string, AccountFundingRow>;
   unallocated: { monthlyRequired: number; items: MonthlyPlannedItem[] };
   totals: { monthlyRequired: number; transferNeeded: number };
 };
@@ -84,7 +103,22 @@ export function buildMonthlyPlanningModel(
   }
   const expenseItems = items.filter((item) => item.kind === 'expense');
   const byAccount: MonthlyPlanningModel['byAccount'] = {};
-  for (const account of accounts) byAccount[account.id] = { name: account.name, ...(account.type ? { type: account.type } : {}), monthlyRequired: 0, currentBalance: account.currentBalance, transferNeeded: 0, items: [] };
+  const accountMap = new Map(accounts.map((a) => [String(a.id), a]));
+  for (const account of accounts) {
+    const isCredit = account.type === 'credit';
+    const parentAccount = account.parentAccountId ? accountMap.get(String(account.parentAccountId)) : undefined;
+    byAccount[account.id] = {
+      name: account.name,
+      ...(account.type ? { type: account.type } : {}),
+      monthlyRequired: 0,
+      currentBalance: account.currentBalance,
+      transferNeeded: 0,
+      ...(account.parentAccountId ? { parentAccountId: String(account.parentAccountId) } : {}),
+      ...(parentAccount ? { parentAccountName: parentAccount.name } : {}),
+      ...(isCredit ? { isCredit: true, creditDebt: cents(Math.max(0, -account.currentBalance)) } : {}),
+      items: [],
+    };
+  }
   const unallocated = { monthlyRequired: 0, items: [] as MonthlyPlannedItem[] };
   for (const item of expenseItems) {
     if (item.accountId && byAccount[item.accountId]) {
@@ -95,11 +129,33 @@ export function buildMonthlyPlanningModel(
       unallocated.monthlyRequired = cents(unallocated.monthlyRequired + item.amount);
     }
   }
-  let transferNeeded = 0;
-  for (const row of Object.values(byAccount)) {
-    row.transferNeeded = cents(Math.max(0, row.monthlyRequired - row.currentBalance));
-    transferNeeded = cents(transferNeeded + row.transferNeeded);
+
+  // Calculate credit card obligations (accumulated debt + planned credit expenses) to route to linked parent accounts
+  const creditObligationsByParent = new Map<string, number>();
+  for (const account of accounts) {
+    if (account.type === 'credit') {
+      const row = byAccount[account.id];
+      const creditDebt = cents(Math.max(0, -account.currentBalance));
+      const creditObligation = cents(creditDebt + (row ? row.monthlyRequired : 0));
+      if (account.parentAccountId) {
+        const parentId = String(account.parentAccountId);
+        creditObligationsByParent.set(parentId, cents((creditObligationsByParent.get(parentId) ?? 0) + creditObligation));
+      }
+    }
   }
+
+  let transferNeeded = 0;
+  for (const [id, row] of Object.entries(byAccount)) {
+    if (row.isCredit) {
+      // Credit cards do not receive direct transfers — their obligation is settled via the parent account
+      row.transferNeeded = 0;
+    } else {
+      const childCreditObligation = creditObligationsByParent.get(id) ?? 0;
+      row.transferNeeded = cents(Math.max(0, row.monthlyRequired + childCreditObligation - row.currentBalance));
+      transferNeeded = cents(transferNeeded + row.transferNeeded);
+    }
+  }
+
   return { monthKey, datedItems: items.filter((item) => item.dayKey), undatedItems: items.filter((item) => !item.dayKey), byAccount, unallocated, totals: { monthlyRequired: cents(expenseItems.reduce((sum, item) => sum + item.amount, 0)), transferNeeded } };
 }
 

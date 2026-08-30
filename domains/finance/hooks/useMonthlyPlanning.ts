@@ -65,7 +65,17 @@ export function useMonthlyPlanning(monthKey: string): { model?: MonthlyPlanningM
       if (plannedAmount <= 0) continue;
       sources.push({ id: String(rule.id), source: 'budgetRule', kind: 'expense', amount: plannedAmount, label: t('finance.budgeted_item'), categoryId: String(rule.categoryId) });
     }
-    return buildMonthlyPlanningModel(monthKey, sources, accounts.map((account) => ({ id: String(account.id), name: account.name, currentBalance: account.currentBalance, type: account.type })));
+    return buildMonthlyPlanningModel(
+      monthKey,
+      sources,
+      accounts.map((account) => ({
+        id: String(account.id),
+        name: account.name,
+        currentBalance: account.currentBalance,
+        type: account.type,
+        parentAccountId: account.parentAccountId ? String(account.parentAccountId) : undefined,
+      })),
+    );
   }, { userId: userId ?? undefined, scopes: ['finance_budgets', 'finance_budget_rules', 'finance_goals', 'finance_recurring', 'finance_loans', 'finance_loan_rate_periods', 'finance_accounts', 'finance_account_balances', 'finance_transactions', 'share_grants'] });
   useEffect(() => { if (previousRefreshKey.current !== refreshKey) { previousRefreshKey.current = refreshKey; queryRuntime.invalidate({ key }); } }, [key, refreshKey]);
   return { model: snapshot?.data ?? undefined, isLoading: snapshot === undefined || Boolean(snapshot.isRefreshing), error: snapshot?.error };
