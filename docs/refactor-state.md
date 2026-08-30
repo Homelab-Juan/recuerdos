@@ -1,6 +1,6 @@
 # Refactor state
 
-Last updated: 2026-08-29
+Last updated: 2026-08-30
 
 For a concise current map, read [`docs/project-status.md`](project-status.md).
 This file retains the complete historical task and deviation record.
@@ -18,6 +18,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 ## Features
 - [x] feat-goal-emergency-fund — done (`c6e5501`)
 - [x] feat-wealth-ui-refinements — done (`ab90f92`)
+- [x] finance-overview-bottom-sections — done (`730cac9d`): add ACTIVIDAD and ACCIONES RAPIDAS `DataCardSection` blocks below `OverviewScreen` inside `ResumenMovimientosScreen`, wrapped in a new `FinanceOverviewBody` subcomponent so the entire Resumen dashboard shares a single scroll surface. `transactionsRef` is forwarded so the add-transaction tile and the existing FAB share the same `TransactionsScreenHandle`. Scope isolation reuses the home-tab pattern (`activeScopeUserId` + `scopeIsCurrent` masking activity metrics to `'—'`). New i18n keys `finance.activity_*` and `finance.quick_actions.*` added to both `es` and `en`. Source-contract test `ResumenMovimientosScreen.test.ts` added.
 
 ## Priority 3 — extract math utilities out of convex/
 - [x] p3-01-move-budgetmath — done (`74e8d14`)
@@ -146,3 +147,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - category-visibility-correctness: Blocked/not committed. The full test suite includes a directly related stale `useFinanceCategories` contract failure after changing `listAll` to require `userId`. No security-sensitive change was committed; reconcile the test/API contract before retrying.
 - perf-08: Blocked/not started due to a category visibility security issue: `categoryRepository.list(userId)` can include unrelated synced categories when shared categories exist. No performance migration was committed; reconcile the test/API contract and complete a separately designed correctness fix before retrying deduplication.
 - perf-09-recurring-status-runtime: Recurring status runtime migration completed in commit `ade2f2f`.
+- finance-overview-bottom-sections: review failed first pass with a blocker — Spanish literals in JSDoc/inline comments (`"Añadir transacción"`, `"Abrir finanzas"`, `"ACCIONES RÁPIDAS"`) tripped the new `ResumenMovimientosScreen.test.ts` no-hardcoded-Spanish-literals assertion. Builder remediated by replacing the comment strings with neutral English descriptions (preserving the meaning, not the locale). Targeted test passed 7/7 on the second review. No application behaviour changed. Final verdict PASS, committed as `730cac9d`. Future tasks should keep comments in English regardless of source locale.
