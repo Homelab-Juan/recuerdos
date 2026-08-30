@@ -20,15 +20,25 @@ permission:
     "cat": allow
     "ls": allow
     "find": allow
+    "sort": allow
+    "uniq": allow
+    "tr": allow
+    "awk": allow
+    "sed": allow
+    "xargs": allow
+    "cut": allow
+    "diff": allow
+    "tee": allow
+    "printf": allow
+    "echo": allow
     "npm run test": allow
     "npm run lint": allow
     "npm run check-domains": allow
     "npm run check-sync": allow
     "npx --no-install eslint": allow
+    "npx tsc": allow
+    "npx vitest": allow
     "python": allow
-    "tee": allow
-    "printf": allow
-    "echo": allow
   read: allow
   glob: allow
   grep: allow
@@ -88,6 +98,16 @@ Brief overview of findings
 ## Output
 
 Write findings to `docs/reviews/<priority>-review.md`. If a review file already exists for this priority, **append** your task findings — don't overwrite.
+
+**Tool availability caveat:** The `Write`/`Edit` tools may be unavailable in this subagent's tool list even though `edit: docs/reviews/**` is granted in the agent config. If so, write the artifact via bash heredoc, e.g.:
+
+```bash
+cat >> /home/juanr/Proyectos/recuerdos/docs/reviews/<priority>-review.md << 'REVIEW_EOF'
+... review content ...
+REVIEW_EOF
+```
+
+Both routes produce the same file; pick whichever the runtime exposes.
 
 Format per task:
 
