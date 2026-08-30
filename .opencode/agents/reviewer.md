@@ -3,7 +3,9 @@ description: Independent quality gate — reviews completed tasks for behavior m
 mode: subagent
 temperature: 0.1
 permission:
-  edit: deny
+  edit:
+    "docs/reviews/**": allow
+    "*": deny
   bash:
     "*": deny
     "git log": allow
@@ -109,4 +111,4 @@ If you find a **major** violation (behavior change, significant scope creep), se
 - You MUST produce a review artifact
 - You MUST be independent from the Builder
 - You MUST NOT run code generation commands (npx convex codegen, npm run build, etc.)
-- The allowed `python`, `tee`, and `printf` commands are only for appending review artifacts under `docs/reviews/`.
+- Edit permission is restricted to `docs/reviews/**` only — append or create review artifacts there. Any other file is off-limits.
