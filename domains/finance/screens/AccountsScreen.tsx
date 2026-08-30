@@ -36,6 +36,17 @@ function getAccountTypeLabel(type: string) {
   }
 }
 
+function getAccountTypeBadgeTone(type?: string): 'neutral' | 'primary' | 'success' | 'danger' {
+  switch (type) {
+    case 'savings':
+      return 'success';
+    case 'investment':
+      return 'primary';
+    default:
+      return 'neutral';
+  }
+}
+
 function AccountRow({
   account,
   allAccounts,
@@ -76,9 +87,16 @@ function AccountRow({
     ? account.balance - totalCreditDebt
     : null;
 
-  const meta: { label: string; value: string; valueColor?: 'text' | 'subtext' | 'primary' | 'danger' | 'success' }[] = [
-    { label: t('finance.account_type').toUpperCase(), value: getAccountTypeLabel(account.type ?? 'checking') },
-  ];
+  const creditRatio = isCredit && creditLimit && creditLimit > 0
+    ? Math.min(1, Math.max(0, spent / creditLimit))
+    : 0;
+  const creditPercent = Math.round(creditRatio * 100);
+
+  const subtitle = isCredit && availableCredit !== null
+    ? `${t('finance.available_credit')}: ${formatFinanceAmount(availableCredit)}`
+    : !isCredit && remainingAfterCredit !== null
+      ? `${t('finance.available_after_credit')}: ${formatFinanceAmount(remainingAfterCredit)}`
+      : undefined;
 
   React.useEffect(() => {
     scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
@@ -89,15 +107,21 @@ function AccountRow({
   return (
     <Animated.View style={animatedStyle}>
       <DataCard
-        title={account.name}
-        shared={isShared}
         density="compact"
-        meta={meta}
+        title={account.name}
+        subtitle={subtitle}
+        shared={isShared}
+        badge={{
+          label: getAccountTypeLabel(account.type ?? 'checking'),
+          tone: getAccountTypeBadgeTone(account.type),
+        }}
         headerValue={{
           value: formatFinanceSignedAmount(account.balance),
           valueColor: account.balance < 0 ? 'danger' : undefined,
         }}
         leading={<GripVertical size={18} color={colors.subtext} />}
+        progress={isCredit && creditLimit ? { ratio: creditRatio, color: colors.danger } : undefined}
+        hint={isCredit && creditLimit ? `${creditPercent}% ${t('finance.spent')} · ${t('finance.credit_limit')}: ${formatFinanceAmount(creditLimit)}` : undefined}
         onPress={onPress}
         actions={[
           { icon: <Pencil size={16} />, tone: 'edit' as const, onPress: onPress ?? (() => {}), accessibilityLabel: t('finance.edit_account') },
@@ -108,44 +132,14 @@ function AccountRow({
         ]}
         actionsDirection="row"
         accessibilityLabel={account.name}
-      >
-        {isCredit && creditLimit !== undefined ? (
-          <View style={{ gap: 2 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Caption color="subtext">{t('finance.credit_limit')}</Caption>
-              <Caption style={{ fontWeight: '600' }}>{formatFinanceAmount(creditLimit)}</Caption>
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Caption color="danger">{t('finance.spent')}</Caption>
-              <Caption color="danger" style={{ fontWeight: '600' }}>{formatFinanceAmount(spent)}</Caption>
-            </View>
-            {availableCredit !== null ? (
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Caption color="success">{t('finance.available_credit')}</Caption>
-                <Caption color="success" style={{ fontWeight: '600' }}>{formatFinanceAmount(availableCredit)}</Caption>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-        {!isCredit && remainingAfterCredit !== null ? (
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Caption color="subtext">{t('finance.available_after_credit')}</Caption>
-            <Caption
-              style={{ fontWeight: '600' }}
-              color={remainingAfterCredit >= 0 ? 'text' : 'danger'}
-            >
-              {formatFinanceAmount(remainingAfterCredit)}
-            </Caption>
-          </View>
-        ) : null}
-      </DataCard>
+      />
     </Animated.View>
   );
 }
 
 const ACCOUNT_ORDER_KEY = 'finance:account-order:v1';
 
-const ACCOUNT_ITEM_HEIGHT = 170;
+const ACCOUNT_ITEM_HEIGHT = 88;
 
 export function AccountsScreen() {
   const readyMarked = useRef(false);
@@ -296,7 +290,7 @@ export function AccountsScreen() {
         {sortedAccounts.length > 0 && (
           <SortableList
             data={sortedAccounts}
-            itemHeight={(account) => Math.round((account.type === 'credit' ? 220 : ACCOUNT_ITEM_HEIGHT) * fontScale)}
+            itemHeight={(account) => Math.round((account.type === 'credit' && (account as any).creditLimit ? 120 : ACCOUNT_ITEM_HEIGHT) * fontScale)}
             keyExtractor={(account: DashboardAccountRow) => account.accountId}
             onReorder={handleReorder}
             renderItem={(account, isDragging, index, count) => {
