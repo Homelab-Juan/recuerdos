@@ -10,6 +10,7 @@ permission:
     "*": deny
     "git log": allow
     "git log *": allow
+    "git log *; *": allow
     "git diff": allow
     "git diff *": allow
     "git diff * | *": allow
@@ -26,7 +27,18 @@ permission:
     "head": allow
     "tail": allow
     "cat": allow
+    "cat * | head": allow
+    "cat > /tmp/*": allow
+    "cat >> /tmp/*": allow
+    "cat /tmp/*": allow
+    "echo > /tmp/*": allow
+    "echo >> /tmp/*": allow
+    "cp * /tmp/*": allow
+    "mv * /tmp/*": allow
+    "touch /tmp/*": allow
+    "mkdir /tmp/*": allow
     "ls": allow
+    "ls /tmp*": allow
     "find": allow
     "sort": allow
     "uniq": allow
@@ -39,19 +51,12 @@ permission:
     "tee": allow
     "printf": allow
     "echo": allow
-    "echo > /tmp/*": allow
-    "echo >> /tmp/*": allow
-    "cat > /tmp/*": allow
-    "cat >> /tmp/*": allow
-    "cat /tmp/*": allow
-    "cat * | head": allow
-    "cp * /tmp/*": allow
-    "mv * /tmp/*": allow
-    "touch /tmp/*": allow
-    "mkdir /tmp/*": allow
-    "ls /tmp*": allow
     "npm run test": allow
+    "npm run test *": allow
+    "npm run test * | *": allow
     "npm run lint": allow
+    "npm run lint *": allow
+    "npm run lint * | *": allow
     "npm run check-domains": allow
     "npm run check-sync": allow
     "npx --no-install eslint": allow
