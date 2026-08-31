@@ -15,6 +15,7 @@ permission:
     "git diff *": allow
     "git diff * | *": allow
     "git diff *; *": allow
+    "git diff *2>&1 | *": allow
     "git show": allow
     "git show *": allow
     "git show * | *": allow
@@ -23,6 +24,7 @@ permission:
     "grep": allow
     "grep *": allow
     "grep * | *": allow
+    "grep *; *": allow
     "wc": allow
     "head": allow
     "tail": allow
@@ -31,6 +33,7 @@ permission:
     "cat > /tmp/*": allow
     "cat >> /tmp/*": allow
     "cat /tmp/*": allow
+    "echo": allow
     "echo > /tmp/*": allow
     "echo >> /tmp/*": allow
     "cp * /tmp/*": allow
@@ -50,7 +53,6 @@ permission:
     "diff": allow
     "tee": allow
     "printf": allow
-    "echo": allow
     "npm run test": allow
     "npm run test *": allow
     "npm run test * | *": allow
