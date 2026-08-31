@@ -3,8 +3,7 @@
 Canonical current status. Read this file to route work; do not infer status
 from legacy `Status: pending` text in completed task contracts.
 
-Last reconciled: 2026-08-29. Completed entries include the commit that closed
-them. Detailed contracts and reviews remain in place for traceability.
+Last reconciled: 2026-08-31. Completed entries include the commit that closed them. Detailed contracts and reviews remain in place for traceability.
 GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md).
 
 ## in-progress
@@ -22,22 +21,23 @@ GitHub mirror: synchronized. See [`../github-tracking.md`](../github-tracking.md
 - [`finance-budget-month-calendar`](finance-budget-month-calendar.md) — Dashboard `Mes` calendar modal; commit `baddb1c8`.
 - [`finance-account-monthly-funding`](finance-account-monthly-funding.md) — Budget per-account funding view; commit `baddb1c8`.
 - [`home-tab-redesign`](home-tab-redesign.md) — Home tab as cross-domain dashboard mirroring Finance Overview; commit `7a471dc0`.
+- [`finance-overview-visual-upgrade`](finance-overview-visual-upgrade.md) — visual upgrade of `/finance` Resumen to match Recurrentes/Patrimonio density (top summary card, per-section card headers, 3-column metrics grids, progress bars, drill-down affordances); commit `678227af` — review `PASS_WITH_COMMENTS`.
+- [`global-navigation-redesign`](global-navigation-redesign.md) — fixed 5-tab GlobalTabBar + Finance chip row + Hogar shell; commit `dfc36c42` — review `PASS_WITH_COMMENTS` in `docs/reviews/global-navigation-redesign-review.md` (23 targeted tests passed, full suite 1568/17 pre-existing drift, tabRoutes.test.ts 14/14).
 
 ## to-do
 
 Ordered by dependency and user value:
 
 
-1. [`finance-overview-visual-upgrade`](finance-overview-visual-upgrade.md) — visual upgrade of `/finance` Resumen to match Recurrentes/Patrimonio density (top summary card, per-section card headers, 3-column metrics grids, progress bars, drill-down affordances).
-2. [`sync-conflict-protocol`](sync-conflict-protocol.md) — [#4](https://github.com/moto999999/recuerdos/issues/4) — versioned
+1. [`sync-conflict-protocol`](sync-conflict-protocol.md) — [#4](https://github.com/moto999999/recuerdos/issues/4) — versioned
    base/local/remote snapshots and optimistic concurrency.
-3. [`sync-durable-conflicts`](sync-durable-conflicts.md) — [#5](https://github.com/moto999999/recuerdos/issues/5) — durable conflict
+2. [`sync-durable-conflicts`](sync-durable-conflicts.md) — [#5](https://github.com/moto999999/recuerdos/issues/5) — durable conflict
    records and explicit Keep local / Keep remote / Review later actions.
-4. [`sync-field-level-merge-ui`](sync-field-level-merge-ui.md) — [#6](https://github.com/moto999999/recuerdos/issues/6) — three-way
+3. [`sync-field-level-merge-ui`](sync-field-level-merge-ui.md) — [#6](https://github.com/moto999999/recuerdos/issues/6) — three-way
    field merge and targeted prompts.
-5. `sync-web-persistence` — [#7](https://github.com/moto999999/recuerdos/issues/7) — safe OPFS-backed web SQLite with a tested fallback.
-6. `navigation-device-harness` — [#8](https://github.com/moto999999/recuerdos/issues/8) — native back, gesture, and deep-link coverage.
-7. `navigation-error-boundaries` — [#9](https://github.com/moto999999/recuerdos/issues/9) — retry/reset behavior for persistent tabs.
+4. `sync-web-persistence` — [#7](https://github.com/moto999999/recuerdos/issues/7) — safe OPFS-backed web SQLite with a tested fallback.
+5. `navigation-device-harness` — [#8](https://github.com/moto999999/recuerdos/issues/8) — native back, gesture, and deep-link coverage.
+6. `navigation-error-boundaries` — [#9](https://github.com/moto999999/recuerdos/issues/9) — retry/reset behavior for persistent tabs.
 
 ## blocked
 

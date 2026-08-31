@@ -55,12 +55,7 @@ house rules that sit above those individual files.
 Status legend: `[ ]` not speced yet · `[c]` contract written, ready to run ·
 `[x]` shipped (append the commit hash when you close one out)
 
-1. `[c]` **Global navigation redesign** — fixed 5-tab bar (Home, Finanzas,
-   Entreno, Salud, Hogar), hamburger menu removed, Finance's 5 internal
-   sections become a horizontal chip row under the header instead of a
-   second bottom bar. Contract: `docs/tasks/global-navigation-redesign.md`.
-   This is the foundation everything else below sits on top of — do this
-   one first.
+1. `[x] — shipped, commit dfc36c42` **Global navigation redesign** — fixed 5-tab bar (Home, Finanzas, Entreno, Salud, Hogar), hamburger menu removed, Finance's 5 internal sections become a horizontal chip row under the header instead of a second bottom bar. Contract: `docs/tasks/global-navigation-redesign.md`. This is the foundation everything else below sits on top of — do this one first.
 2. `[ ]` **Calendar-month "Mes" view** — inspired by the household budget
    Excel's "Mes actual" sheet, but calendar-month semantics only (the true
    payroll-cycle version is deliberately deferred, see item 8). Not yet

@@ -14,11 +14,10 @@ for issue/label rules; preserve `docs/` as canonical when GitHub is unavailable.
 
 ## Current state
 
-- **NOW:** `finance-overview-visual-upgrade` (planning phase) — bring `/finance` Resumen to the same visual density as Recurrentes/Patrimonio.
-- **NEXT:** `home-tab-redesign` was the prior task (already committed as `7a471dc0`); the revert of `finance-overview-bottom-sections` (commits `65be4404`/`5b06872c`) is also done. After `finance-overview-visual-upgrade` lands, the next open path is `sync-conflict-protocol` → `sync-durable-conflicts` → `sync-field-level-merge-ui`.
-- **OPEN:** `perf-08` category visibility; web SQLite persistence; native
-  navigation/error-boundary harness; measured startup/sync optimization.
-- **DONE:** local-first startup `d5098eb`; adjacent-tab preload `6a0be06`.
+- **NOW:** `global-navigation-redesign` completed `dfc36c42` — fixed 5-tab GlobalTabBar + Finance chip row shipped; foundation for Hogar work.
+- **NEXT:** Calendar-month "Mes" view (ROADMAP item 2) — not yet speced, awaiting Claude + Juan contract before implementation (per ROADMAP house rule 8).
+- **OPEN:** `sync-conflict-protocol` → `sync-durable-conflicts` → `sync-field-level-merge-ui`; `perf-08` category visibility; web SQLite persistence; native navigation/error-boundary harness; measured startup/sync optimization; the 15-test drift housekeeping from finance-overview-visual-upgrade review.
+- **DONE:** local-first startup `d5098eb`; adjacent-tab preload `6a0be06`; home-tab-redesign `7a471dc0`; finance-overview-visual-upgrade `678227af`; global-navigation-redesign `dfc36c42`.
 - Full history and deviations: [`refactor-state.md`](refactor-state.md).
 
 ## Request classification
