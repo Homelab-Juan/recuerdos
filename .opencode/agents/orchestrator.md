@@ -7,42 +7,7 @@ permission:
     "docs/**": allow
     "*": deny
   bash:
-    "*": deny
-    "git status": allow
-    "git status && *": allow
-    "git log": allow
-    "git log *": allow
-    "git diff": allow
-    "git diff *": allow
-    "git show": allow
-    "git add": allow
-    "git commit": allow
-    "git commit *": allow
-    "git checkout": allow
-    "ls": allow
-    "find": allow
-    "cat": allow
-    "head": allow
-    "tail": allow
-    "wc": allow
-    "file": allow
-    "tree": allow
-    "du": allow
-    "stat": allow
-    "which": allow
-    "command -v": allow
-    "echo": allow
-    "echo > /tmp/*": allow
-    "echo >> /tmp/*": allow
-    "cat > /tmp/*": allow
-    "cat >> /tmp/*": allow
-    "cat /tmp/*": allow
-    "cp * /tmp/*": allow
-    "mv * /tmp/*": allow
-    "touch /tmp/*": allow
-    "mkdir /tmp/*": allow
-    "ls /tmp*": allow
-    "gh": allow
+    "*": allow
   read: allow
   glob: allow
   grep: allow
@@ -81,8 +46,8 @@ Use `docs/tasks/INDEX.md` as the task status index. Do not scan every task file 
 ### AI-first documentation
 
 Keep future agent calls token-efficient. `docs/CONTROL.md` and
-`docs/tasks/INDEX.md` must answer “what is this request, what is open, and what
-should be read next?” with minimal tokens. Use stable IDs, one-line statuses,
+`docs/tasks/INDEX.md` must answer "what is this request, what is open, and what
+should be read next?" with minimal tokens. Use stable IDs, one-line statuses,
 dependencies, and links; do not duplicate plans or make agents scan historical
 reviews. Update the index on every status transition and mark stale notes as
 superseded instead of presenting them as current.
