@@ -35,6 +35,13 @@ Ordered by dependency and user value (product order: [`ROADMAP.md`](ROADMAP.md))
 6. `navigation-error-boundaries` — retry/reset behavior for persistent finance tabs.
 7. `test-and-typecheck-cleanup` — no contract yet (create before implementing): fix or update the 15 drifted source-contract tests + 61 pre-existing typecheck errors logged in `../refactor-state.md`.
 
+Infrastructure — orchestration V1 (design approved 2026-08-31, ADR-04;
+docs-only until the loop task):
+
+8. `agent-contracts-v1` — rewrite the five agent files as thin adapters (charter pointer + permissions + `model:`); add `builder-low`, `builder-strong`, `reviewer-strong`; fix C1–C4; re-mirror `.github/agents/`. Depends on: `orchestration-substrate` (done).
+9. `orchestrator-loop` — orchestrator body = cache-ordered startup + §2 state machine + §11 RECOVER + envelope dispatch; `AI_DEVELOPMENT.md` gains the recovery tail; `CONTROL.md` metadata gains `complexity:`. Depends on: 8.
+10. `orchestration-dry-run` — end-to-end run on one small `[c]` task + deliberate kills mid-BUILD/post-review (R1/R2/R4 evidence in `../refactor-state.md`). Depends on: 9.
+
 ## deferred
 
 - `perf-00` follow-up evidence — Android 10/API 29, runtime instrumentation, offline/restore/logout validation, full startup matrix. Required before claiming any measured optimization.
@@ -54,11 +61,11 @@ Newest first; keep at most ~5 entries here — older completed work lives in the
 [`../refactor-state.md`](../refactor-state.md) ledger (Features + Backlog
 sections) and [`../reviews/INDEX.md`](../reviews/INDEX.md).
 
+- `orchestration-substrate` — durable orchestration substrate: `docs/orchestration/` (CONTRACTS.md, model-policy.md, state.json, plans/), INDEX routing, ADR-04, V1 task queue. docs-only. (2026-08-31, review PASS_WITH_COMMENTS — `../reviews/orchestration-substrate-review.md`; closing commit is the one introducing `docs/orchestration/`, locate via `git log -1 -- docs/orchestration/`).
 - `global-navigation-redesign` — 5-tab bar + finance chips + Hogar shell. `dfc36c42` (2026-08-31).
 - `finance-overview-visual-upgrade` — `678227af` (2026-08-30).
 - `home-tab-redesign` — `7a471dc0` (2026-08-30).
 - `finance-manual-recurring-goal` — manual recurring "Pagos manuales" + goal eligibility. `60f1d554`, `e0987cbe` (2026-08-30).
-- `finance-calendar-density-redesign` — day summaries + readable day details. `638dedc4` (2026-08-29, review PASS).
 
 ## Status rules
 

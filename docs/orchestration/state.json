@@ -1,0 +1,17 @@
+{
+  "schema": "recuerdos.orchestrator-state/1",
+  "updatedAt": "2026-08-31T23:37:29+02:00",
+  "phase": "IDLE",
+  "task": null,
+  "taskFile": null,
+  "attempt": 0,
+  "maxAttempts": 2,
+  "baseCommit": null,
+  "dirtyBaseline": [],
+  "ownedFiles": [],
+  "artifacts": { "plan": null, "design": null, "review": null },
+  "dispatch": null,
+  "blocker": null,
+  "decision": null,
+  "next": "IDLE after substrate checkpoint; next V1 task is agent-contracts-v1 (thin agent adapters + C1-C4 fixes)"
+}

@@ -23,6 +23,7 @@ as you have enough.
 | Current test baseline / validation commands | [`architecture/validation.md`](architecture/validation.md) |
 | Task state vocabulary, classification, metadata convention | [`CONTROL.md`](CONTROL.md) |
 | Roles, methodology, startup sequence, review verdicts | [`../AI_DEVELOPMENT.md`](../AI_DEVELOPMENT.md) |
+| Orchestration kit: state machine, agent contracts, model dispatch, recovery | [`orchestration/CONTRACTS.md`](orchestration/CONTRACTS.md) → [`orchestration/model-policy.md`](orchestration/model-policy.md) → [`orchestration/state.json`](orchestration/state.json) (task state stays in [`tasks/INDEX.md`](tasks/INDEX.md)) |
 
 ## Directory map
 
@@ -36,6 +37,7 @@ Root-level entrypoints: `AGENTS.md` (router), `AI_DEVELOPMENT.md`
 | `project-status.md` | active | this file | concise current architecture map + open paths |
 | `refactor-state.md` | historical ledger | this file | commit record, deviations, approved backlog |
 | `tasks/` | active contracts | [`tasks/INDEX.md`](tasks/INDEX.md) | one file per task; INDEX is the canonical active-work state; [`tasks/ROADMAP.md`](tasks/ROADMAP.md) is the product backlog + house rules |
+| `orchestration/` | active process state | [`orchestration/CONTRACTS.md`](orchestration/CONTRACTS.md) | persistent orchestration kit (ADR-04): `CONTRACTS.md` (normative), `model-policy.md`, `state.json` (in-flight position, committed at checkpoints), `plans/` (planner artifacts) |
 | `projects/` | active initiatives | [`projects/INDEX.md`](projects/INDEX.md) | parallel workstreams with own ledgers: `local-ai/`, `wealth/`, `sync-logging/`, `performance/` |
 | `architecture/` | normative reference | [`architecture/INDEX.md`](architecture/INDEX.md) | code map, local-first rules, conventions, validation, Convex ops |
 | `decisions/` | normative | [`decisions/INDEX.md`](decisions/INDEX.md) | accepted ADRs |
