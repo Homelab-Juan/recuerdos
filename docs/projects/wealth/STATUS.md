@@ -16,6 +16,11 @@ and editor integration exist, but sync, withdrawal semantics, and budget
 drill-through remain under repair. Income and expense categories retain their
 existing behavior.
 
+**Current active task:** `wealth-emergency-fund-account-breakdown` —
+canonical state in [`../../tasks/INDEX.md`](../../tasks/INDEX.md); task
+contract in
+[`../../tasks/wealth-emergency-fund-account-breakdown.md`](../../tasks/wealth-emergency-fund-account-breakdown.md).
+
 ## Decisions Locked In
 
 - Savings and investments are wealth pillars, not user categories.

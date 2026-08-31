@@ -10,9 +10,13 @@ This file retains the complete historical task and deviation record.
 Historical entries below retain their original checkbox/`done` wording for
 traceability. Use [`docs/tasks/INDEX.md`](tasks/INDEX.md) and
 [`docs/CONTROL.md`](CONTROL.md) for canonical current statuses.
-Baseline test result (before any task): 3 failed files / 5 failed tests (pre-existing) at commit `6ced676`
+Baseline test result (before any task): 3 failed files / 5 failed tests
+(pre-existing) at commit `6ced676` — historical; the current baseline is
+canonical in [`architecture/validation.md`](architecture/validation.md).
 
-## Pre-existing failures (not regressions)
+## Pre-existing failures (not regressions) — historical, 2026-08-27
+
+Current baseline: [`architecture/validation.md`](architecture/validation.md).
 - `convex/tests/transactionTime.test.ts` — 1 failure (closePendingCycle edge case)
 - `domains/finance/screens/LoanDetailScreen.test.ts` — 1 failure (stat card count assertion)
 - `domains/finance/hooks/useRecurringStatus.test.ts` — 3 failures (missing useRecurringStatus import in source)
@@ -101,6 +105,15 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [ ] Add retry/reset behavior for persistent finance tab error boundaries.
 - [ ] sync-web-persistence — Investigate the web `:memory:`/OPFS history and implement safe best-effort web SQLite persistence with a tested fallback to the current `:memory:` behavior if OPFS is unavailable or corrupted. Do not begin until the local-first render/readiness step is complete (commit `5093328`).
 - [ ] perf-11-local-first-instant-navigation — Phase 0 + Budget snapshot slice committed as `e315434`; continue with transaction/planning/wealth route data warming and measured navigation evidence.
+
+## Completed work recorded from tasks/INDEX.md (2026-08-29/30)
+
+- [x] finance-calendar-density-redesign — done (`638dedc4`): day summaries + readable day details. Review PASS (final review).
+- [x] finance-manual-recurring-goal — done (`60f1d554`, `e0987cbe`): manual recurring "Pagos manuales" + goal eligibility.
+- [x] perf-12-fitness-local-snapshots — done (`0c5bad32`, `cc8ab8ef`, `32aaee1d`, `e315434`): health/fitness/wealth/budget local snapshots. Reviews PASS_WITH_COMMENTS.
+- [x] perf-13-health-settings-instant-toggle — done (`8ced7263`). Review PASS_WITH_COMMENTS.
+- [x] perf-14-health-toggle-frame-priority — done (`50dc1e8b`). Review PASS_WITH_COMMENTS.
+- [x] perf-15-health-measurement-write-path — done (`e3b82d45`). Review PASS_WITH_COMMENTS.
 
 ## Deviations from plan
 - finance monthly planning views: revised placement is Dashboard `Mes` modal for the calendar and Presupuesto funding view. Builder delegation hit the platform usage limit after creating partial `domains/finance/utils/monthlyPlanning.ts` and `domains/finance/hooks/useMonthlyPlanning.ts`; no UI, tests, review, or commit exists. Resume with a fresh builder and audit those files first.

@@ -59,9 +59,9 @@ Do not overwrite a remote or local value before its counterpart is preserved.
 
 ## Rules for future agents
 
-- Read [`AGENTS.md`](../AGENTS.md) → [`INDEX.md`](INDEX.md) →
-  [`CONTROL.md`](CONTROL.md) → [`tasks/INDEX.md`](tasks/INDEX.md) before
-  planning; read this file for open-path context and
+- Follow the canonical startup sequence
+  ([`../AI_DEVELOPMENT.md`](../AI_DEVELOPMENT.md) → Fresh Session Recovery)
+  before planning; read this file for open-path context and
   [`refactor-state.md`](refactor-state.md) for history/deviations.
 - Preserve unrelated dirty-worktree changes; inspect ownership before staging.
 - For Convex changes, read `convex/_generated/ai/guidelines.md` and

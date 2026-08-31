@@ -20,12 +20,19 @@ as you have enough.
 | Pitfalls, UI patterns, hook patterns, ops | [`reference/INDEX.md`](reference/INDEX.md) |
 | Current open paths / constraints | [`project-status.md`](project-status.md) |
 | Commit ledger, deviations, approved backlog | [`refactor-state.md`](refactor-state.md) |
+| Current test baseline / validation commands | [`architecture/validation.md`](architecture/validation.md) |
+| Task state vocabulary, classification, metadata convention | [`CONTROL.md`](CONTROL.md) |
+| Roles, methodology, startup sequence, review verdicts | [`../AI_DEVELOPMENT.md`](../AI_DEVELOPMENT.md) |
 
 ## Directory map
 
+Root-level entrypoints: `AGENTS.md` (router), `AI_DEVELOPMENT.md`
+(methodology: canonical startup sequence + review verdicts), `README.md`
+(human-facing overview).
+
 | Area | Kind | Entrypoint | Contains |
 | --- | --- | --- | --- |
-| `CONTROL.md` | active | `CONTROL.md` | request classification, status vocabulary, current state |
+| `CONTROL.md` | active | `CONTROL.md` | request classification, task-state vocabulary, metadata convention (volatile state: see `tasks/INDEX.md`) |
 | `project-status.md` | active | this file | concise current architecture map + open paths |
 | `refactor-state.md` | historical ledger | this file | commit record, deviations, approved backlog |
 | `tasks/` | active contracts | [`tasks/INDEX.md`](tasks/INDEX.md) | one file per task; INDEX is the canonical active-work state; [`tasks/ROADMAP.md`](tasks/ROADMAP.md) is the product backlog + house rules |
@@ -41,6 +48,8 @@ as you have enough.
 ## Rules
 
 - One canonical file per fact; link to it, never copy it.
+- One canonical startup sequence: `../AI_DEVELOPMENT.md` → "Fresh Session
+  Recovery"; other documents point to it, never reproduce it.
 - Every status change updates `tasks/INDEX.md` in the same commit.
 - Superseded documents are marked `superseded by: <link>`, never deleted.
 - Historical documents are evidence: never instructions for new work.

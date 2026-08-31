@@ -16,12 +16,20 @@ npx convex run migrations:runBackfillUpdatedAtAll  # after adding updatedAt to t
   `convex/_generated/`. Skipping this causes stale `api.*` types and broken
   TypeScript. `npx convex dev` deploys the code automatically, but codegen
   for the frontend types must be run manually.
-- **Test baseline:** ~1165 tests pass (a few pre-existing failures in
-  `finance.dashboardQueries`, `finance.loans`, `LoanDetailScreen`, and
-  `financeUnifiedBudget` are unrelated to most work). A rotating convex
-  failure (typically a scheduling race in `finance.cycleClose`) is flaky —
-  re-run once to confirm it returns to baseline. A *new, stable* failure
-  is a real regression. Known pre-existing failures are recorded in
+- **Test baseline (current, canonical):** last full-suite measurement
+  2026-08-30 (post-push verification log in
+  [`../refactor-state.md`](../refactor-state.md)): 1557 passed / 19 failed —
+  all 19 pre-existing drift (WealthScreen, postWriteReloads,
+  transactionInvalidationScopes, useTransactions, DayStripDatePicker,
+  syncLogs.schema, Skeleton, transactionTime, LoanDetailScreen).
+  `npx tsc --noEmit`: 61 pre-existing errors in `lib/repositories/finance/**`.
+  The 2026-08-29 log reported 17 failed; the 2-test delta is not reconcilable
+  from repository evidence (no full-suite run between the two logs). Re-run
+  `npm run test` before relying on the baseline. A rotating convex failure
+  (typically a scheduling race in `finance.cycleClose`) is flaky — re-run
+  once to confirm it returns to baseline. A *new, stable* failure outside the
+  listed set is a real regression. Historical dated baselines (e.g. the
+  `6ced676` pre-task 3-files/5-tests baseline) remain in
   [`../refactor-state.md`](../refactor-state.md).
 - **Renaming a route file changes its URL** (typed routes, `app.json`
   `typedRoutes: true`). Update every `router.push`/`href`, regenerate types with

@@ -1,8 +1,19 @@
 # wealth-emergency-fund-account-breakdown — Wealth account allocation details
 
-Status: in-progress
+Status: awaiting-review
 Owner: Orchestrator
 Dependencies: existing local-first emergency-fund repository and wealth screen
+
+```
+workstream: wealth
+design: done
+build: done
+review: pending
+verification: pending
+next: run final review + release-gate verification, then record completion
+auto-continue: yes
+```
+
 State: core sheets already in tree — `EmergencyFundDetailSheet.tsx`,
 `GoalContributionSheet.tsx` (commits `5e5e50f7`, `617cc005`, `c853e293`).
 Remaining: final review + release-gate verification, then record completion.

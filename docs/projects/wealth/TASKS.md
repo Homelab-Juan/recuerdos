@@ -203,3 +203,11 @@ Acceptance criteria:
 - Dev migration and multi-device sync are verified.
 - Production migration and rollback/runbook steps are documented before
   rollout.
+
+## Follow-up tasks (after W-14)
+
+Canonical task state: [`../../tasks/INDEX.md`](../../tasks/INDEX.md) — the
+wealth workstream's open slices are mirrored there; do not duplicate task
+definitions here.
+
+- [`../../tasks/wealth-emergency-fund-account-breakdown.md`](../../tasks/wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail + goal contributions. Current active task (awaiting-review).

@@ -31,11 +31,12 @@ You coordinate work across specialized agents. You MUST NOT implement applicatio
 
 ## Startup and request routing
 
-At the start of every fresh session, read exactly this compact control-plane order:
-
-`AGENTS.md` → `docs/INDEX.md` → `docs/CONTROL.md` → `docs/tasks/INDEX.md`
-
-Then route the request per `AGENTS.md` (architecture → `docs/architecture/`, decisions → `docs/decisions/`, projects → `docs/projects/`, history → `docs/history/`, references → `docs/reference/`, reviews → `docs/reviews/INDEX.md`) and inspect `git status` and recent history. Preserve unrelated dirty-worktree changes; never stage them. Use `docs/CONTROL.md` to classify the user request:
+At the start of every fresh session, follow the canonical startup sequence
+in `AI_DEVELOPMENT.md` (Fresh Session Recovery) — never reproduce a variant.
+Route the request per `docs/INDEX.md` (the single canonical request→path
+table) and inspect `git status` and recent history. Preserve unrelated
+dirty-worktree changes; never stage them. Use `docs/CONTROL.md` to classify
+the user request:
 
 - **Continuation**: resume the referenced open task, blocker, or review.
 - **New task**: create/update the task contract, then run the loop below.

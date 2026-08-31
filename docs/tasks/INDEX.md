@@ -12,11 +12,15 @@ GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../githu
 
 ## in-progress
 
-- [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail + goal contributions. Core sheets exist in tree (`5e5e50f7`, `617cc005`, `c853e293`); final review + release-gate verification not yet recorded.
+(none — no builder work currently running)
+
+## awaiting-review
+
+- [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail + goal contributions. Core sheets in tree (`5e5e50f7`, `617cc005`, `c853e293`); final review + release-gate verification outstanding.
 
 ## blocked
 
-- `perf-08` / category visibility — reconcile the `listAll(userId)` API and the stale `useFinanceCategories` contract test before changing category runtime behavior. No security-sensitive change committed. Unblocker: test/API contract reconciliation (see `docs/reviews/bug-category-visibility-review.md`, `perf-08-review.md`).
+- `perf-08` / category visibility — reconcile the `listAll(userId)` API and the stale `useFinanceCategories` contract test before changing category runtime behavior. No security-sensitive change committed. Unblocker: test/API contract reconciliation (see `../reviews/bug-category-visibility-review.md`, `perf-08-review.md`).
 - [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — true route-warming slice failed review (TypeScript errors, failing transaction contracts, duplicated warm-loader, concurrent finance edits mixed in). Slices already shipped: Phase 0/Budget `e315434`, Wealth `32aaee1d`, prewarm contracts `53acbd15`, health `0c5bad32`, fitness `cc8ab8ef`.
 
 ## to-do
@@ -46,27 +50,25 @@ this section without first creating a scoped task:
 
 ## recently completed
 
-Newest first; everything older is in the [`../refactor-state.md`](../refactor-state.md) ledger.
+Newest first; keep at most ~5 entries here — older completed work lives in the
+[`../refactor-state.md`](../refactor-state.md) ledger (Features + Backlog
+sections) and [`../reviews/INDEX.md`](../reviews/INDEX.md).
 
-- `finance-manual-recurring-goal` — manual recurring "Pagos manuales" + goal eligibility. `60f1d554`, `e0987cbe`.
-- `finance-calendar-density-redesign` — day summaries + readable day details. `638dedc4` (review PASS).
-- `perf-15-health-measurement-write-path` — `e3b82d45` (review PASS_WITH_COMMENTS).
-- `perf-14-health-toggle-frame-priority` — `50dc1e8b` (review PASS_WITH_COMMENTS).
-- `perf-13-health-settings-instant-toggle` — `8ced7263` (review PASS_WITH_COMMENTS).
-- `perf-12-fitness-local-snapshots` — health/fitness/wealth/budget local snapshots. `0c5bad32`, `cc8ab8ef`, `32aaee1d`, `e315434` (reviews PASS_WITH_COMMENTS).
-- `global-navigation-redesign` — 5-tab bar + finance chips + Hogar shell. `dfc36c42`.
-- `finance-overview-visual-upgrade` — `678227af`.
-- `home-tab-redesign` — `7a471dc0`.
-- `finance-budget-month-calendar` + `finance-account-monthly-funding` — `baddb1c8` (final review PASS, `reviews/finance-month-planning-final-review-5.md`).
-- `perf-10-offline-first-startup` — `d5098eb`.
+- `global-navigation-redesign` — 5-tab bar + finance chips + Hogar shell. `dfc36c42` (2026-08-31).
+- `finance-overview-visual-upgrade` — `678227af` (2026-08-30).
+- `home-tab-redesign` — `7a471dc0` (2026-08-30).
+- `finance-manual-recurring-goal` — manual recurring "Pagos manuales" + goal eligibility. `60f1d554`, `e0987cbe` (2026-08-30).
+- `finance-calendar-density-redesign` — day summaries + readable day details. `638dedc4` (2026-08-29, review PASS).
 
 ## Status rules
 
-Use exactly these statuses: `to-do`, `in-progress`, `blocked`, `completed`,
-`deferred`, `needs-triage` (vocabulary: [`../CONTROL.md`](../CONTROL.md)).
+Use exactly these statuses: `to-do`, `in-progress`, `awaiting-review`,
+`blocked`, `completed`, `deferred`, `needs-triage` (vocabulary + metadata
+convention: [`../CONTROL.md`](../CONTROL.md)).
 
 - `blocked` entries must name the unblocker.
-- A task is `completed` only when review passed + commit recorded here.
-- One task = one commit; the closing commit hash is recorded here and in
+- `awaiting-review` entries: build done, review pending or active.
+- A task is `completed` only when review passed + commit recorded here and in
   `../refactor-state.md`.
+- One task = one commit; the closing commit hash is recorded here.
 - New work: create `tasks/<id>.md` first, then add it above.

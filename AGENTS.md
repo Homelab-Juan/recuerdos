@@ -36,34 +36,12 @@ manual: it tells you how to find the minimum documentation for any request.
 
 ## Session startup
 
-```
-1. AGENTS.md (this file)
-2. docs/INDEX.md — the documentation router
-3. Route the request (table below) and read only what it points to
-4. Inspect `git status` before editing/staging; preserve unrelated changes
-```
-
-Read `AI_DEVELOPMENT.md` only when operating the multi-role pipeline
-(Orchestrator/Planner/Designer/Builder/Reviewer) or when the git/completion
-contract details are needed.
-
-## Documentation protocol (progressive disclosure)
-
-Route the request by type. **Do not read `docs/` in full.**
-Stop reading as soon as you have enough to act.
-
-| Request | Path |
-| --- | --- |
-| Current state, backlog, "what should we work on?" | `docs/INDEX.md` → `docs/tasks/INDEX.md` (+ `docs/tasks/ROADMAP.md` for product order) |
-| Architecture, data flow, "where does X live?" | `docs/architecture/INDEX.md` → the one file that answers it |
-| "Why is it like this?" / decision rationale | `docs/decisions/INDEX.md` → the ADR |
-| Implementation task (detailed or vague) | `docs/tasks/INDEX.md` → matching task file → only the design/review/architecture files it links |
-| Subsystem deep-dive (sync logging, local AI, wealth, performance) | `docs/projects/INDEX.md` → that project's entrypoint |
-| "What happened with X?" / "did we try this?" | `docs/history/INDEX.md` + `git log`; history is evidence, never instructions |
-| Review evidence for a task | `docs/reviews/INDEX.md` → the review file |
-| Reference (pitfalls, UI patterns, hook patterns) | `docs/reference/INDEX.md` |
-| Current open paths / constraints | `docs/project-status.md` |
-| Deviations, commit ledger, approved backlog | `docs/refactor-state.md` |
+The canonical startup sequence is defined once in `AI_DEVELOPMENT.md`
+("Fresh Session Recovery") — follow it; never reproduce a variant. Route
+every request through `docs/INDEX.md`, the single canonical request→path
+table; **do not read `docs/` in full**, and stop reading as soon as you have
+enough to act. Inspect `git status` before editing/staging and preserve
+unrelated changes.
 
 ## Task lifecycle
 
@@ -73,12 +51,14 @@ request → classify (docs/CONTROL.md) → find/create task (docs/tasks/)
 ```
 
 - **Multiple tasks may be active concurrently.** `docs/tasks/INDEX.md` is the
-  single canonical state (active / blocked / to-do / deferred / needs-triage /
-  completed, with dependencies). Never infer status from filenames, git log,
-  or stale task headings; reconcile against `git log` before acting, and
-  update the index in the same commit as the state change.
-- A task is complete only when its review passes, it is committed, and
-  `docs/tasks/INDEX.md` + `docs/refactor-state.md` record the commit.
+  single canonical state (`to-do` / `in-progress` / `awaiting-review` /
+  `blocked` / `completed` / `deferred` / `needs-triage`, with dependencies).
+  Never infer status from filenames, git log, or stale task headings;
+  reconcile against `git log` before acting, and update the index in the same
+  commit as the state change.
+- A task is complete only when its review passes (PASS or
+  PASS_WITH_COMMENTS), it is committed, and `docs/tasks/INDEX.md` +
+  `docs/refactor-state.md` record the commit.
 - Project workstreams (local AI, wealth, sync logging, performance) keep
   their own ledgers under `docs/projects/`; their open slices are mirrored as
   tasks in `docs/tasks/INDEX.md` when actionable.
@@ -87,13 +67,9 @@ request → classify (docs/CONTROL.md) → find/create task (docs/tasks/)
   approval.
 - Blocked work stays `blocked` with the known unblocker named.
 - Full methodology, roles (Orchestrator/Planner/Designer/Builder/Reviewer),
-  and git rules: `AI_DEVELOPMENT.md`.
+  review verdicts, and git rules: `AI_DEVELOPMENT.md`.
 
-## Where the knowledge lives (quick map)
+## Where the knowledge lives
 
-- Code layout & conventions: `docs/architecture/` (top-level map, local-first
-  architecture, conventions, validation, Convex ops).
-- Current architecture + open paths: `docs/project-status.md`.
-- Normative decisions: `docs/decisions/` ADRs; designs: `docs/designs/`.
-- Historical work (local-first migration, sync audit): `docs/history/`.
-- Human-facing project overview: `README.md`.
+Full documentation map and request→path routing: `docs/INDEX.md`
+(canonical). Human-facing project overview: `README.md`.

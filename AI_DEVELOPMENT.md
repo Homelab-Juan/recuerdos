@@ -6,27 +6,21 @@ This document defines the AI development lifecycle for the Recuerdos project. It
 
 ## Required session orientation
 
-Every task starts by reading `AGENTS.md` → `docs/INDEX.md` →
-`docs/CONTROL.md` → `docs/tasks/INDEX.md`, in that order, then routing the
-request per the table in `AGENTS.md` (architecture → `docs/architecture/`,
-decisions → `docs/decisions/`, projects → `docs/projects/`, history →
-`docs/history/`, references → `docs/reference/`). `docs/project-status.md` is
-the concise current map of open paths; `docs/refactor-state.md` is the
-historical/task ledger and durable record of commits, blockers, deviations,
-and approved backlog. Before editing or staging, inspect `git status`,
-identify unrelated dirty-worktree changes, preserve them, and stage only files
-owned by the current task.
-
-The current improvement areas are: offline-first reconciliation/conflict
-protocol; startup/sync performance; UI preload and runtime evidence; the
-category visibility blocker; web persistence; and navigation/error-boundary
-test gaps. Use `docs/project-status.md` to confirm priority and sequencing.
+Every task starts with the canonical startup sequence below (Fresh Session
+Recovery). Route every request through `docs/INDEX.md` (the single canonical
+request→path table). `docs/project-status.md` is the concise current map of
+open paths; `docs/refactor-state.md` is the historical/task ledger and durable
+record of commits, blockers, deviations, and approved backlog. Before editing
+or staging, inspect `git status`, identify unrelated dirty-worktree changes,
+preserve them, and stage only files owned by the current task.
 
 ### AI-first documentation requirement
 
 The Orchestrator keeps project memory token-efficient for future agents.
-`docs/CONTROL.md` and `docs/tasks/INDEX.md` are the compact routing layer:
-stable task IDs, one-line statuses, explicit dependencies, and links to detail.
+`docs/INDEX.md` is the compact routing layer (single canonical request→path
+table); `docs/CONTROL.md` and `docs/tasks/INDEX.md` are the compact state
+layer: stable task IDs, one-line statuses, explicit dependencies, and links
+to detail.
 Avoid duplicated plans, keep current facts above historical detail, and label
 stale or superseded notes. Every status transition updates the task index;
 every completed task records review evidence and its commit.
@@ -119,10 +113,26 @@ REVIEWER (verify)
 ORCHESTRATOR
   │  records review result, commits, updates durable state
   │
-  ├── PASS → next task
-  │
-  └── FAIL → log deviation, return to Planner
+   ├── PASS / PASS_WITH_COMMENTS → next task
+   │
+   └── FAIL → log deviation, return to Planner
 ```
+
+## Review verdicts
+
+Every review in `docs/reviews/` records exactly one verdict from this
+controlled vocabulary (recorded in `docs/reviews/INDEX.md`):
+
+- `PASS` — behavior matches the task specification; no blocking findings;
+  safe to commit.
+- `PASS_WITH_COMMENTS` — behavior matches; non-blocking findings recorded;
+  safe to commit.
+- `FAIL` — blocking findings; do not commit; return to Planner with the
+  findings.
+
+Legacy review files may use older wording in their prose (e.g. `accept`,
+`APPROVED`, `flag-for-human`); `docs/reviews/INDEX.md` normalizes the
+recorded verdict to this vocabulary, and review prose is preserved verbatim.
 
 ## Documentation Flow
 
@@ -149,7 +159,7 @@ A task is complete when ALL are satisfied:
 - [ ] Tests pass
 - [ ] No scope creep beyond task files
 - [ ] No import boundary violations
-- [ ] Review verdict: accept
+- [ ] Review verdict: PASS or PASS_WITH_COMMENTS (see Review verdicts)
 - [ ] Committed and recorded in `docs/refactor-state.md`
 
 After each task meets these completion criteria, and only after the review,
@@ -166,14 +176,16 @@ must:
 
 ## Fresh Session Recovery
 
-Any agent joining from a fresh session must:
+Canonical startup sequence — the single copy. Any agent joining from a fresh
+session follows exactly this order; other documents point here instead of
+reproducing it:
 
 ```
 1. Read AGENTS.md
-2. Read docs/INDEX.md
-3. Read docs/CONTROL.md
-4. Read docs/tasks/INDEX.md
-5. Route the request (architecture / decisions / projects / history / reference)
+2. Read docs/INDEX.md (canonical request→path routing)
+3. Read docs/CONTROL.md (classification + controlled vocabularies)
+4. Read docs/tasks/INDEX.md (canonical current task state)
+5. Route the request per docs/INDEX.md and read only what it points to
 6. Inspect Git status/history and preserve unrelated changes
 7. Continue from documented state
 ```
