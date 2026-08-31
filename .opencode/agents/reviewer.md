@@ -12,18 +12,20 @@ permission:
     "git log *": allow
     "git diff": allow
     "git diff *": allow
+    "git diff * | *": allow
+    "git diff *; *": allow
     "git show": allow
     "git show *": allow
+    "git show * | *": allow
     "git status": allow
     "git ls-files": allow
     "grep": allow
+    "grep *": allow
+    "grep * | *": allow
     "wc": allow
     "head": allow
     "tail": allow
     "cat": allow
-    "cat * | head": allow
-    "cat * > *": allow
-    "cat * >> *": allow
     "ls": allow
     "find": allow
     "sort": allow
@@ -42,6 +44,7 @@ permission:
     "cat > /tmp/*": allow
     "cat >> /tmp/*": allow
     "cat /tmp/*": allow
+    "cat * | head": allow
     "cp * /tmp/*": allow
     "mv * /tmp/*": allow
     "touch /tmp/*": allow
