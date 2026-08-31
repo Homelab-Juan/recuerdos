@@ -7,70 +7,13 @@ permission:
     "docs/reviews/**": allow
     "*": deny
   bash:
-    "*": deny
-    "git log": allow
-    "git log *": allow
-    "git log *; *": allow
-    "git diff": allow
-    "git diff *": allow
-    "git diff * | *": allow
-    "git diff *; *": allow
-    "git diff *2>&1 | *": allow
-    "git show": allow
-    "git show *": allow
-    "git show * | *": allow
-    "git status": allow
-    "git ls-files": allow
-    "grep": allow
-    "grep *": allow
-    "grep * | *": allow
-    "grep *; *": allow
-    "wc": allow
-    "head": allow
-    "tail": allow
-    "cat": allow
-    "cat * | head": allow
-    "cat > /tmp/*": allow
-    "cat >> /tmp/*": allow
-    "cat /tmp/*": allow
-    "echo": allow
-    "echo > /tmp/*": allow
-    "echo >> /tmp/*": allow
-    "cp * /tmp/*": allow
-    "mv * /tmp/*": allow
-    "touch /tmp/*": allow
-    "mkdir /tmp/*": allow
-    "ls": allow
-    "ls /tmp*": allow
-    "find": allow
-    "sort": allow
-    "uniq": allow
-    "tr": allow
-    "awk": allow
-    "sed": allow
-    "xargs": allow
-    "cut": allow
-    "diff": allow
-    "tee": allow
-    "printf": allow
-    "npm run test": allow
-    "npm run test *": allow
-    "npm run test * | *": allow
-    "npm run lint": allow
-    "npm run lint *": allow
-    "npm run lint * | *": allow
-    "npm run check-domains": allow
-    "npm run check-sync": allow
-    "npx --no-install eslint": allow
-    "npx tsc": allow
-    "npx vitest": allow
-    "python": allow
+    "*": allow
   read: allow
   glob: allow
   grep: allow
   task: deny
-  webfetch: deny
-  websearch: deny
+  webfetch: allow
+  websearch: allow
   skill: deny
 ---
 
