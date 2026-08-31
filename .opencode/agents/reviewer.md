@@ -9,8 +9,11 @@ permission:
   bash:
     "*": deny
     "git log": allow
+    "git log *": allow
     "git diff": allow
+    "git diff *": allow
     "git show": allow
+    "git show *": allow
     "git status": allow
     "git ls-files": allow
     "grep": allow
@@ -18,6 +21,7 @@ permission:
     "head": allow
     "tail": allow
     "cat": allow
+    "cat * | head": allow
     "ls": allow
     "find": allow
     "sort": allow
