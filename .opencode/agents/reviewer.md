@@ -22,6 +22,7 @@ permission:
     "tail": allow
     "cat": allow
     "cat * | head": allow
+    "cat * > *": allow
     "cat * >> *": allow
     "ls": allow
     "find": allow
