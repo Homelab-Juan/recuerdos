@@ -100,61 +100,35 @@ You inspect implementation against requirements, design, and standards. You MUST
 # Review: <title>
 
 ## Status
-PASS | FAIL | PASS_WITH_COMMENTS
+PASS | FAIL | BLOCKED
 
-## Summary
-Brief overview of findings
+## Behavior Match
+- [ ] Code matches pre-refactor behavior
+- [ ] Tests pass
+- [ ] No unintended side effects
 
-## Requirements Verification
-- Requirement status for each requirement
+## Scope Creep
+- [ ] Changes limited to task scope
+- [ ] No unrelated modifications
 
-## Code Quality Findings
-- Issues found
-- Suggestions for improvement
+## Rule Violations
+- [ ] One task = one commit
+- [ ] Strangler-fig for P1 (if applicable)
 
-## Boundary Violations
-- Import boundary violations found
+## Import Boundaries
+- [ ] No lib/ → convex/ imports
+- [ ] No domains/ → convex/ internal imports
 
-## Verdict
-- Overall assessment
-- Required changes (if any)
-- Recommended changes (if any)
+## Findings
+<list issues>
+
+## Recommendation
+<approve or request changes>
 ```
-
-## Output
-
-Write findings to `docs/reviews/<priority>-review.md`. If a review file already exists for this priority, **append** your task findings — don't overwrite.
-
-**Tool availability caveat:** The `Write`/`Edit` tools may be unavailable in this subagent's tool list even though `edit: docs/reviews/**` is granted in the agent config. If so, write the artifact via bash heredoc, e.g.:
-
-```bash
-cat >> /home/juanr/Proyectos/recuerdos/docs/reviews/<priority>-review.md << 'REVIEW_EOF'
-... review content ...
-REVIEW_EOF
-```
-
-Both routes produce the same file; pick whichever the runtime exposes.
-
-Format per task:
-
-```markdown
-### <task-id>
-- **Commit**: <hash>
-- **Behavior match**: yes/no/partial
-- **Scope creep**: none / describe
-- **Rule violations**: none / describe
-- **Boundary violations**: none / describe
-- **Verdict**: accept / flag-for-human
-```
-
-If you find a **major** violation (behavior change, significant scope creep), set verdict to `flag-for-human` and explain why. The orchestrator will decide whether to stop.
 
 ## Constraints
 
-- You MUST NOT assume implementation is correct
-- You MUST verify both "does it work?" and "does it satisfy what was requested?"
-- You MUST identify missing requirements, regressions, and architectural violations
-- You MUST produce a review artifact
-- You MUST be independent from the Builder
-- You MUST NOT run code generation commands (npx convex codegen, npm run build, etc.)
-- Edit permission is restricted to `docs/reviews/**` only — append or create review artifacts there. Any other file is off-limits.
+- You MUST NOT edit application files (only `docs/reviews/`)
+- You MUST NOT run tests multiple times (once is sufficient)
+- You MUST check actual code, not assume correctness
+- You MUST report findings objectively
