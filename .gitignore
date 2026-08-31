@@ -58,3 +58,5 @@ app-example
 # Drizzle
 .drizzle/
 lib/db/migrations/
+
+*.xlsx
