@@ -2,6 +2,9 @@
 
 Last updated: 2026-08-31
 
+## Documentation migration (2026-08-31)
+- [x] docs progressive-disclosure migration — done (`bb2ecf76`): AGENTS.md 669 → 99 lines (router only); `docs/README.md` → `docs/INDEX.md` canonical router; new `docs/architecture/` (map, local-first, conventions, validation, convex-ops), `docs/projects/` (local-ai, wealth, sync-logging, performance), `docs/reference/` (sync-pitfalls, ui-patterns, local-data-hooks), `docs/history/` (local-first-migration, local-first-audit, preserved verbatim); new area indexes for reviews (60), decisions, designs, projects, reference, history; `tasks/INDEX.md` rewritten as canonical active-work state with statuses re-verified against git; ROADMAP item 2 marked shipped (`baddb1c8`); stale task statuses corrected; broken `docs/sync-pitfalls.md` / `docs/ui-patterns.md` / `docs/deployment/web.md` links fixed; agent configs (`.opencode`, `.github`, `agents/pi`) re-routed; code-comment path references updated (comments only).
+
 For a concise current map, read [`docs/project-status.md`](project-status.md).
 This file retains the complete historical task and deviation record.
 Historical entries below retain their original checkbox/`done` wording for
