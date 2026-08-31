@@ -9,6 +9,7 @@ permission:
   bash:
     "*": deny
     "git status": allow
+    "git status && *": allow
     "git log": allow
     "git log *": allow
     "git diff": allow
