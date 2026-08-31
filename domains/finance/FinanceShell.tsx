@@ -1,4 +1,5 @@
 import { FinanceScopeProvider } from '@/domains/finance/context/FinanceScopeProvider';
+import { FinanceSectionChips } from '@/domains/finance/components/FinanceSectionChips';
 import { t } from '@/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { InteractionManager, View } from 'react-native';
@@ -117,7 +118,12 @@ export function FinanceShell() {
   useEffect(() => { if (!marked.current) { marked.current = true; markPerformanceOnce('finance.route-mounted') } }, [])
   return (
     <FinanceScopeProvider>
-      <FinanceRouteContent />
+      <View style={{ flex: 1 }}>
+        <FinanceSectionChips />
+        <View style={{ flex: 1 }}>
+          <FinanceRouteContent />
+        </View>
+      </View>
     </FinanceScopeProvider>
   );
 }

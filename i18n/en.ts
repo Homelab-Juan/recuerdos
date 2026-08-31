@@ -85,12 +85,19 @@ const en = {
   },
   tabs: {
     home: "Home",
+    nav_home: "Home",
+    hogar: "Household",
     workouts: "Workouts",
     routines: "Routines",
     health: "Health",
     finance: "Finance",
     social: "Social",
     wealth: "Wealth",
+  },
+  hogar: {
+    title: "Household",
+    empty_title: "Coming soon",
+    empty_description: "Pets, Chores, Pantry",
   },
   app: {
     name: "recuerdos",

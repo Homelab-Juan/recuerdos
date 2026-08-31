@@ -1,13 +1,8 @@
-import { Sidebar } from '@/components/ui/Sidebar';
 import {
   HeaderHomeTitle,
-  HeaderMenuButton,
   HeaderRightActions,
 } from '@/components/layout/Header';
-import { FINANCE_NAV_ITEMS } from '@/domains/finance';
-import { HEALTH_NAV_ITEMS } from '@/domains/health';
-import { WORKOUT_NAV_ITEMS } from '@/domains/workouts';
-import { BottomNav } from '@/shared/ui/components/BottomNav';
+import { GlobalTabBar } from '@/components/layout/GlobalTabBar';
 import { useTheme } from '@/shared/ui/theme';
 import { themes } from '@/shared/ui/theme/themes';
 import { V, VFont } from '@/shared/ui/theme/victorianTokens';
@@ -15,46 +10,32 @@ import { WallpaperBackground } from '@/shared/ui/victorian';
 import { DefaultTheme, ThemeProvider as NavThemeProvider } from "expo-router/react-navigation";
 import { useAuthState } from '@/lib/auth';
 import { useRestore } from '@/domains/settings/hooks/useRestore';
-import { Stack, usePathname, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Stack, usePathname } from 'expo-router';
+import { useEffect, useMemo, useRef } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { t } from '@/i18n';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
-function BottomNavigation() {
+function GlobalTabNavigation() {
   const pathname = usePathname();
-  const router = useRouter();
   const { isAuthenticated } = useAuthState();
 
-  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social') || pathname.startsWith('/workouts') || pathname.startsWith('/health')) {
+  if (pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social')) {
     return null;
   }
 
-  const navItems = pathname.startsWith('/health')
-    ? HEALTH_NAV_ITEMS
-    : pathname.startsWith('/finance')
-      ? FINANCE_NAV_ITEMS
-      : WORKOUT_NAV_ITEMS;
-
-  const handlePress = (href: string) => {
-    router.navigate(href as any);
-  };
-
   if (!isAuthenticated) return null;
 
-  return (
-    <BottomNav items={navItems} activePath={pathname} onPress={handlePress} />
-  );
+  return <GlobalTabBar />;
 }
 
-function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
+function StackNavigator() {
   const { themeName, colors } = useTheme();
   const isModern = themeName === 'modern';
   const headerTintColor = isModern ? (themes[themeName].colors.onSurface ?? themes[themeName].colors.text) : V.text;
   const headerFont = isModern ? {} : VFont.heading;
   const sharedHeaderOptions = {
     title: t('app.name'),
-    headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
     headerTitle: HeaderHomeTitle,
     headerRight: HeaderRightActions,
   };
@@ -94,6 +75,7 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         <Stack.Screen name="workouts" options={sharedHeaderOptions} />
         <Stack.Screen name="health" options={sharedHeaderOptions} />
         <Stack.Screen name="finance" options={sharedHeaderOptions} />
+        <Stack.Screen name="hogar" options={sharedHeaderOptions} />
         <Stack.Screen name="social" options={sharedHeaderOptions} />
         <Stack.Screen
           name="settings/user"
@@ -112,62 +94,6 @@ export function AppShell() {
   useEffect(() => { if (!shellMarked.current) { shellMarked.current = true; markPerformanceOnce('startup.app-shell-mounted') } }, [])
   const { themeName, useWallpaper } = useTheme();
   const themeDef = themes[themeName];
-  const router = useRouter();
-  const [isSidebarOpen, setSidebarOpen] = useState(false);
-
-  const sidebarItems = useMemo(
-    () => [
-      {
-        id: 'home',
-        label: t('app.name'),
-        onPress: () => {
-          setSidebarOpen(false);
-          router.navigate('/');
-        },
-      },
-      {
-        id: 'exercise',
-        label: t('tabs.workouts'),
-        onPress: () => {
-          setSidebarOpen(false);
-          router.navigate('/workouts');
-        },
-      },
-      {
-        id: 'health',
-        label: t('tabs.health'),
-        onPress: () => {
-          setSidebarOpen(false);
-          router.navigate('/health');
-        },
-      },
-      {
-        id: 'finance',
-        label: t('tabs.finance'),
-        onPress: () => {
-          setSidebarOpen(false);
-          router.navigate('/finance');
-        },
-      },
-      {
-        id: 'wealth',
-        label: t('tabs.wealth'),
-        onPress: () => {
-          setSidebarOpen(false);
-          router.navigate('/finance/wealth');
-        },
-      },
-      {
-        id: 'home-life',
-        label: t('tabs.home'),
-        disabled: true,
-        onPress: () => {
-          setSidebarOpen(false);
-        },
-      },
-    ],
-    [router],
-  );
 
   const { isAuthenticated } = useAuthState();
   const {
@@ -186,7 +112,7 @@ export function AppShell() {
     }}>
       {useWallpaper && <WallpaperBackground />}
       <View className="flex-1">
-        <StackNavigator onOpenSidebar={() => setSidebarOpen(true)} />
+        <StackNavigator />
       </View>
       {restoreInBackground && (
         <View
@@ -220,8 +146,7 @@ export function AppShell() {
           )}
         </View>
       )}
-      <BottomNavigation />
-      <Sidebar isOpen={isSidebarOpen} onClose={() => setSidebarOpen(false)} items={sidebarItems} />
+      <GlobalTabNavigation />
     </View>
   );
 }
