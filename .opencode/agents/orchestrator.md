@@ -10,10 +10,13 @@ permission:
     "*": deny
     "git status": allow
     "git log": allow
+    "git log *": allow
     "git diff": allow
+    "git diff *": allow
     "git show": allow
     "git add": allow
     "git commit": allow
+    "git commit *": allow
     "git checkout": allow
     "ls": allow
     "find": allow
