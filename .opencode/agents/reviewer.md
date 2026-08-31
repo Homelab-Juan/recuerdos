@@ -37,6 +37,16 @@ permission:
     "tee": allow
     "printf": allow
     "echo": allow
+    "echo > /tmp/*": allow
+    "echo >> /tmp/*": allow
+    "cat > /tmp/*": allow
+    "cat >> /tmp/*": allow
+    "cat /tmp/*": allow
+    "cp * /tmp/*": allow
+    "mv * /tmp/*": allow
+    "touch /tmp/*": allow
+    "mkdir /tmp/*": allow
+    "ls /tmp*": allow
     "npm run test": allow
     "npm run lint": allow
     "npm run check-domains": allow

@@ -13,7 +13,17 @@ permission:
     "wc *": allow
     "head *": allow
     "cat *": allow
+    "cat > /tmp/*": allow
+    "cat >> /tmp/*": allow
+    "cat /tmp/*": allow
+    "echo > /tmp/*": allow
+    "echo >> /tmp/*": allow
+    "cp * /tmp/*": allow
+    "mv * /tmp/*": allow
+    "touch /tmp/*": allow
+    "mkdir /tmp/*": allow
     "ls *": allow
+    "ls /tmp*": allow
   read: allow
   glob: allow
   grep: allow
