@@ -42,7 +42,7 @@ No code was modified. Worktree remains clean.
 | `convex/workout/routines.ts`, `calendar.ts`, `workoutLogs.ts` | Legacy server functions | dead code | Local fitness repositories replaced these APIs. |
 | `convex/finance/goals.ts:106-298`, `convex/schema.ts:811-833` | Convex-only legacy domain | dead code | `trackerGoals` has no Drizzle table, local map, pull strategy, or upsert path. |
 | `domains/settings/hooks/useSyncStatus.ts:34,96-119` | Residual polling | cosmetic | Five-second polling remains, although it polls local SQLite rather than Convex. |
-| `lib/sync/useSyncEngine.ts:33`, `docs/local-first-migration/sync-watermark-status.md:17,117` | Documentation/config drift | cosmetic | Docs claim a 60-second backstop; actual configuration is 300 seconds. |
+| `lib/sync/useSyncEngine.ts:33`, `docs/history/local-first-migration/sync-watermark-status.md:17,117` | Documentation/config drift | cosmetic | Docs claim a 60-second backstop; actual configuration is 300 seconds. |
 | `domains/finance/hooks/useAccountForm.ts:350-353` | Migration TODO | cosmetic | Legacy `"credito"` normalization remains pending data cleanup. |
 
 ## Direct Convex Usage
@@ -136,8 +136,8 @@ The remaining `useCachedQuery` calls are live Convex subscriptions, not polling,
 - No `TODO` or `FIXME` comments were found under `convex/`.
 - Unrelated UI TODO: `domains/settings/components/SyncStatusIndicator.tsx:38`
 - Two migration documents contain TODO suggestions for theme/UI follow-up:
-  - `docs/local-first-migration/migration/phase3/task-08-update-sync-status-indicator.md:115-123`
-  - `docs/local-first-migration/migration/phase3/task-10-restore-screen-ui.md:122-128`
+  - `docs/history/local-first-migration/migration/phase3/task-08-update-sync-status-indicator.md:115-123`
+  - `docs/history/local-first-migration/migration/phase3/task-10-restore-screen-ui.md:122-128`
 
 ## Priority
 

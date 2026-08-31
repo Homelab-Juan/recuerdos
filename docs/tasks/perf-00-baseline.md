@@ -41,8 +41,8 @@ Inspect and change only the smallest necessary set. Likely inspection targets ar
   open/read timing boundaries;
 - `lib/sync/SyncEngine.ts`, `lib/sync/logger.ts`, and
   `lib/sync/providers/ConvexSyncProvider.ts` — sync-cycle diagnostics;
-- `docs/performance/app-performance-program.md` and
-  `docs/performance/query-catalog-template.md` — durable measurement decisions and
+- `docs/projects/performance/app-performance-program.md` and
+  `docs/projects/performance/query-catalog-template.md` — durable measurement decisions and
   catalog entries.
 
 Do not modify schema, migrations, native files, package files, tests, or production

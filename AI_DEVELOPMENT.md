@@ -6,14 +6,16 @@ This document defines the AI development lifecycle for the Recuerdos project. It
 
 ## Required session orientation
 
-Every task starts by reading `AGENTS.md` → `AI_DEVELOPMENT.md` →
-`docs/CONTROL.md` → `docs/README.md` → `docs/project-status.md` →
-`docs/refactor-state.md`, in
-that order. `docs/project-status.md` is the concise current map of open paths
-and recommended work; `docs/refactor-state.md` is the historical/task ledger
-and durable record of commits, blockers, deviations, and backlog. Before
-editing or staging, inspect `git status`, identify unrelated dirty-worktree
-changes, preserve them, and stage only files owned by the current task.
+Every task starts by reading `AGENTS.md` → `docs/INDEX.md` →
+`docs/CONTROL.md` → `docs/tasks/INDEX.md`, in that order, then routing the
+request per the table in `AGENTS.md` (architecture → `docs/architecture/`,
+decisions → `docs/decisions/`, projects → `docs/projects/`, history →
+`docs/history/`, references → `docs/reference/`). `docs/project-status.md` is
+the concise current map of open paths; `docs/refactor-state.md` is the
+historical/task ledger and durable record of commits, blockers, deviations,
+and approved backlog. Before editing or staging, inspect `git status`,
+identify unrelated dirty-worktree changes, preserve them, and stage only files
+owned by the current task.
 
 The current improvement areas are: offline-first reconciliation/conflict
 protocol; startup/sync performance; UI preload and runtime evidence; the
@@ -38,8 +40,8 @@ The control-plane agent. Coordinates work without implementing code.
 **Permissions:** Read-only inspection and coordination checks, coordination-document edits under `docs/`, Git commits, and delegation to subagents. Verification and test execution belong to Reviewer.
 
 **Responsibilities:**
-- Read `docs/refactor-state.md` for current state
-- Read `docs/README.md` and `docs/project-status.md` for the current map and open paths
+- Read `docs/tasks/INDEX.md` for current state; `docs/refactor-state.md` for history/deviations
+- Read `docs/INDEX.md` and `docs/project-status.md` for the current map and open paths
 - Determine next task based on dependencies
 - Delegate to Planner, Builder, and Reviewer
 - Run read-only coordination checks needed to prepare or hand off work
@@ -168,18 +170,18 @@ Any agent joining from a fresh session must:
 
 ```
 1. Read AGENTS.md
-2. Read AI_DEVELOPMENT.md
+2. Read docs/INDEX.md
 3. Read docs/CONTROL.md
-4. Read docs/README.md
-5. Read docs/project-status.md
-6. Read docs/refactor-state.md
-7. Inspect Git status/history and preserve unrelated changes
-8. Continue from documented state
+4. Read docs/tasks/INDEX.md
+5. Route the request (architecture / decisions / projects / history / reference)
+6. Inspect Git status/history and preserve unrelated changes
+7. Continue from documented state
 ```
 
 ## Persistent Context Rules
 
-- **`docs/refactor-state.md`** is the primary state file
+- **`docs/tasks/INDEX.md`** is the canonical active-work state;
+  **`docs/refactor-state.md`** is the durable historical ledger
 - Do NOT maintain project knowledge through conversation history
 - Persist facts in `docs/` and Git
 - A fresh AI session must reconstruct project state from Git alone

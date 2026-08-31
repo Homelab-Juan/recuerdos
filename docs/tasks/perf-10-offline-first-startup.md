@@ -1,7 +1,7 @@
 # perf-10 — Offline-first startup and background reconciliation
 
 **Priority:** P1  
-**Status:** pending  
+**Status:** completed (commit `d5098eb`; review `../reviews/p1-perf-10-review.md`)  
 **Depends on:** `bug-finance-overview-warm-loading` (done), current local-first dashboard work (done)
 
 ## Objective

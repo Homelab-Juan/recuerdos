@@ -37,7 +37,7 @@ const en = {
     social_invite_not_pending: "The group invite is no longer pending.",
     social_invite_expired: "The group invite has expired.",
     social_invite_token_invalid: "The invite token is invalid.",
-    // ── AI / local model layer (docs/local-ai/02-types-interfaces.md) ──
+    // ── AI / local model layer (docs/projects/local-ai/02-types-interfaces.md) ──
     ai_invalid_input: "Extraction needs either an image or text, but not both.",
     ai_model_unavailable: "The AI model is not installed. Go to Settings to download it.",
     ai_schema_validation: "The model returned an unexpected result. Please try again.",
@@ -424,7 +424,7 @@ const en = {
     receipt_model_missing: "AI model not installed. Download it in Settings.",
     receipt_store_suggestion: "Receipt suggestion: {name}",
     receipt_category_suggestion: "Receipt suggestion: {name}",
-    // ── Receipt scanning / canonical pipeline (docs/local-ai/09-ui-wiring.md) ──
+    // ── Receipt scanning / canonical pipeline (docs/projects/local-ai/09-ui-wiring.md) ──
     receipt_capture_camera: "Take photo",
     receipt_capture_library: "Choose from library",
     receipt_processing: "Preparing image…",
@@ -1255,11 +1255,11 @@ const en = {
     ai_model_not_installed: "Not installed",
     ai_model_download_error: "Error downloading model.",
     ai_model_go_to_settings: "Go to Settings",
-    // ── AI model management (docs/local-ai/08-model-management.md) ──
+    // ── AI model management (docs/projects/local-ai/08-model-management.md) ──
     // ── Settings tabs ──
     general_tab: "General",
     ai_models_tab: "AI Models",
-    // ── Cloud models (docs/local-ai/12-gemini-api-driver.md) ──
+    // ── Cloud models (docs/projects/local-ai/12-gemini-api-driver.md) ──
     ai_model_cloud_title: "Cloud models",
     ai_model_api_key: "Gemini API Key",
     ai_model_api_key_placeholder: "Enter your Gemini API key",

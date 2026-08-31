@@ -1,11 +1,11 @@
 # Fixes — Local-First Migration Completion
 
-**Status:** Archived — merged into `docs/migration/phase4/README.md`  
+**Status:** Archived — merged into `../migration/phase4/README.md`  
 **Goal:** Close the remaining gaps identified in the local-first migration audit and bring the implementation to 100% completion.  
-**Style:** Same task-per-file format as `docs/migration/phase{1,2,3,4}`.
+**Style:** Same task-per-file format as `../migration/phase{1,2,3,4}`.
 
 > This plan has been completed and merged into Phase 4 of the migration docs.
-> See `docs/migration/phase4/README.md` for the final checklist and verification results.
+> See `../migration/phase4/README.md` for the final checklist and verification results.
 
 ---
 

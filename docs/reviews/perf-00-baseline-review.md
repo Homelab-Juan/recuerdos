@@ -16,7 +16,7 @@ The closure documentation is internally mostly aligned and appropriately avoids 
 - **Backlog suggestion:** Pass. `perf-01-query-runtime-contract-and-finance-inventory` is clearly marked as suggested/uncreated, while missing Android 10 and evidence-matrix work is described as later follow-up rather than silently folded into that task.
 
 ## Code Quality Findings
-- The closure language is careful overall, but the sentence at `docs/performance/perf-00-baseline.md:386` (“not a blocker”) is potentially misleading against the program’s Android 10 adoption criterion. Clarify that it is not a blocker to accepting this limited report, never to optimization adoption.
+- The closure language is careful overall, but the sentence at `docs/projects/performance/perf-00-baseline.md:386` (“not a blocker”) is potentially misleading against the program’s Android 10 adoption criterion. Clarify that it is not a blocker to accepting this limited report, never to optimization adoption.
 - The historical review documents contain earlier FAIL conclusions and stale intermediate claims. They are correctly append-only review history, but should not be read as the current status without the task/report/state records; this review should be the current quality-gate result.
 - `npm run test` was intentionally not run, per the review request for this docs-only closure. No test result is asserted here.
 

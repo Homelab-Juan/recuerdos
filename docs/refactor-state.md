@@ -68,13 +68,19 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - Category visibility correctness is blocked/not committed: the full test suite includes a directly related stale `useFinanceCategories` contract failure after changing `listAll` to require `userId`. No security-sensitive change was committed; reconcile the test/API contract before retrying.
 
 ## Backlog / Suggested next steps
+
+> Canonical current status of every item below lives in
+> [`tasks/INDEX.md`](tasks/INDEX.md). This section is the durable ledger of
+> user-approved suggestions: do not infer current state from the checkboxes
+> here, and keep new approved entries appended at the bottom.
+
 - [x] finance-budget-month-calendar — completed in `baddb1c8`: Dashboard `Mes` calendar modal with shared monthly planning projection.
 - [x] finance-account-monthly-funding — completed in `baddb1c8`: Budget per-account monthly requirement and transfer-needed view.
 - [ ] sync-conflict-protocol — design versioned base/local/remote snapshots and optimistic concurrency checks before applying remote overwrites.
 - [ ] sync-durable-conflicts — add user-scoped durable conflict records with Keep local, Keep remote, and Review later actions.
 - [ ] sync-field-level-merge-ui — support three-way field merging and prompt only when both devices changed the same field.
 - [x] perf-10-offline-first-startup — done (`d5098eb`): Phase 1 decouples the first frame from Convex auth/restore/sync, hydrates a cache-only local session scope, and preserves cached dashboard usability offline. Conflict detection, durable conflict records, and resolution UI remain later phases.
-- [x] perf-00-baseline — accepted with limitations (2026-08-28): coarse Android release-APK evidence from Android 15/API 35 physical hardware and an API 37 emulator is accepted only for limited documentation closure and starting architecture discovery; Android 10/API 29, runtime instrumentation, the full diagnostic matrix, and offline/restore/logout evidence remain follow-ups. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. No causal bottleneck ranking or optimization claim was made. See `docs/performance/perf-00-baseline.md`.
+- [x] perf-00-baseline — accepted with limitations (2026-08-28): coarse Android release-APK evidence from Android 15/API 35 physical hardware and an API 37 emulator is accepted only for limited documentation closure and starting architecture discovery; Android 10/API 29, runtime instrumentation, the full diagnostic matrix, and offline/restore/logout evidence remain follow-ups. Android 10/API 29 and runtime evidence remain required before adopting or claiming measured optimizations. No causal bottleneck ranking or optimization claim was made. See `docs/projects/performance/perf-00-baseline.md`.
 - [x] perf-01-query-runtime-contract-and-finance-inventory — done (`a447106`): bounded slice migrated Transactions to the runtime; logout wiring and FIN-00/FIN-02 migration remain follow-ups.
 - [x] perf-02-budget-runtime-migration — done (`2b2b3a6`).
 - [x] perf-03-dashboard-runtime-migration — done (`77b2e69`).

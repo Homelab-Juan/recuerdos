@@ -62,7 +62,7 @@ The current report is factually corrected regarding the release APK: the product
 ### Code Quality Findings
 - No production behavior change, sync scheduling change, navigation/mounting change, concurrency policy change, schema/migration change, package change, or web-script change was found in the inspected diff.
 - The instrumentation does not provide the full requested first-frame/interactive, repository SQL, complete SyncEngine cycle, authenticated Finance, restore, or logout metrics; the report correctly lists these as missing rather than presenting the smoke run as a full baseline.
-- The prior report's statements that no APK was installed/launched and that an EAS build was blocked are stale relative to `docs/performance/perf-00-baseline.md`; the current report correctly states local APK success and emulator install/launch.
+- The prior report's statements that no APK was installed/launched and that an EAS build was blocked are stale relative to `docs/projects/performance/perf-00-baseline.md`; the current report correctly states local APK success and emulator install/launch.
 
 ### Verification Results
 - `npm run test`: FAIL — 159 files passed; 2 failed; 1484 tests passed; 2 failed. Failures are `convex/tests/transactionTime.test.ts` and `domains/finance/screens/LoanDetailScreen.test.ts`. Both are listed in the current `docs/refactor-state.md` pre-existing failure inventory, so no new task regression was identified.

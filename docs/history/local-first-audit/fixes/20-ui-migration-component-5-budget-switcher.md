@@ -26,7 +26,7 @@ steps 1-2 (`17-ui-migration-components-1-2.md`), step 3
   `budgetRepository.syncWithRecurrings(userId, budgetId)` (line 237) porting
   the server mutation (`convex/finance/budgets.ts:550`), exported on the
   repository object (line 295). Signature note: doc 11's sketch and the older
-  `docs/local-first-migration/fixes-local-first/task-12-budget-screen.md` suggested `(userId, monthKey)`, but the actual
+  `docs/history/local-first-migration/fixes-local-first/task-12-budget-screen.md` suggested `(userId, monthKey)`, but the actual
   mutation takes an explicit `budgetId` argument and never uses `monthKey`, so
   the faithful signature is `(userId, budgetId)` — matching the component's
   `active._id` (see the ID verification below).

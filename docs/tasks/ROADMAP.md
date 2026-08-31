@@ -1,11 +1,12 @@
 # Recuerdos — Roadmap & Agent Operating Guide
 
-Read this file FIRST, every session, before touching any task. It exists so a
-smaller/cheaper model can resume this work in a fresh session without Juan
-having to re-explain decisions already made. It does not replace
-`docs/tasks/INDEX.md` — keep filing individual task contracts there as usual,
-kebab-case filenames, one file per task. This file is the ordering and the
-house rules that sit above those individual files.
+Product backlog + house rules. Read it when choosing the next product feature
+or when a request touches roadmap scope; `docs/tasks/INDEX.md` is the
+canonical active-work state and this file does not replace it — keep filing
+individual task contracts there (kebab-case filenames, one file per task).
+This file holds the ordering and the house rules that sit above individual
+tasks. It exists so a smaller/cheaper model can resume this work in a fresh
+session without Juan having to re-explain decisions already made.
 
 ## House rules (earned the hard way — follow without being asked)
 
@@ -56,10 +57,11 @@ Status legend: `[ ]` not speced yet · `[c]` contract written, ready to run ·
 `[x]` shipped (append the commit hash when you close one out)
 
 1. `[x] — shipped, commit dfc36c42` **Global navigation redesign** — fixed 5-tab bar (Home, Finanzas, Entreno, Salud, Hogar), hamburger menu removed, Finance's 5 internal sections become a horizontal chip row under the header instead of a second bottom bar. Contract: `docs/tasks/global-navigation-redesign.md`. This is the foundation everything else below sits on top of — do this one first.
-2. `[ ]` **Calendar-month "Mes" view** — inspired by the household budget
-   Excel's "Mes actual" sheet, but calendar-month semantics only (the true
-   payroll-cycle version is deliberately deferred, see item 8). Not yet
-   speced — ask Claude to write the contract when this comes up.
+2. `[x] — shipped, commit baddb1c8` **Calendar-month "Mes" view** — the
+   Dashboard `Mes` calendar modal with shared monthly planning projection
+   (`finance-budget-month-calendar` + `finance-account-monthly-funding`).
+   Calendar-month semantics only; the true payroll-cycle version is
+   deliberately deferred (item 7).
 3. `[ ]` **Hogar → Mascotas** — vet/grooming expenses. Reuses existing
    Finance category/store/transaction linkage plus one lightweight "pet"
    entity for multi-pet attribution; deliberately NOT a new domain schema.
@@ -77,11 +79,10 @@ Status legend: `[ ]` not speced yet · `[c]` contract written, ready to run ·
      `goalRepository.ts`/`goalProgress.ts` state before picking it up.
    - Wishlist/Extras — lives inside the Hogar tab (not a 6th Finance chip;
      it has no recurring/goal mechanics of its own).
-   - Bill/payment due-date calendar view — pure aggregation over existing
-     `finance_recurring` + loan amortization + transaction data, no new
-     schema. Sequence after `finance-calendar-density-redesign` (already
-     in-progress per `INDEX.md`) closes, so they don't fight over the same
-     calendar-cell code path.
+    - Bill/payment due-date calendar view — pure aggregation over existing
+      `finance_recurring` + loan amortization + transaction data, no new
+      schema. `finance-calendar-density-redesign` is now closed (`638dedc4`),
+      so the calendar-cell code path is free to build on.
 6. `[ ]` **Hogar → Despensa** — pantry inventory with unit costs, aimed at
    estimating meal costs. Biggest lift of everything in Hogar (closer to a
    small inventory-management feature than a simple tracker) — deliberately

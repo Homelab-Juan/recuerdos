@@ -4,7 +4,7 @@
 FAIL
 
 ## Summary
-The hook migration preserves the requested read sequencing, public return shape, callbacks, runtime key/scopes, and runtime coalescing behavior. Focused tests pass and `git diff --check` is clean. However, the working tree also changes `docs/performance/query-catalog.md`, despite the task requiring migration only in `useBudgetScreenData.ts`; this is scope creep and blocks acceptance.
+The hook migration preserves the requested read sequencing, public return shape, callbacks, runtime key/scopes, and runtime coalescing behavior. Focused tests pass and `git diff --check` is clean. However, the working tree also changes `docs/projects/performance/query-catalog.md`, despite the task requiring migration only in `useBudgetScreenData.ts`; this is scope creep and blocks acceptance.
 
 ## Requirements Verification
 - **Runtime migration:** yes — `useQueryRuntime` is used.
@@ -14,7 +14,7 @@ The hook migration preserves the requested read sequencing, public return shape,
 - **Runtime key/scopes:** yes for authenticated users — key is `user:${userId}:finance.budget-screen-data:v1`; scopes are exactly `finance_budgets`, `finance_budget_rules`, `finance_categories`, and `share_grants`.
 - **refreshKey / duplicate reads:** yes — refresh invalidates the keyed runtime entry, and the runtime coalesces an in-flight load rather than starting an overlapping read. `writeCount` remains compatibility-only.
 - **Archive/restore:** yes — callback repository calls and arguments are unchanged.
-- **Scope:** no — `docs/performance/query-catalog.md` was modified in addition to the sole requested implementation file.
+- **Scope:** no — `docs/projects/performance/query-catalog.md` was modified in addition to the sole requested implementation file.
 - **Commit sequencing:** no violation observed; task explicitly says no commit is part of this task. The implementation is currently uncommitted.
 
 ## Code Quality Findings
@@ -32,4 +32,4 @@ The hook migration preserves the requested read sequencing, public return shape,
 
 ## Verdict
 - **flag-for-human**
-- **Blocker:** revert the out-of-scope `docs/performance/query-catalog.md` change, or obtain explicit approval to include it. After that, the implementation itself is acceptable based on the verified behavior.
+- **Blocker:** revert the out-of-scope `docs/projects/performance/query-catalog.md` change, or obtain explicit approval to include it. After that, the implementation itself is acceptable based on the verified behavior.

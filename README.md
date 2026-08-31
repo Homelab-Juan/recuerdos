@@ -125,10 +125,13 @@ Notable tables (see `convex/schema.ts`):
 IDs are UUID v4 generated client-side (`lib/sync/idGenerator.ts`); no server
 round-trip on inserts.
 
-**Before touching sync code, read [`docs/sync-pitfalls.md`](docs/sync-pitfalls.md).**
-Also see [`docs/ui-patterns.md`](docs/ui-patterns.md) for shared UI patterns and
-[`docs/deployment/web.md`](docs/deployment/web.md) for the release/rollout
-runbook.
+**Before touching sync code, read [`docs/reference/sync-pitfalls.md`](docs/reference/sync-pitfalls.md).**
+Also see [`docs/reference/ui-patterns.md`](docs/reference/ui-patterns.md) for
+shared UI patterns. The web release/rollout runbook is summarized in
+[`docs/architecture/convex-ops.md`](docs/architecture/convex-ops.md) (Dockerfile,
+Helm chart, CI/CD workflows).
+
+Agents: start at [`AGENTS.md`](AGENTS.md) → [`docs/INDEX.md`](docs/INDEX.md).
 
 ## Conventions
 
@@ -201,7 +204,7 @@ Run a single file: `npm run test -- --run <path>`, or `npx vitest` for watch.
 - CI builds multi-arch images and pushes the chart to
   `oci://ghcr.io/<org>/<repo>` on `main`. CD (`web-deploy.yml`) is
   manual-only; image and chart version independently.
-- Full runbook: [`docs/deployment/web.md`](docs/deployment/web.md).
+- Deployment scripts and commands: [`docs/architecture/convex-ops.md`](docs/architecture/convex-ops.md).
 
 ## Legacy / Starter Leftovers
 

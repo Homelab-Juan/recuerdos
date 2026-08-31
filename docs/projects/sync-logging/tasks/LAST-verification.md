@@ -8,14 +8,14 @@ context. Run it once all numbered tasks (01–10) are `DONE`.
 
 ## Goal
 
-Verify the full implementation against the original design intent in `docs/sync-logging/00-plan.md`,
+Verify the full implementation against the original design intent in `docs/projects/sync-logging/00-plan.md`,
 not just each task's local acceptance criteria. Catch integration issues between tasks, drift
 from the plan, and PII leakage. Produce a written report.
 
 ## Steps
 
-1. Re-read `docs/sync-logging/00-plan.md` fully.
-2. Read every task file under `docs/sync-logging/tasks/` and its acceptance criteria.
+1. Re-read `docs/projects/sync-logging/00-plan.md` fully.
+2. Read every task file under `docs/projects/sync-logging/tasks/` and its acceptance criteria.
 3. Inspect the actual implementation (all files created/modified across tasks) and check,
    end-to-end, that:
    - `syncCycleId` is generated once per cycle and present on every log row in that cycle,
@@ -41,7 +41,7 @@ from the plan, and PII leakage. Produce a written report.
 
 ## Deliverable
 
-Write your findings to `docs/sync-logging/tasks/VERIFICATION_REPORT.md`:
+Write your findings to `docs/projects/sync-logging/tasks/VERIFICATION_REPORT.md`:
 
 - Summary verdict (pass / pass-with-issues / fail).
 - A checklist of each verification item above with pass/fail + evidence (file:line).

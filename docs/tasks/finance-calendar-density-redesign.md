@@ -1,6 +1,6 @@
 # finance-calendar-density-redesign
 
-Status: in-progress
+Status: completed (commit `638dedc4`; review `../reviews/finance-calendar-density-redesign-final-review.md` PASS)
 Owner: Orchestrator → Builder → Reviewer
 Dependencies: `finance-budget-month-calendar` completed in `a63c5e19`
 

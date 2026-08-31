@@ -1,5 +1,8 @@
 # Remaining `useCachedQuery` inventory
 
+Status: `needs-triage` (inventory, not yet a scoped task contract)
+GitHub: #12
+
 Inventory from the requested non-test, non-generated search. The 27 matches
 include actual invocations as well as imports, implementation, and comments;
 non-invocation matches are marked explicitly so they are not mistaken for

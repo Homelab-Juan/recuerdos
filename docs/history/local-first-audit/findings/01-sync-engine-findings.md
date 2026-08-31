@@ -302,7 +302,7 @@ The watermark subscription may trigger another pull when the owner watermark is 
 
 - `convex/sync/index.ts:1715-1719` creates one server-side `now` per query invocation, but it is not returned as a stable upper-bound cursor.
 - `convex/sync/index.ts:1362-1376` labels rows with the query invocation timestamp rather than each row’s actual `updatedAt`.
-- `docs/local-first-migration/sync-pitfalls.md:144-157` documents the same class of timestamp advancement hazard.
+- `docs/reference/sync-pitfalls.md:144-157` documents the same class of timestamp advancement hazard.
 
 ### Open Questions
 

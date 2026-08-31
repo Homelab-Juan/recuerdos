@@ -37,7 +37,7 @@ const es = {
     social_invite_not_pending: "La invitación al grupo ya no está pendiente.",
     social_invite_expired: "La invitación al grupo ha caducado.",
     social_invite_token_invalid: "El token de invitación no es válido.",
-    // ── AI / local model layer (docs/local-ai/02-types-interfaces.md) ──
+    // ── AI / local model layer (docs/projects/local-ai/02-types-interfaces.md) ──
     ai_invalid_input: "La extracción necesita una imagen o un texto, pero no ambos.",
     ai_model_unavailable: "El modelo de IA no está instalado. Ve a Ajustes para descargarlo.",
     ai_schema_validation: "El modelo devolvió un resultado inesperado. Inténtalo de nuevo.",
@@ -424,7 +424,7 @@ const es = {
     receipt_model_missing: "Modelo de IA no instalado. Descárgalo en Ajustes.",
     receipt_store_suggestion: "Sugerencia del recibo: {name}",
     receipt_category_suggestion: "Sugerencia del recibo: {name}",
-    // ── Receipt scanning / canonical pipeline (docs/local-ai/09-ui-wiring.md) ──
+    // ── Receipt scanning / canonical pipeline (docs/projects/local-ai/09-ui-wiring.md) ──
     receipt_capture_camera: "Hacer foto",
     receipt_capture_library: "Elegir de la galería",
     receipt_processing: "Preparando imagen…",
@@ -1256,11 +1256,11 @@ const es = {
     ai_model_not_installed: "No instalado",
     ai_model_download_error: "Error al descargar el modelo.",
     ai_model_go_to_settings: "Ir a Ajustes",
-    // ── AI model management (docs/local-ai/08-model-management.md) ──
+    // ── AI model management (docs/projects/local-ai/08-model-management.md) ──
     // ── Settings tabs ──
     general_tab: "General",
     ai_models_tab: "Modelos de IA",
-    // ── Cloud models (docs/local-ai/12-gemini-api-driver.md) ──
+    // ── Cloud models (docs/projects/local-ai/12-gemini-api-driver.md) ──
     ai_model_cloud_title: "Modelos cloud",
     ai_model_api_key: "Clave de API de Gemini",
     ai_model_api_key_placeholder: "Introduce tu clave de API de Gemini",

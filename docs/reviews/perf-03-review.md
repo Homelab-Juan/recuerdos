@@ -24,7 +24,7 @@ The migration uses the requested repository methods, versioned keys, four scopes
 - No new finance-hook to convex import was introduced. Targeted grep found no new violation; the full script was unavailable under execution policy.
 
 ## Scope and Rule Findings
-- `docs/performance/query-catalog.md`, `.opencode/agents/reviewer.md`, and `domains/finance/hooks/useDashboardData.test.ts` are unrelated/out of scope. The task says migrate only the hook and no runtime tests.
+- `docs/projects/performance/query-catalog.md`, `.opencode/agents/reviewer.md`, and `domains/finance/hooks/useDashboardData.test.ts` are unrelated/out of scope. The task says migrate only the hook and no runtime tests.
 - No commit is part of this task, so no one-commit violation applies.
 
 ## Verification

@@ -28,7 +28,7 @@ import {
  * for the future real-implementation task, NOT a blocker — the stub returns
  * false regardless of region.
  *
- * @see docs/local-ai/01-overview.md (non-goals)
+ * @see docs/projects/local-ai/01-overview.md (non-goals)
  */
 export class AppleFoundationDriver implements LocalModelDriver {
   readonly id = DRIVER_IDS.appleFoundation;

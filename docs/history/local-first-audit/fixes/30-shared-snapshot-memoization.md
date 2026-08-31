@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-03
 **Status:** implemented; production-confirmation pending (see below)
-**Related:** `docs/local-first-audit/findings/17-convex-io-investigation.md` §7 Part 3
+**Related:** `docs/history/local-first-audit/findings/17-convex-io-investigation.md` §7 Part 3
 
 ## Summary
 

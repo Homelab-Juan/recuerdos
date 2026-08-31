@@ -54,7 +54,7 @@ and adds `useOptimisticConvexMutation` (only used by `EditableBudgetCell`).
 
 `useCachedQuery` therefore stays. It would only become deletable if `useViewer`
 were replaced by `useCurrentUserId()` everywhere (a known migration path,
-documented in `docs/local-first-migration/migration/phase2/task-21-migrate-finance-hooks-loans-budgets-goals.md`),
+documented in `docs/history/local-first-migration/migration/phase2/task-21-migrate-finance-hooks-loans-budgets-goals.md`),
 social were migrated, and the share modals stopped reading friends from Convex.
 `lib/convex/queries.ts` additionally survives because ~30 files import the `Id`
 type from it (`import type { Id } from '@/lib/convex/queries'`); even with all
@@ -259,7 +259,7 @@ amount/frequency/monthOfYear. Bumps owner + budget-resource watermarks.
 ### Local equivalent today
 
 **None.** No repository method implements "sync budget rules from recurrings."
-`docs/local-first-migration/fixes-local-first/task-12-budget-screen.md` already
+`docs/history/local-first-migration/fixes-local-first/task-12-budget-screen.md` already
 sketches exactly this port as `budgetRepository.syncWithRecurrings(userId,
 monthKey)`. The needed building blocks exist: `recurringRepository.list(userId)`
 (own + shared-account), `budgetRuleRepository.create` / `update` / `getById` /

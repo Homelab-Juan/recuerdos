@@ -92,7 +92,7 @@ retries occur. A fixed five-minute interval alone would be at most 576 pull
 starts per device per day, before foreground and pagination effects.
 
 The design document says the pull is optimized and that the original 143 MB/day
-reactive query was avoided (`docs/local-first-migration/sync-watermark-design.md:9-16`).
+reactive query was avoided (`docs/history/local-first-migration/sync-watermark-design.md:9-16`).
 The current implementation has a five-minute backstop, while the status document
 still describes a 60-second interval (`sync-watermark-status.md:113-120`); the
 source is authoritative for current behavior.
@@ -311,7 +311,7 @@ sent.
   shared grants are now confirmed, and the arithmetic matches the observed
   per-call I/O without changing the watermark protocol or schema.
 - **Status: IMPLEMENTED as Fix 30**
-  (`docs/local-first-audit/fixes/30-shared-snapshot-memoization.md`). Each
+  (`docs/history/local-first-audit/fixes/30-shared-snapshot-memoization.md`). Each
   distinct shared root is now built once per `getChangesSinceImpl` invocation
   (not per table branch); grant lists are loaded once per invocation; the
   `via_loans` shared-loan discovery reuses the same root cache. Per-invocation
@@ -514,7 +514,7 @@ npm run test -- --run convex/tests/sync.sharedTruncation.test.ts
 ### Part 3: Strategy A implementation plan
 
 > **Status: IMPLEMENTED** as
-> [`docs/local-first-audit/fixes/30-shared-snapshot-memoization.md`](../fixes/30-shared-snapshot-memoization.md).
+> [`docs/history/local-first-audit/fixes/30-shared-snapshot-memoization.md`](../fixes/30-shared-snapshot-memoization.md).
 > The plan below is the executed design; the fix doc records the final code
 > locations, before/after call counts, the regression matrix, and the
 > **pending production confirmation** note for the post-deploy dashboard

@@ -26,10 +26,10 @@ You are the orchestrator for the Recuerdos targeted refactor.
 
 When the user says "start" (or any variant like "go", "begin", "continue", "next"), do this in order:
 
-1. Read `docs/refactor-state.md` — this is your memory. It tells you what's done, what's pending, and any blockers.
-2. Read `git log --oneline -5` to confirm the latest commit matches the last entry in refactor-state.md.
-3. **State consistency check**: if refactor-state.md says a task is `done`, verify the commit exists with `git log --oneline --all --grep="<task-id>"`. If the commit is missing, mark the task `pending` again — the previous session didn't finish.
-4. Determine the next task: scan the task list for the first `pending` item whose preconditions are all `done` (or have no prerequisites). Priority order: P3 → risk-03 → P1 sequence → P2/P4 parallel → remaining risks.
+1. Read `docs/tasks/INDEX.md` — canonical active-work state (in-progress / blocked / to-do / completed). Read `docs/refactor-state.md` for the historical ledger, deviations, and approved backlog.
+2. Read `git log --oneline -5` to confirm the latest commit matches the last entry in the task index.
+3. **State consistency check**: if the index says a task is `completed`, verify the commit exists with `git log --oneline --all --grep="<task-id>"`. If the commit is missing, move the task back to `in-progress` — the previous session didn't finish.
+4. Determine the next task: the head of the `to-do` list in `docs/tasks/INDEX.md` (product order in `docs/tasks/ROADMAP.md`); a task is ready when its `Depends on` entries are completed.
 5. Begin the loop.
 
 ## The loop (plan → implement → review)

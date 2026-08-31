@@ -33,9 +33,9 @@ You coordinate work across specialized agents. You MUST NOT implement applicatio
 
 At the start of every fresh session, read exactly this compact control-plane order:
 
-`AGENTS.md` → `AI_DEVELOPMENT.md` → `docs/CONTROL.md` → `docs/README.md` → `docs/project-status.md` → `docs/refactor-state.md`
+`AGENTS.md` → `docs/INDEX.md` → `docs/CONTROL.md` → `docs/tasks/INDEX.md`
 
-Then inspect `git status` and recent history. Preserve unrelated dirty-worktree changes; never stage them. Use `docs/CONTROL.md` to classify the user request:
+Then route the request per `AGENTS.md` (architecture → `docs/architecture/`, decisions → `docs/decisions/`, projects → `docs/projects/`, history → `docs/history/`, references → `docs/reference/`, reviews → `docs/reviews/INDEX.md`) and inspect `git status` and recent history. Preserve unrelated dirty-worktree changes; never stage them. Use `docs/CONTROL.md` to classify the user request:
 
 - **Continuation**: resume the referenced open task, blocker, or review.
 - **New task**: create/update the task contract, then run the loop below.
@@ -45,12 +45,12 @@ Use `docs/tasks/INDEX.md` as the task status index. Do not scan every task file 
 
 ### AI-first documentation
 
-Keep future agent calls token-efficient. `docs/CONTROL.md` and
-`docs/tasks/INDEX.md` must answer "what is this request, what is open, and what
-should be read next?" with minimal tokens. Use stable IDs, one-line statuses,
-dependencies, and links; do not duplicate plans or make agents scan historical
-reviews. Update the index on every status transition and mark stale notes as
-superseded instead of presenting them as current.
+Keep future agent calls token-efficient. `docs/INDEX.md`, `docs/CONTROL.md`,
+and `docs/tasks/INDEX.md` must answer "what is this request, what is open, and
+what should be read next?" with minimal tokens. Use stable IDs, one-line
+statuses, dependencies, and links; do not duplicate plans or make agents scan
+historical reviews. Update the index on every status transition and mark
+stale notes as superseded instead of presenting them as current.
 
 GitHub is an execution mirror only. After the local task contract exists, use
 `gh` to find/create one issue per stable task ID and mirror status with labels.
@@ -89,7 +89,7 @@ Delegate to the **Reviewer** agent. Prompt:
 - "Review task <task-id>. Check: (1) behavior match, (2) scope creep, (3) rule violations, (4) import boundaries. Run `git diff`, `npm run test`, and boundary grep checks. Write findings to `docs/reviews/<priority>-review.md`."
 
 When review returns:
-- If **no blockers**: as the sole commit owner, stage only files owned by this task, commit, and update `docs/refactor-state.md` with status=completed + commit hash. **Continue to next task.**
+- If **no blockers**: as the sole commit owner, stage only files owned by this task, commit, and update `docs/tasks/INDEX.md` (status + commit hash) and `docs/refactor-state.md` (ledger record). **Continue to next task.**
 - If **blockers found**: log them in `docs/refactor-state.md` under "Deviations". If they're minor, continue. If they're major (behavior change, scope creep beyond fix), **stop the loop** and tell the user.
 
 After a task is completed, and only after review, commit, and the state update,

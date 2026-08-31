@@ -249,7 +249,7 @@ async function listGoalRulesForUser(
  * relies on `applyChanges`' server-side ownership validation to reject any
  * unauthorized write after the fact — the same policy every other migrated
  * finance write follows. See
- * `docs/local-first-audit/fixes/19-ui-migration-component-4-budget-cell.md` for
+ * `docs/history/local-first-audit/fixes/19-ui-migration-component-4-budget-cell.md` for
  * the full decision.
  */
 async function setBudgetForMonth(

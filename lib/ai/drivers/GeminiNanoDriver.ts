@@ -19,7 +19,7 @@ import {
  * When one lands, this file gets a real implementation and `isAvailable()`
  * becomes a runtime feature-detect. Vision support is uncertain for Nano.
  *
- * @see docs/local-ai/01-overview.md (non-goals)
+ * @see docs/projects/local-ai/01-overview.md (non-goals)
  */
 export class GeminiNanoDriver implements LocalModelDriver {
   readonly id = DRIVER_IDS.geminiNano;
