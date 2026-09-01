@@ -1,7 +1,7 @@
 # finance-overview-visual-upgrade
 
 Status: to-do
-Owner: Orchestrator → Builder → Reviewer
+Owner: Project team
 Dependencies: `Recurrentes` and `Patrimonio` visual contract already locked in commit history (`RecurrentesScreen.tsx`, `WealthScreen.tsx`, `AccountsScreen.tsx` — the `summaryCard` + `cardHeader` + `metricsGrid` + `progressContainer` + `iconBadge` + lucide icons pattern). `useFinanceOverview` hook already returns the 12 stat values OverviewScreen needs. `useOpenBillingCycles` already feeds the MES credit tile. `OverviewScreen.test.tsx` already exists (15-line source-contract test); must be extended, not replaced.
 
 ## Goal
@@ -45,4 +45,4 @@ Resumen stays FINANCE-ONLY. Do NOT reintroduce the cross-domain ACTIVIDAD / ACCI
 - Tests: extended `OverviewScreen.test.tsx` passes its new `describe` block; the existing 5 assertions still pass; full test suite retains the 5 documented pre-existing baseline failures (`transactionTime`, `LoanDetailScreen`, `useRecurringStatus` ×3, `sync.getChangesSince`) and adds no new ones; `npm run check-domains` passes; typecheck shows no new errors in the touched files.
 - Diff stays inside `domains/finance/screens/OverviewScreen.tsx` (modify), `domains/finance/screens/OverviewScreen.test.tsx` (extend), `i18n/es.ts` (add 5 keys), `i18n/en.ts` (add 5 keys). NO changes to `ResumenMovimientosScreen.tsx`, `RecurrentesScreen.tsx`, `WealthScreen.tsx`, `AccountsScreen.tsx`, `useFinanceOverview.ts`, `convex/**`, `lib/sync/**`, `lib/repositories/**`, `lib/auth/**`, `shared/**`, `app/**`, or other domains. NO reintroduction of the cross-domain ACTIVIDAD/ACCIONES sections that were reverted.
 
-One task = one commit. Do NOT batch with any other task. The Orchestrator will commit after review.
+Keep this change separate from unrelated work.

@@ -1,7 +1,7 @@
 # finance-budget-month-calendar
 
 Status: completed
-Owner: Orchestrator → Planner → Builder → Reviewer
+Owner: Project team
 Dependencies: none
 
 ## Goal

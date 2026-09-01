@@ -1,7 +1,7 @@
 # perf-14 — Health toggle frame priority
 
 Status: completed
-Owner: Orchestrator
+Owner: Project team
 Dependencies: `perf-13-health-settings-instant-toggle`
 Priority: P1
 

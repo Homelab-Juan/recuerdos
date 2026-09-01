@@ -12,7 +12,7 @@ auto-continue: no
 Status: abandoned
 Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
 
-Owner: Planner → Designer (if required) → Builder → independent Reviewer
+Owner: Project team
 Dependencies: `finance-sinking-funds-persistence-integrity` committed and
 reviewed; agreed annual-provisions domain inputs and the uncommitted baseline
 reconciled without discarding unrelated changes. Runtime evidence task

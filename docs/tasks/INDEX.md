@@ -1,9 +1,7 @@
-# Task index — canonical active-work state
+# Task Index
 
-Single source of truth for what is active, blocked, open, and done. Read
-this file to answer "what should we work on?" — do not infer status from
-filenames, git log, or stale task headings. Reconcile against `git log` before
-acting; update this index in the same commit as any status change.
+Tracked task notes and historical implementation context. This is not a
+required workflow or queue for new work.
 
 Last reconciled: 2026-09-01 (statuses verified against git).
 Product backlog order + house rules: [`ROADMAP.md`](ROADMAP.md).
@@ -45,12 +43,6 @@ Finance parity workstream (Excel workbook parity):
 11. [`finance-weekly-installment-agenda`](finance-weekly-installment-agenda.md) — Weekly BNPL, loan & installment payment agenda with weekly subtotals.
 12. [`finance-life-sphere-cost-centers`](finance-life-sphere-cost-centers.md) — Life-sphere cost-center categorization & aggregate totalizers.
 
-Infrastructure — orchestration V1 (design approved 2026-08-31, ADR-04;
-docs-only until the loop task):
-
-8. `agent-contracts-v1` — rewrite the five agent files as thin adapters (charter pointer + permissions + `model:`); add `builder-low`, `builder-strong`, `reviewer-strong`; fix C1–C4; re-mirror `.github/agents/`. Depends on: `orchestration-substrate` (done).
-9. `orchestration-dry-run` — end-to-end run on one small `[c]` task + deliberate kills mid-BUILD/post-review (R1/R2/R4 evidence in `../refactor-state.md`). Depends on: 9.
-
 ## deferred
 
 - `perf-00` follow-up evidence — Android 10/API 29, runtime instrumentation, offline/restore/logout validation, full startup matrix. Required before claiming any measured optimization.
@@ -71,10 +63,8 @@ Newest first; keep at most ~5 entries here — older completed work lives in the
 [`../refactor-state.md`](../refactor-state.md) ledger (Features + Backlog
 sections) and [`../reviews/INDEX.md`](../reviews/INDEX.md).
 
-- `orchestration-substrate` — durable orchestration substrate: `docs/orchestration/` (CONTRACTS.md, model-policy.md, state.json, plans/), INDEX routing, ADR-04, V1 task queue. docs-only. (2026-08-31, review PASS_WITH_COMMENTS — `../reviews/orchestration-substrate-review.md`; closing commit is the one introducing `docs/orchestration/`, locate via `git log -1 -- docs/orchestration/`).
 - `finance-sinking-funds-persistence-integrity` — durable sinking-fund and monthly-funding persistence, repository operations, migration integrity, and sync mappings. (2026-09-01, review PASS_WITH_COMMENTS — `../reviews/finance-sinking-funds-persistence-integrity-review-4.md`; implementation `0aac2fb9`.)
 - `finance-sinking-funds-cleanup` — coordination is blocked pending runtime staging authorization; no cleanup commit is recorded. Replacement investigation remains the only authorized follow-up.
-- `orchestrator-loop` — persistent OpenCode orchestration loop, canonical startup/recovery, state-machine dispatch, and capability-backed commit flow. (2026-09-01, review PASS — implementation `09b212a6`, lifecycle reconciliation `869b9fb2`.)
 - `global-navigation-redesign` — 5-tab bar + finance chips + Hogar shell. `dfc36c42` (2026-08-31).
 - `finance-overview-visual-upgrade` — `678227af` (2026-08-30).
 - `home-tab-redesign` — `7a471dc0` (2026-08-30).
@@ -90,5 +80,4 @@ convention: [`../CONTROL.md`](../CONTROL.md)).
 - `awaiting-review` entries: build done, review pending or active.
 - A task is `completed` only when review passed + commit recorded here and in
   `../refactor-state.md`.
-- One task = one commit; the closing commit hash is recorded here.
-- New work: create `tasks/<id>.md` first, then add it above.
+- New task notes are optional; create them when they provide useful context.

@@ -16,7 +16,7 @@ Dependencies: `finance-sinking-funds-persistence-integrity` committed at
 `0aac2fb9`; existing uncommitted UI/math baseline must be preserved.
 Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
 
-Owner: Planner → Designer (if required) → Builder → independent Reviewer
+Owner: Project team
 
 ## Goal
 
@@ -48,7 +48,6 @@ rework UI, hooks, quota math, timeline semantics, or presentation behavior.
 - `convex/sync/getChangesSince.ts`
 - `docs/tasks/finance-sinking-funds-persistence-runtime.md`
 - `docs/tasks/INDEX.md`
-- `docs/orchestration/plans/finance-sinking-funds-persistence-runtime.md`
 - `docs/designs/finance-sinking-funds-persistence-runtime.md`
 - `docs/reviews/finance-sinking-funds-persistence-runtime-review-1.md`
 - `docs/reviews/finance-sinking-funds-persistence-runtime-review-2.md`

@@ -1,7 +1,7 @@
 # perf-13 — Instant Health settings toggles
 
 Status: completed
-Owner: Orchestrator
+Owner: Project team
 Dependencies: `perf-11`, `perf-12`
 Priority: P1
 

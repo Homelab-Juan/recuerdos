@@ -16,8 +16,5 @@
     "expo-env.d.ts",
     "nativewind-env.d.ts"
   ],
-  "exclude": [
-    "convex/_generated",
-    "agents/pi"
-  ]
+  "exclude": ["convex/_generated"]
 }

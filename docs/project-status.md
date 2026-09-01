@@ -59,8 +59,7 @@ Do not overwrite a remote or local value before its counterpart is preserved.
 
 ## Rules for future agents
 
-- Follow the canonical startup sequence
-  ([`../AI_DEVELOPMENT.md`](../AI_DEVELOPMENT.md) → Fresh Session Recovery)
+- Follow the engineering and documentation guidance in [`../AGENTS.md`](../AGENTS.md).
   before planning; read this file for open-path context and
   [`refactor-state.md`](refactor-state.md) for history/deviations.
 - Preserve unrelated dirty-worktree changes; inspect ownership before staging.

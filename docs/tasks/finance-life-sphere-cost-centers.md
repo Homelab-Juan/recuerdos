@@ -10,7 +10,7 @@ next: implement dynamic property cost centers, sphere mappings, and aggregated s
 auto-continue: no
 
 Status: to-do
-Owner: Orchestrator → Planner → Designer → Builder → Reviewer
+Owner: Project team
 Dependencies: finance category, recurring-item, loan, budget, and transaction repositories plus Presupuesto and Recurrentes screens.
 
 ## Goal

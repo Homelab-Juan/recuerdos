@@ -1,7 +1,7 @@
 # perf-15 — Narrow Health measurement persistence
 
 Status: completed
-Owner: Orchestrator
+Owner: Project team
 Dependencies: `perf-14-health-toggle-frame-priority`
 Priority: P1
 

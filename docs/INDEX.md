@@ -1,8 +1,7 @@
-# docs/INDEX.md — documentation router
+# Documentation Index
 
-Answers one question: **where do I look?** It does not reproduce the
-documentation. Read it after `AGENTS.md`, route the request, and stop as soon
-as you have enough.
+Use this index to find project documentation. Read only the section relevant to
+the work at hand.
 
 ## Route by request type
 
@@ -22,14 +21,11 @@ as you have enough.
 | Commit ledger, deviations, approved backlog | [`refactor-state.md`](refactor-state.md) |
 | Current test baseline / validation commands | [`architecture/validation.md`](architecture/validation.md) |
 | Task state vocabulary, classification, metadata convention | [`CONTROL.md`](CONTROL.md) |
-| Roles, methodology, startup sequence, review verdicts | [`../AI_DEVELOPMENT.md`](../AI_DEVELOPMENT.md) |
-| Orchestration kit: state machine, agent contracts, model dispatch, recovery | [`orchestration/CONTRACTS.md`](orchestration/CONTRACTS.md) → [`orchestration/model-policy.md`](orchestration/model-policy.md) → [`orchestration/state.json`](orchestration/state.json) (task state stays in [`tasks/INDEX.md`](tasks/INDEX.md)) |
 
 ## Directory map
 
-Root-level entrypoints: `AGENTS.md` (router), `AI_DEVELOPMENT.md`
-(methodology: canonical startup sequence + review verdicts), `README.md`
-(human-facing overview).
+Root-level entrypoints: `AGENTS.md` (engineering and documentation rules) and
+`README.md` (human-facing overview).
 
 | Area | Kind | Entrypoint | Contains |
 | --- | --- | --- | --- |
@@ -37,7 +33,6 @@ Root-level entrypoints: `AGENTS.md` (router), `AI_DEVELOPMENT.md`
 | `project-status.md` | active | this file | concise current architecture map + open paths |
 | `refactor-state.md` | historical ledger | this file | commit record, deviations, approved backlog |
 | `tasks/` | active contracts | [`tasks/INDEX.md`](tasks/INDEX.md) | one file per task; INDEX is the canonical active-work state; [`tasks/ROADMAP.md`](tasks/ROADMAP.md) is the product backlog + house rules |
-| `orchestration/` | active process state | [`orchestration/CONTRACTS.md`](orchestration/CONTRACTS.md) | persistent orchestration kit (ADR-04): `CONTRACTS.md` (normative), `model-policy.md`, `state.json` (in-flight position, committed at checkpoints), `plans/` (planner artifacts) |
 | `projects/` | active initiatives | [`projects/INDEX.md`](projects/INDEX.md) | parallel workstreams with own ledgers: `local-ai/`, `wealth/`, `sync-logging/`, `performance/` |
 | `architecture/` | normative reference | [`architecture/INDEX.md`](architecture/INDEX.md) | code map, local-first rules, conventions, validation, Convex ops |
 | `decisions/` | normative | [`decisions/INDEX.md`](decisions/INDEX.md) | accepted ADRs |
@@ -47,12 +42,11 @@ Root-level entrypoints: `AGENTS.md` (router), `AI_DEVELOPMENT.md`
 | `history/` | historical | [`history/INDEX.md`](history/INDEX.md) | completed migrations/audits, preserved verbatim, searchable |
 | `github-tracking.md` | ops | this file | GitHub issue mirror rules |
 
-## Rules
+## Documentation Guidelines
 
 - One canonical file per fact; link to it, never copy it.
-- One canonical startup sequence: `../AI_DEVELOPMENT.md` → "Fresh Session
-  Recovery"; other documents point to it, never reproduce it.
-- Every status change updates `tasks/INDEX.md` in the same commit.
-- Superseded documents are marked `superseded by: <link>`, never deleted.
-- Historical documents are evidence: never instructions for new work.
-- New work starts with a `tasks/<id>.md` contract + INDEX entry.
+- Keep one canonical file per fact and link to it rather than duplicating it.
+- Record meaningful architectural choices as ADRs in `decisions/` and update its
+  index.
+- Update task or project notes when the change directly affects them.
+- Historical documents are context, not instructions for new work.

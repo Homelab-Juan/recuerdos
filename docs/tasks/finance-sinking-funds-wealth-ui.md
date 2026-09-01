@@ -11,7 +11,7 @@ auto-continue: no
 Status: abandoned
 Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
 
-Owner: Planner → Designer (if required) → Builder → independent Reviewer
+Owner: Project team
 Dependencies: `finance-sinking-funds-persistence-integrity` and
 `finance-sinking-funds-math-timeline` committed and independently reviewed;
 existing uncommitted Wealth baseline reconciled before editing.

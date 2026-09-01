@@ -1,7 +1,7 @@
 # perf-12 — Fitness local snapshots
 
 Status: completed
-Owner: Orchestrator
+Owner: Project team
 Dependencies: `perf-11` runtime contract
 Priority: P1
 

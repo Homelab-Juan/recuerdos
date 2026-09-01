@@ -10,7 +10,7 @@ next: implement weekly grouping engine, installment countdowns, and weekly agend
 auto-continue: no
 
 Status: to-do
-Owner: Orchestrator → Planner → Designer → Builder → Reviewer
+Owner: Project team
 Dependencies: recurring payment and loan repositories, installment metadata, calendar/date utilities, `RecurrentesScreen`, and `OverviewScreen`.
 
 ## Goal

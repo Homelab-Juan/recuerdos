@@ -12,7 +12,7 @@ auto-continue: no
 Status: abandoned
 Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
 
-Owner: Planner → Builder → independent Reviewer
+Owner: Project team
 Dependencies: preserve the pure math implementation and reviewed design as the
 starting point. The original `finance-sinking-funds-math-timeline` task and v2
 task remain blocked historical records. Do not reopen or modify the deferred
@@ -62,12 +62,10 @@ or any deferred task. Preserve the pure scope.
 - `lib/finance/sinkingFundMath.test.ts`
 - `lib/types/finance.ts`
 - `docs/tasks/finance-sinking-funds-math-timeline-v3.md`
-- `docs/orchestration/plans/finance-sinking-funds-math-timeline-v3.md`
 - `docs/reviews/finance-sinking-funds-math-timeline-v3-review-1.md`
 - `docs/tasks/INDEX.md`
 - `docs/reviews/INDEX.md`
 - `docs/refactor-state.md`
-- `docs/orchestration/state.json`
 
 ## Validation
 

@@ -10,14 +10,12 @@ next: review attempt-2 findings and approve a new scoped rework task before resu
 auto-continue: no
 
 Status: abandoned
-Owner: Orchestrator → Planner → Designer → Builder → Reviewer
+Owner: Project team
 Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
 
 Dependencies: existing local-first finance repositories, account balances, recurring expense data, and Wealth tab under Patrimonio.
 
-The PLAN/DESIGN runtime route is Orchestrator-owned: children return complete
-structured artifact text and the primary Orchestrator persists it under `docs/`
-before checkpointing the next phase.
+The prior planning notes are retained as historical context only.
 
 Blocker: Attempt 2 review failed with three major findings: Wealth actions are
 non-functional, quota/recurrence/coverage semantics are incomplete, and the

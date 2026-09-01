@@ -10,7 +10,7 @@ next: implement runway engine, capacity calculator, and interactive runway card 
 auto-continue: no
 
 Status: to-do
-Owner: Orchestrator → Planner → Designer → Builder → Reviewer
+Owner: Project team
 Dependencies: local recurring expense and income repositories, sinking-fund quota model, account balances, and existing Wealth emergency-fund allocation UI.
 
 ## Goal

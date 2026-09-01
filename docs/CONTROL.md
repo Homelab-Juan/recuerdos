@@ -1,19 +1,13 @@
-# Project control plane
+# Project Notes
 
-Read this file after `AGENTS.md` + [`INDEX.md`](INDEX.md) for every new
-request. It is intentionally short.
-
-This is an AI-first control plane: optimize for the fewest files and tokens an
-agent must read to make a correct decision. Prefer stable IDs, one-line status
-entries, explicit dependencies, and links to detail over duplicated narrative.
-The Orchestrator owns this compression and updates the index whenever task
-state changes.
+This file is retained as historical project tracking context. It is not a
+workflow requirement for new work.
 
 GitHub tracking is an execution mirror. Read
 [`github-tracking.md`](github-tracking.md) for issue/label rules; preserve
 `docs/` as canonical when GitHub is unavailable.
 
-## Request classification
+## Historical Request Classification
 
 Before creating work, classify the user request:
 
@@ -30,7 +24,7 @@ to implement optional backlog ideas.
 Where the request routes: [`INDEX.md`](INDEX.md) — the single canonical
 request→path table. Do not maintain a second routing table here.
 
-## Work status vocabulary
+## Historical Work Status Vocabulary
 
 Use exactly these statuses in new task indexes and current state records. The
 historical sections of `refactor-state.md` may retain older labels for
@@ -48,7 +42,7 @@ traceability; `tasks/INDEX.md` is authoritative for current status:
 
 `blocked` and `deferred` are necessary states; do not hide them as pending.
 
-## Task metadata convention
+## Historical Task Metadata Convention
 
 New and current task files (`tasks/<id>.md`) start with this block, using the
 controlled values shown:
@@ -67,10 +61,9 @@ auto-continue: yes          # yes | no — next action needs no user input
 - `workstream` matches a `projects/<id>/` folder, or `core` when the task
   belongs to no workstream.
 - `complexity` is controlled metadata: `low`, `medium`, or `high`. It follows
-  the fixed criteria in [`../orchestration/model-policy.md`](orchestration/model-policy.md);
-  the Planner's plan is the final source for dispatch.
+  the project context and scope of the task;
+  the task's documented scope is the source for implementation.
 - `review` records the controlled verdict vocabulary from
-  `../AI_DEVELOPMENT.md` (PASS / PASS_WITH_COMMENTS / FAIL) plus
   pending/in-progress.
 - `next` is always exactly one line.
 - The `Status:` line in `tasks/INDEX.md` is derived from this block:
@@ -81,7 +74,7 @@ auto-continue: yes          # yes | no — next action needs no user input
 - Historical task files keep their original headings; retrofit only when a
   task is reactivated.
 
-## Documentation rules
+## Historical Documentation Rules
 
 - Put the metadata block, then current status, dependencies, scope, and
   acceptance evidence, near the top of task files.
@@ -92,12 +85,10 @@ auto-continue: yes          # yes | no — next action needs no user input
 - Keep `refactor-state.md` for history, deviations, and commit records; mark
   stale or superseded notes instead of presenting them as current.
 
-## Token-efficient reading
+## Historical Reading Guidance
 
-Reading order: follow the canonical startup sequence in
-`../AI_DEVELOPMENT.md` (Fresh Session Recovery); do not reproduce variants
-here. Do not scan `docs/reviews/`, numbered notes, or completed task files
-unless the current task links to them.
+Read only the notes relevant to the current change. Do not scan completed task
+files or reviews unless the current work depends on them.
 
 ## Current state
 

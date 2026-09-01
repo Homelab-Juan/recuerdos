@@ -17,7 +17,7 @@ Dependencies: `finance-sinking-funds-persistence-runtime` (blocked after attempt
 Baseline: preserve the uncommitted UI/math baseline and all existing runtime changes in the working tree.
 Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
 
-Owner: Planner → Designer → Builder → independent Reviewer
+Owner: Project team
 
 ## Contract
 
@@ -66,8 +66,6 @@ presentation behavior.
 - `convex/sync/getChangesSince.ts`
 - `docs/tasks/finance-sinking-funds-persistence-runtime-v2.md`
 - `docs/tasks/INDEX.md`
-- `docs/orchestration/plans/finance-sinking-funds-persistence-runtime.md`
-- `docs/orchestration/plans/finance-sinking-funds-persistence-runtime-v2.md`
 - `docs/designs/finance-sinking-funds-persistence-runtime.md`
 - `docs/designs/finance-sinking-funds-persistence-runtime-v2.md`
 - `docs/reviews/finance-sinking-funds-persistence-runtime-v2-review-1.md`

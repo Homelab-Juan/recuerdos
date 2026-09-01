@@ -4,11 +4,8 @@ Review evidence for completed or attempted work. Evidence, never
 instructions: a review does not authorize new scope. One file per review
 pass; multiple attempts for the same task are separate files.
 
-Verdict vocabulary (controlled, defined in `../AI_DEVELOPMENT.md` → Review
-verdicts): `PASS`, `PASS_WITH_COMMENTS`, `FAIL`. Legacy in-file wording
-(e.g. `accept`, `APPROVED`, `flag-for-human`) is normalized in this table;
-review prose is preserved verbatim. Date = day the review file was first
-committed (git evidence).
+Reviews record findings and verification evidence for significant changes. Date
+= day the review file was first committed (git evidence).
 
 | File | Task | Date | Verdict |
 | --- | --- | --- | --- |
@@ -43,8 +40,6 @@ committed (git evidence).
 | [`local-data-hooks-final-review.md`](local-data-hooks-final-review.md) | local-data-hooks (final) | 2026-08-28 | FAIL |
 | [`local-data-hooks-sixth-final-review.md`](local-data-hooks-sixth-final-review.md) | local-data-hooks (final acceptance) | 2026-08-28 | PASS (committed `0c2f702`) |
 | [`navigation-transition-review.md`](navigation-transition-review.md) | navigation-transition | 2026-08-28 | PASS_WITH_COMMENTS |
-| [`orchestration-substrate-review.md`](orchestration-substrate-review.md) | orchestration-substrate | 2026-08-31 | PASS_WITH_COMMENTS (7 minor, 0 major) |
-| [`orchestrator-loop-review.md`](orchestrator-loop-review.md) | orchestrator-loop | 2026-09-01 | PASS (attempt 5; implementation `09b212a6`; lifecycle reconciliation `869b9fb2`) |
 | [`p1-review.md`](p1-review.md) | p1-06 | 2026-08-27 | PASS_WITH_COMMENTS |
 | [`p1-perf-10-review.md`](p1-perf-10-review.md) | perf-10 | 2026-08-29 | PASS |
 | [`p2-review.md`](p2-review.md) | p2-01 | 2026-08-27 | PASS_WITH_COMMENTS |

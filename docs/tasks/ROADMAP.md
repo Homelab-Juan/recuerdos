@@ -106,7 +106,7 @@ Status legend: `[ ]` not speced yet · `[c]` contract written, ready to run ·
    contracts for ambiguous product work is Claude's job in conversation
    with Juan, not something to improvise from this summary alone.
 3. If it's `[c]` (contract ready), run it through the normal
-   Planner → Builder → Reviewer → commit cycle, following the house rules
+   implementation → review cycle, following the project documentation
    above.
 4. After committing and pushing, come back to this file and flip the item
    to `[x] — shipped, commit <hash>` so the next session doesn't redo the

@@ -10,7 +10,7 @@ next: gather user requirements and architecture evidence before any implementati
 auto-continue: no
 
 Status: to-do
-Owner: Planner → Designer (if required) → independent Reviewer
+Owner: Project team
 Dependencies: explicit product approval after investigation findings.
 
 ## Goal
@@ -42,7 +42,6 @@ contract after this investigation.
 ## Ownership
 
 - `docs/tasks/finance-sinking-funds-replacement-investigation.md`
-- `docs/orchestration/plans/finance-sinking-funds-replacement-investigation.md`
 - `docs/designs/finance-sinking-funds-replacement-investigation.md`
 - `docs/reviews/finance-sinking-funds-replacement-investigation-review.md`
 - `docs/tasks/INDEX.md`

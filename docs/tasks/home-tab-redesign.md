@@ -1,7 +1,7 @@
 # home-tab-redesign
 
 Status: to-do
-Owner: Orchestrator → Builder → Reviewer
+Owner: Project team
 Dependencies: `OverviewScreen` TOTAL/MES/PRÉSTAMOS/RECURRENTES pattern already locked (commit history); `useActivityOverview` aggregator already exists (`domains/activity`); `DataCardSection` + `DataCard` + `StatCard` + `StatIcon` + `Sheet` already exported by `shared/ui/components`. The home tab's existing `useHomeData` already loads `dashboardRepository.getDashboardAsOf` and `useActivityOverview` together (precedent for cross-domain composition).
 
 ## Goal
@@ -64,4 +64,4 @@ This is the SAME visual contract that `OverviewScreen` already locks — the onl
 - Tests: focused source-contract test in `domains/home/HomeScreen.test.ts` passes; existing `useHomeData.test.ts` continues to pass; full test suite retains the 5 documented pre-existing baseline failures and adds no new ones; `npm run check-domains` passes; typecheck shows no new errors in the touched files.
 - Diff stays inside `domains/home/HomeScreen.tsx` (rewrite), `domains/home/hooks/useHomeData.ts` (extend return shape, drop `DomainCard` export, drop `cards.push({ id: 'home', ... })` + `cards.push({ id: 'finance', ... })` blocks), `domains/home/HomeScreen.test.ts` (new), `i18n/es.ts`, `i18n/en.ts`, plus the task doc + review. NO changes to `domains/home/hooks/useHomeData.test.ts`, `domains/home/index.ts`, `app/index.tsx`, `convex/`, `lib/sync/`, `lib/repositories/**`, `lib/auth/**`, `shared/**`, `app/**`, or other domains.
 
-One task = one commit. Do NOT batch with `finance-overview-bottom-sections` (Contract A). The Orchestrator will commit after review.
+Keep this change separate from `finance-overview-bottom-sections` (Contract A).

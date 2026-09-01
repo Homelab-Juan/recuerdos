@@ -12,7 +12,7 @@ Status: completed
 Implementation commit: `0aac2fb9`
 Review: PASS_WITH_COMMENTS (0 major, 2 minor)
 Verification: complete; focused tests, Convex codegen, lint, sync checks, and diff checks passed; typecheck retained documented baseline diagnostics only.
-Owner: Planner → Designer (if required) → Builder → independent Reviewer
+Owner: Project team
 Dependencies: existing uncommitted annual-provisions baseline; local-first
 finance schema, migrations, repositories, and Convex sync conventions.
 

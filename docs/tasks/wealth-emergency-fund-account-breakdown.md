@@ -1,7 +1,7 @@
 # wealth-emergency-fund-account-breakdown — Wealth account allocation details
 
 Status: awaiting-review
-Owner: Orchestrator
+Owner: Project team
 Dependencies: existing local-first emergency-fund repository and wealth screen
 
 ```

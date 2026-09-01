@@ -28,14 +28,13 @@ Depends on: perf-10-offline-first-startup
 Then include only objective, acceptance criteria, and links. Do not copy the
 full task plan into the issue.
 
-## Orchestrator workflow
+## Local Documentation Workflow
 
-1. Read local docs first and classify the request.
+1. Read local docs first and identify the relevant task or project notes.
 2. Find the issue by task ID: `gh issue list --search "task-id"`.
-3. Create/update the issue only after the local task contract exists.
-4. Mirror status with labels and close only after review, commit, and docs state
-   are complete.
-5. Add the closing commit to the issue; update `docs/tasks/INDEX.md` first.
+3. Create or update the issue when it adds useful project context.
+4. Keep issue details aligned with the local documentation.
+5. Add relevant commits to the issue when work is complete.
 
 Useful commands:
 

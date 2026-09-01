@@ -12,7 +12,7 @@ auto-continue: no
 Status: abandoned
 Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
 
-Owner: Planner → Builder → independent Reviewer
+Owner: Project team
 Dependencies: the prior math implementation and reviewed design remain the
 starting point. The deferred `finance-sinking-funds-persistence-runtime-v2`
 task is not a dependency and must not be reopened or modified.
@@ -33,8 +33,7 @@ Prior evidence:
   rollover/catch-up expectations, incomplete edge assertions, and incomplete
   exported invalid-input documentation.
 - `docs/designs/finance-sinking-funds-math-timeline.md` is the reviewed design
-  contract; `docs/orchestration/plans/finance-sinking-funds-math-timeline.md`
-  records the prior rework scope.
+  contract records the prior rework scope.
 
 ## Bound fixes
 
@@ -62,13 +61,11 @@ imports.
 - `lib/finance/sinkingFundMath.test.ts`
 - `lib/types/finance.ts`
 - `docs/tasks/finance-sinking-funds-math-timeline-v2.md`
-- `docs/orchestration/plans/finance-sinking-funds-math-timeline-v2.md`
 - `docs/designs/finance-sinking-funds-math-timeline-v2.md`
 - `docs/reviews/finance-sinking-funds-math-timeline-v2-review-1.md`
 - `docs/tasks/INDEX.md`
 - `docs/reviews/INDEX.md`
 - `docs/refactor-state.md`
-- `docs/orchestration/state.json`
 
 ## Validation
 

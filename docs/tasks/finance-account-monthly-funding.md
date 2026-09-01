@@ -1,7 +1,7 @@
 # finance-account-monthly-funding
 
 Status: completed
-Owner: Orchestrator → Planner → Designer → Builder → Reviewer
+Owner: Project team
 Dependencies: share the normalized planning projection with `finance-budget-month-calendar`; calendar modal may be implemented independently after the shared model exists.
 
 ## Goal

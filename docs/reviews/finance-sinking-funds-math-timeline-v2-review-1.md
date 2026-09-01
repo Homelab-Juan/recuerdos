@@ -15,7 +15,8 @@ attempt: 1
 
 # Evidence
 
-- Read `docs/orchestration/CONTRACTS.md`, the v2 task and plan, the reviewed math design, both prior math reviews, and `docs/architecture/validation.md`.
+- Read the v2 task and plan, the reviewed math design, both prior math reviews,
+  and `docs/architecture/validation.md`.
 - The v2 recurrence anchoring, canonical month map, duplicate fund de-duplication, aggregate coverage typing, pure import boundary, and most requested edge tests are present. No v2 design file exists at the exact optional path; the prior reviewed design is the applicable contract.
 - Focused validation result: 11 passed / 1 failed. Lint passed, domain checks passed, and `git diff --check` passed. `npx tsc --noEmit` reports repository baseline diagnostics plus the pre-existing WealthScreen timeline consumer mismatch; no local TypeScript error was observed in `sinkingFundMath.ts`.
 - Scope review: implementation changes examined are confined to the v2 Ownership implementation/type/test paths; unrelated dirty baseline files were preserved and not staged or committed. The deferred persistence-runtime-v2 task was not reopened or modified.

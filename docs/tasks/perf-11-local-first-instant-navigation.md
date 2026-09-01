@@ -1,7 +1,7 @@
 # perf-11 — Local-first instant navigation
 
 Status: blocked
-Owner: Orchestrator
+Owner: Project team
 Dependencies: `perf-01` through `perf-09`, persistent finance tabs
 Priority: P1
 
@@ -78,6 +78,6 @@ navigation.
 
 ## Delegation sequence
 
-Planner → Designer/ADR → Builder slices → Reviewer. One task commit per
+Design/ADR → implementation slices → verification. Keep changes scoped to the
 bounded slice; this contract remains the umbrella task and links evidence from
 its child tasks as they are created.
