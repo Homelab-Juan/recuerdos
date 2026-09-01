@@ -16,7 +16,7 @@ GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../githu
 
 ## awaiting-review
 
-- [`finance-sinking-funds-persistence-integrity`](finance-sinking-funds-persistence-integrity.md) — implementation reviewed PASS_WITH_COMMENTS; commit verification is pending.
+(none — no review or commit verification currently pending)
 
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail + goal contributions. Core sheets in tree (`5e5e50f7`, `617cc005`, `c853e293`); final review + release-gate verification outstanding.
 
@@ -73,6 +73,7 @@ Newest first; keep at most ~5 entries here — older completed work lives in the
 sections) and [`../reviews/INDEX.md`](../reviews/INDEX.md).
 
 - `orchestration-substrate` — durable orchestration substrate: `docs/orchestration/` (CONTRACTS.md, model-policy.md, state.json, plans/), INDEX routing, ADR-04, V1 task queue. docs-only. (2026-08-31, review PASS_WITH_COMMENTS — `../reviews/orchestration-substrate-review.md`; closing commit is the one introducing `docs/orchestration/`, locate via `git log -1 -- docs/orchestration/`).
+- `finance-sinking-funds-persistence-integrity` — durable sinking-fund and monthly-funding persistence, repository operations, migration integrity, and sync mappings. (2026-09-01, review PASS_WITH_COMMENTS — `../reviews/finance-sinking-funds-persistence-integrity-review-4.md`; implementation `0aac2fb9`.)
 - `orchestrator-loop` — persistent OpenCode orchestration loop, canonical startup/recovery, state-machine dispatch, and capability-backed commit flow. (2026-09-01, review PASS — implementation `09b212a6`, lifecycle reconciliation `869b9fb2`.)
 - `global-navigation-redesign` — 5-tab bar + finance chips + Hogar shell. `dfc36c42` (2026-08-31).
 - `finance-overview-visual-upgrade` — `678227af` (2026-08-30).

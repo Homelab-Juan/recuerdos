@@ -86,4 +86,4 @@ To find reviews for a task: search the Task column, or
 `grep -l "<task-id>" docs/reviews/`.
 | [`finance-sinking-funds-persistence-integrity-review-2.md`](finance-sinking-funds-persistence-integrity-review-2.md) | finance-sinking-funds-persistence-integrity (attempt 2) | 2026-09-01 | FAIL (3 major, 2 minor) |
 | [`finance-sinking-funds-persistence-integrity-review-3.md`](finance-sinking-funds-persistence-integrity-review-3.md) | finance-sinking-funds-persistence-integrity (attempt 3) | 2026-09-01 | FAIL (2 major, 1 minor) |
-| [`finance-sinking-funds-persistence-integrity-review-4.md`](finance-sinking-funds-persistence-integrity-review-4.md) | finance-sinking-funds-persistence-integrity (attempt 4) | 2026-09-01 | PASS_WITH_COMMENTS (0 major, 2 minor) |
+| [`finance-sinking-funds-persistence-integrity-review-4.md`](finance-sinking-funds-persistence-integrity-review-4.md) | finance-sinking-funds-persistence-integrity (attempt 4) | 2026-09-01 | PASS_WITH_COMMENTS (0 major, 2 minor; committed `0aac2fb9`) |

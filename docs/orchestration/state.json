@@ -1,84 +1,21 @@
 {
   "schema": "recuerdos.orchestrator-state/1",
-  "updatedAt": "2026-09-01T14:30:00+02:00",
-  "phase": "COMMIT",
-  "task": "finance-sinking-funds-persistence-integrity",
-  "taskFile": "docs/tasks/finance-sinking-funds-persistence-integrity.md",
-  "attempt": 4,
+  "updatedAt": "2026-09-01T16:30:00+02:00",
+  "phase": "IDLE",
+  "task": null,
+  "taskFile": null,
+  "attempt": 0,
   "maxAttempts": 2,
-  "baseCommit": "ff44fcc2d7253fdafadf911192c325ef51250769",
-  "dirtyBaseline": [
-    ".opencode/agents/designer.md",
-    ".opencode/agents/orchestrator.md",
-    ".opencode/agents/planner.md",
-    "AI_DEVELOPMENT.md",
-    "docs/orchestration/CONTRACTS.md",
-    "docs/orchestration/finance-sinking-funds-rework-roadmap.md",
-    "docs/tasks/finance-sinking-funds-annual-provisions.md",
-    "docs/tasks/finance-sinking-funds-math-timeline.md",
-    "docs/tasks/finance-sinking-funds-wealth-ui.md",
-    "domains/finance/components/index.ts",
-    "domains/finance/components/wealth/SinkingFundFormSheet.tsx",
-    "domains/finance/components/wealth/SinkingFundTimeline.tsx",
-    "domains/finance/components/wealth/SinkingFundTracker.tsx",
-    "domains/finance/hooks/index.ts",
-    "domains/finance/hooks/useSinkingFunds.ts",
-    "domains/finance/screens/WealthScreen.tsx",
-    "i18n/en.ts",
-    "i18n/es.ts",
-    "lib/finance/sinkingFundMath.test.ts",
-    "lib/finance/sinkingFundMath.ts",
-    "lib/types/branded.ts",
-    "docs/decisions/ADR-sinking-funds-virtual-reservations.md",
-    "docs/designs/finance-sinking-funds-annual-provisions.md",
-    "docs/orchestration/plans/finance-sinking-funds-annual-provisions.md",
-    "docs/reviews/finance-sinking-funds-annual-provisions-review-1.md",
-    "docs/reviews/finance-sinking-funds-annual-provisions-review-2.md",
-    "docs/reviews/finance-sinking-funds-annual-provisions-review-3.md"
-  ],
-  "ownedFiles": [
-    "docs/tasks/finance-sinking-funds-persistence-integrity.md",
-    "docs/orchestration/plans/finance-sinking-funds-persistence-integrity.md",
-    "docs/designs/finance-sinking-funds-persistence-integrity.md",
-    "docs/reviews/finance-sinking-funds-persistence-integrity-review-4.md",
-    "docs/tasks/INDEX.md",
-    "docs/refactor-state.md",
-    "docs/reviews/INDEX.md",
-    "lib/db/schema/finance.ts",
-    "lib/db/migrations/index.ts",
-    "lib/types/finance.ts",
-    "lib/repositories/finance/sinkingFundRepository.ts",
-    "lib/repositories/index.ts",
-    "lib/sync/tableMap.ts",
-    "convex/schema.ts",
-    "convex/sync/getChangesSince.ts",
-    "convex/sync/applyChanges.ts",
-    "convex/sync/strategies.ts",
-    "lib/repositories/finance/sinkingFundRepository.test.ts",
-    "lib/sync/sinkingFundSync.test.ts",
-    "docs/orchestration/state.json",
-    "docs/orchestration/commit-checkpoint.json"
-  ],
+  "baseCommit": "0aac2fb9",
+  "dirtyBaseline": [],
+  "ownedFiles": [],
   "artifacts": {
-    "plan": {
-      "path": "docs/orchestration/plans/finance-sinking-funds-persistence-integrity.md",
-      "hash": "aa0b4efe0b35ce8fc573598d5cd31f881212c2e4"
-    },
-    "design": {
-      "path": "docs/designs/finance-sinking-funds-persistence-integrity.md",
-      "hash": "20b738aef598411c9f6669b888d4da2eb028342d"
-    },
-    "review": {
-      "path": "docs/reviews/finance-sinking-funds-persistence-integrity-review-4.md",
-      "hash": "337bb0ae73f29ef614886e33b4d4734a3178a049"
-    }
+    "plan": null,
+    "design": null,
+    "review": null
   },
-  "dispatch": {
-    "agent": "reviewer-strong",
-    "tier": "STRONG",
-    "reason": "Attempt 4 review passed with comments"
-  },
+  "dispatch": null,
   "blocker": null,
   "decision": null,
-  "next": "pending-verification: stage and verify the exact ownedFiles set; no commit has been created."
+  "next": "idle: no active task; implementation 0aac2fb9 verified and recorded."
 }
