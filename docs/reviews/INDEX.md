@@ -44,6 +44,7 @@ committed (git evidence).
 | [`local-data-hooks-sixth-final-review.md`](local-data-hooks-sixth-final-review.md) | local-data-hooks (final acceptance) | 2026-08-28 | PASS (committed `0c2f702`) |
 | [`navigation-transition-review.md`](navigation-transition-review.md) | navigation-transition | 2026-08-28 | PASS_WITH_COMMENTS |
 | [`orchestration-substrate-review.md`](orchestration-substrate-review.md) | orchestration-substrate | 2026-08-31 | PASS_WITH_COMMENTS (7 minor, 0 major) |
+| [`orchestrator-loop-review.md`](orchestrator-loop-review.md) | orchestrator-loop | 2026-09-01 | PASS (attempt 5; implementation `09b212a6`) |
 | [`p1-review.md`](p1-review.md) | p1-06 | 2026-08-27 | PASS_WITH_COMMENTS |
 | [`p1-perf-10-review.md`](p1-perf-10-review.md) | perf-10 | 2026-08-29 | PASS |
 | [`p2-review.md`](p2-review.md) | p2-01 | 2026-08-27 | PASS_WITH_COMMENTS |

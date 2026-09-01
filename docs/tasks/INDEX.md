@@ -5,7 +5,7 @@ this file to answer "what should we work on?" — do not infer status from
 filenames, git log, or stale task headings. Reconcile against `git log` before
 acting; update this index in the same commit as any status change.
 
-Last reconciled: 2026-08-31 (statuses verified against git).
+Last reconciled: 2026-09-01 (statuses verified against git).
 Product backlog order + house rules: [`ROADMAP.md`](ROADMAP.md).
 Project workstreams: [`../projects/INDEX.md`](../projects/INDEX.md).
 GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../github-tracking.md).
@@ -39,8 +39,7 @@ Infrastructure — orchestration V1 (design approved 2026-08-31, ADR-04;
 docs-only until the loop task):
 
 8. `agent-contracts-v1` — rewrite the five agent files as thin adapters (charter pointer + permissions + `model:`); add `builder-low`, `builder-strong`, `reviewer-strong`; fix C1–C4; re-mirror `.github/agents/`. Depends on: `orchestration-substrate` (done).
-9. `orchestrator-loop` — orchestrator body = cache-ordered startup + §2 state machine + §11 RECOVER + envelope dispatch; `AI_DEVELOPMENT.md` gains the recovery tail; `CONTROL.md` metadata gains `complexity:`. Depends on: 8.
-10. `orchestration-dry-run` — end-to-end run on one small `[c]` task + deliberate kills mid-BUILD/post-review (R1/R2/R4 evidence in `../refactor-state.md`). Depends on: 9.
+9. `orchestration-dry-run` — end-to-end run on one small `[c]` task + deliberate kills mid-BUILD/post-review (R1/R2/R4 evidence in `../refactor-state.md`). Depends on: 9.
 
 ## deferred
 
@@ -62,6 +61,7 @@ Newest first; keep at most ~5 entries here — older completed work lives in the
 sections) and [`../reviews/INDEX.md`](../reviews/INDEX.md).
 
 - `orchestration-substrate` — durable orchestration substrate: `docs/orchestration/` (CONTRACTS.md, model-policy.md, state.json, plans/), INDEX routing, ADR-04, V1 task queue. docs-only. (2026-08-31, review PASS_WITH_COMMENTS — `../reviews/orchestration-substrate-review.md`; closing commit is the one introducing `docs/orchestration/`, locate via `git log -1 -- docs/orchestration/`).
+- `orchestrator-loop` — persistent OpenCode orchestration loop, canonical startup/recovery, state-machine dispatch, and capability-backed commit flow. (2026-09-01, review PASS — `09b212a6`; lifecycle reconciliation commit pending.)
 - `global-navigation-redesign` — 5-tab bar + finance chips + Hogar shell. `dfc36c42` (2026-08-31).
 - `finance-overview-visual-upgrade` — `678227af` (2026-08-30).
 - `home-tab-redesign` — `7a471dc0` (2026-08-30).

@@ -2,18 +2,20 @@
 
 ```
 workstream: core
-design: not-started
-build: not-started
-review: pending
-verification: pending
-next: plan the OpenCode orchestration loop from the normative contracts
-auto-continue: no
+design: done
+build: done
+review: PASS
+verification: done
+next: lifecycle reconciliation commit pending after implementation commit 09b212a6
+auto-continue: yes
 ```
 
 ## Status
 
-`to-do` — dependency `agent-contracts-v1` is complete in commit
-`b1795cd9`. This contract scopes Task 3 only; implementation has not started.
+`completed` — implementation completed in commit `09b212a6`; independent review
+`orchestrator-loop-review.md` returned `PASS` with zero major or minor findings,
+and the documented verification is complete. Lifecycle reconciliation records
+remain pending their designated Orchestrator commit.
 
 ## Task identity and objective
 
@@ -27,7 +29,8 @@ The normative rules remain in [`CONTRACTS.md`](../orchestration/CONTRACTS.md),
 the dispatch lookup remains in
 [`model-policy.md`](../orchestration/model-policy.md), and task status remains
 canonical in [`INDEX.md`](INDEX.md). This contract defines only the
-implementation-specific scope and evidence for Task 3.
+implementation-specific scope and evidence for Task 3. The implementation
+design is [`docs/designs/orchestrator-loop.md`](../designs/orchestrator-loop.md).
 
 ## Ownership
 
@@ -79,9 +82,11 @@ Implement the thin OpenCode runtime adapter for the complete V1 loop:
    return shape.
 6. Enforce §8 ownership and git reconciliation: capture `dirtyBaseline` and
    `baseCommit`, verify Builder `files[]`, classify foreign changes, preserve
-   baseline-dirty files, stage owned files explicitly one at a time, never use
-   `git add -A` or `git add .`, verify the commit hash through Git, and keep the
-   Orchestrator as sole commit owner.
+   baseline-dirty files, call `stage_owned_path(path)` once per owned path,
+   verify the exact staged set, checkpoint pending verification, call
+   `commit_owned({ message })`, verify its returned hash/stat through Git, and
+   keep the Orchestrator as sole lifecycle/commit owner. Bash remains
+   inspection-only; it never stages or commits.
 7. Handle reviewer verdicts and rework exactly as §9 specifies, including
    `PASS`, `PASS_WITH_COMMENTS`, minor-failure attempt cap, major findings,
    `BLOCKED`, `DECISION`, and durable deviation recording. The Orchestrator
@@ -90,6 +95,58 @@ Implement the thin OpenCode runtime adapter for the complete V1 loop:
    REVIEW writes the attempt-specific review, BUILD resumes from the same
    working tree, and COMMIT verifies an existing commit before creating one.
    Do not persist conversation or duplicate canonical project knowledge.
+
+## Approved COMMIT design
+
+The Orchestrator does not mutate Git through Bash. Its Bash boundary remains
+deny-by-default and inspection-only: status, log, diff, cached-name, and stat
+checks only. It never uses `git add`, `git commit`, arbitrary Git mutation, or a
+new Bash permission pattern.
+
+The COMMIT sequence is exactly:
+
+```text
+reconcile working tree
+  → verify ownedFiles and classify owned/baseline/foreign paths
+  → stage_owned_path(path) for each owned path
+  → verify staged names equal ownedFiles exactly
+  → checkpoint state with phase COMMIT and pending-verification in next
+  → commit_owned({ message })
+  → verify returned hash/stat and Git commit contents
+  → RECORD
+```
+
+Before `stage_owned_path`, the Orchestrator verifies the current working tree
+contains no foreign path, no overlap between `ownedFiles` and `dirtyBaseline`,
+and that every required owned path is present and in the plan/task ownership.
+It invokes the capability once for each owned path and treats its result as the
+staging capability boundary; it does not duplicate the capability's path,
+symlink, or subprocess validation. Afterward it verifies the staged path set
+is exactly `ownedFiles`, with no baseline, foreign, unowned, missing, deleted,
+or renamed entry. A failed check parks `BLOCKED` with a named unblocker.
+
+The pending-verification checkpoint is written before `commit_owned`. The
+capability receives only `{ message }`; it owns the actual path-free commit and
+immediate hash/stat/owned-set verification. The Orchestrator consumes the
+bounded verified result, checks Git, records the hash, and performs RECORD,
+including task/index/ledger/review updates and recovery. It never passes paths
+or Git arguments to `commit_owned`.
+
+Crash recovery preserves R1–R5. A crash before `commit_owned` leaves COMMIT
+with pending verification and re-runs the idempotent COMMIT preparation. A
+crash during or after Git commit but before RECORD is resolved from Git, not a
+tool transcript: R1 compares `baseCommit` with HEAD, verifies the candidate
+hash, stat, and owned paths, adopts the already-created commit, and continues
+to RECORD. It never creates a duplicate commit. R2 resumes BUILD; R3 derives
+phase from durable metadata; R4 adopts a Git- and ledger-proven completion;
+R5 refreshes baseline paths only when the user has committed/stashed them and
+never restores or stages baseline content.
+
+The existing schema `recuerdos.orchestrator-state/1` is unchanged. Only its
+existing fields may be used; no tool transcript or tool output is persisted.
+
+The approved capability files are consumed inputs, not Task 3 ownership:
+`.opencode/tools/stage_owned_path.ts` and `.opencode/tools/commit_owned.ts`.
 
 ## Explicit exclusions
 
@@ -128,9 +185,10 @@ Implement the thin OpenCode runtime adapter for the complete V1 loop:
 7. Builder file reports are verified against `ownedFiles`, baseline-dirty files
    are preserved, foreign changes are routed as §8 requires, and the
    Orchestrator alone owns commits.
-8. Commit preparation stages explicit owned paths only; implementation contains
-   no `git add -A` or `git add .`, and no application tests are run by the
-   Orchestrator.
+8. Commit preparation calls `stage_owned_path` for explicit owned paths only,
+   verifies the exact staged set, checkpoints pending verification before
+   `commit_owned`, and contains no direct Bash `git add`, `git commit`, `git
+   add -A`, or `git add .`; no application tests are run by the Orchestrator.
 9. The Orchestrator has no application-code edit permission and no path or
    command behavior that bypasses that boundary.
 10. There is one canonical startup/recovery route and no competing state,
@@ -182,3 +240,4 @@ durable task/index/ledger recording under the canonical lifecycle.
 - [`model-policy.md`](../orchestration/model-policy.md)
 - [`state.json`](../orchestration/state.json)
 - [`orchestrator.md`](../../.opencode/agents/orchestrator.md)
+- [`orchestrator-loop.md`](../designs/orchestrator-loop.md)

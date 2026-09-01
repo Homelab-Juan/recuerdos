@@ -12,13 +12,13 @@
     "docs/designs/orchestrator-loop.md",
     "docs/reviews/orchestrator-loop-review.md",
     "docs/reviews/orchestrator-owned-staging-capability-review.md",
-    "docs/tasks/orchestrator-loop.md",
     "docs/tasks/orchestrator-owned-staging-capability.md"
   ],
   "ownedFiles": [
-    ".opencode/agents/orchestrator.md",
-    "AI_DEVELOPMENT.md",
-    "docs/CONTROL.md",
+    "docs/tasks/orchestrator-loop.md",
+    "docs/tasks/INDEX.md",
+    "docs/refactor-state.md",
+    "docs/reviews/INDEX.md",
     "docs/orchestration/state.json"
   ],
   "artifacts": {
@@ -29,5 +29,5 @@
   "dispatch": null,
   "blocker": null,
   "decision": null,
-  "next": "pending-verification before commit_owned"
+  "next": "pending-verification before commit_owned; implementation 09b212a6 recorded"
 }

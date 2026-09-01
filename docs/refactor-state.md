@@ -7,6 +7,7 @@ Last updated: 2026-08-31
 
 ## Orchestration V1 (2026-08-31)
 - [x] orchestration-substrate — done (closing commit is the one introducing `docs/orchestration/`, locate via `git log -1 -- docs/orchestration/`): created `docs/orchestration/` — `CONTRACTS.md` (normative kit: 11-state machine, agent contracts + dispatch envelope, handoff rules, git contract, verdict routing, human intervention, session recovery R1–R5, cache invariants, portability, V1 task queue), `model-policy.md` (tiers + fixed complexity criteria + dispatch lookup + budgets), initial `IDLE` `state.json` (schema `recuerdos.orchestrator-state/1`), `plans/` convention; `docs/INDEX.md` directory-map + request→path rows; `ADR-04-persistent-ai-orchestration` (design cited "ADR-03" — taken; renumbered, see Deviations); `tasks/INDEX.md` infrastructure block (agent-contracts-v1 → orchestrator-loop → orchestration-dry-run). Docs-only: no application code, no agent-file changes, no `events.jsonl` (deferred).
+- [x] orchestrator-loop — implementation completed in `09b212a6`; review PASS with zero findings; verification complete. Lifecycle reconciliation commit: `<pending>`. The implementation updates the OpenCode orchestrator adapter, canonical recovery tail, and controlled complexity metadata; state remains at COMMIT with pending verification until the Orchestrator records this lifecycle reconciliation.
 
 For a concise current map, read [`docs/project-status.md`](project-status.md).
 This file retains the complete historical task and deviation record.
