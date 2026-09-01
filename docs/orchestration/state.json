@@ -1,17 +1,33 @@
 {
   "schema": "recuerdos.orchestrator-state/1",
-  "updatedAt": "2026-08-31T23:37:29+02:00",
-  "phase": "IDLE",
-  "task": null,
-  "taskFile": null,
-  "attempt": 0,
+  "updatedAt": "2026-09-01T00:00:00+02:00",
+  "phase": "COMMIT",
+  "task": "orchestrator-loop",
+  "taskFile": "docs/tasks/orchestrator-loop.md",
+  "attempt": 5,
   "maxAttempts": 2,
-  "baseCommit": null,
-  "dirtyBaseline": [],
-  "ownedFiles": [],
-  "artifacts": { "plan": null, "design": null, "review": null },
+  "baseCommit": "14b12535be7c6d223d52d2f17408648f0fa09f66",
+  "dirtyBaseline": [
+    "docs/designs/INDEX.md",
+    "docs/designs/orchestrator-loop.md",
+    "docs/reviews/orchestrator-loop-review.md",
+    "docs/reviews/orchestrator-owned-staging-capability-review.md",
+    "docs/tasks/orchestrator-loop.md",
+    "docs/tasks/orchestrator-owned-staging-capability.md"
+  ],
+  "ownedFiles": [
+    ".opencode/agents/orchestrator.md",
+    "AI_DEVELOPMENT.md",
+    "docs/CONTROL.md",
+    "docs/orchestration/state.json"
+  ],
+  "artifacts": {
+    "plan": null,
+    "design": "docs/designs/orchestrator-loop.md",
+    "review": "docs/reviews/orchestrator-loop-review.md"
+  },
   "dispatch": null,
   "blocker": null,
   "decision": null,
-  "next": "IDLE after substrate checkpoint; next V1 task is agent-contracts-v1 (thin agent adapters + C1-C4 fixes)"
+  "next": "pending-verification before commit_owned"
 }

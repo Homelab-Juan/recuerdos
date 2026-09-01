@@ -187,7 +187,52 @@ reproducing it:
 4. Read docs/tasks/INDEX.md (canonical current task state)
 5. Route the request per docs/INDEX.md and read only what it points to
 6. Inspect Git status/history and preserve unrelated changes
-7. Continue from documented state
+7. Continue from documented state, applying the `RECOVER` tail below
+
+#### RECOVER
+
+The runtime recovery algorithm is normative in
+[`docs/orchestration/CONTRACTS.md`](docs/orchestration/CONTRACTS.md) §11. After
+the startup reads above, apply these rules in order; Git wins over contradictory
+repository claims, and conversation is authoritative for nothing:
+
+1. Read the stable block, `tasks/INDEX.md`, `state.json`, then inspect
+   `git status` and `git log -1`; Git wins for commits, contents, and dirty
+   state, state wins only for process position, and conversation wins for
+   nothing.
+2. **R1:** for `REVIEW`, `COMMIT`, or `RECORD`, identify candidate HEAD from
+    `git log -1`, verify that `baseCommit` exists with the read-only
+    `git cat-file -e <baseCommit>^{commit}` check, and run the read-only
+    `git merge-base --is-ancestor <baseCommit> HEAD` check. Continue only when
+    it succeeds; a newer timestamp is not sufficient. Then verify the
+    candidate hash/stat and committed paths against `ownedFiles`, and search
+    the task row, `reviews/INDEX.md`, and `refactor-state.md` for that hash. If
+    the verified descendant is absent from those records, checkpoint the hash
+    in `state.next` and go to `RECORD`.
+3. **R2:** for `BUILD`, enumerate tracked diff and untracked paths. If the set
+   is within `ownedFiles ∪ dirtyBaseline`, checkpoint and re-dispatch BUILD
+   with the same pointers; otherwise classify the path, routing user overlap
+   to `DECISION` and Builder creep to REVIEW with a deviation.
+4. **R3:** if state is missing/corrupt, inspect task metadata, review verdicts,
+   `tasks/INDEX.md`, `refactor-state.md`, and Git history. Derive BLOCKED from
+   a blocked row; COMMIT/RECORD only from a Git-verified PASS commit; REVIEW
+   from build done plus pending review; BUILD from build in-progress; DESIGN
+   from an unstarted architectural design; PLAN from an active contract; else
+   IDLE. Checkpoint the derived phase and re-execute it.
+5. **R4:** require both Git `log/show` proof of the closing hash and the
+   canonical task row/ledger completion plus PASS/PASS_WITH_COMMENTS. If all
+   agree while state is active, checkpoint RECORD (or the next state after
+   RECORD) and never redo the task; otherwise remain active.
+6. **R5:** inspect each `dirtyBaseline` path in fresh porcelain output. Remove
+   a path only when it is no longer dirty because the user committed/stashed
+   it; retain still-dirty paths and never restore, overwrite, or stage them.
+7. Continue from the recorded or derived phase. Surface the one-line
+   `DECISION` question or named `BLOCKED` unblocker, set `auto-continue: no`,
+   and do not auto-advance either state.
+
+All phases are idempotent and state stores pointers, hashes, and one-line
+notes only. The full state machine, dispatch envelope, ownership rules,
+verdict routing, and checkpoint semantics remain in the linked contracts.
 ```
 
 ## Persistent Context Rules

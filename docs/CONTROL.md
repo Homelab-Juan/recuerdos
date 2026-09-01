@@ -55,6 +55,7 @@ controlled values shown:
 
 ```
 workstream: core            # local-ai | wealth | sync-logging | performance | core
+complexity: medium          # low | medium | high — fixed criteria in model-policy.md
 design: done                # not-started | in-progress | done
 build: done                 # not-started | in-progress | done
 review: pending             # pending | in-progress | PASS | PASS_WITH_COMMENTS | FAIL
@@ -65,6 +66,9 @@ auto-continue: yes          # yes | no — next action needs no user input
 
 - `workstream` matches a `projects/<id>/` folder, or `core` when the task
   belongs to no workstream.
+- `complexity` is controlled metadata: `low`, `medium`, or `high`. It follows
+  the fixed criteria in [`../orchestration/model-policy.md`](orchestration/model-policy.md);
+  the Planner's plan is the final source for dispatch.
 - `review` records the controlled verdict vocabulary from
   `../AI_DEVELOPMENT.md` (PASS / PASS_WITH_COMMENTS / FAIL) plus
   pending/in-progress.
