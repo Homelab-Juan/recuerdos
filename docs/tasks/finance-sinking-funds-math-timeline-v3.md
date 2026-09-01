@@ -5,16 +5,18 @@ complexity: high
 design: done
 build: done
 review: PASS
-verification: pending
-next: pre-commit verification
-auto-continue: yes
+verification: blocked
+next: orchestrator staging capability required
+auto-continue: no
 
-Status: awaiting-review
+Status: blocked
 Owner: Planner → Builder → independent Reviewer
 Dependencies: preserve the pure math implementation and reviewed design as the
 starting point. The original `finance-sinking-funds-math-timeline` task and v2
 task remain blocked historical records. Do not reopen or modify the deferred
 `finance-sinking-funds-persistence-runtime-v2` task.
+
+Unblocker: runtime capability authorization: stage_owned_path/commit_owned rejects current agent identity
 
 ## Goal
 

@@ -13,9 +13,9 @@ GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../githu
 ## awaiting-review
 
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail + goal contributions. Core sheets in tree (`5e5e50f7`, `617cc005`, `c853e293`); final review + release-gate verification outstanding.
-- [`finance-sinking-funds-math-timeline-v3`](finance-sinking-funds-math-timeline-v3.md) — review PASS; pre-commit verification pending.
 
 ## blocked
+- [`finance-sinking-funds-math-timeline-v3`](finance-sinking-funds-math-timeline-v3.md) — review PASS; blocked before staging/commit. Unblocker: runtime capability authorization: stage_owned_path/commit_owned rejects current agent identity
 - [`finance-sinking-funds-math-timeline`](finance-sinking-funds-math-timeline.md) — attempt 2 review failed after the exhausted rework cap. Unblocker: human decision: approve a further scoped rework or defer math task after attempt-2 FAIL
 - [`finance-sinking-funds-math-timeline-v2`](finance-sinking-funds-math-timeline-v2.md) — attempt 1 review failed with 1 major and 3 minor findings. Unblocker: human decision: approve another scoped v2 math rework or defer
 - [`finance-sinking-funds-persistence-runtime`](finance-sinking-funds-persistence-runtime.md) — attempt 2 review failed with two major runtime-harness findings; attempt cap exhausted. Unblocker: human decision on further scoped runtime harness work.

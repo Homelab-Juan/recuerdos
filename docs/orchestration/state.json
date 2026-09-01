@@ -1,7 +1,7 @@
 {
   "schema": "recuerdos.orchestrator-state/1",
   "updatedAt": "2026-09-01T18:45:00+02:00",
-  "phase": "COMMIT",
+  "phase": "BLOCKED",
   "task": "finance-sinking-funds-math-timeline-v3",
   "taskFile": "docs/tasks/finance-sinking-funds-math-timeline-v3.md",
   "attempt": 0,
@@ -105,7 +105,7 @@
     "tier": "HIGH",
     "reason": "review attempt 1"
   },
-  "blocker": null,
+  "blocker": "runtime capability authorization: stage_owned_path/commit_owned rejects current agent identity",
   "decision": null,
-  "next": "COMMIT pending-verification"
+  "next": "orchestrator staging capability required"
 }
