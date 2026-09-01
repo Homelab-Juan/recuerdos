@@ -17,7 +17,8 @@ on top of that.
 | --- | --- | --- |
 | `CONTRACTS.md` | normative kit (this file) | always; byte-stable |
 | `model-policy.md` | model dispatch policy (§5) | always; byte-stable |
-| `state.json` | in-flight position (one JSON object, ≤ ~60 lines) | at checkpoints (task activation, task completion, block, human decision), riding the commit that updates `tasks/INDEX.md` |
+| `state.json` | process position (one JSON object, ≤ ~60 lines) | at lifecycle checkpoints; it rides the commit that records the relevant canonical state |
+| `commit-checkpoint.json` | pre-commit authorization/evidence (one fixed JSON object) | before `commit_owned()`; retained after the implementation commit as historical evidence |
 | `events.jsonl` | append-only transition log (`ts, phase, task, action, hash`) | useful-later; recovery never depends on it |
 | `plans/<task-id>.md` | Planner artifact (convention in `plans/README.md`) | in the task's closing commit |
 
@@ -27,7 +28,7 @@ on top of that.
   designs, ADRs, reviews, `refactor-state.md`, `ROADMAP.md`, and the
   normative files in this directory. These are the record.
 - **Semi-durable** (on disk, committed at checkpoints): `state.json`,
-  `events.jsonl` — in-flight position only. Losing `state.json` mid-task is
+  `events.jsonl` — process position only. Losing `state.json` mid-task is
   recoverable (recovery R3): every fact it holds is either recomputable
   from git or safely defaulted.
 - **Derived** (never stored): `git status` output, current diff, "is the
@@ -55,6 +56,20 @@ Discipline: `state.json` stores **pointers, hashes, and one-line notes —
 never content and never conversation.** Session messages are never written
 to disk; no transcript, summary, or "memory" file exists by design.
 
+**`commit-checkpoint.json`** (schema `recuerdos.commit-checkpoint/1`) is the
+durable pre-commit transaction checkpoint. Its fixed fields are `schema`,
+`task`, `taskFile`, `baseCommit`, `dirtyBaseline`, `ownedFiles`, `artifacts`,
+and `pendingVerification`. `artifacts` contains only plan, design, and review
+pointer/hash pairs. For COMMIT, `ownedFiles` is the exact final staged set,
+including the task-owned files, `state.json`, and this checkpoint; it must
+match the relevant state. The artifact contains no process phase, lifecycle next
+state, conversation, transcript, reasoning, or arbitrary tool output. The
+canonical empty representation uses null task pointers, empty path arrays,
+null artifact pairs, and `pendingVerification: false`; an authorization
+checkpoint uses the selected task facts and `pendingVerification: true`.
+It exists before `commit_owned()` and survives the implementation commit as
+historical evidence. It is not a second process-state database.
+
 **Reconstruction after restart.** Read `state.json` → verify every
 repository fact against git (git wins, §11) → re-execute the recorded
 phase. Phases are idempotent by construction (re-running PLAN overwrites the
@@ -80,7 +95,7 @@ writes `state.json` + `events.jsonl` (when enabled).
 | From | Event | To | Action |
 | --- | --- | --- | --- |
 | IDLE | user request classified "work" / auto-continue after RECORD | SELECT | — |
-| SELECT | task chosen (deps satisfied, to-do order / ROADMAP) | CONTRACT | `dirtyBaseline` ← `git status --porcelain`; `baseCommit` ← HEAD; commit checkpoint (contract + INDEX entry) |
+| SELECT | task chosen (deps satisfied, to-do order / ROADMAP) | CONTRACT | `dirtyBaseline` ← `git status --porcelain`; `baseCommit` ← HEAD; task contract + INDEX entry |
 | CONTRACT | contract complete (metadata block present, all decisions closed) | PLAN | — |
 | CONTRACT | unresolved decision / ambiguity | DECISION | question recorded (ROADMAP house rules 2 & 8) |
 | PLAN | plan file written (complexity, Ownership filled) | DESIGN or BUILD | DESIGN iff `design: not-started` + architectural flag; else BUILD |
@@ -91,8 +106,8 @@ writes `state.json` + `events.jsonl` (when enabled).
 | REVIEW | verdict PASS_WITH_COMMENTS | COMMIT | comments → follow-up summary at RECORD |
 | REVIEW | FAIL, all minor, attempt < maxAttempts | PLAN or BUILD (rework) | attempt++; route by failure class (§9); model tier up one level |
 | REVIEW | FAIL with any major finding, or attempt ≥ maxAttempts | DECISION | deviation logged in `refactor-state.md` |
-| COMMIT | commit created, hash verified via `git log -1` | RECORD | hash recorded in state (never trusted from memory) |
-| RECORD | INDEX + ledger + reviews/INDEX + state checkpoint committed | SELECT or IDLE | next-steps summary; ask user about saving backlog (existing completion criteria) |
+| COMMIT | pre-commit checkpoint exists, exact staged set is verified, and `commit_owned()` returns a Git-verifiable result | RECORD | do not mutate the checkpoint immediately; verify HEAD, ancestry, exact committed paths, and stat through Git |
+| RECORD | verified implementation commit is adopted | SELECT or IDLE | update task metadata, `tasks/INDEX.md`, `refactor-state.md`, `reviews/INDEX.md`, and final `state.json`, then create one lifecycle/RECORD commit |
 | any | environment failure / unresolvable dependency | BLOCKED | unblocker named; `auto-continue: no` |
 | any | crash (any point) | — (recovery §11) | re-execute the recorded phase |
 
@@ -259,12 +274,15 @@ worktrees, no daemons: one JSON file and one set intersection.
 - **Working-tree reconciliation.** At CONTRACT: `dirtyBaseline` ←
   `git status --porcelain`, `baseCommit` ← HEAD. At COMMIT: recompute;
   classify every dirty/untracked file as owned / baseline-dirty / foreign.
-- **Commit ownership.** Orchestrator only (existing rule). Stage explicitly,
-  file by file (`git add <file>` for each owned file) — never
-  `git add -A` / `git add .` (protects baseline-dirty user files).
-  One task = one commit: code + its docs artifacts + INDEX + ledger + state
-  checkpoint in that single commit (existing rule: INDEX updated in the
-  same commit as the status change).
+- **Commit ownership.** Orchestrator only (existing rule). Before committing,
+  `state.json` must be `phase: COMMIT` with `next` containing
+  `pending-verification`; then write `commit-checkpoint.json` with the fixed
+  pre-commit facts and `pendingVerification: true`. Stage owned files,
+  `state.json`, and `commit-checkpoint.json`, verify the exact staged set, and
+  invoke `commit_owned({ message })`. The checkpoint is not finalized or
+  cleared after that commit; it remains historical evidence. RECORD then
+  updates canonical records and final process state and creates exactly one
+  lifecycle/RECORD commit. Never use `git add -A` / `git add .`.
 - **Child reporting.** Builder returns `files[]` and never commits (C1).
   Reviewer/Planner/Designer never commit (no write access to app files by
   permission).
@@ -275,9 +293,27 @@ worktrees, no daemons: one JSON file and one set intersection.
   Reviewer (scope-creep check is the reviewer's second gate) and to
   `refactor-state.md` Deviations. After a commit, `git show --stat <hash>`
   is checked against the same classification before RECORD.
-- **Commit hash trust.** A hash is recorded in state only after
-  `git log -1` verification; git is authoritative for "does this commit
-  exist" (§11 R1).
+- **Commit hash trust.** Git is authoritative for HEAD, ancestry, paths, stat,
+  and whether a commit exists. The checkpoint is authorization/evidence, not
+  proof that a commit exists; final state records a hash only after Git
+  verification.
+
+### COMMIT and RECORD boundary
+
+`COMMIT` is the pre-commit transaction. `state.json` records the process
+position (`COMMIT` / `pending-verification`); `commit-checkpoint.json` records
+the authorized task, base, baseline, ownership, artifact pointers/hashes, and
+pending marker. `commit_owned()` must validate both files and their match. It
+does not write or finalize the checkpoint.
+
+After `commit_owned()`, do not mutate state or checkpoint immediately. Verify
+HEAD, that `baseCommit` exists and is an ancestor, and that candidate commit
+paths and stat match `commit-checkpoint.json.ownedFiles` and the returned
+evidence. Then enter `RECORD`. RECORD records the verified implementation
+hash, updates task metadata, `tasks/INDEX.md`, `refactor-state.md`,
+`reviews/INDEX.md`, and final `state.json`, and creates one lifecycle commit.
+The retained checkpoint plus Git are evidence; RECORD is the canonical
+lifecycle record. Never create a duplicate implementation commit.
 
 ## 9. Reviewer contract (deterministic verdict handling)
 
@@ -315,9 +351,10 @@ in `tasks/INDEX.md` as `blocked` with the unblocker.
 ## 11. Session recovery
 
 **Precedence.** Git is authoritative for repository facts (commits, file
-contents, dirty state). `state.json` is authoritative for process position —
-but only where git does not contradict it. Conversation is authoritative for
-nothing.
+contents, dirty state). `state.json` is authoritative for process position;
+`commit-checkpoint.json` is authoritative only as pre-commit authorization /
+evidence for the matching COMMIT state. Neither artifact overrides Git.
+Conversation is authoritative for nothing.
 
 **RECOVER** (run at every session start; the new canonical tail of Fresh
 Session Recovery):
@@ -325,8 +362,10 @@ Session Recovery):
 ```
 RECOVER:
  1. read stable block → tasks/INDEX.md → state.json → git status + git log -1
- 2. R1  phase in {REVIEW,COMMIT,RECORD} and HEAD is a commit newer than
-       baseCommit, not yet recorded → adopt its hash from git log → RECORD.
+  2. R1  phase in {REVIEW,COMMIT,RECORD}: verify checkpoint.baseCommit exists,
+        candidate HEAD descends from it, candidate paths/stat match
+        checkpoint.ownedFiles, and task/review evidence is present. Adopt the
+        verified commit → RECORD; never create a duplicate implementation commit.
  3. R2  phase == BUILD with working-tree changes ⊆ ownedFiles ∪ baseline
        → re-dispatch BUILD (idempotent; builder resumes from git state).
  4. R3  state.json missing/corrupt → derive phase from durable sources:

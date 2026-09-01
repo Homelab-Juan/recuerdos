@@ -20,6 +20,7 @@ GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../githu
 
 ## blocked
 
+- [`finance-sinking-funds-annual-provisions`](finance-sinking-funds-annual-provisions.md) — PLAN retry confirmed Planner still lacks an exposed runtime file-write tool despite valid path permissions; read tools are available and Bash is denied. Unblocker: register a real file-edit/write tool for both child roles; Gemini model policy is confirmed and applied.
 - `perf-08` / category visibility — reconcile the `listAll(userId)` API and the stale `useFinanceCategories` contract test before changing category runtime behavior. No security-sensitive change committed. Unblocker: test/API contract reconciliation (see `../reviews/bug-category-visibility-review.md`, `perf-08-review.md`).
 - [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — true route-warming slice failed review (TypeScript errors, failing transaction contracts, duplicated warm-loader, concurrent finance edits mixed in). Slices already shipped: Phase 0/Budget `e315434`, Wealth `32aaee1d`, prewarm contracts `53acbd15`, health `0c5bad32`, fitness `cc8ab8ef`.
 
@@ -35,6 +36,14 @@ Ordered by dependency and user value (product order: [`ROADMAP.md`](ROADMAP.md))
 6. `navigation-error-boundaries` — retry/reset behavior for persistent finance tabs.
 7. `test-and-typecheck-cleanup` — no contract yet (create before implementing): fix or update the 15 drifted source-contract tests + 61 pre-existing typecheck errors logged in `../refactor-state.md`.
 
+Finance parity workstream (Excel workbook parity):
+
+8. [`finance-excel-parity-plan`](finance-excel-parity-plan.md) — Master plan & architectural specification for Excel workbook parity.
+9. [`finance-sinking-funds-annual-provisions`](finance-sinking-funds-annual-provisions.md) — Annual sinking funds calendar & monthly provisioning quotas (blocked; see blocked section).
+10. [`finance-actuarial-emergency-runway`](finance-actuarial-emergency-runway.md) — Actuarial emergency runway calculus (3/6/12 mo) & net savings capacity.
+11. [`finance-weekly-installment-agenda`](finance-weekly-installment-agenda.md) — Weekly BNPL, loan & installment payment agenda with weekly subtotals.
+12. [`finance-life-sphere-cost-centers`](finance-life-sphere-cost-centers.md) — Life-sphere cost-center categorization & aggregate totalizers.
+
 Infrastructure — orchestration V1 (design approved 2026-08-31, ADR-04;
 docs-only until the loop task):
 
@@ -44,6 +53,7 @@ docs-only until the loop task):
 ## deferred
 
 - `perf-00` follow-up evidence — Android 10/API 29, runtime instrumentation, offline/restore/logout validation, full startup matrix. Required before claiming any measured optimization.
+- `finance-rolling-payroll-cashflow-investigation` — Excel "Mes actual" rolling multi-cycle cash-flow (Sobra → Queda, payroll cycle boundaries vs calendar months). Deferred pending unified budgetMath/budgetEngine/recurringRepository month-boundary chokepoint architecture.
 
 ## needs-triage
 
@@ -61,7 +71,7 @@ Newest first; keep at most ~5 entries here — older completed work lives in the
 sections) and [`../reviews/INDEX.md`](../reviews/INDEX.md).
 
 - `orchestration-substrate` — durable orchestration substrate: `docs/orchestration/` (CONTRACTS.md, model-policy.md, state.json, plans/), INDEX routing, ADR-04, V1 task queue. docs-only. (2026-08-31, review PASS_WITH_COMMENTS — `../reviews/orchestration-substrate-review.md`; closing commit is the one introducing `docs/orchestration/`, locate via `git log -1 -- docs/orchestration/`).
-- `orchestrator-loop` — persistent OpenCode orchestration loop, canonical startup/recovery, state-machine dispatch, and capability-backed commit flow. (2026-09-01, review PASS — `09b212a6`; lifecycle reconciliation commit pending.)
+- `orchestrator-loop` — persistent OpenCode orchestration loop, canonical startup/recovery, state-machine dispatch, and capability-backed commit flow. (2026-09-01, review PASS — implementation `09b212a6`, lifecycle reconciliation `869b9fb2`.)
 - `global-navigation-redesign` — 5-tab bar + finance chips + Hogar shell. `dfc36c42` (2026-08-31).
 - `finance-overview-visual-upgrade` — `678227af` (2026-08-30).
 - `home-tab-redesign` — `7a471dc0` (2026-08-30).

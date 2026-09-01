@@ -51,18 +51,17 @@ Read, in order, `AGENTS.md`, `docs/INDEX.md`, `docs/CONTROL.md`,
 contents, and dirty state, while state is authoritative only for process
 position. Apply the following ordered RECOVER rules before dispatching:
 
-  1. **R1:** For `phase ∈ {REVIEW, COMMIT, RECORD}`, identify candidate `HEAD`
-    from `git log -1`, verify `baseCommit` with
+  1. **R1:** For `phase ∈ {REVIEW, COMMIT, RECORD}`, read and validate
+    `docs/orchestration/commit-checkpoint.json`, identify candidate `HEAD`
+    from `git log -1`, verify checkpoint `baseCommit` with
     `git cat-file -e <baseCommit>^{commit}`, and run
     `git merge-base --is-ancestor <baseCommit> HEAD`. Only a successful
     ancestry check can qualify the candidate; a newer timestamp is not
     sufficient. Then inspect the task row, `reviews/INDEX.md`, and
-    `refactor-state.md`, verify the candidate hash with `git log -1` and
-    `git show --stat`, and verify its committed paths against `ownedFiles`.
-    If its hash is not already present in the task row/ledger (or in
-    `state.next`), Git's verified descendant is the unrecorded task commit:
-    put `verified commit <hash>; RECORD` in the one-line `next` checkpoint and
-    go to `RECORD`; never trust a child claim or memory.
+    `refactor-state.md`, verify candidate hash/stat and committed paths against
+    checkpoint `ownedFiles`, and verify task/review evidence. Adopt the verified
+    descendant and go to `RECORD`; never create a duplicate implementation
+    commit.
 2. **R2:** For `phase == BUILD`, inspect the complete tracked diff from
    `baseCommit` and untracked list. If every path is in
    `ownedFiles ∪ dirtyBaseline`, checkpoint the unchanged position and
@@ -127,15 +126,17 @@ before incrementing `attempt`, checkpoint, append, and route mechanical to
 BUILD one tier up or behavior/spec to HIGH `PLAN`. Major FAIL or exhausted
 cap does the same deviation/INDEX/ledger writes then → `DECISION`.
 
-`COMMIT` + all preconditions pass: recompute/classify all paths, call
-`stage_owned_path({ path })` once for every `ownedFiles` path, and verify cached
-names equal `ownedFiles` exactly. Then write/checkpoint `state.json` with phase
-`COMMIT` and `next` containing `pending-verification`, before calling
-`commit_owned({ message })`. Pass only the message to that capability; never
-pass paths or Git arguments. Consume its bounded verified hash/stat result and
-verify the hash with `git log -1` and `git show --stat <hash>`, then transition
-to `RECORD`. Any failed check means no commit and → `BLOCKED` with its named
-unblocker. `RECORD` + verified commit: first verify the hash and `git show
+`COMMIT` + all preconditions pass: reconcile ownership and verify the exact
+implementation-owned set. Write/checkpoint `state.json` with phase `COMMIT`
+and `next` containing `pending-verification`, then create and checkpoint the
+matching `commit-checkpoint.json`; its `ownedFiles` is the implementation set
+plus `state.json` and the checkpoint. Call `stage_owned_path({ path })` once for
+every path in that final set, and verify cached names equal the checkpoint set
+exactly before calling `commit_owned({ message })`. Pass only the message to
+that capability; never pass paths or Git arguments. Consume its bounded verified
+hash/stat result and verify the hash with `git log -1` and `git show --stat <hash>`,
+then transition to `RECORD`. Any failed check means no commit and → `BLOCKED`
+with its named unblocker. `RECORD` + verified commit: first verify the hash and `git show
 --stat`; only after that proof update task metadata, `tasks/INDEX.md`,
 `refactor-state.md`, and `reviews/INDEX.md` to completed/recorded values and
 write the verified hash in state. The pre-commit checkpoint must say pending,

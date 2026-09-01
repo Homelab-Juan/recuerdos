@@ -17,16 +17,33 @@ every machine.
 ## Model IDs (config seam)
 
 Model IDs are configured per runtime adapter — in the agent-variant
-frontmatter created by task `agent-contracts-v1`. Until the variants exist,
-the runtime's default model applies to every variant. When the catalog
-changes, update this table and the variant frontmatter in the same commit.
+frontmatter created by task `agent-contracts-v1`. Luna remains the default
+model for every role and tier unless an explicit role or scope override is
+listed below. When the catalog changes, update this table and the variant
+frontmatter in the same commit.
 
-| Tier | Model ID (config) |
+| Tier | Default model ID |
 | --- | --- |
-| STRONG | `<pin in agent-contracts-v1>` |
-| HIGH | `<pin in agent-contracts-v1>` |
-| MED | `<pin in agent-contracts-v1>` |
-| LOW | `<pin in agent-contracts-v1>` |
+| STRONG | `github-copilot/gpt-5.6-luna` |
+| HIGH | `github-copilot/gpt-5.6-luna` |
+| MED | `github-copilot/gpt-5.6-luna` |
+| LOW | `github-copilot/gpt-5.6-luna` |
+
+### Model catalog
+
+| Model key | Runtime model ID | Availability |
+| --- | --- | --- |
+| `luna` | `github-copilot/gpt-5.6-luna` | configured |
+| `gemini` | `github-copilot/gemini-3.7-flash` | configured |
+
+### Role and scope overrides
+
+Overrides are opt-in. If no override matches, the tier default applies.
+
+| Scope | Agent/role | Phase | Model key |
+| --- | --- | --- | --- |
+| global | `designer` | DESIGN | `gemini` |
+| `ui` sub-envelope | `builder` | BUILD | `gemini` |
 
 ## Complexity criteria (fixed)
 

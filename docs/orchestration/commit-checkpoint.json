@@ -1,0 +1,14 @@
+{
+  "schema": "recuerdos.commit-checkpoint/1",
+  "task": null,
+  "taskFile": null,
+  "baseCommit": null,
+  "dirtyBaseline": [],
+  "ownedFiles": [],
+  "artifacts": {
+    "plan": null,
+    "design": null,
+    "review": null
+  },
+  "pendingVerification": false
+}

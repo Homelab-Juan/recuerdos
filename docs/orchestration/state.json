@@ -1,33 +1,25 @@
 {
   "schema": "recuerdos.orchestrator-state/1",
-  "updatedAt": "2026-09-01T00:00:00+02:00",
-  "phase": "COMMIT",
-  "task": "orchestrator-loop",
-  "taskFile": "docs/tasks/orchestrator-loop.md",
-  "attempt": 5,
+  "updatedAt": "2026-09-01T13:38:00+02:00",
+  "phase": "BLOCKED",
+  "task": "finance-sinking-funds-annual-provisions",
+  "taskFile": "docs/tasks/finance-sinking-funds-annual-provisions.md",
+  "attempt": 1,
   "maxAttempts": 2,
-  "baseCommit": "14b12535be7c6d223d52d2f17408648f0fa09f66",
-  "dirtyBaseline": [
-    "docs/designs/INDEX.md",
-    "docs/designs/orchestrator-loop.md",
-    "docs/reviews/orchestrator-loop-review.md",
-    "docs/reviews/orchestrator-owned-staging-capability-review.md",
-    "docs/tasks/orchestrator-owned-staging-capability.md"
-  ],
-  "ownedFiles": [
-    "docs/tasks/orchestrator-loop.md",
-    "docs/tasks/INDEX.md",
-    "docs/refactor-state.md",
-    "docs/reviews/INDEX.md",
-    "docs/orchestration/state.json"
-  ],
+  "baseCommit": null,
+  "dirtyBaseline": [],
+  "ownedFiles": [],
   "artifacts": {
     "plan": null,
-    "design": "docs/designs/orchestrator-loop.md",
-    "review": "docs/reviews/orchestrator-loop-review.md"
+    "design": null,
+    "review": null
   },
-  "dispatch": null,
-  "blocker": null,
+  "dispatch": {
+    "agent": "planner",
+    "tier": "HIGH",
+    "reason": "PLAN retry after repo-local permission/config fix"
+  },
+  "blocker": "External runtime fix required: Planner still has no file-edit/write capability; child reports only read tools are exposed and Bash is denied. Repository permissions and paths are valid.",
   "decision": null,
-  "next": "pending-verification before commit_owned; implementation 09b212a6 recorded"
+  "next": "Register a real file-edit/write tool in the OpenCode runtime for planner and designer, then resume PLAN; do not enter BUILD."
 }

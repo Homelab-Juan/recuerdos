@@ -198,17 +198,17 @@ repository claims, and conversation is authoritative for nothing:
 
 1. Read the stable block, `tasks/INDEX.md`, `state.json`, then inspect
    `git status` and `git log -1`; Git wins for commits, contents, and dirty
-   state, state wins only for process position, and conversation wins for
-   nothing.
-2. **R1:** for `REVIEW`, `COMMIT`, or `RECORD`, identify candidate HEAD from
-    `git log -1`, verify that `baseCommit` exists with the read-only
-    `git cat-file -e <baseCommit>^{commit}` check, and run the read-only
-    `git merge-base --is-ancestor <baseCommit> HEAD` check. Continue only when
-    it succeeds; a newer timestamp is not sufficient. Then verify the
-    candidate hash/stat and committed paths against `ownedFiles`, and search
-    the task row, `reviews/INDEX.md`, and `refactor-state.md` for that hash. If
-    the verified descendant is absent from those records, checkpoint the hash
-    in `state.next` and go to `RECORD`.
+    state, `state.json` wins only for process position, `commit-checkpoint.json`
+    is durable pre-commit authorization/evidence only, and conversation wins
+    for nothing.
+2. **R1:** for `REVIEW`, `COMMIT`, or `RECORD`, read and validate
+     `commit-checkpoint.json`, verify its `baseCommit` exists with the
+     read-only `git cat-file -e <baseCommit>^{commit}` check, and run the
+     read-only `git merge-base --is-ancestor <baseCommit> HEAD` check. Continue
+     only when it succeeds; a newer timestamp is not sufficient. Then verify
+     candidate HEAD/stat and committed paths against `checkpoint.ownedFiles`,
+     and verify task/review evidence. Adopt the verified descendant and go to
+     `RECORD`; never create a duplicate implementation commit.
 3. **R2:** for `BUILD`, enumerate tracked diff and untracked paths. If the set
    is within `ownedFiles ∪ dirtyBaseline`, checkpoint and re-dispatch BUILD
    with the same pointers; otherwise classify the path, routing user overlap

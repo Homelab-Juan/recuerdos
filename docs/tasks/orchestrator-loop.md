@@ -1,21 +1,26 @@
 # Task contract — orchestrator-loop
 
+> Historical Task 3 contract. The implementation commits `09b212a6` and
+> lifecycle reconciliation `869b9fb2` are not rewritten. The current dirty
+> final-IDLE state is a legacy migration case; it is handled separately after
+> this normative protocol update.
+
 ```
 workstream: core
 design: done
 build: done
 review: PASS
 verification: done
-next: lifecycle reconciliation commit pending after implementation commit 09b212a6
-auto-continue: yes
+next: Task 3 completed; no automatic continuation (lifecycle reconciliation 869b9fb2)
+auto-continue: no
 ```
 
 ## Status
 
-`completed` — implementation completed in commit `09b212a6`; independent review
+`completed` — implementation completed in commit `09b212a6`; lifecycle
+reconciliation completed in commit `869b9fb2`; independent review
 `orchestrator-loop-review.md` returned `PASS` with zero major or minor findings,
-and the documented verification is complete. Lifecycle reconciliation records
-remain pending their designated Orchestrator commit.
+and the documented verification is complete.
 
 ## Task identity and objective
 
@@ -83,8 +88,9 @@ Implement the thin OpenCode runtime adapter for the complete V1 loop:
 6. Enforce §8 ownership and git reconciliation: capture `dirtyBaseline` and
    `baseCommit`, verify Builder `files[]`, classify foreign changes, preserve
    baseline-dirty files, call `stage_owned_path(path)` once per owned path,
-   verify the exact staged set, checkpoint pending verification, call
-   `commit_owned({ message })`, verify its returned hash/stat through Git, and
+   verify the exact staged set, write `commit-checkpoint.json`, stage the owned
+   files plus `state.json` and the checkpoint, call `commit_owned({ message })`,
+   verify its returned hash/stat through Git, and
    keep the Orchestrator as sole lifecycle/commit owner. Bash remains
    inspection-only; it never stages or commits.
 7. Handle reviewer verdicts and rework exactly as §9 specifies, including
@@ -95,6 +101,18 @@ Implement the thin OpenCode runtime adapter for the complete V1 loop:
    REVIEW writes the attempt-specific review, BUILD resumes from the same
    working tree, and COMMIT verifies an existing commit before creating one.
    Do not persist conversation or duplicate canonical project knowledge.
+
+## Task 3 contract after CHECKPOINT-ARTIFACT
+
+Task 3 must require `state.json` to remain process state only. Before
+`commit_owned()`, it must create the matching
+[`commit-checkpoint.json`](../orchestration/commit-checkpoint.json), validate
+the capability against that checkpoint, and stage the checkpoint with the
+owned files and state. The checkpoint is the durable pre-commit authorization
+and evidence; it is retained after the implementation commit. Final state is
+written only in RECORD. Task 3 implementation ownership remains the four
+runtime files listed above; checkpoint/lifecycle ownership is separate and
+must not be hidden inside the implementation scope.
 
 ## Approved COMMIT design
 
@@ -110,7 +128,9 @@ reconcile working tree
   → verify ownedFiles and classify owned/baseline/foreign paths
   → stage_owned_path(path) for each owned path
   → verify staged names equal ownedFiles exactly
-  → checkpoint state with phase COMMIT and pending-verification in next
+   → write checkpoint with task/base/baseline/ownership/artifact pointers and pending marker
+   → stage owned files + state.json + commit-checkpoint.json
+  → verify exact staged set
   → commit_owned({ message })
   → verify returned hash/stat and Git commit contents
   → RECORD
@@ -133,7 +153,8 @@ including task/index/ledger/review updates and recovery. It never passes paths
 or Git arguments to `commit_owned`.
 
 Crash recovery preserves R1–R5. A crash before `commit_owned` leaves COMMIT
-with pending verification and re-runs the idempotent COMMIT preparation. A
+with pending verification and a checkpoint and re-runs the idempotent COMMIT
+preparation. A
 crash during or after Git commit but before RECORD is resolved from Git, not a
 tool transcript: R1 compares `baseCommit` with HEAD, verifies the candidate
 hash, stat, and owned paths, adopts the already-created commit, and continues
@@ -142,8 +163,10 @@ phase from durable metadata; R4 adopts a Git- and ledger-proven completion;
 R5 refreshes baseline paths only when the user has committed/stashed them and
 never restores or stages baseline content.
 
-The existing schema `recuerdos.orchestrator-state/1` is unchanged. Only its
-existing fields may be used; no tool transcript or tool output is persisted.
+The existing state schema `recuerdos.orchestrator-state/1` is unchanged. The
+new checkpoint schema is `recuerdos.commit-checkpoint/1`; it contains only its
+fixed task, base, baseline, ownership, artifact pointer/hash, and pending
+marker fields. Neither artifact stores conversation or tool output.
 
 The approved capability files are consumed inputs, not Task 3 ownership:
 `.opencode/tools/stage_owned_path.ts` and `.opencode/tools/commit_owned.ts`.
