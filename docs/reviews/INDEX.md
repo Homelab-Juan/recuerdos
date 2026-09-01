@@ -94,3 +94,6 @@ To find reviews for a task: search the Task column, or
 | [`finance-sinking-funds-math-timeline-review-2.md`](finance-sinking-funds-math-timeline-review-2.md) | finance-sinking-funds-math-timeline (attempt 2) | 2026-09-01 | FAIL (1 major, 2 minor; task blocked, attempt cap exhausted) |
 | [`finance-sinking-funds-math-timeline-v2-review-1.md`](finance-sinking-funds-math-timeline-v2-review-1.md) | finance-sinking-funds-math-timeline-v2 (attempt 1) | 2026-09-01 | FAIL (1 major, 3 minor; task blocked, human decision required) |
 | [`finance-sinking-funds-math-timeline-v3-review-1.md`](finance-sinking-funds-math-timeline-v3-review-1.md) | finance-sinking-funds-math-timeline-v3 (attempt 1) | 2026-09-01 | PASS |
+| [`finance-sinking-funds-cleanup-review-3.md`](finance-sinking-funds-cleanup-review-3.md) | finance-sinking-funds-cleanup (attempt 3) | 2026-09-01 | PASS_WITH_COMMENTS (0 major, 1 minor; pending verification) |
+
+Sinking-funds reviews are retained as abandoned historical evidence; replacement: `finance-sinking-funds-replacement-investigation`.

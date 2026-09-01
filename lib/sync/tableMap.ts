@@ -22,8 +22,6 @@ import {
   financeInvestmentAssets,
   financeEmergencyFunds,
   financeEmergencyFundAllocations,
-  financeSinkingFunds,
-  financeSinkingFundFunding,
 } from "@/lib/db/schema";
 import {
   fitnessRoutines,
@@ -92,6 +90,4 @@ export const TABLE_MAP: Record<string, TableMapping> = {
   finance_investment_assets: { table: financeInvestmentAssets, idColumn: "convexId" },
   finance_emergency_funds: { table: financeEmergencyFunds, idColumn: "convexId" },
   finance_emergency_fund_allocations: { table: financeEmergencyFundAllocations, idColumn: "convexId" },
-  finance_sinking_funds: { table: financeSinkingFunds, idColumn: "convexId" },
-  finance_sinking_fund_funding: { table: financeSinkingFundFunding, idColumn: "convexId" },
 };

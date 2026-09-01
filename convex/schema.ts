@@ -852,15 +852,6 @@ const schema = defineSchema({
     .index("by_fund", ["emergencyFundId"])
     .index("by_user_account", ["userId", "accountId"]),
 
-  finance_sinking_funds: defineTable({
-    userId: v.id("users"), name: v.string(), amount: v.number(), dueDate: v.string(),
-    cadence: v.union(v.literal("annual"), v.literal("semi_annual")), quotaMode: v.union(v.literal("fixed"), v.literal("due_date")),
-    accountId: v.id("finance_accounts"), categoryId: v.optional(v.id("finance_categories")), isActive: v.boolean(), createdAt: v.number(), updatedAt: v.number(),
-  }).index("by_user_updatedAt", ["userId", "updatedAt"]).index("by_user_active", ["userId", "isActive"]),
-  finance_sinking_fund_funding: defineTable({
-    userId: v.id("users"), sinkingFundId: v.id("finance_sinking_funds"), monthKey: v.string(), fundedAmount: v.number(), createdAt: v.number(), updatedAt: v.number(),
-  }).index("by_user_updatedAt", ["userId", "updatedAt"]).index("by_fund_month", ["sinkingFundId", "monthKey"]).index("by_user_fund_month", ["userId", "sinkingFundId", "monthKey"]),
-
   finance_budget_rules: defineTable({
     userId: v.id("users"),
     categoryId: v.id("finance_categories"),

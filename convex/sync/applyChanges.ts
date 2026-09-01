@@ -1464,59 +1464,6 @@ export const applyChanges = mutation({
           }
           break;
         }
-        case "finance_sinking_funds": {
-          const raw = payload as Record<string, unknown>;
-          const patched = { ...raw };
-          for (const field of ["accountId", "categoryId"] as const) if (patched[field] && insertIdMap[patched[field] as string]) patched[field] = insertIdMap[patched[field] as string];
-          const clean = cleanPayload(patched, Date.now()) as any;
-          if (operation === "insert") {
-            if (raw.userId !== userId) { rejected.push(recordId); continue; }
-            const account = await ctx.db.get("finance_accounts", clean.accountId as Id<"finance_accounts">);
-            const category = clean.categoryId ? await ctx.db.get("finance_categories", clean.categoryId as Id<"finance_categories">) : null;
-            if (!account || account.userId !== userId || (clean.categoryId && (!category || category.userId !== userId))) { rejected.push(recordId); continue; }
-            insertIdMap[recordId] = await ctx.db.insert("finance_sinking_funds", clean);
-          } else {
-            const doc = await ctx.db.get("finance_sinking_funds", recordId as Id<"finance_sinking_funds">);
-            if (!doc || doc.userId !== userId) { rejected.push(recordId); continue; }
-            if (operation === "update") {
-              delete clean.userId;
-              const account = clean.accountId ? await ctx.db.get("finance_accounts", clean.accountId as Id<"finance_accounts">) : await ctx.db.get("finance_accounts", doc.accountId);
-              const categoryId = clean.categoryId === undefined ? doc.categoryId : clean.categoryId;
-              const category = categoryId ? await ctx.db.get("finance_categories", categoryId as Id<"finance_categories">) : null;
-              if (!account || account.userId !== userId || (categoryId && (!category || category.userId !== userId))) { rejected.push(recordId); continue; }
-              if (raw.categoryId === null) {
-                const { _id: _docId, _creationTime: _created, categoryId: _categoryId, ...replacement } = { ...doc, ...clean };
-                await ctx.db.replace("finance_sinking_funds", doc._id, replacement);
-              } else await ctx.db.patch("finance_sinking_funds", doc._id, clean);
-            } else {
-              const children = await ctx.db.query("finance_sinking_fund_funding")
-                .withIndex("by_fund_month", (q: any) => q.eq("sinkingFundId", doc._id)).collect();
-              for (const child of children) {
-                await ctx.db.delete("finance_sinking_fund_funding", child._id);
-                await recordDeletion(ctx, userId, "finance_sinking_fund_funding", child._id);
-              }
-              await ctx.db.delete("finance_sinking_funds", doc._id);
-            }
-          }
-          break;
-        }
-        case "finance_sinking_fund_funding": {
-            const patched = { ...(payload as Record<string, unknown>) }; if (patched.sinkingFundId && insertIdMap[patched.sinkingFundId as string]) patched.sinkingFundId = insertIdMap[patched.sinkingFundId as string];
-            const clean = cleanPayload(patched, Date.now()) as any;
-            // Delete payloads intentionally contain only the row id. Handle the
-            // tombstone operation before validating insert/update fields.
-            if (operation === "delete") {
-              const doc = await ctx.db.get("finance_sinking_fund_funding", recordId as Id<"finance_sinking_fund_funding">);
-              if (!doc || doc.userId !== userId) { rejected.push(recordId); continue; }
-              await ctx.db.delete("finance_sinking_fund_funding", doc._id);
-              await recordDeletion(ctx, userId, "finance_sinking_fund_funding", doc._id);
-              break;
-            }
-            if (typeof patched.monthKey !== "string" || !/^\d{4}-\d{2}$/.test(patched.monthKey) || typeof patched.fundedAmount !== "number" || !Number.isFinite(patched.fundedAmount) || patched.fundedAmount < 0) { rejected.push(recordId); continue; }
-            if (operation === "insert") { if (payload.userId !== userId) { rejected.push(recordId); continue; } const parent = await ctx.db.get("finance_sinking_funds", patched.sinkingFundId as Id<"finance_sinking_funds">); if (!parent || parent.userId !== userId) { rejected.push(recordId); continue; } const existing = await ctx.db.query("finance_sinking_fund_funding").withIndex("by_user_fund_month", (q: any) => q.eq("userId", userId).eq("sinkingFundId", patched.sinkingFundId).eq("monthKey", patched.monthKey)).first(); if (existing) { await ctx.db.patch("finance_sinking_fund_funding", existing._id, clean); insertIdMap[recordId] = existing._id; } else insertIdMap[recordId] = await ctx.db.insert("finance_sinking_fund_funding", clean); }
-            else { const doc = await ctx.db.get("finance_sinking_fund_funding", recordId as Id<"finance_sinking_fund_funding">); if (!doc || doc.userId !== userId) { rejected.push(recordId); continue; } if (operation === "update") { delete clean.userId; const parentId = clean.sinkingFundId ?? doc.sinkingFundId; const parent = await ctx.db.get("finance_sinking_funds", parentId as Id<"finance_sinking_funds">); if (!parent || parent.userId !== userId) { rejected.push(recordId); continue; } const conflict = await ctx.db.query("finance_sinking_fund_funding").withIndex("by_user_fund_month", (q: any) => q.eq("userId", userId).eq("sinkingFundId", parent._id).eq("monthKey", clean.monthKey ?? doc.monthKey)).filter((q: any) => q.neq(q.field("_id"), doc._id)).first(); if (conflict) { const survivor = String(doc._id) < String(conflict._id) ? doc : conflict; const loser = survivor._id === doc._id ? conflict : doc; await ctx.db.patch("finance_sinking_fund_funding", survivor._id, clean); await ctx.db.delete("finance_sinking_fund_funding", loser._id); await recordDeletion(ctx, userId, "finance_sinking_fund_funding", loser._id); insertIdMap[recordId] = survivor._id; } else await ctx.db.patch("finance_sinking_fund_funding", doc._id, clean); } }
-          break;
-        }
         case "finance_emergency_funds": {
           if (operation === "insert") {
             if (payload.userId !== userId) {

@@ -1,4 +1,4 @@
-# finance-sinking-funds-wealth-ui — functional Wealth integration
+# ABANDONED — finance-sinking-funds-wealth-ui — functional Wealth integration
 
 workstream: wealth
 complexity: high
@@ -8,7 +8,9 @@ review: pending
 verification: pending
 auto-continue: no
 
-Status: to-do
+Status: abandoned
+Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
+
 Owner: Planner → Designer (if required) → Builder → independent Reviewer
 Dependencies: `finance-sinking-funds-persistence-integrity` and
 `finance-sinking-funds-math-timeline` committed and independently reviewed;

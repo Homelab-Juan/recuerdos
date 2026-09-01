@@ -1,4 +1,4 @@
-# finance-sinking-funds-persistence-runtime-v2 — executable runtime evidence
+# ABANDONED — finance-sinking-funds-persistence-runtime-v2 — executable runtime evidence
 
 workstream: wealth
 complexity: high
@@ -9,12 +9,14 @@ verification: pending
 next: deferred by human decision; retain the runtime evidence blocker for a future explicitly scoped task
 auto-continue: no
 
-Status: deferred
+Status: abandoned
 Blocker: Major review failure: strict cursor regression, unsupported host sqlite3/reopen gap, and missing complete Convex CRUD/serialization/retry/tombstone coverage.
 Decision: Human decision: defer/ignore runtime coverage for now; retain the blocker and do not authorize another runtime task in this activation.
 Unblocker: Future explicit authorization of a newly scoped supported SQLite runtime/reopen and authenticated Convex persistence evidence task; auto-continue is disabled.
 Dependencies: `finance-sinking-funds-persistence-runtime` (blocked after attempt 2); `finance-sinking-funds-persistence-integrity` committed at `0aac2fb9`.
 Baseline: preserve the uncommitted UI/math baseline and all existing runtime changes in the working tree.
+Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
+
 Owner: Planner → Designer → Builder → independent Reviewer
 
 ## Contract

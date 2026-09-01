@@ -1,4 +1,4 @@
-# finance-sinking-funds-math-timeline — quota, recurrence, and coverage math
+# ABANDONED — finance-sinking-funds-math-timeline — quota, recurrence, and coverage math
 
 workstream: wealth
 complexity: high
@@ -9,7 +9,9 @@ verification: pending
 next: human decision required after exhausted rework cap
 auto-continue: no
 
-Status: blocked
+Status: abandoned
+Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
+
 Owner: Planner → Designer (if required) → Builder → independent Reviewer
 Dependencies: `finance-sinking-funds-persistence-integrity` committed and
 reviewed; agreed annual-provisions domain inputs and the uncommitted baseline

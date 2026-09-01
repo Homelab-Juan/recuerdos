@@ -117,7 +117,7 @@ async function loadUserTableChanges(
     const field = strategy.field ?? "userId";
     return await ctx.db
       .query(table)
-        .withIndex(strategy.index, (q: any) => q.eq(field, userId).gte(strategy.timeField, since))
+      .withIndex(strategy.index, (q: any) => q.eq(field, userId).gte(strategy.timeField, since))
       .collect();
   }
 
@@ -191,29 +191,24 @@ async function loadOwnedFinanceRows(
     case "finance_accounts":
     case "finance_categories":
     case "finance_stores":
-      case "finance_recurring":
-      case "finance_loans":
-       return await (ctx.db.query(table as any) as any)
-         .withIndex("by_userId_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
-         .collect();
-    case "finance_sinking_funds":
-    case "finance_sinking_fund_funding":
+    case "finance_recurring":
+    case "finance_loans":
       return await (ctx.db.query(table as any) as any)
-        .withIndex("by_user_updatedAt", (q: any) => q.eq("userId", userId).gt("updatedAt", since))
+        .withIndex("by_userId_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
         .collect();
-      case "finance_transactions":
+    case "finance_transactions":
     case "finance_budgets":
-      case "finance_budget_rules":
+    case "finance_budget_rules":
     case "finance_goals":
     case "finance_split_items":
       return await (ctx.db.query(table as any) as any)
-         .withIndex("by_user_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
+        .withIndex("by_user_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
         .collect();
-      case "finance_investment_groups":
+    case "finance_investment_groups":
     case "finance_investment_assets":
     case "finance_wealth_allocations":
       return await (ctx.db.query(table as any) as any)
-         .withIndex("by_userId_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
+        .withIndex("by_userId_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
         .collect();
     default:
       return [];

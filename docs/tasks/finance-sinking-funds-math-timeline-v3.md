@@ -1,4 +1,4 @@
-# finance-sinking-funds-math-timeline-v3 — scoped math rework
+# ABANDONED — finance-sinking-funds-math-timeline-v3 — scoped math rework
 
 workstream: wealth
 complexity: high
@@ -9,7 +9,9 @@ verification: blocked
 next: orchestrator staging capability required
 auto-continue: no
 
-Status: blocked
+Status: abandoned
+Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
+
 Owner: Planner → Builder → independent Reviewer
 Dependencies: preserve the pure math implementation and reviewed design as the
 starting point. The original `finance-sinking-funds-math-timeline` task and v2

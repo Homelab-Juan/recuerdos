@@ -139,5 +139,4 @@ export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries'
 export { GENERAL_SAVINGS_GOAL_ID, createWealthManagementPrewarmJob, isGeneralSavingsGoal, useWealthManagement } from './useWealthManagement';
 export type { GoalProgress } from './useWealthManagement';
 export { useSavingsGoalRecurrings } from './useSavingsGoalRecurrings';
-export { useSinkingFunds } from './useSinkingFunds';
 export type { EligibleGoalRecurring } from './useSavingsGoalRecurrings';

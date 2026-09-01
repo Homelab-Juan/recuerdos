@@ -1,4 +1,4 @@
-# finance-sinking-funds-persistence-runtime — runtime persistence and sync behavior
+# ABANDONED — finance-sinking-funds-persistence-runtime — runtime persistence and sync behavior
 
 workstream: wealth
 complexity: high
@@ -9,11 +9,13 @@ verification: pending
 next: human decision on further runtime harness work
 auto-continue: no
 
-Status: blocked
+Status: abandoned
 Blocker: Review attempt 2 still has two major findings: SQLite does not execute the ordered migration/runtime CRUD path, and Convex coverage does not prove public CRUD, serialization round trips, or retry/tombstone idempotence; the attempt cap is exhausted.
 Unblocker: Human decision on whether to authorize further scoped native SQLite and real Convex runtime harness work.
 Dependencies: `finance-sinking-funds-persistence-integrity` committed at
 `0aac2fb9`; existing uncommitted UI/math baseline must be preserved.
+Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
+
 Owner: Planner → Designer (if required) → Builder → independent Reviewer
 
 ## Goal

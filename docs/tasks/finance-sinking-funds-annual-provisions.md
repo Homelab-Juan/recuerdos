@@ -1,4 +1,4 @@
-# finance-sinking-funds-annual-provisions — Annual Sinking Funds & Monthly Provisioning Quotas
+# ABANDONED — finance-sinking-funds-annual-provisions — Annual Sinking Funds & Monthly Provisioning Quotas
 
 workstream: wealth
 complexity: medium
@@ -9,8 +9,10 @@ verification: pending
 next: review attempt-2 findings and approve a new scoped rework task before resuming BUILD
 auto-continue: no
 
-Status: blocked
+Status: abandoned
 Owner: Orchestrator → Planner → Designer → Builder → Reviewer
+Abandoned during sinking-funds cleanup; replacement: `finance-sinking-funds-replacement-investigation`.
+
 Dependencies: existing local-first finance repositories, account balances, recurring expense data, and Wealth tab under Patrimonio.
 
 The PLAN/DESIGN runtime route is Orchestrator-owned: children return complete
