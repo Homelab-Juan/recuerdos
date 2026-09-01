@@ -193,6 +193,8 @@ async function loadOwnedFinanceRows(
     case "finance_stores":
     case "finance_recurring":
     case "finance_loans":
+    case "finance_sinking_funds":
+    case "finance_sinking_fund_funding":
       return await (ctx.db.query(table as any) as any)
         .withIndex("by_userId_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
         .collect();

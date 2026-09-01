@@ -17,6 +17,7 @@ import type {
   StoreId,
   TransactionId,
   UserId,
+  SinkingFundId, SinkingFundFundingId,
 } from "./branded";
 
 export type TransactionKind = "income" | "expense" | "transfer" | "initial_balance";
@@ -369,6 +370,11 @@ export type EmergencyFundAllocation = {
   createdAt: number;
   updatedAt: number;
 };
+
+export type SinkingFundCadence = 'annual' | 'semi_annual';
+export type SinkingFundQuotaMode = 'fixed' | 'due_date';
+export type SinkingFund = { id: SinkingFundId; userId: UserId; name: string; amount: number; dueDate: string; cadence: SinkingFundCadence; quotaMode: SinkingFundQuotaMode; accountId: AccountId; categoryId?: CategoryId; isActive: boolean; createdAt: number; updatedAt: number };
+export type SinkingFundFunding = { id: SinkingFundFundingId; userId: UserId; sinkingFundId: SinkingFundId; monthKey: string; fundedAmount: number; createdAt: number; updatedAt: number };
 
 /** Which savings accounts a top-up draws from. */
 export type EmergencyFundAccountSelection =

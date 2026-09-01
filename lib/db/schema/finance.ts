@@ -1,4 +1,4 @@
-import { sqliteTable, integer, real, text, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, integer, real, text, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const financeAccounts = sqliteTable("finance_accounts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -262,6 +262,20 @@ export const financeEmergencyFundAllocations = sqliteTable(
     index("by_user_updatedAt").on(table.userId, table.updatedAt),
   ],
 );
+
+export const financeSinkingFunds = sqliteTable("finance_sinking_funds", {
+  id: text("id").primaryKey(), userId: text("user_id").notNull(), name: text("name").notNull(),
+  amount: real("amount").notNull(), dueDate: text("due_date").notNull(), cadence: text("cadence").notNull(),
+  quotaMode: text("quota_mode").notNull(), accountId: text("account_id").notNull(), categoryId: text("category_id"),
+  isActive: integer("is_active", { mode: "boolean" }).notNull(), createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(), syncedAt: integer("synced_at"), convexId: text("convex_id"),
+}, (table) => [index("sinking_funds_by_user_active").on(table.userId, table.isActive), index("sinking_funds_by_user_updatedAt").on(table.userId, table.updatedAt)]);
+
+export const financeSinkingFundFunding = sqliteTable("finance_sinking_fund_funding", {
+  id: text("id").primaryKey(), userId: text("user_id").notNull(), sinkingFundId: text("sinking_fund_id").notNull(),
+  monthKey: text("month_key").notNull(), fundedAmount: real("funded_amount").notNull(), createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(), syncedAt: integer("synced_at"), convexId: text("convex_id"),
+}, (table) => [index("sinking_funding_by_user_month").on(table.userId, table.monthKey), index("sinking_funding_by_fund_month").on(table.sinkingFundId, table.monthKey), index("sinking_funding_by_user_updatedAt").on(table.userId, table.updatedAt), uniqueIndex("sinking_funding_fund_month_unique").on(table.userId, table.sinkingFundId, table.monthKey)]);
 
 export const financeWealthAllocations = sqliteTable("finance_wealth_allocations", {
   id: text("id").primaryKey(),

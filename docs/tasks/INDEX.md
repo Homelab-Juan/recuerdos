@@ -16,11 +16,13 @@ GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../githu
 
 ## awaiting-review
 
+- [`finance-sinking-funds-persistence-integrity`](finance-sinking-funds-persistence-integrity.md) — implementation reviewed PASS_WITH_COMMENTS; commit verification is pending.
+
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail + goal contributions. Core sheets in tree (`5e5e50f7`, `617cc005`, `c853e293`); final review + release-gate verification outstanding.
 
 ## blocked
 
-- [`finance-sinking-funds-annual-provisions`](finance-sinking-funds-annual-provisions.md) — PLAN retry confirmed Planner still lacks an exposed runtime file-write tool despite valid path permissions; read tools are available and Bash is denied. Unblocker: register a real file-edit/write tool for both child roles; Gemini model policy is confirmed and applied.
+- [`finance-sinking-funds-annual-provisions`](finance-sinking-funds-annual-provisions.md) — attempt 2 review failed: Wealth actions are non-functional, quota/recurrence/coverage semantics are incomplete, and required tests/duplicate constraints are missing. Human approval of a new scoped rework task is required.
 - `perf-08` / category visibility — reconcile the `listAll(userId)` API and the stale `useFinanceCategories` contract test before changing category runtime behavior. No security-sensitive change committed. Unblocker: test/API contract reconciliation (see `../reviews/bug-category-visibility-review.md`, `perf-08-review.md`).
 - [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — true route-warming slice failed review (TypeScript errors, failing transaction contracts, duplicated warm-loader, concurrent finance edits mixed in). Slices already shipped: Phase 0/Budget `e315434`, Wealth `32aaee1d`, prewarm contracts `53acbd15`, health `0c5bad32`, fitness `cc8ab8ef`.
 

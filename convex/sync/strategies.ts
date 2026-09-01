@@ -33,6 +33,8 @@ export const TABLE_MAP = {
   finance_emergency_funds: "finance_emergency_funds",
   finance_emergency_fund_allocations: "finance_emergency_fund_allocations",
   finance_notifications: "finance_notifications",
+  finance_sinking_funds: "finance_sinking_funds",
+  finance_sinking_fund_funding: "finance_sinking_fund_funding",
   share_grants: "share_grants",
   sync_deletions: "sync_deletions",
 } as const;
@@ -71,6 +73,8 @@ export const TABLES: TableName[] = [
   "finance_emergency_funds",
   "finance_emergency_fund_allocations",
   "finance_notifications",
+  "finance_sinking_funds",
+  "finance_sinking_fund_funding",
   "share_grants",
   "sync_deletions",
 ];
@@ -143,6 +147,8 @@ export const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
   finance_emergency_funds:    { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
   finance_emergency_fund_allocations: { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
   finance_notifications:      { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+   finance_sinking_funds:       { kind: "user", index: "by_user_updatedAt", field: "userId", timeField: "updatedAt" },
+   finance_sinking_fund_funding: { kind: "user", index: "by_user_updatedAt", field: "userId", timeField: "updatedAt" },
   share_grants:               { kind: "owner_or_grantee", timeField: "updatedAt" },
 
   // ── Delete tombstones ─────────────────────────────────────────────
