@@ -4,7 +4,9 @@ mode: subagent
 model: github-copilot/gpt-5.6-luna
 temperature: 0.1
 permission:
-  edit: deny
+  edit:
+    "docs/orchestration/plans/**": allow
+    "*": deny
   bash:
     "*": deny
     "git log*": allow
