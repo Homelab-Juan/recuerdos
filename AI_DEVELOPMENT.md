@@ -59,13 +59,13 @@ Analyzes code and produces implementation plans.
 
 Creates implementation designs for architectural changes.
 
-**Permissions:** Read-only inspection plus edits under `docs/designs/` and
-`docs/decisions/`.
+**Permissions:** Read-only inspection. The Orchestrator persists returned
+design and ADR content under `docs/`.
 
 **Responsibilities:**
 - Convert plans into detailed designs
 - Define interfaces, data flow, error handling
-- Record architectural decisions as ADRs in `docs/decisions/`
+- Return architectural decisions as ADR content for the Orchestrator to persist
 
 ### Builder
 

@@ -12,8 +12,9 @@ import { useTheme } from '@/shared/ui/theme'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
-import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
-import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
+import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet, SinkingFundTimeline, SinkingFundTracker, SinkingFundFormSheet } from '@/domains/finance/components'
+import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings, useSinkingFunds } from '@/domains/finance/hooks'
+import { buildSinkingFundTimeline } from '@/lib/finance/sinkingFundMath'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import type { EmergencyFundAccountSelection, EmergencyFundSummary, GoalPurpose } from '@/lib/types/finance'
 import { formatFinanceAmount } from '@/domains/finance/utils'
@@ -29,6 +30,8 @@ type SavingsCardItem =
 export function WealthScreen() {
   const readyMarked = useRef(false)
   const { colors } = useTheme()
+  const sinking = useSinkingFunds()
+  const sinkingTimeline = useMemo(() => buildSinkingFundTimeline(sinking.funds, new Date().getFullYear(), new Date(), Object.fromEntries(sinking.funding.map(row => [String(row.sinkingFundId), [row]]))), [sinking.funds, sinking.funding])
     const { goals, assets, groups, assetContributions, emergencyFund, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, topUpEmergencyFund, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
     useEffect(() => {
       if (!readyMarked.current && !isLoading) {
@@ -56,6 +59,7 @@ export function WealthScreen() {
   const [groupParentPickerVisible, setGroupParentPickerVisible] = useState(false)
   const [groupPickerVisible, setGroupPickerVisible] = useState(false)
   const [goalPriorityPickerVisible, setGoalPriorityPickerVisible] = useState(false)
+  const [sinkingFormVisible, setSinkingFormVisible] = useState(false)
   const assetTypeValues: InvestmentAssetType[] = [
     'etf', 'index_fund', 'stock', 'bond', 'cryptocurrency', 'cash_like', 'other',
   ]
@@ -176,6 +180,7 @@ export function WealthScreen() {
               </View>
             ) : null}
 
+             <View style={{ marginHorizontal: 16, marginBottom: 16 }}><View style={styles.sectionHeader}><Micro color="subtext" style={styles.sectionTitle}>{t('wealth.sinking_funds').toUpperCase()}</Micro><Button label={`+ ${t('common.create')}`} variant="secondary" fullWidth={false} onPress={() => setSinkingFormVisible(true)} /></View><SinkingFundTimeline timeline={sinkingTimeline} />{sinking.funds.slice(0, 3).map(fund => <SinkingFundTracker key={String(fund.id)} fund={fund} required={fund.amount / 12} funded={sinking.funding.filter(row => String(row.sinkingFundId) === String(fund.id)).reduce((sum, row) => sum + row.fundedAmount, 0)} onFund={amount => { const userId = String(fund.userId); void sinking.setFunding({ userId, sinkingFundId: fund.id, monthKey: new Date().toISOString().slice(0, 7), fundedAmount: amount }) }} />)}</View>
             {/* Savings Goals Section Header */}
             <View style={styles.sectionHeader}>
               <Micro color="subtext" style={styles.sectionTitle}>
@@ -663,6 +668,7 @@ export function WealthScreen() {
       </SwipeableTabs>
 
       <GoalFormModal visible={goalModalVisible} onClose={() => { setGoalModalVisible(false); setEditingGoal(null) }} onSuccess={reload} form={goalForm} />
+      <SinkingFundFormSheet visible={sinkingFormVisible} onClose={() => setSinkingFormVisible(false)} onSave={async value => { if (!sinking.funds.some(f => f.name === value.name)) { await sinking.create({ ...value, userId: String(sinking.userId ?? ''), accountId: String(availableSavingsAccounts[0]?.accountId ?? ''), isActive: true }); await sinking.reload() } setSinkingFormVisible(false) }} />
       <EmergencyFundTopUpSheet
         visible={emergencyFundTopUpVisible}
         onClose={() => setEmergencyFundTopUpVisible(false)}

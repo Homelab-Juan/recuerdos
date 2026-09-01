@@ -25,3 +25,5 @@ export type InvestmentAssetId      = Brand<string, 'InvestmentAssetId'>
 export type WealthAllocationId     = Brand<string, 'WealthAllocationId'>
 export type EmergencyFundId        = Brand<string, 'EmergencyFundId'>
 export type EmergencyFundAllocationId = Brand<string, 'EmergencyFundAllocationId'>
+export type SinkingFundId = Brand<string, 'SinkingFundId'>
+export type SinkingFundFundingId = Brand<string, 'SinkingFundFundingId'>

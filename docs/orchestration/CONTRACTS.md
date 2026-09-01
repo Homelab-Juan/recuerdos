@@ -141,15 +141,16 @@ Scope: you may modify ONLY the files listed under "## Ownership"
       in the plan file. Never stage or commit anything.
 Base commit: <hash>
 Unrelated dirty files in the tree: preserve them, never stage.
-Deliverable: write <artifact path> (overwrite).
+Deliverable: return the complete artifact content in the charter format; the
+Orchestrator persists it at <artifact path> (overwrite).
 Return message: <= 25 lines, exactly the format in your charter.
 ```
 
 | Role | Model tier | Reads (minimum) | Writes | Returns (shape) | Hard invariants |
 | --- | --- | --- | --- | --- | --- |
 | Orchestrator (primary) | STRONG (strongest available, xhigh) | stable block + `tasks/INDEX.md` + `state.json` + git; selected task file | `docs/**` coordination records only; git commit (sole owner) | user-facing report only | never edits app code; never runs tests; never `git add -A`; decides what happens next at every state; children may not redefine scope |
-| Planner | HIGH | task file + source files named in contract scope | `docs/orchestration/plans/<id>.md` | status / summary ≤10 lines / `complexity: low\|med\|high` / `risks[]` / `needsDesign: y\|n` | read-only; must inspect actual code; plan contains `## Ownership` (exact file list) and `## Validation`; no test runs |
-| Designer | HIGH | task file + plan + existing architecture docs as routed | `docs/designs/<id>.md`, ADRs in `docs/decisions/` | status / summary ≤10 lines / interfaces / `adr: <id>\|none` | only when `needsDesign: yes`; preserves patterns; records ADRs (resolves C2) |
+| Planner | HIGH | task file + source files named in contract scope | none (returns content) | status / summary ≤10 lines / `complexity: low\|med\|high` / `risks[]` / `needsDesign: y\|n` / complete plan text | read-only; must inspect actual code; returned plan contains `## Ownership` (exact file list) and `## Validation`; no test runs |
+| Designer | HIGH | task file + plan + existing architecture docs as routed | none (returns content) | status / summary ≤10 lines / interfaces / `adr: <id>\|none` / complete design and ADR text when needed | only when `needsDesign: yes`; preserves patterns; Orchestrator persists returned content |
 | Implementer (Builder) | chosen per §5 (LOW/MED/HIGH) | task file + plan (+ design if present) + source files | only Ownership files | `files[]` (exact) / per-file one-line note / `deviations[]` with justification / self-check results | never commits (C1); never expands scope; never fixes unrelated things; preserves unrelated dirty files; reports deviations loudly |
 | Reviewer | HIGH (STRONG from attempt 2, §5) | task file + plan/design (spec) + `git diff base..worktree` + `architecture/validation.md` commands | `docs/reviews/<id>-review-<attempt>.md` | `verdict: PASS\|PASS_WITH_COMMENTS\|FAIL` / `major: N` / `minor: N` / top-3 findings | independent: never receives builder's self-assessment or orchestrator's expectation; runs tests once; writes the file before returning (crash-safety, §11); controlled verdict vocabulary only (C3) |
 
@@ -188,8 +189,8 @@ Seven artifact classes, each with exactly one canonical home:
 | --- | --- | --- | --- |
 | Canonical repository docs | `docs/INDEX.md`, `CONTROL.md`, `tasks/INDEX.md`, `architecture/`, `reference/`, `decisions/`, `history/` | various, committed | stable; read-only for all children |
 | Task contract | `docs/tasks/<id>.md` | Orchestrator/user | durable spec; committed at activation |
-| Design artifact | `docs/designs/<id>.md` (+ ADR) | Designer | committed in the task's closing commit |
-| Plan artifact | `docs/orchestration/plans/<id>.md` | Planner | committed in the task's closing commit |
+| Design artifact | `docs/designs/<id>.md` (+ ADR) | Orchestrator from Designer response | committed in the task's closing commit |
+| Plan artifact | `docs/orchestration/plans/<id>.md` | Orchestrator from Planner response | committed in the task's closing commit |
 | Implementation result | working tree + `ownedFiles` in `state.json` | Builder | durable record = `git diff` vs `baseCommit` + ownership list; the builder's prose report is transient |
 | Review result | `docs/reviews/<id>-review-<attempt>.md` + `reviews/INDEX.md` row | Reviewer | committed in the closing commit; one file per attempt |
 | Orchestrator state | `docs/orchestration/state.json` (+ `events.jsonl`) | Orchestrator | §1 |
@@ -202,10 +203,11 @@ Handoff rules:
 2. Children never see the parent conversation, other children's outputs, or
    `state.json` — only their own charter + named artifacts + the envelope.
    Every dispatch is reproducible from disk alone.
-3. The only text that crosses a handoff boundary is the capped return
-   message (≤25 lines); the Orchestrator persists its **consequence**
-   (e.g., `files[]` → `ownedFiles`, verdict → transition) — the message
-   itself is ephemeral.
+3. Planner and Designer return their complete structured artifact content in
+   the capped response. The Orchestrator persists that content to the canonical
+   artifact path before checkpointing the next phase. Other child return data is
+   ephemeral; the Orchestrator persists its consequence (for example,
+   `files[]` → `ownedFiles` or verdict → transition).
 4. Artifacts are overwrite-on-rerun (plan overwritten; rework reviews = new
    attempt file) so re-execution after a crash never forks history.
 5. No content is ever cached in the envelope or in `state.json` (§1

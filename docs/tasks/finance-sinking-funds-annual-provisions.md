@@ -6,14 +6,21 @@ design: not-started
 build: not-started
 review: pending
 verification: pending
-next: register the file-edit tool for Planner/Designer in the OpenCode runtime, then resume PLAN
+next: review attempt-2 findings and approve a new scoped rework task before resuming BUILD
 auto-continue: no
 
 Status: blocked
 Owner: Orchestrator → Planner → Designer → Builder → Reviewer
 Dependencies: existing local-first finance repositories, account balances, recurring expense data, and Wealth tab under Patrimonio.
 
-Blocker: Planner and Designer have valid documentation edit path permissions and writable directories, but the active OpenCode runtime still exposes no file-edit/write tool after the repo-local permission/config fix; Planner reports only read tools and denied Bash. Unblocker: runtime/tool registration must expose a real file-write capability to both roles. The confirmed Gemini model-policy change is applied.
+The PLAN/DESIGN runtime route is Orchestrator-owned: children return complete
+structured artifact text and the primary Orchestrator persists it under `docs/`
+before checkpointing the next phase.
+
+Blocker: Attempt 2 review failed with three major findings: Wealth actions are
+non-functional, quota/recurrence/coverage semantics are incomplete, and the
+required tests and duplicate constraints are missing. No implementation commit
+was created. Unblocker: human approval of a new scoped rework task.
 
 ## Goal
 

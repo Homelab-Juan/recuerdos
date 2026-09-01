@@ -10,18 +10,15 @@ Product backlog order + house rules: [`ROADMAP.md`](ROADMAP.md).
 Project workstreams: [`../projects/INDEX.md`](../projects/INDEX.md).
 GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../github-tracking.md).
 
-## in-progress
-
-(none — no builder work currently running)
-
 ## awaiting-review
 
-(none — no review or commit verification currently pending)
-
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail + goal contributions. Core sheets in tree (`5e5e50f7`, `617cc005`, `c853e293`); final review + release-gate verification outstanding.
+- [`finance-sinking-funds-math-timeline-v3`](finance-sinking-funds-math-timeline-v3.md) — review PASS; pre-commit verification pending.
 
 ## blocked
-
+- [`finance-sinking-funds-math-timeline`](finance-sinking-funds-math-timeline.md) — attempt 2 review failed after the exhausted rework cap. Unblocker: human decision: approve a further scoped rework or defer math task after attempt-2 FAIL
+- [`finance-sinking-funds-math-timeline-v2`](finance-sinking-funds-math-timeline-v2.md) — attempt 1 review failed with 1 major and 3 minor findings. Unblocker: human decision: approve another scoped v2 math rework or defer
+- [`finance-sinking-funds-persistence-runtime`](finance-sinking-funds-persistence-runtime.md) — attempt 2 review failed with two major runtime-harness findings; attempt cap exhausted. Unblocker: human decision on further scoped runtime harness work.
 - [`finance-sinking-funds-annual-provisions`](finance-sinking-funds-annual-provisions.md) — attempt 2 review failed: Wealth actions are non-functional, quota/recurrence/coverage semantics are incomplete, and required tests/duplicate constraints are missing. Human approval of a new scoped rework task is required.
 - `perf-08` / category visibility — reconcile the `listAll(userId)` API and the stale `useFinanceCategories` contract test before changing category runtime behavior. No security-sensitive change committed. Unblocker: test/API contract reconciliation (see `../reviews/bug-category-visibility-review.md`, `perf-08-review.md`).
 - [`perf-11-local-first-instant-navigation`](perf-11-local-first-instant-navigation.md) — true route-warming slice failed review (TypeScript errors, failing transaction contracts, duplicated warm-loader, concurrent finance edits mixed in). Slices already shipped: Phase 0/Budget `e315434`, Wealth `32aaee1d`, prewarm contracts `53acbd15`, health `0c5bad32`, fitness `cc8ab8ef`.
@@ -37,6 +34,8 @@ Ordered by dependency and user value (product order: [`ROADMAP.md`](ROADMAP.md))
 5. `navigation-device-harness` — native back/gesture/deep-link test coverage.
 6. `navigation-error-boundaries` — retry/reset behavior for persistent finance tabs.
 7. `test-and-typecheck-cleanup` — no contract yet (create before implementing): fix or update the 15 drifted source-contract tests + 61 pre-existing typecheck errors logged in `../refactor-state.md`.
+
+## in-progress
 
 Finance parity workstream (Excel workbook parity):
 
@@ -54,6 +53,7 @@ docs-only until the loop task):
 
 ## deferred
 
+- [`finance-sinking-funds-persistence-runtime-v2`](finance-sinking-funds-persistence-runtime-v2.md) — human decision defers/ignores runtime coverage for now; retain the known strict-cursor, supported SQLite/reopen, and complete Convex CRUD/serialization/retry/tombstone evidence blocker until a future explicitly scoped task is authorized.
 - `perf-00` follow-up evidence — Android 10/API 29, runtime instrumentation, offline/restore/logout validation, full startup matrix. Required before claiming any measured optimization.
 - `finance-rolling-payroll-cashflow-investigation` — Excel "Mes actual" rolling multi-cycle cash-flow (Sobra → Queda, payroll cycle boundaries vs calendar months). Deferred pending unified budgetMath/budgetEngine/recurringRepository month-boundary chokepoint architecture.
 

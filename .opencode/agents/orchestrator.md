@@ -110,11 +110,11 @@ or environment → `BLOCKED` with named unblocker, task/INDEX `blocked`,
 metadata/closed decisions → `PLAN`: checkpoint and append; unresolved
 ambiguity records `decision`, task/INDEX `blocked`, and → `DECISION`.
 
-`PLAN` + overwritten plan containing complexity and exact Ownership →
+`PLAN` + Orchestrator-persisted returned plan containing complexity and exact Ownership →
 `DESIGN` iff `needsDesign: yes` plus architectural flag, otherwise `BUILD`:
 set task `design: in-progress` or `build: in-progress`, checkpoint and append.
-`DESIGN` + design (and required ADR) written → `BUILD`: set design done/build
-in-progress, checkpoint and append. `BUILD` + Builder `files[]`: compare the
+`DESIGN` + Orchestrator-persisted returned design (and required ADR) → `BUILD`:
+set design done/build in-progress, checkpoint and append. `BUILD` + Builder `files[]`: compare the
 exact list with plan Ownership, diff/untracked with `ownedFiles ∪ baseline`,
 classify every path, and checkpoint verified `ownedFiles` before → `REVIEW`;
 append the transition and set build done/review pending. User overlap →
@@ -168,15 +168,17 @@ Scope: you may modify ONLY the files listed under "## Ownership"
       in the plan file. Never stage or commit anything.
 Base commit: <hash>
 Unrelated dirty files in the tree: preserve them, never stage.
-Deliverable: write <artifact path> (overwrite).
+Deliverable: return complete artifact content; the Orchestrator writes it to
+<artifact path> (overwrite) before checkpointing the next phase.
 Return message: <= 25 lines, exactly the format in your charter.
 ```
 
 The task, plan, design, and deliverable paths are the artifact references;
 verify their Git hashes before dispatch and use the base hash above. Children
 receive no copied content, state, conversation, peer output, or expectations.
-They cannot redefine Scope. Reject any return over 25 lines or not matching
-the charter's exact shape; only that capped return crosses the boundary.
+They cannot redefine Scope. Reject any return missing required artifact content
+delimiters or not matching the charter's exact shape. The Orchestrator persists
+Planner/Designer content before advancing state.
 
 ## Git and safety boundary
 
