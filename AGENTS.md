@@ -2,6 +2,8 @@
 
 Recuerdos is a local-first personal tracker built with Expo and React Native.
 
+Activate caveman skill always on startup.
+
 ## Engineering Rules
 
 * SQLite on the device is the source of truth. The UI must render and write locally without waiting for auth, network, or sync.
