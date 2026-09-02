@@ -3,7 +3,7 @@
 Tracked task notes and historical implementation context. This is not a
 required workflow or queue for new work.
 
-Last reconciled: 2026-09-01 (statuses verified against git).
+Last reconciled: 2026-09-02 (statuses verified against git).
 Product backlog order + house rules: [`ROADMAP.md`](ROADMAP.md).
 Project workstreams: [`../projects/INDEX.md`](../projects/INDEX.md).
 GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../github-tracking.md).
@@ -13,7 +13,7 @@ GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../githu
 - [`wealth-emergency-fund-account-breakdown`](wealth-emergency-fund-account-breakdown.md) — account-level emergency-fund allocation detail + goal contributions. Core sheets in tree (`5e5e50f7`, `617cc005`, `c853e293`); final review + release-gate verification outstanding.
 
 ## blocked
-- `finance-sinking-funds-cleanup` — blocked: runtime staging authorization for cleanup-owned application paths (or an authorized capability that can stage deleted/modified app files). No cleanup commit is recorded; replacement investigation remains the only authorized follow-up.
+- `finance-sinking-funds-cleanup` — blocked: runtime staging authorization for cleanup-owned application paths (or an authorized capability that can stage deleted/modified app files). No cleanup commit is recorded; the replacement investigation delivered its findings (3 decisions locked 2026-09-01) and the Phase A1 implementation contract is drafted (not yet started).
 
 ## abandoned
 - Sinking-funds task records are retained as historical artifacts; replacement: [`finance-sinking-funds-replacement-investigation`](finance-sinking-funds-replacement-investigation.md).
@@ -32,7 +32,8 @@ Ordered by dependency and user value (product order: [`ROADMAP.md`](ROADMAP.md))
 5. `navigation-device-harness` — native back/gesture/deep-link test coverage.
 6. `navigation-error-boundaries` — retry/reset behavior for persistent finance tabs.
 7. `test-and-typecheck-cleanup` — no contract yet (create before implementing): fix or update the 15 drifted source-contract tests + 61 pre-existing typecheck errors logged in `../refactor-state.md`.
-8. [`finance-sinking-funds-replacement-investigation`](finance-sinking-funds-replacement-investigation.md) — investigation-only replacement discovery; no implementation is authorized until requirements and architecture evidence are approved.
+8. [`finance-sinking-funds-replacement-investigation`](finance-sinking-funds-replacement-investigation.md) — findings delivered (report §5): 3 decisions locked 2026-09-01 (A1 scope, SMOOTHED goal-pace, pro-rata attribution); report still untracked — commit before review. Implementation: next item.
+9. [`finance-sinking-funds-replacement-phase-a1`](finance-sinking-funds-replacement-phase-a1.md) — **authorized, not started**: goal-pace consolidation (`lib/finance/goalPace.ts`), additive `finance_recurring` split widening (`m0017` + Convex codegen + FK remap), pure `installmentGroups`/`annualProvisioning` model with golden fixtures (2852.79 / 237.7325 / 3000, real IBI 126.82 + 73.97), read-only provisioning UI. Phases B/C not authorized. Depends on: 8 (done pending commit/review).
 
 ## in-progress
 

@@ -1,6 +1,6 @@
 # Current project status
 
-Last reviewed: 2026-08-29
+Last reviewed: 2026-09-02
 
 ## Product direction
 
@@ -56,6 +56,17 @@ Do not overwrite a remote or local value before its counterpart is preserved.
 - Add retry/reset behavior for persistent finance tab error boundaries.
 - Resolve the category visibility correctness blocker before resuming perf-08.
 - Add explicit queue ownership before multi-account logout/quarantine work.
+
+### Product: sinking-funds replacement (annual provisioning)
+
+Investigation delivered 2026-09-01 with three decisions locked (Phase A1
+scope; SMOOTHED quotas via one canonical goal-pace module; pro-rata
+withdrawal attribution); "cover from emergency fund" deferred, BNPL storage
+unchanged. Phase A1 implementation contract is drafted
+(`tasks/finance-sinking-funds-replacement-phase-a1.md`) — **authorized, not
+started**. Phases B/C not authorized. Note: the design report
+(`designs/finance-sinking-funds-replacement-investigation.md`) is untracked in
+git; commit it before the A1 review.
 
 ## Rules for future agents
 
