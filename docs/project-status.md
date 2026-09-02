@@ -62,11 +62,16 @@ Do not overwrite a remote or local value before its counterpart is preserved.
 Investigation delivered 2026-09-01 with three decisions locked (Phase A1
 scope; SMOOTHED quotas via one canonical goal-pace module; pro-rata
 withdrawal attribution); "cover from emergency fund" deferred, BNPL storage
-unchanged. Phase A1 implementation contract is drafted
-(`tasks/finance-sinking-funds-replacement-phase-a1.md`) — **authorized, not
-started**. Phases B/C not authorized. Note: the design report
-(`designs/finance-sinking-funds-replacement-investigation.md`) is untracked in
-git; commit it before the A1 review.
+unchanged. Phase A1 is done (`8dc87321` + attempt-2 fix `e998d6dd`,
+2026-09-02); review attempt 1 failed 2026-09-02 (major: 1), the attempt-2
+re-review passed 2026-09-02 — see
+`reviews/finance-sinking-funds-replacement-phase-a1-review.md`. The Phase B
+contract is drafted
+(`tasks/finance-sinking-funds-replacement-phase-b.md`, not authorized —
+multi-reserve `kind` generalization, all-reserves netting, tied-reserve
+policy, reserves UI). Phases C not authorized. The design report
+(`designs/finance-sinking-funds-replacement-investigation.md`) is committed
+to git.
 
 ## Rules for future agents
 

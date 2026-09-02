@@ -3,13 +3,13 @@
 workstream: wealth
 complexity: high
 design: done
-build: done (`8dc87321` + attempt-2 fix commit, 2026-09-02)
-review: failed 2026-09-02, attempt 1 (major: 1, minor: 9) — attempt-2 fix committed 2026-09-02, re-review pending — `../reviews/finance-sinking-funds-replacement-phase-a1-review.md`
-verification: re-measured 2026-09-02 on the current tree (baseline pre-fix: 1587 passed / 17 failed; post-fix: 1593 passed / 17 stable failures + the known `sync.getChangesSince` timing flake, 5/5 in isolation; 61 tsc errors unchanged; `npx convex codegen` clean; lint / check-domains / check-sync pass; `finance.cycleClose` re-run: fails consistently, pre-existing stable failure)
-next: independent re-review of the attempt-2 fix; Phase B stays not authorized until it passes
+build: done (`8dc87321` + attempt-2 fix `e998d6dd`, 2026-09-02)
+review: attempt 1 failed 2026-09-02 (major: 1, minor: 9); attempt-2 fix `e998d6dd` re-reviewed 2026-09-02: **PASS** — `../reviews/finance-sinking-funds-replacement-phase-a1-review.md`
+verification: re-measured 2026-09-02 on the current tree (baseline pre-fix: 1587 passed / 17 failed; post-fix: 1594 passed / 17 stable failures, identical set in both trees; the known `sync.getChangesSince` timing flake 5/5 in isolation; 61 tsc errors byte-identical pre/post; `npx convex codegen` clean; lint / check-domains / check-sync pass; `finance.cycleClose` re-run: fails consistently, pre-existing stable failure)
+next: A1 complete. Phase B stays not authorized until explicitly started (the Phase B contract is a drafted note only).
 auto-continue: no
 
-Status: in-progress
+Status: done (review attempt 2 passed 2026-09-02)
 Owner: Project team
 Dependencies: investigation findings + locked decisions in
 `../designs/finance-sinking-funds-replacement-investigation.md` §5 (locked

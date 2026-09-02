@@ -1,6 +1,6 @@
-verdict: FAIL (attempt 1) — fix committed 2026-09-02, re-review pending
-major: 1
-minor: 9
+verdict: PASS (attempt 2) — independent re-review 2026-09-02 of fix commit `e998d6dd`
+major: 1 (attempt 1; fixed in `e998d6dd`, empirically verified in the re-review)
+minor: 9 (attempt 1; dispositions in the attempt-2 section below, verified in the re-review)
 attempt: 2
 
 ## Scope and evidence
@@ -338,3 +338,114 @@ All Major-1 required behavior and Minors 1-3 are addressed in the fix
 commit; Minors 4-5-7-8 are fixed or resolved as above; Minors 6 and 9 are
 noted. Awaiting independent re-review; Phase B stays not authorized until it
 passes.
+
+## Attempt-2 verdict (independent re-review, 2026-09-02)
+
+**Verdict: PASS.** Fix commit `e998d6dd` verified read-only against the
+contract (`docs/tasks/finance-sinking-funds-replacement-phase-a1.md`) and the
+attempt-1 findings; every check below re-run on 2026-09-02, none taken on
+assertion.
+
+### Major 1 — fixed, empirically proven (not a reworded tautology)
+
+- `nextDue` now iterates the obligation's posting rows and skips inactive
+  rows (`lib/finance/annualProvisioning.ts:47-55`); `quotaForObligation` /
+  `obligationCycle` gate only on the presence of a due date (`:67`, `:133`),
+  never on the container's mechanical `isActive` flag. The dead `paid` set
+  (Minor 7) is gone.
+- The golden split fixture (inactive IBI parent 200.79 + active children
+  126.82 @ 63.16% / 73.97 @ 36.84%, `annualProvisioning.test.ts:60-78`)
+  asserts `quotaForObligation` non-zero (200.79/6 at 2026-01-01, reserved 0),
+  `obligationCycle` non-dormant (`covered`), and an all-inactive split
+  reporting `dormant` with quota 0 — all as the contract's fix plan required.
+- **The `237.7325` hero is real.** The new test
+  (`annualProvisioning.test.ts:116-130`) computes the hero with
+  `sumMonthlyQuotas` over 12 first-of-month samples at on-pace steady-state
+  reserves (the locked §5.1 identity `reserved = A·m/12`) and asserts every
+  monthly hero and the 12-sample average equal `237.7325`. It is **not** a
+  reworded tautology — proven by running the exact test file against the
+  pre-fix tree (`3c8dcc24` worktree): `quotaForObligation(split)` returns
+  `0` and `sumMonthlyQuotas` produces **`221.00000000000003`** (= (2852.79 −
+  200.79)/12; the IBI 16.7325/mo contribution missing) — the assertion fails
+  on the pre-fix code by exactly the dropped split contribution, and passes
+  9/9 post-fix. The old `planTotal(rows)/12` tautology (`:55` pre-fix) is
+  deleted from the file. The steady-state reserve seeding mirrors the locked
+  §5.1 design invariant (cycle-average pace = `A/12`); it is not a
+  fixture-echo, since the asserted value depends on the split passing
+  through `nextDue` + `planMonthlyContribution`.
+- The `installmentGroups.test.ts:59` workaround is genuinely removed: the
+  `recurring()` helper defaults `isActive: false`, so the delegated
+  `quotaForGroup` test now runs against a convention-shaped inactive parent
+  and passes (it was green only via the forced `isActive: true` pre-fix).
+
+### Minor 2 — relocated remap test verified
+
+- `convex/tests/sync.financeRecurringSplitFkRemap.test.ts` (contract-named)
+  carries the removed loans-file test byte-identical; the
+  `sync.financeLoansRecurringRulesFkRemap.test.ts` file keeps its 3
+  pre-existing tests (3/3 pass).
+- Test 1 covers both contract cases in one batch: same-batch parent+child
+  insert remaps `parentRecurringId` through `insertIdMap` (child FK equals
+  the parent's server id), and the old-device legacy row (no new fields)
+  applies with `rejected` empty and `parentRecurringId` undefined. Test 2
+  covers a cross-batch child insert with real Convex FKs (2/2 pass).
+
+### Minor 3 — repository behavioral tests verified (not source-sniffing)
+
+- The new `describe('... installment split (behavioral)')` block
+  (`recurringRepository.test.ts:244-338`) goes through the real repository
+  code over the established fake-DB (`getDb`, `enqueueWrite` mock) pattern:
+  - `create` with an active parent → rejects `parent_inactive_required`
+    (no row persisted, nothing enqueued);
+  - `create` with amount drift (120 vs 200.79 × 36.84% = 73.97, existing
+    siblings included) → rejects `amount_mismatch`;
+  - valid `create` persists the row and enqueues the insert with
+    `parentRecurringId`/`installmentPercent`;
+  - `update` activating a parent that has children → `parent_inactive_required`;
+    `update` child amount drift → `amount_mismatch` (no DB change, nothing
+    enqueued);
+  - `listProvisioningObligations` groups split children under the parent
+    (126.82/73.97 order) and keeps flat irregulars separate (monthly rows
+    excluded);
+  - `getYearProjection` grid comes from the children, not the inactive
+    parent's 200.79.
+  Enforcement lives in the implementation (`create:91-101`, `update:233-252`
+  call `validateRecurringSplit` from `lib/finance/installmentGroups.ts:16-29`
+  before insert/enqueue). The pre-existing source-sniffing blocks remain
+  (they predate this fix and still pass) but no longer carry the new
+  coverage.
+
+### Baseline — genuinely unchanged, re-measured
+
+- Pre-fix tree (`3c8dcc24` worktree, gitignored `node_modules`/`.expo`
+  symlinked): `npm run test` **17 failed / 1587 passed** (1604 total).
+  Post-fix (`e998d6dd`): **17 failed / 1594 passed** (1611 total; +7 net new
+  tests). The 17 failing tests are the **identical set** in both trees
+  (diffed failure lists: no delta) — the documented stable set
+  (WealthScreen contract ×4, LoanDetailScreen, transactionTime/cycleClose,
+  postWriteReloads ×2, transactionInvalidationScopes ×2, useTransactions ×2,
+  sync_logs migration ×2, ScreenSkeleton ×2, DayStripDatePicker). Note: the
+  fix commit's "1593 passed" number came from the one run where the known
+  `sync.getChangesSince` flake failed (18 failed); my post-fix run had it
+  pass (17 failed / 1594 passed). Both consistent.
+- `npx tsc --noEmit`: 61 errors pre-fix, 61 post-fix — **log
+  byte-identical** (diff clean), so the set is unchanged, not just the count.
+- Flake re-checks: `sync.getChangesSince` 5/5 in isolation (and passing in
+  both full runs); `transactionTime` (the `finance.cycleClose`
+  `closePendingCycle` test) re-run once: still fails — pre-existing stable
+  failure, present in the pre-fix tree as well.
+- `npx convex codegen`: ran; no `convex/_generated` diff. `npm run lint`
+  (expo lint + domain boundaries), `npm run check-domains`,
+  `npm run check-sync`: pass.
+- Non-authorization re-checked in `e998d6dd`: no Phase B/C surface, no
+  migration/schema change (only the `applyChanges` redundant-block removal +
+  tests + docs), no new dependencies, `0016_sinking_funds.sql` and the
+  unrelated worktree changes untouched.
+
+### Disposition (attempt 2)
+
+**PASS.** All attempt-1 majors and the required minors (1-3) are fixed and
+verified; minors 4-5-7-8 fixed or resolved as claimed; minors 6 and 9 remain
+noted contract/surface observations with no action required. A1 is complete;
+**Phase B was not started and remains not authorized** — the Phase B contract
+stays a drafted, unauthorized note until explicitly started.
