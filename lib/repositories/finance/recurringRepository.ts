@@ -45,7 +45,7 @@ function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recur
     creditAccountId: row.creditAccountId as Recurring['creditAccountId'],
     loanId: row.loanId as Recurring['loanId'],
     budgetRuleId: row.budgetRuleId as Recurring['budgetRuleId'],
-    parentRecurringId: row.parentRecurringId as Recurring['parentRecurringId'],
+    parentRecurringId: (row.parentRecurringId ?? undefined) as Recurring['parentRecurringId'],
     installmentPercent: row.installmentPercent ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

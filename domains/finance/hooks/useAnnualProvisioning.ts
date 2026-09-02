@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useCurrentUserId } from '@/lib/auth'
 import { recurringRepository } from '@/lib/repositories'
 import { useSwipeableTab } from '@/shared/ui/components'
-import { obligationCycle, irregularYearPlan, sumMonthlyQuotas, type YearPlan, type ObligationCycle, type ObligationState } from '@/lib/finance/annualProvisioning'
+import { obligationCycle, irregularYearPlan, quotaForTarget, sumMonthlyQuotas, type YearPlan, type ObligationCycle, type ObligationState } from '@/lib/finance/annualProvisioning'
 import type { ProvisioningObligation } from '@/lib/repositories/finance/recurringRepository'
 
 export type AnnualProvisioning = {
@@ -32,9 +32,11 @@ export function useAnnualProvisioning(yearArg?: number) {
       cycle: obligationCycle(state.obligation, state, today),
     }))
     const yearPlan = irregularYearPlan(groups.flatMap(({ children }) => children), year, today)
+    const allObligations = baseStates.map((state) => state.obligation)
     setData({
-      heroQuota: sumMonthlyQuotas(baseStates.map((state) => state.obligation), baseStates, today),
+      heroQuota: sumMonthlyQuotas(allObligations, baseStates, today),
       averageQuota: yearPlan.total / 12,
+      targetQuota: quotaForTarget(yearPlan.total, allObligations, baseStates, today),
       obligations,
       yearPlan,
     })

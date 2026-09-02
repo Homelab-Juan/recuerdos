@@ -10,6 +10,8 @@ describe('useAnnualProvisioning contract', () => {
     expect(source).toContain('averageQuota');
     expect(source).toContain('yearPlan');
     expect(source).toContain('sumMonthlyQuotas');
+    expect(source).toContain('quotaForTarget');
+    expect(source).toContain('targetQuota');
     expect(source).toContain('irregularYearPlan');
     expect(source).toContain('recurringRepository.listProvisioningObligations');
     expect(source).not.toContain('api.');

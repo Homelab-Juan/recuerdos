@@ -3,13 +3,13 @@
 workstream: wealth
 complexity: high
 design: done
-build: not-started
-review: pending
-verification: pending
-next: implement only when explicitly started — begin with Scope 1 (goal-pace consolidation) and Scope 2 (migration 0017); run the full validation suite before review
+build: done (`8dc87321` + attempt-2 fix commit, 2026-09-02)
+review: failed 2026-09-02, attempt 1 (major: 1, minor: 9) — attempt-2 fix committed 2026-09-02, re-review pending — `../reviews/finance-sinking-funds-replacement-phase-a1-review.md`
+verification: re-measured 2026-09-02 on the current tree (baseline pre-fix: 1587 passed / 17 failed; post-fix: 1593 passed / 17 stable failures + the known `sync.getChangesSince` timing flake, 5/5 in isolation; 61 tsc errors unchanged; `npx convex codegen` clean; lint / check-domains / check-sync pass; `finance.cycleClose` re-run: fails consistently, pre-existing stable failure)
+next: independent re-review of the attempt-2 fix; Phase B stays not authorized until it passes
 auto-continue: no
 
-Status: to-do
+Status: in-progress
 Owner: Project team
 Dependencies: investigation findings + locked decisions in
 `../designs/finance-sinking-funds-replacement-investigation.md` §5 (locked

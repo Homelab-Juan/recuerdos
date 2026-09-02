@@ -787,6 +787,7 @@ const en = {
     recurring_year_grid: "Recurring annual grid",
     annual_next_due: "Next due",
     annual_shortfall: "Shortfall",
+    annual_target: "Target",
     no_budget_categories_month: "No categories with budget this month",
     select_month: "Select month",
     fixed_costs: "Fixed costs",

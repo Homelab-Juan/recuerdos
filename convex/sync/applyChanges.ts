@@ -954,11 +954,6 @@ export const applyChanges = mutation({
                 updatedPayload[field] = insertIdMap[payload[field] as string];
               }
             }
-            const realParentRecurringId =
-              payload.parentRecurringId && insertIdMap[payload.parentRecurringId as string]
-                ? insertIdMap[payload.parentRecurringId as string]
-                : payload.parentRecurringId;
-            if (realParentRecurringId !== payload.parentRecurringId) updatedPayload.parentRecurringId = realParentRecurringId;
             await ctx.db.patch(
                 "finance_recurring",
                 recordId as Id<"finance_recurring">,

@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   irregularYearPlan,
   obligationCycle,
+  quotaForObligation,
   quotaForTarget,
   redistributeAfterWithdrawal,
   sumMonthlyQuotas,
+  type Obligation,
 } from './annualProvisioning';
+import { monthsBetween } from './goalPace';
+import { nextOccurrenceForRecurring } from '@/domains/finance/utils/recurrenceTiming';
 import type { Recurring } from '@/lib/types/finance';
 
 const item = (amount: number, monthOfYear: number, name = 'item', isActive = true): Recurring => ({
@@ -16,7 +20,29 @@ const item = (amount: number, monthOfYear: number, name = 'item', isActive = tru
 
 const today = new Date('2026-01-01T00:00:00Z');
 
-function goldenFixture() {
+function dayKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseDayKey(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function nextDueDate(obligation: Obligation, ref: Date): Date {
+  let best: Date | null = null;
+  for (const row of obligation.children) {
+    if (!row.isActive) continue;
+    const date = nextOccurrenceForRecurring(row, ref);
+    if (!best || date.getTime() < best.getTime()) best = date;
+  }
+  return best!;
+}
+
+function goldenFixture(): Recurring[] {
   const rows: Recurring[] = [
     item(300, 7, 'Revisión coche'), item(25, 4, 'Impuesto coche'),
     item(550, 7, 'Seguro coche'), item(122, 8, 'Agua Belorado'),
@@ -31,9 +57,29 @@ function goldenFixture() {
   return rows;
 }
 
+function goldenSplitFixture(): Obligation[] {
+  const flat: Recurring[] = [
+    item(300, 7, 'Revisión coche'), item(25, 4, 'Impuesto coche'),
+    item(550, 7, 'Seguro coche'), item(122, 8, 'Agua Belorado'),
+    item(80, 4, 'Agua Cuenca'), item(80, 10, 'Agua Cuenca'),
+    item(75, 7, 'Basura Cuenca'), item(200, 11, 'Seguro Cuenca'),
+    item(30, 2, 'Seguro Juan'), item(30, 5, 'Seguro Juan'),
+    item(30, 8, 'Seguro Juan'), item(30, 11, 'Seguro Juan'),
+    item(400, 5, 'Gatos'), item(300, 7, 'Perros'),
+    item(200, 3, 'Comida peques'), item(200, 9, 'Comida peques'),
+  ];
+  const parent = item(200.79, 7, 'IBI Cuenca', false);
+  const july: Recurring = { ...item(126.82, 7, 'IBI July'), parentRecurringId: 'ibi' as Recurring['parentRecurringId'], installmentPercent: 63.16 };
+  const october: Recurring = { ...item(73.97, 10, 'IBI October'), parentRecurringId: 'ibi' as Recurring['parentRecurringId'], installmentPercent: 36.84 };
+  return [
+    ...flat.map((recurring) => ({ recurring, children: [recurring] })),
+    { recurring: parent, children: [july, october] },
+  ];
+}
+
 describe('annual provisioning', () => {
   it('builds a split-aware annual grid without scalar parent rows', () => {
-    const plan = irregularYearPlan([item(126.82, 7), item(73.97, 10)], 2026, new Date('2026-01-01T00:00:00Z'));
+    const plan = irregularYearPlan([item(200.79, 7, 'IBI Cuenca', false), item(126.82, 7, 'IBI July'), item(73.97, 10, 'IBI October')], 2026, new Date('2026-01-01T00:00:00Z'));
     expect(plan.months[6]?.total).toBe(126.82);
     expect(plan.months[9]?.total).toBe(73.97);
     expect(plan.total).toBe(200.79);
@@ -49,11 +95,45 @@ describe('annual provisioning', () => {
     expect(plan.months[9]?.items.some((entry) => entry.amount === 73.97)).toBe(true);
   });
 
+  it('keeps the inactive-parent split out of the dormant state with a real quota', () => {
+    const split = goldenSplitFixture().find((obligation) => obligation.recurring.isActive === false)!;
+    expect(quotaForObligation(split, { obligation: split, reserved: 0, today }, today)).toBeGreaterThan(0);
+    expect(quotaForObligation(split, { obligation: split, reserved: 0, today }, today)).toBeCloseTo(200.79 / 6, 2);
+    expect(obligationCycle(split, { obligation: split, reserved: 0, today }, today).state).not.toBe('dormant');
+  });
+
+  it('treats a split whose children are all inactive as dormant', () => {
+    const parent = item(200.79, 7, 'IBI Cuenca', false);
+    const children = [
+      { ...item(126.82, 7, 'IBI July', false), parentRecurringId: 'ibi' as Recurring['parentRecurringId'] },
+      { ...item(73.97, 10, 'IBI October', false), parentRecurringId: 'ibi' as Recurring['parentRecurringId'] },
+    ];
+    const obligation = { recurring: parent, children };
+    expect(quotaForObligation(obligation, { obligation, reserved: 0, today }, today)).toBe(0);
+    expect(obligationCycle(obligation, { obligation, reserved: 0, today }, today).state).toBe('dormant');
+  });
+
+  it('produces the real 237.7325 cycle-average hero from the split-aware golden fixture', () => {
+    const obligations = goldenSplitFixture();
+    const samples = Array.from({ length: 12 }, (_, index) => new Date(Date.UTC(2026, index, 1)));
+    const heroes = samples.map((sample) => {
+      const states = obligations.map((obligation) => {
+        const due = nextDueDate(obligation, sample);
+        const cycleStartKey = dayKey(new Date(due.getFullYear() - 1, due.getMonth(), due.getDate()));
+        const monthsElapsed = monthsBetween(parseDayKey(cycleStartKey), sample);
+        return { obligation, reserved: (obligation.recurring.amount * monthsElapsed) / 12, today: sample };
+      });
+      return sumMonthlyQuotas(obligations, states, sample);
+    });
+    for (const hero of heroes) expect(hero).toBeCloseTo(237.7325, 4);
+    expect(heroes.reduce((sum, hero) => sum + hero, 0) / heroes.length).toBeCloseTo(237.7325, 4);
+  });
+
   it('returns the exact rounded target quota and unrounded annual average', () => {
-    const obligations = goldenFixture().map((recurring) => ({ recurring, children: [recurring] }));
+    const obligations = goldenSplitFixture();
     const states = obligations.map((obligation) => ({ obligation, reserved: 0, today }));
-    expect(planTotal(goldenFixture()) / 12).toBeCloseTo(237.7325, 4);
     expect(quotaForTarget(3000, obligations, states, today)).toBeCloseTo(250, 2);
+    expect(quotaForTarget(2852.79, obligations, states, today)).toBeCloseTo(237.7325, 4);
   });
 
   it('scales a target proportionally and attributes withdrawals deterministically', () => {
@@ -89,7 +169,3 @@ describe('annual provisioning', () => {
     expect(obligationCycle({ recurring: item(100, 1, 'Inactive', false), children: [] }, { obligation: { recurring: item(100, 1, 'Inactive', false), children: [] }, today }, today).state).toBe('dormant');
   });
 });
-
-function planTotal(rows: Recurring[]): number {
-  return rows.reduce((sum, row) => sum + row.amount, 0);
-}

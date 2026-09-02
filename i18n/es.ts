@@ -789,6 +789,7 @@ const es = {
     recurring_year_grid: "Cuadrícula anual de recurrentes",
     annual_next_due: "Próximo vencimiento",
     annual_shortfall: "Déficit",
+    annual_target: "Objetivo",
     no_budget_categories_month: "No hay categorías con presupuesto este mes",
     select_month: "Seleccionar mes",
     fixed_costs: "Fijos",

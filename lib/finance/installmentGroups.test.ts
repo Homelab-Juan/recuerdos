@@ -56,7 +56,7 @@ describe('installment groups', () => {
   });
 
   it('delegates annual group quotas and rejects non-provisioned groups', () => {
-    const parent = recurring({ id: 'parent', amount: 100, isActive: true });
+    const parent = recurring({ id: 'parent', amount: 100 });
     const child = recurring({ id: 'child', amount: 100, isActive: true, monthOfYear: 7, parentRecurringId: 'parent' as Recurring['parentRecurringId'], installmentPercent: 100 });
     const group = fromRecurringSplit(parent, [child], [], new Date('2026-01-01T00:00:00Z'));
     expect(quotaForGroup(group, { obligation: { recurring: parent, children: [child] }, today: new Date('2026-01-01T00:00:00Z') }, new Date('2026-01-01T00:00:00Z'))).toBeGreaterThan(0);

@@ -39,13 +39,17 @@ function dayKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+// The nearest future due of the obligation's posting rows. A split container
+// posts only its active children (the parent is never a posting target), so a
+// row without active children — or without any future due — has no due at all.
+// Dormancy is derived from this (obligation semantics), never from the
+// container row's mechanical `isActive` flag.
 function nextDue(state: ObligationState): { date: Date; amount: number } | null {
-  const paid = new Set<string>();
   let result: { date: Date; amount: number } | null = null;
-  for (const child of state.obligation.children) {
-    const date = nextOccurrenceForRecurring(child, state.today);
-    if (paid.has(dayKey(date))) continue;
-    if (!result || date.getTime() < result.date.getTime()) result = { date, amount: child.amount };
+  for (const row of state.obligation.children) {
+    if (!row.isActive) continue;
+    const date = nextOccurrenceForRecurring(row, state.today);
+    if (!result || date.getTime() < result.date.getTime()) result = { date, amount: row.amount };
   }
   return result;
 }
@@ -60,7 +64,7 @@ export function quotaForObligation(
   today: Date = state.today,
 ): number {
   const due = nextDue({ ...state, obligation, today });
-  if (!due || !obligation.recurring.isActive) return 0;
+  if (!due) return 0;
   return planMonthlyContribution(
     {
       targetAmount: obligation.recurring.amount,
@@ -126,7 +130,7 @@ export function obligationCycle(
   today: Date = state.today,
 ): ObligationCycle {
   const due = nextDue({ ...state, obligation, today });
-  if (!due || !obligation.recurring.isActive) return { state: 'dormant', plannedMonthly: 0, monthsLeft: 0, coverageAtNextDue: 0, shortfall: 0 };
+  if (!due) return { state: 'dormant', plannedMonthly: 0, monthsLeft: 0, coverageAtNextDue: 0, shortfall: 0 };
   const plannedMonthly = quotaForObligation(obligation, state, today);
   const monthsLeft = planMonthlyContribution({ targetAmount: obligation.recurring.amount, startDayKey: cycleStart(due.date), estimatedGoalDayKey: dayKey(due.date) }, state.reserved ?? 0, today).monthsLeft;
   const coverageAtNextDue = (state.reserved ?? 0) + plannedMonthly * monthsLeft;

@@ -17,6 +17,7 @@ export function AnnualProvisioningCard({ data }: { data: AnnualProvisioning }) {
         <Body style={{ color: colors.primary, fontWeight: '800' }}>{formatFinanceAmount(data.heroQuota)}</Body>
       </View>
       <Caption color="subtext">{t('finance.annual_provisioning_monthly')} · {formatFinanceAmount(data.averageQuota)} {t('finance.annual_provisioning_average')}</Caption>
+      <Caption color="subtext">{t('finance.annual_target')}: {formatFinanceAmount(data.yearPlan.total)} → {formatFinanceAmount(data.targetQuota ?? data.averageQuota)}</Caption>
       <View style={styles.grid}>
         {data.yearPlan.months.map((month) => (
           <View key={month.monthKey} style={[styles.month, { backgroundColor: colors.inputBg }]}>
