@@ -275,6 +275,8 @@ describe("watermark coverage", () => {
         dayOfMonth: 1,
         hour: 0,
         isActive: true,
+        parentRecurringId: undefined,
+        installmentPercent: undefined,
         createdAt: now,
         updatedAt: now,
       },

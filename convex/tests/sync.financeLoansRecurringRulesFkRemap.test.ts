@@ -112,6 +112,32 @@ describe("applyChanges foreign-key remapping for loans/recurring/budget rules (F
     expect(loan?.recurringId).toBe(realRecurringId);
   });
 
+  it("remaps a recurring split parent FK and preserves old-device payloads", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {})) as Id<"users">;
+    const now = Date.now();
+    const accountUuid = uuid();
+    const categoryUuid = uuid();
+    const parentUuid = uuid();
+    const childUuid = uuid();
+    const legacyUuid = uuid();
+    const base = { userId, accountId: accountUuid, categoryId: categoryUuid, kind: "expense" as const, frequency: "yearly" as const, dayOfMonth: 1, monthOfYear: 7, hour: 0, createdAt: now, updatedAt: now };
+    const result = await t.withIdentity({ subject: userId }).mutation(api.sync.index.applyChanges, {
+      changes: [
+        { tableName: "finance_accounts", recordId: accountUuid, operation: "insert", payload: { userId, name: "Cash", type: "checking", currency: "EUR", initialBalance: 0, currentBalance: 0, createdAt: now, updatedAt: now }, clientId: "", clientTimestamp: now },
+        { tableName: "finance_categories", recordId: categoryUuid, operation: "insert", payload: { userId, name: "Bills", createdAt: now, updatedAt: now }, clientId: "", clientTimestamp: now },
+        { tableName: "finance_recurring", recordId: parentUuid, operation: "insert", payload: { ...base, name: "IBI", amount: 200.79, isActive: false }, clientId: "", clientTimestamp: now },
+        { tableName: "finance_recurring", recordId: childUuid, operation: "insert", payload: { ...base, name: "IBI July", amount: 126.82, isActive: true, parentRecurringId: parentUuid, installmentPercent: 63.16 }, clientId: "", clientTimestamp: now },
+        { tableName: "finance_recurring", recordId: legacyUuid, operation: "insert", payload: { ...base, name: "Legacy", amount: 10, isActive: true }, clientId: "", clientTimestamp: now },
+      ],
+    });
+    expect(result.rejected).toEqual([]);
+    const child = await t.run((ctx) => ctx.db.get("finance_recurring", result.insertIdMap[childUuid] as Id<"finance_recurring">));
+    expect(child?.parentRecurringId).toBe(result.insertIdMap[parentUuid]);
+    const legacy = await t.run((ctx) => ctx.db.get("finance_recurring", result.insertIdMap[legacyUuid] as Id<"finance_recurring">));
+    expect(legacy?.parentRecurringId).toBeUndefined();
+  });
+
   it("remaps budget rule categoryId/budgetId/goalId and PERSISTS the resolved budgetId", async () => {
     const t = convexTest({ schema, modules });
     const userId = await t.run(async (ctx) => ctx.db.insert("users", {})) as Id<"users">;

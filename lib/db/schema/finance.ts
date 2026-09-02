@@ -168,6 +168,8 @@ export const financeRecurring = sqliteTable("finance_recurring", {
   loanId: text("loan_id"),
   weekendRule: text("weekend_rule"),
   activateFromDayKey: text("activate_from_day_key"),
+  parentRecurringId: text("parent_recurring_id"),
+  installmentPercent: real("installment_percent"),
   isActive: integer("is_active", { mode: "boolean" }).notNull(),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),

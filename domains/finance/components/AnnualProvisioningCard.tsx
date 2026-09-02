@@ -1,0 +1,70 @@
+import { View, StyleSheet } from 'react-native'
+import { Body, Caption, Micro } from '@/shared/ui/components'
+import { formatFinanceAmount } from '../utils'
+import { useTheme } from '@/shared/ui/theme'
+import { t, getLocale } from '@/i18n'
+import type { AnnualProvisioning } from '../hooks/useAnnualProvisioning'
+import { nextOccurrenceForRecurring } from '../utils'
+
+export function AnnualProvisioningCard({ data }: { data: AnnualProvisioning }) {
+  const { colors } = useTheme()
+  const formatDay = (key: string) => new Intl.DateTimeFormat(getLocale() === 'es' ? 'es' : 'en', { day: 'numeric', month: 'short' }).format(new Date(`${key}T12:00:00`))
+  const status = (value: string) => t(`finance.annual_status_${value}` as never)
+  return (
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={styles.header}>
+        <Micro color="subtext">{t('finance.annual_provisioning').toUpperCase()}</Micro>
+        <Body style={{ color: colors.primary, fontWeight: '800' }}>{formatFinanceAmount(data.heroQuota)}</Body>
+      </View>
+      <Caption color="subtext">{t('finance.annual_provisioning_monthly')} · {formatFinanceAmount(data.averageQuota)} {t('finance.annual_provisioning_average')}</Caption>
+      <View style={styles.grid}>
+        {data.yearPlan.months.map((month) => (
+          <View key={month.monthKey} style={[styles.month, { backgroundColor: colors.inputBg }]}>
+            <Caption color="subtext">{month.monthKey.slice(5)}</Caption>
+            <Body style={{ fontSize: 13 }}>{formatFinanceAmount(month.total)}</Body>
+          </View>
+        ))}
+      </View>
+      <View style={styles.footer}>
+        <Caption color="subtext">{t('finance.annual_provisioning_total')}</Caption>
+        <Body style={{ fontWeight: '700' }}>{formatFinanceAmount(data.yearPlan.total)}</Body>
+      </View>
+      {data.obligations.length === 0 ? <Caption color="subtext">{t('finance.annual_provisioning_empty')}</Caption> : data.obligations.map(({ parent, children, cycle }) => (
+        <View key={parent.id} style={[styles.obligation, { borderTopColor: colors.border }]}>
+          <View style={styles.obligationHeader}>
+            <View style={{ flex: 1 }}>
+              <Body style={{ fontWeight: '700' }}>{parent.name}</Body>
+              <Caption color="subtext">{t('finance.annual_provisioning_total')}: {formatFinanceAmount(children.reduce((sum, child) => sum + child.amount, 0))} · {status(cycle.state)}</Caption>
+              <Caption color="subtext">{t('finance.annual_next_due')}: {children[0] ? formatDay(children.map((child) => nextDayKey(child)).sort()[0]!) : '—'} · {t('finance.annual_shortfall')}: {formatFinanceAmount(cycle.shortfall)}</Caption>
+            </View>
+            <Body style={{ color: colors.primary, fontWeight: '700' }}>
+              {formatFinanceAmount(cycle.plannedMonthly)}
+            </Body>
+          </View>
+          {children.map((child) => (
+            <View key={child.id} style={styles.installment}>
+              <Caption color="subtext">{nextDayKey(child) ? formatDay(nextDayKey(child)) : child.frequency}</Caption>
+              <Caption>{formatFinanceAmount(child.amount)}</Caption>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  )
+}
+
+function nextDayKey(child: Parameters<typeof nextOccurrenceForRecurring>[0]): string {
+  const date = nextOccurrenceForRecurring(child)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+const styles = StyleSheet.create({
+  card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 6, marginBottom: 12 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 4 },
+  month: { width: '15.5%', minWidth: 42, padding: 5, borderRadius: 6, gap: 2 },
+  footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  obligation: { borderTopWidth: 1, marginTop: 8, paddingTop: 8, gap: 4 },
+  obligationHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  installment: { flexDirection: 'row', justifyContent: 'space-between', paddingLeft: 8 },
+})

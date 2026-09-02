@@ -10,6 +10,16 @@ describe('recurringRepository.list', () => {
   })
 })
 
+describe('recurringRepository installment split support', () => {
+  it('maps split fields and exposes grouped provisioning/year projection paths', () => {
+    expect(source).toContain('parentRecurringId: row.parentRecurringId')
+    expect(source).toContain('installmentPercent: row.installmentPercent')
+    expect(source).toContain('listProvisioningObligations')
+    expect(source).toContain('getYearProjection')
+    expect(source).toContain('expectedOccurrencesInMonth')
+  })
+})
+
 describe('recurringRepository linked-goal sync', () => {
   it('propagates recurring changes to a linked "Ahorro para gasto" goal on update', () => {
     expect(source).toContain('await syncLinkedGoals(')
@@ -38,5 +48,4 @@ describe('recurringRepository.listManual', () => {
     expect(source).toContain('return [];')
   })
 })
-
 

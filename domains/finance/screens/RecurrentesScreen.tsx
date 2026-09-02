@@ -30,11 +30,13 @@ import {
   RecurringFormModal,
   RecurringsScreenFab,
 } from '../components';
-import { useFinancePlanningData, useRecurringForm } from '../hooks';
+import { useFinancePlanningData, useRecurringForm, useRecurringYearGrid } from '../hooks';
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
 import { formatFinanceAmount, formatFinanceSignedAmount, nextOccurrenceForLoan, nextOccurrenceForRecurring } from '../utils';
+import { useAnnualProvisioning } from '../hooks/useAnnualProvisioning';
+import { AnnualProvisioningCard } from '../components/AnnualProvisioningCard';
 
 type UnifiedItem = {
   type: 'recurring' | 'loan';
@@ -553,6 +555,8 @@ export function RecurrentesScreen() {
     amortizingLoan?.accountId as any,
   );
   const recurringForm = useRecurringForm();
+  const annualProvisioning = useAnnualProvisioning();
+  const recurringYearGrid = useRecurringYearGrid();
   const dragGuardRef = useRef(false);
 
   const accountMap = useMemo(() => {
@@ -703,6 +707,8 @@ export function RecurrentesScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Top Monthly Recurring Summary Card */}
+          {annualProvisioning.data ? <AnnualProvisioningCard data={annualProvisioning.data} /> : null}
+          <RecurringYearGridView data={recurringYearGrid.recurring} categories={categoryTreeForSelector} year={recurringYearGrid.year} />
           {baseList.length > 0 ? (
             <View style={styles.topSummaryWrapper}>
               <View
@@ -920,6 +926,39 @@ export function RecurrentesScreen() {
   );
 }
 
+function RecurringYearGridView({
+  data,
+  categories,
+  year,
+}: {
+  data: ReturnType<typeof useRecurringYearGrid>['recurring'];
+  categories: Array<{ id: string; name: string }>;
+  year: number;
+}) {
+  const { colors } = useTheme();
+  if (!data) return null;
+  const rows = categories.filter((category) => data.yearTotalByCategory[String(category.id)] !== undefined);
+  return (
+    <View style={[styles.yearGridCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <Body style={{ fontWeight: '800' }}>{t('finance.recurring_year_grid')}</Body>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View>
+          <View style={styles.yearGridRow}>
+            <Caption style={styles.yearGridName} color="subtext">{t('finance.category')}</Caption>
+            {Array.from({ length: 12 }, (_, index) => <Caption key={index} style={styles.yearGridCell} color="subtext">{index + 1}</Caption>)}
+          </View>
+          {rows.map((category) => (
+            <View key={String(category.id)} style={styles.yearGridRow}>
+              <Caption style={styles.yearGridName}>{category.name}</Caption>
+              {Array.from({ length: 12 }, (_, index) => <Caption key={index} style={styles.yearGridCell}>{formatFinanceAmount(data.byCategoryMonth[String(category.id)]?.[`${year}-${String(index + 1).padStart(2, '0')}`] ?? 0)}</Caption>)}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   topSummaryWrapper: {
     marginBottom: 12,
@@ -953,6 +992,27 @@ const styles = StyleSheet.create({
   summaryTotalAmount: {
     fontSize: 18,
     fontWeight: '800',
+  },
+  yearGridCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 8,
+    marginBottom: 12,
+  },
+  yearGridRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 28,
+  },
+  yearGridName: {
+    width: 150,
+    paddingRight: 8,
+  },
+  yearGridCell: {
+    width: 78,
+    textAlign: 'right',
+    paddingHorizontal: 4,
   },
   filterRow: {
     marginBottom: 12,
@@ -1061,4 +1121,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-

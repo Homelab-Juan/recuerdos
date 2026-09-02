@@ -15,6 +15,7 @@ import {
 } from '@/lib/repositories/finance/budgetRuleLinking'
 import { goalRepository } from '@/lib/repositories/finance/goalRepository'
 import { expectedOccurrencesInMonth, enumerateMonths, monthDayKeyRange } from './budgetEngine'
+import { validateRecurringSplit } from '@/lib/finance/installmentGroups'
 
 function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring & { id: string } {
   return {
@@ -44,6 +45,8 @@ function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recur
     creditAccountId: row.creditAccountId as Recurring['creditAccountId'],
     loanId: row.loanId as Recurring['loanId'],
     budgetRuleId: row.budgetRuleId as Recurring['budgetRuleId'],
+    parentRecurringId: row.parentRecurringId as Recurring['parentRecurringId'],
+    installmentPercent: row.installmentPercent ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -85,6 +88,18 @@ async function create(
   const now = Date.now()
   const recordId = generateId()
 
+  if (data.parentRecurringId) {
+    const parent = await db.select().from(financeRecurring)
+      .where(eq(financeRecurring.convexId, data.parentRecurringId)).get()
+    const siblings = await db.select().from(financeRecurring)
+      .where(eq(financeRecurring.parentRecurringId, data.parentRecurringId)).all()
+    if (!parent) throw new Error('parent_not_found')
+    validateRecurringSplit(drizzleRowToRecurring(parent), [
+      ...siblings.map(drizzleRowToRecurring),
+      { ...data, id: recordId, createdAt: now, updatedAt: now } as Recurring & { id: string },
+    ])
+  }
+
   // Strategy 15-B — restore the legacy auto-budget-rule link lost in migration.
   // Legacy `createRecurring` (`824182a~1:335-370`) resolved `user.activeBudgetId`,
   // derived the pillar from kind, and linked/created a fixed rule for the
@@ -113,12 +128,13 @@ async function create(
   // row and the enqueued payload, so a cross-batch recurring links correctly.
   // While a parent is still unsynced (same session), the client UUID is kept
   // and the per-batch insertIdMap resolves it server-side.
-  const [accountId, categoryId, loanId, resolvedBudgetRuleId, creditAccountId] = await Promise.all([
+  const [accountId, categoryId, loanId, resolvedBudgetRuleId, creditAccountId, parentRecurringId] = await Promise.all([
     resolveFkField('finance_accounts', data.accountId),
     resolveFkField('finance_categories', data.categoryId),
     resolveFkField('finance_loans', data.loanId),
     resolveFkField('finance_budget_rules', budgetRuleId),
     resolveFkField('finance_accounts', data.creditAccountId),
+    resolveFkField('finance_recurring', data.parentRecurringId),
   ])
 
   await db.insert(financeRecurring).values({
@@ -147,6 +163,8 @@ async function create(
     creditAccountId: (creditAccountId ?? null) as string | null,
     loanId: (loanId ?? null) as string | null,
     budgetRuleId: (resolvedBudgetRuleId ?? null) as string | null,
+    parentRecurringId: (parentRecurringId ?? null) as string | null,
+    installmentPercent: data.installmentPercent ?? null,
     convexId: recordId,
     createdAt: now,
     updatedAt: now,
@@ -159,6 +177,7 @@ async function create(
     loanId: (loanId ?? undefined) as Recurring['loanId'],
     budgetRuleId: (resolvedBudgetRuleId ?? undefined) as Recurring['budgetRuleId'],
     creditAccountId: (creditAccountId ?? undefined) as Recurring['creditAccountId'],
+    parentRecurringId: (parentRecurringId ?? undefined) as Recurring['parentRecurringId'],
     createdAt: now,
     updatedAt: now,
   }
@@ -167,7 +186,10 @@ async function create(
     operation: 'insert',
     tableName: 'finance_recurring',
     recordId,
-    payload: recurring as unknown as Record<string, unknown>,
+    payload: {
+      ...recurring,
+      parentRecurringId: parentRecurringId ?? undefined,
+    } as unknown as Record<string, unknown>,
     ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
@@ -207,6 +229,28 @@ async function update(
 
   const previous = drizzleRowToRecurring(existing)
 
+  const candidate = { ...previous, ...patch, updatedAt: now }
+  if (candidate.parentRecurringId || previous.parentRecurringId) {
+    const parentId = candidate.parentRecurringId ?? previous.parentRecurringId
+    const parentRow = await db.select().from(financeRecurring)
+      .where(eq(financeRecurring.convexId, parentId!)).get()
+    const children = await db.select().from(financeRecurring)
+      .where(eq(financeRecurring.parentRecurringId, parentId!)).all()
+    if (!parentRow) throw new Error('parent_not_found')
+    const parent = String(parentRow.convexId) === String(id) ? candidate : drizzleRowToRecurring(parentRow)
+    const nextChildren = children
+      .filter((row) => row.convexId !== id)
+      .map(drizzleRowToRecurring)
+    if (String(id) !== String(parentId)) nextChildren.push(candidate as Recurring & { id: string })
+    validateRecurringSplit(parent, nextChildren)
+  } else {
+    const children = await db.select().from(financeRecurring)
+      .where(eq(financeRecurring.parentRecurringId, id)).all()
+    if (children.length > 0) {
+      validateRecurringSplit(candidate as Recurring & { id: string }, children.map(drizzleRowToRecurring))
+    }
+  }
+
   await db
     .update(financeRecurring)
     .set({
@@ -235,22 +279,25 @@ async function update(
       creditAccountId: patch.creditAccountId ?? existing.creditAccountId,
       loanId: patch.loanId ?? existing.loanId,
       budgetRuleId: patch.budgetRuleId ?? existing.budgetRuleId,
+      parentRecurringId: patch.parentRecurringId ?? existing.parentRecurringId,
+      installmentPercent: patch.installmentPercent ?? existing.installmentPercent,
       updatedAt: now,
     })
     .where(eq(financeRecurring.convexId, id))
 
-  const updated: Recurring = { ...previous, ...patch, updatedAt: now }
+  const updated: Recurring = candidate
 
   // Strategy 16-A: resolve the FK-bearing payload fields so an update enqueued
   // in a separate batch from its freshly-created parent (e.g. the BudgetSwitcher
   // create-and-link flow, where `budgetRuleId` is a just-created rule UUID)
   // carries the real Convex `_id` instead of corrupting the server row.
-  const [accountId, categoryId, loanId, budgetRuleId, creditAccountId] = await Promise.all([
+  const [accountId, categoryId, loanId, budgetRuleId, creditAccountId, parentRecurringId] = await Promise.all([
     resolveFkField('finance_accounts', updated.accountId),
     resolveFkField('finance_categories', updated.categoryId),
     resolveFkField('finance_loans', updated.loanId),
     resolveFkField('finance_budget_rules', updated.budgetRuleId),
     resolveFkField('finance_accounts', updated.creditAccountId),
+    resolveFkField('finance_recurring', updated.parentRecurringId),
   ])
 
   await enqueueWrite({
@@ -264,6 +311,7 @@ async function update(
       ...(loanId ? { loanId } : {}),
       ...(budgetRuleId ? { budgetRuleId } : {}),
       ...(creditAccountId ? { creditAccountId } : {}),
+      ...(parentRecurringId ? { parentRecurringId } : {}),
     } as unknown as Record<string, unknown>,
     ...(opts?.deferPush ? { deferPush: true } : {}),
   })
@@ -754,6 +802,28 @@ async function listManual(userId: string): Promise<ManualRecurringEntry[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export type ProvisioningObligation = {
+  parent: Recurring & { id: string }
+  children: Array<Recurring & { id: string }>
+}
+
+async function listProvisioningObligations(userId: string): Promise<ProvisioningObligation[]> {
+  const rows = await list(userId)
+  const childrenByParent = new Map<string, Array<Recurring & { id: string }>>()
+  for (const row of rows) {
+    if (!row.parentRecurringId) continue
+    const children = childrenByParent.get(String(row.parentRecurringId)) ?? []
+    children.push(row)
+    childrenByParent.set(String(row.parentRecurringId), children)
+  }
+  const isIrregular = (row: Recurring): boolean =>
+    row.frequency === 'yearly' || row.frequency === 'intervalYears' ||
+    (row.frequency === 'intervalMonths' && (row.interval ?? 1) > 1)
+  return rows
+    .filter((row) => !row.parentRecurringId && (childrenByParent.has(String(row.id)) || isIrregular(row)))
+    .map((parent) => ({ parent, children: childrenByParent.get(String(parent.id)) ?? [parent] }))
+}
+
 async function getYearProjection(
   userId: string,
   year: number,
@@ -913,4 +983,4 @@ async function listRecurringStatus(
 }
 
 export const recurringRepository = { list, getById, create, update,  deleteRecurring,
-  listUpcoming, listManual, getYearProjection, listRecurringStatus, getDueDatesInMonth }
+  listUpcoming, listManual, listProvisioningObligations, getYearProjection, listRecurringStatus, getDueDatesInMonth }

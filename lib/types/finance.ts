@@ -268,6 +268,8 @@ export type Recurring = {
   timezone?: string;
   cycleLocale?: "es" | "en";
   creditAccountId?: AccountId;
+  parentRecurringId?: RecurringId;
+  installmentPercent?: number;
   createdAt: number;
   updatedAt: number;
 };

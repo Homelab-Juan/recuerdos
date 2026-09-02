@@ -927,12 +927,17 @@ export const applyChanges = mutation({
               payload.creditAccountId && insertIdMap[payload.creditAccountId as string]
                 ? insertIdMap[payload.creditAccountId as string]
                 : payload.creditAccountId;
+            const realParentRecurringId =
+              payload.parentRecurringId && insertIdMap[payload.parentRecurringId as string]
+                ? insertIdMap[payload.parentRecurringId as string]
+                : payload.parentRecurringId;
             const patchedPayload = { ...payload } as Record<string, unknown>;
             if (realAccountId !== payload.accountId) patchedPayload.accountId = realAccountId;
             if (realCategoryId !== payload.categoryId) patchedPayload.categoryId = realCategoryId;
             if (realLoanId !== payload.loanId) patchedPayload.loanId = realLoanId;
             if (realBudgetRuleId !== payload.budgetRuleId) patchedPayload.budgetRuleId = realBudgetRuleId;
             if (realCreditAccountId !== payload.creditAccountId) patchedPayload.creditAccountId = realCreditAccountId;
+            if (realParentRecurringId !== payload.parentRecurringId) patchedPayload.parentRecurringId = realParentRecurringId;
             insertIdMap[recordId] = await ctx.db.insert("finance_recurring", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
@@ -943,10 +948,21 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
+            const updatedPayload = { ...payload } as Record<string, unknown>;
+            for (const field of ["accountId", "categoryId", "loanId", "budgetRuleId", "creditAccountId", "parentRecurringId"] as const) {
+              if (payload[field] && insertIdMap[payload[field] as string]) {
+                updatedPayload[field] = insertIdMap[payload[field] as string];
+              }
+            }
+            const realParentRecurringId =
+              payload.parentRecurringId && insertIdMap[payload.parentRecurringId as string]
+                ? insertIdMap[payload.parentRecurringId as string]
+                : payload.parentRecurringId;
+            if (realParentRecurringId !== payload.parentRecurringId) updatedPayload.parentRecurringId = realParentRecurringId;
             await ctx.db.patch(
                 "finance_recurring",
                 recordId as Id<"finance_recurring">,
-                cleanPayload(payload as Record<string, unknown>, Date.now()),
+                cleanPayload(updatedPayload as Record<string, unknown>, Date.now()),
               );
           } else if (operation === "delete") {
             const doc = await ctx.db.get(

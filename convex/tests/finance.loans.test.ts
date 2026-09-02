@@ -552,6 +552,30 @@ describe("finance.loans: seedRateReviewNotifications", () => {
 // ── processRecurringDueDates: firstInstallmentConsumedAt ──────────────────
 
 describe("finance.loans: processRecurringDueDates — firstInstallmentConsumedAt", () => {
+  it("never posts an inactive split parent but posts an active child on its due date", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+    const parentId = await t.run((ctx) => ctx.db.insert("finance_recurring", {
+      userId, accountId, categoryId, name: "IBI", amount: 200.79, kind: "expense",
+      frequency: "yearly", dayOfMonth: 1, monthOfYear: 7, hour: 0, isActive: false,
+      createdAt: 0, updatedAt: 0,
+    }));
+    const childId = await t.run((ctx) => ctx.db.insert("finance_recurring", {
+      userId, accountId, categoryId, name: "IBI July", amount: 126.82, kind: "expense",
+      frequency: "yearly", dayOfMonth: 1, monthOfYear: 7, hour: 0, isActive: true,
+      parentRecurringId: parentId, installmentPercent: 63.16, createdAt: 0, updatedAt: 0,
+    }));
+    const result = await t.run((ctx) => ctx.runMutation(
+      internal.finance.autoRecurring.processRecurringDueDates,
+      { _nowMs: dayKeyToMs("2026-07-01") },
+    ));
+    expect(result.created).toBe(1);
+    const parentTransactions = await t.run((ctx) => ctx.db.query("finance_transactions").withIndex("by_recurringId", (q) => q.eq("recurringId", parentId)).collect());
+    const childTransactions = await t.run((ctx) => ctx.db.query("finance_transactions").withIndex("by_recurringId", (q) => q.eq("recurringId", childId)).collect());
+    expect(parentTransactions).toHaveLength(0);
+    expect(childTransactions.map((tx) => tx.amount)).toEqual([126.82]);
+  });
+
   it("first tick writes firstInstallment and sets the flag; second tick writes currentInstallment; deleting the first transaction does NOT cause a third tick to re-write firstInstallment", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setupFull(t);

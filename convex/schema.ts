@@ -592,6 +592,15 @@ const schema = defineSchema({
     // reaching that code. `creditAccountId` is the canonical
     // relationship for cycle lookups.
     creditAccountId: v.optional(v.id("finance_accounts")),
+    // ── Installment split (phase A1) ──
+    // A split obligation is one parent row (the total: `amount = Σ
+    // children`, `parentRecurringId` null, `isActive: false` — an
+    // obligation container, never a posting target) plus N child rows
+    // (dated installments: `parentRecurringId` → the parent,
+    // `installmentPercent`, actual `amount`, normal recurrence,
+    // `isActive: true`). Single level: a child can never have children.
+    parentRecurringId: v.optional(v.id("finance_recurring")),
+    installmentPercent: v.optional(v.number()),
   })
     .index("by_userId", ["userId"])
     .index("by_userId_accountId", ["userId", "accountId"])
@@ -603,6 +612,7 @@ const schema = defineSchema({
     // owner's shared account). Mirrors the
     // `by_accountId` index on `finance_loans`.
     .index("by_accountId", ["accountId"])
+    .index("by_parentRecurringId", ["parentRecurringId"])
     .index("by_loanId", ["loanId"])
     // Cycle lookups: "the current open cycle for this account" is a
     // single-row query against (creditAccountId, cycleStatus="open").

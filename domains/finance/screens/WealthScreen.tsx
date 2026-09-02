@@ -21,6 +21,8 @@ import { markPerformanceOnce } from '@/lib/performance/diagnostics'
 import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
 import type { InvestmentAssetType } from '@/lib/types/wealth'
 import type { InvestmentGroupId } from '@/lib/types/branded'
+import { useAnnualProvisioning } from '@/domains/finance/hooks'
+import { AnnualProvisioningCard } from '@/domains/finance/components/AnnualProvisioningCard'
 
 type SavingsCardItem =
   | { kind: 'goal'; progress: GoalProgress }
@@ -62,6 +64,7 @@ export function WealthScreen() {
   const assetTypes: { value: InvestmentAssetType; label: string }[] = assetTypeValues.map((value) => ({ value, label: t(`wealth.investment_asset_type_${value}` as never) }))
   const goalForm = useGoalForm('savings', editingGoal)
   const { recurrings } = useSavingsGoalRecurrings()
+  const annualProvisioning = useAnnualProvisioning()
   const recurringOptions = recurrings.map((r) => ({
     value: r.recurringId,
     label: `${r.name} · ${formatFinanceAmount(r.amount)} · ${recurringFrequencyLabel(r)}`,
@@ -129,6 +132,7 @@ export function WealthScreen() {
         {/* ─── Resumen tab: Ahorros + Inversiones ─── */}
         <SwipeableTabs.Screen title={t('wealth.summary')}>
           <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+            {annualProvisioning.data && annualProvisioning.data.obligations.length > 0 ? <AnnualProvisioningCard data={annualProvisioning.data} /> : null}
             {/* Top Savings Summary Card */}
             {wealthTotals.savingsAccountsTotal > 0 || orderedSavingsGoals.length > 0 ? (
               <View style={styles.topSummaryWrapper}>

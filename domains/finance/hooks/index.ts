@@ -140,3 +140,5 @@ export { GENERAL_SAVINGS_GOAL_ID, createWealthManagementPrewarmJob, isGeneralSav
 export type { GoalProgress } from './useWealthManagement';
 export { useSavingsGoalRecurrings } from './useSavingsGoalRecurrings';
 export type { EligibleGoalRecurring } from './useSavingsGoalRecurrings';
+export { useAnnualProvisioning } from './useAnnualProvisioning';
+export type { AnnualProvisioning } from './useAnnualProvisioning';
