@@ -131,7 +131,8 @@ async function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
         if (
           msg.includes('already exists') ||
           msg.includes('duplicate column name') ||
-          msg.includes('no such column')
+          msg.includes('no such column') ||
+          msg.includes('no such index')
         ) {
           skipped++
         } else {

@@ -3,13 +3,13 @@
 workstream: wealth
 complexity: high
 design: done
-build: done 2026-09-02 (m0018 + `kind`, per-kind singleton locally + in `applyChanges`, all-reserves netting, tied policy, reserves UI + Gastos anuales fundable target, test rewrite — scopes 1–5 in order)
-review: pending
-verification: re-measured 2026-09-02 at start (tsc 61 errors byte-identical; 1593 passed / 18 failed across 10 files = 9 documented + 4 sanctioned WealthScreen) and post-build (tsc 61 byte-identical; 1614 passed / 13 failed across 8 files ⊆ the documented set — the 4 WealthScreen failures resolved, `sync.getChangesSince` known flake rotating, `finance.cycleClose` green; `npx convex codegen` / `npm run lint` / `check-domains` / `check-sync` all clean)
-next: review next (independent, after the build commit); Phase C stays not authorized until its own contract is written
+build: done 2026-09-02 (`f0078c85` — m0018 + `kind`, per-kind singleton locally + in `applyChanges`, all-reserves netting, tied policy, reserves UI + Gastos anuales fundable target, test rewrite — scopes 1–5 in order)
+review: done 2026-09-02 (attempt 1, **PASS_WITH_COMMENTS** — 0 major / 4 minor; `../reviews/finance-sinking-funds-replacement-phase-b-review.md`)
+verification: re-measured 2026-09-02 at start (tsc 61 errors byte-identical; 1593 passed / 18 failed across 10 files = 9 documented + 4 sanctioned WealthScreen) and post-build (tsc 61 byte-identical; 1614 passed / 13 failed across 8 files ⊆ the documented set — the 4 WealthScreen failures resolved, `sync.getChangesSince` known flake rotating, `finance.cycleClose` green; `npx convex codegen` / `npm run lint` / `check-domains` / `check-sync` all clean); re-confirmed 2026-09-02 in the review against a fresh pre-B worktree (`826bc8ff`): tsc 61/61 same set, 1593/18 pre-B → 1613/14 post-B (the flake failing in that run; +16 new tests all passing, delta is just this feature)
+next: Phase B complete (review attempt 1 passed; follow-up 2026-09-02 closed all 4 minors — `fix(finance): phase B review follow-up (heroQuota pace unification, m0018 idempotency)`). Phase C stays not authorized until its own contract is written.
 auto-continue: no
 
-Status: awaiting-review (authorized 2026-09-02; Open questions 1–3 resolved as locked in the contract; build done 2026-09-02)
+Status: done (authorized 2026-09-02; Open questions 1–3 resolved as locked in the contract; build done `f0078c85` 2026-09-02; review 2026-09-02: PASS_WITH_COMMENTS; review follow-up 2026-09-02 closed all 4 minors)
 Owner: Project team
 Dependencies: Phase A1 — implemented in `8dc87321` (2026-09-02; its `annualProvisioning` /
 `installmentGroups` / `goalPace` model is in-tree and is the read-only source of the
@@ -387,8 +387,13 @@ re-measure at start), `npm run lint`, `npm run check-domains`,
 - **Phase A1** — implemented in `8dc87321` (2026-09-02); review attempt 2
   **PASS** (2026-09-02, `../reviews/finance-sinking-funds-replacement-phase-a1-review.md`);
   header + INDEX reconciliation landed in `826bc8ff`.
-- **Phase B** — this contract; authorized 2026-09-02, build done 2026-09-02
-  (scopes 1–5 in order); review next.
+- **Phase B** — this contract; authorized 2026-09-02, build done `f0078c85`
+  (2026-09-02, scopes 1–5 in order); review attempt 1 2026-09-02:
+  **PASS_WITH_COMMENTS** (`../reviews/finance-sinking-funds-replacement-phase-b-review.md`);
+  review follow-up 2026-09-02 closed all 4 minors (heroQuota pace
+  unification with proven catch-up divergence, `m0018` re-run tolerance in
+  both drivers, `{kind}` i18n comment) — tsc 61 same set, 1616 passed /
+  13 failed ⊆ the documented set, codegen clean.
 - **Phase C** — due-date drawdown/release op, partial-drawdown + catch-up
   workflows, cycle reset, the emergency-withdrawal UX with coverage-impact
   panel (consumes A1's `redistributeAfterWithdrawal`), the distinct ledger

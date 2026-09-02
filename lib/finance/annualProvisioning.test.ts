@@ -5,6 +5,7 @@ import {
   quotaForObligation,
   quotaForTarget,
   redistributeAfterWithdrawal,
+  reservePaceForTarget,
   sumMonthlyQuotas,
   type Obligation,
 } from './annualProvisioning';
@@ -134,6 +135,27 @@ describe('annual provisioning', () => {
     const states = obligations.map((obligation) => ({ obligation, reserved: 0, today }));
     expect(quotaForTarget(3000, obligations, states, today)).toBeCloseTo(250, 2);
     expect(quotaForTarget(2852.79, obligations, states, today)).toBeCloseTo(237.7325, 4);
+  });
+
+  it('sources the reserve card pace from the hero quota for the default target and from the rounded target otherwise', () => {
+    const obligations = goldenSplitFixture();
+    const states = obligations.map((obligation) => ({ obligation, reserved: 0, today }));
+    const planTotal = 2852.79;
+    // Steady state: the golden 2852.79 / 12 equals the 237.7325 hero, so the
+    // default-target pace renders the golden number from the hero source.
+    expect(reservePaceForTarget(planTotal, planTotal, 237.7325, obligations, states, today)).toBeCloseTo(237.7325, 4);
+    // A user-rounded target keeps the quotaForTarget path (3000 -> 250.00).
+    expect(reservePaceForTarget(3000, planTotal, 237.7325, obligations, states, today)).toBeCloseTo(250, 2);
+    // Catch-up state: the hero diverges from plan total / 12. The reserve card
+    // must show the hero (what A1's planning card shows), not the old
+    // quotaForTarget path — that is the number that would have rendered
+    // before the unification.
+    const catchUpHero = 260;
+    const legacyPath = quotaForTarget(planTotal, obligations, states, today);
+    expect(legacyPath).toBeCloseTo(237.7325, 4);
+    const pace = reservePaceForTarget(planTotal, planTotal, catchUpHero, obligations, states, today);
+    expect(pace).toBe(catchUpHero);
+    expect(pace).not.toBeCloseTo(legacyPath, 4);
   });
 
   it('scales a target proportionally and attributes withdrawals deterministically', () => {

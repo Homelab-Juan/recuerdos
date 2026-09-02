@@ -110,6 +110,25 @@ export function quotaForTarget(
   }, 0);
 }
 
+// The monthly pace shown on a provisioning reserve card (and its plan
+// placeholder card). A reserve created from the plan card carries the plan
+// total as its target, so its pace is A1's hero quota — the same number A1's
+// planning card shows — and the two cards can never diverge in catch-up
+// states. A user-rounded target (e.g. 3000) re-scales through
+// quotaForTarget instead (3000 -> 250.00/mo).
+export function reservePaceForTarget(
+  target: number,
+  planTotal: number,
+  heroQuota: number,
+  obligations: Obligation[],
+  states: ObligationState[],
+  today: Date,
+): number {
+  if (target <= 0) return 0;
+  if (planTotal > 0 && target === planTotal) return heroQuota;
+  return quotaForTarget(target, obligations, states, today);
+}
+
 export function redistributeAfterWithdrawal(
   obligations: Obligation[],
   states: ObligationState[],

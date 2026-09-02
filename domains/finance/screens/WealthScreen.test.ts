@@ -92,13 +92,26 @@ describe('Wealth screen contract', () => {
 
   it('shows the provisioning plan card with the A1 target + pace and a create-reserve CTA', () => {
     expect(SOURCE).toContain("kind: 'provisioningPlan' as const")
-    expect(SOURCE).toContain('quotaForTarget')
     expect(SOURCE).toContain('annualPlan.yearPlan.total')
     expect(SOURCE).toContain("t('wealth.annual_provisioning_total')")
     expect(SOURCE).toContain("t('wealth.annual_provisioning_monthly')")
     expect(SOURCE).toContain("t('wealth.reserve_create_cta')")
     expect(SOURCE).toContain("kind: 'provisioning'")
     expect(SOURCE).toContain('createReserve')
+  })
+
+  it('sources the plan card and the reserve card pace from the same heroQuota computation', () => {
+    // Both cards route their pace through the one shared provisioningPace
+    // helper, whose default-target branch is A1's heroQuota (the same number
+    // AnnualProvisioningCard shows) and whose rounded-target branch is
+    // quotaForTarget inside the shared pure function — never a second
+    // quotaForTarget call site in the screen that could diverge in catch-up
+    // states.
+    expect(SOURCE).toContain('reservePaceForTarget')
+    expect(SOURCE).toContain('annualPlan.heroQuota')
+    expect(SOURCE).toContain('provisioningPace(annualPlan.yearPlan.total)')
+    expect(SOURCE).toContain('provisioningPace(fund.targetAmount)')
+    expect(SOURCE).not.toContain('quotaForTarget(')
   })
 
   it('hides the goal-form emergency-fund entry while an emergency-kind reserve is active', () => {

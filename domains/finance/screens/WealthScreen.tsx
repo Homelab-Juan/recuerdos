@@ -16,7 +16,7 @@ import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFund
 import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose } from '@/lib/types/finance'
-import { quotaForTarget } from '@/lib/finance/annualProvisioning'
+import { reservePaceForTarget } from '@/lib/finance/annualProvisioning'
 import { formatFinanceAmount } from '@/domains/finance/utils'
 import { markPerformanceOnce } from '@/lib/performance/diagnostics'
 import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
@@ -100,12 +100,13 @@ export function WealthScreen() {
   const provisioningReserve = reserves.find((reserve) => reserve.fund.kind === 'provisioning')
   const annualPlan = annualProvisioning.data
   // A1's smoothed model backs the "Gastos anuales" target: the plan total is
-  // the default target and quotaForTarget(plan total) is the monthly pace
-  // (the cycle-average hero); a user-rounded reserve target re-scales the pace
-  // through the same pure function.
+  // the default target and the pace is A1's heroQuota (the same number A1's
+  // planning card shows); a user-rounded reserve target re-scales the pace
+  // through quotaForTarget. Both cards share this one computation, so the
+  // reserve card and the plan card can never show two different paces.
   const provisioningPace = (target: number) =>
     annualPlan
-      ? quotaForTarget(target, annualPlan.obligations.map((obligation) => obligation.obligation), annualPlan.obligations, new Date())
+      ? reservePaceForTarget(target, annualPlan.yearPlan.total, annualPlan.heroQuota, annualPlan.obligations.map((obligation) => obligation.obligation), annualPlan.obligations, new Date())
       : 0
   // The plan card is a fundable placeholder: shown while A1 has split
   // obligations and no provisioning reserve exists yet.

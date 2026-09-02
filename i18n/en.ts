@@ -46,6 +46,9 @@ const en = {
     // ── v3.1: image preprocessing (ReceiptImageProcessor, subtask 11) ──
     ai_image_processing: "Couldn't process the receipt image. Try another photo.",
     // ── Emergency fund ──
+    // {kind} carries the raw kind token; any future caller must interpolate
+    // the translated reserve_kind_* label instead, or the es UI shows an
+    // English word.
     emergency_fund_active_exists: "You already have an active reserve: {kind}.",
     emergency_fund_not_found: "The emergency fund was not found.",
     emergency_fund_inactive: "The emergency fund is not active.",

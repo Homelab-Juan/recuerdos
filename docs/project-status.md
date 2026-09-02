@@ -66,12 +66,16 @@ unchanged. Phase A1 is done (`8dc87321` + attempt-2 fix `e998d6dd`,
 2026-09-02); review attempt 1 failed 2026-09-02 (major: 1), the attempt-2
 re-review passed 2026-09-02 — see
 `reviews/finance-sinking-funds-replacement-phase-a1-review.md`. The Phase B
-contract is **authorized 2026-09-02, in progress**
+build is **done (`f0078c85`, 2026-09-02)**
 (`tasks/finance-sinking-funds-replacement-phase-b.md` — multi-reserve `kind`
 generalization, all-reserves netting, tied-reserve policy, reserves UI); its
-open questions are resolved as locked in the contract: the emergency-withdrawal
+open questions were resolved as locked in the contract: the emergency-withdrawal
 flow stays Phase C, truthful caps + purpose tags ride with it, and A1's review
-attempt 2 PASS is the confirmation to start. Phase C not authorized. The design report
+attempt 2 PASS was the confirmation to start. Review attempt 1 2026-09-02:
+**PASS_WITH_COMMENTS** —
+`reviews/finance-sinking-funds-replacement-phase-b-review.md`; its 4 minors
+were all closed in the 2026-09-02 follow-up commit. Phase C not
+authorized. The design report
 (`designs/finance-sinking-funds-replacement-investigation.md`) is committed
 to git.
 
