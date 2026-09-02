@@ -1,12 +1,13 @@
 # Task Index
 
-Tracked task notes and historical implementation context. This is not a
-required workflow or queue for new work.
+Authoritative index of active task contracts. Completed and abandoned task notes
+are historical; use `../archive/INDEX.md` only when prior implementation detail
+is required.
 
 Last reconciled: 2026-09-02 (statuses verified against git).
 Product backlog order + house rules: [`ROADMAP.md`](ROADMAP.md).
 Project workstreams: [`../projects/INDEX.md`](../projects/INDEX.md).
-GitHub mirror (one issue per stable task ID): [`../github-tracking.md`](../github-tracking.md).
+GitHub mirror (one issue per stable task ID): [`../archive/github-tracking.md`](../archive/github-tracking.md).
 
 ## awaiting-review
 
@@ -31,7 +32,7 @@ Ordered by dependency and user value (product order: [`ROADMAP.md`](ROADMAP.md))
 4. `sync-web-persistence` — safe OPFS-backed web SQLite with tested fallback. Depends on local-first readiness (done).
 5. `navigation-device-harness` — native back/gesture/deep-link test coverage.
 6. `navigation-error-boundaries` — retry/reset behavior for persistent finance tabs.
-7. `test-and-typecheck-cleanup` — no contract yet (create before implementing): fix or update the 15 drifted source-contract tests + 61 pre-existing typecheck errors logged in `../refactor-state.md`.
+7. `test-and-typecheck-cleanup` — no contract yet (create before implementing): fix or update the 15 drifted source-contract tests + 61 pre-existing typecheck errors logged in `../archive/refactor-state.md`.
 8. [`finance-sinking-funds-replacement-investigation`](finance-sinking-funds-replacement-investigation.md) — findings delivered (report §5): 3 decisions locked 2026-09-01 (A1 scope, SMOOTHED goal-pace, pro-rata attribution); report still untracked — commit before review. Implementation: next item.
 9. [`finance-sinking-funds-replacement-phase-a1`](finance-sinking-funds-replacement-phase-a1.md) — **authorized, not started**: goal-pace consolidation (`lib/finance/goalPace.ts`), additive `finance_recurring` split widening (`m0017` + Convex codegen + FK remap), pure `installmentGroups`/`annualProvisioning` model with golden fixtures (2852.79 / 237.7325 / 3000, real IBI 126.82 + 73.97), read-only provisioning UI. Phases B/C not authorized. Depends on: 8 (done pending commit/review).
 
@@ -61,10 +62,10 @@ this section without first creating a scoped task:
 ## recently completed
 
 Newest first; keep at most ~5 entries here — older completed work lives in the
-[`../refactor-state.md`](../refactor-state.md) ledger (Features + Backlog
-sections) and [`../reviews/INDEX.md`](../reviews/INDEX.md).
+  [`../archive/refactor-state.md`](../archive/refactor-state.md) ledger and
+  archived review evidence.
 
-- `finance-sinking-funds-persistence-integrity` — durable sinking-fund and monthly-funding persistence, repository operations, migration integrity, and sync mappings. (2026-09-01, review PASS_WITH_COMMENTS — `../reviews/finance-sinking-funds-persistence-integrity-review-4.md`; implementation `0aac2fb9`.)
+- `finance-sinking-funds-persistence-integrity` — durable sinking-fund and monthly-funding persistence, repository operations, migration integrity, and sync mappings. (2026-09-01, review PASS_WITH_COMMENTS — `../archive/reviews/finance-sinking-funds-persistence-integrity-review-4.md`; implementation `0aac2fb9`.)
 - `finance-sinking-funds-cleanup` — coordination is blocked pending runtime staging authorization; no cleanup commit is recorded. Replacement investigation remains the only authorized follow-up.
 - `global-navigation-redesign` — 5-tab bar + finance chips + Hogar shell. `dfc36c42` (2026-08-31).
 - `finance-overview-visual-upgrade` — `678227af` (2026-08-30).
@@ -75,10 +76,10 @@ sections) and [`../reviews/INDEX.md`](../reviews/INDEX.md).
 
 Use exactly these statuses: `to-do`, `in-progress`, `awaiting-review`,
 `blocked`, `completed`, `deferred`, `needs-triage` (vocabulary + metadata
-convention: [`../CONTROL.md`](../CONTROL.md)).
+  convention: [`../archive/CONTROL.md`](../archive/CONTROL.md)).
 
 - `blocked` entries must name the unblocker.
 - `awaiting-review` entries: build done, review pending or active.
 - A task is `completed` only when review passed + commit recorded here and in
-  `../refactor-state.md`.
+  `../archive/refactor-state.md`.
 - New task notes are optional; create them when they provide useful context.

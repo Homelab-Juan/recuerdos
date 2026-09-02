@@ -10,4 +10,4 @@ and is normative for that task only.
 | [`finance-sinking-funds-replacement-investigation.md`](finance-sinking-funds-replacement-investigation.md) | finance-sinking-funds-replacement-phase-a1 (to-do, not started) | findings delivered 2026-09-01, decisions locked 2026-09-01/02; **untracked in git — commit before review** |
 
 Related: decisions in [`../decisions/INDEX.md`](../decisions/INDEX.md);
-reviews in [`../reviews/INDEX.md`](../reviews/INDEX.md).
+archived review evidence in [`../archive/reviews/`](../archive/reviews/).

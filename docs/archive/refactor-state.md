@@ -18,7 +18,7 @@ For a concise current map, read [`docs/project-status.md`](project-status.md).
 This file retains the complete historical task and deviation record.
 Historical entries below retain their original checkbox/`done` wording for
 traceability. Use [`docs/tasks/INDEX.md`](tasks/INDEX.md) and
-[`docs/CONTROL.md`](CONTROL.md) for canonical current statuses.
+[`docs/archive/CONTROL.md`](CONTROL.md) for canonical historical statuses.
 Baseline test result (before any task): 3 failed files / 5 failed tests
 (pre-existing) at commit `6ced676` — historical; the current baseline is
 canonical in [`architecture/validation.md`](architecture/validation.md).

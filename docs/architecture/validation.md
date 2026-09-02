@@ -18,7 +18,7 @@ npx convex run migrations:runBackfillUpdatedAtAll  # after adding updatedAt to t
   for the frontend types must be run manually.
 - **Test baseline (current, canonical):** last full-suite measurement
   2026-08-30 (post-push verification log in
-  [`../refactor-state.md`](../refactor-state.md)): 1557 passed / 19 failed —
+  [`../archive/refactor-state.md`](../archive/refactor-state.md)): 1557 passed / 19 failed —
   all 19 pre-existing drift (WealthScreen, postWriteReloads,
   transactionInvalidationScopes, useTransactions, DayStripDatePicker,
   syncLogs.schema, Skeleton, transactionTime, LoanDetailScreen).
@@ -30,7 +30,7 @@ npx convex run migrations:runBackfillUpdatedAtAll  # after adding updatedAt to t
   once to confirm it returns to baseline. A *new, stable* failure outside the
   listed set is a real regression. Historical dated baselines (e.g. the
   `6ced676` pre-task 3-files/5-tests baseline) remain in
-  [`../refactor-state.md`](../refactor-state.md).
+  [`../archive/refactor-state.md`](../archive/refactor-state.md).
 - **Renaming a route file changes its URL** (typed routes, `app.json`
   `typedRoutes: true`). Update every `router.push`/`href`, regenerate types with
   `npx expo export --platform web` (or start the dev server), and fix structure

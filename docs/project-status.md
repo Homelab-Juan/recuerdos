@@ -72,7 +72,7 @@ git; commit it before the A1 review.
 
 - Follow the engineering and documentation guidance in [`../AGENTS.md`](../AGENTS.md).
   before planning; read this file for open-path context and
-  [`refactor-state.md`](refactor-state.md) for history/deviations.
+   [`archive/refactor-state.md`](archive/refactor-state.md) for history/deviations.
 - Preserve unrelated dirty-worktree changes; inspect ownership before staging.
 - For Convex changes, read `convex/_generated/ai/guidelines.md` and
   [`reference/sync-pitfalls.md`](reference/sync-pitfalls.md) first, then run codegen.
