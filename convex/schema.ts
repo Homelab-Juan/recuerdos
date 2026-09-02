@@ -813,7 +813,10 @@ const schema = defineSchema({
     userId: v.id("users"),
     transactionId: v.id("finance_transactions"),
     pillar: v.union(v.literal("savings"), v.literal("investment")),
-    purpose: v.union(v.literal("fixed"), v.literal("goal"), v.literal("asset"), v.literal("free")),
+    // `emergency_fund` + `expense_saving` mirror the local
+    // `SavingsAllocationPurpose` union (withdrawal lines emitted by
+    // useFundsSource); the former two literals are the investment-side union.
+    purpose: v.union(v.literal("fixed"), v.literal("goal"), v.literal("asset"), v.literal("free"), v.literal("emergency_fund"), v.literal("expense_saving")),
     amount: v.number(),
     goalId: v.optional(v.id("finance_goals")),
     assetId: v.optional(v.id("finance_investment_assets")),
@@ -834,12 +837,15 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
-  // ── Emergency fund (virtual allocation, never moves real money) ──────────
-  // The SQLite side enforces the one-active-fund invariant explicitly AND via a
-  // partial unique index. Convex mirrors the rows for sync; the same invariant
-  // is enforced in `applyChanges` (a second active insert is rejected).
+  // ── Reserves (virtual allocation, never moves real money) ─────────────────
+  // One table generalizes to two reserve kinds (`emergency` | `provisioning`;
+  // m0018 dropped the local partial unique index that backed the former global
+  // singleton). At most one ACTIVE reserve per (userId, kind), enforced in
+  // `applyChanges` per kind. `kind` is optional: rows/devices that predate
+  // m0018 carry no field and count as `emergency`.
   finance_emergency_funds: defineTable({
     userId: v.id("users"),
+    kind: v.optional(v.union(v.literal("emergency"), v.literal("provisioning"))),
     name: v.string(),
     targetAmount: v.number(),
     totalAllocated: v.number(),

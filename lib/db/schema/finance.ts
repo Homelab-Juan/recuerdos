@@ -230,6 +230,7 @@ export const financeEmergencyFunds = sqliteTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
+    kind: text("kind").notNull().default("emergency"),
     name: text("name").notNull(),
     targetAmount: real("target_amount").notNull(),
     totalAllocated: real("total_allocated").notNull().default(0),

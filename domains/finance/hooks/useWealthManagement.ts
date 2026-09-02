@@ -14,9 +14,9 @@ import { queryRuntime, useQueryRuntime, type QueryPrewarmJob } from '@/lib/query
 import type {
   EmergencyFundAccountBalance,
   EmergencyFundAccountSelection,
-  EmergencyFundAllocation,
-  EmergencyFundSummary,
+  EmergencyFundKind,
   FinanceGoal,
+  ReserveSummary,
   WealthTotals,
 } from '@/lib/types/finance'
 import type { InvestmentAsset, InvestmentAssetType, InvestmentGroup } from '@/lib/types/wealth'
@@ -42,7 +42,7 @@ type WealthManagementSnapshot = {
   assets: InvestmentAsset[]
   groups: InvestmentGroup[]
   assetContributions: Record<string, number>
-  emergencyFund: EmergencyFundSummary
+  reserves: ReserveSummary[]
   savingsAccounts: EmergencyFundAccountBalance[]
   availableSavingsAccounts: EmergencyFundAccountBalance[]
   wealthTotals: WealthTotals
@@ -53,13 +53,13 @@ const EMPTY_WEALTH_SNAPSHOT: WealthManagementSnapshot = {
   assets: [],
   groups: [],
   assetContributions: {},
-  emergencyFund: { fund: null, allocations: [], availableToAllocate: 0 },
+  reserves: [],
   savingsAccounts: [],
   availableSavingsAccounts: [],
   wealthTotals: {
     savingsAccountsTotal: 0,
     investmentAccountsTotal: 0,
-    emergencyFundAllocated: 0,
+    reservesAllocated: 0,
   },
 }
 
@@ -74,22 +74,32 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
     transactionRepository.list(userId, undefined, 1000),
     emergencyFundRepository.list(userId),
   ])
-  const activeFund = funds.find((fund) => fund.isActive) ?? null
-  const [allocations, savings, accountRows] = await Promise.all([
-    activeFund
-      ? emergencyFundRepository.listAllocations(userId, activeFund.id)
-      : Promise.resolve([] as EmergencyFundAllocation[]),
+  const reserves = funds.filter((fund) => fund.isActive)
+  const [reservesAllocations, savings, accountRows] = await Promise.all([
+    Promise.all(
+      reserves.map((reserve) => emergencyFundRepository.listAllocations(userId, reserve.id)),
+    ),
     emergencyFundRepository.getAccountBalances(userId),
     accountRepository.list(userId),
   ])
+  const reserveSummaries: ReserveSummary[] = reserves.map((reserve, index) => ({
+    fund: reserve,
+    allocations: reservesAllocations[index],
+    availableToAllocate: Math.max(0, reserve.targetAmount - reserve.totalAllocated),
+  }))
   const allocationMap = await wealthRepository.listAllocationsForTransactions(
     userId,
     transactions.map((transaction) => String(transaction.id)),
   )
+  // Multi-reserve netting (report risk #1): allocations of EVERY active
+  // reserve plus the goal reservations are subtracted once per account, so
+  // two reserves cannot claim the same savings balance.
   const reservedByAccount = await wealthRepository.getGoalReservedByAccount(userId)
-  for (const allocation of allocations) {
-    const accountId = String(allocation.accountId)
-    reservedByAccount.set(accountId, (reservedByAccount.get(accountId) ?? 0) + allocation.amount)
+  for (const reserveAllocations of reservesAllocations) {
+    for (const allocation of reserveAllocations) {
+      const accountId = String(allocation.accountId)
+      reservedByAccount.set(accountId, (reservedByAccount.get(accountId) ?? 0) + allocation.amount)
+    }
   }
   const availableSavingsAccounts = savings.map((account) => ({
     ...account,
@@ -143,11 +153,7 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
     assets: assetRows,
     groups: groupRows,
     assetContributions: contributions,
-    emergencyFund: {
-      fund: activeFund,
-      allocations,
-      availableToAllocate: activeFund ? Math.max(0, activeFund.targetAmount - activeFund.totalAllocated) : 0,
-    },
+    reserves: reserveSummaries,
     savingsAccounts: savings,
     availableSavingsAccounts,
     wealthTotals: {
@@ -155,7 +161,7 @@ async function loadWealthManagementSnapshot(userId: string | null | undefined): 
       investmentAccountsTotal: accountRows
         .filter((account) => account.type === 'investment')
         .reduce((sum, account) => sum + account.currentBalance, 0),
-      emergencyFundAllocated: activeFund ? activeFund.totalAllocated : 0,
+      reservesAllocated: reserves.reduce((sum, reserve) => sum + reserve.totalAllocated, 0),
     },
   }
 }
@@ -244,9 +250,9 @@ export function useWealthManagement() {
     await goalRepository.deleteGoal(id as never)
   }, [])
 
-  const createEmergencyFund = useCallback(async (data: { name: string; targetAmount: number }) => {
+  const createReserve = useCallback(async (data: { name: string; targetAmount: number; kind?: EmergencyFundKind }) => {
     if (!userId) return
-    await emergencyFundRepository.create({ userId, name: data.name, targetAmount: data.targetAmount })
+    await emergencyFundRepository.create({ userId, name: data.name, targetAmount: data.targetAmount, kind: data.kind })
   }, [userId])
 
   const topUpEmergencyFund = useCallback(async (params: { emergencyFundId: EmergencyFundId; amount: number; selection: EmergencyFundAccountSelection }) => {
@@ -278,7 +284,7 @@ export function useWealthManagement() {
     assets: data?.assets ?? [],
     groups: data?.groups ?? [],
     assetContributions: data?.assetContributions ?? {},
-    emergencyFund: data?.emergencyFund ?? EMPTY_WEALTH_SNAPSHOT.emergencyFund,
+    reserves: data?.reserves ?? EMPTY_WEALTH_SNAPSHOT.reserves,
     savingsAccounts: data?.savingsAccounts ?? [],
     availableSavingsAccounts: data?.availableSavingsAccounts ?? [],
     wealthTotals: data?.wealthTotals ?? EMPTY_WEALTH_SNAPSHOT.wealthTotals,
@@ -292,7 +298,7 @@ export function useWealthManagement() {
     updateAsset,
     deleteAsset,
     deleteGoal,
-    createEmergencyFund,
+    createReserve,
     topUpEmergencyFund,
     updateEmergencyFund,
     deactivateEmergencyFund,

@@ -8,6 +8,12 @@ import { hasValidWithdrawalAllocation, withdrawalTotal } from '@/lib/finance/wea
 import type { WealthAllocationLine, WealthPillar } from '@/lib/types/wealth'
 import { useWealthAllocationPriority } from './useWealthAllocationPriority'
 
+export type ReserveSource = {
+  id: string
+  name: string
+  available: number
+}
+
 export type FundSourceLine = WealthAllocationLine & { label: string; sourceId?: string }
 
 export type UseFundsSourceResult = {
@@ -38,7 +44,7 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
   const userId = useCurrentUserId()
   const writeCount = useWriteCount(['finance_goals', 'finance_budget_rules', 'finance_transactions', 'finance_wealth_allocations', 'finance_emergency_funds', 'finance_emergency_fund_allocations'])
   const [goals, setGoals] = useState<Array<{ id: string; name: string; available: number }>>([])
-  const [emergencyFund, setEmergencyFund] = useState<{ id: string; name: string; available: number } | null>(null)
+  const [reserves, setReserves] = useState<ReserveSource[]>([])
   const [amountsByGoal, setAmountsByGoal] = useState<Record<string, number>>(() => {
     const initial: Record<string, number> = {}
     for (const line of initialLines ?? []) {
@@ -62,8 +68,15 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
         name: goal.name,
         available: Math.max(0, progress.get(String(goal.id)) ?? 0),
       })))
-      const activeFund = pillar === 'savings' ? funds.find((fund) => fund.isActive) : undefined
-      setEmergencyFund(activeFund ? { id: String(activeFund.id), name: activeFund.name, available: activeFund.totalAllocated } : null)
+      // Tied-reserve policy (decision #4): only ACTIVE reserves of the
+      // emergency kind are presented as withdrawal sources, each capped at
+      // its own totalAllocated. Provisioning reserves are never listed here
+      // (no picker entry, no priority slot) — their only sanctioned door is
+      // the dedicated emergency-withdrawal flow (Phase C).
+      const activeReserves = pillar === 'savings'
+        ? funds.filter((fund) => fund.isActive && fund.kind === 'emergency')
+        : []
+      setReserves(activeReserves.map((fund) => ({ id: String(fund.id), name: fund.name, available: fund.totalAllocated })))
     })
     return () => { cancelled = true }
   }, [pillar, userId, writeCount])
@@ -75,8 +88,8 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
   const priorityConfig = useWealthAllocationPriority(pillar, goalIdList)
   const goalLimits = useMemo(() => ({
     ...Object.fromEntries(goals.map((goal) => [goal.id, goal.available])),
-    ...(emergencyFund ? { [emergencyFund.id]: emergencyFund.available } : {}),
-  }), [emergencyFund, goals])
+    ...Object.fromEntries(reserves.map((reserve) => [reserve.id, reserve.available])),
+  }), [reserves, goals])
 
   const goalLines = useMemo<FundSourceLine[]>(() => {
     const selected = priorityConfig.selectedGoalIds
@@ -92,16 +105,16 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     }))
   }, [amountsByGoal, goals, pillar, priorityConfig.selectedGoalIds])
 
-  const emergencyLine = useMemo<FundSourceLine | null>(() => emergencyFund ? {
+  const reserveLines = useMemo<FundSourceLine[]>(() => reserves.map((reserve, index) => ({
     pillar,
     purpose: 'emergency_fund',
-    amount: -(amountsByGoal[emergencyFund.id] ?? 0),
-    order: 0,
-    label: emergencyFund.name,
-    sourceId: emergencyFund.id,
-  } as FundSourceLine : null, [amountsByGoal, emergencyFund, pillar])
+    amount: -(amountsByGoal[reserve.id] ?? 0),
+    order: index,
+    label: reserve.name,
+    sourceId: reserve.id,
+  } as FundSourceLine)), [amountsByGoal, reserves, pillar])
 
-  const sourceLines = useMemo(() => emergencyLine ? [emergencyLine, ...goalLines] : goalLines, [emergencyLine, goalLines])
+  const sourceLines = useMemo(() => [...reserveLines, ...goalLines], [reserveLines, goalLines])
 
   // The flyweight `free` line must keep a stable reference so the selector's
   // emit effect doesn't fire on every render.

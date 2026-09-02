@@ -351,10 +351,13 @@ export type LoanNotification = {
   createdAt: number;
 };
 
+export type EmergencyFundKind = 'emergency' | 'provisioning'
+
 export type EmergencyFund = {
   id: EmergencyFundId;
   userId: UserId;
   name: string;
+  kind: EmergencyFundKind;
   targetAmount: number;
   totalAllocated: number;
   isActive: boolean;
@@ -392,9 +395,16 @@ export type EmergencyFundSummary = {
   availableToAllocate: number;
 };
 
-/** Real account totals plus the (virtual) emergency-fund allocation. */
+/** An active reserve (any kind) with its per-account allocations. */
+export type ReserveSummary = {
+  fund: EmergencyFund;
+  allocations: EmergencyFundAllocation[];
+  availableToAllocate: number;
+};
+
+/** Real account totals plus the (virtual) allocation of every active reserve. */
 export type WealthTotals = {
   savingsAccountsTotal: number;
   investmentAccountsTotal: number;
-  emergencyFundAllocated: number;
+  reservesAllocated: number;
 };

@@ -1481,18 +1481,24 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            // Enforce the one-active-fund invariant server-side so a second
-            // device cannot create a duplicate active fund. Deactivation
-            // (isActive: false) releases the slot.
+            // Enforce the per-kind singleton server-side: at most one ACTIVE
+            // reserve per (userId, kind). A row without `kind` (pre-m0018
+            // device or old doc) counts as `emergency`; deactivation
+            // (isActive: false) releases only that kind's slot, so an
+            // emergency + a provisioning reserve can be active at once.
             if (payload.isActive === true) {
-              const existingActive = await ctx.db
+              const incomingKind = payload.kind === "provisioning" ? "provisioning" : "emergency";
+              const activeReserves = await ctx.db
                 .query("finance_emergency_funds")
                 .withIndex("by_userId_isActive", (q) =>
                   q.eq("userId", userId).eq("isActive", true),
                 )
-                .first();
-              if (existingActive) {
-                console.log('[sync-mutation] finance_emergency_funds insert rejected: active fund already exists', { recordId, userId });
+                .collect();
+              const sameKindActive = activeReserves.some(
+                (doc) => (doc.kind ?? "emergency") === incomingKind,
+              );
+              if (sameKindActive) {
+                console.log('[sync-mutation] finance_emergency_funds insert rejected: an active reserve of the same kind already exists', { recordId, userId, kind: incomingKind });
                 rejected.push(recordId);
                 continue;
               }

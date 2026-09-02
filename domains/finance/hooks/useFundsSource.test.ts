@@ -32,6 +32,25 @@ describe('useFundsSource', () => {
     const content = fs.readFileSync(HOOK, 'utf-8')
     expect(content).toContain('hasValidWithdrawalAllocation')
   })
+
+  it('offers only active emergency-kind reserves as sources, each capped at its own totalAllocated', () => {
+    const content = fs.readFileSync(HOOK, 'utf-8')
+    expect(content).toContain("funds.filter((fund) => fund.isActive && fund.kind === 'emergency')")
+    expect(content).toContain('available: fund.totalAllocated')
+  })
+
+  it('never lists provisioning reserves as withdrawal sources (tied policy)', () => {
+    const content = fs.readFileSync(HOOK, 'utf-8')
+    expect(content).toContain("fund.kind === 'emergency'")
+    expect(content).not.toContain("kind === 'provisioning'")
+  })
+
+  it('keeps the single-emergency-reserve line contract (reserve lines first, then goal lines)', () => {
+    const content = fs.readFileSync(HOOK, 'utf-8')
+    expect(content).toContain("purpose: 'emergency_fund'")
+    expect(content).toContain('sourceId: reserve.id')
+    expect(content).toContain('[...reserveLines, ...goalLines]')
+  })
 })
 
 describe('FundsSourceSelector component', () => {

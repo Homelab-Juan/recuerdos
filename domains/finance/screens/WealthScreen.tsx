@@ -11,11 +11,12 @@ import { Screen } from '@/shared/ui/layout'
 import { useTheme } from '@/shared/ui/theme'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
-import { Archive, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
+import { Archive, CalendarClock, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
 import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
-import type { EmergencyFundAccountSelection, EmergencyFundSummary, GoalPurpose } from '@/lib/types/finance'
+import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose } from '@/lib/types/finance'
+import { quotaForTarget } from '@/lib/finance/annualProvisioning'
 import { formatFinanceAmount } from '@/domains/finance/utils'
 import { markPerformanceOnce } from '@/lib/performance/diagnostics'
 import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
@@ -26,12 +27,13 @@ import { AnnualProvisioningCard } from '@/domains/finance/components/AnnualProvi
 
 type SavingsCardItem =
   | { kind: 'goal'; progress: GoalProgress }
-  | { kind: 'emergency'; fund: NonNullable<EmergencyFundSummary['fund']> }
+  | { kind: 'reserve'; reserve: ReserveSummary }
+  | { kind: 'provisioningPlan'; target: number; pace: number }
 
 export function WealthScreen() {
   const readyMarked = useRef(false)
   const { colors } = useTheme()
-    const { goals, assets, groups, assetContributions, emergencyFund, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, topUpEmergencyFund, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
+    const { goals, assets, groups, assetContributions, reserves, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, createReserve, topUpEmergencyFund, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
     useEffect(() => {
       if (!readyMarked.current && !isLoading) {
         readyMarked.current = true
@@ -40,8 +42,8 @@ export function WealthScreen() {
     }, [isLoading])
     const [goalModalVisible, setGoalModalVisible] = useState(false)
     const [goalTypeSheetVisible, setGoalTypeSheetVisible] = useState(false)
-  const [emergencyFundTopUpVisible, setEmergencyFundTopUpVisible] = useState(false)
-  const [emergencyFundDetailVisible, setEmergencyFundDetailVisible] = useState(false)
+  const [topUpReserve, setTopUpReserve] = useState<ReserveSummary | null>(null)
+  const [selectedReserve, setSelectedReserve] = useState<ReserveSummary | null>(null)
   const [goalContribution, setGoalContribution] = useState<GoalProgress | null>(null)
     const [recurringGoalPickerVisible, setRecurringGoalPickerVisible] = useState(false)
   const [selectedGoal, setSelectedGoal] = useState<GoalProgress | null>(null)
@@ -95,13 +97,35 @@ export function WealthScreen() {
   }
   const assetTypeLabel = (value: InvestmentAssetType) => t(`wealth.investment_asset_type_${value}` as never)
   const savingsGoals = goals.filter(({ goal }) => goal.pillar === 'savings')
+  const provisioningReserve = reserves.find((reserve) => reserve.fund.kind === 'provisioning')
+  const annualPlan = annualProvisioning.data
+  // A1's smoothed model backs the "Gastos anuales" target: the plan total is
+  // the default target and quotaForTarget(plan total) is the monthly pace
+  // (the cycle-average hero); a user-rounded reserve target re-scales the pace
+  // through the same pure function.
+  const provisioningPace = (target: number) =>
+    annualPlan
+      ? quotaForTarget(target, annualPlan.obligations.map((obligation) => obligation.obligation), annualPlan.obligations, new Date())
+      : 0
+  // The plan card is a fundable placeholder: shown while A1 has split
+  // obligations and no provisioning reserve exists yet.
+  const provisioningPlanItems: SavingsCardItem[] =
+    annualPlan && annualPlan.obligations.length > 0 && !provisioningReserve
+      ? [{ kind: 'provisioningPlan' as const, target: annualPlan.yearPlan.total, pace: provisioningPace(annualPlan.yearPlan.total) }]
+      : []
   const { sorted: orderedSavingsGoals, setOrder: setSavingsGoalOrder } = usePersistedOrder(
     'finance:wealth-goal-order:v1',
     [
       ...savingsGoals.map((progress) => ({ kind: 'goal' as const, progress })),
-      ...(emergencyFund.fund ? [{ kind: 'emergency' as const, fund: emergencyFund.fund }] : []),
+      ...reserves.map((reserve) => ({ kind: 'reserve' as const, reserve })),
+      ...provisioningPlanItems,
     ],
-    (item) => item.kind === 'goal' ? String(item.progress.goal.id) : 'emergency-fund',
+    (item) =>
+      item.kind === 'goal'
+        ? String(item.progress.goal.id)
+        : item.kind === 'reserve'
+          ? `reserve-${String(item.reserve.fund.id)}`
+          : 'reserve-provisioning-plan',
   )
   const savingsPriority = useWealthAllocationPriority('savings', savingsGoals.map(({ goal }) => String(goal.id)))
   const priorityLabels = { emergency_fund: t('finance.allocation_emergency_fund'), expense_saving: t('finance.allocation_expense_saving'), goal: t('finance.allocation_goal'), free: t('finance.allocation_free') }
@@ -113,12 +137,12 @@ export function WealthScreen() {
     ...childGroups(group.id, depth + 1),
   ])
   const totalAllocatedToGoals = useMemo(() => {
-    let total = emergencyFund.fund?.totalAllocated ?? 0;
+    let total = reserves.reduce((sum, reserve) => sum + reserve.fund.totalAllocated, 0);
     for (const g of savingsGoals) {
       total += g.current;
     }
     return total;
-  }, [emergencyFund.fund, savingsGoals]);
+  }, [reserves, savingsGoals]);
 
   const freeSavings = Math.max(0, wealthTotals.savingsAccountsTotal - totalAllocatedToGoals);
 
@@ -206,7 +230,8 @@ export function WealthScreen() {
                 <SortableList
                   data={orderedSavingsGoals}
                   itemHeight={(item) =>
-                    item.kind === 'emergency' ||
+                    item.kind === 'reserve' ||
+                    item.kind === 'provisioningPlan' ||
                     (item.kind === 'goal' &&
                       !isGeneralSavingsGoal(item.progress.goal) &&
                       item.progress.goal.targetAmount > 0)
@@ -214,16 +239,18 @@ export function WealthScreen() {
                       : 118
                   }
                   keyExtractor={(item) =>
-                    item.kind === 'goal' ? String(item.progress.goal.id) : 'emergency-fund'
+                    item.kind === 'goal'
+                      ? String(item.progress.goal.id)
+                      : item.kind === 'reserve'
+                        ? `reserve-${String(item.reserve.fund.id)}`
+                        : 'reserve-provisioning-plan'
                   }
                   onReorder={setSavingsGoalOrder}
                   renderItem={(item: SavingsCardItem) => {
-                    if (item.kind === 'emergency') {
-                      const { fund } = item;
-                      const ratio =
-                        fund.targetAmount > 0
-                          ? Math.min(1, Math.max(0, fund.totalAllocated / fund.targetAmount))
-                          : 0;
+                    if (item.kind === 'reserve') {
+                      const { fund } = item.reserve;
+                      const isProvisioning = fund.kind === 'provisioning';
+                      const pace = isProvisioning ? provisioningPace(fund.targetAmount) : 0;
                       const percent =
                         fund.targetAmount > 0
                           ? (fund.totalAllocated / fund.targetAmount) * 100
@@ -234,7 +261,7 @@ export function WealthScreen() {
                         <View style={styles.goalCardContainer}>
                           <TouchableOpacity
                             activeOpacity={0.75}
-                            onPress={() => setEmergencyFundDetailVisible(true)}
+                            onPress={() => setSelectedReserve(item.reserve)}
                             style={[
                               styles.itemCard,
                               {
@@ -256,12 +283,12 @@ export function WealthScreen() {
                                     { backgroundColor: colors.primarySoft ?? colors.inputBg },
                                   ]}
                                 >
-                                  <PiggyBank size={16} color={colors.primary} />
+                                  {isProvisioning ? <CalendarClock size={16} color={colors.primary} /> : <PiggyBank size={16} color={colors.primary} />}
                                 </View>
                                 <Body style={styles.itemTitle}>{fund.name}</Body>
                                 <Badge
                                   tone={fund.totalAllocated >= fund.targetAmount && fund.targetAmount > 0 ? 'success' : 'primary'}
-                                  label={t('wealth.emergency_fund_default_name')}
+                                  label={t(`wealth.reserve_kind_${fund.kind}`)}
                                 />
                               </View>
 
@@ -270,7 +297,7 @@ export function WealthScreen() {
                                   icon={<PiggyBank size={15} />}
                                   tone="edit"
                                   accessibilityLabel={t('wealth.emergency_fund_topup_button')}
-                                  onPress={() => setEmergencyFundTopUpVisible(true)}
+                                  onPress={() => setTopUpReserve(item.reserve)}
                                   style={styles.actionButton}
                                 />
                               </View>
@@ -309,6 +336,15 @@ export function WealthScreen() {
                               </View>
                             </View>
 
+                            {/* Provisioning pace line (A1 smoothed quota) */}
+                            {isProvisioning && pace > 0 ? (
+                              <View style={styles.progressFooter}>
+                                <Caption color="subtext">
+                                  {`${t('wealth.annual_provisioning_monthly')}: ${formatFinanceAmount(pace)}`}
+                                </Caption>
+                              </View>
+                            ) : null}
+
                             {/* Progress bar */}
                             {fund.targetAmount > 0 ? (
                               <View style={styles.progressContainer}>
@@ -331,6 +367,78 @@ export function WealthScreen() {
                               </View>
                             ) : null}
                           </TouchableOpacity>
+                        </View>
+                      );
+                    }
+
+                    if (item.kind === 'provisioningPlan') {
+                      return (
+                        <View style={styles.goalCardContainer}>
+                          <View
+                            style={[
+                              styles.itemCard,
+                              {
+                                borderColor: colors.border,
+                                backgroundColor: colors.card,
+                                shadowColor: '#000',
+                              },
+                            ]}
+                          >
+                            {/* Card Header */}
+                            <View style={styles.cardHeader}>
+                              <View style={styles.headerLeft}>
+                                <View style={{ marginRight: 2 }}>
+                                  <GripVertical size={18} color={colors.subtext} />
+                                </View>
+                                <View
+                                  style={[
+                                    styles.iconBadge,
+                                    { backgroundColor: colors.primarySoft ?? colors.inputBg },
+                                  ]}
+                                >
+                                  <CalendarClock size={16} color={colors.primary} />
+                                </View>
+                                <Body style={styles.itemTitle}>{t('wealth.reserve_kind_provisioning')}</Body>
+                                <Badge tone="primary" label={t('wealth.reserve_kind_provisioning')} />
+                              </View>
+
+                              <View style={styles.headerActions}>
+                                <Button
+                                  label={t('wealth.reserve_create_cta')}
+                                  variant="secondary"
+                                  fullWidth={false}
+                                  onPress={() => {
+                                    void createReserve({
+                                      name: t('wealth.reserve_kind_provisioning'),
+                                      targetAmount: item.target,
+                                      kind: 'provisioning',
+                                    }).then(reload);
+                                  }}
+                                />
+                              </View>
+                            </View>
+
+                            {/* Metrics Grid */}
+                            <View style={styles.metricsGrid}>
+                              <View style={styles.metricCell}>
+                                <Caption color="subtext" style={styles.metricLabel}>
+                                  {t('wealth.annual_provisioning_total').toUpperCase()}
+                                </Caption>
+                                <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>
+                                  {formatFinanceAmount(item.target)}
+                                </Body>
+                              </View>
+
+                              <View style={styles.metricCell}>
+                                <Caption color="subtext" style={styles.metricLabel}>
+                                  {t('wealth.annual_provisioning_monthly').toUpperCase()}
+                                </Caption>
+                                <Body style={[styles.metricValue, { color: colors.primary, fontWeight: '600' }]}>
+                                  {formatFinanceAmount(item.pace)}
+                                </Body>
+                              </View>
+                            </View>
+                          </View>
                         </View>
                       );
                     }
@@ -667,33 +775,31 @@ export function WealthScreen() {
       </SwipeableTabs>
 
       <GoalFormModal visible={goalModalVisible} onClose={() => { setGoalModalVisible(false); setEditingGoal(null) }} onSuccess={reload} form={goalForm} />
-      <EmergencyFundTopUpSheet
-        visible={emergencyFundTopUpVisible}
-        onClose={() => setEmergencyFundTopUpVisible(false)}
+      {topUpReserve ? <EmergencyFundTopUpSheet
+        visible
+        onClose={() => setTopUpReserve(null)}
         savingsAccounts={availableSavingsAccounts}
-        currentAllocations={emergencyFund.allocations}
-        targetAmount={emergencyFund.fund?.targetAmount ?? 0}
-        totalAllocated={emergencyFund.fund?.totalAllocated ?? 0}
+        currentAllocations={topUpReserve.allocations}
+        targetAmount={topUpReserve.fund.targetAmount}
+        totalAllocated={topUpReserve.fund.totalAllocated}
         onTopUp={(amount, selection: EmergencyFundAccountSelection) => {
-          const fund = emergencyFund.fund
-          if (!fund) return
-          void topUpEmergencyFund({ emergencyFundId: fund.id, amount, selection })
+          void topUpEmergencyFund({ emergencyFundId: topUpReserve.fund.id, amount, selection })
         }}
-      />
-      {emergencyFund.fund ? <EmergencyFundDetailSheet
-        visible={emergencyFundDetailVisible}
-        onClose={() => setEmergencyFundDetailVisible(false)}
-        fund={emergencyFund.fund}
-        allocations={emergencyFund.allocations}
+      /> : null}
+      {selectedReserve ? <EmergencyFundDetailSheet
+        visible
+        onClose={() => setSelectedReserve(null)}
+        fund={selectedReserve.fund}
+        allocations={selectedReserve.allocations}
         savingsAccounts={savingsAccounts}
-        onUpdate={async (data) => { await updateEmergencyFund({ emergencyFundId: emergencyFund.fund!.id, ...data }); await reload() }}
-        onDelete={async () => { await deactivateEmergencyFund(emergencyFund.fund!.id); setEmergencyFundDetailVisible(false); await reload() }}
+        onUpdate={async (data) => { await updateEmergencyFund({ emergencyFundId: selectedReserve.fund.id, ...data }); await reload() }}
+        onDelete={async () => { await deactivateEmergencyFund(selectedReserve.fund.id); setSelectedReserve(null); await reload() }}
       /> : null}
       <Sheet visible={goalTypeSheetVisible} onClose={() => setGoalTypeSheetVisible(false)} title={t('finance.goals_add')} mode="list">
         <SheetSection label={t('finance.goal_type_label')}>
           <View style={{ gap: 8 }}>
             <Button label={t('finance.allocation_goal')} variant="secondary" onPress={() => createFreeGoal('goal')} />
-            <Button label={t('finance.goal_emergency_fund')} variant="secondary" disabled={emergencyFund.fund !== null} onPress={() => createFreeGoal('emergency_fund')} />
+            <Button label={t('finance.goal_emergency_fund')} variant="secondary" disabled={reserves.some((reserve) => reserve.fund.kind === 'emergency')} onPress={() => createFreeGoal('emergency_fund')} />
             <Button label={t('finance.goal_from_recurring')} variant="secondary" disabled={recurrings.length === 0} onPress={() => { setGoalTypeSheetVisible(false); setRecurringGoalPickerVisible(true) }} />
             {recurrings.length === 0 ? <Body color="subtext">{t('finance.goal_recurring_empty')}</Body> : null}
           </View>

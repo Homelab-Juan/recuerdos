@@ -13,11 +13,11 @@ describe('useWealthManagement emergency-fund integration', () => {
     expect(SOURCE).toContain('accountRepository.list(userId)');
   });
 
-  it('exposes create / top-up / deactivate and the summary + totals', () => {
-    expect(SOURCE).toContain('createEmergencyFund');
+  it('exposes createReserve / top-up / deactivate and the reserve summaries + totals', () => {
+    expect(SOURCE).toContain('createReserve');
     expect(SOURCE).toContain('topUpEmergencyFund');
     expect(SOURCE).toContain('deactivateEmergencyFund');
-    expect(SOURCE).toContain('emergencyFund: EmergencyFundSummary');
+    expect(SOURCE).toContain('reserves: ReserveSummary[]');
     expect(SOURCE).toContain('savingsAccounts: EmergencyFundAccountBalance[]');
     expect(SOURCE).toContain('wealthTotals: WealthTotals');
     expect(SOURCE).toContain('emergencyFundRepository.create');
@@ -25,10 +25,15 @@ describe('useWealthManagement emergency-fund integration', () => {
     expect(SOURCE).toContain('emergencyFundRepository.deactivate');
   });
 
-  it('recomputes the emergency-fund total from the actual savings accounts aggregate', () => {
+  it('recomputes totals from the savings accounts aggregate and ALL active reserves', () => {
     expect(SOURCE).toContain('savingsAccountsTotal: savings.reduce((sum, account) => sum + account.balance, 0)');
     expect(SOURCE).toContain('investmentAccountsTotal: accountRows');
-    expect(SOURCE).toContain('emergencyFundAllocated: activeFund');
+    // Multi-reserve: every active reserve's allocations leave "free" savings
+    // (with one emergency reserve this equals the old single-fund number).
+    expect(SOURCE).toContain('reservesAllocated: reserves.reduce((sum, reserve) => sum + reserve.totalAllocated, 0)');
+    expect(SOURCE).toContain('funds.filter((fund) => fund.isActive)');
+    expect(SOURCE).toContain('emergencyFundRepository.listAllocations(userId, reserve.id)');
+    expect(SOURCE).toContain('getGoalReservedByAccount(userId)');
   });
 
   it('subscribes to emergency-fund table writes for local-first reactivity', () => {
@@ -49,7 +54,7 @@ describe('useWealthManagement emergency-fund integration', () => {
     expect(SOURCE).toContain('assets: InvestmentAsset[]');
     expect(SOURCE).toContain('groups: InvestmentGroup[]');
     expect(SOURCE).toContain('assetContributions: Record<string, number>');
-    expect(SOURCE).toContain('emergencyFund: EmergencyFundSummary');
+    expect(SOURCE).toContain('reserves: ReserveSummary[]');
     expect(SOURCE).toContain('savingsAccounts: EmergencyFundAccountBalance[]');
     expect(SOURCE).toContain('wealthTotals: WealthTotals');
   });

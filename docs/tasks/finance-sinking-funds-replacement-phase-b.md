@@ -3,13 +3,13 @@
 workstream: wealth
 complexity: high
 design: done
-build: authorized 2026-09-02, in-progress
+build: done 2026-09-02 (m0018 + `kind`, per-kind singleton locally + in `applyChanges`, all-reserves netting, tied policy, reserves UI + Gastos anuales fundable target, test rewrite — scopes 1–5 in order)
 review: pending
-verification: pending
-next: authorized 2026-09-02 (Open questions 1–3 resolved as locked in the contract) — implement in scope order (1 migration `m0018` + `kind` column, 2 invariant relaxation + Convex sync, 3 capacity netting + tied-reserve policy, 4 reserves UI, 5 test rewrite); re-measure the validation baseline at start; run the full validation suite before review
+verification: re-measured 2026-09-02 at start (tsc 61 errors byte-identical; 1593 passed / 18 failed across 10 files = 9 documented + 4 sanctioned WealthScreen) and post-build (tsc 61 byte-identical; 1614 passed / 13 failed across 8 files ⊆ the documented set — the 4 WealthScreen failures resolved, `sync.getChangesSince` known flake rotating, `finance.cycleClose` green; `npx convex codegen` / `npm run lint` / `check-domains` / `check-sync` all clean)
+next: review next (independent, after the build commit); Phase C stays not authorized until its own contract is written
 auto-continue: no
 
-Status: in-progress (authorized 2026-09-02; Open questions 1–3 resolved as locked in the contract)
+Status: awaiting-review (authorized 2026-09-02; Open questions 1–3 resolved as locked in the contract; build done 2026-09-02)
 Owner: Project team
 Dependencies: Phase A1 — implemented in `8dc87321` (2026-09-02; its `annualProvisioning` /
 `installmentGroups` / `goalPace` model is in-tree and is the read-only source of the
@@ -387,8 +387,8 @@ re-measure at start), `npm run lint`, `npm run check-domains`,
 - **Phase A1** — implemented in `8dc87321` (2026-09-02); review attempt 2
   **PASS** (2026-09-02, `../reviews/finance-sinking-funds-replacement-phase-a1-review.md`);
   header + INDEX reconciliation landed in `826bc8ff`.
-- **Phase B** — this contract; authorized 2026-09-02, implementation in
-  progress (scopes 1–5 in order).
+- **Phase B** — this contract; authorized 2026-09-02, build done 2026-09-02
+  (scopes 1–5 in order); review next.
 - **Phase C** — due-date drawdown/release op, partial-drawdown + catch-up
   workflows, cycle reset, the emergency-withdrawal UX with coverage-impact
   panel (consumes A1's `redistributeAfterWithdrawal`), the distinct ledger

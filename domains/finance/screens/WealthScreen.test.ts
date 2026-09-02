@@ -14,15 +14,13 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('wealth.savings')
   })
 
-  it('follows the finance domain UI: DataCard rows, section headers, empty states, and formatted amounts', () => {
+  it('follows the finance domain UI: section headers, empty states, and formatted amounts', () => {
     expect(SOURCE).toContain('DataCard')
     expect(SOURCE).toContain('formatFinanceAmount')
     expect(SOURCE).toContain('EmptyState')
     expect(SOURCE).toContain('Micro')
     expect(SOURCE).toContain('sectionHeader')
-    expect(SOURCE).toContain('PILLAR_COLORS.savings')
     expect(SOURCE).toContain('PILLAR_COLORS.investment')
-    expect(SOURCE).toContain('setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })')
     expect(SOURCE).toContain('formatFinanceAmount(goal.targetAmount)')
     expect(SOURCE).toContain('formatFinanceAmount(current)} / ${formatFinanceAmount(goal.targetAmount)}')
     expect(SOURCE).toContain('isGeneralSavingsGoal')
@@ -38,10 +36,10 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).not.toContain('wealth.open_budget')
   })
 
-  it('replaces the inline deactivate button with a DataCard action', () => {
+  it('keeps the archive icon action for asset deactivation (not a secondary button)', () => {
     expect(SOURCE).not.toContain('wealth.deactivate_asset") variant="secondary"')
-    expect(SOURCE).toContain('tone: \'neutral\'')
-    expect(SOURCE).toContain('archive')
+    expect(SOURCE).toContain('tone="neutral"')
+    expect(SOURCE).toContain('<Archive')
   })
 
   it('shows real savings and investment account totals reusing dashboard sources', () => {
@@ -53,35 +51,58 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('formatFinanceAmount(wealthTotals.investmentAccountsTotal)')
   })
 
-  it('exposes the emergency-fund top-up UI and lifecycle', () => {
+  it('exposes one top-up + detail sheet per reserve (parameterized to the selected reserve)', () => {
     expect(SOURCE).toContain('EmergencyFundTopUpSheet')
-    expect(SOURCE).toContain('emergencyFundTopUpVisible')
+    expect(SOURCE).toContain('EmergencyFundDetailSheet')
+    expect(SOURCE).toContain('setTopUpReserve(item.reserve)')
+    expect(SOURCE).toContain('setSelectedReserve(item.reserve)')
+    expect(SOURCE).toContain('topUpReserve.allocations')
+    expect(SOURCE).toContain('selectedReserve.allocations')
     expect(SOURCE).toContain('topUpEmergencyFund')
+    expect(SOURCE).toContain('updateEmergencyFund')
     expect(SOURCE).toContain('deactivateEmergencyFund')
-    expect(SOURCE).toContain('savingsAccounts')
+    expect(SOURCE).toContain('savingsAccounts={savingsAccounts}')
     expect(SOURCE).toContain('wealth.emergency_fund_topup_button')
   })
 
-  it('opens account-level emergency-fund allocation details from the card', () => {
+  it('opens the per-reserve detail sheet with that reserve allocations', () => {
     expect(SOURCE).toContain('EmergencyFundDetailSheet')
-    expect(SOURCE).toContain('setEmergencyFundDetailVisible(true)')
-    expect(SOURCE).toContain('allocations={emergencyFund.allocations}')
+    expect(SOURCE).toContain('fund={selectedReserve.fund}')
+    expect(SOURCE).toContain('allocations={selectedReserve.allocations}')
     expect(SOURCE).toContain('savingsAccounts={savingsAccounts}')
   })
 
   it('exposes a contribution action for every savings goal', () => {
     expect(SOURCE).toContain('goal_contribution_button')
-    expect(SOURCE).toContain('setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft })')
+    expect(SOURCE).toContain('setGoalContribution({')
     expect(SOURCE).toContain('GoalContributionSheet')
   })
 
-  it('switches to a goal-exceeded visual state when the fund exceeds its target', () => {
-    expect(SOURCE).toContain('fund.totalAllocated > fund.targetAmount')
-    expect(SOURCE).toContain('wealth.emergency_fund_goal_exceeded')
+  it('marks a reserve card as goal-reached (success tone) when funded at or above its target', () => {
+    expect(SOURCE).toContain('fund.totalAllocated >= fund.targetAmount && fund.targetAmount > 0')
   })
 
-  it('hides the emergency-fund create affordance while an active fund exists', () => {
-    expect(SOURCE).toContain('disabled={emergencyFund.fund !== null}')
+  it('renders one card per active reserve with the per-kind badge and icon', () => {
+    expect(SOURCE).toContain("kind: 'reserve' as const")
+    expect(SOURCE).toContain('reserve-${String(item.reserve.fund.id)}')
+    expect(SOURCE).toContain('t(`wealth.reserve_kind_${fund.kind}`)')
+    expect(SOURCE).toContain('CalendarClock')
+    expect(SOURCE).toContain('isProvisioning')
+  })
+
+  it('shows the provisioning plan card with the A1 target + pace and a create-reserve CTA', () => {
+    expect(SOURCE).toContain("kind: 'provisioningPlan' as const")
+    expect(SOURCE).toContain('quotaForTarget')
+    expect(SOURCE).toContain('annualPlan.yearPlan.total')
+    expect(SOURCE).toContain("t('wealth.annual_provisioning_total')")
+    expect(SOURCE).toContain("t('wealth.annual_provisioning_monthly')")
+    expect(SOURCE).toContain("t('wealth.reserve_create_cta')")
+    expect(SOURCE).toContain("kind: 'provisioning'")
+    expect(SOURCE).toContain('createReserve')
+  })
+
+  it('hides the goal-form emergency-fund entry while an emergency-kind reserve is active', () => {
+    expect(SOURCE).toContain("disabled={reserves.some((reserve) => reserve.fund.kind === 'emergency')}")
   })
 
   it('splits the screen into Resumen / Configuración SwipeableTabs', () => {

@@ -140,6 +140,8 @@ import {
   financeAccounts,
   financeAccountBalances,
   financeMonthlySummaries,
+  financeTransactions,
+  financeWealthAllocations,
   shareGrants,
 } from '@/lib/db/schema';
 
@@ -150,6 +152,7 @@ function baseFundRow(overrides: Record<string, unknown> = {}): Record<string, un
   return {
     id: 'fund-convex-1',
     userId: USER,
+    kind: 'emergency',
     name: 'Fondo de emergencia',
     targetAmount: 1000,
     totalAllocated: 0,
@@ -158,6 +161,23 @@ function baseFundRow(overrides: Record<string, unknown> = {}): Record<string, un
     updatedAt: 100,
     syncedAt: null,
     convexId: 'fund-convex-1',
+    ...overrides,
+  };
+}
+
+function provisioningFundRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'fund-convex-2',
+    userId: USER,
+    kind: 'provisioning',
+    name: 'Gastos anuales',
+    targetAmount: 2852.79,
+    totalAllocated: 0,
+    isActive: true,
+    createdAt: 200,
+    updatedAt: 200,
+    syncedAt: null,
+    convexId: 'fund-convex-2',
     ...overrides,
   };
 }
@@ -196,17 +216,27 @@ function clearState() {
 describe('emergencyFundRepository.create', () => {
   beforeEach(() => clearState());
 
-  it('creates an active fund with totalAllocated 0 and enqueues an insert', async () => {
+  it('creates an active emergency-kind reserve by default with totalAllocated 0', async () => {
     const result = await emergencyFundRepository.create({ userId: USER, name: '  Fondo  ', targetAmount: 1500 });
 
     const rows = state.tables.get(financeEmergencyFunds)!;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ userId: USER, name: 'Fondo', targetAmount: 1500, totalAllocated: 0, isActive: true });
+    expect(rows[0]).toMatchObject({ userId: USER, name: 'Fondo', kind: 'emergency', targetAmount: 1500, totalAllocated: 0, isActive: true });
 
     expect(state.enqueued).toHaveLength(1);
     expect(state.enqueued[0]).toMatchObject({ operation: 'insert', tableName: 'finance_emergency_funds' });
+    expect(state.enqueued[0].payload).toMatchObject({ kind: 'emergency' });
     expect(result.queued).toBe(true);
-    expect(result.data).toMatchObject({ name: 'Fondo', targetAmount: 1500, totalAllocated: 0, isActive: true });
+    expect(result.data).toMatchObject({ name: 'Fondo', kind: 'emergency', targetAmount: 1500, totalAllocated: 0, isActive: true });
+  });
+
+  it('creates a provisioning-kind reserve when kind is passed', async () => {
+    const result = await emergencyFundRepository.create({ userId: USER, name: 'Gastos anuales', targetAmount: 3000, kind: 'provisioning' });
+
+    const rows = state.tables.get(financeEmergencyFunds)!;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'provisioning', name: 'Gastos anuales', targetAmount: 3000, isActive: true });
+    expect(result.data).toMatchObject({ kind: 'provisioning' });
   });
 
   it('rejects a non-positive target amount', async () => {
@@ -215,17 +245,29 @@ describe('emergencyFundRepository.create', () => {
     expect(state.enqueued).toEqual([]);
   });
 
-  it('rejects creating a second active fund', async () => {
+  it('rejects a second active reserve of the same kind, allows a different kind', async () => {
     state.tables.set(financeEmergencyFunds, [baseFundRow()]);
+
     await expect(emergencyFundRepository.create({ userId: USER, name: 'Otro', targetAmount: 500 })).rejects.toMatchObject({ code: 'emergency_fund_active_exists' });
+    await expect(emergencyFundRepository.create({ userId: USER, name: 'Otro', targetAmount: 500, kind: 'emergency' })).rejects.toMatchObject({ code: 'emergency_fund_active_exists', kind: 'emergency' });
     expect(state.enqueued).toEqual([]);
+
+    const provisioning = await emergencyFundRepository.create({ userId: USER, name: 'Gastos anuales', targetAmount: 3000, kind: 'provisioning' });
+    expect(provisioning.data).toMatchObject({ kind: 'provisioning', isActive: true });
+    const rows = state.tables.get(financeEmergencyFunds)!;
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.kind)).toEqual(['emergency', 'provisioning']);
   });
 
-  it('allows creating a new fund after the previous one was deactivated', async () => {
-    state.tables.set(financeEmergencyFunds, [baseFundRow({ isActive: false })]);
+  it('deactivation releases only that kind slot, not the other kind', async () => {
+    state.tables.set(financeEmergencyFunds, [baseFundRow({ isActive: false }), provisioningFundRow()]);
+
+    // The emergency slot is free (its reserve was deactivated) even while the
+    // provisioning reserve stays active.
     const result = await emergencyFundRepository.create({ userId: USER, name: 'Nuevo fondo', targetAmount: 800 });
-    expect(result.data.isActive).toBe(true);
-    expect(state.enqueued).toHaveLength(1);
+    expect(result.data).toMatchObject({ kind: 'emergency', isActive: true });
+
+    await expect(emergencyFundRepository.create({ userId: USER, name: 'Otra reserva', targetAmount: 100, kind: 'provisioning' })).rejects.toMatchObject({ code: 'emergency_fund_active_exists', kind: 'provisioning' });
   });
 });
 
@@ -383,24 +425,82 @@ describe('emergencyFundRepository.topUp', () => {
 describe('emergencyFundRepository.deactivate', () => {
   beforeEach(() => clearState());
 
-  it('releases the active slot and preserves history', async () => {
-    state.tables.set(financeEmergencyFunds, [baseFundRow({ totalAllocated: 500 })]);
-    state.tables.set(financeEmergencyFundAllocations, [{
-      id: 'alloc-1', userId: USER, emergencyFundId: 'fund-convex-1', accountId: 'a-local-1', amount: 500, createdAt: 100, updatedAt: 100, convexId: 'alloc-1',
-    }]);
+  it('releases only the deactivated reserve slot and preserves history (multi-reserve)', async () => {
+    state.tables.set(financeEmergencyFunds, [baseFundRow({ totalAllocated: 500 }), provisioningFundRow({ totalAllocated: 400 })]);
+    state.tables.set(financeEmergencyFundAllocations, [
+      { id: 'alloc-1', userId: USER, emergencyFundId: 'fund-convex-1', accountId: 'a-local-1', amount: 500, createdAt: 100, updatedAt: 100, convexId: 'alloc-1' },
+      { id: 'alloc-2', userId: USER, emergencyFundId: 'fund-convex-2', accountId: 'a-local-1', amount: 400, createdAt: 200, updatedAt: 200, convexId: 'alloc-2' },
+    ]);
 
     const result = await emergencyFundRepository.deactivate(USER, 'fund-convex-1' as never);
     expect(result.data.isActive).toBe(false);
     expect(state.tables.get(financeEmergencyFunds)![0].isActive).toBe(false);
-    // History preserved.
-    expect(state.tables.get(financeEmergencyFundAllocations)).toHaveLength(1);
+    // The other reserve stays active; both histories preserved.
+    expect(state.tables.get(financeEmergencyFunds)![1].isActive).toBe(true);
+    expect(state.tables.get(financeEmergencyFundAllocations)).toHaveLength(2);
     expect(state.enqueued).toHaveLength(1);
     expect(state.enqueued[0]).toMatchObject({ operation: 'update', tableName: 'finance_emergency_funds' });
+
+    // The released kind slot accepts a new reserve; the occupied one does not.
+    await expect(emergencyFundRepository.create({ userId: USER, name: 'Reemplazo', targetAmount: 700 })).resolves.toMatchObject({ data: { kind: 'emergency', isActive: true } });
+    await expect(emergencyFundRepository.create({ userId: USER, name: 'Otra', targetAmount: 100, kind: 'provisioning' })).rejects.toMatchObject({ code: 'emergency_fund_active_exists' });
   });
 
   it('throws not_found when the fund does not exist', async () => {
     state.tables.set(financeEmergencyFunds, []);
     await expect(emergencyFundRepository.deactivate(USER, 'fund-convex-1' as never)).rejects.toMatchObject({ code: 'emergency_fund_not_found' });
+  });
+});
+
+describe('emergencyFundRepository multi-reserve netting', () => {
+  beforeEach(() => clearState());
+
+  it('nets every active reserve allocation, so two reserves never claim the same balance', async () => {
+    state.tables.set(financeEmergencyFunds, [
+      baseFundRow({ totalAllocated: 400 }),
+      provisioningFundRow({ totalAllocated: 400 }),
+    ]);
+    state.tables.set(financeEmergencyFundAllocations, [
+      { id: 'alloc-1', userId: USER, emergencyFundId: 'fund-convex-1', accountId: 'a-local-1', amount: 400, createdAt: 100, updatedAt: 100, convexId: 'alloc-1' },
+      { id: 'alloc-2', userId: USER, emergencyFundId: 'fund-convex-2', accountId: 'a-local-1', amount: 300, createdAt: 200, updatedAt: 200, convexId: 'alloc-2' },
+      { id: 'alloc-3', userId: USER, emergencyFundId: 'fund-convex-2', accountId: 'a-local-2', amount: 100, createdAt: 201, updatedAt: 201, convexId: 'alloc-3' },
+    ]);
+    state.tables.set(financeAccounts, [
+      accountRow('a-local-1', { initialBalance: 600 }),
+      accountRow('a-local-2', { initialBalance: 600 }),
+    ]);
+    state.tables.set(financeAccountBalances, [balanceRow('a-local-1', 0), balanceRow('a-local-2', 0)]);
+
+    // a-local-1: 600 − (400 + 300) → 0; a-local-2: 600 − 100 → 500.
+    const capacity = await emergencyFundRepository.getSelectedAccountCapacity(USER, { scope: 'all' });
+    expect(capacity).toBe(500);
+
+    // A top-up can draw the netted capacity of either reserve but no more:
+    // with the old single-fund netting, 600 would have been available on
+    // a-local-1 alone (double reservation).
+    await expect(emergencyFundRepository.topUp({ userId: USER, emergencyFundId: 'fund-convex-1' as never, amount: 500, selection: { scope: 'all' } })).resolves.toMatchObject({ data: { totalAllocated: 900 } });
+    const rows = state.tables.get(financeEmergencyFunds)!;
+    expect(rows[0].totalAllocated).toBe(900);
+  });
+
+  it('nets reserve allocations on top of goal reservations', async () => {
+    state.tables.set(financeEmergencyFunds, [baseFundRow({ totalAllocated: 300 })]);
+    state.tables.set(financeEmergencyFundAllocations, [
+      { id: 'alloc-1', userId: USER, emergencyFundId: 'fund-convex-1', accountId: 'a-local-1', amount: 300, createdAt: 100, updatedAt: 100, convexId: 'alloc-1' },
+    ]);
+    // A transfer whose goal allocation reserves 200 on the same account.
+    state.tables.set(financeTransactions, [{
+      id: 'tx-1', userId: USER, kind: 'transfer', accountId: 'a-local-1', toAccountId: 'a-local-1', amount: 200, occurredAt: 0, dayKey: '2026-07-01', createdAt: 0, updatedAt: 0, convexId: 'tx-1',
+    }]);
+    state.tables.set(financeWealthAllocations, [{
+      id: 'wa-1', userId: USER, transactionId: 'tx-1', pillar: 'savings', purpose: 'goal', amount: 200, order: 0, createdAt: 0, updatedAt: 0, convexId: 'wa-1',
+    }]);
+    state.tables.set(financeAccounts, [accountRow('a-local-1', { initialBalance: 1000 })]);
+    state.tables.set(financeAccountBalances, [balanceRow('a-local-1', 0)]);
+
+    // 1000 − 300 (reserve) − 200 (goal) = 500.
+    const capacity = await emergencyFundRepository.getSelectedAccountCapacity(USER, { scope: 'all' });
+    expect(capacity).toBe(500);
   });
 });
 
@@ -411,6 +511,18 @@ describe('emergencyFundRepository.list / listAllocations / getSelectedAccountCap
     state.tables.set(financeEmergencyFunds, [baseFundRow({ isActive: false }), baseFundRow({ id: 'fund-2', convexId: 'fund-2', targetAmount: 2000 })]);
     const funds = await emergencyFundRepository.list(USER);
     expect(funds).toHaveLength(2);
+  });
+
+  it('reads a pre-m0018 row (no kind field) as emergency kind', async () => {
+    const legacyRow = { ...baseFundRow() }
+    delete legacyRow.kind
+    state.tables.set(financeEmergencyFunds, [legacyRow, provisioningFundRow()]);
+
+    const funds = await emergencyFundRepository.list(USER);
+    expect(funds.map((fund) => fund.kind)).toEqual(['emergency', 'provisioning']);
+    expect((await emergencyFundRepository.listActive(USER)).map((fund) => fund.kind)).toEqual(['emergency', 'provisioning']);
+    expect((await emergencyFundRepository.getActiveByKind(USER, 'emergency'))?.id).toBe('fund-convex-1');
+    expect((await emergencyFundRepository.getActiveByKind(USER, 'provisioning'))?.id).toBe('fund-convex-2');
   });
 
   it('returns per-account allocations for a fund', async () => {
@@ -433,9 +545,14 @@ describe('emergencyFundRepository.list / listAllocations / getSelectedAccountCap
     expect(capacitySelected).toBe(300);
   });
 
-  it('exposes the error class carrying a code', () => {
+  it('exposes the error class carrying a code (and an optional colliding kind)', () => {
     const err = new EmergencyFundError('emergency_fund_not_found');
     expect(err.code).toBe('emergency_fund_not_found');
+    expect(err.kind).toBeUndefined();
     expect(err).toBeInstanceOf(Error);
+
+    const kindErr = new EmergencyFundError('emergency_fund_active_exists', 'provisioning');
+    expect(kindErr.code).toBe('emergency_fund_active_exists');
+    expect(kindErr.kind).toBe('provisioning');
   });
 });

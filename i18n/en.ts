@@ -46,7 +46,7 @@ const en = {
     // ── v3.1: image preprocessing (ReceiptImageProcessor, subtask 11) ──
     ai_image_processing: "Couldn't process the receipt image. Try another photo.",
     // ── Emergency fund ──
-    emergency_fund_active_exists: "You already have an active emergency fund.",
+    emergency_fund_active_exists: "You already have an active reserve: {kind}.",
     emergency_fund_not_found: "The emergency fund was not found.",
     emergency_fund_inactive: "The emergency fund is not active.",
     emergency_fund_invalid_target: "Enter a valid target amount greater than zero.",
@@ -1087,6 +1087,10 @@ const en = {
     investment_asset_type_other: "Other",
     total_savings: "Total in savings accounts",
     total_investments: "Total in investment accounts",
+    // ── Reserves (multi-kind generalization of the emergency fund) ──
+    reserve_kind_emergency: "Emergency fund",
+    reserve_kind_provisioning: "Annual expenses",
+    reserve_create_cta: "Fund",
     // ── Emergency fund (virtual allocation) ──
     emergency_fund_default_name: "Emergency fund",
     emergency_fund_create: "Create emergency fund",

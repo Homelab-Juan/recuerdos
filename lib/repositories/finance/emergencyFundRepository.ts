@@ -12,6 +12,7 @@ import type {
   EmergencyFundAllocation,
   EmergencyFundAccountBalance,
   EmergencyFundAccountSelection,
+  EmergencyFundKind,
 } from '@/lib/types/finance'
 import type { AccountId, EmergencyFundId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
@@ -23,24 +24,30 @@ import { wealthRepository } from './wealthRepository'
 // Each code maps to a key under `errors.*` in i18n/es.ts + i18n/en.ts.
 export class EmergencyFundError extends Error {
   code: string
-  constructor(code: string) {
+  kind?: EmergencyFundKind
+  constructor(code: string, kind?: EmergencyFundKind) {
     super(code)
     this.name = 'EmergencyFundError'
     this.code = code
+    if (kind) this.kind = kind
   }
 }
 
-function fail(code: string): never {
-  throw new EmergencyFundError(code)
+function fail(code: string, kind?: EmergencyFundKind): never {
+  throw new EmergencyFundError(code, kind)
 }
 
 // ── Row → domain mappers ───────────────────────────────────────────────────
 
 function drizzleRowToFund(row: typeof financeEmergencyFunds.$inferSelect): EmergencyFund {
+  // Rows written before m0018 (or pulled from old-device Convex docs) lack the
+  // `kind` field; they read as `emergency`, preserving the singleton era.
+  const kind = (row.kind ?? 'emergency') as EmergencyFundKind
   return {
     id: (row.convexId ?? row.id) as EmergencyFundId,
     userId: row.userId as EmergencyFund['userId'],
     name: row.name,
+    kind,
     targetAmount: row.targetAmount,
     totalAllocated: row.totalAllocated,
     isActive: row.isActive,
@@ -137,13 +144,18 @@ async function resolveSelectedAccounts(
 ): Promise<EmergencyFundAccountBalance[]> {
   const all = await loadSavingsAccounts(userId)
 
-  const activeFund = await getActive(userId)
-  if (activeFund) {
-    const existingAllocations = await listAllocations(userId, activeFund.id)
+  // Multi-reserve netting (report risk #1): every active reserve's allocations
+  // plus the goal reservations are subtracted once per account, so two
+  // reserves can never claim the same savings balance.
+  const activeReserves = await listActive(userId)
+  if (activeReserves.length > 0) {
     const reservedByAccount = await wealthRepository.getGoalReservedByAccount(userId)
-    for (const allocation of existingAllocations) {
-      const accountId = String(allocation.accountId)
-      reservedByAccount.set(accountId, (reservedByAccount.get(accountId) ?? 0) + allocation.amount)
+    for (const reserve of activeReserves) {
+      const reserveAllocations = await listAllocations(userId, reserve.id)
+      for (const allocation of reserveAllocations) {
+        const accountId = String(allocation.accountId)
+        reservedByAccount.set(accountId, (reservedByAccount.get(accountId) ?? 0) + allocation.amount)
+      }
     }
     for (const account of all) account.balance = Math.max(0, account.balance - (reservedByAccount.get(String(account.accountId)) ?? 0))
   }
@@ -175,19 +187,14 @@ async function getById(userId: string, fundId: EmergencyFundId): Promise<Emergen
 
 // ── Public API ────────────────────────────────────────────────────────────
 
-async function getActive(userId: string): Promise<EmergencyFund | null> {
-  const db = await getDb()
-  const row = await db
-    .select()
-    .from(financeEmergencyFunds)
-    .where(
-      and(
-        eq(financeEmergencyFunds.userId, userId),
-        eq(financeEmergencyFunds.isActive, true),
-      ),
-    )
-    .get()
-  return row ? drizzleRowToFund(row) : null
+async function listActive(userId: string): Promise<EmergencyFund[]> {
+  const funds = await list(userId)
+  return funds.filter((fund) => fund.isActive)
+}
+
+async function getActiveByKind(userId: string, kind: EmergencyFundKind): Promise<EmergencyFund | null> {
+  const funds = await listActive(userId)
+  return funds.find((fund) => fund.kind === kind) ?? null
 }
 
 async function list(userId: string): Promise<EmergencyFund[]> {
@@ -217,6 +224,7 @@ async function create(params: {
   userId: string
   name: string
   targetAmount: number
+  kind?: EmergencyFundKind
 }): Promise<WriteResult<EmergencyFund>> {
   const db = await getDb()
 
@@ -226,10 +234,13 @@ async function create(params: {
     fail('emergency_fund_invalid_target')
   }
 
-  // Enforce the one-active-fund invariant (also backed by a SQLite partial
-  // unique index). Deactivation releases the slot.
-  const existing = await getActive(params.userId)
-  if (existing) fail('emergency_fund_active_exists')
+  const kind: EmergencyFundKind = params.kind ?? 'emergency'
+
+  // Per-kind singleton: at most one ACTIVE reserve per (userId, kind). The two
+  // kinds (emergency + provisioning) coexist; deactivation releases only that
+  // kind's slot. (m0018 dropped the former global partial unique index.)
+  const existing = await getActiveByKind(params.userId, kind)
+  if (existing) fail('emergency_fund_active_exists', kind)
 
   const now = Date.now()
   const recordId = generateId()
@@ -238,6 +249,7 @@ async function create(params: {
     id: recordId as EmergencyFundId,
     userId: params.userId as EmergencyFund['userId'],
     name,
+    kind,
     targetAmount: params.targetAmount,
     totalAllocated: 0,
     isActive: true,
@@ -471,7 +483,8 @@ async function listAllocations(
 }
 
 export const emergencyFundRepository = {
-  getActive,
+  listActive,
+  getActiveByKind,
   list,
   getAccountBalances,
   getSelectedAccountCapacity,

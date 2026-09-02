@@ -152,6 +152,7 @@ describe("watermark coverage", () => {
     const emergencyFundId = await t.run(async (ctx) =>
       ctx.db.insert("finance_emergency_funds", {
         userId,
+        kind: "emergency",
         name: "Seeded Emergency Fund",
         targetAmount: 1000,
         totalAllocated: 0,
@@ -376,6 +377,7 @@ describe("watermark coverage", () => {
       },
       finance_emergency_funds: {
         userId,
+        kind: "emergency",
         name: "Another Emergency Fund",
         targetAmount: 1000,
         totalAllocated: 0,
@@ -504,5 +506,47 @@ describe("watermark coverage", () => {
         expect(after).toBeGreaterThan(before);
       }
     }
+  });
+
+  it("applies an old-device finance_emergency_funds payload without kind", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.sync.index.applyChanges, {
+        changes: [
+          {
+            tableName: "finance_emergency_funds",
+            recordId: "legacy-fund",
+            operation: "insert" as const,
+            // Pre-m0018 device payload: no `kind` field at all. The per-kind
+            // guard must treat it as `emergency` and accept it.
+            payload: {
+              userId,
+              name: "Legacy Emergency Fund",
+              targetAmount: 1000,
+              totalAllocated: 0,
+              isActive: true,
+              createdAt: now,
+              updatedAt: now,
+            },
+            clientId: "legacy",
+            clientTimestamp: now,
+          },
+        ],
+      });
+
+    expect(result.rejected).toEqual([]);
+    expect(result.accepted).toEqual(["legacy-fund"]);
+    const docs = await t.run(async (ctx) =>
+      ctx.db
+        .query("finance_emergency_funds")
+        .withIndex("by_userId_isActive", (q) => q.eq("userId", userId))
+        .collect()
+    );
+    expect(docs).toHaveLength(1);
+    expect(docs[0].kind).toBeUndefined();
   });
 });
