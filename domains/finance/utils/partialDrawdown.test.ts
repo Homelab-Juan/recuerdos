@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawdownOfferFor } from './partialDrawdown';
+import { drawdownOfferFor, provisioningFlagFor, seedDistributionValues } from './partialDrawdown';
 import { obligationCycle } from '@/lib/finance/annualProvisioning';
 import type { Recurring } from '@/lib/types/finance';
 
@@ -51,5 +51,81 @@ describe('drawdownOfferFor (Scope 3 call-site clamp)', () => {
     const cycle = obligationCycle(obligation, { obligation, reserved: 20, today: catchUpToday }, catchUpToday);
     expect(cycle.state).toBe('catch_up');
     expect(drawdownOfferFor(cycle, 10)).toEqual({ amount: 10, noCoverage: false, remainder: 80 });
+  });
+});
+
+// Scope 4 chip derivation. Reuses the A1 pure-model fixtures (same obligations,
+// same `today`, same `reserved`) that already pin the catch_up/shortfall states;
+// the chip reads the cycle's `shortfall` gap directly — no new golden numbers.
+describe('provisioningFlagFor (Scope 4 state chip)', () => {
+  it('flags a catch_up cycle with its gap and a primary tone (A1 catch_up fixture)', () => {
+    const obligation = { recurring: item(100, 1, 'Due'), children: [item(100, 1, 'Due')] };
+    const catchUpToday = new Date('2026-12-31T00:00:00Z');
+    const cycle = obligationCycle(obligation, { obligation, reserved: 20, today: catchUpToday }, catchUpToday);
+    expect(cycle.state).toBe('catch_up');
+    const flag = provisioningFlagFor(cycle);
+    expect(flag).not.toBeNull();
+    expect(flag?.state).toBe('catch_up');
+    expect(flag?.tone).toBe('primary');
+    expect(flag?.gap).toBe(cycle.shortfall);
+    expect(flag?.gap).toBeGreaterThan(0);
+  });
+
+  it('flags a shortfall cycle with its gap and a danger tone (A1 shortfall fixture)', () => {
+    const obligation = { recurring: item(1000, 7, 'Future'), children: [item(2000, 7, 'Future')] };
+    const today = new Date('2026-01-01T00:00:00Z');
+    const cycle = obligationCycle(obligation, { obligation, reserved: 0, today }, today);
+    expect(cycle.state).toBe('shortfall');
+    const flag = provisioningFlagFor(cycle);
+    expect(flag?.state).toBe('shortfall');
+    expect(flag?.tone).toBe('danger');
+    expect(flag?.gap).toBe(cycle.shortfall);
+    expect(flag?.gap).toBeGreaterThan(0);
+  });
+
+  it('returns null for a fully covered cycle (no chip)', () => {
+    const obligation = { recurring: item(100, 7, 'Due'), children: [item(100, 7, 'Due')] };
+    const today = new Date('2026-01-01T00:00:00Z');
+    const cycle = obligationCycle(obligation, { obligation, reserved: 200, today }, today);
+    expect(cycle.state).toBe('covered');
+    expect(provisioningFlagFor(cycle)).toBeNull();
+  });
+
+  it('returns null for a dormant cycle (no chip)', () => {
+    const obligation = { recurring: item(100, 1, 'Inactive'), children: [] };
+    const today = new Date('2026-01-01T00:00:00Z');
+    const cycle = obligationCycle(obligation, { obligation, today }, today);
+    expect(cycle.state).toBe('dormant');
+    expect(provisioningFlagFor(cycle)).toBeNull();
+  });
+});
+
+// Scope 4 top-up prefill: the sheet seeds its per-account distribution with the
+// current allocations plus a deterministic greedy fill of the exact shortfall,
+// capped at each account's available balance (mirrors the topUp op's greedy).
+describe('seedDistributionValues (Scope 4 top-up prefill)', () => {
+  it('prefills the exact shortfall on top of the current allocations (deterministic, ascending id)', () => {
+    const savingsAccounts = [{ accountId: 'a1', balance: 100 }, { accountId: 'a2', balance: 50 }];
+    const currentAllocations = [{ accountId: 'a1', amount: 30 }, { accountId: 'a2', amount: 10 }];
+    const seeded = seedDistributionValues(savingsAccounts, currentAllocations, 80);
+    expect(seeded['a1']).toBe('110');
+    expect(seeded['a2']).toBe('10');
+    expect(Number(seeded['a1']) + Number(seeded['a2'])).toBe(120);
+  });
+
+  it('caps the prefill at available capacity when the shortfall exceeds it', () => {
+    const savingsAccounts = [{ accountId: 'a1', balance: 30 }, { accountId: 'a2', balance: 40 }];
+    const seeded = seedDistributionValues(savingsAccounts, [], 100);
+    expect(seeded['a1']).toBe('30');
+    expect(seeded['a2']).toBe('40');
+    expect(Number(seeded['a1']) + Number(seeded['a2'])).toBe(70);
+  });
+
+  it('keeps the current-allocations distribution when no prefill is set', () => {
+    const savingsAccounts = [{ accountId: 'a1', balance: 100 }, { accountId: 'a2', balance: 50 }];
+    const currentAllocations = [{ accountId: 'a1', amount: 30 }, { accountId: 'a2', amount: 10 }];
+    const seeded = seedDistributionValues(savingsAccounts, currentAllocations);
+    expect(seeded['a1']).toBe('30');
+    expect(seeded['a2']).toBe('10');
   });
 });

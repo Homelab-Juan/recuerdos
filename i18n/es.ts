@@ -1108,6 +1108,7 @@ const es = {
     reserve_kind_emergency: "Fondo de emergencia",
     reserve_kind_provisioning: "Gastos anuales",
     reserve_create_cta: "Fundar",
+    reserve_top_up: "Aportar",
     // ── Reserve draw-down (Scope 2: due-date drawdown offer) ──
     reserve_draw_down_due: "Vencimiento",
     reserve_draw_down: "Imputar",

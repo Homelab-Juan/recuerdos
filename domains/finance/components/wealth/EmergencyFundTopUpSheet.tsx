@@ -15,7 +15,7 @@ import type {
   EmergencyFundAccountSelection,
 } from '@/lib/types/finance'
 import type { AccountId } from '@/lib/types/branded'
-import { formatFinanceAmount } from '@/domains/finance/utils'
+import { formatFinanceAmount, seedDistributionValues } from '@/domains/finance/utils'
 
 export type EmergencyFundTopUpSheetProps = {
   visible: boolean
@@ -25,6 +25,8 @@ export type EmergencyFundTopUpSheetProps = {
   totalAllocated: number
   onTopUp: (amount: number, selection: EmergencyFundAccountSelection) => void
   currentAllocations: EmergencyFundAllocation[]
+  /** Optional top-up amount to pre-fill (the exact shortfall). The user confirms or edits it. */
+  prefillAmount?: number
 }
 
 export function EmergencyFundTopUpSheet({
@@ -35,6 +37,7 @@ export function EmergencyFundTopUpSheet({
   totalAllocated,
   onTopUp,
   currentAllocations,
+  prefillAmount,
 }: EmergencyFundTopUpSheetProps) {
   const { colors } = useTheme()
   const [scope, setScope] = useState<'all' | 'selected'>('all')
@@ -42,8 +45,12 @@ export function EmergencyFundTopUpSheet({
   const [distributionValues, setDistributionValues] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    if (visible) setDistributionValues(Object.fromEntries(savingsAccounts.map((account) => [String(account.accountId), String(currentAllocations.filter((allocation) => String(allocation.accountId) === String(account.accountId)).reduce((sum, allocation) => sum + allocation.amount, 0))])))
-  }, [currentAllocations, savingsAccounts, visible])
+    if (visible) setDistributionValues(seedDistributionValues(
+      savingsAccounts.map((account) => ({ accountId: String(account.accountId), balance: account.balance })),
+      currentAllocations.map((allocation) => ({ accountId: String(allocation.accountId), amount: allocation.amount })),
+      prefillAmount,
+    ))
+  }, [currentAllocations, savingsAccounts, prefillAmount, visible])
 
   const selectedBalances = useMemo(() => {
     if (scope === 'all') return savingsAccounts

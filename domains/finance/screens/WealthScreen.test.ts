@@ -165,4 +165,16 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain("label={t('wealth.reserve_draw_down_no_coverage')}")
     expect(SOURCE).toContain('wealth.reserve_draw_down_partial_remainder')
   })
+
+  it('flags under-covered obligations with a gap chip and a one-tap top-up that prefills the exact shortfall (Scope 4)', () => {
+    // The chip + top-up are additive on the reserve card's next-due list, on top
+    // of the Scope 2/3 draw-down offer: a flagged obligation (catch_up/shortfall)
+    // shows its gap chip and a top-up button that opens the existing top-up
+    // sheet pre-filled with the exact shortfall.
+    expect(SOURCE).toContain('provisioningFlagFor(obligation.cycle)')
+    expect(SOURCE).toContain('Badge tone={flag.tone} label={formatFinanceAmount(flag.gap)}')
+    expect(SOURCE).toContain("label={t('wealth.reserve_top_up')}")
+    expect(SOURCE).toContain('setTopUpPrefill(flag.gap)')
+    expect(SOURCE).toContain('prefillAmount={topUpPrefill}')
+  })
 })

@@ -31,3 +31,66 @@ export function drawdownOfferFor(cycle: ObligationCycle, paymentAmount: number):
     remainder: Math.max(0, cycle.partialDrawdown?.fromAccount ?? 0),
   };
 }
+
+export type ProvisioningFlag = {
+  state: 'catch_up' | 'shortfall';
+  /** The gap amount (`obligationCycle.shortfall`) — 0 only if the state never flags. */
+  gap: number;
+  tone: 'danger' | 'primary';
+};
+
+/**
+ * Scope 4 chip derivation. A non-null value marks an obligation whose A1 cycle
+ * is under-covered (`catch_up` or `shortfall`); `gap` is the cycle's shortfall
+ * and `tone` maps shortfall -> danger, catch_up -> primary. `covered` and
+ * `dormant` cycles return null (no chip).
+ */
+export function provisioningFlagFor(cycle: ObligationCycle): ProvisioningFlag | null {
+  if (cycle.state === 'catch_up' || cycle.state === 'shortfall') {
+    return {
+      state: cycle.state,
+      gap: Math.max(0, cycle.shortfall),
+      tone: cycle.state === 'shortfall' ? 'danger' : 'primary',
+    };
+  }
+  return null;
+}
+
+/**
+ * Scope 4 top-up prefill. Seeds the sheet's per-account distribution with the
+ * reserve's current allocations plus a deterministic greedy fill of
+ * `prefillAmount` (the exact shortfall) across the savings accounts in stable
+ * account-id order, never exceeding an account's available balance. With no
+ * prefill the result is the current allocations unchanged.
+ */
+export function seedDistributionValues(
+  savingsAccounts: ReadonlyArray<{ readonly accountId: string; readonly balance: number }>,
+  currentAllocations: ReadonlyArray<{ readonly accountId: string; readonly amount: number }>,
+  prefillAmount?: number,
+): Record<string, string> {
+  const base = new Map<string, number>();
+  for (const allocation of currentAllocations) {
+    const key = String(allocation.accountId);
+    base.set(key, (base.get(key) ?? 0) + allocation.amount);
+  }
+  const ordered = [...savingsAccounts].sort((a, b) =>
+    String(a.accountId) < String(b.accountId) ? -1 : String(a.accountId) > String(b.accountId) ? 1 : 0,
+  );
+  const extra = new Map<string, number>();
+  let remaining = Math.max(0, prefillAmount ?? 0);
+  for (const account of ordered) {
+    if (remaining <= 0) break;
+    const take = Math.min(Math.max(0, account.balance), remaining);
+    if (take > 0) {
+      const key = String(account.accountId);
+      extra.set(key, (extra.get(key) ?? 0) + take);
+      remaining -= take;
+    }
+  }
+  const result: Record<string, string> = {};
+  for (const account of savingsAccounts) {
+    const key = String(account.accountId);
+    result[key] = String((base.get(key) ?? 0) + (extra.get(key) ?? 0));
+  }
+  return result;
+}

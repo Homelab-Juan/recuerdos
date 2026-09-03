@@ -77,3 +77,10 @@ recorded baseline (0 new tsc errors, failures exactly the documented set).
   documented set (two consecutive full runs).
 - `npm run lint` / `check-domains` / `check-sync`: all **exit 0**.
 - A1 goldens: `annualProvisioning.test.ts` 10/10 green, untouched.
+
+## Scope 4 close (2026-09-03)
+
+- TypeScript: **61 errors**, 0 new (same set; WealthScreen line numbers shifted by the chip/top-up additions).
+- Tests: **1,658 passed, 13 failed** (1,671 total; 183/8 files) — 9 new tests (7 `partialDrawdown.test.ts`, 1 `WealthScreen.test.ts`, 1 new `AnnualProvisioningCard.test.ts`); failures exactly the documented set (the `sync.getChangesSince` rotator passed this run).
+- `npm run lint` / `check-domains` / `check-sync`: all **exit 0**.
+- A1 goldens: `annualProvisioning.test.ts` 10/10 green, untouched.

@@ -1,6 +1,6 @@
 import { View, StyleSheet } from 'react-native'
-import { Body, Caption, Micro } from '@/shared/ui/components'
-import { formatFinanceAmount } from '../utils'
+import { Badge, Body, Caption, Micro } from '@/shared/ui/components'
+import { formatFinanceAmount, provisioningFlagFor } from '../utils'
 import { useTheme } from '@/shared/ui/theme'
 import { t, getLocale } from '@/i18n'
 import type { AnnualProvisioning } from '../hooks/useAnnualProvisioning'
@@ -30,26 +30,32 @@ export function AnnualProvisioningCard({ data }: { data: AnnualProvisioning }) {
         <Caption color="subtext">{t('finance.annual_provisioning_total')}</Caption>
         <Body style={{ fontWeight: '700' }}>{formatFinanceAmount(data.yearPlan.total)}</Body>
       </View>
-      {data.obligations.length === 0 ? <Caption color="subtext">{t('finance.annual_provisioning_empty')}</Caption> : data.obligations.map(({ parent, children, cycle }) => (
-        <View key={parent.id} style={[styles.obligation, { borderTopColor: colors.border }]}>
-          <View style={styles.obligationHeader}>
-            <View style={{ flex: 1 }}>
-              <Body style={{ fontWeight: '700' }}>{parent.name}</Body>
-              <Caption color="subtext">{t('finance.annual_provisioning_total')}: {formatFinanceAmount(children.reduce((sum, child) => sum + child.amount, 0))} · {status(cycle.state)}</Caption>
-              <Caption color="subtext">{t('finance.annual_next_due')}: {children[0] ? formatDay(children.map((child) => nextDayKey(child)).sort()[0]!) : '—'} · {t('finance.annual_shortfall')}: {formatFinanceAmount(cycle.shortfall)}</Caption>
+      {data.obligations.length === 0 ? <Caption color="subtext">{t('finance.annual_provisioning_empty')}</Caption> : data.obligations.map(({ parent, children, cycle }) => {
+        const flag = provisioningFlagFor(cycle)
+        return (
+          <View key={parent.id} style={[styles.obligation, { borderTopColor: colors.border }]}>
+            <View style={styles.obligationHeader}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Body style={{ fontWeight: '700' }}>{parent.name}</Body>
+                  {flag ? <Badge tone={flag.tone} label={formatFinanceAmount(flag.gap)} /> : null}
+                </View>
+                <Caption color="subtext">{t('finance.annual_provisioning_total')}: {formatFinanceAmount(children.reduce((sum, child) => sum + child.amount, 0))} · {status(cycle.state)}</Caption>
+                <Caption color="subtext">{t('finance.annual_next_due')}: {children[0] ? formatDay(children.map((child) => nextDayKey(child)).sort()[0]!) : '—'} · {t('finance.annual_shortfall')}: {formatFinanceAmount(cycle.shortfall)}</Caption>
+              </View>
+              <Body style={{ color: colors.primary, fontWeight: '700' }}>
+                {formatFinanceAmount(cycle.plannedMonthly)}
+              </Body>
             </View>
-            <Body style={{ color: colors.primary, fontWeight: '700' }}>
-              {formatFinanceAmount(cycle.plannedMonthly)}
-            </Body>
+            {children.map((child) => (
+              <View key={child.id} style={styles.installment}>
+                <Caption color="subtext">{nextDayKey(child) ? formatDay(nextDayKey(child)) : child.frequency}</Caption>
+                <Caption>{formatFinanceAmount(child.amount)}</Caption>
+              </View>
+            ))}
           </View>
-          {children.map((child) => (
-            <View key={child.id} style={styles.installment}>
-              <Caption color="subtext">{nextDayKey(child) ? formatDay(nextDayKey(child)) : child.frequency}</Caption>
-              <Caption>{formatFinanceAmount(child.amount)}</Caption>
-            </View>
-          ))}
-        </View>
-      ))}
+        )
+      })}
     </View>
   )
 }

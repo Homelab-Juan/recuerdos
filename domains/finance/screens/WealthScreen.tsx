@@ -17,7 +17,7 @@ import { useAccounts, useGoalForm, usePersistedOrder, useWealthAllocationPriorit
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose, TransactionRow } from '@/lib/types/finance'
 import { reservePaceForTarget } from '@/lib/finance/annualProvisioning'
-import { drawdownOfferFor, formatFinanceAmount } from '@/domains/finance/utils'
+import { drawdownOfferFor, formatFinanceAmount, provisioningFlagFor } from '@/domains/finance/utils'
 import { markPerformanceOnce } from '@/lib/performance/diagnostics'
 import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
 import type { InvestmentAssetType } from '@/lib/types/wealth'
@@ -49,6 +49,9 @@ export function WealthScreen() {
     const [goalModalVisible, setGoalModalVisible] = useState(false)
     const [goalTypeSheetVisible, setGoalTypeSheetVisible] = useState(false)
   const [topUpReserve, setTopUpReserve] = useState<ReserveSummary | null>(null)
+  // Scope 4: the exact shortfall a one-tap top-up should pre-fill (undefined =
+  // the plain top-up, e.g. from the reserve header).
+  const [topUpPrefill, setTopUpPrefill] = useState<number | undefined>(undefined)
   const [selectedReserve, setSelectedReserve] = useState<ReserveSummary | null>(null)
   const [goalContribution, setGoalContribution] = useState<GoalProgress | null>(null)
     const [recurringGoalPickerVisible, setRecurringGoalPickerVisible] = useState(false)
@@ -314,7 +317,7 @@ export function WealthScreen() {
                                   icon={<PiggyBank size={15} />}
                                   tone="edit"
                                   accessibilityLabel={t('wealth.emergency_fund_topup_button')}
-                                  onPress={() => setTopUpReserve(item.reserve)}
+                                  onPress={() => { setTopUpPrefill(undefined); setTopUpReserve(item.reserve) }}
                                   style={styles.actionButton}
                                 />
                               </View>
@@ -399,58 +402,70 @@ export function WealthScreen() {
                                    // Scope 3: an under-covered obligation draws only the covered
                                    // amount; at covered = 0 the offer is not actionable (the
                                    // payment stands as paid from the account, nothing to draw).
-                                   const offer = drawdownOfferFor(obligation.cycle, payment.amount);
-                                   const accountName = wealthAccountNames.get(String(payment.accountId)) ?? '—';
-                                   return (
-                                     <View key={`draw-${obligation.parent.id}`} style={styles.drawOfferRow}>
-                                       <View style={styles.drawOfferInfo}>
-                                         <Caption color="subtext" style={styles.metricLabel}>
-                                           {t('wealth.reserve_draw_down_due').toUpperCase()}
-                                         </Caption>
-                                         <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>{obligation.parent.name}</Body>
-                                       </View>
-                                       {offer.noCoverage ? (
-                                         <Button
-                                           label={t('wealth.reserve_draw_down_no_coverage')}
-                                           variant="secondary"
-                                           fullWidth={false}
-                                           disabled
-                                         />
-                                       ) : (
-                                         <Button
-                                           label={`${t('wealth.reserve_draw_down')} · ${formatFinanceAmount(offer.amount)}`}
-                                           variant="secondary"
-                                           fullWidth={false}
-                                           onPress={() => {
-                                             const message = [
-                                               t('wealth.reserve_draw_down_confirm_body', { name: obligation.parent.name, amount: formatFinanceAmount(offer.amount) }),
-                                               ...(offer.remainder > 0
-                                                 ? [t('wealth.reserve_draw_down_partial_remainder', { remainder: formatFinanceAmount(offer.remainder), account: accountName })]
-                                                 : []),
-                                             ].join('\n');
-                                             Alert.alert(
-                                               t('wealth.reserve_draw_down_confirm_title'),
-                                               message,
-                                               [
-                                                 { text: t('common.cancel'), style: 'cancel' },
-                                                 {
-                                                   text: t('common.confirm'),
-                                                   onPress: () => {
-                                                     void drawDownFromReserve({
-                                                       emergencyFundId: fund.id,
-                                                       amount: offer.amount,
-                                                       recurringId: String(payment.recurringId ?? obligation.parent.id),
-                                                       transactionId: String(payment.id),
-                                                     }).then(reload);
-                                                   },
-                                                 },
-                                               ],
-                                             );
-                                           }}
-                                         />
-                                       )}
-                                     </View>
-                                   );
+                                    const offer = drawdownOfferFor(obligation.cycle, payment.amount);
+                                    const accountName = wealthAccountNames.get(String(payment.accountId)) ?? '—';
+                                    const flag = provisioningFlagFor(obligation.cycle);
+                                    return (
+                                      <View key={`draw-${obligation.parent.id}`} style={styles.drawOfferRow}>
+                                        <View style={styles.drawOfferInfo}>
+                                          <Caption color="subtext" style={styles.metricLabel}>
+                                            {t('wealth.reserve_draw_down_due').toUpperCase()}
+                                          </Caption>
+                                          <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>{obligation.parent.name}</Body>
+                                          {flag ? <Badge tone={flag.tone} label={formatFinanceAmount(flag.gap)} /> : null}
+                                        </View>
+                                        <View style={styles.drawOfferActions}>
+                                          {offer.noCoverage ? (
+                                            <Button
+                                              label={t('wealth.reserve_draw_down_no_coverage')}
+                                              variant="secondary"
+                                              fullWidth={false}
+                                              disabled
+                                            />
+                                          ) : (
+                                            <Button
+                                              label={`${t('wealth.reserve_draw_down')} · ${formatFinanceAmount(offer.amount)}`}
+                                              variant="secondary"
+                                              fullWidth={false}
+                                              onPress={() => {
+                                                const message = [
+                                                  t('wealth.reserve_draw_down_confirm_body', { name: obligation.parent.name, amount: formatFinanceAmount(offer.amount) }),
+                                                  ...(offer.remainder > 0
+                                                    ? [t('wealth.reserve_draw_down_partial_remainder', { remainder: formatFinanceAmount(offer.remainder), account: accountName })]
+                                                    : []),
+                                                ].join('\n');
+                                                Alert.alert(
+                                                  t('wealth.reserve_draw_down_confirm_title'),
+                                                  message,
+                                                  [
+                                                    { text: t('common.cancel'), style: 'cancel' },
+                                                    {
+                                                      text: t('common.confirm'),
+                                                      onPress: () => {
+                                                        void drawDownFromReserve({
+                                                          emergencyFundId: fund.id,
+                                                          amount: offer.amount,
+                                                          recurringId: String(payment.recurringId ?? obligation.parent.id),
+                                                          transactionId: String(payment.id),
+                                                        }).then(reload);
+                                                      },
+                                                    },
+                                                  ],
+                                                );
+                                              }}
+                                            />
+                                          )}
+                                          {flag ? (
+                                            <Button
+                                              label={t('wealth.reserve_top_up')}
+                                              variant="secondary"
+                                              fullWidth={false}
+                                              onPress={() => { setTopUpPrefill(flag.gap); setTopUpReserve(item.reserve) }}
+                                            />
+                                          ) : null}
+                                        </View>
+                                      </View>
+                                    );
                                  })}
                                </View>
                              ) : null}
@@ -870,6 +885,7 @@ export function WealthScreen() {
         currentAllocations={topUpReserve.allocations}
         targetAmount={topUpReserve.fund.targetAmount}
         totalAllocated={topUpReserve.fund.totalAllocated}
+        prefillAmount={topUpPrefill}
         onTopUp={(amount, selection: EmergencyFundAccountSelection) => {
           void topUpEmergencyFund({ emergencyFundId: topUpReserve.fund.id, amount, selection })
         }}
@@ -1092,6 +1108,11 @@ const styles = StyleSheet.create({
   drawOfferInfo: {
     flex: 1,
     gap: 2,
+  },
+  drawOfferActions: {
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    gap: 4,
   },
   sectionHeader: {
     flexDirection: 'row',

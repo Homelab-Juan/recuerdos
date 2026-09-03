@@ -1106,6 +1106,7 @@ const en = {
     reserve_kind_emergency: "Emergency fund",
     reserve_kind_provisioning: "Annual expenses",
     reserve_create_cta: "Fund",
+    reserve_top_up: "Top up",
     // ── Reserve draw-down (Scope 2: due-date drawdown offer) ──
     reserve_draw_down_due: "Next due",
     reserve_draw_down: "Apply",
