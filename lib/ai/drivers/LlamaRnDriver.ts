@@ -151,7 +151,7 @@ export class LlamaRnDriver implements LocalModelDriver {
         initParams.speculative = { type: 'draft-mtp', n_max: 3 };
       }
 
-      context = await mod.initLlama(initParams);
+      context = await mod.initLlama(initParams as Parameters<typeof mod.initLlama>[0]);
       console.log('[ai-llama] initLlama done', { ms: Date.now() - t0 });
     } catch (initErr) {
       console.error('[ai-llama] initLlama FAILED:', initErr);
@@ -291,5 +291,4 @@ function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): st
 
   return prompt;
 }
-
 

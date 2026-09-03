@@ -329,7 +329,7 @@ function QuickActionsSection({ router, singleColumn }: QuickActionsSectionProps)
           <DataCard
             title={t('home.quick_actions.add_transaction')}
             subtitle={t('home.quick_actions.add_transaction_help')}
-            onPress={() => router.push('/finance/transactions')}
+            onPress={() => router.push('/finance')}
             accessibilityLabel={t('home.quick_actions.add_transaction')}
             density="compact"
           />

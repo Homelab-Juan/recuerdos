@@ -298,13 +298,13 @@ async function deleteAccount(id: string): Promise<WriteResult<Account>> {
     }
     await db
       .delete(financeTransactions)
-      .where(eq(financeTransactions.convexId, tx.convexId))
+      .where(tx.convexId ? eq(financeTransactions.convexId, tx.convexId) : undefined)
     await applyTransactionTriggers(db, 'delete', txRecord, txRecord, tx.convexId ?? undefined)
     await enqueueWrite({
       operation: 'delete',
       tableName: 'finance_transactions',
-      recordId: tx.convexId,
-      payload: { id: tx.convexId },
+      recordId: tx.convexId ?? String(tx.id),
+      payload: { id: tx.convexId ?? String(tx.id) },
     })
   }
 

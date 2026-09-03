@@ -431,7 +431,7 @@ async function getVolumeForRange(userId: string, startKey: string, endKey: strin
     .groupBy(fitnessWorkoutLogs.dayKey)
     .all()
 
-  return rows.map(r => ({ dayKey: r.dayKey, volume: Number(r.volume) }))
+  return (rows as unknown as VolumeRow[]).map(r => ({ dayKey: r.dayKey, volume: Number(r.volume) }))
 }
 
 async function getPreviousLogsForExercises(

@@ -84,3 +84,11 @@ recorded baseline (0 new tsc errors, failures exactly the documented set).
 - Tests: **1,658 passed, 13 failed** (1,671 total; 183/8 files) — 9 new tests (7 `partialDrawdown.test.ts`, 1 `WealthScreen.test.ts`, 1 new `AnnualProvisioningCard.test.ts`); failures exactly the documented set (the `sync.getChangesSince` rotator passed this run).
 - `npm run lint` / `check-domains` / `check-sync`: all **exit 0**.
 - A1 goldens: `annualProvisioning.test.ts` 10/10 green, untouched.
+
+## TypeScript remediation (2026-09-03)
+
+- Command: `npx tsc --noEmit`
+- Result: **pass** (0 errors)
+- The previously recorded 61-error baseline was resolved in the current
+  worktree. The historical baseline above is retained for auditability; it no
+  longer describes the current TypeScript state.

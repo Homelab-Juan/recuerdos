@@ -65,7 +65,17 @@ async function listOpen(userId: string): Promise<OpenBillingCycleRow[]> {
       ),
     )
 
-  return rows.map((row) => ({
+  return (rows as unknown as Array<{
+    id: string | null
+    creditAccountId: string | null
+    name: string
+    currency: string
+    amount: number
+    cycleStartDayKey: string | null
+    cycleEndDayKey: string | null
+    timezone: string | null
+    closingTime: string | null
+  }>).map((row) => ({
     id: row.id ?? '',
     creditAccountId: row.creditAccountId ?? '',
     accountName: row.name,
@@ -109,7 +119,14 @@ async function listBoundaries(userId: string): Promise<CycleBoundaryRow[]> {
       ),
     )
 
-  return rows
+  return (rows as unknown as Array<{
+    cycleId: string | null
+    creditAccountId: string | null
+    accountName: string
+    cycleStartDayKey: string | null
+    cycleEndDayKey: string | null
+    cycleStatus: string | null
+  }>)
     .filter((r) => r.cycleId && r.cycleStartDayKey && r.cycleEndDayKey)
     .map((row) => ({
       cycleId: row.cycleId!,

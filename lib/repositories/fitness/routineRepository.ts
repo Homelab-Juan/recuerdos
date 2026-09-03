@@ -230,6 +230,7 @@ async function deleteRoutine(id: RoutineId): Promise<WriteResult<Routine>> {
     }
 
     await tx.delete(fitnessRoutines).where(eq(fitnessRoutines.id, id))
+    return Promise.resolve()
   })
 
   for (const ex of exercises) {

@@ -482,7 +482,7 @@ export function useFinancePlanningData() {
   const { monthKey, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard();
   const categoriesJob = planningJobs[0];
   const categoriesKey = categoriesJob?.key ?? 'finance.categories:anonymous:v2:planning';
-  const categoriesSnapshot = useQueryRuntime<FinanceCategory[]>(categoriesKey, categoriesJob?.loader ?? (() => Promise.resolve([])), categoriesJob?.options);
+  const categoriesSnapshot = useQueryRuntime<FinanceCategory[]>(categoriesKey, (categoriesJob?.loader as (() => Promise<FinanceCategory[]>) | undefined) ?? (() => Promise.resolve([] as FinanceCategory[])), categoriesJob?.options);
   const previousCategoryWriteCount = useRef(categoryWriteCount);
   useEffect(() => {
     if (previousCategoryWriteCount.current !== categoryWriteCount) queryRuntime.invalidate({ key: categoriesKey });
@@ -491,7 +491,7 @@ export function useFinancePlanningData() {
 
   const loansJob = planningJobs[1];
   const loansKey = loansJob?.key ?? 'finance.loan-status:anonymous:v2:planning';
-  const loansSnapshot = useQueryRuntime<{ loans: LoanStatusRow[] }>(loansKey, loansJob?.loader ?? (() => Promise.resolve({ loans: [] })), loansJob?.options);
+  const loansSnapshot = useQueryRuntime<{ loans: LoanStatusRow[] }>(loansKey, (loansJob?.loader as (() => Promise<{ loans: LoanStatusRow[] }>) | undefined) ?? (() => Promise.resolve({ loans: [] as LoanStatusRow[] })), loansJob?.options);
   const previousLoanWriteCount = useRef(loanWriteCount);
   useEffect(() => {
     if (previousLoanWriteCount.current !== loanWriteCount) queryRuntime.invalidate({ key: loansKey });
@@ -500,7 +500,7 @@ export function useFinancePlanningData() {
 
   const recurringJob = planningJobs[2];
   const recurringKey = recurringJob?.key ?? 'finance.recurring-list:anonymous:v2:planning';
-  const recurringSnapshot = useQueryRuntime<{ recurring: RecurringRow[] }>(recurringKey, recurringJob?.loader ?? (() => Promise.resolve({ recurring: [] })), recurringJob?.options);
+  const recurringSnapshot = useQueryRuntime<{ recurring: RecurringRow[] }>(recurringKey, (recurringJob?.loader as (() => Promise<{ recurring: RecurringRow[] }>) | undefined) ?? (() => Promise.resolve({ recurring: [] as RecurringRow[] })), recurringJob?.options);
   const previousRecurringWriteCount = useRef(recurringWriteCount);
   useEffect(() => {
     if (previousRecurringWriteCount.current !== recurringWriteCount) queryRuntime.invalidate({ key: recurringKey });

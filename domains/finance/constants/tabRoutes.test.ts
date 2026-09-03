@@ -39,7 +39,7 @@ describe('finance persistent tab route mapping', () => {
   });
 
   it('models URL history, including back/forward and duplicate navigation', () => {
-    let history = createFinanceRouteHistory('/finance/');
+    let history = createFinanceRouteHistory('/finance');
     history = navigateFinanceRoute(history, '/finance/budget');
     history = navigateFinanceRoute(history, '/finance/wealth');
     expect(history).toEqual({ entries: ['/finance', '/finance/budget', '/finance/wealth'], index: 2 });

@@ -508,12 +508,14 @@ export async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
     const amortizationEvents = (amortByLoan.get(loanId) ?? []).map(drizzleRowToAmortizationEvent)
     const balanceAdjustments: LoanBalanceAdjustment[] = (adjByLoan.get(loanId) ?? []).map((a) => ({
-      loanId: a.loanId,
+      id: a.id as LoanBalanceAdjustment['id'],
+      userId: a.userId as LoanBalanceAdjustment['userId'],
+      loanId: a.loanId as LoanBalanceAdjustment['loanId'],
       dayKey: a.dayKey,
       bankBalance: a.bankBalance,
       reason: a.reason ?? undefined,
-      difference: a.difference,
       createdAt: a.createdAt,
+      updatedAt: a.updatedAt,
     }))
 
     const effective = computeLoanEffectiveBalance({

@@ -36,6 +36,8 @@ export type ThemeColors = {
   onSurface?: string;
   outline?: string;
   outlineVariant?: string;
+  surface?: string;
+  shadow?: string;
 };
 
 type ThemeFonts = {
