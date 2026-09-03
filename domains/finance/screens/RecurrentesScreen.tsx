@@ -20,7 +20,7 @@ import {
   Users,
 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import {
@@ -30,7 +30,7 @@ import {
   RecurringFormModal,
   RecurringsScreenFab,
 } from '../components';
-import { useFinancePlanningData, useRecurringForm, useRecurringYearGrid } from '../hooks';
+import { useFinancePlanningData, useRecurringForm, useRecurringYearGrid, useWealthManagement, useTransactions } from '../hooks';
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
@@ -410,6 +410,7 @@ function RecurringCardRow({
   isDragging,
   suppressPress,
   onEdit,
+  drawOffer,
 }: {
   recurring: RecurringRow;
   accountName?: string;
@@ -417,6 +418,7 @@ function RecurringCardRow({
   isDragging?: boolean;
   suppressPress?: boolean;
   onEdit: () => void;
+  drawOffer?: { amount: number; onConfirm: () => void } | null;
 }) {
   const { colors } = useTheme();
   const scale = useSharedValue(1);
@@ -528,6 +530,23 @@ function RecurringCardRow({
             </Body>
           </View>
         </View>
+
+        {/* Draw-down offer (Open Q1b): only when this provisioning recurring's
+            payment already exists — confirming writes, never auto-posts. */}
+        {drawOffer ? (
+          <View style={[styles.drawOfferBar, { borderTopColor: colors.border }]}>
+            <View style={styles.drawOfferInfo}>
+              <PiggyBank size={14} color={colors.primary} />
+              <Caption color="subtext">{t('finance.recurring_draw_down')}</Caption>
+            </View>
+            <Button
+              label={`${t('finance.recurring_draw_down_confirm')} · ${formatFinanceAmount(drawOffer.amount)}`}
+              variant="secondary"
+              fullWidth={false}
+              onPress={drawOffer.onConfirm}
+            />
+          </View>
+        ) : null}
       </TouchableOpacity>
     </Animated.View>
   );
@@ -558,6 +577,49 @@ export function RecurrentesScreen() {
   const annualProvisioning = useAnnualProvisioning();
   const recurringYearGrid = useRecurringYearGrid();
   const dragGuardRef = useRef(false);
+  // Draw-down offer (Scope 2, Open Q1b): a provisioning recurring whose
+  // installment the user has already paid can be drawn from the reserve.
+  const { reserves, drawDownFromReserve } = useWealthManagement();
+  const { transactions: planningTransactions } = useTransactions({});
+  const provisioningReserve = reserves.find((reserve) => reserve.fund.kind === 'provisioning')?.fund ?? null;
+  const provisioningIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const obligation of annualProvisioning.data?.obligations ?? []) {
+      ids.add(String(obligation.parent.id));
+      for (const child of obligation.children) ids.add(String(child.id));
+    }
+    return ids;
+  }, [annualProvisioning.data?.obligations]);
+
+  const drawOfferFor = (recurring: RecurringRow): { amount: number; onConfirm: () => void } | null => {
+    if (!provisioningReserve || !provisioningIds.has(String(recurring.recurringId))) return null;
+    const payment = planningTransactions.find((tx) => tx.recurringId !== undefined && String(tx.recurringId) === String(recurring.recurringId));
+    if (!payment || Math.abs(payment.amount) <= 0) return null;
+    const amount = Math.abs(payment.amount);
+    return {
+      amount,
+      onConfirm: () => {
+        Alert.alert(
+          t('finance.recurring_draw_down_confirm_title'),
+          t('finance.recurring_draw_down_confirm_body', { name: recurring.name, amount: formatFinanceAmount(amount) }),
+          [
+            { text: t('common.cancel'), style: 'cancel' },
+            {
+              text: t('common.confirm'),
+              onPress: () => {
+                void drawDownFromReserve({
+                  emergencyFundId: provisioningReserve.id,
+                  amount,
+                  recurringId: String(recurring.recurringId),
+                  transactionId: String(payment.id),
+                });
+              },
+            },
+          ],
+        );
+      },
+    };
+  };
 
   const accountMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -840,6 +902,7 @@ export function RecurrentesScreen() {
                         isDragging={isDragging}
                         suppressPress={suppressPress}
                         onEdit={() => openEditRecurringModal(recurring)}
+                        drawOffer={drawOfferFor(recurring)}
                       />
                     </View>
                   );
@@ -1083,6 +1146,21 @@ const styles = StyleSheet.create({
   metricValue: {
     fontSize: 15,
     marginTop: 1,
+  },
+  drawOfferBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
+  drawOfferInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
   },
   progressContainer: {
     gap: 6,

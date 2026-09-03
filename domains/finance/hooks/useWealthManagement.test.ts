@@ -25,6 +25,11 @@ describe('useWealthManagement emergency-fund integration', () => {
     expect(SOURCE).toContain('emergencyFundRepository.deactivate');
   });
 
+  it('exposes drawDownFromReserve and delegates to the draw-down repository op', () => {
+    expect(SOURCE).toContain('drawDownFromReserve');
+    expect(SOURCE).toContain('emergencyFundRepository.drawDown');
+  });
+
   it('recomputes totals from the savings accounts aggregate and ALL active reserves', () => {
     expect(SOURCE).toContain('savingsAccountsTotal: savings.reduce((sum, account) => sum + account.balance, 0)');
     expect(SOURCE).toContain('investmentAccountsTotal: accountRows');

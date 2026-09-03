@@ -1,0 +1,79 @@
+# Phase C Context Digest
+
+Jump points for future sessions. Current line ranges are from commit
+`e6009f27f0ac78201b82e43c876bd5737fa69e75`.
+
+## Scope A1: annual provisioning
+
+- `lib/finance/goalPace.ts:8-30` — `GoalStatus`, `GoalInputs`, `GoalComputation`, `GoalAllocation`.
+- `lib/finance/goalPace.ts:40-55` — `monthsBetween`, `addMonths`.
+- `lib/finance/goalPace.ts:96-157` — `planMonthlyContribution(goal, savedSoFar, today): GoalComputation`.
+- `lib/finance/goalPace.ts:161-173` — `realizedForRule(ruleId, transactions)`.
+- `lib/finance/annualProvisioning.ts:7-33` — `Obligation`, `ObligationState`, `ObligationCycle`, `YearPlan` types.
+- `lib/finance/annualProvisioning.ts:47-76` — private due-date derivation and established `quotaForObligation(obligation, state, today): number`.
+- `lib/finance/annualProvisioning.ts:79-110` — `sumMonthlyQuotas` and `quotaForTarget`.
+- `lib/finance/annualProvisioning.ts:119-129` — `reservePaceForTarget(target, planTotal, heroQuota, obligations, states, today): number`.
+- `lib/finance/annualProvisioning.ts:132-144` — established `redistributeAfterWithdrawal(obligations, states, withdrawal, today)` signature and pro-rata behavior.
+- `lib/finance/annualProvisioning.ts:146-166` — `obligationCycle(obligation, state, today): ObligationCycle`, including `catch_up`, `shortfall`, `partialDrawdown`, and no-carry semantics.
+- `lib/finance/annualProvisioning.ts:168-183` — `irregularYearPlan(recurrings, year, today): YearPlan`.
+- `lib/finance/installmentGroups.ts:7-14` — normalized `InstallmentGroup` and `InstallmentStatus`.
+- `lib/finance/installmentGroups.ts:16-29` — `validateRecurringSplit(parent, children): void`.
+- `lib/finance/installmentGroups.ts:35-43` — `fromRecurringSplit(parent, children, paidDayKeys?, today?)`.
+- `lib/finance/installmentGroups.ts:45-77` — `groupTotal`, `groupRemaining`, `nextDueInstallment`, `countdown`, `dueWithinWeek`, `quotaForGroup`.
+- `lib/repositories/finance/recurringRepository.ts:805-823` — `ProvisioningObligation` and list method location; use `listProvisioningObligations(userId)`.
+- `domains/finance/hooks/useAnnualProvisioning.ts:8-45` — `AnnualProvisioning` result and hook; it derives states from repository groups and calls the pure model.
+- `domains/finance/components/AnnualProvisioningCard.tsx:9-55` — read-only plan card and installment presentation.
+
+Settled modeling facts:
+
+- Quota mode is SMOOTHED and must compose the canonical goal-pace function. Do not add a parallel pacing formula.
+- A split is one inactive parent container (`amount = sum(children)`) plus active dated children carrying actual amounts and percentages. The parent is never a posting target; children are the grid/posting rows.
+- IBI’s real split is `126.82` in July plus `73.97` in October; annual total is `2852.79`, steady-state hero is `237.7325`, and rounded target `3000` is `250.00`/month.
+- Dormancy is derived from active future posting children, not the parent’s mechanical `isActive` flag.
+- Withdrawal attribution is pro-rata per obligation: `w_o = W * reserved(o) / sum(reserved)`, independently re-paced to each obligation’s next due date; no cross-netting.
+- `finance_recurring.cycleStatus`, `cycleStartDayKey`, and `cycleEndDayKey` belong to billing-cycle behavior and must not be reused for provisioning lifecycle state.
+
+## Scope B: multi-reserve generalization
+
+- `lib/types/finance.ts:354-366` — `EmergencyFundKind` and `EmergencyFund`.
+- `lib/types/finance.ts:398-410` — `ReserveSummary`.
+- `lib/repositories/finance/emergencyFundRepository.ts:141-175` — all-active-reserve capacity netting in `resolveSelectedAccounts`.
+- `lib/repositories/finance/emergencyFundRepository.ts:190-209` — `listActive`, `getActiveByKind`, `list`.
+- `lib/repositories/finance/emergencyFundRepository.ts:223-271` — `create(params)` and per-kind singleton guard.
+- `lib/repositories/finance/emergencyFundRepository.ts:274-386` — existing virtual `topUp` operation; it changes reserve totals/allocation rows, not account balances.
+- `lib/repositories/finance/emergencyFundRepository.ts:388-437` — existing `update`, including allocation replacement behavior.
+- `lib/repositories/finance/emergencyFundRepository.ts:466-496` — `listAllocations` and public repository surface.
+- `domains/finance/hooks/useWealthManagement.ts:40-167` — snapshot shape, all-reserve netting, reserve summaries and totals.
+- `domains/finance/hooks/useWealthManagement.ts:169-221` — query-runtime/prewarm and reload behavior.
+- `domains/finance/hooks/useWealthManagement.ts:253-271` — reserve mutation callbacks.
+- `domains/finance/hooks/useFundsSource.ts:43-82` — only active `emergency` reserves enter the generic withdrawal picker; provisioning is tied and absent.
+- `domains/finance/hooks/useFundsSource.ts:108-127` — emitted `emergency_fund` source lines and free line.
+- `domains/finance/screens/WealthScreen.tsx:28-31` — savings item variants.
+- `domains/finance/screens/WealthScreen.tsx:99-146` — provisioning target/pace and total allocation composition.
+- `domains/finance/screens/WealthScreen.tsx:150-369` — reserve card rendering, per-kind presentation, and existing top-up affordance.
+- `lib/types/wealth.ts:7-20` — established allocation purposes and optional `reserveId`/`recurringId` fields.
+- `lib/finance/wealthAllocationPriority.ts:1-20` — emergency source remains first; provisioning is not a priority source.
+
+Settled modeling facts:
+
+- `finance_emergency_funds` remains the table name; `kind` is `emergency | provisioning`, with at most one active reserve per kind.
+- Capacity netting folds every active reserve plus goal reservations once per account. A second reserve must not claim the same balance.
+- Provisioning money is tied by default and is not a `useFundsSource` entry. Generic emergency withdrawal remains the emergency reserve path.
+- `topUp` is virtual and deterministic: selected savings capacity is netted, account IDs sort ascending, balances are untouched.
+- The reserve card’s default-target pace and A1 plan card are unified through `reservePaceForTarget`; a rounded target still uses `quotaForTarget`.
+
+## Phase C Scope 1: ledger plumbing
+
+- Contract only: `docs/tasks/finance-sinking-funds-replacement-phase-c.md:119-171` — required `m0019`, purpose tags, nullable `reserveId`/`recurringId`, mappers, Convex remap, repository read, and sync tests.
+- ADR: `docs/decisions/ADR-05-provisioning-reserve-ledger-reconciliation.md:7-41` — normative derived-ledger decisions.
+- Existing local types already include the intended fields at `lib/types/wealth.ts:7-20`; this is current-tree context, not proof that Scope 1 is complete.
+- Existing Phase B wealth repository entry points are in `lib/repositories/finance/wealthRepository.ts`; the new bounded ledger read is **pending Scope 1 implementation**.
+- Existing Convex schema/applyChanges paths are contract-referenced at `convex/schema.ts:810-830` and `convex/sync/applyChanges.ts:1461-1477`; inspect them when Scope 1 is authorized.
+
+Important unresolved/ambiguous contract point:
+
+- **`reserved(o)` population during replay is not unambiguously specified by the current Phase C contract.** ADR-05 and the contract say allocation rows are top-up events, withdrawals are pro-rata, and `provisioning_drawdown` lines target `line.recurringId` (child resolved to parent), but they do not precisely define how each allocation row is initially assigned among obligations versus `buffer` when replay begins, especially with multiple obligations, account-specific rows, legacy rows, and replacement updates. The contract must settle this once before implementation; future sessions must not infer it independently.
+
+Scope 2 status:
+
+- `lib/finance/reserveLedger.ts` is untracked and in-flight. It was deliberately not opened, diffed, or summarized. Its API and behavior are **pending Scope 2**; do not rely on the contract’s proposed signatures as implemented facts until the file is reviewed after Scope 2 completes.

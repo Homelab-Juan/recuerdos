@@ -5,8 +5,10 @@ import {
   financeEmergencyFundAllocations,
   financeAccounts,
   financeAccountBalances,
+  financeWealthAllocations,
   shareGrants,
 } from '@/lib/db/schema'
+import { availableForFund } from '@/lib/finance/reserveLedger'
 import type {
   EmergencyFund,
   EmergencyFundAllocation,
@@ -385,6 +387,80 @@ async function topUp(params: {
   return { data: updatedFund, queued: true }
 }
 
+async function drawDown(params: {
+  userId: string
+  emergencyFundId: EmergencyFundId
+  amount: number
+  recurringId: string
+  transactionId: string
+}): Promise<WriteResult<EmergencyFund>> {
+  const db = await getDb()
+
+  const { userId, emergencyFundId, amount, recurringId, transactionId } = params
+
+  const fund = await getById(userId, emergencyFundId)
+  if (!fund) fail('emergency_fund_not_found')
+  if (!fund.isActive) fail('emergency_fund_inactive')
+  // Drawdown is exclusively the provisioning door: emergency-kind reserves
+  // never draw down (their money leaves via the dedicated Scope 6 flow instead).
+  if (fund.kind !== 'provisioning') fail('reserve_drawdown_wrong_kind', fund.kind)
+
+  // The available pool is the plan book net of recorded reserve withdrawals,
+  // never the account balance. A drawdown may not exceed it (decision #2).
+  const lines = await wealthRepository.listReserveLedgerLines(userId, [fund.id])
+  if (!Number.isFinite(amount) || amount <= 0 || amount > availableForFund(fund, lines) + 0.0001) {
+    fail('reserve_drawdown_exceeds_available')
+  }
+
+  const now = Date.now()
+  const newTotalAllocated = fund.totalAllocated - amount
+  const updatedFund: EmergencyFund = { ...fund, totalAllocated: newTotalAllocated, updatedAt: now }
+
+  // Plan book only: the allocation rows stay byte-identical (decision #2).
+  await db
+    .update(financeEmergencyFunds)
+    .set({ totalAllocated: newTotalAllocated, updatedAt: now })
+    .where(eq(financeEmergencyFunds.convexId, emergencyFundId as string))
+
+  const lineId = generateId()
+  const [reserveId, resolvedRecurringId, resolvedTransactionId] = await Promise.all([
+    resolveFkField('finance_emergency_funds', fund.id as string),
+    resolveFkField('finance_recurring', recurringId),
+    resolveFkField('finance_transactions', transactionId),
+  ])
+  const lineRow = {
+    id: lineId,
+    userId,
+    transactionId: resolvedTransactionId ?? transactionId,
+    pillar: 'savings' as const,
+    purpose: 'provisioning_drawdown' as const,
+    amount: -amount,
+    goalId: null,
+    assetId: null,
+    reserveId: reserveId ?? (fund.id as string),
+    recurringId: resolvedRecurringId ?? recurringId,
+    order: 0,
+    createdAt: now,
+    updatedAt: now,
+  }
+  await db.insert(financeWealthAllocations).values({ ...lineRow, convexId: lineId })
+
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_emergency_funds',
+    recordId: emergencyFundId as string,
+    payload: updatedFund as unknown as Record<string, unknown>,
+  })
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'finance_wealth_allocations',
+    recordId: lineId,
+    payload: lineRow,
+  })
+
+  return { data: updatedFund, queued: true }
+}
+
 async function update(params: {
   userId: string
   emergencyFundId: EmergencyFundId
@@ -491,6 +567,7 @@ export const emergencyFundRepository = {
   create,
   update,
   topUp,
+  drawDown,
   deactivate,
   listAllocations,
 }

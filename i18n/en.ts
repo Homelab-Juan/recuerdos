@@ -57,6 +57,9 @@ const en = {
     emergency_fund_amount_exceeds_balance: "The amount exceeds the available balance of the selected accounts.",
     emergency_fund_no_accounts_selected: "Select at least one savings account.",
     emergency_fund_account_not_accessible: "One of the selected accounts is not accessible.",
+    // ── Reserve draw-down guards (Scope 2) ──
+    reserve_drawdown_wrong_kind: "Only provisioning reserves can be applied to a due date.",
+    reserve_drawdown_exceeds_available: "The amount exceeds what is available in the provisioning reserve.",
   },
   common: {
     save: "Save",
@@ -65,6 +68,7 @@ const en = {
     add: "Add",
     edit: "Edit",
     cancel: "Cancel",
+    confirm: "Confirm",
     close: "Close",
     delete: "Delete",
     rename: "Rename",
@@ -763,6 +767,11 @@ const en = {
     delete_recurring_title: "Delete recurring",
     delete_recurring_confirm: "This will delete the recurring payment. This cannot be undone.",
     delete_recurring_action: "Delete",
+    // ── Recurring draw-down offer (Scope 2, Open Q1b) ──
+    recurring_draw_down: "Apply to reserve",
+    recurring_draw_down_confirm: "Apply",
+    recurring_draw_down_confirm_title: "Apply to provisioning reserve",
+    recurring_draw_down_confirm_body: "Apply {amount} for {name} to the provisioning reserve. Only the plan is reduced, not the account balance.",
     delete_budget_rule_title: "Delete rule",
     delete_budget_rule_confirm: "This will delete the budget rule. This cannot be undone.",
     recurring_name: "Name",
@@ -1094,6 +1103,11 @@ const en = {
     reserve_kind_emergency: "Emergency fund",
     reserve_kind_provisioning: "Annual expenses",
     reserve_create_cta: "Fund",
+    // ── Reserve draw-down (Scope 2: due-date drawdown offer) ──
+    reserve_draw_down_due: "Next due",
+    reserve_draw_down: "Apply",
+    reserve_draw_down_confirm_title: "Apply to reserve",
+    reserve_draw_down_confirm_body: "Apply {amount} for {name} to the provisioning reserve. Only the plan is reduced, not the account balance.",
     // ── Emergency fund (virtual allocation) ──
     emergency_fund_default_name: "Emergency fund",
     emergency_fund_create: "Create emergency fund",

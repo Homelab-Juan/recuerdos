@@ -141,4 +141,16 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('label={`+ ${t(\'wealth.add_group\')}`}')
     expect(SOURCE).toContain('childGroups()')
   })
+
+  it('offers a due-date draw-down on the provisioning reserve card, gated on a posted payment (Open Q1a)', () => {
+    // The offer is read-only until confirmed: it only appears when a payment
+    // transaction for an installment exists, and confirming delegates to
+    // drawDownFromReserve (never an automatic post).
+    expect(SOURCE).toContain('drawDownFromReserve')
+    expect(SOURCE).toContain('useTransactions')
+    expect(SOURCE).toContain('findPaymentForRecurring')
+    expect(SOURCE).toContain('wealth.reserve_draw_down')
+    expect(SOURCE).toContain('wealth.reserve_draw_down_confirm_title')
+    expect(SOURCE).toContain('Alert.alert')
+  })
 })

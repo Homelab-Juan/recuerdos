@@ -57,6 +57,9 @@ const es = {
     emergency_fund_amount_exceeds_balance: "El importe supera el saldo disponible de las cuentas seleccionadas.",
     emergency_fund_no_accounts_selected: "Selecciona al menos una cuenta de ahorro.",
     emergency_fund_account_not_accessible: "Una de las cuentas seleccionadas no es accesible.",
+    // ── Reserve draw-down guards (Scope 2) ──
+    reserve_drawdown_wrong_kind: "Solo las reservas de previsión pueden imputarse a un vencimiento.",
+    reserve_drawdown_exceeds_available: "El importe supera lo disponible en el fondo de previsión.",
   },
   common: {
     save: "Guardar",
@@ -65,6 +68,7 @@ const es = {
     add: "Añadir",
     edit: "Editar",
     cancel: "Cancelar",
+    confirm: "Confirmar",
     close: "Cerrar",
     delete: "Eliminar",
     rename: "Renombrar",
@@ -765,6 +769,11 @@ const es = {
     delete_recurring_title: "Eliminar",
     delete_recurring_confirm: "Esta acción eliminará el pago recurrente. No se puede deshacer.",
     delete_recurring_action: "Eliminar",
+    // ── Recurring draw-down offer (Scope 2, Open Q1b) ──
+    recurring_draw_down: "Imputar al fondo",
+    recurring_draw_down_confirm: "Imputar",
+    recurring_draw_down_confirm_title: "Imputar al fondo de previsión",
+    recurring_draw_down_confirm_body: "Imputar {amount} de {name} al fondo de previsión. Solo se reduce el plan, no el saldo de las cuentas.",
     delete_budget_rule_title: "Eliminar regla",
     delete_budget_rule_confirm: "Esta acción eliminará la regla de presupuesto. No se puede deshacer.",
     recurring_name: "Nombre",
@@ -1096,6 +1105,11 @@ const es = {
     reserve_kind_emergency: "Fondo de emergencia",
     reserve_kind_provisioning: "Gastos anuales",
     reserve_create_cta: "Fundar",
+    // ── Reserve draw-down (Scope 2: due-date drawdown offer) ──
+    reserve_draw_down_due: "Vencimiento",
+    reserve_draw_down: "Imputar",
+    reserve_draw_down_confirm_title: "Imputar al fondo",
+    reserve_draw_down_confirm_body: "Imputar {amount} de {name} al fondo de previsión. Solo se reduce el plan, no el saldo de las cuentas.",
     // ── Emergency fund (virtual allocation) ──
     emergency_fund_default_name: "Fondo de emergencia",
     emergency_fund_create: "Crear fondo de emergencia",

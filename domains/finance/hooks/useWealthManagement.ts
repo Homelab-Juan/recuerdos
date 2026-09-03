@@ -260,6 +260,11 @@ export function useWealthManagement() {
     await emergencyFundRepository.topUp({ userId, emergencyFundId: params.emergencyFundId, amount: params.amount, selection: params.selection })
   }, [userId])
 
+  const drawDownFromReserve = useCallback(async (params: { emergencyFundId: EmergencyFundId; amount: number; recurringId: string; transactionId: string }) => {
+    if (!userId) return
+    await emergencyFundRepository.drawDown({ userId, emergencyFundId: params.emergencyFundId, amount: params.amount, recurringId: params.recurringId, transactionId: params.transactionId })
+  }, [userId])
+
   const updateEmergencyFund = useCallback(async (params: { emergencyFundId: EmergencyFundId; name: string; targetAmount: number; allocations?: Array<{ accountId: string; amount: number }> }) => {
     if (!userId) return
     await emergencyFundRepository.update({ userId, ...params, allocations: params.allocations?.map((line) => ({ ...line, accountId: line.accountId as never })) })
@@ -300,6 +305,7 @@ export function useWealthManagement() {
     deleteGoal,
     createReserve,
     topUpEmergencyFund,
+    drawDownFromReserve,
     updateEmergencyFund,
     deactivateEmergencyFund,
     contributeToGoal,

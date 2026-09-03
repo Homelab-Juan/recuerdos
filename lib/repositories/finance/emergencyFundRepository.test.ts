@@ -422,6 +422,75 @@ describe('emergencyFundRepository.topUp', () => {
   });
 });
 
+describe('emergencyFundRepository.drawDown', () => {
+  beforeEach(() => clearState());
+
+  it('reduces only the plan book and records a provisioning_drawdown line (never the account balance)', async () => {
+    state.tables.set(financeEmergencyFunds, [provisioningFundRow({ totalAllocated: 500 })]);
+    state.tables.set(financeEmergencyFundAllocations, [
+      { id: 'alloc-1', userId: USER, emergencyFundId: 'fund-convex-2', accountId: 'a-local-1', amount: 500, createdAt: 100, updatedAt: 100, convexId: 'alloc-1' },
+    ]);
+    state.tables.set(financeAccounts, [accountRow('a-local-1', { initialBalance: 500 })]);
+    state.tables.set(financeAccountBalances, [balanceRow('a-local-1', 0)]);
+    state.tables.set(financeMonthlySummaries, [{ id: `${USER}_2026-08`, userId: USER, monthKey: '2026-08', income: 0, expense: 0, updatedAt: 0 }]);
+    const allocBefore = JSON.parse(JSON.stringify(state.tables.get(financeEmergencyFundAllocations)!));
+    const balanceBefore = { ...state.tables.get(financeAccountBalances)![0] };
+
+    const result = await emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 100, recurringId: 'rec-1', transactionId: 'tx-1' });
+
+    expect(result.data.totalAllocated).toBe(400);
+    expect(state.tables.get(financeEmergencyFunds)![0].totalAllocated).toBe(400);
+
+    // Allocation rows stay byte-identical (plan book only, decision #2).
+    expect(state.tables.get(financeEmergencyFundAllocations)!).toEqual(allocBefore);
+
+    // A single provisioning_drawdown ledger line is recorded.
+    const lines = state.tables.get(financeWealthAllocations)!;
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ userId: USER, pillar: 'savings', purpose: 'provisioning_drawdown', amount: -100, reserveId: 'fund-convex-2', recurringId: 'rec-1', transactionId: 'tx-1', order: 0 });
+
+    // Two enqueues (fund update + ledger line insert), never a balance/summary write.
+    expect(state.enqueued.map((e) => `${e.operation}:${e.tableName}`).sort()).toEqual(['insert:finance_wealth_allocations', 'update:finance_emergency_funds']);
+    expect(state.tables.get(financeAccountBalances)![0]).toEqual(balanceBefore);
+    expect(state.tables.get(financeMonthlySummaries)![0].expense).toBe(0);
+  });
+
+  it('computes the available pool net of recorded reserve withdrawals', async () => {
+    // 500 in the plan book, 400 already withdrawn from the reserve → only 100 left.
+    state.tables.set(financeEmergencyFunds, [provisioningFundRow({ totalAllocated: 500 })]);
+    state.tables.set(financeWealthAllocations, [
+      { id: 'wa-w', userId: USER, pillar: 'savings', purpose: 'reserve_withdrawal', amount: -400, reserveId: 'fund-convex-2', order: 0, createdAt: 0, updatedAt: 0, convexId: 'wa-w' },
+    ]);
+
+    await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 150, recurringId: 'rec-1', transactionId: 'tx-1' })).rejects.toMatchObject({ code: 'reserve_drawdown_exceeds_available' });
+    await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 100, recurringId: 'rec-1', transactionId: 'tx-1' })).resolves.toMatchObject({ data: { totalAllocated: 400 } });
+  });
+
+  it('rejects a non-positive amount', async () => {
+    state.tables.set(financeEmergencyFunds, [provisioningFundRow({ totalAllocated: 500 })]);
+    await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 0, recurringId: 'rec-1', transactionId: 'tx-1' })).rejects.toMatchObject({ code: 'reserve_drawdown_exceeds_available' });
+    await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: -5, recurringId: 'rec-1', transactionId: 'tx-1' })).rejects.toMatchObject({ code: 'reserve_drawdown_exceeds_available' });
+    expect(state.tables.get(financeEmergencyFunds)![0].totalAllocated).toBe(500);
+    expect(state.tables.get(financeWealthAllocations) ?? []).toHaveLength(0);
+  });
+
+  it('rejects drawdowns on an emergency-kind reserve (wrong kind)', async () => {
+    state.tables.set(financeEmergencyFunds, [baseFundRow({ totalAllocated: 500 })]);
+    await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-1' as never, amount: 100, recurringId: 'rec-1', transactionId: 'tx-1' })).rejects.toMatchObject({ code: 'reserve_drawdown_wrong_kind', kind: 'emergency' });
+    expect(state.tables.get(financeEmergencyFunds)![0].totalAllocated).toBe(500);
+  });
+
+  it('rejects a drawdown on a fund that does not belong to the caller', async () => {
+    state.tables.set(financeEmergencyFunds, [provisioningFundRow({ userId: OWNER, totalAllocated: 500 })]);
+    await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 100, recurringId: 'rec-1', transactionId: 'tx-1' })).rejects.toMatchObject({ code: 'emergency_fund_not_found' });
+  });
+
+  it('rejects a drawdown on an inactive reserve', async () => {
+    state.tables.set(financeEmergencyFunds, [provisioningFundRow({ isActive: false, totalAllocated: 500 })]);
+    await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 100, recurringId: 'rec-1', transactionId: 'tx-1' })).rejects.toMatchObject({ code: 'emergency_fund_inactive' });
+  });
+});
+
 describe('emergencyFundRepository.deactivate', () => {
   beforeEach(() => clearState());
 

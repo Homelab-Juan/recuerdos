@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native'
+import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native'
 import { t } from '@/i18n'
 import { Badge, Body, Caption, EmptyState, IconButton, Input, Micro, ScreenSkeleton, SwipeableTabs } from '@/shared/ui/components'
 import { Button } from '@/shared/ui/components/Button'
@@ -13,9 +13,9 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive, CalendarClock, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
-import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
+import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings, useTransactions } from '@/domains/finance/hooks'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
-import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose } from '@/lib/types/finance'
+import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose, TransactionRow } from '@/lib/types/finance'
 import { reservePaceForTarget } from '@/lib/finance/annualProvisioning'
 import { formatFinanceAmount } from '@/domains/finance/utils'
 import { markPerformanceOnce } from '@/lib/performance/diagnostics'
@@ -30,10 +30,16 @@ type SavingsCardItem =
   | { kind: 'reserve'; reserve: ReserveSummary }
   | { kind: 'provisioningPlan'; target: number; pace: number }
 
+function findPaymentForRecurring(recurringId: string | undefined, transactions: TransactionRow[]): TransactionRow | undefined {
+  if (!recurringId) return undefined
+  const id = String(recurringId)
+  return transactions.find((tx) => tx.recurringId !== undefined && String(tx.recurringId) === id)
+}
+
 export function WealthScreen() {
   const readyMarked = useRef(false)
   const { colors } = useTheme()
-    const { goals, assets, groups, assetContributions, reserves, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, createReserve, topUpEmergencyFund, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
+    const { goals, assets, groups, assetContributions, reserves, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, createReserve, topUpEmergencyFund, drawDownFromReserve, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
     useEffect(() => {
       if (!readyMarked.current && !isLoading) {
         readyMarked.current = true
@@ -67,6 +73,9 @@ export function WealthScreen() {
   const goalForm = useGoalForm('savings', editingGoal)
   const { recurrings } = useSavingsGoalRecurrings()
   const annualProvisioning = useAnnualProvisioning()
+  // Posted installments gate the draw-down offer: a reserve can only be drawn
+  // against a due the user has already paid (decision #7 — never auto-post).
+  const { transactions: wealthTransactions } = useTransactions({})
   const recurringOptions = recurrings.map((r) => ({
     value: r.recurringId,
     label: `${r.name} · ${formatFinanceAmount(r.amount)} · ${recurringFrequencyLabel(r)}`,
@@ -360,14 +369,66 @@ export function WealthScreen() {
                                     ]}
                                   />
                                 </View>
-                                <View style={styles.progressFooter}>
-                                  <Caption color="subtext">
-                                    {`${Math.round(percent)}% · ${formatFinanceAmount(fund.totalAllocated)} / ${formatFinanceAmount(fund.targetAmount)}`}
-                                  </Caption>
-                                </View>
-                              </View>
-                            ) : null}
-                          </TouchableOpacity>
+                                 <View style={styles.progressFooter}>
+                                   <Caption color="subtext">
+                                     {`${Math.round(percent)}% · ${formatFinanceAmount(fund.totalAllocated)} / ${formatFinanceAmount(fund.targetAmount)}`}
+                                   </Caption>
+                                 </View>
+                               </View>
+                             ) : null}
+
+                             {/* Next-due draw-down offer (Scope 2, Open Q1a): shown
+                                 only when a payment for an installment already exists;
+                                 confirming reduces the plan book, never auto-posts. */}
+                             {isProvisioning && annualProvisioning.data ? (
+                               <View style={styles.drawOfferList}>
+                                 {annualProvisioning.data.obligations.map((obligation) => {
+                                   const payment =
+                                     obligation.children
+                                       .map((child) => findPaymentForRecurring(child.id, wealthTransactions))
+                                       .find(Boolean)
+                                     ?? findPaymentForRecurring(obligation.parent.id, wealthTransactions);
+                                   if (!payment || Math.abs(payment.amount) <= 0) return null;
+                                   const amount = Math.abs(payment.amount);
+                                   return (
+                                     <View key={`draw-${obligation.parent.id}`} style={styles.drawOfferRow}>
+                                       <View style={styles.drawOfferInfo}>
+                                         <Caption color="subtext" style={styles.metricLabel}>
+                                           {t('wealth.reserve_draw_down_due').toUpperCase()}
+                                         </Caption>
+                                         <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>{obligation.parent.name}</Body>
+                                       </View>
+                                       <Button
+                                         label={`${t('wealth.reserve_draw_down')} · ${formatFinanceAmount(amount)}`}
+                                         variant="secondary"
+                                         fullWidth={false}
+                                         onPress={() => {
+                                           Alert.alert(
+                                             t('wealth.reserve_draw_down_confirm_title'),
+                                             t('wealth.reserve_draw_down_confirm_body', { name: obligation.parent.name, amount: formatFinanceAmount(amount) }),
+                                             [
+                                               { text: t('common.cancel'), style: 'cancel' },
+                                               {
+                                                 text: t('common.confirm'),
+                                                 onPress: () => {
+                                                   void drawDownFromReserve({
+                                                     emergencyFundId: fund.id,
+                                                     amount,
+                                                     recurringId: String(payment.recurringId ?? obligation.parent.id),
+                                                     transactionId: String(payment.id),
+                                                   }).then(reload);
+                                                 },
+                                               },
+                                             ],
+                                           );
+                                         }}
+                                       />
+                                     </View>
+                                   );
+                                 })}
+                               </View>
+                             ) : null}
+                           </TouchableOpacity>
                         </View>
                       );
                     }
@@ -988,6 +1049,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 6,
+  },
+  drawOfferList: {
+    gap: 8,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#000',
+  },
+  drawOfferRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  drawOfferInfo: {
+    flex: 1,
+    gap: 2,
   },
   sectionHeader: {
     flexDirection: 'row',

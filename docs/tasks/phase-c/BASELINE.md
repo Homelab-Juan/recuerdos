@@ -1,0 +1,59 @@
+# Phase C Baseline
+
+Measured on the current tree before Phase C implementation work.
+
+- Date: 2026-09-03
+- Commit: `e6009f27f0ac78201b82e43c876bd5737fa69e75`
+- Worktree note: untracked `lib/finance/reserveLedger.ts` is Scope 2 in-flight. It was not opened, diffed, or included in this baseline documentation.
+
+## TypeScript
+
+Command: `npx tsc --noEmit`
+
+- Result: fail
+- Exact count: **61 errors**
+- File breakdown:
+  - `domains/finance/components/budget/FundingSourcePreferencesModal.tsx`: 3
+  - `domains/finance/components/budget/MonthlyFundingView.tsx`: 9
+  - `domains/finance/constants/tabRoutes.test.ts`: 1
+  - `domains/finance/hooks/useFinanceScreenData.ts`: 3
+  - `domains/finance/hooks/useSplitTransaction.ts`: 1
+  - `domains/finance/screens/WealthScreen.tsx`: 3
+  - `domains/home/HomeScreen.tsx`: 1
+  - `lib/ai/drivers/LlamaRnDriver.ts`: 1
+  - `lib/repositories/finance/accountRepository.ts`: 4
+  - `lib/repositories/finance/billingCycleRepository.ts`: 20
+  - `lib/repositories/finance/goalRepository.ts`: 2
+  - `lib/repositories/finance/loanAmortization.ts`: 2
+  - `lib/repositories/finance/recurringRepository.ts`: 2
+  - `lib/repositories/finance/triggers.ts`: 4
+  - `lib/repositories/fitness/routineRepository.ts`: 1
+  - `lib/repositories/fitness/workoutRepository.ts`: 2
+  - `lib/sync/SyncEngine.ts`: 2
+
+The errors are the existing documented set; future scopes should compare the normalized file/code/message set, not only the count.
+
+## Tests
+
+Command: `npm run test`
+
+- Result: fail
+- Test files: **179 passed, 8 failed** (187 total)
+- Tests: **1,622 passed, 13 failed** (1,635 total)
+- Failing files:
+  - `convex/tests/transactionTime.test.ts` — `finance_transactions.transactionTime`
+  - `domains/finance/screens/LoanDetailScreen.test.ts` — lower grid has exactly 6 stat cards
+  - `domains/finance/hooks/postWriteReloads.test.ts` — 2 failures
+  - `domains/finance/hooks/transactionInvalidationScopes.test.ts` — 2 failures
+  - `domains/finance/hooks/useTransactions.test.ts` — 2 failures
+  - `domains/workouts/components/DayStripDatePicker.test.ts` — initial positioning contract
+  - `lib/db/schema/syncLogs.schema.test.ts` — 2 failures
+  - `shared/ui/components/Skeleton.test.tsx` — 2 failures
+
+The full suite was run once for this artifact. Known run-to-run variation in `sync.getChangesSince` is documented by the Phase C contract; this recorded run had 13 failures.
+
+## Checks
+
+- `npm run lint`: **pass** (exit 0; Expo lint and domain-boundary check)
+- `npm run check-domains`: **pass** (exit 0)
+- `npm run check-sync`: **pass** (exit 0; no tables with `timeField: _creationTime`)
