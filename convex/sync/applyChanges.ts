@@ -1462,7 +1462,7 @@ export const applyChanges = mutation({
           if (operation === "insert") {
             if (payload.userId !== userId) { rejected.push(recordId); continue; }
             const patchedPayload = { ...payload } as Record<string, unknown>;
-            for (const field of ["transactionId", "goalId", "assetId"] as const) {
+            for (const field of ["transactionId", "goalId", "assetId", "reserveId", "recurringId"] as const) {
               const value = payload[field];
               if (value && insertIdMap[value as string]) patchedPayload[field] = insertIdMap[value as string];
             }

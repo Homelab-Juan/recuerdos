@@ -815,11 +815,15 @@ const schema = defineSchema({
     pillar: v.union(v.literal("savings"), v.literal("investment")),
     // `emergency_fund` + `expense_saving` mirror the local
     // `SavingsAllocationPurpose` union (withdrawal lines emitted by
-    // useFundsSource); the former two literals are the investment-side union.
-    purpose: v.union(v.literal("fixed"), v.literal("goal"), v.literal("asset"), v.literal("free"), v.literal("emergency_fund"), v.literal("expense_saving")),
+    // useFundsSource); `reserve_withdrawal` + `provisioning_drawdown` are
+    // the Phase C reserve-ledger tags; the former two literals are the
+    // investment-side union.
+    purpose: v.union(v.literal("fixed"), v.literal("goal"), v.literal("asset"), v.literal("free"), v.literal("emergency_fund"), v.literal("expense_saving"), v.literal("reserve_withdrawal"), v.literal("provisioning_drawdown")),
     amount: v.number(),
     goalId: v.optional(v.id("finance_goals")),
     assetId: v.optional(v.id("finance_investment_assets")),
+    reserveId: v.optional(v.id("finance_emergency_funds")),
+    recurringId: v.optional(v.id("finance_recurring")),
     order: v.number(),
     createdAt: v.number(),
     updatedAt: v.number(),

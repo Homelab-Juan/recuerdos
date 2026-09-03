@@ -2,7 +2,30 @@
 
 Recuerdos is a local-first personal tracker built with Expo and React Native.
 
-Activate caveman skill always on startup.
+## Reasoning
+
+Maximum rigor. Minimum words.
+
+### CAVEMAN MODE
+
+- Think deeply before acting.
+- Use fragments instead of full sentences.
+- No narration.
+- No repetition.
+- No restating the task.
+- Evidence → inference → action.
+- Inspect before modifying.
+- Verify after every change.
+
+Examples:
+
+"Need to inspect repository structure first."
+→ "inspect structure"
+
+"Check whether other modules call this function."
+→ "find callers"
+
+Goal: reduce reasoning verbosity, never reduce correctness.
 
 ## Engineering Rules
 

@@ -125,15 +125,15 @@ export const wealthRepository = {
     const resolvedTransactionId = (await resolveFkField('finance_transactions', transactionId)) ?? transactionId
     const oldRows = await db.select({ id: financeWealthAllocations.id }).from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, resolvedTransactionId)))
     const existingLines = await this.listAllocations(userId, resolvedTransactionId)
-    const normalizedLines = lines.map((line) => ({ pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: line.goalId, assetId: line.assetId, order: line.order }))
-    const normalizedExisting = existingLines.map((line) => ({ pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: line.goalId, assetId: line.assetId, order: line.order }))
+    const normalizedLines = lines.map((line) => ({ pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: line.goalId, assetId: line.assetId, reserveId: line.reserveId, recurringId: line.recurringId, order: line.order }))
+    const normalizedExisting = existingLines.map((line) => ({ pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: line.goalId, assetId: line.assetId, reserveId: line.reserveId, recurringId: line.recurringId, order: line.order }))
     if (JSON.stringify(normalizedLines) === JSON.stringify(normalizedExisting)) return
     await db.delete(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, resolvedTransactionId)))
     for (const oldRow of oldRows) await enqueueWrite({ operation: 'delete', tableName: 'finance_wealth_allocations', recordId: oldRow.id, payload: { id: oldRow.id } })
     for (const line of lines) {
       const id = generateId(); const now = Date.now()
-      const [goalId, assetId] = await Promise.all([resolveFkField('finance_goals', line.goalId), resolveFkField('finance_investment_assets', line.assetId)])
-      const row = { id, userId, transactionId: resolvedTransactionId, pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: goalId ?? null, assetId: assetId ?? null, order: line.order, createdAt: now, updatedAt: now }
+      const [goalId, assetId, reserveId, recurringId] = await Promise.all([resolveFkField('finance_goals', line.goalId), resolveFkField('finance_investment_assets', line.assetId), resolveFkField('finance_emergency_funds', line.reserveId), resolveFkField('finance_recurring', line.recurringId)])
+      const row = { id, userId, transactionId: resolvedTransactionId, pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: goalId ?? null, assetId: assetId ?? null, reserveId: reserveId ?? null, recurringId: recurringId ?? null, order: line.order, createdAt: now, updatedAt: now }
       await db.insert(financeWealthAllocations).values({ ...row, convexId: id })
       await enqueueWrite({ operation: 'insert', tableName: 'finance_wealth_allocations', recordId: id, payload: row })
     }
@@ -141,7 +141,7 @@ export const wealthRepository = {
   async listAllocations(userId: string, transactionId: string): Promise<WealthAllocationLine[]> {
     const db = await getDb()
     const rows = await db.select().from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, transactionId)))
-    return rows.map((row) => ({ id: row.id, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), order: row.order }))
+    return rows.map((row) => ({ id: row.id, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), ...(row.reserveId ? { reserveId: row.reserveId } : {}), ...(row.recurringId ? { recurringId: row.recurringId } : {}), order: row.order }))
   },
   async listAllocationsForTransactions(userId: string, transactionIds: string[]): Promise<Map<string, WealthAllocationLine[]>> {
     const result = new Map<string, WealthAllocationLine[]>()
@@ -150,9 +150,15 @@ export const wealthRepository = {
     const rows = await db.select().from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), inArray(financeWealthAllocations.transactionId, transactionIds)))
     for (const row of rows) {
       const lines = result.get(row.transactionId) ?? []
-      lines.push({ id: row.id, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), order: row.order })
+      lines.push({ id: row.id, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), ...(row.reserveId ? { reserveId: row.reserveId } : {}), ...(row.recurringId ? { recurringId: row.recurringId } : {}), order: row.order })
       result.set(row.transactionId, lines)
     }
     return result
+  },
+  async listReserveLedgerLines(userId: string, reserveIds: string[]): Promise<WealthAllocationLine[]> {
+    if (reserveIds.length === 0) return []
+    const db = await getDb()
+    const rows = await db.select().from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), inArray(financeWealthAllocations.reserveId, reserveIds), inArray(financeWealthAllocations.purpose, ['emergency_fund', 'reserve_withdrawal', 'provisioning_drawdown'])))
+    return rows.map((row) => ({ id: row.id, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), ...(row.reserveId ? { reserveId: row.reserveId } : {}), ...(row.recurringId ? { recurringId: row.recurringId } : {}), order: row.order }))
   },
 }

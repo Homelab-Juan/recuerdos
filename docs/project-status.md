@@ -74,8 +74,17 @@ flow stays Phase C, truthful caps + purpose tags ride with it, and A1's review
 attempt 2 PASS was the confirmation to start. Review attempt 1 2026-09-02:
 **PASS_WITH_COMMENTS** —
 `reviews/finance-sinking-funds-replacement-phase-b-review.md`; its 4 minors
-were all closed in the 2026-09-02 follow-up commit. Phase C not
-authorized. The design report
+were all closed in the 2026-09-02 follow-up commit. The Phase C contract is
+**drafted** (`tasks/finance-sinking-funds-replacement-phase-c.md`,
+2026-09-02): due-date drawdown (`drawDown` op, plan book only), partial
+drawdown, catch-up + one-tap top-up, cycle reset, the emergency-withdrawal
+UX with coverage-impact panel (consumes A1's `redistributeAfterWithdrawal`),
+the distinct ledger `purpose` tags (`m0019` additive `reserveId`/
+`recurringId`), and truthful withdrawal caps; ADR-05 records the
+derived-ledger decisions (no new table). Phase C **not authorized** —
+authorization is a separate explicit user decision that resolves the
+contract's 4 open questions, followed by build + independent review (same
+rhythm as B). The design report
 (`designs/finance-sinking-funds-replacement-investigation.md`) is committed
 to git.
 

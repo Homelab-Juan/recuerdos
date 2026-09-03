@@ -348,3 +348,135 @@ DayStripDatePicker; the rotating `sync.getChangesSince` flake passed in
 this run); `npm run lint` / `npm run check-domains` /
 `npm run check-sync` all exit 0; `npx convex codegen` ran with zero
 `convex/_generated` diff (no schema change).
+
+## Follow-up review (2026-09-02, attempt 1) — all 4 minors independently confirmed closed
+
+verdict: PASS
+major: 0
+minor: 0
+
+### Scope and evidence
+
+Independently reviewed the follow-up commit `1f697edf` (13 files,
++446/−22) against the "Follow-up (2026-09-02) — all 4 minors closed"
+section above, against the locked contract
+`docs/tasks/finance-sinking-funds-replacement-phase-b.md`. Read-only
+assessment: the only working-tree change at review time is this doc. Every
+number below was re-measured 2026-09-02 on the post-commit tree; the
+pre-follow-up baseline was re-measured in a temporary worktree at
+`f0078c85` (gitignored `node_modules` **and** `.expo` symlinked — the
+`.expo` symlink matters: without the generated expo-router route types the
+worktree reports 60 instead of 61 tsc errors). Worktree removed after.
+
+### 1. Pace unification (Minor 1) — claim holds
+
+- **One shared pace for both cards.** `WealthScreen.tsx:107-109` defines a
+  single `provisioningPace` built on the new pure
+  `reservePaceForTarget` (`lib/finance/annualProvisioning.ts:119`); the
+  plan placeholder card calls `provisioningPace(annualPlan.yearPlan.total)`
+  (`WealthScreen.tsx:115`) and the provisioning reserve card calls
+  `provisioningPace(fund.targetAmount)` (`WealthScreen.tsx:254`). Both
+  cards therefore can never show two different paces.
+- **Default-target branch returns the hook's heroQuota.**
+  `reservePaceForTarget` returns `heroQuota` when `target === planTotal`;
+  the screen passes `annualPlan.heroQuota`, which
+  `useAnnualProvisioning.ts:37` computes as `sumMonthlyQuotas(...)` and
+  `AnnualProvisioningCard.tsx:17` renders — the same number A1's planning
+  card shows. A user-rounded target keeps `quotaForTarget` inside the
+  shared function (3000 → 250.00/mo, pinned by the new test at precision
+  2).
+- **No remaining `quotaForTarget(` call site** in `WealthScreen.tsx` (only
+  a comment mentions the name; the new source-contract test asserts
+  `not.toContain('quotaForTarget(')`).
+- **Golden still renders.** New test pins
+  `reservePaceForTarget(2852.79, 2852.79, 237.7325, …)` ≈ 237.7325
+  (steady state renders the golden number from the hero source); the
+  pre-existing test still pins `quotaForTarget(2852.79, …)` ≈ 237.7325.
+  Both green.
+- **Catch-up test is a real divergence proof**
+  (`annualProvisioning.test.ts:140-159`): hero 260 vs
+  `legacyPath = quotaForTarget(planTotal, …)` ≈ 237.7325; asserts
+  `toBe(260)` and `not.toBeCloseTo(legacyPath, 4)` — gap 22.27 ≫ 5e-5, so
+  the assertion genuinely fails if the function ever falls back to
+  `target/12`.
+- **Fail-before/pass-after reproduced, not taken on faith.** The two fix
+  sources checked out from `f0078c85` (tests kept at HEAD) → 25/27 with
+  exactly the claimed failures: the behavioral test errors with
+  `TypeError: reservePaceForTarget is not a function`, and the new
+  `WealthScreen.test.ts` source-contract test fails on the pre-fix screen
+  (no `reservePaceForTarget`, no `provisioningPace(fund.targetAmount)`);
+  the other 25 pass unchanged. Restoring the fix → 27/27 (WealthScreen 17
+  + annualProvisioning 10).
+
+### 2. m0018 re-run idempotency (Minor 4) — claim holds
+
+- `no such index` added to the tolerated list in **both**
+  `lib/db/drivers/expo-sqlite.ts` and `lib/db/drivers/wa-sqlite.ts`,
+  same `msg.includes(...)` chain as the existing `already exists` /
+  `duplicate column name` / `no such column` tolerances.
+- `git diff f0078c85..1f697edf -- lib/db/migrations/` is **empty**
+  (zero-line diff; `m0000`–`m0017` and `m0018` byte-identical).
+- **Cannot mask a genuinely new failure:** the substring only matches
+  SQLite's `no such index` error (a DROP of an index that does not exist —
+  exactly the re-run case); genuinely new failures (no such table,
+  constraint violations, syntax, I/O) report different messages, and the
+  byte-identical journal means no new statement can surface that message.
+  Same tolerance class the journal already relies on (`m0001`'s
+  `INSERT ... SELECT`).
+
+### 3. Unreachable `{kind}` i18n string (Minor 2) — claim holds
+
+- 3-line comment at the `emergency_fund_active_exists` definition in
+  **both** `i18n/en.ts` and `i18n/es.ts` (any future caller must
+  interpolate the translated `reserve_kind_*` label, not the raw
+  `emergency`/`provisioning` token). The i18n diff is comment lines only —
+  zero code change around it, no new caller or UI path.
+
+### 4. EmergencyFundDetailSheet.test.ts (Minor 3) — claim holds
+
+- `git diff f0078c85..1f697edf` for the file is **empty** (byte-identical,
+  as claimed: the existing 2 tests cover the kind-agnostic
+  `aggregateEmergencyFundAllocations` the sheet uses for both kinds).
+
+### Re-measured baseline (post-`1f697edf`)
+
+- **`npx tsc --noEmit`: 61 errors**; normalized set (file + code +
+  message, line numbers stripped) **byte-identical** to the
+  pre-follow-up 61 set re-measured in the `f0078c85` worktree (two
+  consecutive runs on each side; stable 61/61).
+- **`npm run test`: 1616 passed / 13 failed** (recorded run) — the 13 are
+  exactly the documented stable set (transactionTime, LoanDetailScreen,
+  transactionInvalidationScopes ×2, postWriteReloads ×2, useTransactions
+  ×2, syncLogs.schema ×2, Skeleton ×2, DayStripDatePicker;
+  `finance.cycleClose` green). The rotating `sync.getChangesSince` flake
+  passed in the recorded run and failed in one intermediate run (14
+  failed there) — both runs are subsets of the documented 13-14 set, as
+  anticipated. Delta vs the post-B baseline (1613–1614 / 13–14) is
+  exactly the +2 new passing tests.
+- **`npm run lint` / `npm run check-domains` / `npm run check-sync`**:
+  all exit 0. **`npx convex codegen`** ran with zero `convex/_generated`
+  diff (`git status convex/` clean).
+
+### Boundaries
+
+- 13 files: the four-minor scope (WealthScreen.tsx + test,
+  annualProvisioning.ts + test, both drivers, both i18n files) plus 5
+  docs state updates (this review's follow-up section, the task contract,
+  `docs/tasks/INDEX.md`, `project-status.md`,
+  `archive/refactor-state.md` ledger). `convex/` code untouched,
+  `package.json` untouched, no new reserve kinds, no drawdown / withdrawal
+  UX, no purpose tags, no schema change, no new dependencies. No Phase C
+  surface started.
+
+### Follow-up disposition
+
+**PASS, attempt 1.** All four claims independently confirmed closed with
+the claimed proof (fail-before/pass-after reproduced exactly at 25/27
+with the two claimed errors; byte-identical migration dir and
+sheet test; comment-only i18n in both files; both drivers hardened with
+the same tolerance pattern), the re-measured baseline is unchanged (tsc
+61 same set; tests 1616/13 ⊆ the documented set with the flake rotating;
+lint / check-domains / check-sync green; codegen clean), and nothing
+outside the four minors was touched. No new major or minor findings.
+Phase B is complete with all review comments closed; **Phase C stays not
+authorized** until its own contract is written.

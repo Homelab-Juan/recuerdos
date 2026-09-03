@@ -369,8 +369,10 @@ describe("watermark coverage", () => {
         userId,
         transactionId,
         pillar: "savings",
-        purpose: "fixed",
-        amount: 25,
+        purpose: "reserve_withdrawal",
+        amount: -50,
+        reserveId: emergencyFundId,
+        recurringId,
         order: 0,
         createdAt: now,
         updatedAt: now,
@@ -548,5 +550,77 @@ describe("watermark coverage", () => {
     );
     expect(docs).toHaveLength(1);
     expect(docs[0].kind).toBeUndefined();
+  });
+
+  it("applies an old-device finance_wealth_allocations payload without reserve references", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId,
+        name: "Cash",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const transactionId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        amount: 50,
+        kind: "expense",
+        occurredAt: now,
+        dayKey: "2026-07-01",
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const before = await getWatermark(t, userId);
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.sync.index.applyChanges, {
+        changes: [
+          {
+            tableName: "finance_wealth_allocations",
+            recordId: "legacy-alloc-line",
+            operation: "insert" as const,
+            // Pre-m0019 device payload: no `reserveId`/`recurringId` and only
+            // the pre-Phase-C purpose literals. Must still apply.
+            payload: {
+              userId,
+              transactionId,
+              pillar: "savings",
+              purpose: "fixed",
+              amount: 25,
+              order: 0,
+              createdAt: now,
+              updatedAt: now,
+            },
+            clientId: "legacy",
+            clientTimestamp: now,
+          },
+        ],
+      });
+
+    expect(result.rejected).toEqual([]);
+    expect(result.accepted).toEqual(["legacy-alloc-line"]);
+    const after = await getWatermark(t, userId);
+    expect(after).toBeGreaterThan(before);
+    const docs = await t.run((ctx) =>
+      ctx.db
+        .query("finance_wealth_allocations")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .collect()
+    );
+    expect(docs).toHaveLength(1);
+    expect(docs[0].purpose).toBe("fixed");
+    expect(docs[0].reserveId).toBeUndefined();
+    expect(docs[0].recurringId).toBeUndefined();
   });
 });

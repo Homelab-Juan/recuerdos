@@ -275,6 +275,8 @@ export const financeWealthAllocations = sqliteTable("finance_wealth_allocations"
   amount: real("amount").notNull(),
   goalId: text("goal_id"),
   assetId: text("asset_id"),
+  reserveId: text("reserve_id"),
+  recurringId: text("recurring_id"),
   order: integer("order").notNull(),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),

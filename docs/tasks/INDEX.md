@@ -44,6 +44,9 @@ Finance parity workstream (Excel workbook parity):
 10. [`finance-actuarial-emergency-runway`](finance-actuarial-emergency-runway.md) — Actuarial emergency runway calculus (3/6/12 mo) & net savings capacity.
 11. [`finance-weekly-installment-agenda`](finance-weekly-installment-agenda.md) — Weekly BNPL, loan & installment payment agenda with weekly subtotals.
 12. [`finance-life-sphere-cost-centers`](finance-life-sphere-cost-centers.md) — Life-sphere cost-center categorization & aggregate totalizers.
+Sinking-funds replacement workstream (wealth):
+
+13. [`finance-sinking-funds-replacement-phase-c`](finance-sinking-funds-replacement-phase-c.md) — contract drafted 2026-09-02, **NOT authorized** (authorization is a separate explicit user decision resolving the contract's 4 open questions, then build + independent review — same rhythm as B): due-date drawdown (`drawDown` op, plan book only), partial drawdown, catch-up + one-tap top-up, cycle reset, emergency-withdrawal UX with coverage-impact panel (consumes A1's `redistributeAfterWithdrawal`), distinct ledger `purpose` tags (`m0019` additive `reserveId`/`recurringId`), truthful caps `available = totalAllocated − withdrawn`; ADR-05 records the derived-ledger decisions. Depends on: Phase A1 (done, review PASS) + Phase B (done, review PASS 0/0).
 
 ## deferred
 
