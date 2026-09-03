@@ -19,4 +19,17 @@ describe('Recurrentes screen contract', () => {
     expect(SOURCE).toContain('Alert.alert')
     expect(SOURCE).toContain('onConfirm')
   })
+
+  it('draws only the covered amount for under-covered obligations and disables the offer at covered = 0 (Scope 3)', () => {
+    // Call-site clamp: drawOfferFor clamps through drawdownOfferFor over the
+    // matched obligation's A1 cycle (covered for catch_up/shortfall, the full
+    // posted payment otherwise); covered = 0 renders a disabled,
+    // non-actionable offer; the fromAccount remainder is surfaced display-only
+    // in the confirm step.
+    expect(SOURCE).toContain('drawdownOfferFor(cycle, payment.amount)')
+    expect(SOURCE).toContain('amount: offer.amount')
+    expect(SOURCE).toContain('drawOffer.noCoverage')
+    expect(SOURCE).toContain("label={t('finance.recurring_draw_down_no_coverage')}")
+    expect(SOURCE).toContain('finance.recurring_draw_down_partial_remainder')
+  })
 })

@@ -34,7 +34,7 @@ import { useFinancePlanningData, useRecurringForm, useRecurringYearGrid, useWeal
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
-import { formatFinanceAmount, formatFinanceSignedAmount, nextOccurrenceForLoan, nextOccurrenceForRecurring } from '../utils';
+import { drawdownOfferFor, formatFinanceAmount, formatFinanceSignedAmount, nextOccurrenceForLoan, nextOccurrenceForRecurring } from '../utils';
 import { useAnnualProvisioning } from '../hooks/useAnnualProvisioning';
 import { AnnualProvisioningCard } from '../components/AnnualProvisioningCard';
 
@@ -418,7 +418,7 @@ function RecurringCardRow({
   isDragging?: boolean;
   suppressPress?: boolean;
   onEdit: () => void;
-  drawOffer?: { amount: number; onConfirm: () => void } | null;
+  drawOffer?: { amount: number; noCoverage: boolean; onConfirm: () => void } | null;
 }) {
   const { colors } = useTheme();
   const scale = useSharedValue(1);
@@ -539,12 +539,21 @@ function RecurringCardRow({
               <PiggyBank size={14} color={colors.primary} />
               <Caption color="subtext">{t('finance.recurring_draw_down')}</Caption>
             </View>
-            <Button
-              label={`${t('finance.recurring_draw_down_confirm')} · ${formatFinanceAmount(drawOffer.amount)}`}
-              variant="secondary"
-              fullWidth={false}
-              onPress={drawOffer.onConfirm}
-            />
+            {drawOffer.noCoverage ? (
+              <Button
+                label={t('finance.recurring_draw_down_no_coverage')}
+                variant="secondary"
+                fullWidth={false}
+                disabled
+              />
+            ) : (
+              <Button
+                label={`${t('finance.recurring_draw_down_confirm')} · ${formatFinanceAmount(drawOffer.amount)}`}
+                variant="secondary"
+                fullWidth={false}
+                onPress={drawOffer.onConfirm}
+              />
+            )}
           </View>
         ) : null}
       </TouchableOpacity>
@@ -591,17 +600,48 @@ export function RecurrentesScreen() {
     return ids;
   }, [annualProvisioning.data?.obligations]);
 
-  const drawOfferFor = (recurring: RecurringRow): { amount: number; onConfirm: () => void } | null => {
+  const accountMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const acc of accounts) {
+      map.set(String(acc.id), acc.name);
+    }
+    return map;
+  }, [accounts]);
+
+  const drawOfferFor = (recurring: RecurringRow): {
+    amount: number;
+    noCoverage: boolean;
+    onConfirm: () => void;
+  } | null => {
     if (!provisioningReserve || !provisioningIds.has(String(recurring.recurringId))) return null;
     const payment = planningTransactions.find((tx) => tx.recurringId !== undefined && String(tx.recurringId) === String(recurring.recurringId));
     if (!payment || Math.abs(payment.amount) <= 0) return null;
-    const amount = Math.abs(payment.amount);
+    // Scope 3: an under-covered obligation (catch_up / shortfall) draws only the
+    // covered amount — the uncovered remainder was already paid from the account
+    // inside the same ordinary payment; a fully covered obligation keeps drawing
+    // the full posted payment. At covered = 0 the offer is not actionable.
+    const cycle = annualProvisioning.data?.obligations.find(
+      (obligation) =>
+        String(obligation.parent.id) === String(recurring.recurringId) ||
+        obligation.children.some((child) => String(child.id) === String(recurring.recurringId)),
+    )?.cycle;
+    const offer = cycle
+      ? drawdownOfferFor(cycle, payment.amount)
+      : { amount: Math.abs(payment.amount), noCoverage: false, remainder: 0 };
+    const accountName = accountMap.get(String(payment.accountId)) ?? '—';
     return {
-      amount,
+      amount: offer.amount,
+      noCoverage: offer.noCoverage,
       onConfirm: () => {
+        const message = [
+          t('finance.recurring_draw_down_confirm_body', { name: recurring.name, amount: formatFinanceAmount(offer.amount) }),
+          ...(offer.remainder > 0
+            ? [t('finance.recurring_draw_down_partial_remainder', { remainder: formatFinanceAmount(offer.remainder), account: accountName })]
+            : []),
+        ].join('\n');
         Alert.alert(
           t('finance.recurring_draw_down_confirm_title'),
-          t('finance.recurring_draw_down_confirm_body', { name: recurring.name, amount: formatFinanceAmount(amount) }),
+          message,
           [
             { text: t('common.cancel'), style: 'cancel' },
             {
@@ -609,7 +649,7 @@ export function RecurrentesScreen() {
               onPress: () => {
                 void drawDownFromReserve({
                   emergencyFundId: provisioningReserve.id,
-                  amount,
+                  amount: offer.amount,
                   recurringId: String(recurring.recurringId),
                   transactionId: String(payment.id),
                 });
@@ -620,14 +660,6 @@ export function RecurrentesScreen() {
       },
     };
   };
-
-  const accountMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const acc of accounts) {
-      map.set(String(acc.id), acc.name);
-    }
-    return map;
-  }, [accounts]);
 
   const baseList = useMemo(
     () => buildUnifiedList(recurringRows, loanRows, currentUserId),

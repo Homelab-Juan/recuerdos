@@ -772,6 +772,9 @@ const en = {
     recurring_draw_down_confirm: "Apply",
     recurring_draw_down_confirm_title: "Apply to provisioning reserve",
     recurring_draw_down_confirm_body: "Apply {amount} for {name} to the provisioning reserve. Only the plan is reduced, not the account balance.",
+    // ── Partial drawdown (Scope 3) ──
+    recurring_draw_down_no_coverage: "No coverage",
+    recurring_draw_down_partial_remainder: "Remainder {remainder} from {account}",
     delete_budget_rule_title: "Delete rule",
     delete_budget_rule_confirm: "This will delete the budget rule. This cannot be undone.",
     recurring_name: "Name",
@@ -1108,6 +1111,9 @@ const en = {
     reserve_draw_down: "Apply",
     reserve_draw_down_confirm_title: "Apply to reserve",
     reserve_draw_down_confirm_body: "Apply {amount} for {name} to the provisioning reserve. Only the plan is reduced, not the account balance.",
+    // ── Partial drawdown (Scope 3) ──
+    reserve_draw_down_no_coverage: "No coverage",
+    reserve_draw_down_partial_remainder: "Remainder {remainder} from {account}",
     // ── Emergency fund (virtual allocation) ──
     emergency_fund_default_name: "Emergency fund",
     emergency_fund_create: "Create emergency fund",

@@ -74,6 +74,28 @@ Important unresolved/ambiguous contract point:
 
 - **`reserved(o)` population during replay is not unambiguously specified by the current Phase C contract.** ADR-05 and the contract say allocation rows are top-up events, withdrawals are pro-rata, and `provisioning_drawdown` lines target `line.recurringId` (child resolved to parent), but they do not precisely define how each allocation row is initially assigned among obligations versus `buffer` when replay begins, especially with multiple obligations, account-specific rows, legacy rows, and replacement updates. The contract must settle this once before implementation; future sessions must not infer it independently.
 
-Scope 2 status:
+## Phase C Scope 2: drawDown op + pure ledger model (done, `08f02384`)
 
-- `lib/finance/reserveLedger.ts` is untracked and in-flight. It was deliberately not opened, diffed, or summarized. Its API and behavior are **pending Scope 2**; do not rely on the contract’s proposed signatures as implemented facts until the file is reviewed after Scope 2 completes.
+- `lib/finance/reserveLedger.ts:18-247` — pure module: `withdrawnByReserve`, `effectivePool`, `availableForFund` (provably identical), `replayReserved(fund, allocations, lines, obligations, today)`.
+- `lib/repositories/finance/emergencyFundRepository.ts` — `drawDown({ userId, emergencyFundId, amount, recurringId, transactionId })`: guards `emergency_fund_not_found` / `emergency_fund_inactive` → `reserve_drawdown_wrong_kind` → `reserve_drawdown_exceeds_available` (clamped to `availableForFund`); reduces `totalAllocated` only, writes the `provisioning_drawdown` line, enqueues both, never touches balances.
+- `domains/finance/hooks/useWealthManagement.ts` — `drawDownFromReserve` callback (op + write-count-scope reload).
+- Offer surfaces (Scope 2, full posted payment as draw amount): `WealthScreen.tsx` provisioning reserve card next-due list; `RecurrentesScreen.tsx` recurring-row offer.
+
+Settled facts from Scope 2:
+
+- The draw amount passed to `drawDown` was the full posted payment — Scope 3 replaces that for under-covered obligations.
+- Both offer surfaces confirm via `Alert.alert` before calling `drawDownFromReserve` (decision #7 — never auto-post).
+
+## Phase C Scope 3: partial-drawdown workflow (done)
+
+- `domains/finance/utils/partialDrawdown.ts:1-33` — new pure helper `drawdownOfferFor(cycle, paymentAmount): { amount, noCoverage, remainder }` + `DrawdownOffer`; exported through `domains/finance/utils/index.ts`.
+- `WealthScreen.tsx:396-456` — reserve-card offer clamps through `drawdownOfferFor(obligation.cycle, payment.amount)`; `covered = 0` renders a disabled `reserve_draw_down_no_coverage` button; the confirm body appends the `reserve_draw_down_partial_remainder` line (model `fromAccount` + paying account name from `useAccounts`, `WealthScreen.tsx:79-85`).
+- `RecurrentesScreen.tsx:603-660` — `accountMap` (moved above) + `drawOfferFor` resolving the obligation's A1 `cycle` (parent or child id match) and clamping identically; `drawOffer.noCoverage` renders a disabled `recurring_draw_down_no_coverage` button; confirm body appends `recurring_draw_down_partial_remainder` (account name from `accountMap`).
+- i18n es+en: `wealth.reserve_draw_down_no_coverage` / `reserve_draw_down_partial_remainder` and `finance.recurring_draw_down_no_coverage` / `recurring_draw_down_partial_remainder`.
+- Tests: `domains/finance/utils/partialDrawdown.test.ts` (4) reuses A1's existing fixtures/pins (catch_up reserved 20 → `{ covered: 20, fromAccount: 80 }`; the A1 shortfall pin `{ covered: 0, fromAccount: 2000 }`; fully covered → full payment; underpaid edge clamps to the posted payment). Screen contract tests extended in `WealthScreen.test.ts` and `RecurrentesScreen.test.ts` (Scope 2 tests untouched).
+
+Settled facts from Scope 3:
+
+- `ObligationCycle.partialDrawdown` is `{ covered: number; fromAccount: number }` — `fromAccount` is the remainder AMOUNT (`due.amount − covered`), never an account name; the account name is resolved at the surface from the payment transaction's `accountId` (display-only, no transfer op, no extra write).
+- The clamp to `covered` lives at the call site (`drawdownOfferFor`), never inside `drawDown`; `availableForFund` stays the underlying safety net. `covered` is additionally clamped to the posted payment (underpaid edge — never draw more than the user paid).
+- `covered = 0` → the offer renders a disabled button with a short label on BOTH surfaces (consistent); the payment stands as paid from the account, nothing to draw.

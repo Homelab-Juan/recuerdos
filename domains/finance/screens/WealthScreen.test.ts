@@ -153,4 +153,16 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('wealth.reserve_draw_down_confirm_title')
     expect(SOURCE).toContain('Alert.alert')
   })
+
+  it('draws only the covered amount for under-covered obligations and disables the offer at covered = 0 (Scope 3)', () => {
+    // Call-site clamp: the draw amount comes from drawdownOfferFor over the
+    // obligation's A1 cycle (covered for catch_up/shortfall, the full posted
+    // payment otherwise); covered = 0 renders a disabled, non-actionable
+    // offer; the fromAccount remainder is surfaced display-only in confirm.
+    expect(SOURCE).toContain('drawdownOfferFor(obligation.cycle, payment.amount)')
+    expect(SOURCE).toContain('amount: offer.amount')
+    expect(SOURCE).toContain('offer.noCoverage')
+    expect(SOURCE).toContain("label={t('wealth.reserve_draw_down_no_coverage')}")
+    expect(SOURCE).toContain('wealth.reserve_draw_down_partial_remainder')
+  })
 })

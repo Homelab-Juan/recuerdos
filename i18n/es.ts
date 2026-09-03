@@ -774,6 +774,9 @@ const es = {
     recurring_draw_down_confirm: "Imputar",
     recurring_draw_down_confirm_title: "Imputar al fondo de previsión",
     recurring_draw_down_confirm_body: "Imputar {amount} de {name} al fondo de previsión. Solo se reduce el plan, no el saldo de las cuentas.",
+    // ── Partial drawdown (Scope 3) ──
+    recurring_draw_down_no_coverage: "Sin cobertura",
+    recurring_draw_down_partial_remainder: "Resto {remainder} desde {account}",
     delete_budget_rule_title: "Eliminar regla",
     delete_budget_rule_confirm: "Esta acción eliminará la regla de presupuesto. No se puede deshacer.",
     recurring_name: "Nombre",
@@ -1110,6 +1113,9 @@ const es = {
     reserve_draw_down: "Imputar",
     reserve_draw_down_confirm_title: "Imputar al fondo",
     reserve_draw_down_confirm_body: "Imputar {amount} de {name} al fondo de previsión. Solo se reduce el plan, no el saldo de las cuentas.",
+    // ── Partial drawdown (Scope 3) ──
+    reserve_draw_down_no_coverage: "Sin cobertura",
+    reserve_draw_down_partial_remainder: "Resto {remainder} desde {account}",
     // ── Emergency fund (virtual allocation) ──
     emergency_fund_default_name: "Fondo de emergencia",
     emergency_fund_create: "Crear fondo de emergencia",

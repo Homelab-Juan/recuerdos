@@ -57,3 +57,23 @@ The full suite was run once for this artifact. Known run-to-run variation in `sy
 - `npm run lint`: **pass** (exit 0; Expo lint and domain-boundary check)
 - `npm run check-domains`: **pass** (exit 0)
 - `npm run check-sync`: **pass** (exit 0; no tables with `timeField: _creationTime`)
+
+## Scope 3 start re-measurement (2026-09-03)
+
+Re-measured on the post-Scope-2 tree before Scope 3 implementation; matches the
+recorded baseline (0 new tsc errors, failures exactly the documented set).
+
+- TypeScript: **61 errors** — byte-identical set to the recorded breakdown
+  (verified via stash: only WealthScreen line numbers shifted +26).
+- Tests: **1,643 passed, 13 failed** (1,656 total; 181/8 files) — the same
+  documented 13-failure set.
+- `npm run lint` / `check-domains` / `check-sync`: all **exit 0**.
+
+## Scope 3 close (2026-09-03)
+
+- TypeScript: **61 errors**, 0 new (same set; +26 line shift in WealthScreen).
+- Tests: **1,649 passed, 13 failed** (1,662 total; 182/8 files) — 6 new tests
+  (4 `partialDrawdown.test.ts`, 2 screen contract tests); failures exactly the
+  documented set (two consecutive full runs).
+- `npm run lint` / `check-domains` / `check-sync`: all **exit 0**.
+- A1 goldens: `annualProvisioning.test.ts` 10/10 green, untouched.

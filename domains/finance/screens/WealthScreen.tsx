@@ -13,11 +13,11 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive, CalendarClock, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
-import { useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings, useTransactions } from '@/domains/finance/hooks'
+import { useAccounts, useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings, useTransactions } from '@/domains/finance/hooks'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose, TransactionRow } from '@/lib/types/finance'
 import { reservePaceForTarget } from '@/lib/finance/annualProvisioning'
-import { formatFinanceAmount } from '@/domains/finance/utils'
+import { drawdownOfferFor, formatFinanceAmount } from '@/domains/finance/utils'
 import { markPerformanceOnce } from '@/lib/performance/diagnostics'
 import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
 import type { InvestmentAssetType } from '@/lib/types/wealth'
@@ -76,6 +76,13 @@ export function WealthScreen() {
   // Posted installments gate the draw-down offer: a reserve can only be drawn
   // against a due the user has already paid (decision #7 — never auto-post).
   const { transactions: wealthTransactions } = useTransactions({})
+  // Scope 3: the paying account names behind the partial-drawdown remainder
+  // line (display-only — the remainder was paid inside the ordinary payment).
+  const { accounts: wealthAccounts } = useAccounts()
+  const wealthAccountNames = useMemo(
+    () => new Map<string, string>(wealthAccounts.map((account) => [String(account.id), account.name])),
+    [wealthAccounts],
+  )
   const recurringOptions = recurrings.map((r) => ({
     value: r.recurringId,
     label: `${r.name} · ${formatFinanceAmount(r.amount)} · ${recurringFrequencyLabel(r)}`,
@@ -389,7 +396,11 @@ export function WealthScreen() {
                                        .find(Boolean)
                                      ?? findPaymentForRecurring(obligation.parent.id, wealthTransactions);
                                    if (!payment || Math.abs(payment.amount) <= 0) return null;
-                                   const amount = Math.abs(payment.amount);
+                                   // Scope 3: an under-covered obligation draws only the covered
+                                   // amount; at covered = 0 the offer is not actionable (the
+                                   // payment stands as paid from the account, nothing to draw).
+                                   const offer = drawdownOfferFor(obligation.cycle, payment.amount);
+                                   const accountName = wealthAccountNames.get(String(payment.accountId)) ?? '—';
                                    return (
                                      <View key={`draw-${obligation.parent.id}`} style={styles.drawOfferRow}>
                                        <View style={styles.drawOfferInfo}>
@@ -398,31 +409,46 @@ export function WealthScreen() {
                                          </Caption>
                                          <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>{obligation.parent.name}</Body>
                                        </View>
-                                       <Button
-                                         label={`${t('wealth.reserve_draw_down')} · ${formatFinanceAmount(amount)}`}
-                                         variant="secondary"
-                                         fullWidth={false}
-                                         onPress={() => {
-                                           Alert.alert(
-                                             t('wealth.reserve_draw_down_confirm_title'),
-                                             t('wealth.reserve_draw_down_confirm_body', { name: obligation.parent.name, amount: formatFinanceAmount(amount) }),
-                                             [
-                                               { text: t('common.cancel'), style: 'cancel' },
-                                               {
-                                                 text: t('common.confirm'),
-                                                 onPress: () => {
-                                                   void drawDownFromReserve({
-                                                     emergencyFundId: fund.id,
-                                                     amount,
-                                                     recurringId: String(payment.recurringId ?? obligation.parent.id),
-                                                     transactionId: String(payment.id),
-                                                   }).then(reload);
+                                       {offer.noCoverage ? (
+                                         <Button
+                                           label={t('wealth.reserve_draw_down_no_coverage')}
+                                           variant="secondary"
+                                           fullWidth={false}
+                                           disabled
+                                         />
+                                       ) : (
+                                         <Button
+                                           label={`${t('wealth.reserve_draw_down')} · ${formatFinanceAmount(offer.amount)}`}
+                                           variant="secondary"
+                                           fullWidth={false}
+                                           onPress={() => {
+                                             const message = [
+                                               t('wealth.reserve_draw_down_confirm_body', { name: obligation.parent.name, amount: formatFinanceAmount(offer.amount) }),
+                                               ...(offer.remainder > 0
+                                                 ? [t('wealth.reserve_draw_down_partial_remainder', { remainder: formatFinanceAmount(offer.remainder), account: accountName })]
+                                                 : []),
+                                             ].join('\n');
+                                             Alert.alert(
+                                               t('wealth.reserve_draw_down_confirm_title'),
+                                               message,
+                                               [
+                                                 { text: t('common.cancel'), style: 'cancel' },
+                                                 {
+                                                   text: t('common.confirm'),
+                                                   onPress: () => {
+                                                     void drawDownFromReserve({
+                                                       emergencyFundId: fund.id,
+                                                       amount: offer.amount,
+                                                       recurringId: String(payment.recurringId ?? obligation.parent.id),
+                                                       transactionId: String(payment.id),
+                                                     }).then(reload);
+                                                   },
                                                  },
-                                               },
-                                             ],
-                                           );
-                                         }}
-                                       />
+                                               ],
+                                             );
+                                           }}
+                                         />
+                                       )}
                                      </View>
                                    );
                                  })}
