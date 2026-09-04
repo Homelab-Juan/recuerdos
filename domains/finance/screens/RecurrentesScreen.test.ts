@@ -16,7 +16,8 @@ describe('Recurrentes screen contract', () => {
     expect(SOURCE).toContain('drawOfferFor')
     expect(SOURCE).toContain('finance.recurring_draw_down')
     expect(SOURCE).toContain('finance.recurring_draw_down_confirm_title')
-    expect(SOURCE).toContain('Alert.alert')
+    expect(SOURCE).toContain('useConfirm')
+    expect(SOURCE).toContain('showConfirm')
     expect(SOURCE).toContain('onConfirm')
   })
 

@@ -1121,10 +1121,13 @@ const es = {
     total_investments: "Total en cuentas de inversión",
     // ── Reserves (multi-kind generalization of the emergency fund) ──
     reserve_kind_emergency: "Fondo de emergencia",
-    reserve_kind_provisioning: "Gastos anuales",
-    reserve_create_cta: "Fundar",
-    reserve_top_up: "Aportar",
-    // ── Reserve draw-down (Scope 2: due-date drawdown offer) ──
+     reserve_kind_provisioning: "Gastos anuales",
+     reserve_create_cta: "Fundar",
+     reserve_top_up: "Aportar",
+     emergency_withdrawal: "Retirada de emergencia",
+     emergency_withdrawal_pace_reduced: "Ritmo reducido tras una retirada de emergencia",
+     emergency_withdrawal_history_item: "Retirada de emergencia — cuota ajustada",
+     // ── Reserve draw-down (Scope 2: due-date drawdown offer) ──
     reserve_draw_down_due: "Vencimiento",
     reserve_draw_down: "Imputar",
     reserve_draw_down_confirm_title: "Imputar al fondo",

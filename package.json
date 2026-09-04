@@ -9,6 +9,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
+    "seed:phase-c": "echo 'Use npm run web, sign in, and open the app with ?seed=phase-c; the fixture must run inside Expo web SQLite.'",
     "lint": "expo lint && node scripts/check-domain-boundaries.js",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -86,6 +87,7 @@
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "^4.2.1",
     "@types/node": "^26.1.1",
     "@types/react": "~19.2.10",

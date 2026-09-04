@@ -164,6 +164,18 @@ Copy `.env.example` to `.env.local` (or use `npm run local:env:dev` /
 OAuth secrets (`AUTH_GITHUB_*`, `AUTH_GOOGLE_*`) are set in the Convex
 dashboard. Expo scheme: `recuerdos`.
 
+For GitHub OAuth, the GitHub OAuth App callback URL must point to the Convex
+site callback, not the app scheme:
+
+```text
+https://<deployment>.convex.site/api/auth/callback/github
+```
+
+The Convex callback then redirects to the native
+`recuerdos:///oauth/callback` URI used by the Android development build. Do not
+use this app URI as the GitHub callback URL. That bypasses Convex Auth, so the
+app receives no Convex verification code and cannot complete sign-in.
+
 ### Commands
 
 ```bash
@@ -178,7 +190,29 @@ npm run check-domains      # boundary check only
 npm run check-sync         # sync-schema _creationTime validation
 ```
 
+To capture the redacted native OAuth diagnostics while reproducing GitHub
+sign-in, run:
+
+```bash
+adb logcat -c
+adb logcat -s ReactNativeJS:V ReactNative:V
+```
+
+Look for log entries beginning with `[auth]`. They include URL origins, paths,
+and query-key names only; OAuth codes and tokens are not logged.
+
 ## Testing
+
+### Phase C dev fixture
+
+The reusable fixture is `scripts/seed-phase-c-dev-data.ts`. Web SQLite is an
+in-memory database owned by the Expo browser worker, so it must run in that
+same app process rather than in a separate Node process. Start with `npm run
+web`, sign in, then open the app URL with `?seed=phase-c` (for example
+`http://localhost:8081/?seed=phase-c`). The dev-only bootstrap calls
+`seedPhaseCData` after the initial restore pass and logs `[seed-phase-c] seeded`;
+rerunning it replaces only the stable Phase C fixture rows. `npm run
+seed:phase-c` prints this guidance.
 
 Vitest with the `edge-runtime` environment.
 

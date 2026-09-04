@@ -5,6 +5,7 @@ import { Badge, Body, Button, Caption, EmptyState, IconButton, ScreenSkeleton, T
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { useRouter } from 'expo-router';
 import {
   ArrowDownLeft,
@@ -20,7 +21,7 @@ import {
   Users,
 } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import {
@@ -551,7 +552,10 @@ function RecurringCardRow({
                 label={`${t('finance.recurring_draw_down_confirm')} · ${formatFinanceAmount(drawOffer.amount)}`}
                 variant="secondary"
                 fullWidth={false}
-                onPress={drawOffer.onConfirm}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  drawOffer.onConfirm();
+                }}
               />
             )}
           </View>
@@ -584,6 +588,7 @@ export function RecurrentesScreen() {
   );
   const recurringForm = useRecurringForm();
   const annualProvisioning = useAnnualProvisioning();
+  const { showConfirm } = useConfirm();
   const recurringYearGrid = useRecurringYearGrid();
   const dragGuardRef = useRef(false);
   // Draw-down offer (Scope 2, Open Q1b): a provisioning recurring whose
@@ -639,24 +644,20 @@ export function RecurrentesScreen() {
             ? [t('finance.recurring_draw_down_partial_remainder', { remainder: formatFinanceAmount(offer.remainder), account: accountName })]
             : []),
         ].join('\n');
-        Alert.alert(
-          t('finance.recurring_draw_down_confirm_title'),
+        showConfirm({
+          title: t('finance.recurring_draw_down_confirm_title'),
           message,
-          [
-            { text: t('common.cancel'), style: 'cancel' },
-            {
-              text: t('common.confirm'),
-              onPress: () => {
-                void drawDownFromReserve({
-                  emergencyFundId: provisioningReserve.id,
-                  amount: offer.amount,
-                  recurringId: String(recurring.recurringId),
-                  transactionId: String(payment.id),
-                });
-              },
-            },
-          ],
-        );
+          cancelLabel: t('common.cancel'),
+          confirmLabel: t('common.confirm'),
+          onConfirm: () => {
+            void drawDownFromReserve({
+              emergencyFundId: provisioningReserve.id,
+              amount: offer.amount,
+              recurringId: String(recurring.recurringId),
+              transactionId: String(payment.id),
+            });
+          },
+        });
       },
     };
   };

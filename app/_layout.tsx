@@ -11,6 +11,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { markPerformanceOnce, measurePerformanceOnce } from '@/lib/performance/diagnostics';
 import { markFirstFrame, startLocalBootstrap } from '@/lib/startup/startupCoordinator';
+import { useCurrentUserId } from '@/lib/auth';
 
 // Start SQLite setup as soon as the module is evaluated, instead of waiting
 // for the first React effect. It is intentionally not awaited by rendering:
@@ -21,6 +22,21 @@ void startLocalBootstrap().catch(err => {
 
 function AppContent() {
   useSyncEngine()
+  const userId = useCurrentUserId()
+
+  useEffect(() => {
+    if (!__DEV__ || typeof window === 'undefined' || !userId) return
+    if (new URLSearchParams(window.location.search).get('seed') !== 'phase-c') return
+    // Restore can still apply remote rows after identity becomes available.
+    // Seed after that pass so the fixture is the final local state in this
+    // deliberate dev-only verification session.
+    const timer = setTimeout(() => {
+      void import('@/scripts/seed-phase-c-dev-data')
+        .then(({ seedPhaseCData }) => seedPhaseCData(userId))
+        .catch((error) => console.error('[seed-phase-c] failed', error))
+    }, 3000)
+    return () => clearTimeout(timer)
+  }, [userId])
 
   return <AppShell />
 }

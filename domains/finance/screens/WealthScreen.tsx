@@ -177,7 +177,7 @@ export function WealthScreen() {
         {/* ─── Resumen tab: Ahorros + Inversiones ─── */}
         <SwipeableTabs.Screen title={t('wealth.summary')}>
           <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-            {annualProvisioning.data && annualProvisioning.data.obligations.length > 0 ? <AnnualProvisioningCard data={annualProvisioning.data} /> : null}
+            {annualProvisioning.data && annualProvisioning.data.obligations.length > 0 ? <AnnualProvisioningCard data={annualProvisioning.data} onTopUp={(amount) => { setTopUpPrefill(amount); if (provisioningReserve) setTopUpReserve(provisioningReserve) }} /> : null}
             {/* Top Savings Summary Card */}
             {wealthTotals.savingsAccountsTotal > 0 || orderedSavingsGoals.length > 0 ? (
               <View style={styles.topSummaryWrapper}>

@@ -1,12 +1,12 @@
 import { View, StyleSheet } from 'react-native'
-import { Badge, Body, Caption, Micro } from '@/shared/ui/components'
+import { Badge, Body, Button, Caption, Micro } from '@/shared/ui/components'
 import { formatFinanceAmount, provisioningFlagFor } from '../utils'
 import { useTheme } from '@/shared/ui/theme'
 import { t, getLocale } from '@/i18n'
 import type { AnnualProvisioning } from '../hooks/useAnnualProvisioning'
 import { nextOccurrenceForRecurring } from '../utils'
 
-export function AnnualProvisioningCard({ data }: { data: AnnualProvisioning }) {
+export function AnnualProvisioningCard({ data, onTopUp }: { data: AnnualProvisioning; onTopUp?: (amount: number) => void }) {
   const { colors } = useTheme()
   const formatDay = (key: string) => new Intl.DateTimeFormat(getLocale() === 'es' ? 'es' : 'en', { day: 'numeric', month: 'short' }).format(new Date(`${key}T12:00:00`))
   const status = (value: string) => t(`finance.annual_status_${value}` as never)
@@ -38,7 +38,12 @@ export function AnnualProvisioningCard({ data }: { data: AnnualProvisioning }) {
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Body style={{ fontWeight: '700' }}>{parent.name}</Body>
-                  {flag ? <Badge tone={flag.tone} label={formatFinanceAmount(flag.gap)} /> : null}
+                  {flag ? (
+                    <>
+                      <Badge tone={flag.tone} label={formatFinanceAmount(flag.gap)} />
+                      {onTopUp ? <Button label={t('wealth.reserve_top_up')} variant="secondary" fullWidth={false} onPress={() => onTopUp(flag.gap)} /> : null}
+                    </>
+                  ) : null}
                 </View>
                 <Caption color="subtext">{t('finance.annual_provisioning_total')}: {formatFinanceAmount(children.reduce((sum, child) => sum + child.amount, 0))} · {status(cycle.state)}</Caption>
                 <Caption color="subtext">{t('finance.annual_next_due')}: {children[0] ? formatDay(children.map((child) => nextDayKey(child)).sort()[0]!) : '—'} · {t('finance.annual_shortfall')}: {formatFinanceAmount(cycle.shortfall)}</Caption>

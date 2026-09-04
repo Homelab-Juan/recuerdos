@@ -79,14 +79,16 @@ export function PopupOverlay({
       <Pressable
         style={{
           ...StyleSheet.absoluteFill,
+          zIndex: 0,
           backgroundColor: withAlpha(colors.onSurface ?? colors.text, resolvedBackdropOpacity),
         }}
         onPress={onClose}
       />
       
-      {/* Content wrapper with NO inner touch bounds unless elements use them */}
-      <View style={contentWrapperStyle} pointerEvents="box-none">
-        <View style={{ width: '100%', alignItems: isBottomSheet ? 'stretch' : 'center' }} pointerEvents="auto">
+      {/* Keep the sheet above the backdrop on web, where sibling stacking is not
+          guaranteed by the native Modal implementation. */}
+      <View style={[contentWrapperStyle, { zIndex: 1 }]} pointerEvents="auto">
+        <View style={{ width: '100%', alignItems: isBottomSheet ? 'stretch' : 'center' }}>
           {isBottomSheet ? (
             <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }} pointerEvents="none">
               <View

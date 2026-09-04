@@ -466,6 +466,16 @@ describe('emergencyFundRepository.drawDown', () => {
     await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 100, recurringId: 'rec-1', transactionId: 'tx-1' })).resolves.toMatchObject({ data: { totalAllocated: 400 } });
   });
 
+  it('treats a repeated confirmation for the same payment as idempotent', async () => {
+    state.tables.set(financeEmergencyFunds, [provisioningFundRow({ totalAllocated: 500 })]);
+
+    await emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 100, recurringId: 'rec-1', transactionId: 'tx-1' });
+    const retry = await emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 100, recurringId: 'rec-1', transactionId: 'tx-1' });
+
+    expect(retry).toMatchObject({ data: { totalAllocated: 400 }, queued: false });
+    expect(state.tables.get(financeWealthAllocations)).toHaveLength(1);
+  });
+
   it('rejects a non-positive amount', async () => {
     state.tables.set(financeEmergencyFunds, [provisioningFundRow({ totalAllocated: 500 })]);
     await expect(emergencyFundRepository.drawDown({ userId: USER, emergencyFundId: 'fund-convex-2' as never, amount: 0, recurringId: 'rec-1', transactionId: 'tx-1' })).rejects.toMatchObject({ code: 'reserve_drawdown_exceeds_available' });

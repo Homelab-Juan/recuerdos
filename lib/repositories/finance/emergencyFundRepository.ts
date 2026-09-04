@@ -408,7 +408,16 @@ async function drawDown(params: {
   // The available pool is the plan book net of recorded reserve withdrawals,
   // never the account balance. A drawdown may not exceed it (decision #2).
   const lines = await wealthRepository.listReserveLedgerLines(userId, [fund.id])
-  if (!Number.isFinite(amount) || amount <= 0 || amount > availableForFund(fund, lines) + 0.0001) {
+  // Confirmation callbacks can be invoked twice before the first reload hides
+  // the offer. Treat the same payment/obligation pair as an idempotent retry.
+  if (lines.some((line) =>
+    line.purpose === 'provisioning_drawdown' &&
+    String(line.transactionId) === String(transactionId) &&
+    String(line.recurringId) === String(recurringId))) {
+    return { data: fund, queued: false }
+  }
+  const available = availableForFund(fund, lines)
+  if (!Number.isFinite(amount) || amount <= 0 || amount > available + 0.0001) {
     fail('reserve_drawdown_exceeds_available')
   }
 
