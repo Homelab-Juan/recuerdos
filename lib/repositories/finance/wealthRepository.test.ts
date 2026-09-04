@@ -200,6 +200,7 @@ describe('wealth repository reserve ledger read (m0019)', () => {
     const lines = await wealthRepository.listReserveLedgerLines(USER, ['res-1', 'res-2'])
     expect(lines.map((l) => l.id).sort()).toEqual(['line-a', 'line-b', 'line-c'])
     const b = lines.find((l) => l.id === 'line-b')
+    // `createdAt` rides along: the reserve-ledger replay orders events by it (ADR-05).
     expect(b).toEqual({
       id: 'line-b',
       pillar: 'savings',
@@ -208,6 +209,7 @@ describe('wealth repository reserve ledger read (m0019)', () => {
       recurringId: 'rec-2',
       reserveId: 'res-2',
       order: 0,
+      createdAt: 100,
     })
   })
 

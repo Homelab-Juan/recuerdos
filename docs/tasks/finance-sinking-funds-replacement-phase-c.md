@@ -189,7 +189,12 @@ first as the plumbing every other scope reads and writes):
     per-obligation `reserved(o)` + unattributed `buffer`, a deterministic
     replay over the existing tables (decision #1): events in `createdAt`
     order = allocation rows (`+row.amount`; each row is a top-up line — the
-    `topUp` op appends, `:345-375`; the `update`-with-allocations
+    `topUp` op appends, `:345-375`; each top-up is immediately distributed
+    across obligations in proportion to annual-target share, using
+    `targets[i] / totalTarget`, and lands in each obligation's `reserved(o)`;
+    only genuinely unattributable funding, such as a top-up when there are no
+    obligations with a positive total target, remains in `buffer`; the
+    `update`-with-allocations
     replacement `:425-436` is a coarse reset the replay tolerates by
     clamping at the end), `reserve_withdrawal` lines (`−W` attributed
     pro-rata `w_o = W·r_o/Σr`, decision #4; `Σr = 0` → the documented A1

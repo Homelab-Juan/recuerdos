@@ -16,11 +16,16 @@ three existing tables; **no new table** is introduced:
   `withdrawn(fund)` is the sum of the line amounts tagged
   `reserve_withdrawal` (emergency withdrawals) for that reserve.
 - **Per-obligation `reserved(o)`** — the planning fiction that feeds A1's
-  pace math — is a deterministic replay over the existing tables: allocation
-  rows as top-up events, `reserve_withdrawal` lines attributed pro-rata
-  (`w_o = W · reserved(o) / Σ reserved`, the locked report §5.2 rule), and
-  `provisioning_drawdown` lines attributed specifically to the obligation
-  their `recurringId` references. No cross-netting between obligations.
+  pace math — is a deterministic replay over the existing tables: each
+  allocation-row top-up event is immediately distributed across obligations
+  in proportion to annual-target share (`targets[i] / totalTarget`), landing
+  directly in each obligation's `reserved(o)`; only genuinely unattributable
+  funding, such as a top-up when there are no obligations with a positive
+  total target, remains in `buffer`. `reserve_withdrawal` lines are attributed
+  pro-rata (`w_o = W · reserved(o) / Σ reserved`, the locked report §5.2
+  rule), and `provisioning_drawdown` lines are attributed specifically to the
+  obligation their `recurringId` references. No cross-netting between
+  obligations.
 - **Drawdowns (due-date releases) reduce the plan book only.** A
   `drawDown` op reduces `totalAllocated` by the covered amount and records a
   `provisioning_drawdown` line on the payment transaction; the virtual

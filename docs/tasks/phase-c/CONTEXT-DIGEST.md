@@ -107,5 +107,18 @@ Settled facts from Scope 3:
 - `domains/finance/screens/WealthScreen.tsx` — reserve-card next-due list: same gap chip on the row + a one-tap "Top up" `Button` (only for flagged rows) that opens the existing `EmergencyFundTopUpSheet` via `setTopUpPrefill(cycle.shortfall); setTopUpReserve(reserve)`; the sheet is passed `prefillAmount={topUpPrefill}`. New `topUpPrefill` state (header top-up resets it to `undefined`). Actions stacked in a new `drawOfferActions` column. Scope 2/3 draw-down offer + its i18n untouched.
 - `domains/finance/components/wealth/EmergencyFundTopUpSheet.tsx` — new optional `prefillAmount?: number` prop; the init `useEffect` now seeds `distributionValues` through `seedDistributionValues(...)` (base = current allocations + greedy prefill). No `topUp` op change; `canSave` (`amount ≥ totalAllocated`) and capacity clamps preserved.
 - i18n es+en: `wealth.reserve_top_up` (es "Aportar" / en "Top up"). The chip is a bare gap amount (no new string).
-- Statelessness: no new stored field. A top-up before the due date re-derives through the existing pure `obligationCycle` (A1) on the next reload via the existing write-count plumbing — no bespoke refresh path. NOTE: `useAnnualProvisioning` sources every `obligationCycle` with `reserved = 0` (it reads `finance_recurring` only, not the reserve ledger), so the chip's gap reflects pace-vs-due, not ledger `reserved`; a top-up updates the reserve card's `totalAllocated`/`remaining` via `useWealthManagement` (reserve tables) but does not change the chip's gap value. No rewire of the ledger (would rework Scope 2/3's shared offer).
+- Statelessness: no new stored field. A top-up before the due date re-derives through the existing pure `obligationCycle` (A1) on the next reload via the existing write-count plumbing — no bespoke refresh path. `useAnnualProvisioning` now supplies each cycle with `reserved(o)` from `replayReserved`, so chip gaps and partial-drawdown coverage reflect the reserve ledger; the reserve card's `totalAllocated`/`remaining` continues to reload via `useWealthManagement`.
 - Tests: `partialDrawdown.test.ts` +7 (flag ×4 reusing A1 fixtures, prefill ×3); `WealthScreen.test.ts` +1 (chip+top-up wiring); new `AnnualProvisioningCard.test.ts` (chip contract). Scope 2/3 screen tests untouched.
+
+## Phase C gap fix: replayed reserve coverage (done, 2026-09-03)
+
+- `useAnnualProvisioning` reads the active provisioning reserve, top-up
+  allocation rows, and tagged reserve ledger lines, then calls `replayReserved`
+  once before building all `obligationCycle` values.
+- The hook tracks `finance_emergency_funds`,
+  `finance_emergency_fund_allocations`, and `finance_wealth_allocations` for
+  local write-count invalidation.
+- `listReserveLedgerLines` preserves `createdAt` for deterministic replay
+  ordering; the type is optional for compatibility with existing callers.
+- Integration tests cover funded partial coverage and chip/offer propagation,
+  an unfunded fresh reserve, and the W=400 pro-rata example.

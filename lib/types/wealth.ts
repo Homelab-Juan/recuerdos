@@ -18,6 +18,8 @@ export type WealthAllocationLine = {
   reserveId?: string
   recurringId?: string
   order: number
+  /** Row timestamp — the reserve-ledger replay orders events by it (ADR-05). */
+  createdAt?: number
 }
 
 export type ActiveGoalForAllocation = {

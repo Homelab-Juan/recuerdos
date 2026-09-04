@@ -92,3 +92,18 @@ recorded baseline (0 new tsc errors, failures exactly the documented set).
 - The previously recorded 61-error baseline was resolved in the current
   worktree. The historical baseline above is retained for auditability; it no
   longer describes the current TypeScript state.
+
+## Replay integration (2026-09-03)
+
+- TypeScript: **0 errors**.
+- Targeted Scope 2-4 suites: **106 passed, 0 failed** across 10 files.
+- Full suite: **1,660 passed, 15 failed** (1,675 total; 191 files). The
+  documented Phase C baseline is **13 failures** across the original 8-file
+  set. The immediate pre-change run also had two separately tracked failures
+  in `domains/home/HomeScreen.test.ts` and
+  `domains/finance/hooks/useFinanceScreenData.test.ts`; both passed at the
+  Scope 4 close commit and therefore are not part of the documented baseline.
+  Relative to that immediate pre-change run, the delta is the four new
+  replay-integration tests, with no new failures from this task.
+- `npm run lint`, `npm run check-domains`, and `npm run check-sync`: all exit 0.
+- A1 pure-model goldens: **10/10**; no expectations changed there.
