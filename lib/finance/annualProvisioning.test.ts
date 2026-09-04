@@ -7,8 +7,10 @@ import {
   redistributeAfterWithdrawal,
   reservePaceForTarget,
   sumMonthlyQuotas,
+  wasResetByDrawdown,
   type Obligation,
 } from './annualProvisioning';
+import { replayReserved, type ReserveLedgerLine } from './reserveLedger';
 import { monthsBetween } from './goalPace';
 import { nextOccurrenceForRecurring } from '@/domains/finance/utils/recurrenceTiming';
 import type { Recurring } from '@/lib/types/finance';
@@ -76,6 +78,28 @@ function goldenSplitFixture(): Obligation[] {
     ...flat.map((recurring) => ({ recurring, children: [recurring] })),
     { recurring: parent, children: [july, october] },
   ];
+}
+
+function fundedGoldenGroups() {
+  return goldenSplitFixture().map((obligation, index) => {
+    const parentId = `parent-${index}`;
+    const parent = { ...obligation.recurring, id: parentId };
+    const children = obligation.children.map((child, childIndex) => ({
+      ...child,
+      id: `${parentId}-child-${childIndex}`,
+    }));
+    return { parent, children };
+  });
+}
+
+function fullyDrawnLines(groups: ReturnType<typeof fundedGoldenGroups>): ReserveLedgerLine[] {
+  return groups.flatMap((group) => group.children.map((child, index) => ({
+    amount: -child.amount,
+    purpose: 'provisioning_drawdown',
+    reserveId: 'provisioning',
+    recurringId: child.id,
+    createdAt: new Date(2025, (child.monthOfYear ?? 1) - 1, child.dayOfMonth ?? 1).getTime() + index,
+  })));
 }
 
 describe('annual provisioning', () => {
@@ -189,5 +213,74 @@ describe('annual provisioning', () => {
     expect(shortfall.state).toBe('shortfall');
     expect(shortfall.partialDrawdown).toEqual({ covered: 0, fromAccount: 2000 });
     expect(obligationCycle({ recurring: item(100, 1, 'Inactive', false), children: [] }, { obligation: { recurring: item(100, 1, 'Inactive', false), children: [] }, today }, today).state).toBe('dormant');
+  });
+
+  it('resets a fully drawn funded reserve to flat pace after the due date', () => {
+    const groups = fundedGoldenGroups();
+    const obligations = groups.map(({ parent, children }) => ({ recurring: parent, children }));
+    const lines = fullyDrawnLines(groups);
+    const replay = replayReserved(
+      { id: 'provisioning', kind: 'provisioning', totalAllocated: 2852.79 },
+      [{ amount: 2852.79, createdAt: 100 }],
+      lines,
+      obligations,
+      new Date('2026-01-02T00:00:00Z'),
+    );
+    expect(replay.reserved['parent-0']).toBeCloseTo(0, 4);
+    const states = obligations.map((obligation) => ({
+      obligation,
+      reserved: replay.reserved[obligation.recurring.id!] ?? 0,
+      today: new Date('2026-01-02T00:00:00Z'),
+      ledgerLines: lines,
+    }));
+    expect(quotaForObligation(obligations[0]!, states[0]!, states[0]!.today)).toBeCloseTo(300 / 12, 4);
+    expect(sumMonthlyQuotas(obligations, states, states[0]!.today)).toBeCloseTo(237.7325, 4);
+  });
+
+  it('does not carry an unrecovered shortfall into the next cycle pace', () => {
+    const group = fundedGoldenGroups()[0]!;
+    const obligations = [{ recurring: group.parent, children: group.children }];
+    const drawdown = -50;
+    const lines: ReserveLedgerLine[] = [{
+      amount: drawdown,
+      purpose: 'provisioning_drawdown',
+      reserveId: 'provisioning',
+      recurringId: group.children[0]!.id,
+      createdAt: new Date('2026-07-01T00:00:00Z').getTime(),
+    }];
+    const replay = replayReserved(
+      { id: 'provisioning', kind: 'provisioning', totalAllocated: 50 },
+      [{ amount: 50, createdAt: 100 }],
+      lines,
+      obligations,
+      new Date('2026-07-02T00:00:00Z'),
+    );
+    const state = {
+      obligation: obligations[0]!,
+      reserved: replay.reserved[group.parent.id],
+      today: new Date('2026-07-02T00:00:00Z'),
+      ledgerLines: lines,
+    };
+    expect(obligationCycle(obligations[0]!, state, state.today).plannedMonthly).toBeCloseTo(300 / 12, 4);
+  });
+
+  it('recognizes only a matching due-date drawdown as a cycle reset signal', () => {
+    const obligation = { recurring: { ...item(100, 7), id: 'parent' }, children: [{ ...item(100, 7), id: 'child' }] };
+    const due = new Date('2026-07-01T00:00:00Z');
+    const line: ReserveLedgerLine = { amount: -100, purpose: 'provisioning_drawdown', recurringId: 'child', createdAt: due.getTime() };
+    expect(wasResetByDrawdown(obligation, [line], due)).toBe(true);
+    expect(wasResetByDrawdown(obligation, [{ ...line, createdAt: new Date('2026-07-03T00:00:00Z').getTime() }], due)).toBe(true);
+    expect(wasResetByDrawdown(obligation, [{ ...line, createdAt: new Date('2026-07-28T00:00:00Z').getTime() }], due)).toBe(true);
+    expect(wasResetByDrawdown(obligation, [], due)).toBe(false);
+    expect(wasResetByDrawdown(obligation, [{ ...line, createdAt: new Date('2026-06-30T00:00:00Z').getTime() }], due)).toBe(false);
+    expect(wasResetByDrawdown(obligation, [{ ...line, createdAt: new Date('2026-08-01T00:00:00Z').getTime() }], due)).toBe(false);
+    expect(wasResetByDrawdown(obligation, [{ ...line, recurringId: 'other' }], due)).toBe(false);
+  });
+
+  it('keeps an unfunded obligation on normal pace after a lapsed due date', () => {
+    const obligation = { recurring: item(100, 7), children: [item(100, 7)] };
+    const lapsed = new Date('2026-08-02T00:00:00Z');
+    const state = { obligation, reserved: 0, today: lapsed, ledgerLines: [] };
+    expect(quotaForObligation(obligation, state, lapsed)).toBeCloseTo(100 / 10, 4);
   });
 });

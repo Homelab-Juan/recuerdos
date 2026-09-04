@@ -10,6 +10,7 @@ export type WealthAllocationPurpose = SavingsAllocationPurpose | InvestmentAlloc
 
 export type WealthAllocationLine = {
   id?: string
+  transactionId?: string
   pillar: WealthPillar
   purpose: WealthAllocationPurpose
   amount: number

@@ -159,6 +159,6 @@ export const wealthRepository = {
     if (reserveIds.length === 0) return []
     const db = await getDb()
     const rows = await db.select().from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), inArray(financeWealthAllocations.reserveId, reserveIds), inArray(financeWealthAllocations.purpose, ['emergency_fund', 'reserve_withdrawal', 'provisioning_drawdown'])))
-    return rows.map((row) => ({ id: row.id, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), ...(row.reserveId ? { reserveId: row.reserveId } : {}), ...(row.recurringId ? { recurringId: row.recurringId } : {}), order: row.order, createdAt: row.createdAt }))
+    return rows.map((row) => ({ id: row.id, transactionId: row.transactionId, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), ...(row.reserveId ? { reserveId: row.reserveId } : {}), ...(row.recurringId ? { recurringId: row.recurringId } : {}), order: row.order, createdAt: row.createdAt }))
   },
 }

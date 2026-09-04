@@ -12,7 +12,7 @@ import { useTheme } from '@/shared/ui/theme'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive, CalendarClock, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
-import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, GoalContributionSheet } from '@/domains/finance/components'
+import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, EmergencyWithdrawalSheet, GoalContributionSheet } from '@/domains/finance/components'
 import { useAccounts, useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings, useTransactions } from '@/domains/finance/hooks'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose, TransactionRow } from '@/lib/types/finance'
@@ -53,6 +53,7 @@ export function WealthScreen() {
   // the plain top-up, e.g. from the reserve header).
   const [topUpPrefill, setTopUpPrefill] = useState<number | undefined>(undefined)
   const [selectedReserve, setSelectedReserve] = useState<ReserveSummary | null>(null)
+  const [withdrawalReserve, setWithdrawalReserve] = useState<ReserveSummary | null>(null)
   const [goalContribution, setGoalContribution] = useState<GoalProgress | null>(null)
     const [recurringGoalPickerVisible, setRecurringGoalPickerVisible] = useState(false)
   const [selectedGoal, setSelectedGoal] = useState<GoalProgress | null>(null)
@@ -322,6 +323,12 @@ export function WealthScreen() {
                                 />
                               </View>
                             </View>
+                            {isProvisioning ? <Button
+                              label={t('wealth.emergency_withdrawal')}
+                              variant="secondary"
+                              fullWidth={false}
+                              onPress={() => setWithdrawalReserve(item.reserve)}
+                            /> : null}
 
                             {/* Metrics Grid */}
                             <View style={styles.metricsGrid}>
@@ -362,6 +369,7 @@ export function WealthScreen() {
                                 <Caption color="subtext">
                                   {`${t('wealth.annual_provisioning_monthly')}: ${formatFinanceAmount(pace)}`}
                                 </Caption>
+                                {annualPlan?.ledgerLines.some((line) => line.purpose === 'reserve_withdrawal' && line.reserveId === fund.id) ? <Caption style={{ color: colors.actionEdit }}>{t('wealth.emergency_withdrawal_pace_reduced')}</Caption> : null}
                               </View>
                             ) : null}
 
@@ -897,8 +905,22 @@ export function WealthScreen() {
         allocations={selectedReserve.allocations}
         savingsAccounts={savingsAccounts}
         onUpdate={async (data) => { await updateEmergencyFund({ emergencyFundId: selectedReserve.fund.id, ...data }); await reload() }}
-        onDelete={async () => { await deactivateEmergencyFund(selectedReserve.fund.id); setSelectedReserve(null); await reload() }}
-      /> : null}
+         onDelete={async () => { await deactivateEmergencyFund(selectedReserve.fund.id); setSelectedReserve(null); await reload() }}
+         onEmergencyWithdrawal={() => { setSelectedReserve(null); setWithdrawalReserve(selectedReserve) }}
+         ledgerLines={annualProvisioning.data?.ledgerLines.filter((line) => line.reserveId === selectedReserve.fund.id)}
+         provisioning={annualProvisioning.data}
+         transactions={wealthTransactions.map((transaction) => ({ id: String(transaction.id), name: transaction.name }))}
+       /> : null}
+       {withdrawalReserve ? <EmergencyWithdrawalSheet
+         visible
+         onClose={() => setWithdrawalReserve(null)}
+         fund={withdrawalReserve.fund}
+         allocations={withdrawalReserve.allocations}
+         accounts={savingsAccounts}
+         ledgerLines={annualProvisioning.data?.ledgerLines ?? []}
+         provisioning={annualProvisioning.data}
+         onComplete={async () => { await reload() }}
+       /> : null}
       <Sheet visible={goalTypeSheetVisible} onClose={() => setGoalTypeSheetVisible(false)} title={t('finance.goals_add')} mode="list">
         <SheetSection label={t('finance.goal_type_label')}>
           <View style={{ gap: 8 }}>

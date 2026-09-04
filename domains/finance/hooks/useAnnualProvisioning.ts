@@ -14,6 +14,7 @@ export type AnnualProvisioning = {
   obligations: Array<ProvisioningObligation & ObligationState & { cycle: ObligationCycle }>
   yearPlan: YearPlan
   targetQuota?: number
+  ledgerLines: WealthAllocationLine[]
 }
 
 /**
@@ -48,6 +49,7 @@ export function buildAnnualProvisioning(input: {
     obligation: { recurring: group.parent, children: group.children },
     reserved: replay ? (replay.reserved[String(group.parent.id)] ?? 0) : 0,
     today,
+    ledgerLines: lines,
   }))
   const obligations = baseStates.map((state) => ({
     ...state,
@@ -61,6 +63,7 @@ export function buildAnnualProvisioning(input: {
     targetQuota: quotaForTarget(yearPlan.total, allObligations, baseStates, today),
     obligations,
     yearPlan,
+    ledgerLines: lines,
   }
 }
 

@@ -1,6 +1,7 @@
 import { planMonthlyContribution } from './goalPace';
 import type { Recurring } from '@/lib/types/finance';
 import { nextOccurrenceForRecurring } from '@/domains/finance/utils/recurrenceTiming';
+import type { ReserveLedgerLine } from './reserveLedger';
 
 type RecurringWithId = Recurring & { id?: string };
 
@@ -11,6 +12,7 @@ export type ObligationState = {
   reserved?: number;
   userTargetOverride?: number;
   today: Date;
+  ledgerLines?: ReserveLedgerLine[];
 };
 
 export type ProvisioningState = 'covered' | 'catch_up' | 'shortfall' | 'dormant';
@@ -58,6 +60,30 @@ function cycleStart(next: Date): string {
   return dayKey(new Date(next.getFullYear() - 1, next.getMonth(), next.getDate()));
 }
 
+function sameCalendarMonth(left: Date, right: Date): boolean {
+  return left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth();
+}
+
+export function wasResetByDrawdown(
+  obligation: Obligation,
+  lines: ReserveLedgerLine[],
+  previousDue: Date,
+): boolean {
+  const childIds = new Set(obligation.children
+    .map((child) => (child as RecurringWithId).id)
+    .filter((id): id is string => id != null)
+    .map(String));
+  if ((obligation.recurring as RecurringWithId).id != null) {
+    childIds.add(String((obligation.recurring as RecurringWithId).id));
+  }
+  return lines.some((line) => line.purpose === 'provisioning_drawdown'
+    && line.recurringId != null
+    && childIds.has(String(line.recurringId))
+    && line.createdAt != null
+    && sameCalendarMonth(new Date(line.createdAt), previousDue));
+}
+
 export function quotaForObligation(
   obligation: Obligation,
   state: ObligationState,
@@ -65,6 +91,16 @@ export function quotaForObligation(
 ): number {
   const due = nextDue({ ...state, obligation, today });
   if (!due) return 0;
+  // `nextDue` is strictly future, so immediately after a due date the next
+  // cycle otherwise appears to have only 11 months left. An empty reserve at
+  // that boundary is a fresh cycle, not an instruction to catch up.
+  const previousDue = new Date(due.date);
+  previousDue.setFullYear(previousDue.getFullYear() - 1);
+  if ((state.reserved ?? 0) <= 0
+    && today > previousDue
+    && wasResetByDrawdown(obligation, state.ledgerLines ?? [], previousDue)) {
+    return obligation.recurring.amount / 12;
+  }
   return planMonthlyContribution(
     {
       targetAmount: obligation.recurring.amount,

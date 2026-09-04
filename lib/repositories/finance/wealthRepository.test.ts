@@ -203,6 +203,7 @@ describe('wealth repository reserve ledger read (m0019)', () => {
     // `createdAt` rides along: the reserve-ledger replay orders events by it (ADR-05).
     expect(b).toEqual({
       id: 'line-b',
+      transactionId: 'tx-1',
       pillar: 'savings',
       purpose: 'provisioning_drawdown',
       amount: -126.82,

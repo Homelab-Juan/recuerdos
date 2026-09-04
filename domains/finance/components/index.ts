@@ -56,6 +56,7 @@ export { GoalDetailSheet } from './wealth/GoalDetailSheet';
 export { EmergencyFundTopUpSheet } from './wealth/EmergencyFundTopUpSheet';
 export type { EmergencyFundTopUpSheetProps } from './wealth/EmergencyFundTopUpSheet';
 export { EmergencyFundDetailSheet } from './wealth/EmergencyFundDetailSheet';
+export { EmergencyWithdrawalSheet } from './wealth/EmergencyWithdrawalSheet';
 export { GoalContributionSheet } from './wealth/GoalContributionSheet';
 export type { GoalContributionSheetProps } from './wealth/GoalContributionSheet';
 export { PillarPickerModal } from './create/PillarPickerModal';
