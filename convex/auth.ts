@@ -15,6 +15,8 @@ export const { auth, signIn, signOut, store } = convexAuth({
     GitHub({
       clientId: process.env.AUTH_GITHUB_ID,
       clientSecret: process.env.AUTH_GITHUB_SECRET,
+      // GitHub now sends this RFC 9207 issuer in authorization responses.
+      issuer: "https://github.com/login/oauth",
     }),
     Google({
       clientId: process.env.AUTH_GOOGLE_ID,
@@ -23,6 +25,9 @@ export const { auth, signIn, signOut, store } = convexAuth({
   ],
   callbacks: {
     async redirect({ redirectTo }) {
+      console.info('[auth] validating OAuth redirect', {
+        redirectTo: redirectTo.replace(/([?&]code=)[^&]*/g, '$1[redacted]'),
+      });
       const isAllowed =
         ALLOWED_REDIRECT_EXACT.includes(redirectTo) ||
         ALLOWED_REDIRECT_PREFIXES.some((prefix) => redirectTo.startsWith(prefix));
