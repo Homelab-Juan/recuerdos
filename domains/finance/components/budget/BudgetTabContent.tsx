@@ -14,11 +14,11 @@
 // The "Mi presupuesto" default is shown as the default name in
 // the CreateBudgetModal prefill, localized at the call site.
 
-import { Body, Button, IconButton, Micro } from '@/shared/ui/components';
+import { Body, Button, IconButton, Micro, TitleM } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { useTheme } from '@/shared/ui/theme';
-import { Circle, CircleCheck, Copy, Edit2, Share2, Trash2 } from 'lucide-react-native';
+import { Circle, CircleCheck, Copy, Edit2, RefreshCw, Share2, Trash2 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
@@ -30,6 +30,7 @@ import {
   useBudgets,
   useDuplicateBudget,
   useSetActiveBudget,
+  useSyncBudgetWithRecurrings,
   useUpdateBudget,
   type BudgetRow,
 } from '../../hooks';
@@ -98,7 +99,7 @@ function BudgetSettingsModal({
       destructive: true,
       onConfirm: doArchive,
     });
-  }, [budget, archiveBudget, onClose, busy]);
+  }, [budget, archiveBudget, onClose, busy, showConfirm]);
 
   if (!budget) return null;
 
@@ -154,10 +155,12 @@ export function BudgetTabContent() {
   const { budgets } = useBudgets();
   const { active } = useActiveBudgetRow();
   const { setActiveBudget } = useSetActiveBudget();
+  const syncBudget = useSyncBudgetWithRecurrings();
   const [createOpen, setCreateOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<BudgetRow | null>(null);
   const [sharingBudget, setSharingBudget] = useState<BudgetRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const { duplicateBudget } = useDuplicateBudget();
 
   const handleSetActive = useCallback(
@@ -174,6 +177,19 @@ export function BudgetTabContent() {
     },
     [busy, setActiveBudget],
   );
+
+  const handleSyncActive = useCallback(async () => {
+    if (syncing || !active) return;
+    setSyncing(true);
+    try {
+      await syncBudget({ budgetId: active._id });
+      Alert.alert(t('finance.budget_sync_title'), t('finance.budget_sync_success'));
+    } catch (e) {
+      Alert.alert(t('common.error'), String(e));
+    } finally {
+      setSyncing(false);
+    }
+  }, [syncing, syncBudget, active]);
 
   const handleDuplicate = useCallback(
     async (budget: BudgetRow) => {
@@ -210,6 +226,9 @@ export function BudgetTabContent() {
   return (
     <View style={styles.container}>
       <View style={styles.sectionHeader}>
+        <View style={{ flex: 1 }}>
+          <TitleM style={{ fontWeight: '700' }}>{t('finance.tab_plantillas')}</TitleM>
+        </View>
         <Button
           variant="secondary"
           label={`+ ${t('finance.budget_create')}`}
@@ -231,6 +250,7 @@ export function BudgetTabContent() {
                 key={b._id}
                 title={b.name}
                 density="compact"
+                style={isActive ? { borderColor: colors.primary, borderWidth: 1.5 } : undefined}
                 subtitle={
                   isActive
                     ? t('finance.budget_active_badge')
@@ -255,50 +275,55 @@ export function BudgetTabContent() {
                   </Pressable>
                 }
               >
-                {/* Two rows of 2 actions each */}
-                <View style={styles.actionRows}>
-                  <View style={styles.actionRow}>
+                {/* Horizontal row of actions */}
+                <View style={styles.actionsContainer}>
+                  <IconButton
+                    icon={<Edit2 size={16} />}
+                    tone="edit"
+                    onPress={() => setEditingBudget(b)}
+                    accessibilityLabel={t('finance.budget_rename')}
+                    style={styles.actionBtn}
+                  />
+                  <IconButton
+                    icon={<Copy size={16} />}
+                    tone="neutral"
+                    onPress={() => handleDuplicate(b)}
+                    accessibilityLabel={t('finance.budget_duplicate')}
+                    style={styles.actionBtn}
+                  />
+                  {isActive && (
                     <IconButton
-                      icon={<Edit2 size={16} />}
-                      tone="edit"
-                      onPress={() => setEditingBudget(b)}
-                      accessibilityLabel={t('finance.budget_rename')}
+                      icon={<RefreshCw size={16} />}
+                      tone="primary"
+                      onPress={handleSyncActive}
+                      accessibilityLabel={t('finance.budget_sync')}
                       style={styles.actionBtn}
                     />
+                  )}
+                  {isOwn && (
                     <IconButton
-                      icon={<Copy size={16} />}
-                      tone="neutral"
-                      onPress={() => handleDuplicate(b)}
-                      accessibilityLabel={t('finance.budget_duplicate')}
+                      icon={<Share2 size={16} />}
+                      tone="primary"
+                      onPress={() => setSharingBudget(b)}
+                      accessibilityLabel={t('finance.budget_share')}
                       style={styles.actionBtn}
                     />
-                  </View>
-                  <View style={styles.actionRow}>
-                    {isOwn && (
-                      <IconButton
-                        icon={<Share2 size={16} />}
-                        tone="primary"
-                        onPress={() => setSharingBudget(b)}
-                        accessibilityLabel={t('finance.budget_share')}
-                        style={styles.actionBtn}
-                      />
-                    )}
-                    <IconButton
-                      icon={<Trash2 size={16} />}
-                      tone="danger"
-                      onPress={() =>
-                        showConfirm({
-                          title: t('finance.budget_archive'),
-                          message: t('finance.budget_archive_confirm'),
-                          confirmLabel: t('finance.budget_archive'),
-                          destructive: true,
-                          onConfirm: () => setEditingBudget(b),
-                        })
-                      }
-                      accessibilityLabel={t('finance.budget_archive')}
-                      style={styles.actionBtn}
-                    />
-                  </View>
+                  )}
+                  <IconButton
+                    icon={<Trash2 size={16} />}
+                    tone="danger"
+                    onPress={() =>
+                      showConfirm({
+                        title: t('finance.budget_archive'),
+                        message: t('finance.budget_archive_confirm'),
+                        confirmLabel: t('finance.budget_archive'),
+                        destructive: true,
+                        onConfirm: () => setEditingBudget(b),
+                      })
+                    }
+                    accessibilityLabel={t('finance.budget_archive')}
+                    style={styles.actionBtn}
+                  />
                 </View>
               </DataCard>
             );
@@ -327,29 +352,27 @@ export function BudgetTabContent() {
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 4,
     gap: 12,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 8,
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
   },
   list: {
     gap: 10,
   },
-  actionRows: {
-    gap: 4,
-    alignSelf: 'flex-end',
-  },
-  actionRow: {
+  actionsContainer: {
     flexDirection: 'row',
-    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+    marginTop: 4,
   },
   actionBtn: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
   },
   emptyState: {
     paddingVertical: 24,
@@ -385,3 +408,4 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 });
+

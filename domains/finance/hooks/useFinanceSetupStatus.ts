@@ -2,10 +2,12 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
 import { accountRepository } from '@/lib/repositories/finance/accountRepository'
+import { useWriteCount } from '@/lib/repositories/writeCounter'
 import type { AccountRow } from '@/lib/types/finance'
 
 export function useFinanceSetupStatus() {
   const userId = useCurrentUserId()
+  const writeCount = useWriteCount(['finance_accounts', 'share_grants'])
   const [accounts, setAccounts] = useState<AccountRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -45,7 +47,7 @@ export function useFinanceSetupStatus() {
     }
   }, [userId])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, writeCount])
 
   const accountCount = accounts.length
 

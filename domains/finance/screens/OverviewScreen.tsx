@@ -97,62 +97,7 @@ export function OverviewScreen() {
         />
       </View>
 
-      {/* Top headline summary card */}
-      <View style={styles.topSummaryWrapper}>
-        <View
-          style={[
-            styles.summaryCard,
-            {
-              borderColor: colors.border,
-              backgroundColor: colors.card,
-              shadowColor: '#000',
-            },
-          ]}
-        >
-          <View style={styles.summaryCol}>
-            <Caption color="subtext" style={styles.summaryLabel}>
-              {t('finance.total').toUpperCase()}
-            </Caption>
-            <Body
-              style={[
-                styles.summaryTotalAmount,
-                { color: netWorth < 0 ? colors.danger : colors.text },
-              ]}
-            >
-              {signedAmount(netWorth)}
-            </Body>
-          </View>
-
-          <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
-
-          <View style={styles.summaryCol}>
-            <Caption color="subtext" style={styles.summaryLabel}>
-              {t('finance.balance_checking_net').toUpperCase()}
-            </Caption>
-            <Body
-              style={[
-                styles.summaryTotalAmount,
-                { color: availableAfterObligations < 0 ? colors.danger : colors.text },
-              ]}
-            >
-              {signedAmount(availableAfterObligations)}
-            </Body>
-          </View>
-
-          <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
-
-          <View style={styles.summaryCol}>
-            <Caption color="subtext" style={styles.summaryLabel}>
-              {`${t('finance.balance_savings').toUpperCase()} + ${t('finance.balance_investments').toUpperCase()}`}
-            </Caption>
-            <Body style={[styles.summaryTotalAmount, { color: colors.success }]}>
-              {signedAmount(savingsAndInvestments)}
-            </Body>
-          </View>
-        </View>
-      </View>
-
-      {/* TOTAL section card */}
+      {/* Hero Financial Health / Net Worth card */}
       <DataCardSection style={styles.sectionCard} density="compact">
         <View style={styles.cardHeader}>
           <View style={styles.headerLeft}>
@@ -181,16 +126,19 @@ export function OverviewScreen() {
         <View style={styles.metricsGrid}>
           <View style={styles.metricCell}>
             <Caption color="subtext" style={styles.metricLabel}>
-              {t('finance.balance_checking').toUpperCase()}
+              {t('finance.total').toUpperCase()}
             </Caption>
             <Body
               style={[
                 styles.metricValue,
-                { color: checkingBalance < 0 ? colors.danger : colors.text, fontWeight: '700' },
+                { color: netWorth < 0 ? colors.danger : colors.text, fontWeight: '700' },
               ]}
             >
-              {signedAmount(checkingBalance)}
+              {signedAmount(netWorth)}
             </Body>
+            <Micro color="subtext">
+              {`${t('finance.balance_checking')} ${amount(checkingBalance)}`}
+            </Micro>
           </View>
           <View style={styles.metricCell}>
             <Caption color="subtext" style={styles.metricLabel}>
@@ -397,40 +345,6 @@ const styles = StyleSheet.create({
   monthNavWrapper: {
     marginHorizontal: 12,
     marginBottom: 12,
-  },
-  topSummaryWrapper: {
-    marginHorizontal: 12,
-    marginBottom: 12,
-  },
-  summaryCard: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  summaryCol: {
-    flex: 1,
-    gap: 4,
-  },
-  summaryLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.4,
-  },
-  summaryDivider: {
-    width: 1,
-    height: 36,
-    marginHorizontal: 8,
-  },
-  summaryTotalAmount: {
-    fontSize: 18,
-    fontWeight: '800',
   },
   sectionCard: {
     marginHorizontal: 12,

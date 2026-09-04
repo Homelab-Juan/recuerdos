@@ -24,13 +24,14 @@ describe('Overview screen visual contract', () => {
     expect(source).toMatch(/import\s*\{[\s\S]*?\bInfo\b[\s\S]*?\}\s+from\s+'lucide-react-native'/);
   });
 
-  it('renders the top headline summary card with three columns', () => {
-    expect(source).toContain('topSummaryWrapper');
-    expect(source).toContain('summaryCard');
-    expect(source).toContain('summaryCol');
-    expect(source).toContain('summaryDivider');
-    expect(source).toContain('summaryLabel');
-    expect(source).toContain('summaryTotalAmount');
+  it('renders the consolidated hero financial health card without redundant top summary bar', () => {
+    expect(source).not.toContain('topSummaryWrapper');
+    expect(source).not.toContain('summaryCard');
+    expect(source).toContain('finance.total_balance');
+    expect(source).toContain('finance.total');
+    expect(source).toContain('finance.balance_checking_net');
+    expect(source).toContain('finance.balance_savings');
+    expect(source).toContain('overview_view_accounts');
   });
 
   it('does not reference the legacy StatCard/StatIcon primitives', () => {

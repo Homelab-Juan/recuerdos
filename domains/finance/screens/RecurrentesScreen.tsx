@@ -1032,25 +1032,56 @@ function RecurringYearGridView({
   year: number;
 }) {
   const { colors } = useTheme();
+  const [expanded, setExpanded] = useState(false);
   if (!data) return null;
   const rows = categories.filter((category) => data.yearTotalByCategory[String(category.id)] !== undefined);
+  if (rows.length === 0) return null;
+
   return (
     <View style={[styles.yearGridCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <Body style={{ fontWeight: '800' }}>{t('finance.recurring_year_grid')}</Body>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View>
-          <View style={styles.yearGridRow}>
-            <Caption style={styles.yearGridName} color="subtext">{t('finance.category')}</Caption>
-            {Array.from({ length: 12 }, (_, index) => <Caption key={index} style={styles.yearGridCell} color="subtext">{index + 1}</Caption>)}
-          </View>
-          {rows.map((category) => (
-            <View key={String(category.id)} style={styles.yearGridRow}>
-              <Caption style={styles.yearGridName}>{category.name}</Caption>
-              {Array.from({ length: 12 }, (_, index) => <Caption key={index} style={styles.yearGridCell}>{formatFinanceAmount(data.byCategoryMonth[String(category.id)]?.[`${year}-${String(index + 1).padStart(2, '0')}`] ?? 0)}</Caption>)}
-            </View>
-          ))}
+      <Pressable
+        onPress={() => setExpanded((p) => !p)}
+        style={styles.yearGridHeader}
+        accessibilityRole="button"
+        accessibilityLabel={t('finance.recurring_year_grid')}
+      >
+        <View style={styles.yearGridHeaderTitle}>
+          <Body style={{ fontWeight: '800' }}>{t('finance.recurring_year_grid')}</Body>
+          <Badge tone="neutral" label={`${rows.length}`} />
         </View>
-      </ScrollView>
+        <IconButton
+          icon={expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          tone="neutral"
+          onPress={() => setExpanded((p) => !p)}
+          accessibilityLabel={expanded ? t('common.collapse') : t('common.expand')}
+          style={styles.actionButton}
+        />
+      </Pressable>
+
+      {expanded ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View>
+            <View style={styles.yearGridRow}>
+              <Caption style={styles.yearGridName} color="subtext">{t('finance.category')}</Caption>
+              {Array.from({ length: 12 }, (_, index) => (
+                <Caption key={index} style={styles.yearGridCell} color="subtext">
+                  {index + 1}
+                </Caption>
+              ))}
+            </View>
+            {rows.map((category) => (
+              <View key={String(category.id)} style={styles.yearGridRow}>
+                <Caption style={styles.yearGridName}>{category.name}</Caption>
+                {Array.from({ length: 12 }, (_, index) => (
+                  <Caption key={index} style={styles.yearGridCell}>
+                    {formatFinanceAmount(data.byCategoryMonth[String(category.id)]?.[`${year}-${String(index + 1).padStart(2, '0')}`] ?? 0)}
+                  </Caption>
+                ))}
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      ) : null}
     </View>
   );
 }
@@ -1095,6 +1126,16 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 8,
     marginBottom: 12,
+  },
+  yearGridHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  yearGridHeaderTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   yearGridRow: {
     flexDirection: 'row',

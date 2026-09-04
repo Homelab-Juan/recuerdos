@@ -1,5 +1,4 @@
 
-import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
 import { t } from '@/i18n';
 import { Body, EmptyState, ScreenSkeleton, SwipeableTabs } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
@@ -32,32 +31,22 @@ import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 
-/** Tablet/web cutoff for the table/planning view. The "useResponsiveLayout"
- *  hook reports `compact: true` below 380px width. We use a
- *  separate constant (768px) so a small phone in landscape still
- *  gets the bubbles/list toggle only. */
-const TABLE_MIN_WIDTH = 768;
-
 type ViewMode = PresupuestoViewMode;
 
 function ViewToggleGroup({
   value,
-  showTable,
   onChange,
 }: {
   value: ViewMode;
-  showTable: boolean;
   onChange: (next: ViewMode) => void;
 }) {
   const { colors } = useTheme();
   const options: { key: ViewMode; icon: typeof List; label: string }[] = [
     { key: 'bubble', icon: LayoutGrid, label: t('finance.budget_view_bubble') },
     { key: 'list', icon: List, label: t('finance.budget_view_list') },
+    { key: 'table', icon: Table, label: t('finance.budget_view_table') },
+    { key: 'funding', icon: WalletCards, label: t('finance.budget_view_funding') },
   ];
-  if (showTable) {
-    options.push({ key: 'table', icon: Table, label: t('finance.budget_view_table') });
-  }
-  options.push({ key: 'funding', icon: WalletCards, label: t('finance.budget_view_funding') });
   return (
     <View
       style={[
@@ -106,8 +95,6 @@ export function BudgetScreen() {
   if (tree) lastTreeRef.current = tree;
   const visibleTree = tree ?? lastTreeRef.current;
   const { viewMode, setViewMode } = useBudgetViewMode();
-  const { width } = useResponsiveLayout();
-  const showTableOption = width >= TABLE_MIN_WIDTH;
   const tableGrid = useBudgetYearGrid(tableYear);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
@@ -222,20 +209,19 @@ export function BudgetScreen() {
         <>
           <View style={styles.toolbarRow}>
             <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <Pressable onPress={goToPrevYear} style={styles.arrowButton}>
+              <Pressable onPress={goToPrevYear} style={styles.arrowButton} accessibilityRole="button" accessibilityLabel={t('finance.previous_year')}>
                 <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
               </Pressable>
               <View style={styles.monthLabelContainer}>
                 <Body style={styles.monthLabel} numberOfLines={1}>{tableYear}</Body>
               </View>
-              <Pressable onPress={goToNextYear} style={styles.arrowButton}>
+              <Pressable onPress={goToNextYear} style={styles.arrowButton} accessibilityRole="button" accessibilityLabel={t('finance.next_year')}>
                 <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
               </Pressable>
             </View>
-            <BudgetSwitcher />
+            <BudgetSwitcher compact />
             <ViewToggleGroup
               value={viewMode}
-              showTable={showTableOption}
               onChange={setViewMode}
             />
             <TouchableOpacity
@@ -285,7 +271,6 @@ export function BudgetScreen() {
             <BudgetSwitcher compact />
             <ViewToggleGroup
               value={viewMode}
-              showTable={showTableOption}
               onChange={setViewMode}
             />
           </View>
