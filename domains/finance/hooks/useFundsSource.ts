@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { t } from '@/i18n'
 import { useCurrentUserId } from '@/lib/auth'
 import { goalRepository } from '@/lib/repositories'
-import { emergencyFundRepository } from '@/lib/repositories'
+import { emergencyFundRepository, wealthRepository } from '@/lib/repositories'
 import { useWriteCount } from '@/lib/repositories/writeCounter'
 import { hasValidWithdrawalAllocation, withdrawalTotal } from '@/lib/finance/wealthAccounting'
+import { availableForFund } from '@/lib/finance/reserveLedger'
 import type { WealthAllocationLine, WealthPillar } from '@/lib/types/wealth'
 import { useWealthAllocationPriority } from './useWealthAllocationPriority'
 
@@ -14,7 +15,7 @@ export type ReserveSource = {
   available: number
 }
 
-export type FundSourceLine = WealthAllocationLine & { label: string; sourceId?: string }
+export type FundSourceLine = WealthAllocationLine & { label: string }
 
 export type UseFundsSourceResult = {
   lines: FundSourceLine[]
@@ -60,7 +61,7 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
       goalRepository.list(userId, { active: true, pillar }),
       goalRepository.listWithProgress(userId, pillar),
       emergencyFundRepository.list(userId),
-    ]).then(([goalRows, progressRows, funds]) => {
+    ]).then(async ([goalRows, progressRows, funds]) => {
       if (cancelled) return
       const progress = new Map(progressRows.map((row) => [row.goalId, row.currentValue]))
       setGoals(goalRows.map((goal) => ({
@@ -76,7 +77,13 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
       const activeReserves = pillar === 'savings'
         ? funds.filter((fund) => fund.isActive && fund.kind === 'emergency')
         : []
-      setReserves(activeReserves.map((fund) => ({ id: String(fund.id), name: fund.name, available: fund.totalAllocated })))
+      const reserveLines = await wealthRepository.listReserveLedgerLines(userId, activeReserves.map((fund) => String(fund.id)))
+      if (cancelled) return
+      setReserves(activeReserves.map((fund) => ({
+        id: String(fund.id),
+        name: fund.name,
+        available: availableForFund(fund, reserveLines),
+      })))
     })
     return () => { cancelled = true }
   }, [pillar, userId, writeCount])
@@ -111,7 +118,7 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     amount: -(amountsByGoal[reserve.id] ?? 0),
     order: index,
     label: reserve.name,
-    sourceId: reserve.id,
+    reserveId: reserve.id,
   } as FundSourceLine)), [amountsByGoal, reserves, pillar])
 
   const sourceLines = useMemo(() => [...reserveLines, ...goalLines], [reserveLines, goalLines])
@@ -128,7 +135,7 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
 
   const setAmount = useCallback((index: number, amount: number) => {
     const source = sourceLines[index]
-    const sourceId = source?.goalId ?? source?.sourceId
+    const sourceId = source?.goalId ?? source?.reserveId
     if (!sourceId) return
     const limit = goalLimits[sourceId] ?? 0
     setAmountsByGoal((prev) => ({ ...prev, [sourceId]: Math.min(Math.max(0, amount), limit) }))
@@ -158,7 +165,7 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
 
   const isValid = useMemo(() => {
     if (!hasValidWithdrawalAllocation(lines, Math.abs(transactionAmount))) return false
-    return sourceLines.every((line) => (line.amount ?? 0) >= -(goalLimits[line.goalId ?? line.sourceId ?? ''] ?? 0))
+    return sourceLines.every((line) => (line.amount ?? 0) >= -(goalLimits[line.goalId ?? line.reserveId ?? ''] ?? 0))
   }, [goalLimits, lines, sourceLines, transactionAmount])
 
   const reset = useCallback(() => {

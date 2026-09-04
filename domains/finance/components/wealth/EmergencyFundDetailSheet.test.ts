@@ -1,5 +1,9 @@
+import fs from 'fs'
+import path from 'path'
 import { describe, expect, it } from 'vitest'
 import { aggregateEmergencyFundAllocations } from './emergencyFundAllocations'
+
+const SOURCE = fs.readFileSync(path.join(__dirname, 'EmergencyFundDetailSheet.tsx'), 'utf8')
 
 describe('aggregateEmergencyFundAllocations', () => {
   it('combines multiple allocations from the same account', () => {
@@ -22,5 +26,13 @@ describe('aggregateEmergencyFundAllocations', () => {
     expect(aggregateEmergencyFundAllocations([
       { id: 'allocation-1' as never, userId: 'user-1' as never, emergencyFundId: 'fund-1' as never, accountId: 'deleted-account' as never, amount: 80, createdAt: 1, updatedAt: 1 },
     ], [])).toEqual([{ accountId: 'deleted-account', name: 'deleted-account', amount: 80 }])
+  })
+
+  it('renders drawdowns green and withdrawals amber in the reserve-ledger history', () => {
+    expect(SOURCE).toContain("line.purpose === 'reserve_withdrawal'")
+    expect(SOURCE).toContain('colors.actionEdit : colors.success')
+    expect(SOURCE).toContain("t('wealth.emergency_withdrawal_history_item')")
+    expect(SOURCE).toContain("t('wealth.provisioning_drawdown_history_item')")
+    expect(SOURCE).toContain('line.recurringId')
   })
 })

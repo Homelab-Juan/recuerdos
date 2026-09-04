@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import fs from 'fs'
+import path from 'path'
 import { redistributeAfterWithdrawal } from '@/lib/finance/annualProvisioning'
+
+const SOURCE = fs.readFileSync(path.join(__dirname, 'EmergencyWithdrawalSheet.tsx'), 'utf8')
 
 describe('EmergencyWithdrawalSheet contract', () => {
   it('uses the exact A1 redistribution output for its impact preview', () => {
@@ -19,5 +23,13 @@ describe('EmergencyWithdrawalSheet contract', () => {
     const cap = Math.max(0, 1000 - 250)
     expect(Math.min(cap, 2000)).toBe(750)
     expect(Math.max(0, 0)).toBe(0)
+  })
+
+  it('requires explicit confirmation and records the withdrawal through the dedicated flow', () => {
+    expect(SOURCE).toContain('footerActions={{ save:')
+    expect(SOURCE).toContain('onPress: () => void save()')
+    expect(SOURCE).toContain('performEmergencyWithdrawal({')
+    expect(SOURCE).toContain('reserveId: fund.id')
+    expect(SOURCE).not.toContain('emergencyFundRepository.')
   })
 })
