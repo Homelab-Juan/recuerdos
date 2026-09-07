@@ -94,6 +94,7 @@
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~57.0.0",
+    "expo-mcp": "~0.2.1",
     "knip": "^6.29.0",
     "postcss": "^8.5.8",
     "react-test-renderer": "^19.2.3",
