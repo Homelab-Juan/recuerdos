@@ -9,12 +9,12 @@ This document is the entry point. It doesn't duplicate each domain's content, it
 
 ## Documented domains
 
-- [Finance](./finance.md)
-- [Fitness](./fitness.md)
-- [Health](./health.md)
-- [Hogar](./hogar.md)
-- [Social](./social.md)
-- [Sync / local-first](./sync.md)
+- [Finance](./architecture/finance.md)
+- [Fitness](./architecture/fitness.md)
+- [Health](./architecture/health.md)
+- [Hogar](./architecture/hogar.md)
+- [Social](./architecture/social.md)
+- [Sync / local-first](./architecture/sync.md)
 
 ## Cross-cutting layers
 
