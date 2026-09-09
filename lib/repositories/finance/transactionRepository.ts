@@ -301,7 +301,8 @@ async function deleteTransaction(id: string): Promise<WriteResult<Transaction>> 
     .delete(financeWealthAllocations)
     .where(and(eq(financeWealthAllocations.userId, previousTransaction.userId), eq(financeWealthAllocations.transactionId, resolvedTransactionId)))
   for (const allocationRow of allocationRows) {
-    await enqueueWrite({ operation: 'delete', tableName: 'finance_wealth_allocations', recordId: allocationRow.id, payload: { id: allocationRow.id } })
+    const allocationDeleteId = allocationRow.convexId ?? String(allocationRow.id)
+    await enqueueWrite({ operation: 'delete', tableName: 'finance_wealth_allocations', recordId: allocationDeleteId, payload: { id: allocationDeleteId } })
   }
 
   await db
