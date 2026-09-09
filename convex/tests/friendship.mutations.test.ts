@@ -239,4 +239,64 @@ describe("friendship mutations", () => {
     expect(friendships).toHaveLength(0);
   });
 
+  describe("listFriends robustness", () => {
+    it("returns every friend past 100 rows on one side (no silent truncation)", async () => {
+      const { t, userA } = await createTestContext();
+
+      // Force every friendship onto the by_userLow scan by keeping only
+      // users whose id sorts after userA (canonical low/high is id-ordered).
+      const candidateIds = await t.run(async (ctx) => {
+        const ids: Id<"users">[] = [];
+        for (let i = 0; i < 300; i++) {
+          ids.push(await ctx.db.insert("users", {}));
+        }
+        return ids;
+      });
+      const lowSideIds = candidateIds
+        .filter((id) => id > userA)
+        .slice(0, 105);
+      expect(lowSideIds).toHaveLength(105);
+
+      await t.run(async (ctx) => {
+        for (const friendId of lowSideIds) {
+          await ctx.db.insert("social_friends", {
+            userLow: userA,
+            userHigh: friendId,
+            friendSince: Date.now(),
+          });
+        }
+      });
+
+      const friends = await asUser(t, userA).query(
+        api.social.friendships.listFriends,
+        {},
+      );
+      expect(friends).toHaveLength(105);
+    });
+
+    it("skips duplicate friendship rows instead of failing the whole query", async () => {
+      const { t, userA, userB } = await createTestContext();
+      await t.run(async (ctx) => {
+        const [userLow, userHigh] =
+          userA < userB ? [userA, userB] : [userB, userA];
+        await ctx.db.insert("social_friends", {
+          userLow,
+          userHigh,
+          friendSince: 1,
+        });
+        await ctx.db.insert("social_friends", {
+          userLow,
+          userHigh,
+          friendSince: 2,
+        });
+      });
+
+      const friends = await asUser(t, userA).query(
+        api.social.friendships.listFriends,
+        {},
+      );
+      expect(friends).toHaveLength(1);
+      expect(friends[0].friendUserId).toBe(userB);
+    });
+  });
 });
