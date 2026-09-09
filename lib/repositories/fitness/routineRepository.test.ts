@@ -349,3 +349,34 @@ describe('routineRepository.delete: cascades to workout logs and exercise notes 
     expect(noteDeletes[0].recordId).toBe('convex-note-1')
   })
 })
+
+describe('routineRepository.reorderExercises resolves convexIds (Bug B)', () => {
+  beforeEach(() => {
+    registerAllFitnessTables()
+    state.enqueued.length = 0
+    state.idCounter = 0
+  })
+
+  it('enqueues updates keyed by convexId after a sync writeback', async () => {
+    seedRoutine('r-1', 'convex-r-1')
+    seedExercise('ex-1', 'r-1', 'convex-ex-1', 0)
+    seedExercise('ex-2', 'r-1', 'convex-ex-2', 1)
+
+    await routineRepository.reorderExercises([
+      { id: 'ex-2' as ExerciseId, order: 0 },
+      { id: 'ex-1' as ExerciseId, order: 1 },
+    ])
+
+    const updates = state.enqueued.filter((e) => e.tableName === 'fitness_exercises')
+    expect(updates).toHaveLength(2)
+    expect(updates.every((e) => e.operation === 'update')).toBe(true)
+    // The server resolves updates by Convex _id, so a raw local id would reject.
+    expect(updates.map((e) => e.recordId).sort()).toEqual(['convex-ex-1', 'convex-ex-2'])
+    for (const u of updates) {
+      expect((u.payload as Record<string, unknown>).id).toBe(u.recordId)
+    }
+    const byId = Object.fromEntries(updates.map((u) => [u.recordId, u.payload as Record<string, unknown>]))
+    expect(byId['convex-ex-2'].order).toBe(0)
+    expect(byId['convex-ex-1'].order).toBe(1)
+  })
+})

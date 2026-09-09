@@ -508,11 +508,17 @@ async function reorderExercises(
   const updated = drizzleRowToRoutine(routine!)
 
   for (const item of items) {
+    const existing = await db
+      .select()
+      .from(fitnessExercises)
+      .where(eq(fitnessExercises.id, item.id))
+      .get()
+    const resolvedId = existing?.convexId ?? item.id
     await enqueueWrite({
       operation: 'update',
       tableName: 'fitness_exercises',
-      recordId: item.id,
-      payload: { id: item.id, order: item.order, updatedAt: now } as unknown as Record<string, unknown>,
+      recordId: resolvedId,
+      payload: { id: resolvedId, order: item.order, updatedAt: now } as unknown as Record<string, unknown>,
     })
   }
 
