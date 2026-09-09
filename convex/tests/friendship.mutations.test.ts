@@ -364,4 +364,72 @@ describe("friendship mutations", () => {
       });
     });
   });
+
+  describe("friend-request TTL expiry", () => {
+    async function sendThenExpire(
+      t: TestContext["t"],
+      fromUserId: Id<"users">,
+      toUserId: Id<"users">,
+    ) {
+      const sender = asUser(t, fromUserId);
+      const { requestId } = await sender.mutation(
+        api.social.friendRequests.sendFriendRequest,
+        { toUserId },
+      );
+      await t.run(async (ctx) => {
+        await ctx.db.patch(requestId, { expiresAt: Date.now() - 1000 });
+      });
+      return requestId;
+    }
+
+    async function readRequestStatus(
+      t: TestContext["t"],
+      requestId: Id<"social_friend_requests">,
+    ) {
+      return await t.run(async (ctx) => {
+        const request = await ctx.db.get(requestId);
+        return request?.status;
+      });
+    }
+
+    it("accepting an expired pending request resolves it as expired without creating a friendship", async () => {
+      const { t, userA, userB } = await createTestContext();
+      const requestId = await sendThenExpire(t, userA, userB);
+
+      const result = await asUser(t, userB).mutation(
+        api.social.friendRequests.acceptFriendRequest,
+        { requestId },
+      );
+      expect(result).toEqual({ requestId, status: "expired" });
+      expect(await readRequestStatus(t, requestId)).toBe("expired");
+
+      const friendships = await listFriendships(t);
+      expect(friendships).toHaveLength(0);
+    });
+
+    it("an expired pending request does not block an opposite-direction send", async () => {
+      const { t, userA, userB } = await createTestContext();
+      const firstRequestId = await sendThenExpire(t, userA, userB);
+
+      const second = await asUser(t, userB).mutation(
+        api.social.friendRequests.sendFriendRequest,
+        { toUserId: userA },
+      );
+      expect(second.created).toBe(true);
+      expect(second.requestId).not.toBe(firstRequestId);
+      expect(await readRequestStatus(t, firstRequestId)).toBe("expired");
+    });
+
+    it("rejecting an expired pending request resolves it as expired", async () => {
+      const { t, userA, userB } = await createTestContext();
+      const requestId = await sendThenExpire(t, userA, userB);
+
+      const result = await asUser(t, userB).mutation(
+        api.social.friendRequests.rejectFriendRequest,
+        { requestId },
+      );
+      expect(result).toEqual({ requestId, status: "expired" });
+      expect(await readRequestStatus(t, requestId)).toBe("expired");
+    });
+  });
 });

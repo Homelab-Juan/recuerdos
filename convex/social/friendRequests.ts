@@ -108,6 +108,13 @@ export const sendFriendRequest = mutation({
 
         if (!existingRequest || existingRequest.status !== "pending") {
           await ctx.db.delete(existingLock._id);
+        } else if (existingRequest.expiresAt <= Date.now()) {
+          // TTL lapsed: lazily expire so a stale pending can neither be
+          // acted on nor block a fresh opposite-direction send.
+          // markResolvedRequest clears the lock, so creation below proceeds
+          // unlocked. (No cron sweeps requests — expiry is enforced here, on
+          // the write path, like other time-based checks in this codebase.)
+          await markResolvedRequest(ctx, existingRequest, "expired", Date.now());
         } else if (
           existingRequest.fromUserId === fromUserId &&
           existingRequest.toUserId === args.toUserId
@@ -179,6 +186,18 @@ export const acceptFriendRequest = mutation({
     }
 
     const now = Date.now();
+    if (request.expiresAt <= now) {
+      // Stale pendings are not actionable: resolve as expired instead of
+      // creating a friendship. Returns the terminal status (like reject's
+      // non-pending path) rather than throwing, because a throw would roll
+      // back the expiry write — mutations are atomic.
+      await markResolvedRequest(ctx, request, "expired", now);
+      return {
+        requestId: request._id,
+        status: "expired" as const,
+      };
+    }
+
     if (existingFriendship) {
       await markResolvedRequest(ctx, request, "accepted", now);
       return {
@@ -224,7 +243,15 @@ export const rejectFriendRequest = mutation({
     }
 
     if (request.status === "pending") {
-      await markResolvedRequest(ctx, request, "rejected", Date.now());
+      const now = Date.now();
+      if (request.expiresAt <= now) {
+        await markResolvedRequest(ctx, request, "expired", now);
+        return {
+          requestId: request._id,
+          status: "expired" as const,
+        };
+      }
+      await markResolvedRequest(ctx, request, "rejected", now);
       return {
         requestId: request._id,
         status: "rejected" as const,
