@@ -239,4 +239,197 @@ describe("friendship mutations", () => {
     expect(friendships).toHaveLength(0);
   });
 
+  describe("listFriends robustness", () => {
+    it("returns every friend past 100 rows on one side (no silent truncation)", async () => {
+      const { t, userA } = await createTestContext();
+
+      // Force every friendship onto the by_userLow scan by keeping only
+      // users whose id sorts after userA (canonical low/high is id-ordered).
+      const candidateIds = await t.run(async (ctx) => {
+        const ids: Id<"users">[] = [];
+        for (let i = 0; i < 300; i++) {
+          ids.push(await ctx.db.insert("users", {}));
+        }
+        return ids;
+      });
+      const lowSideIds = candidateIds
+        .filter((id) => id > userA)
+        .slice(0, 105);
+      expect(lowSideIds).toHaveLength(105);
+
+      await t.run(async (ctx) => {
+        for (const friendId of lowSideIds) {
+          await ctx.db.insert("social_friends", {
+            userLow: userA,
+            userHigh: friendId,
+            friendSince: Date.now(),
+          });
+        }
+      });
+
+      const friends = await asUser(t, userA).query(
+        api.social.friendships.listFriends,
+        {},
+      );
+      expect(friends).toHaveLength(105);
+    });
+
+    it("skips duplicate friendship rows instead of failing the whole query", async () => {
+      const { t, userA, userB } = await createTestContext();
+      await t.run(async (ctx) => {
+        const [userLow, userHigh] =
+          userA < userB ? [userA, userB] : [userB, userA];
+        await ctx.db.insert("social_friends", {
+          userLow,
+          userHigh,
+          friendSince: 1,
+        });
+        await ctx.db.insert("social_friends", {
+          userLow,
+          userHigh,
+          friendSince: 2,
+        });
+      });
+
+      const friends = await asUser(t, userA).query(
+        api.social.friendships.listFriends,
+        {},
+      );
+      expect(friends).toHaveLength(1);
+      expect(friends[0].friendUserId).toBe(userB);
+    });
+  });
+
+  describe("removeFriend revokes share grants", () => {
+    it("deletes finance share grants in both directions with sync tombstones", async () => {
+      const { t, userA, userB } = await createTestContext();
+      const sender = asUser(t, userA);
+      const receiver = asUser(t, userB);
+
+      const request = await sender.mutation(
+        api.social.friendRequests.sendFriendRequest,
+        { toUserId: userB },
+      );
+      await receiver.mutation(api.social.friendRequests.acceptFriendRequest, {
+        requestId: request.requestId,
+      });
+
+      const now = Date.now();
+      const [grantAtoB, grantBtoA] = await t.run(async (ctx) => {
+        const g1 = await ctx.db.insert("share_grants", {
+          ownerId: userA,
+          granteeId: userB,
+          domain: "finance",
+          resourceType: "account",
+          resourceId: "acct-1",
+          createdAt: now,
+        });
+        const g2 = await ctx.db.insert("share_grants", {
+          ownerId: userB,
+          granteeId: userA,
+          domain: "finance",
+          resourceType: "account",
+          resourceId: "acct-2",
+          createdAt: now,
+        });
+        return [g1, g2];
+      });
+
+      const removal = await sender.mutation(
+        api.social.friendRequests.removeFriend,
+        { friendUserId: userB },
+      );
+      expect(removal).toEqual({ removed: true });
+
+      await t.run(async (ctx) => {
+        expect(await ctx.db.get(grantAtoB)).toBeNull();
+        expect(await ctx.db.get(grantBtoA)).toBeNull();
+
+        const deletions = await ctx.db.query("sync_deletions").collect();
+        const grantDeletions = deletions.filter(
+          (d) => d.tableName === "share_grants",
+        );
+        for (const [grantId, userId] of [
+          [grantAtoB, userA],
+          [grantAtoB, userB],
+          [grantBtoA, userA],
+          [grantBtoA, userB],
+        ] as const) {
+          expect(
+            grantDeletions.some(
+              (d) => d.recordId === grantId && d.userId === userId,
+            ),
+          ).toBe(true);
+        }
+      });
+    });
+  });
+
+  describe("friend-request TTL expiry", () => {
+    async function sendThenExpire(
+      t: TestContext["t"],
+      fromUserId: Id<"users">,
+      toUserId: Id<"users">,
+    ) {
+      const sender = asUser(t, fromUserId);
+      const { requestId } = await sender.mutation(
+        api.social.friendRequests.sendFriendRequest,
+        { toUserId },
+      );
+      await t.run(async (ctx) => {
+        await ctx.db.patch(requestId, { expiresAt: Date.now() - 1000 });
+      });
+      return requestId;
+    }
+
+    async function readRequestStatus(
+      t: TestContext["t"],
+      requestId: Id<"social_friend_requests">,
+    ) {
+      return await t.run(async (ctx) => {
+        const request = await ctx.db.get(requestId);
+        return request?.status;
+      });
+    }
+
+    it("accepting an expired pending request resolves it as expired without creating a friendship", async () => {
+      const { t, userA, userB } = await createTestContext();
+      const requestId = await sendThenExpire(t, userA, userB);
+
+      const result = await asUser(t, userB).mutation(
+        api.social.friendRequests.acceptFriendRequest,
+        { requestId },
+      );
+      expect(result).toEqual({ requestId, status: "expired" });
+      expect(await readRequestStatus(t, requestId)).toBe("expired");
+
+      const friendships = await listFriendships(t);
+      expect(friendships).toHaveLength(0);
+    });
+
+    it("an expired pending request does not block an opposite-direction send", async () => {
+      const { t, userA, userB } = await createTestContext();
+      const firstRequestId = await sendThenExpire(t, userA, userB);
+
+      const second = await asUser(t, userB).mutation(
+        api.social.friendRequests.sendFriendRequest,
+        { toUserId: userA },
+      );
+      expect(second.created).toBe(true);
+      expect(second.requestId).not.toBe(firstRequestId);
+      expect(await readRequestStatus(t, firstRequestId)).toBe("expired");
+    });
+
+    it("rejecting an expired pending request resolves it as expired", async () => {
+      const { t, userA, userB } = await createTestContext();
+      const requestId = await sendThenExpire(t, userA, userB);
+
+      const result = await asUser(t, userB).mutation(
+        api.social.friendRequests.rejectFriendRequest,
+        { requestId },
+      );
+      expect(result).toEqual({ requestId, status: "expired" });
+      expect(await readRequestStatus(t, requestId)).toBe("expired");
+    });
+  });
 });

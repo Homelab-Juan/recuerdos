@@ -303,4 +303,105 @@ describe("sync.getChangesSinceImpl", () => {
     expect(row).toBeDefined();
     expect(row!.serverTimestamp).toBe(updatedAt);
   });
+
+  it("stamps serverTimestamp with an old updatedAt, not query time (cursor must not skip it)", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // Deliberately older than any pull overlap: a query-time cursor stamped
+    // at pull time would permanently skip this row on retry.
+    const updatedAt = 1_000_000_000_000;
+
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId,
+        name: "Old row",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: updatedAt,
+        updatedAt,
+      }),
+    );
+
+    const rows: Array<{ tableName: string; convexId: string; serverTimestamp: number }> = [];
+    let cursor: string | null = null;
+    let hasMore = true;
+    let guard = 0;
+    while (hasMore && guard++ < 20) {
+      const page: {
+        results: Array<{ tableName: string; convexId: string; serverTimestamp: number }>;
+        cursor: string | null;
+        hasMore: boolean;
+      } = await t
+        .withIdentity({ subject: userId })
+        .query(internal.sync.index.getChangesSinceImpl, {
+          since: 0,
+          cursor,
+          batchSize: 50,
+        });
+      rows.push(...page.results);
+      cursor = page.cursor;
+      hasMore = page.hasMore;
+    }
+
+    const row = rows.find(
+      (r) => r.tableName === "finance_accounts" && r.convexId === accountId,
+    );
+    expect(row).toBeDefined();
+    expect(row!.serverTimestamp).toBe(updatedAt);
+  });
+
+  it("stamps delete tombstones with deletedAt, not query time", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const deletedAt = 1_000_000_000_000;
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("sync_deletions", {
+        userId,
+        tableName: "finance_accounts",
+        recordId: "dead-beef",
+        deletedAt,
+      }),
+    );
+
+    const rows: Array<{
+      tableName: string;
+      convexId: string;
+      operation: string;
+      serverTimestamp: number;
+    }> = [];
+    let cursor: string | null = null;
+    let hasMore = true;
+    let guard = 0;
+    while (hasMore && guard++ < 40) {
+      const page: {
+        results: Array<{
+          tableName: string;
+          convexId: string;
+          operation: string;
+          serverTimestamp: number;
+        }>;
+        cursor: string | null;
+        hasMore: boolean;
+      } = await t
+        .withIdentity({ subject: userId })
+        .query(internal.sync.index.getChangesSinceImpl, {
+          since: 0,
+          cursor,
+          batchSize: 50,
+        });
+      rows.push(...page.results);
+      cursor = page.cursor;
+      hasMore = page.hasMore;
+    }
+
+    const row = rows.find(
+      (r) => r.tableName === "finance_accounts" && r.convexId === "dead-beef",
+    );
+    expect(row).toBeDefined();
+    expect(row!.operation).toBe("delete");
+    expect(row!.serverTimestamp).toBe(deletedAt);
+  });
 });

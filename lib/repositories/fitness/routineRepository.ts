@@ -1,6 +1,6 @@
 import { eq, and, asc } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { fitnessRoutines, fitnessExercises, fitnessCalendarAssignments } from '@/lib/db/schema'
+import { fitnessRoutines, fitnessExercises, fitnessCalendarAssignments, fitnessWorkoutLogs, fitnessExerciseNotes } from '@/lib/db/schema'
 import type { Routine, ExerciseRef } from '@/lib/types/fitness'
 import type { RoutineId, ExerciseId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
@@ -220,9 +220,44 @@ async function deleteRoutine(id: RoutineId): Promise<WriteResult<Routine>> {
     .where(eq(fitnessCalendarAssignments.routineId, id))
     .all()
 
+  // Workout logs and exercise notes are keyed by exercise id, so they would
+  // otherwise survive the exercise delete below and keep inflating
+  // `getVolumeForRange` (which aggregates every log of the user).
+  const logs = (
+    await Promise.all(
+      exercises.map((ex) =>
+        db
+          .select()
+          .from(fitnessWorkoutLogs)
+          .where(eq(fitnessWorkoutLogs.exerciseId, ex.id))
+          .all(),
+      ),
+    )
+  ).flat()
+
+  const notes = (
+    await Promise.all(
+      exercises.map((ex) =>
+        db
+          .select()
+          .from(fitnessExerciseNotes)
+          .where(eq(fitnessExerciseNotes.exerciseId, ex.id))
+          .all(),
+      ),
+    )
+  ).flat()
+
   await db.transaction(async (tx) => {
     for (const ex of exercises) {
       await tx.delete(fitnessExercises).where(eq(fitnessExercises.id, ex.id))
+    }
+
+    for (const log of logs) {
+      await tx.delete(fitnessWorkoutLogs).where(eq(fitnessWorkoutLogs.id, log.id))
+    }
+
+    for (const note of notes) {
+      await tx.delete(fitnessExerciseNotes).where(eq(fitnessExerciseNotes.id, note.id))
     }
 
     for (const a of assignments) {
@@ -248,6 +283,24 @@ async function deleteRoutine(id: RoutineId): Promise<WriteResult<Routine>> {
       tableName: 'fitness_calendar_assignments',
       recordId: a.convexId ?? a.id,
       payload: { id: a.convexId ?? a.id },
+    })
+  }
+
+  for (const log of logs) {
+    await enqueueWrite({
+      operation: 'delete',
+      tableName: 'fitness_workout_logs',
+      recordId: log.convexId ?? log.id,
+      payload: { id: log.convexId ?? log.id },
+    })
+  }
+
+  for (const note of notes) {
+    await enqueueWrite({
+      operation: 'delete',
+      tableName: 'fitness_exercise_notes',
+      recordId: note.convexId ?? note.id,
+      payload: { id: note.convexId ?? note.id },
     })
   }
 
@@ -455,11 +508,17 @@ async function reorderExercises(
   const updated = drizzleRowToRoutine(routine!)
 
   for (const item of items) {
+    const existing = await db
+      .select()
+      .from(fitnessExercises)
+      .where(eq(fitnessExercises.id, item.id))
+      .get()
+    const resolvedId = existing?.convexId ?? item.id
     await enqueueWrite({
       operation: 'update',
       tableName: 'fitness_exercises',
-      recordId: item.id,
-      payload: { id: item.id, order: item.order, updatedAt: now } as unknown as Record<string, unknown>,
+      recordId: resolvedId,
+      payload: { id: resolvedId, order: item.order, updatedAt: now } as unknown as Record<string, unknown>,
     })
   }
 

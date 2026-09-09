@@ -4,9 +4,9 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
+import { collectAllPaginated } from "../shared/paginate";
 
 const LOOKUP_LIMIT = 2;
-const FRIEND_LIST_LIMIT = 100;
 const REQUEST_LIST_LIMIT = 100;
 
 async function loadFriendProfile(
@@ -46,39 +46,53 @@ export const listFriends = query({
       throw new ConvexError({ code: "unauthenticated" });
     }
 
+    // Paginate both sides instead of take(N): friend lists must be complete —
+    // a fixed cap silently drops friends past N, and the non-unique by_pair
+    // index (schema.ts) cannot prevent duplicate rows under a concurrent-
+    // insert race, so one bad row must degrade to a logged skip rather than
+    // failing the whole query (which blanked the entire hub).
     const friendships = [
-      ...(await ctx.db
-        .query("social_friends")
-        .withIndex("by_userLow", (q: any) => q.eq("userLow", userId))
-        .order("desc")
-        .take(FRIEND_LIST_LIMIT)),
-      ...(await ctx.db
-        .query("social_friends")
-        .withIndex("by_userHigh", (q: any) => q.eq("userHigh", userId))
-        .order("desc")
-        .take(FRIEND_LIST_LIMIT)),
+      ...(await collectAllPaginated<Doc<"social_friends">>(
+        ctx,
+        "social_friends",
+        "by_userLow",
+        (q: any) => q.eq("userLow", userId),
+        { order: "desc" },
+      )),
+      ...(await collectAllPaginated<Doc<"social_friends">>(
+        ctx,
+        "social_friends",
+        "by_userHigh",
+        (q: any) => q.eq("userHigh", userId),
+        { order: "desc" },
+      )),
     ];
 
     const seenPairs = new Set<string>();
-    const friends = await Promise.all(
-      friendships.map(async (friendship) => {
-        const friendUserId = friendship.userLow === userId ? friendship.userHigh : friendship.userLow;
-        const pairKey = `${friendship.userLow}:${friendship.userHigh}`;
+    const friends = (
+      await Promise.all(
+        friendships.map(async (friendship) => {
+          const friendUserId = friendship.userLow === userId ? friendship.userHigh : friendship.userLow;
+          const pairKey = `${friendship.userLow}:${friendship.userHigh}`;
 
-        if (seenPairs.has(pairKey)) {
-          throw new Error("Duplicate friendship row detected");
-        }
+          if (seenPairs.has(pairKey)) {
+            console.warn(
+              `LOG  [social] listFriends_skipping_duplicate friendshipId=${friendship._id} pair=${pairKey}`,
+            );
+            return null;
+          }
 
-        seenPairs.add(pairKey);
+          seenPairs.add(pairKey);
 
-        const profile = await loadFriendProfile(ctx, userId, friendUserId);
-        return {
-          friendUserId,
-          friendSince: friendship.friendSince,
-          profile: serializeFriendProfile(profile),
-        };
-      }),
-    );
+          const profile = await loadFriendProfile(ctx, userId, friendUserId);
+          return {
+            friendUserId,
+            friendSince: friendship.friendSince,
+            profile: serializeFriendProfile(profile),
+          };
+        }),
+      )
+    ).filter((friend): friend is NonNullable<typeof friend> => friend !== null);
 
     friends.sort((left, right) => {
       if (left.friendSince !== right.friendSince) {

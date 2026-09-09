@@ -5,6 +5,7 @@ import type { HealthTracker, HealthEvent, HealthTrackerItem, TrackerType } from 
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 
 function drizzleRowToTracker(row: typeof healthTrackers.$inferSelect): HealthTracker {
   return {
@@ -139,10 +140,17 @@ async function update(id: string, patch: Partial<Pick<HealthTracker, 'name' | 'e
 
   const updated = drizzleRowToTracker({ ...existing, ...updateData })
 
+  // Strategy 16-A: resolve the pre-push client UUID to the durable Convex
+  // _id when an earlier batch already round-tripped (sync_id_map). The
+  // server update branch does a direct get(recordId) with no insertIdMap
+  // fallback, so a bare client UUID is rejected and parks as conflict.
+  // Falls back to today's value when no mapping exists yet.
+  const resolvedRecordId = (await resolveFkField('health_trackers', existing.convexId ?? existing.id)) ?? existing.convexId ?? existing.id
+
   await enqueueWrite({
     operation: 'update',
     tableName: 'health_trackers',
-    recordId: existing.convexId ?? existing.id,
+    recordId: resolvedRecordId,
     payload: updated as unknown as Record<string, unknown>,
   })
 
@@ -170,10 +178,12 @@ async function archive(id: string): Promise<WriteResult<HealthTracker>> {
 
   const archived = drizzleRowToTracker({ ...existing, archivedAt: now, updatedAt: now })
 
+  const resolvedRecordId = (await resolveFkField('health_trackers', existing.convexId ?? existing.id)) ?? existing.convexId ?? existing.id
+
   await enqueueWrite({
     operation: 'update',
     tableName: 'health_trackers',
-    recordId: existing.convexId ?? existing.id,
+    recordId: resolvedRecordId,
     payload: { id: existing.convexId ?? existing.id, archivedAt: now, updatedAt: now },
   })
 

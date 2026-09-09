@@ -29,10 +29,14 @@ export async function ensureTracker(
     .first();
 
   if (existing) {
+    // Merge: ingestion passes fixed partial configs (e.g. { unit }), so
+    // preserve locally-configured keys (goalWeight, goalDaily, ...) that
+    // the incoming payload lacks. Incoming keys win on conflict.
+    const existingConfig = (existing.config as Record<string, unknown> | null) ?? {};
     await ctx.db.patch(existing._id, {
       name,
       enabled,
-      config,
+      config: { ...existingConfig, ...config },
       archivedAt: undefined,
       updatedAt: Date.now(),
     });
