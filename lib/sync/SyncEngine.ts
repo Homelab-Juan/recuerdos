@@ -535,8 +535,9 @@ export class SyncEngine {
       })
 
       if (result.changes.length > 0) {
-        // Server-derived timestamp: persist the detected clock offset so logs
-        // from different devices can be correlated across local clocks. Never
+        // Document-watermark timestamp: persist the detected offset so logs
+        // from different devices can be correlated across local clocks. This
+        // now measures newest-write lag rather than true clock skew. Never
         // overwritten on empty/ciphertext-rewind pages (local-derived timestamp).
         const offset = result.timestamp - Date.now()
         const offsetMeta = await db
@@ -631,6 +632,30 @@ export class SyncEngine {
       data: { count: changes.length, tables: [...new Set(changes.map((c) => c.tableName))] },
     })
 
+    // Pull-vs-pending guard: snapshot unsynced outbox rows before applying
+    // this batch. A pull landing between a local edit and its push must not
+    // clobber the edit — server-wins would overwrite it, and a tombstone
+    // delete could then reject-and-park the still-pending edit as conflict.
+    // Skipped records keep both their local row and their pending queue row:
+    // the next push sends the edit and a later pull converges. Fail-open: if
+    // the queue is unreadable, preserve the previous behavior rather than
+    // stalling sync.
+    let pendingKeys = new Set<string>()
+    try {
+      const pendingRows = await db
+        .select({ tableName: syncQueue.tableName, recordId: syncQueue.recordId })
+        .from(syncQueue)
+        .where(eq(syncQueue.status, 'pending'))
+        .all()
+      pendingKeys = new Set(pendingRows.map((r) => `${r.tableName} ${r.recordId}`))
+    } catch (err) {
+      logSyncEvent({
+        level: 'error',
+        event: 'pending_guard_lookup_failed',
+        data: { message: sanitizeErrorMessage(err) },
+      })
+    }
+
     for (const change of changes) {
       const mapping = TABLE_MAP[change.tableName]
       if (!mapping) {
@@ -638,6 +663,19 @@ export class SyncEngine {
           level: 'warn',
           event: 'unknown_table',
           tableName: change.tableName,
+        })
+        continue
+      }
+
+      // Skip records with unsynced local edits (see guard above). This covers
+      // updates, inserts, and hard deletes alike.
+      if (pendingKeys.has(`${change.tableName} ${change.recordId}`)) {
+        logSyncEvent({
+          level: 'info',
+          event: 'apply_skipped_pending',
+          tableName: change.tableName,
+          recordId: shortId(change.recordId),
+          data: { op: change.operation },
         })
         continue
       }

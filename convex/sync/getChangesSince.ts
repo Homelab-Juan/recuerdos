@@ -82,13 +82,21 @@ function toSyncRow(
 ): SyncChangeRow {
   const isDeletion = tableName === "sync_deletions";
   const targetId = isDeletion ? (doc.recordId as string) : doc._id;
+  // Document watermark: stamp the row's own time field — updatedAt, deletedAt
+  // for tombstones, else _creationTime — instead of the query time. A
+  // query-time cursor permanently skips undecryptable rows older than the pull
+  // overlap once the key arrives (their document time falls below the next
+  // `since`). The provider's max()/rewind pinning then operates on document
+  // time, so skipped rows are re-fetched while the key is missing and
+  // delivered once it arrives.
+  const docTime = doc.updatedAt ?? doc.deletedAt ?? doc._creationTime;
   return {
     tableName: isDeletion ? (doc.tableName as string) : tableName,
     recordId: targetId,
     convexId: targetId,
     operation: isDeletion ? "delete" : "insert",
     payload: isDeletion ? {} : { ...doc, ...extraPayload },
-    serverTimestamp: now,
+    serverTimestamp: typeof docTime === "number" ? docTime : now,
   };
 }
 
