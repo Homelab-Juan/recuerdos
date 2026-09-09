@@ -3,7 +3,7 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
-import { api } from "../_generated/api";
+import { internal } from "../_generated/api";
 import schema from "../schema";
 
 const modules = import.meta.glob([
@@ -14,8 +14,10 @@ const modules = import.meta.glob([
 
 const DAY = 86_400_000;
 
-// Detection queries are read-only diagnostics: these tests prove they report
-// duplicate groups correctly and that running them mutates nothing.
+// Detection functions are read-only cross-user diagnostics (migrations-module
+// pattern: internalQuery, no auth, callable via `npx convex run`). These tests
+// prove they report duplicate groups across ALL users correctly and that
+// running them mutates nothing.
 
 describe("detectDuplicates.detectFitnessCalendarAssignmentDuplicates", () => {
   it("reports a duplicate (userId, dayKey) group with the max-updatedAt survivor proposed, and reads only", async () => {
@@ -57,9 +59,10 @@ describe("detectDuplicates.detectFitnessCalendarAssignmentDuplicates", () => {
       otherDay: await ctx.db.get(inserted.otherDay),
     }));
 
-    const result = await t
-      .withIdentity({ subject: userId })
-      .query(api.sync.detectDuplicates.detectFitnessCalendarAssignmentDuplicates, {});
+    const result = await t.query(
+      internal.sync.detectDuplicates.detectFitnessCalendarAssignmentDuplicates,
+      {},
+    );
 
     expect(result.duplicateGroupCount).toBe(1);
     expect(result.duplicateRowCount).toBe(2);
@@ -67,6 +70,7 @@ describe("detectDuplicates.detectFitnessCalendarAssignmentDuplicates", () => {
     expect(result.groups).toHaveLength(1);
 
     const group = result.groups[0];
+    expect(group.userId).toBe(userId);
     expect(group.dayKey).toBe("2026-02-01");
     expect(group.survivorRule).toBe("max updatedAt, ties: max _creationTime, then max id");
     expect(group.proposedSurvivorId).toBe(inserted.newer);
@@ -75,7 +79,7 @@ describe("detectDuplicates.detectFitnessCalendarAssignmentDuplicates", () => {
     );
     expect(group.rows.map((r) => r.updatedAt).sort()).toEqual([1000, 2000]);
 
-    // Read-only proof: every document is byte-identical after the query ran.
+    // Read-only proof: every document is byte-identical after the scan ran.
     const after = await t.run(async (ctx) => ({
       older: await ctx.db.get(inserted.older),
       newer: await ctx.db.get(inserted.newer),
@@ -100,15 +104,16 @@ describe("detectDuplicates.detectFitnessCalendarAssignmentDuplicates", () => {
       }),
     );
 
-    const result = await t
-      .withIdentity({ subject: userId })
-      .query(api.sync.detectDuplicates.detectFitnessCalendarAssignmentDuplicates, {});
+    const result = await t.query(
+      internal.sync.detectDuplicates.detectFitnessCalendarAssignmentDuplicates,
+      {},
+    );
 
     expect(result.duplicateGroupCount).toBe(0);
     expect(result.groups).toEqual([]);
   });
 
-  it("does not leak other users' rows into the report", async () => {
+  it("covers all users in one scan: only cross-user (userId, dayKey) pairs group, same-key different-user pairs do not", async () => {
     const t = convexTest({ schema, modules });
     const userA = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const userB = await t.run(async (ctx) => ctx.db.insert("users", {}));
@@ -120,39 +125,43 @@ describe("detectDuplicates.detectFitnessCalendarAssignmentDuplicates", () => {
       ctx.db.insert("fitness_routines", { userId: userB, name: "B", updatedAt: 1 }),
     );
 
-    await t.run(async (ctx) => {
+    const inserted = await t.run(async (ctx) => {
       // Duplicate group belonging to userB only.
-      await ctx.db.insert("fitness_calendar_assignments", {
+      const b1 = await ctx.db.insert("fitness_calendar_assignments", {
         userId: userB,
         dayKey: "2026-02-01",
         routineId: routineB,
         updatedAt: 1000,
       });
-      await ctx.db.insert("fitness_calendar_assignments", {
+      const b2 = await ctx.db.insert("fitness_calendar_assignments", {
         userId: userB,
         dayKey: "2026-02-01",
         routineId: routineB,
         updatedAt: 2000,
       });
-      // Single row for userA.
-      await ctx.db.insert("fitness_calendar_assignments", {
+      // Single row for userA on the SAME dayKey — must NOT merge into
+      // userB's group: grouping is by (userId, dayKey), not dayKey alone.
+      const a1 = await ctx.db.insert("fitness_calendar_assignments", {
         userId: userA,
-        dayKey: "2026-03-01",
+        dayKey: "2026-02-01",
         routineId: routineA,
         updatedAt: 3000,
       });
+      return { b1, b2, a1 };
     });
 
-    const resultA = await t
-      .withIdentity({ subject: userA })
-      .query(api.sync.detectDuplicates.detectFitnessCalendarAssignmentDuplicates, {});
-    const resultB = await t
-      .withIdentity({ subject: userB })
-      .query(api.sync.detectDuplicates.detectFitnessCalendarAssignmentDuplicates, {});
+    const result = await t.query(
+      internal.sync.detectDuplicates.detectFitnessCalendarAssignmentDuplicates,
+      {},
+    );
 
-    expect(resultA.duplicateGroupCount).toBe(0);
-    expect(resultB.duplicateGroupCount).toBe(1);
-    expect(resultB.duplicateRowCount).toBe(2);
+    expect(result.duplicateGroupCount).toBe(1);
+    expect(result.duplicateRowCount).toBe(2);
+    const group = result.groups[0];
+    expect(group.userId).toBe(userB);
+    expect(group.dayKey).toBe("2026-02-01");
+    expect(group.proposedSurvivorId).toBe(inserted.b2);
+    expect(group.rows.map((r) => r.id).sort()).toEqual([inserted.b1, inserted.b2].sort());
   });
 });
 
@@ -252,9 +261,10 @@ describe("detectDuplicates.detectHealthTrackerDuplicates", () => {
       steps: await ctx.db.get(inserted.steps),
     }));
 
-    const result = await t
-      .withIdentity({ subject: userId })
-      .query(api.sync.detectDuplicates.detectHealthTrackerDuplicates, {});
+    const result = await t.query(
+      internal.sync.detectDuplicates.detectHealthTrackerDuplicates,
+      {},
+    );
 
     expect(result.duplicateGroupCount).toBe(1);
     expect(result.duplicateRowCount).toBe(2);
@@ -262,6 +272,7 @@ describe("detectDuplicates.detectHealthTrackerDuplicates", () => {
     expect(result.groups).toHaveLength(1);
 
     const group = result.groups[0];
+    expect(group.userId).toBe(userId);
     expect(group.type).toBe("weight");
     expect(group.survivorRule).toContain("min createdAt");
     // t1 was inserted first → smallest _creationTime → proposed survivor.
@@ -309,21 +320,63 @@ describe("detectDuplicates.detectHealthTrackerDuplicates", () => {
       });
     });
 
-    const result = await t
-      .withIdentity({ subject: userId })
-      .query(api.sync.detectDuplicates.detectHealthTrackerDuplicates, {});
+    const result = await t.query(
+      internal.sync.detectDuplicates.detectHealthTrackerDuplicates,
+      {},
+    );
 
     expect(result.duplicateGroupCount).toBe(0);
     expect(result.groups).toEqual([]);
   });
 
-  it("requires authentication", async () => {
+  it("covers all users in one scan: same type across different users does not group", async () => {
     const t = convexTest({ schema, modules });
-    await expect(
-      t.query(api.sync.detectDuplicates.detectHealthTrackerDuplicates, {}),
-    ).rejects.toThrow(/Not authenticated/i);
-    await expect(
-      t.query(api.sync.detectDuplicates.detectFitnessCalendarAssignmentDuplicates, {}),
-    ).rejects.toThrow(/Not authenticated/i);
+    const userA = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const userB = await t.run(async (ctx) => ctx.db.insert("users", {}));
+
+    const inserted = await t.run(async (ctx) => {
+      // Duplicate (userId, weight) group for userB only.
+      const b1 = await ctx.db.insert("health_trackers", {
+        userId: userB,
+        type: "weight",
+        name: "Weight B1",
+        enabled: true,
+        sortOrder: 0,
+        config: {},
+      });
+      const b2 = await ctx.db.insert("health_trackers", {
+        userId: userB,
+        type: "weight",
+        name: "Weight B2",
+        enabled: true,
+        sortOrder: 1,
+        config: {},
+      });
+      // One weight tracker for userA — same type, different user: must NOT
+      // merge into userB's group.
+      const a1 = await ctx.db.insert("health_trackers", {
+        userId: userA,
+        type: "weight",
+        name: "Weight A",
+        enabled: true,
+        sortOrder: 0,
+        config: {},
+      });
+      return { b1, b2, a1 };
+    });
+
+    const result = await t.query(
+      internal.sync.detectDuplicates.detectHealthTrackerDuplicates,
+      {},
+    );
+
+    expect(result.duplicateGroupCount).toBe(1);
+    expect(result.duplicateRowCount).toBe(2);
+    const group = result.groups[0];
+    expect(group.userId).toBe(userB);
+    expect(group.type).toBe("weight");
+    // userB's earliest tracker (b1 inserted first) is the proposed survivor.
+    expect(group.proposedSurvivorId).toBe(inserted.b1);
+    expect(group.rows.map((r) => r.id).sort()).toEqual([inserted.b1, inserted.b2].sort());
   });
 });

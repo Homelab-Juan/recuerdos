@@ -62,9 +62,10 @@ GROUP BY user_id, type HAVING COUNT(*) > 1;
 
 ### Convex (dev and prod, per proposal)
 
-The detection queries ship in this branch and need a code push to the target
-deployment to run via the CLI (read-only queries; nothing is mutated by
-running them):
+The detection functions ship in this branch as `internalQuery`s with no auth
+check (migrations-module pattern), scanning across ALL users. They need a code
+push to the target deployment to run via the CLI (read-only; nothing is
+mutated by running them):
 
 ```bash
 # On this branch, against the chosen deployment (defaults read .env.local):

@@ -1,20 +1,26 @@
-// Read-only duplicate-group detection for the Convex backend.
+// Read-only duplicate-group detection for the Convex backend (cross-user).
 //
 // Implements the server-side detection queries from docs/tasks/MIGRATION_PROPOSALS.md:
 //   Proposal 1 — duplicate (userId, dayKey) groups in fitness_calendar_assignments
 //   Proposal 2 — duplicate (userId, type) groups in health_trackers,
 //                plus health_events / health_tracker_items counts per tracker in each group
 //
-// Read-only contract: exported as `query`s only; every write is forbidden by
-// construction (no ctx.db.insert/patch/delete appears here). Reads are scoped
-// to the authenticated user via indexed queries, with caps so a pathological
-// dataset cannot blow up the result size. Run these on the chosen deployment
-// and record the raw counts in docs/tasks/DUPLICATE_DETECTION_RESULTS.md
-// before any dedup/constraint work is approved.
+// Diagnostic/admin surface: these are `internalQuery`s with NO auth check —
+// the same pattern as the migrations module (e.g. migrations:backfillUpdatedAt_health_trackers),
+// so they scan across ALL users and are callable directly via `npx convex run`
+// without a session. Clients cannot call internal functions, so this does not
+// open a cross-user read path from the app.
+//
+// Read-only contract: no ctx.db.insert/patch/delete appears here. The full
+// tables are streamed with `for await` (the same iteration pattern
+// migrations.backfillAccountBalances uses for cross-user scans), with caps so
+// a pathological dataset cannot blow up the result size. Run these on the
+// chosen deployment and record the raw counts in
+// docs/tasks/DUPLICATE_DETECTION_RESULTS.md before any dedup/constraint work
+// is approved.
 
-import { query } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
 import type { QueryCtx } from "../_generated/server";
-import { getAuthUserId } from "@convex-dev/auth/server";
 import type { Id } from "../_generated/dataModel";
 
 const MAX_GROUPS = 100;
@@ -44,23 +50,23 @@ async function countTrackerChildren(
   return { eventsCount: capped(events.length), trackerItemsCount: capped(items.length) };
 }
 
-export const detectFitnessCalendarAssignmentDuplicates = query({
+export const detectFitnessCalendarAssignmentDuplicates = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-
-    const assignments = await ctx.db
-      .query("fitness_calendar_assignments")
-      .withIndex("by_user_updatedAt", (q) => q.eq("userId", userId))
-      .collect();
-
-    const byKey = new Map<string, { _id: Id<"fitness_calendar_assignments">; dayKey: string; routineId: Id<"fitness_routines">; updatedAt?: number | undefined; _creationTime: number }[]>();
-    for (const doc of assignments) {
-      const key = doc.dayKey;
-      const bucket = byKey.get(key);
+    // Cross-user scan (migrations-module pattern): every assignment, all users.
+    const byUserDay = new Map<string, {
+      _id: Id<"fitness_calendar_assignments">;
+      userId: Id<"users">;
+      dayKey: string;
+      routineId: Id<"fitness_routines">;
+      updatedAt?: number | undefined;
+      _creationTime: number;
+    }[]>();
+    for await (const doc of ctx.db.query("fitness_calendar_assignments")) {
+      const key = `${doc.userId}\u0000${doc.dayKey}`;
+      const bucket = byUserDay.get(key);
       if (bucket) bucket.push(doc);
-      else byKey.set(key, [doc]);
+      else byUserDay.set(key, [doc]);
     }
 
     // PROPOSAL ONLY — survivor rule from MIGRATION_PROPOSALS.md (Proposal 1):
@@ -76,6 +82,7 @@ export const detectFitnessCalendarAssignmentDuplicates = query({
       (a._id < b._id ? -1 : a._id > b._id ? 1 : 0);
 
     const groups: {
+      userId: Id<"users">;
       dayKey: string;
       rows: {
         id: Id<"fitness_calendar_assignments">;
@@ -89,16 +96,18 @@ export const detectFitnessCalendarAssignmentDuplicates = query({
     let duplicateRowCount = 0;
     let truncated = false;
 
-    for (const [dayKey, docs] of [...byKey.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    for (const [key, docs] of [...byUserDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (docs.length <= 1) continue;
       if (groups.length >= MAX_GROUPS) {
         truncated = true;
         break;
       }
+      const [userId, dayKey] = key.split("\u0000") as [Id<"users">, string];
       duplicateRowCount += docs.length;
       const sorted = [...docs].sort(compareForSurvivor);
       const survivor = sorted[sorted.length - 1];
       groups.push({
+        userId,
         dayKey,
         rows: sorted.slice(-MAX_ROWS_PER_GROUP).map((doc) => ({
           id: doc._id,
@@ -115,16 +124,21 @@ export const detectFitnessCalendarAssignmentDuplicates = query({
   },
 });
 
-export const detectHealthTrackerDuplicates = query({
+export const detectHealthTrackerDuplicates = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-
-    const trackers = await ctx.db
-      .query("health_trackers")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect();
+    // Cross-user scan (migrations-module pattern): every tracker, all users.
+    const byUserType = new Map<string, {
+      _id: Id<"health_trackers">;
+      userId: Id<"users">;
+      type: string;
+      earliestCreatedAt: number;
+      updatedAt?: number | undefined;
+      _creationTime: number;
+      enabled: boolean;
+      sortOrder: number;
+      archivedAt?: number | undefined;
+    }[]>();
 
     // The server-side health_trackers table has no `createdAt` column (unlike
     // the local SQLite schema). The closest stable approximation of "earliest
@@ -135,11 +149,12 @@ export const detectHealthTrackerDuplicates = query({
     const earliestCreatedAt = (doc: { _creationTime: number; updatedAt?: number | undefined }): number =>
       Math.min(doc._creationTime, doc.updatedAt ?? doc._creationTime);
 
-    const byType = new Map<string, { _id: Id<"health_trackers">; type: string; earliestCreatedAt: number; updatedAt?: number | undefined; _creationTime: number; enabled: boolean; sortOrder: number; archivedAt?: number | undefined }[]>();
-    for (const doc of trackers) {
-      const bucket = byType.get(doc.type);
-      if (bucket) bucket.push({ ...doc, earliestCreatedAt: earliestCreatedAt(doc) });
-      else byType.set(doc.type, [{ ...doc, earliestCreatedAt: earliestCreatedAt(doc) }]);
+    for await (const doc of ctx.db.query("health_trackers")) {
+      const key = `${doc.userId}\u0000${doc.type}`;
+      const entry = { ...doc, earliestCreatedAt: earliestCreatedAt(doc) };
+      const bucket = byUserType.get(key);
+      if (bucket) bucket.push(entry);
+      else byUserType.set(key, [entry]);
     }
 
     // PROPOSAL ONLY — survivor rule from MIGRATION_PROPOSALS.md (Proposal 2):
@@ -153,6 +168,7 @@ export const detectHealthTrackerDuplicates = query({
     ): number => a.earliestCreatedAt - b.earliestCreatedAt || (a._id < b._id ? -1 : a._id > b._id ? 1 : 0);
 
     const groups: {
+      userId: Id<"users">;
       type: string;
       rows: {
         id: Id<"health_trackers">;
@@ -171,12 +187,13 @@ export const detectHealthTrackerDuplicates = query({
     let duplicateRowCount = 0;
     let truncated = false;
 
-    for (const [type, docs] of [...byType.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    for (const [key, docs] of [...byUserType.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (docs.length <= 1) continue;
       if (groups.length >= MAX_GROUPS) {
         truncated = true;
         break;
       }
+      const [userId, type] = key.split("\u0000") as [Id<"users">, string];
       duplicateRowCount += docs.length;
       const sorted = [...docs].sort(compareForSurvivor);
       const rows: {
@@ -191,7 +208,7 @@ export const detectHealthTrackerDuplicates = query({
         trackerItemsCount: number;
       }[] = [];
       for (const doc of sorted.slice(0, MAX_ROWS_PER_GROUP)) {
-        const { eventsCount, trackerItemsCount } = await countTrackerChildren(ctx, userId, doc._id);
+        const { eventsCount, trackerItemsCount } = await countTrackerChildren(ctx, doc.userId, doc._id);
         rows.push({
           id: doc._id,
           proposedCreatedAt: doc.earliestCreatedAt,
@@ -205,6 +222,7 @@ export const detectHealthTrackerDuplicates = query({
         });
       }
       groups.push({
+        userId,
         type,
         rows,
         proposedSurvivorId: sorted[0]._id,
