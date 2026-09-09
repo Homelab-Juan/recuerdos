@@ -96,3 +96,38 @@ Explain the diagram: writes always land in SQLite first via the repository (e.g.
 [FLAG] 11. `trackerRepository.create` sets `convexId = recordId` at insert and mappers drop `convexId` (return local `id` only) — consistent, unlike fitness. But `update`/`archive` enqueue with `recordId: existing.convexId ?? existing.id` while the payload carries the local `id`. After round-trip, does the update address the right server row on the originating device? — Correct only after round-trip: `create` seeds `convexId = recordId` (`trackerRepository.ts:95`), the push write-back patches `convex_id` to the real `_id` (`lib/sync/SyncEngine.ts:439-469`) so later updates address the right row, and the local-id payload is harmless (`applyChanges` strips `id`/`convexId`, `convex/sync/applyChanges.ts:726`) — but a pre-push update carries the client UUID as `recordId`, the update branch does a direct `get(recordId)` with no `insertIdMap` fallback (`convex/sync/applyChanges.ts:717-731`), so it is rejected and parks as `conflict` after 3 retries (`SyncEngine.ts:389-413`); `handleSaveSetup`'s create-then-update of the weight tracker in one save (`useHealthSettings.ts:202-206,325-328`) is exactly that shape (health mappers return the local id per `trackerRepository.ts:9-23`, unlike fitness's `convexId ?? id` at `workoutRepository.ts:18`, but both enqueue `recordId` identically).
 [RESOLVED] 12. `convex/migrations.ts` backfills `updatedAt` for `health_trackers` but not `health_events`/`health_tracker_items`. Do pre-migration event/item rows without `updatedAt` fall outside the `by_user_updatedAt` pull window forever (same pattern flagged in fitness Q15)? — No: `updatedAt` is required on `health_events` and `health_tracker_items` (`convex/schema.ts:941,962`) and set on every write path (`eventRepository.ts:98-126`; `convex/publicIngestion.ts:275-297`; server-forced on insert at `convex/sync/applyChanges.ts:774,832`) — only `health_trackers.updatedAt` is optional (`convex/schema.ts:356`), so it alone needed the backfill (`convex/migrations.ts:89,102`).
 [RESOLVED] 13. Doc-layout mismatch (not code, carried from sync/finance audits): the kickoff file references `docs/architecture/_TEMPLATE.md` and `docs/architecture/OVERVIEW.md`, but the repo holds `docs/_TEMPLATE.md` and `docs/OVERVIEW.md` (whose domain links point at `./finance.md` etc., paths that only resolve inside `docs/architecture/`). The `OVERVIEW.md` link update was skipped per the task's tighter scope (only `docs/architecture/` + checklist). Canonical layout still needs a decision. — Stale premises: the kickoff now references the correct `docs/_TEMPLATE.md` and `docs/OVERVIEW.md` (`docs/tasks/audit-architecture-kickoff.md:5,20,25`), `docs/OVERVIEW.md:12-17` links `./architecture/*.md` which resolve correctly from `docs/`, and `docs/architecture/` holds all six domain docs — no layout decision remains, matching the hogar/social resolutions.
+
+## 7. Features
+
+### Core
+- Set current weight to initialize tracking — `HealthSettingsScreen` + `HealthSetupCard`
+- Set goal weight and weekly loss-rate target — `HealthSettingsScreen` + `HealthSetupCard`
+- Select GLP-1 medication or opt out (`none`) to enable/disable injection UI — `HealthSettingsScreen` + `HealthSetupCard`
+- View current weight with change delta and start-to-goal progress bar — `HealthDashboardSection`
+- View weight-trend chart with All / Last-30-days range switch — `HealthDashboardSection`
+- View goal stats (distance-to-goal, next-injection countdown, estimated goal date) — `HealthDashboardSection`
+- Quick-log weight with date and optional note — `HealthQuickActionsFab` + `EntryEditModal` (weight)
+- Quick-log GLP-1 injection with dose, site, and date — `HealthQuickActionsFab` + `EntryEditModal` (injection)
+- Quick-log side effects with severity for the current cycle day — `HealthQuickActionsFab` + `EntryEditModal` (side_effects)
+- Browse history by Weights / Measurements / Constants / Injections tabs — `HealthHistoryScreen` + `HealthHistoryTabs`
+- Browse injection cycles with per-day reached status — `HealthHistoryScreen` + `InjectionCycleCard`
+- Create/update per-cycle-day side-effects log with notes and date — `HealthHistoryScreen` + `InjectionDayEditor`
+
+### Secondary/edge
+- Set daily calorie goal — `HealthSettingsScreen` + `HealthSetupCard`
+- Select which body-measurement fields to track with instant save — `HealthSetupCard` via `useHealthSettings.toggleMeasureFieldAndSave`
+- View daily/weekly calorie budget (today total, remaining today/week) — `HealthDashboardSection`
+- Quick-log body measurements for enabled fields with date and note — `HealthQuickActionsFab` + `EntryEditModal` (measurements)
+- Quick-log blood pressure (systolic/diastolic) with date + time and note — `HealthQuickActionsFab` + `EntryEditModal` (health_measurement)
+- Quick-log blood glucose with date + time and note — `HealthQuickActionsFab` + `EntryEditModal` (health_measurement)
+- Get prompted to log an injection when logging side effects with no active cycle — `HealthQuickActionsFab`
+- Edit weight entry date, value, and note — `HealthHistoryScreen` + `EntryEditModal` (weight)
+- Delete weight entry with confirmation — `HealthHistoryScreen` + `HistoryList`
+- Edit body-measurements entry date, values, and note — `HealthHistoryScreen` + `EntryEditModal` (measurements)
+- Delete body-measurements entry with confirmation — `HealthHistoryScreen` + `HistoryList`
+- Edit blood-pressure/glucose entry datetime, values, and note — `HealthHistoryScreen` + `EntryEditModal` (health_measurement)
+- Delete blood-pressure/glucose entry with confirmation — `HealthHistoryScreen` + `HistoryList`
+- Edit injection date, dose, and site — `HealthHistoryScreen` + `EntryEditModal` (injection)
+- Delete whole injection cycle with all child day-effects — `HealthHistoryScreen` + `InjectionCycleCard`
+- Delete single cycle-day side-effects entry — `HealthHistoryScreen` + `InjectionDayEditor`
+- Jump to Settings tab from dashboard/history empty states via Edit setup — `HealthDashboardScreen` / `HealthHistoryScreen`

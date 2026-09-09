@@ -92,3 +92,40 @@ Explain the diagram: writes always land in SQLite first via the repository (e.g.
 13. [STILL OPEN] Naming split: the documented "fitness" name exists only in `lib/` + `convex/` + sync table names; routes say `workouts`, UI folders are `domains/workouts` + `domains/routines` + `domains/activity`, and the single route serves a two-tab screen. Is `activity` a third fitness sub-area or the start of a separate home-activity concept that happens to host fitness tabs? — Whether `activity` is a fitness sub-area or a separate home-activity concept needs an owner decision, since no code settles the taxonomy.
 14. [RESOLVED] Ingestion silently drops `Interior Caminar` workouts and unparseable-date rows by hardcoded name check, with counts returned to the caller but no on-device surfacing found. Is silent server-side filtering the intended UX, and where do those skipped counts go? — Routing confirmed, intent undocumented: the drops happen server-side (`publicIngestion.ts:709-721`) and the counts go only into the HTTP JSON summary for the external uploader (`publicIngestion.ts:800-808`, route `convex/http.ts:15-19`); nothing surfaces them on-device, and no test or comment records whether that silence is intended UX.
 15. [RESOLVED] `convex/migrations.ts` backfills `updatedAt` for 5 fitness tables but not `fitness_workouts` (ingestion writes set `updatedAt` at insert; user-meta edits force it via push). Do pre-migration workout rows without `updatedAt` fall outside the `by_user_updatedAt` pull window forever? — Intentional omission, no rows missed: unlike the five backfilled tables whose `updatedAt` is optional, `fitness_workouts.updatedAt` is required (`schema.ts:306-337`), and every write path sets it — ingestion insert/upsert (`publicIngestion.ts:752-779`) and `applyChanges` insert (`applyChanges.ts:670-678`) — so all workout rows satisfy the `by_user_updatedAt` pull window (`strategies.ts:129`) without a migration.
+
+## 7. Features
+
+### Core
+- Switch between daily training and template management via swipeable tabs — `WorkoutsRoutinesScreen`.
+- Browse and select any day in the scrollable calendar strip with infinite past loading — `DayStripDatePicker` in `WorkoutsScreen`.
+- Jump back to today from any selected day — `DayStripDatePicker` onTodayPress / goToToday in `WorkoutsScreen`.
+- See per-day steps-goal and workout completion indicators on the calendar — `DayCard` via `DayStripDatePicker`.
+- Assign a routine template to the selected day — `DayPlannerModal` via `WorkoutsScreen`.
+- View the routine assigned to the selected day — `WorkoutsScreen` assigned-routine card.
+- Clear the assignment / mark the day as rest — `DayPlannerModal` footer + unassign button in `WorkoutsScreen`.
+- Create a new routine template — `CreateRoutineModal` via `RoutinesScreen`.
+- Select the active routine template to inspect — `RoutineRail` via `RoutinesScreen`.
+- Rename the selected routine template — `RoutinesScreen` inline rename via `useRoutines.commitRename`.
+- Delete a routine template with confirmation — `RoutinesScreen` via `useRoutines.handleDelete`.
+- Add an exercise (name, sets, reps, sides, notes) to a routine — `ExerciseForm` via `RoutinesScreen`.
+- Edit an existing exercise definition — `EditExerciseModal` via `RoutinesScreen`.
+- Delete an exercise from a routine with confirmation — `ExerciseRow` via `RoutinesScreen`.
+- Reorder exercises by drag and drop — `SortableList` + `ExerciseRow` via `RoutinesScreen`.
+- Log reps x weight per set for the selected day — `SetRow` via `ExerciseCard` in `WorkoutsScreen`.
+- Log left and right sides separately for unilateral exercises — `ExerciseCard` trackSides rows in `WorkoutsScreen`.
+- See previous-session reps/weight as ghost hints while logging — `SetRow` prevReps/prevWeight via `ExerciseCard`.
+- Write a per-exercise note for the selected day — `ExerciseCard` note input via `WorkoutsScreen`.
+- Recall the previous-session note for an exercise — `ExerciseCard` previousNote via `WorkoutsScreen`.
+
+### Secondary/edge
+- Expand or collapse an exercise card to hide/show its sets — `ExerciseCard` toggle in `WorkoutsScreen`.
+- View template guidance notes attached to an exercise while training — `ExerciseCard` exercise.notes in `WorkoutsScreen`.
+- Browse imported/synced workouts for the selected day — `WorkoutsCard` in `WorkoutsScreen`.
+- Open imported workout detail (duration, energy, heart rate) — `WorkoutDetailModal` via `WorkoutsScreen`.
+- Edit imported workout video URL and location metadata — `WorkoutDetailModal` edit mode via `useWorkoutDetail`.
+- Open the workout video link / YouTube thumbnail in a browser — `WorkoutDetailModal` YouTube embed via `WorkoutsScreen`.
+- Delete an imported workout with confirmation — `WorkoutDetailModal` via `useWorkoutDetail.removeWorkout`.
+- View the steps dashboard (today count, gauge, required/remaining) for the day — `WorkoutsScreen` steps cards via `useActivityDay`.
+- Set or update the monthly daily-steps goal — `WorkoutsScreen` goal editor via `useWorkoutDay.handleSaveStepsGoal`.
+- See median daily steps and suggested next-month goal once the monthly goal is met — `WorkoutsScreen` via `useWorkoutDay`.
+- See today's routine and steps summary from home — `useActivityOverview` cards via `domains/home`.

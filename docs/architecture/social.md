@@ -97,3 +97,23 @@ Explain the diagram: nothing writes first locally because there is no local soci
 [FLAG] 10. `removeFriend` hard-deletes with no watermark/grant cleanup: finance `share_grants` issued to the ex-friend survive (revocation is manual per resource), and the ex-friend learns only via reactive query refresh. Intended (grants outlive friendship) or missing cascade/prompt? — Missing cleanup: `removeFriend` (`friendRequests.ts:201-222`) deletes only the friendship row with no grant touch, and neither the `applyChanges` `share_grants` branch nor finance access performs any friendship check — so an ex-friend silently keeps shared finance access until manual per-resource revocation.
 [RESOLVED] 11. Opposite-direction block UX: if B tries to friend A while A's request is pending, the server throws `social_request_already_pending` with no hint that accepting A's request is the resolution. The UI never surfaces this case (send box only). Acceptable, or should the error map to a "you have an incoming request" message? — Confirmed mechanics: the opposite-direction send throws `social_request_already_pending` (`friendRequests.ts:80`) and the UI surfaces the raw code via `extractMessage` in the send box with no incoming-request hint — a minor UX gap, not a correctness bug.
 [RESOLVED] 12. Doc-layout mismatch (not code, carried from sync/finance/fitness/health/hogar audits): the kickoff file references `docs/architecture/_TEMPLATE.md` and `docs/architecture/OVERVIEW.md`, but the repo holds `docs/_TEMPLATE.md` and `docs/OVERVIEW.md` (whose domain links point at `./finance.md` etc., paths that only resolve inside `docs/architecture/`). The `OVERVIEW.md` link update was skipped per the task's tighter scope (only `docs/architecture/` + checklist). Canonical layout still needs a decision. — Stale: the kickoff (`docs/tasks/audit-architecture-kickoff.md:5,20,25`) references `docs/_TEMPLATE.md` and `docs/OVERVIEW.md` — the correct paths — and `docs/OVERVIEW.md` links `./architecture/*.md`, which resolve correctly from `docs/`; no layout decision remains.
+
+## 7. Features
+
+### Core
+
+- Open the Social hub from the global header button — `components/layout/Header.tsx` (`HeaderSocialButton`).
+- View own Convex user ID in the add-friend card — `domains/social/components/AddFriendCard.tsx` via `domains/social/SocialHubScreen.tsx`.
+- Copy own user ID to the clipboard — `domains/social/components/AddFriendCard.tsx` via `useSocialHub.copyMyUserId`.
+- Send a friend request by pasting a user ID — `domains/social/components/AddFriendCard.tsx` via `useSocialHub.submitFriendRequest`.
+- Browse the friends list with name/avatar and friend-since date — `domains/social/components/FriendsListCard.tsx` via `domains/social/SocialHubScreen.tsx`.
+- Remove a friend with a confirmation dialog — `domains/social/components/FriendsListCard.tsx` via `useSocialHub.removeFriend`.
+- Browse incoming pending requests with sender plus created/expiry dates — `domains/social/components/PendingRequestsCard.tsx` via `domains/social/SocialHubScreen.tsx`.
+- Accept an incoming friend request — `domains/social/components/PendingRequestsCard.tsx` via `useSocialHub.acceptRequest`.
+- Reject an incoming friend request with a confirmation dialog — `domains/social/components/PendingRequestsCard.tsx` via `useSocialHub.rejectRequest`.
+- Track outgoing pending requests with recipient plus created/expiry dates (read-only) — `domains/social/components/PendingRequestsCard.tsx` via `domains/social/SocialHubScreen.tsx`.
+
+### Secondary/edge
+
+- See an already-pending notice when resending a duplicate request — `domains/social/components/AddFriendCard.tsx` via `useSocialHub.submitFriendRequest`.
+- Pick a friend as grantee when sharing a finance account/budget/category/store — `domains/finance/components/forms/ShareEntitySheet.tsx` via `useShareAccountModal` / `useShareBudgetModal` / `useShareCategoryModal` / `useShareStoreModal`.

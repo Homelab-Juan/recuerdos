@@ -102,3 +102,63 @@ Explain the diagram: writes always land in SQLite first via the repository (e.g.
 [STILL OPEN] 10. `MAX_OWNED_ROWS = 500` caps each owned-entity scan in `resolveFinanceAccess`. What does a user with >500 accounts/categories/stores/budgets see — silent truncation of their own data, and does the local device (uncapped SQLite) then disagree with the server view? — The unordered 500-row cap is confirmed (`convex/finance/access.ts:43,63-83`), but whether truncated server reads are ever user-visible remains unclear since the UI renders from uncapped SQLite and the `via_grants` pull path was not traced, with no overflow test found.
 [RESOLVED] 11. Receipt extraction depends on `lib/ai` local-model availability (`needs_model` state). Is receipt capture a supported path when no model is installed, or does the flow dead-end at `needs_model` with no fallback? — Supported path with a routed fallback, not a dead end. `needs_model` renders an explanatory message plus a go-to-settings button opening model installation (`domains/finance/components/transactions/ReceiptSection.tsx:66-73`, surfaced in `FinanceTransactionEditorModal.tsx:268`), the hook maps both missing-key and missing-model errors into that state (`domains/finance/hooks/useReceiptExtraction.ts:93-100`), and manual entry remains fully available since extraction is only an optional pre-fill.
 [RESOLVED] 12. Doc-layout mismatch (not code, carried from sync audit): the kickoff file references `docs/architecture/_TEMPLATE.md` and `docs/architecture/OVERVIEW.md`, but the repo holds `docs/_TEMPLATE.md` and `docs/OVERVIEW.md` (whose domain links point at `./finance.md` etc., paths that only resolve inside `docs/architecture/`). The `OVERVIEW.md` link update was skipped per the task's tighter scope (only `docs/architecture/` + checklist). Canonical layout still needs a decision. — The described mismatch does not exist in the current tree. The kickoff file references `docs/_TEMPLATE.md` and `docs/OVERVIEW.md` (`docs/tasks/audit-architecture-kickoff.md:5,20,26`), both of which exist, and `docs/OVERVIEW.md` links `./architecture/finance.md` etc. (`docs/OVERVIEW.md:12-17`), which resolve correctly from `docs/`; there is simply no `docs/architecture/_TEMPLATE.md` or `docs/architecture/OVERVIEW.md` and nothing references them.
+
+## 7. Features
+
+### Core
+- View financial overview with net worth, balances, month income/expense/credit, loans, and recurring totals — implemented by `OverviewScreen`.
+- Navigate months and years in the overview header — implemented by `OverviewScreen` with `FinanceDatePicker`.
+- Open the monthly planning calendar for the selected month — implemented by `OverviewScreen` sheet with `BudgetCalendarView`.
+- Browse transactions grouped by day with pagination — implemented by `TransactionsScreen`.
+- Filter transactions by income, expense, or transfer — implemented by `TransactionsScreen` filter chips.
+- Apply advanced transaction filters by category, account, store, date, and amount — implemented by `TransactionsScreen` with `FiltersSheet`.
+- Switch personal/all data scope — implemented by `TransactionsScreen` with `ScopeSelector` and `FinanceScopeProvider`.
+- Create an income, expense, or transfer transaction — implemented by `TransactionsScreen` with `FinanceTransactionEditorModal`.
+- Edit an existing transaction — implemented by `TransactionsScreen` with `FinanceTransactionEditorModal` via `ExpandableSplitRow`.
+- Delete a transaction — implemented by `FinanceTransactionEditorModal` delete action.
+- Set the initial account balance during first-time setup — implemented by `TransactionsScreen` with `FinanceTransactionEditorModal` (`allowInitialBalance`).
+- Split a transaction into multiple category lines — implemented by `TransactionsScreen` with `SplitTransactionSheet`.
+- Create a transaction from an upcoming recurring entry — implemented by `TransactionsScreen` with `TransactionsUpcomingSection`.
+- Create a transaction from a manual recurring entry — implemented by `TransactionsScreen` with `TransactionsManualSection`.
+- Scan a receipt to prefill the transaction form — implemented by `FinanceTransactionEditorModal` with `ReceiptCaptureButton` and `ReceiptSection`.
+- Allocate a transfer across savings goals and investment assets — implemented by `FinanceTransactionEditorModal` with `TransferAllocator`.
+- Choose savings-goal funds as the source for a transaction — implemented by `FinanceTransactionEditorModal` with `FundsSourceSelector`.
+- Create, edit, delete, reorder, and sort accounts (checking, savings, investment, credit) — implemented by `AccountsScreen` with `AccountFormModal` and `SortableList`.
+- Create, edit, and delete hierarchical categories — implemented by `CategoriesScreen` with `CategoryFormModal` and `CategoryList`.
+- Create, edit, and delete stores — implemented by `StoresScreen` with `StoreFormModal` and `StoreList`.
+- Create, edit, and delete recurring charges with flexible frequencies — implemented by `RecurrentesScreen` with `RecurringFormModal`.
+- Create, edit, and delete loans — implemented by `RecurrentesScreen` and `LoanDetailScreen` with `LoanFormModal`.
+- Record an extra loan amortization payment — implemented by `RecurrentesScreen` and `LoanDetailScreen` with `AmortizationFormModal`.
+- Create, rename, duplicate, set-active, and archive budgets — implemented by `BudgetScreen` with `BudgetTabContent` and `CreateBudgetModal`.
+- Create, edit, and delete budget rules per pillar — implemented by `BudgetScreen` with `GlobalCreateFab` and `BudgetRuleFormModal`.
+- View the monthly budget as bubbles or a pillar list — implemented by `BudgetScreen` with `BubbleCanvas` and `PillarListView`.
+- View the yearly budget table with planned/realized deviation — implemented by `BudgetScreen` with `YearGrid`.
+- View the monthly funding plan for obligations — implemented by `BudgetScreen` with `MonthlyFundingView`.
+- Archive or restore a budget rule for the viewed month only — implemented by `BudgetScreen` with `BubbleCanvas` archive/restore handlers.
+- Create, edit, contribute to, and delete savings goals — implemented by `WealthScreen` with `GoalFormModal`, `GoalDetailSheet`, and `GoalContributionSheet`.
+- Create, top up, withdraw from, update, and deactivate emergency and provisioning reserves — implemented by `WealthScreen` with `EmergencyFundTopUpSheet`, `EmergencyWithdrawalSheet`, and `EmergencyFundDetailSheet`.
+- Create and archive investment groups and assets — implemented by `WealthScreen` asset/group cards and modals.
+
+### Secondary/edge
+- Read metric explanations for overview cards — implemented by `OverviewScreen` help `Sheet`.
+- Jump to accounts, loans, or recurring screens from overview cards — implemented by `OverviewScreen` router actions.
+- Resolve a split-transaction editing conflict — implemented by `TransactionsScreen` with `SplitTransactionConflictModal`.
+- Shift a credit-card cycle boundary day — implemented by `TransactionsScreen` with `CycleBoundarySeparator`.
+- Repair a broken credit billing cycle — implemented by `AccountsScreen` with `useBillingCycleRepair` action.
+- Share an account with another user — implemented by `AccountsScreen` with `ShareAccountModal`.
+- Share a category with another user — implemented by `CategoriesScreen` with `ShareCategoryModal`.
+- Share a store with another user — implemented by `StoresScreen` with `ShareEntitySheet`.
+- Share a budget with another user — implemented by `BudgetScreen` with `ShareEntitySheet` via `BudgetTabContent`.
+- Sync the active budget from recurring charges — implemented by `BudgetTabContent` sync action.
+- Switch the active budget — implemented by `BudgetScreen` with `BudgetSwitcher`.
+- Set funding-source preferences for monthly funding — implemented by `MonthlyFundingView` with `FundingSourcePreferencesModal`.
+- Create a savings goal from an existing recurring charge — implemented by `WealthScreen` recurring goal picker.
+- Accept a reserve draw-down offer after paying a covered due — implemented by `WealthScreen` and `RecurrentesScreen` draw-down buttons via `drawDownFromReserve`.
+- View the annual provisioning plan and one-tap top up or create its reserve — implemented by `AnnualProvisioningCard` in `WealthScreen` and `RecurrentesScreen`.
+- View the recurring year grid by category and month — implemented by `RecurrentesScreen` with `RecurringYearGridView`.
+- View loan rate periods, amortization events, and interest-by-year breakdown — implemented by `LoanDetailScreen` with `LoanRatePeriodsList`, `LoanAmortizationEventsList`, and `LoanInterestByYearChart`.
+- Record a loan rate review for variable or mixed loans — implemented by `LoanDetailScreen` with `RateReviewSheet`.
+- Record a loan bank-balance reconciliation adjustment — implemented by `LoanDetailScreen` with `LoanBalanceAdjustmentModal`.
+- Dismiss or snooze a loan rate-review notification — implemented by `LoanDetailScreen` with `LoanReviewBanner`.
+- Reorder savings-goal priority and selected allocation goals — implemented by `WealthScreen` configuration tab with `SortableList`.
+- Drill into a category or bubble to list its transactions — implemented by `CategoryTransactionsModal` and `bubble/TransactionsSheet` via budget views.
