@@ -299,4 +299,69 @@ describe("friendship mutations", () => {
       expect(friends[0].friendUserId).toBe(userB);
     });
   });
+
+  describe("removeFriend revokes share grants", () => {
+    it("deletes finance share grants in both directions with sync tombstones", async () => {
+      const { t, userA, userB } = await createTestContext();
+      const sender = asUser(t, userA);
+      const receiver = asUser(t, userB);
+
+      const request = await sender.mutation(
+        api.social.friendRequests.sendFriendRequest,
+        { toUserId: userB },
+      );
+      await receiver.mutation(api.social.friendRequests.acceptFriendRequest, {
+        requestId: request.requestId,
+      });
+
+      const now = Date.now();
+      const [grantAtoB, grantBtoA] = await t.run(async (ctx) => {
+        const g1 = await ctx.db.insert("share_grants", {
+          ownerId: userA,
+          granteeId: userB,
+          domain: "finance",
+          resourceType: "account",
+          resourceId: "acct-1",
+          createdAt: now,
+        });
+        const g2 = await ctx.db.insert("share_grants", {
+          ownerId: userB,
+          granteeId: userA,
+          domain: "finance",
+          resourceType: "account",
+          resourceId: "acct-2",
+          createdAt: now,
+        });
+        return [g1, g2];
+      });
+
+      const removal = await sender.mutation(
+        api.social.friendRequests.removeFriend,
+        { friendUserId: userB },
+      );
+      expect(removal).toEqual({ removed: true });
+
+      await t.run(async (ctx) => {
+        expect(await ctx.db.get(grantAtoB)).toBeNull();
+        expect(await ctx.db.get(grantBtoA)).toBeNull();
+
+        const deletions = await ctx.db.query("sync_deletions").collect();
+        const grantDeletions = deletions.filter(
+          (d) => d.tableName === "share_grants",
+        );
+        for (const [grantId, userId] of [
+          [grantAtoB, userA],
+          [grantAtoB, userB],
+          [grantBtoA, userA],
+          [grantBtoA, userB],
+        ] as const) {
+          expect(
+            grantDeletions.some(
+              (d) => d.recordId === grantId && d.userId === userId,
+            ),
+          ).toBe(true);
+        }
+      });
+    });
+  });
 });

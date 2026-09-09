@@ -4,7 +4,11 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { mutation } from "../_generated/server";
+import { collectAllPaginated } from "../shared/paginate";
+import { deleteGrant } from "../shared/sharing/grants";
 import { canonicalFriendPair, friendPairToken, loadFriendRequestLockByPair, loadFriendship } from "../shared/social";
+import { recordDeletion } from "../sync/applyChanges";
+import { bumpWatermark } from "../sync/watermark";
 
 const FRIEND_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -39,6 +43,42 @@ async function markResolvedRequest(
     respondedAt,
     inviteToken: resolvedRequestToken(request._id),
   });
+}
+
+// Bilateral grant cascade for removeFriend: friendship is the identity
+// backbone for sharing, so ending it revokes every share_grants row in
+// either direction (all domains — not just finance — since any domain can
+// share by friendship). Deletion goes through the shared deleteGrant
+// primitive (hard delete is the documented revocation); tombstones +
+// watermark bumps mirror the applyChanges share_grants delete branch so
+// both devices pull the removal instead of keeping a stale local row.
+async function revokeGrantsBetweenUsers(
+  ctx: MutationCtx,
+  userA: Id<"users">,
+  userB: Id<"users">,
+): Promise<void> {
+  const grants = [
+    ...(await collectAllPaginated<Doc<"share_grants">>(
+      ctx,
+      "share_grants",
+      "by_owner_grantee",
+      (q: any) => q.eq("ownerId", userA).eq("granteeId", userB),
+    )),
+    ...(await collectAllPaginated<Doc<"share_grants">>(
+      ctx,
+      "share_grants",
+      "by_owner_grantee",
+      (q: any) => q.eq("ownerId", userB).eq("granteeId", userA),
+    )),
+  ];
+
+  for (const grant of grants) {
+    await deleteGrant(ctx, grant._id);
+    await recordDeletion(ctx, grant.ownerId, "share_grants", grant._id);
+    await recordDeletion(ctx, grant.granteeId, "share_grants", grant._id);
+    await bumpWatermark(ctx, grant.ownerId);
+    await bumpWatermark(ctx, grant.granteeId);
+  }
 }
 
 export const sendFriendRequest = mutation({
@@ -217,6 +257,7 @@ export const removeFriend = mutation({
     }
 
     await ctx.db.delete(friendship._id);
+    await revokeGrantsBetweenUsers(ctx, userId, args.friendUserId);
     return { removed: true };
   },
 });
