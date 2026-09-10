@@ -35,8 +35,8 @@ execute, verify, and report — they don't decide strategy on their own.
 2. **Regression gate.** After any change: run the full suite. Compare 
    against the known baseline. Any new failure stops the task — fix or 
    revert before continuing, don't build on top of a broken gate.
-3. **Branches: never merged, never pushed by an agent.** One branch per 
-   initiative, one commit per concern, clean history. The human merges.
+3. **Branches: never merged, never pushed by an agent unless specified by human.** One branch per 
+   initiative, one commit per concern, clean history.
 4. **Schema/migration changes are proposals, not actions.** Detection 
    before destruction, always — if a change could conflict with or delete 
    existing real data, write the proposal (impact, backfill plan, 
