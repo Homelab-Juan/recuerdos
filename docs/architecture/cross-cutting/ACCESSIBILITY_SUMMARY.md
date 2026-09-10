@@ -62,3 +62,17 @@ Additional multi-domain patterns (2 domains each): **error/toast layer unusable 
 - Audited live: `/`, `/finance` (+ budget 4 view modes, wealth, recurrentes incl. annual grid, configuration/accounts, categories, stores, loan detail), `/workouts` (Entreno/Rutinas + editor modal), `/health` (Resumen/Historial/Configuración), `/hogar`, `/social` (loading/error only), `/settings/user` (General/Modelos de IA). Both Cupcake and Serene Pulse themes were scanned live.
 - Not audited: native iOS/Android accessibility APIs; real screen-reader output (NVDA/JAWS/VoiceOver); real browser zoom (CSS-zoom proxy used); modal/form flows outside the fitness editor; `/social` functional content (blocked by the Convex error).
 - The audit was read-only: no app code, routes, or screens were modified. Only `docs/` files were added, plus `@axe-core/playwright` as a devDependency for tooling (not app code).
+
+## Remediation status (2026-09-10, branch `a11y/batch-1-tab-semantics`)
+
+Live axe WCAG 2.1 A/AA scan after the implemented work: **zero violations** on `/`, `/finance`, `/workouts`, `/health`, `/settings/user`, `/finance/budget`, `/finance/recurrentes`. Systemic findings:
+
+- **S1 contrast** — theme tokens corrected (cupcake subtext/success/primary/danger, modern outline) with a computed-ratio unit test; opacity-blended workout text (`DayCard`, `SetRow`) no longer drops below AA.
+- **S2 role-less controls / S4 names** — shared `Button`/`IconButton`/`Chip`/FAB roles; header avatar, finance quick actions, workout/routine/settings icon controls named; progressbars named.
+- **S3 programmatic selection** — `SwipeableTabs` exposes `aria-selected` + `tabpanel`/`aria-controls`/`aria-labelledby`, roving tabindex, Arrow/Home/End, and `inert` inactive panes; bottom bar and finance chips expose `aria-current` and are no longer `disabled`; selection controls expose pressed/selected.
+- **S5 shell** — `lang="es"`, per-route `<title>`, `main`/`banner`/`navigation` landmarks, skip link, focus placement on route change.
+- **C5 error surface** — `RouteErrorBoundary` localized message, `role="alert"` live region, focus, retry; async social errors announced.
+- **D2 charts** — bubble graphics and weight-trend bars expose programmatic names/summaries.
+- **N4 deep links** — health/workouts/settings tab state is URL query state with push-per-change and Back/Forward restore (Batch 2).
+
+Pending: **S6** target sizes (advisory), **D1** grid/calendar semantics, **D3** drag-reorder keyboard alternative, **Batch 3** finance inner tabs/view modes (blocked on the `/finance/categories` crash triage).

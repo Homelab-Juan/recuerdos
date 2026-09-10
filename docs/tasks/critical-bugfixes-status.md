@@ -32,3 +32,25 @@ Verified at write time: `git status` clean, 9 fix commits ahead of `origin/maste
 - Branch: `fix/critical-findings-batch-1`, created from `master`, never merged, never pushed, no migrations/backfills run.
 - Total fix commits: 9 (plus the docs commit landing this file and `MIGRATION_PROPOSALS.md`).
 - Stopped here for Juan's review per instructions — no further action taken.
+
+## Navigation/a11y regression baseline (2026-09-10)
+
+`npm test` on `master` before any navigation/accessibility change: **16 failed / 1748 passed (1764)**, 11 files. These are the pre-existing failures the plan's regression gate refers to; all still fail after the implemented batches with no new failures:
+
+1. `convex/tests/transactionTime.test.ts` — closePendingCycle does NOT set transactionTime on the auto-generated payment
+2. `domains/home/HomeScreen.test.ts` — uses router.push to deep-link to the right routes
+3. `lib/sync/syncIdMap.test.ts` — assignRoutine and logSet/upsertNote resolve their parent FKs once the parent round-tripped
+4. `domains/finance/screens/LoanDetailScreen.test.ts` — the lower grid has exactly 6 stat cards
+5–6. `domains/finance/hooks/postWriteReloads.test.ts` (2 tests)
+7–8. `domains/finance/hooks/transactionInvalidationScopes.test.ts` (2 tests)
+9. `domains/finance/hooks/useFinanceScreenData.test.ts` — shares keyed snapshots
+10–11. `domains/finance/hooks/useTransactions.test.ts` (2 tests)
+12. `domains/workouts/components/DayStripDatePicker.test.ts` — centers today on the first FlatList render
+13–14. `lib/db/schema/syncLogs.schema.test.ts` (2 tests)
+15–16. `shared/ui/components/Skeleton.test.tsx` (2 tests)
+
+Branch result after Batch 1 + Batch 2 + lanes C1/C2/C3/C4/C5/D2: 16 failed / 1789
+passed (1805) — only added tests, no new failures. `npx tsc --noEmit` 0 errors
+(the previously noted `tests/app.spec.ts` playwright-types error is not
+reproducible on this checkout); `npm run lint` 0 errors / 2 pre-existing
+`import/no-duplicates` warnings in `app/_layout.tsx`; `npm run test:e2e` 2 passed.
