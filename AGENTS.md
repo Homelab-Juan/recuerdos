@@ -4,26 +4,7 @@ Recuerdos is a local-first personal tracker built with Expo and React Native.
 
 ## Reasoning
 
-Default: rigorous, concise reasoning.
-
-For tasks requiring substantial investigation, long tool chains, codebase exploration, or extended implementation, activate the **Caveman** skill.
-
-Caveman is a reasoning-compression mode, not a reduced-reasoning mode.
-
-When active:
-
-* preserve reasoning depth
-* minimize linguistic overhead
-* prefer fragments over prose
-* preserve exact technical information
-* eliminate narration and repetition
-* use evidence → inference → action
-* stop exploration when evidence is sufficient
-* never trade correctness for token savings
-
-**Core principle:**
-
-**Small mouth. Full brain.**
+Understand intent first. Use the most appropriate skills and tools for the task.
 
 ## Engineering Rules
 
