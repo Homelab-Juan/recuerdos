@@ -116,3 +116,9 @@ Systemic pattern candidates:
 - **No screen reader used:** the accessibility tree was inspected via Playwright snapshots/ariaSnapshot only; real AT behavior (announcements, virtual cursor) was not verified.
 - **Incomplete axe results:** `color-contrast` could not determine contrast for SVG chart text and some overlay elements; `bypass` incomplete on 2 screens.
 - **Not exercised:** modal/dialog flows (transaction editor, add forms), form fields, and toasts were not audited; drag gestures could not be performed because no drag affordance is exposed in the DOM.
+
+## Remediation status (Batch 3, 2026-09-10)
+
+- **R5 — fixed in Batch 3** (`fa2b5082`, branch `a11y/batch-1-tab-semantics`). Root cause: `FinanceShell` unmounted its expo-router `<Slot>` when switching between a secondary route (`/finance/accounts`) and a persistent tab, so the router rewrote the URL to the parent `/finance` and could loop with `Maximum update depth exceeded`. The Slot now stays mounted and is hidden on persistent tabs. Re-verified from `/finance/accounts` to Cuentas/Presupuesto/Patrimonio and from `/finance/recurrentes` to Categorías: single navigation, 0 console errors, Back returns to the source entry.
+- **R3 (finance URL/tab half) — fixed in Batch 3** (`a0d13c25`). Inner tabs and budget view modes are URL query state (`?tab=summary|movements`, `?tab=bubbles|templates`, `?tab=summary|settings`, `?view=bubble|list|table|funding`) with one push per change; invalid slugs fall back to the default; `aria-selected`/`tabpanel` wiring came from Batch 1.
+- Re-scan note: the bubble/list budget canvas still shows `color-contrast` nodes once live data renders (hardcoded bubble palette, theming §3 pain point 5) — out of Batch 3 scope.

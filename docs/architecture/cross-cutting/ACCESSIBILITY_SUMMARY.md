@@ -74,5 +74,8 @@ Live axe WCAG 2.1 A/AA scan after the implemented work: **zero violations** on `
 - **C5 error surface** — `RouteErrorBoundary` localized message, `role="alert"` live region, focus, retry; async social errors announced.
 - **D2 charts** — bubble graphics and weight-trend bars expose programmatic names/summaries.
 - **N4 deep links** — health/workouts/settings tab state is URL query state with push-per-change and Back/Forward restore (Batch 2).
+- **N4 finance (Batch 3)** — finance inner tabs (`?tab=`) and budget view modes (`?view=`) are URL state with push-per-change; the finance Slot-unmount crash (audit R5) is fixed; health/workouts/settings share the extracted `shared/navigation/useUrlTab`.
 
-Pending: **S6** target sizes (advisory), **D1** grid/calendar semantics, **D3** drag-reorder keyboard alternative, **Batch 3** finance inner tabs/view modes (blocked on the `/finance/categories` crash triage).
+Batch 3 re-scan: same zero-violation result on the URLs above except two pre-existing, out-of-scope states: `/finance/budget` bubble/list once the bubble canvas renders data (hardcoded bubble-palette contrast, theming §3 pain point 5) and `/workouts?tab=routines` (unlabeled routine inputs — the existing critical `label` finding, previously hidden behind the inert inactive pane).
+
+Pending: **S6** target sizes (advisory), **D1** grid/calendar semantics, **D3** drag-reorder keyboard alternative.

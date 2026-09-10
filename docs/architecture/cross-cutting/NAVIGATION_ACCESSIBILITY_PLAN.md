@@ -1,6 +1,6 @@
 # Navigation + Accessibility Remediation Plan (N4 + WCAG 2.1 AA)
 
-- **Status:** in progress (2026-09-10) — Q1–Q6 confirmed with option A; Batch 1, Batch 2 and lanes C1/C2/C3/C4/C5/D2 implemented and verified. Batch 3+ pending (see "Implementation status" at the end). `docs/decisions/0001-tab-state-model.md` records Q1/Q2.
+- **Status:** in progress (2026-09-10) — Q1–Q6 confirmed with option A; Batch 1, Batch 2, Batch 3 and lanes C1/C2/C3/C4/C5/D2 implemented and verified. Batch 4/5 pending (see "Implementation status" at the end). `docs/decisions/0001-tab-state-model.md` records Q1/Q2.
 - **Date:** 2026-09-10
 - **Source evidence:** audit run at commit `51ca1d42`; this plan verified current `master` (`b22d8891`).
 - **Acceptance bar:** WCAG 2.1 AA. Target sizes (S6) are advisory in 2.1 AA (2.5.5 is AAA, 2.5.8 is 2.2); they are still in scope as bounded fixes.
@@ -266,7 +266,9 @@ Q1–Q6 confirmed with option A. Work landed on branch `a11y/batch-1-tab-semanti
 | Lane C4 — shell identity | done | `lang="es"`, per-route `<title>` via `RouteTitle`, `main`/`banner`/`navigation`, skip link; nested-screen context prevents duplicate `main` |
 | Lane C5 — error surface | done | `RouteErrorBoundary` localized message + `role=alert` + focus + retry; social async errors announced |
 | Lane D2 — chart alternatives | done | bubble graphics `role=img` + names; canvas summary; weight-trend summary |
-| Batch 3 — A-finance | pending | prerequisite: reproduce/fix the `/finance/categories` crash |
+| Batch 3 — A-finance | done | `/finance/categories` crash fixed (`fa2b5082`: the shell unmounted the expo-router `Slot` during secondary/persistent transitions, so the router rewrote the URL to `/finance` and could loop); finance inner tabs + budget view modes are URL state with one push per change; shared `useUrlTab` extracted and Batch 2 screens migrated to it |
 | Batch 4/5 — D1 grids, D3 reorder | pending | |
 
 Verification on the branch: `npx tsc --noEmit` 0 errors; `npm run lint` 0 errors (2 pre-existing warnings in `app/_layout.tsx`); `npm test` 16 pre-existing failures / no new; `npm run test:e2e` 2 passed; live MCP walk verified deep links, Back/Forward, roving tabindex, inert panes, focus-not-body and the push chain; axe WCAG 2.1 A/AA zero violations on `/`, `/finance`, `/workouts`, `/health`, `/settings/user`, `/finance/budget`, `/finance/recurrentes`. The regression baseline is enumerated in `docs/tasks/critical-bugfixes-status.md`.
+
+Batch 3 verification (same branch, on top of the web-OPFS persistence commit from the concurrent session): `npx tsc --noEmit` 0 errors; `npm run lint` 0 errors (2 pre-existing warnings); `npm test` 16 pre-existing failures / 1802 passed (same failure list); `npm run test:e2e` 3 passed. MCP walk verified `/finance?tab=movements`, `/finance/budget?view=table|list|funding`, `/finance/wealth?tab=settings` deep links, reload restore, Back/Forward over `?tab=`/`?view=` chains, one push per change, `aria-selected`/`tabpanel` intact, and that query-only changes leave the pathname (and therefore the `FinanceShell` prewarm effect) untouched. The `/finance/accounts` → Cuentas chip crash no longer reproduces (0 console errors), and `/finance/recurrentes` → Categorías works. The Batch 3 axe re-scan matches the bar above for the scanned URL states; two states stay non-zero for pre-existing, out-of-scope reasons: the budget bubble/list canvas with rendered data (hardcoded bubble palette contrast, theming §3 pain point 5) and `/workouts?tab=routines` (unlabeled routine inputs — the existing critical `label` finding, surfaced now that the routines tab is reachable).

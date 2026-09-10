@@ -68,10 +68,10 @@ Multi-domain (2 each): error/toast layer unusable by AT; focus not managed on ro
 
 ## Current state (2026-09-10, post-implementation)
 
-- Branch `a11y/batch-1-tab-semantics`: Batch 1 (tabs/ARIA/focus + verbs), Batch 2 (deep-link health/workouts/settings via `?tab=`) and lanes C1/C2/C3/C4/C5/D2 are implemented, committed and verified; 3 commits ahead of `master`, never merged/pushed. Plan §10 records status; `docs/decisions/0001-tab-state-model.md` records Q1/Q2 (both option A).
-- Verified: `tsc` 0 errors; `lint` 0 errors (2 pre-existing warnings); `npm test` 16 pre-existing failures (enumerated in [critical-bugfixes-status.md](./critical-bugfixes-status.md)), no new; `npm run test:e2e` 2/2; axe WCAG 2.1 A/AA zero violations on `/`, `/finance`, `/workouts`, `/health`, `/settings/user`, `/finance/budget`, `/finance/recurrentes`; MCP walk confirmed deep links, Back/Forward, roving tabindex, inert panes, focus-not-body and the push chain.
-- Next: **Batch 3** (finance inner tabs + budget view modes) — prerequisite `/finance/categories` crash triage. Then **D1** grids/calendar and **D3** keyboard reorder; **C6** target sizes is advisory.
-- Ready-to-paste orchestrator prompt for Batch 3: [navigation-accessibility-next-prompt.md](./navigation-accessibility-next-prompt.md).
+- Branch `a11y/batch-1-tab-semantics`: Batch 1 (tabs/ARIA/focus + verbs), Batch 2 (deep-link health/workouts/settings via `?tab=`), lanes C1/C2/C3/C4/C5/D2 and Batch 3 (finance `?tab=`/`?view=` + crash fix) are implemented, committed and verified; 2 commits ahead of `master` (which includes the concurrent web-OPFS persistence work), never merged/pushed. Plan §10 records status; `docs/decisions/0001-tab-state-model.md` records Q1/Q2 (both option A).
+- Verified: `tsc` 0 errors; `lint` 0 errors (2 pre-existing warnings); `npm test` 16 pre-existing failures (enumerated in [critical-bugfixes-status.md](./critical-bugfixes-status.md)), no new; `npm run test:e2e` 3/3; MCP walk confirmed Batch 3 deep links, reload/Back/Forward, one push per change, `aria-selected`/`tabpanel`, and the `/finance/accounts` → Cuentas crash fix. Axe is zero on the baseline URLs plus the new finance states, except two pre-existing out-of-scope states: the budget bubble canvas with rendered data (bubble palette contrast) and `/workouts?tab=routines` (unlabeled routine inputs).
+- Next: **D1** grids/calendar and **D3** keyboard reorder; **C6** target sizes is advisory.
+- Ready-to-paste orchestrator prompt for Batch 3: [navigation-accessibility-next-prompt.md](./navigation-accessibility-next-prompt.md) (historical; Batch 3 is done).
 
 ## Repo state as left by the audit (historical, commit `51ca1d42`)
 
