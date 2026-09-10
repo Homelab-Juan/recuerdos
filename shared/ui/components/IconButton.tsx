@@ -48,6 +48,7 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
       className={`min-h-11 min-w-11 items-center justify-center px-3 ${className ?? ''}`}
       disabled={disabled}
       style={mergedStyle}
+      accessibilityRole="button"
       {...props}
     >
       {!isModern ? (

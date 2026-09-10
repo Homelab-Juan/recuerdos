@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet } from "react-native";
 import { Plus } from "lucide-react-native";
 
+import { t } from "@/i18n";
 import { useTheme } from "@/shared/ui/theme";
 
 export type FloatingActionButtonProps = {
@@ -10,13 +11,14 @@ export type FloatingActionButtonProps = {
 
 export function FloatingActionButton({
   onPress,
-  accessibilityLabel = "Crear",
+  accessibilityLabel,
 }: FloatingActionButtonProps) {
   const { colors } = useTheme();
 
   return (
     <Pressable
-      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? t('common.create')}
       onPress={onPress}
       style={({ pressed }) => [
         styles.fab,

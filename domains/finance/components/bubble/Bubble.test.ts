@@ -85,8 +85,14 @@ describe('Bubble — web label visibility (source contract)', () => {
     // branch entirely.
     const src = fs.readFileSync(BUBBLE_FILE, 'utf-8');
     expect(src).toMatch(
-      /\)\s*:\s*\(\s*<Svg width=\{r \* 2\} height=\{r \* 2\}>/,
+      /\)\s*:\s*\(\s*<Svg[^>]*width=\{r \* 2\} height=\{r \* 2\}[^>]*>/,
     );
+  });
+
+  it('exposes the bubble graphic with a programmatic text alternative', () => {
+    const src = fs.readFileSync(BUBBLE_FILE, 'utf-8');
+    expect(src).toContain('const bubbleA11yLabel =');
+    expect(src).toMatch(/role="img"[\s\S]*?aria-label=\{bubbleA11yLabel\}/);
   });
 });
 

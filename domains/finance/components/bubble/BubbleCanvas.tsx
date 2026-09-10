@@ -31,6 +31,7 @@ import {
 import { t } from '@/i18n';
 
 import { useBudgetPillarViewData } from '../../hooks';
+import { formatFinanceAmount } from '../../utils';
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { Bubble, type BubbleSlot } from './Bubble';
 import { BubbleBreadcrumb } from './BubbleBreadcrumb';
@@ -334,6 +335,12 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         : 0,
     };
   }, [tree, path, rootPeers, leafROverridesByPillar, pillarTotals, getDrillInChildNodes, getListPillar, wealthRows]);
+
+  const chartA11yLabel = t('finance.bubble_chart_summary', {
+    name: active.name.startsWith('finance.') ? t(active.name as any) : active.name,
+    planned: formatFinanceAmount(active.P),
+    realized: formatFinanceAmount(active.R),
+  });
 
   const canEditBudget = useMemo(() => {
     if (!popup || popup.aggregate || !allRules) return false;
@@ -739,7 +746,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
           onBack={handleBack}
           placeholder={!stableLevel}
         />
-        <View style={styles.canvas} />
+        <View style={styles.canvas} role="group" aria-label={chartA11yLabel} />
       </>
     );
   }
@@ -768,7 +775,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         canGoBack={path.length > 0}
         onBack={handleBack}
       />
-      <View style={styles.canvas}>
+      <View style={styles.canvas} role="group" aria-label={chartA11yLabel}>
         {renderable.map((b) => (
           <Bubble
             key={b.key + ':' + b.role}

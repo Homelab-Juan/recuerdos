@@ -54,7 +54,12 @@ export function DayPlannerModal({
         isTablet ? (
           <Button label={t('common.close')} variant="ghost" fullWidth={false} onPress={onClose} />
         ) : (
-          <IconButton icon={<X size={18} color={colors.subtext} />} tone="neutral" onPress={onClose} />
+          <IconButton
+            icon={<X size={18} color={colors.subtext} />}
+            tone="neutral"
+            onPress={onClose}
+            accessibilityLabel={t('common.close')}
+          />
         )
       }
       footerActions={{

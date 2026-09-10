@@ -1,6 +1,11 @@
 import { t } from '@/i18n';
+import { useFocusOnRouteChange } from '@/shared/hooks';
+import { Button } from '@/shared/ui/components/Button';
+import { Body, TitleM } from '@/shared/ui/components/Typography';
+import { useTheme } from '@/shared/ui/theme';
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
 type RouteErrorBoundaryProps = {
   children: React.ReactNode;
@@ -12,6 +17,49 @@ type RouteErrorBoundaryState = {
   message: string;
 };
 
+type RouteErrorFallbackProps = {
+  contextLabel: string;
+  message: string;
+  onRetry: () => void;
+};
+
+function RouteErrorFallback({ contextLabel, message, onRetry }: RouteErrorFallbackProps) {
+  const { colors } = useTheme();
+  const containerRef = React.useRef<View>(null);
+  useFocusOnRouteChange(containerRef);
+
+  return (
+    <View
+      ref={containerRef}
+      role="alert"
+      accessibilityLiveRegion="assertive"
+      tabIndex={-1}
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 20,
+        gap: 8,
+        backgroundColor: colors.background,
+      }}
+    >
+      <TitleM align="center">
+        {t('app.error_title')} {contextLabel}
+      </TitleM>
+      <Body color="danger" align="center">
+        {message}
+      </Body>
+      <Button
+        label={t('common.retry')}
+        variant="secondary"
+        fullWidth={false}
+        role="button"
+        onPress={onRetry}
+      />
+    </View>
+  );
+}
+
 export class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps, RouteErrorBoundaryState> {
   constructor(props: RouteErrorBoundaryProps) {
     super(props);
@@ -21,7 +69,7 @@ export class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps,
   static getDerivedStateFromError(error: unknown): RouteErrorBoundaryState {
     return {
       hasError: true,
-      message: error instanceof Error ? error.message : String(error),
+      message: resolveErrorMessage(error),
     };
   }
 
@@ -29,20 +77,21 @@ export class RouteErrorBoundary extends React.Component<RouteErrorBoundaryProps,
     console.error('Route render error:', error);
   }
 
+  private handleRetry = () => {
+    this.setState({ hasError: false, message: '' });
+  };
+
   render() {
     if (!this.state.hasError) {
       return this.props.children;
     }
 
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, gap: 8 }}>
-        <Text style={{ fontSize: 16, fontWeight: '700', textAlign: 'center' }}>
-          {t('app.error_title')} {this.props.contextLabel}
-        </Text>
-        <Text style={{ fontSize: 14, textAlign: 'center' }}>
-          {this.state.message || t('app.error_unknown')}
-        </Text>
-      </View>
+      <RouteErrorFallback
+        contextLabel={this.props.contextLabel}
+        message={this.state.message}
+        onRetry={this.handleRetry}
+      />
     );
   }
 }

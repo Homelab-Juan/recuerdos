@@ -116,7 +116,7 @@ export function SetRow({
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontSize: 16, color: V.textMuted, opacity: 0.45, fontFamily: 'Georgia' }}>{prevReps}</Text>
+            <Text style={{ fontSize: 16, color: V.textMuted, fontFamily: 'Georgia' }}>{prevReps}</Text>
           </View>
         ) : null}
       </View>
@@ -149,7 +149,7 @@ export function SetRow({
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontSize: 16, color: V.textMuted, opacity: 0.45, fontFamily: 'Georgia' }}>{prevWeight}</Text>
+            <Text style={{ fontSize: 16, color: V.textMuted, fontFamily: 'Georgia' }}>{prevWeight}</Text>
           </View>
         ) : null}
       </View>

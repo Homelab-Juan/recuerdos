@@ -121,7 +121,8 @@ export function AppShell() {
       </View>
       {restoreInBackground && (
         <View
-          accessibilityRole="progressbar"
+          accessibilityRole={restoreStatus === 'failed' ? undefined : 'progressbar'}
+          accessibilityLabel={restoreStatus === 'failed' ? undefined : t('sync.restore.downloading')}
           style={{
             position: 'absolute',
             top: 8,
@@ -143,7 +144,7 @@ export function AppShell() {
             </Pressable>
           ) : (
             <>
-              <ActivityIndicator size="small" color={themeDef.colors.primary} />
+              <ActivityIndicator aria-hidden size="small" color={themeDef.colors.primary} />
               <Text style={{ color: themeDef.colors.subtext, fontSize: 12 }}>
                 {t('sync.restore.downloading')}
               </Text>

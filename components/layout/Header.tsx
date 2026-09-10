@@ -1,4 +1,5 @@
 import { useViewer } from '@/shared/hooks/useViewer';
+import { RouteTitle } from '@/shared/ui/components/RouteTitle';
 import { useTheme } from '@/shared/ui/theme';
 import { themes } from '@/shared/ui/theme/themes';
 import { V } from '@/shared/ui/theme/victorianTokens';
@@ -12,7 +13,12 @@ function HeaderUserButton() {
   const { colors } = useTheme();
 
   return (
-    <TouchableOpacity className="px-2 py-1" onPress={() => router.push('/settings/user')}>
+    <TouchableOpacity
+      className="px-2 py-1"
+      onPress={() => router.push('/settings/user')}
+      accessibilityRole="button"
+      accessibilityLabel={t('accessibility.open_profile')}
+    >
       <View
         style={{
           width: 32,
@@ -64,7 +70,8 @@ function HeaderSocialButton() {
 
 export function HeaderRightActions() {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+    <View role="banner" style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <RouteTitle />
       <HeaderSocialButton />
       <HeaderUserButton />
     </View>

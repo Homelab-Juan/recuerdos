@@ -89,6 +89,9 @@ const en = {
     value_not_available: "--",
     archived: "Archived",
     select_hint: "Select an option",
+    collapse: "Collapse",
+    expand: "Expand",
+    more_info_about: "More information: {name}",
   },
   tabs: {
     home: "Home",
@@ -141,6 +144,7 @@ const en = {
     range_last_month: "Last month",
     estimated_goal_date: "Estimated goal date",
     weight_trend: "Weight Trend",
+    weight_trend_summary: "Weight trend chart ({from}–{to}), between {min} and {max} {unit}. Latest: {last} {unit}.",
     no_entries_today: "No entries today yet.",
     weekly_summary: "Weekly Summary",
     weight_logs: "Weight logs",
@@ -1050,6 +1054,7 @@ const en = {
     list_view_target: "Target",
     budget_breadcrumb_total: "Total",
     budget_breadcrumb_total_summary: "Spent: {spent} / Planned: {planned}",
+    bubble_chart_summary: "Bubble chart. {name}: planned {planned}, realized {realized}",
     list_view_categories_count: "{n} categories",
     list_view_back_to_pillars: "Back to pillars",
     list_view_view_more: "View ▸",
@@ -1193,6 +1198,8 @@ const en = {
       sun: "Sun",
     },
     previous_short: "Prev.",
+    previous_day: "Previous day",
+    next_day: "Next day",
     reps: "Reps",
     weight_kg: "Weight (kg)",
     left_short: "I",
@@ -1442,9 +1449,12 @@ const en = {
   },
   accessibility: {
     open_social: "Open social",
+    open_profile: "Open profile",
     open_sidebar: "Open sidebar",
     close_sidebar: "Close sidebar",
     go_home: "Go home",
+    skip_to_content: "Skip to content",
+    primary_navigation: "Primary navigation",
   },
 };
 

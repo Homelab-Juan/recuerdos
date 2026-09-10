@@ -121,6 +121,17 @@ function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: s
       ? `${linePath} L ${pointCoords[pointCoords.length - 1].x} ${chartHeight} L ${pointCoords[0].x} ${chartHeight} Z`
       : '';
 
+  const firstPoint = visiblePoints[0];
+  const lastPoint = visiblePoints[visiblePoints.length - 1];
+  const chartSummary = t('health.weight_trend_summary', {
+    from: `${firstPoint.dayKey.slice(8, 10)}/${firstPoint.dayKey.slice(5, 7)}`,
+    to: `${lastPoint.dayKey.slice(8, 10)}/${lastPoint.dayKey.slice(5, 7)}`,
+    min: minRaw.toFixed(1),
+    max: maxRaw.toFixed(1),
+    last: lastPoint.weight.toFixed(1),
+    unit: t('common.unit_kg'),
+  });
+
   return (
     <Stack space={12}>
       <View className="flex-row" onLayout={(event) => setChartWidth(event.nativeEvent.layout.width - leftAxisWidth)}>
@@ -135,7 +146,13 @@ function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: s
         <View style={{ flex: 1, height: chartHeight }}>
           {chartWidth > 0 && pointCoords.length > 0 ? (
             <SafeChart>
-              <Svg width="100%" height="100%" viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
+              <Svg
+                role="img"
+                aria-label={chartSummary}
+                width="100%"
+                height="100%"
+                viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+              >
                 <Line x1={0} y1={chartHeight} x2={chartWidth} y2={chartHeight} stroke={colors.border} strokeWidth={1} />
 
                 {areaPath ? <Path d={areaPath} fill={colors.success} opacity={0.18} /> : null}

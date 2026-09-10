@@ -1,0 +1,36 @@
+const ROUTE_TITLE_KEYS: ReadonlyArray<readonly [prefix: string, key: string]> = [
+  ['/finance/accounts', 'finance.accounts'],
+  ['/finance/categories', 'finance.categories'],
+  ['/finance/stores', 'finance.stores'],
+  ['/finance/recurrentes', 'finance.recurring_title'],
+  ['/finance/budget', 'finance.budget_title'],
+  ['/finance/wealth', 'wealth.title'],
+  ['/finance/configuration', 'configuration.title'],
+  ['/finance/loans', 'finance.loan_singular'],
+  ['/finance', 'finance.title'],
+  ['/workouts', 'tabs.workouts'],
+  ['/health', 'tabs.health'],
+  ['/hogar', 'hogar.title'],
+  ['/social', 'social.title'],
+  ['/settings/user', 'settings.user_title'],
+  ['/auth/signin', 'auth.sign_in_title'],
+  ['/auth/signout', 'auth.sign_out'],
+  ['/', 'tabs.nav_home'],
+];
+
+export function resolveRouteTitleKey(pathname: string): string {
+  let match: { prefix: string; key: string } | undefined;
+
+  for (const [prefix, key] of ROUTE_TITLE_KEYS) {
+    const matches =
+      prefix === '/'
+        ? pathname === '/'
+        : pathname === prefix || pathname.startsWith(`${prefix}/`);
+
+    if (matches && (!match || prefix.length > match.prefix.length)) {
+      match = { prefix, key };
+    }
+  }
+
+  return match?.key ?? 'app.name';
+}

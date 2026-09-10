@@ -57,7 +57,11 @@ export const ExerciseCard = React.memo(function ExerciseCard({
 
   return (
     <Card>
-      <Pressable onPress={toggle}>
+      <Pressable
+        onPress={toggle}
+        accessibilityRole="button"
+        accessibilityLabel={`${open ? t('common.collapse') : t('common.expand')}: ${exercise.name}`}
+      >
         <View className="flex-row items-center gap-3">
           <View className="flex-1 gap-1">
             <TitleM>{exercise.name}</TitleM>

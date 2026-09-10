@@ -863,18 +863,24 @@ export function RecurrentesScreen() {
                 variant={filter === 'all' ? 'primary' : 'secondary'}
                 fullWidth={false}
                 onPress={() => setFilter('all')}
+                accessibilityState={{ selected: filter === 'all' }}
+                {...({ 'aria-pressed': filter === 'all' } as const)}
               />
               <Button
                 label={t('finance.filter_recurring')}
                 variant={filter === 'recurring' ? 'primary' : 'secondary'}
                 fullWidth={false}
                 onPress={() => setFilter('recurring')}
+                accessibilityState={{ selected: filter === 'recurring' }}
+                {...({ 'aria-pressed': filter === 'recurring' } as const)}
               />
               <Button
                 label={t('finance.filter_loans')}
                 variant={filter === 'loan' ? 'primary' : 'secondary'}
                 fullWidth={false}
                 onPress={() => setFilter('loan')}
+                accessibilityState={{ selected: filter === 'loan' }}
+                {...({ 'aria-pressed': filter === 'loan' } as const)}
               />
             </View>
             <View style={{ flex: 1 }} />
@@ -1052,8 +1058,10 @@ function RecurringYearGridView({
         <IconButton
           icon={expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           tone="neutral"
-          onPress={() => setExpanded((p) => !p)}
-          accessibilityLabel={expanded ? t('common.collapse') : t('common.expand')}
+          accessibilityRole={undefined}
+          aria-hidden
+          tabIndex={-1}
+          pointerEvents="none"
           style={styles.actionButton}
         />
       </Pressable>

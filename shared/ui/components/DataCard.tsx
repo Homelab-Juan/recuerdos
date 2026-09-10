@@ -3,7 +3,7 @@ import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
 import { useTheme } from '@/shared/ui/theme';
 import { Users } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Card } from './Card';
 import { Divider } from './Divider';
@@ -164,6 +164,11 @@ export function DataCard({
   const hasMeta = !!meta && meta.length > 0;
   const showDivider = divider && (hasMeta || !!amount);
   const isCompact = density === 'compact';
+  // Sibling press layer is web-only: on native, `pointerEvents="none"` on the
+  // content wrapper blocks the action buttons (RN hit-testing returns null for
+  // the whole subtree), so native keeps the original wrapping Pressable.
+  const hasActionButtons =
+    Platform.OS === 'web' && !!onPress && !!actions && actions.length > 0;
 
   const effectiveMetaColumns: 1 | 2 =
     metaColumns === 1
@@ -262,7 +267,10 @@ export function DataCard({
               </View>
             ) : null}
             {actions && actions.length > 0 ? (
-              <View style={{ flexDirection: actionsDirection, gap: 4, flexShrink: 0, alignItems: 'center' }}>
+              <View
+                pointerEvents="auto"
+                style={{ flexDirection: actionsDirection, gap: 4, flexShrink: 0, alignItems: 'center' }}
+              >
                 {actions.map((action, idx) => (
                   <IconButton
                     key={`${action.accessibilityLabel}-${idx}`}
@@ -408,7 +416,19 @@ export function DataCard({
 
   return (
     <Card style={style}>
-      {onPress ? (
+      {hasActionButtons ? (
+        <>
+          <Pressable
+            onPress={onPress}
+            accessibilityLabel={accessibilityLabel ?? title}
+            accessibilityRole="button"
+            style={StyleSheet.absoluteFill}
+          />
+          <View pointerEvents="none" style={{ position: 'relative', zIndex: 1 }}>
+            {content}
+          </View>
+        </>
+      ) : onPress ? (
         <Pressable
           onPress={onPress}
           accessibilityLabel={accessibilityLabel ?? title}

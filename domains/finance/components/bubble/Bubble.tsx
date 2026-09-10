@@ -256,6 +256,8 @@ export function Bubble({
     return raw;
   })();
 
+  const bubbleA11yLabel = `${displayName}: P ${formatFinanceAmount(node.P)}, R ${formatFinanceAmount(node.R)}`;
+
   // The wave fill is mounted for every non-flat bubble (center,
   // peer, pinned). The overflow / collapse / "‹ menos" bubbles
   // skip the wave (they're informational, not a budget bucket).
@@ -387,10 +389,14 @@ export function Bubble({
       <GestureDetector gesture={tapGesture}>
         <Pressable
           style={styles.bubbleInner}
-          accessibilityLabel={`${displayName}: P ${formatFinanceAmount(node.P)}, R ${formatFinanceAmount(node.R)}`}
+          accessibilityLabel={bubbleA11yLabel}
         >
           {showWave ? (
-            <View style={[StyleSheet.absoluteFill, styles.waveWrap]}>
+            <View
+              role="img"
+              aria-label={bubbleA11yLabel}
+              style={[StyleSheet.absoluteFill, styles.waveWrap]}
+            >
               <WaveFill
                 size={r * 2}
                 ratio={ratio}
@@ -401,7 +407,7 @@ export function Bubble({
               </WaveFill>
             </View>
           ) : (
-            <Svg width={r * 2} height={r * 2}>
+            <Svg role="img" aria-label={bubbleA11yLabel} width={r * 2} height={r * 2}>
               {bubbleContent}
             </Svg>
           )}

@@ -89,6 +89,9 @@ const es = {
     value_not_available: "--",
     archived: "Archivado",
     select_hint: "Selecciona una opción",
+    collapse: "Contraer",
+    expand: "Expandir",
+    more_info_about: "Más información: {name}",
   },
   tabs: {
     home: "Hogar",
@@ -141,6 +144,7 @@ const es = {
     range_last_month: "Último mes",
     estimated_goal_date: "Fecha estimada",
     weight_trend: "Tendencia de peso",
+    weight_trend_summary: "Gráfico de tendencia de peso ({from}–{to}), entre {min} y {max} {unit}. Último: {last} {unit}.",
     no_entries_today: "Aún no hay registros hoy.",
     weekly_summary: "Resumen semanal",
     weight_logs: "Registros de peso",
@@ -1052,6 +1056,7 @@ const es = {
     list_view_target: "Objetivo",
     budget_breadcrumb_total: "Total",
     budget_breadcrumb_total_summary: "Gastado: {spent} / Presupuestado: {planned}",
+    bubble_chart_summary: "Gráfico de burbujas. {name}: planificado {planned}, real {realized}",
     list_view_categories_count: "{n} categorías",
     list_view_back_to_pillars: "Volver a pilares",
     list_view_view_more: "Ver ▸",
@@ -1198,6 +1203,8 @@ const es = {
       sun: "D",
     },
     previous_short: "Ult.",
+    previous_day: "Día anterior",
+    next_day: "Día siguiente",
     reps: "Reps",
     weight_kg: "Peso (kg)",
     left_short: "I",
@@ -1446,9 +1453,12 @@ const es = {
   },
   accessibility: {
     open_social: "Abrir social",
+    open_profile: "Abrir perfil",
     open_sidebar: "Abrir menú lateral",
     close_sidebar: "Cerrar menú lateral",
     go_home: "Ir al inicio",
+    skip_to_content: "Saltar al contenido",
+    primary_navigation: "Navegación principal",
   },
 };
 

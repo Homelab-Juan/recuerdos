@@ -57,7 +57,11 @@ export function AddFriendCard({
           onSubmitEditing={onSubmit}
         />
 
-        {sendError ? <Body color="danger">{sendError}</Body> : null}
+        {sendError ? (
+          <Body color="danger" role="alert" accessibilityLiveRegion="assertive">
+            {sendError}
+          </Body>
+        ) : null}
         {sendSuccess ? <Body style={{ color: colors.success }}>{sendSuccess}</Body> : null}
 
         <Button

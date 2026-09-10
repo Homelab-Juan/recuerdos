@@ -38,7 +38,11 @@ export function PendingRequestsCard({
       <Stack space={16}>
         <TitleM>{t('social.pending_requests_title')}</TitleM>
 
-        {requestActionError ? <Body color="danger">{requestActionError}</Body> : null}
+        {requestActionError ? (
+          <Body color="danger" role="alert" accessibilityLiveRegion="assertive">
+            {requestActionError}
+          </Body>
+        ) : null}
 
         <Stack space={12}>
           <Body>{t('social.pending_incoming_title')}</Body>

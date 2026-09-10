@@ -1,11 +1,12 @@
 import { useTheme } from '@/shared/ui/theme';
 import { V, VFont } from '@/shared/ui/theme/victorianTokens';
 import { useWriteCount, type WriteScope } from '@/lib/repositories/writeCounter';
-import React, { Children, createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Children, createContext, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   ScrollView,
   StyleProp,
   StyleSheet,
@@ -51,12 +52,16 @@ SwipeableTabsScreen.displayName = 'SwipeableTabs.Screen';
 
 type LazyTabProps = {
   visible: boolean;
+  active: boolean;
+  panelId: string;
+  tabId: string;
   children: React.ReactNode;
   width?: number;
 };
 
-function LazyTab({ visible, children, width }: LazyTabProps) {
+function LazyTab({ visible, active, panelId, tabId, children, width }: LazyTabProps) {
   const [hasMounted, setHasMounted] = useState(visible);
+  const containerRef = useRef<View>(null);
 
   useEffect(() => {
     if (visible && !hasMounted) {
@@ -64,8 +69,23 @@ function LazyTab({ visible, children, width }: LazyTabProps) {
     }
   }, [visible, hasMounted]);
 
+  // RNW 0.21 does not map the `inert` prop. Inactive panes stay mounted for
+  // swipe retention, so hide them from keyboard/AT with a web-only DOM effect.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = containerRef.current as unknown as HTMLElement | null;
+    if (!node || !('inert' in node)) return;
+    node.inert = !active;
+  }, [active]);
+
   return (
-    <View style={[styles.lazyTab, width ? { width } : undefined]}>
+    <View
+      ref={containerRef}
+      role="tabpanel"
+      id={panelId}
+      aria-labelledby={tabId}
+      style={[styles.lazyTab, width ? { width } : undefined]}
+    >
       {hasMounted ? children : null}
     </View>
   );
@@ -76,6 +96,8 @@ function LazyTab({ visible, children, width }: LazyTabProps) {
 type SwipeableTabsProps = {
   children: React.ReactNode;
   initialIndex?: number;
+  /** Controlled active tab index. When set, the pager follows this value. */
+  activeIndex?: number;
   onChangeTab?: (index: number) => void;
   containerStyle?: StyleProp<ViewStyle>;
   tabBarContainerStyle?: StyleProp<ViewStyle>;
@@ -87,6 +109,7 @@ type SwipeableTabsProps = {
 function SwipeableTabsMain({
   children,
   initialIndex = 0,
+  activeIndex: controlledActiveIndex,
   onChangeTab,
   containerStyle,
   tabBarContainerStyle,
@@ -104,11 +127,29 @@ function SwipeableTabsMain({
 
   const totalTabs = screens.length;
 
-  const [activeIndex, setActiveIndex] = useState(initialIndex);
+  const isControlled = controlledActiveIndex !== undefined;
+  const [uncontrolledIndex, setUncontrolledIndex] = useState(initialIndex);
+  // Controlled mode lets URL state drive the pager (workstream A); uncontrolled
+  // mode keeps the previous local-state behavior unchanged.
+  const activeIndex = isControlled
+    ? Math.min(Math.max(controlledActiveIndex, 0), Math.max(totalTabs - 1, 0))
+    : uncontrolledIndex;
   const activeIndexRef = useRef(activeIndex);
+
+  const setActiveIndex = (index: number) => {
+    if (!isControlled) setUncontrolledIndex(index);
+  };
   const [tabRefreshKey, setTabRefreshKey] = useState(0);
   const tabContextValue = useMemo(() => ({ refreshKey: tabRefreshKey }), [tabRefreshKey]);
   const isFirstMount = useRef(true);
+
+  const reactId = useId();
+  const tabBaseId = useMemo(
+    () => `swipeable-tabs-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
+    [reactId],
+  );
+  const tabId = (index: number) => `${tabBaseId}-tab-${index}`;
+  const panelId = (index: number) => `${tabBaseId}-panel-${index}`;
 
   useEffect(() => {
     activeIndexRef.current = activeIndex;
@@ -158,6 +199,16 @@ function SwipeableTabsMain({
 
   const screensScrollRef = useRef<ScrollView>(null);
   const headerScrollRef = useRef<ScrollView>(null);
+
+  // In controlled mode, external index changes (deep links, Back/Forward)
+  // must move the pager, not just the indicator.
+  useEffect(() => {
+    if (!isControlled || containerWidth <= 0) return;
+    screensScrollRef.current?.scrollTo({
+      x: activeIndex * containerWidth,
+      animated: true,
+    });
+  }, [isControlled, activeIndex, containerWidth]);
 
   // Scroll to active tab header in the ScrollView if overflowed
   useEffect(() => {
@@ -210,6 +261,39 @@ function SwipeableTabsMain({
   };
 
 
+  // ─── Keyboard tab navigation (web) ───
+  // RNW exposes no React Native keyboard events, so wire the ARIA tabs pattern
+  // (ArrowLeft/ArrowRight/Home/End) on the tablist DOM node.
+  const tabListRef = useRef<View>(null);
+  const handleTabPressRef = useRef(handleTabPress);
+  useEffect(() => {
+    handleTabPressRef.current = handleTabPress;
+  });
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = tabListRef.current as unknown as HTMLElement | null;
+    if (!node || typeof node.addEventListener !== 'function') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const tabs = Array.from(node.querySelectorAll<HTMLElement>('[role="tab"]'));
+      if (tabs.length === 0) return;
+      const target = event.target as Element | null;
+      const focusedTab = target?.closest?.('[role="tab"]') ?? document.activeElement;
+      const current = focusedTab ? tabs.indexOf(focusedTab as HTMLElement) : -1;
+      if (current < 0) return;
+      let next = current;
+      if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      tabs[next]?.focus();
+      handleTabPressRef.current(next);
+    };
+    node.addEventListener('keydown', onKeyDown);
+    return () => node.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   if (totalTabs === 0) return null;
 
   return (
@@ -224,6 +308,7 @@ function SwipeableTabsMain({
     >
       {/* ─── TAB HEADERS BAR ─── */}
       <View
+        ref={tabListRef}
         style={[
           isModern ? mStyles.tabBarContainer : vStyles.tabBarContainer,
           {
@@ -259,7 +344,12 @@ function SwipeableTabsMain({
                 ]}
                 activeOpacity={isModern ? 0.7 : 0.85}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
+                aria-selected={isActive}
+                {...({
+                  id: tabId(index),
+                  'aria-controls': panelId(index),
+                  tabIndex: isActive ? 0 : -1,
+                } as const)}
                 accessibilityLabel={screen.props.title}
               >
                 <Text
@@ -316,7 +406,10 @@ function SwipeableTabsMain({
             <LazyTab
               key={index}
               visible={renderedIndices.includes(index)}
-               width={containerWidth}
+              active={activeIndex === index}
+              panelId={panelId(index)}
+              tabId={tabId(index)}
+              width={containerWidth}
             >
               <SwipeableTabContext.Provider value={tabContextValue}>
                 {screen.props.children}
@@ -326,7 +419,13 @@ function SwipeableTabsMain({
         </AnimatedGHSWScrollView>
       ) : (
         <View style={styles.screensScrollView}>
-          <LazyTab visible={renderedIndices.includes(activeIndex)} width={undefined}>
+          <LazyTab
+            visible={renderedIndices.includes(activeIndex)}
+            active
+            panelId={panelId(activeIndex)}
+            tabId={tabId(activeIndex)}
+            width={undefined}
+          >
             <SwipeableTabContext.Provider value={tabContextValue}>
               {screens[activeIndex]?.props.children}
             </SwipeableTabContext.Provider>

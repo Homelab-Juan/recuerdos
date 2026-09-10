@@ -15,7 +15,7 @@ export const M = {
   onSecondary: '#FFFFFF',
   secondaryContainer: '#B8E1DD',
   onSecondaryContainer: '#1E4A47',
-  outline: '#5F7A76',
+  outline: '#58706D',
   outlineVariant: '#8FB7B2',
   success: '#3F6663',
   successSoft: '#D5EFEB',

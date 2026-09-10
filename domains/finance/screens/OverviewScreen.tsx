@@ -111,7 +111,7 @@ export function OverviewScreen() {
               icon={<Info size={14} />}
               tone="neutral"
               onPress={() => setHelpStat('checking')}
-              accessibilityLabel={t('finance.balance_checking_help')}
+              accessibilityLabel={t('common.more_info_about', { name: t('finance.balance_checking') })}
               style={styles.actionButton}
             />
             <IconButton

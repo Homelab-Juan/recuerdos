@@ -159,10 +159,13 @@ export const DayCard = React.memo(function DayCard({
         backgroundColor,
         alignItems: 'center',
         justifyContent: 'center',
-        opacity,
       }}
     >
-      {rings}
+      {rings ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity }]}>
+          {rings}
+        </View>
+      ) : null}
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit

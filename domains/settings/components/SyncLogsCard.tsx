@@ -108,6 +108,7 @@ export function SyncLogsCard() {
               onPress={() =>
                 setCycleId((prev) => (prev.trim() === cycle.cycleId ? '' : cycle.cycleId))
               }
+              accessibilityRole="button"
               style={{
                 borderWidth: 1,
                 borderColor: selected ? colors.primary : colors.border,

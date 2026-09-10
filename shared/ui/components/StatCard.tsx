@@ -116,7 +116,7 @@ export function StatCard({
           hitSlop={8}
           style={{ position: 'absolute', top: 8, right: 8, zIndex: 10, padding: 6 }}
         >
-          <CircleQuestionMark size={14} color={colors.subtext} />
+          <CircleQuestionMark size={14} color={colors.subtext} aria-hidden />
         </Pressable>
       ) : null}
       {onPress ? (

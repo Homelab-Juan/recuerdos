@@ -6,6 +6,7 @@ import { Body } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 
 import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
+import { formatFinanceAmount } from '../../utils';
 import { Bubble } from '../Bubble';
 import { PILLAR_COLORS } from './pillarColors';
 import { SharedBadge } from './SharedBadge';
@@ -102,6 +103,12 @@ export function PillarBubbleView({
       actualAmount: view.totalsByPillar.income.realized,
     };
   }, [view.totalsByPillar.income]);
+
+  const chartA11yLabel = t('finance.bubble_chart_summary', {
+    name: center.name,
+    planned: formatFinanceAmount(center.budgetAmount),
+    realized: formatFinanceAmount(center.actualAmount),
+  });
 
   const peripheral = useMemo(() => {
     const out: {
@@ -226,6 +233,8 @@ export function PillarBubbleView({
       <View
         style={styles.bubbleArea}
         onLayout={handleBubbleAreaLayout}
+        role="group"
+        aria-label={chartA11yLabel}
       >
         {containerSize.width >= 10 && containerSize.height >= 10 && (
           <>

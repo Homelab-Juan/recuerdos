@@ -24,8 +24,10 @@ export function AnnualProvisioningCard({ data, onTopUp }: { data: AnnualProvisio
         <IconButton
           icon={expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           tone="neutral"
-          onPress={() => setExpanded((p) => !p)}
-          accessibilityLabel={expanded ? t('common.collapse') : t('common.expand')}
+          accessibilityRole={undefined}
+          aria-hidden
+          tabIndex={-1}
+          pointerEvents="none"
           style={styles.expandButton}
         />
       </Pressable>

@@ -143,6 +143,23 @@ export function SharedEditorModal({
   const [sheetHeight, setSheetHeight] = React.useState(300);
   const [keyboardHeight, setKeyboardHeight] = React.useState(0);
 
+  // Restore focus to the trigger element when the modal closes (web).
+  const previouslyFocusedRef = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    if (typeof document === 'undefined') return;
+    if (visible) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) {
+        previouslyFocusedRef.current = active;
+      }
+      return;
+    }
+    const previous = previouslyFocusedRef.current;
+    previouslyFocusedRef.current = null;
+    previous?.focus();
+  }, [visible]);
+
   const keyboardTranslateY = useSharedValue(0);
   const actualKeyboardHeight = keyboardHeight;
   const keyboardAwareMaxHeight = Math.max(

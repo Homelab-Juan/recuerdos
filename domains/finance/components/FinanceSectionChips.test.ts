@@ -27,10 +27,11 @@ describe('FinanceSectionChips contract', () => {
     expect(source).toContain('t(item.label)')
   })
 
-  it('handles navigation via router and active-path detection', () => {
+  it('handles navigation via router push and active-path detection', () => {
     expect(source).toContain('usePathname')
     expect(source).toContain('useRouter')
-    expect(source).toContain('router.navigate')
+    expect(source).toContain('router.push')
+    expect(source).not.toContain('router.navigate')
     expect(source).toContain('isChipActive')
   })
 })

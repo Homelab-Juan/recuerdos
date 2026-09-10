@@ -1,9 +1,9 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption } from '@/shared/ui/components';
+import { Body, Caption } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { themes, type ThemeName } from '@/shared/ui/theme/themes';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 interface ThemeSelectorProps {
   currentTheme: string;
@@ -21,8 +21,14 @@ export function ThemeSelector({ currentTheme, availableThemes, onThemeChange }: 
         const isActive = name === currentTheme;
 
         return (
-          <View
+          <Pressable
             key={name}
+            onPress={() => {
+              if (!isActive) onThemeChange(name);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isActive }}
+            {...({ 'aria-pressed': isActive } as const)}
             style={{
               backgroundColor: theme.colors.card,
               borderRadius: 12,
@@ -75,13 +81,7 @@ export function ThemeSelector({ currentTheme, availableThemes, onThemeChange }: 
                 }}
               />
             </View>
-            {!isActive ? (
-              <Button
-                label={t('settings.apply_theme')}
-                variant="edit"
-                onPress={() => onThemeChange(name)}
-              />
-            ) : (
+            {isActive ? (
               <View
                 style={{
                   height: 8,
@@ -100,8 +100,8 @@ export function ThemeSelector({ currentTheme, availableThemes, onThemeChange }: 
                   }}
                 />
               </View>
-            )}
-          </View>
+            ) : null}
+          </Pressable>
         );
       })}
     </Stack>

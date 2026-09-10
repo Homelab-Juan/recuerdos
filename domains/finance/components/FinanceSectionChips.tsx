@@ -29,10 +29,12 @@ export function FinanceSectionChips() {
               key={item.href}
               selected={active}
               onPress={() => {
-                if (!active) router.navigate(item.href as any);
+                if (!active) router.push(item.href as any);
               }}
               accessibilityRole="button"
               accessibilityLabel={t(item.label)}
+              accessibilityState={{ selected: active }}
+              {...({ 'aria-current': active ? 'page' : undefined } as const)}
             >
               {t(item.label)}
             </Chip>

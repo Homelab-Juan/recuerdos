@@ -1,4 +1,5 @@
 import { ThemedFrame } from '@/shared/ui/components';
+import { t } from '@/i18n';
 import { useTheme } from '@/shared/ui/theme';
 import { getTodayKey, toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -202,6 +203,8 @@ export function DayStripDatePicker({
   const arrowButton = (direction: 'left' | 'right', onPress: () => void) => (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={direction === 'left' ? t('workouts.previous_day') : t('workouts.next_day')}
       style={{
         paddingHorizontal: 4,
         justifyContent: 'center',

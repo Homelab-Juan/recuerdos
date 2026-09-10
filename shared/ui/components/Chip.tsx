@@ -28,7 +28,13 @@ export function Chip({ children, selected = false, selectedBackgroundColor, styl
   } as ViewStyle;
 
   return (
-    <Pressable style={[baseStyle, style]} {...props}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      {...({ 'aria-pressed': selected } as const)}
+      style={[baseStyle, style]}
+      {...props}
+    >
       {!isModern && (
         <>
           <View

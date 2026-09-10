@@ -18,10 +18,48 @@ describe('SwipeableTabs — static source contract', () => {
     expect(src).toContain('accessibilityRole="tablist"');
   });
 
-  it('marks each tab header with role="tab" and selected state', () => {
+  it('marks each tab header with role="tab" and aria-selected state', () => {
     const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
     expect(src).toContain('accessibilityRole="tab"');
-    expect(src).toContain('accessibilityState={{ selected: isActive }}');
+    expect(src).toContain('aria-selected={isActive}');
+    expect(src).not.toContain('accessibilityState={{ selected: isActive }}');
+  });
+
+  it('wires tabs to their tabpanels with ids and aria-controls', () => {
+    const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
+    expect(src).toContain("'aria-controls': panelId(index)");
+    expect(src).toContain('id: tabId(index)');
+    expect(src).toContain('role="tabpanel"');
+    expect(src).toContain('id={panelId}');
+    expect(src).toContain('aria-labelledby={tabId}');
+  });
+
+  it('uses roving tabindex so only the active tab is in the tab order', () => {
+    const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
+    expect(src).toContain('tabIndex: isActive ? 0 : -1');
+  });
+
+  it('keeps inactive panes out of the keyboard/AT tree with a web-only inert effect', () => {
+    const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
+    expect(src).toContain("Platform.OS !== 'web'");
+    expect(src).toContain("'inert' in node");
+    expect(src).toContain('node.inert = !active');
+  });
+
+  it('supports ArrowLeft/ArrowRight/Home/End keyboard navigation on the tablist', () => {
+    const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
+    expect(src).toContain("addEventListener('keydown'");
+    expect(src).toContain("event.key === 'ArrowLeft'");
+    expect(src).toContain("event.key === 'ArrowRight'");
+    expect(src).toContain("event.key === 'Home'");
+    expect(src).toContain("event.key === 'End'");
+    expect(src).toContain('tabs[next]?.focus()');
+  });
+
+  it('supports a controlled activeIndex for URL-driven tab state', () => {
+    const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
+    expect(src).toContain('activeIndex?: number;');
+    expect(src).toContain('const isControlled = controlledActiveIndex !== undefined;');
   });
 
   it('uses paging + fast deceleration for snappy swipe feel', () => {
@@ -42,7 +80,7 @@ describe('SwipeableTabs — static source contract', () => {
     const src = fs.readFileSync(SWIPEABLE_TABS_FILE, 'utf-8');
     expect(src).not.toContain('activeOnly?: boolean');
     expect(src).not.toContain('if (activeOnly) return next;');
-    expect(src).toContain('<LazyTab visible={renderedIndices.includes(activeIndex)}');
+    expect(src).toContain('visible={renderedIndices.includes(activeIndex)}');
   });
 
   it('memoizes the tab refresh context value and retains active-index refreshes', () => {

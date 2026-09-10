@@ -21,7 +21,7 @@ export function GlobalTabBar() {
   const safeBottom = Math.max(insets.bottom, 0);
 
   const handlePress = (href: string, active: boolean) => {
-    if (!active) router.navigate(href as any);
+    if (!active) router.push(href as any);
   };
 
   const backgroundColor = isModern ? colors.navbar : V.creamLight;
@@ -29,6 +29,8 @@ export function GlobalTabBar() {
 
   return (
     <View
+      role="navigation"
+      aria-label={t('accessibility.primary_navigation')}
       style={[
         styles.container,
         {
@@ -53,10 +55,11 @@ export function GlobalTabBar() {
               key={item.href}
               style={styles.tab}
               onPress={() => handlePress(item.href, active)}
-              disabled={active}
               activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={t(item.labelKey)}
+              accessibilityState={{ selected: active }}
+              {...({ 'aria-current': active ? 'page' : undefined } as const)}
             >
               <View style={styles.tabInner}>
                 <Icon size={20} color={isModern ? iconColor : active ? victorianIconColor : V.textMuted} />

@@ -60,6 +60,7 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
           onPress={handleSync}
           disabled={syncing || !active}
           style={[styles.syncButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: syncing || !active ? 0.5 : 1 }]}
+          accessibilityRole="button"
           accessibilityLabel={t('finance.budget_sync')}
         >
           <RefreshCw size={16} color={colors.subtext} />
@@ -68,6 +69,7 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
         <>
           <Pressable
             onPress={() => setShowPicker((p) => !p)}
+            accessibilityRole="button"
             style={[styles.switcher, { borderColor: colors.border, backgroundColor: colors.card }]}
           >
             <Body numberOfLines={1} style={styles.switcherLabel}>
@@ -85,6 +87,7 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
             onPress={handleSync}
             disabled={syncing || !active}
             style={[styles.syncButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: syncing || !active ? 0.5 : 1 }]}
+            accessibilityRole="button"
             accessibilityLabel={t('finance.budget_sync')}
           >
             <RefreshCw size={16} color={colors.subtext} />
@@ -102,6 +105,7 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
                     <Pressable
                       key={b._id}
                       onPress={() => handleSelect(b._id)}
+                      accessibilityRole="button"
                       style={[styles.pickerItem, isActive && { backgroundColor: colors.primary + '18' }]}
                     >
                       <Body

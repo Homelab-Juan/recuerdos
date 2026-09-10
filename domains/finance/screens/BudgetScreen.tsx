@@ -68,6 +68,7 @@ function ViewToggleGroup({
             accessibilityRole="button"
             accessibilityLabel={opt.label}
             accessibilityState={{ selected: isActive }}
+            {...({ 'aria-pressed': isActive } as const)}
           >
             <Icon
               size={18}

@@ -101,11 +101,13 @@ export function RoutinesScreen() {
                 icon={<Pencil size={18} />}
                 tone="edit"
                 onPress={startRename}
+                accessibilityLabel={t('common.rename')}
               />
               <IconButton
                 icon={<Trash2 size={18} />}
                 tone="danger"
                 onPress={onDeleteRoutine}
+                accessibilityLabel={t('common.delete')}
               />
             </>
           ) : null}

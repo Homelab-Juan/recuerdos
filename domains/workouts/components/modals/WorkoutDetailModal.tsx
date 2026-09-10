@@ -286,7 +286,10 @@ export function WorkoutDetailModal({
                         const videoId = extractYouTubeVideoId(workout.userMetaUrl);
                         if (!videoId) {
                           return (
-                            <Pressable onPress={() => void handleOpenUrl(workout.userMetaUrl!)}>
+                            <Pressable
+                              onPress={() => void handleOpenUrl(workout.userMetaUrl!)}
+                              accessibilityRole="button"
+                            >
                               <Body
                                 style={{ color: colors.primary, textDecorationLine: 'underline' }}
                                 numberOfLines={1}
@@ -301,6 +304,7 @@ export function WorkoutDetailModal({
                         return (
                           <Pressable
                             onPress={() => void handleOpenUrl(workout.userMetaUrl!)}
+                            accessibilityRole="button"
                             style={{
                               marginTop: 6,
                               borderWidth: 1,

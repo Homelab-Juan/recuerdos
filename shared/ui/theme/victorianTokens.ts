@@ -5,9 +5,9 @@ export const V = {
   creamLight: '#F5F2EB',
   creamDark: '#D6CFBF',
   gold: '#C8BCA8',
-  goldDark: '#A89880',
+  goldDark: '#716656',
   text: '#4A3F35',
-  textMuted: '#7A6F65',
+  textMuted: '#6F665E',
 };
 
 const serifFont = Platform.select({

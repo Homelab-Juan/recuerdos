@@ -106,6 +106,7 @@ export function Button({
         scale.value = withTiming(1, { duration: 120 });
         onPressOut?.(event);
       }}
+      accessibilityRole="button"
       {...props}
     >
       {!isModern && (

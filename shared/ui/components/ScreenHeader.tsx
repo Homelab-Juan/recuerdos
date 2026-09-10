@@ -13,7 +13,7 @@ export function ScreenHeader({ title, subtitle, variant = 'title', style }: Scre
   return (
     <View style={[{ paddingHorizontal: 20, marginBottom: 16, gap: 4 }, style]}>
       {variant === 'title' ? (
-        <TitleL>{title}</TitleL>
+        <TitleL accessibilityRole="header">{title}</TitleL>
       ) : (
         <Micro color="subtext" style={{ letterSpacing: 1 }}>{title}</Micro>
       )}

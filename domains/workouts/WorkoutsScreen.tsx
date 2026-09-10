@@ -158,6 +158,7 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
                   icon={<Pencil size={16} />}
                   tone="edit"
                   onPress={handleStartEditingStepsGoal}
+                  accessibilityLabel={t('health.set_monthly_goal')}
                 />
               </View>
             </ThemedCard>
@@ -229,6 +230,7 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
                   <IconButton
                     icon={<X size={18} />}
                     tone="danger"
+                    accessibilityLabel={t('workouts.unassign_title')}
                     onPress={() => showConfirm({
                       title: t('workouts.unassign_title'),
                       message: t('workouts.unassign_confirm'),

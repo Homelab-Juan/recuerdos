@@ -156,7 +156,7 @@ function TotalSection({
           valueNumberOfLines={2}
           cardStyle={statCardStyle}
           contentAlign="center"
-          infoAction={{ onPress: () => setHelpStat('checking'), accessibilityLabel: t('finance.balance_checking_help') }}
+          infoAction={{ onPress: () => setHelpStat('checking'), accessibilityLabel: t('common.more_info_about', { name: t('finance.balance_checking') }) }}
         />
         <StatCard
           density="compact"
@@ -167,7 +167,7 @@ function TotalSection({
           valueNumberOfLines={2}
           cardStyle={statCardStyle}
           contentAlign="center"
-          infoAction={{ onPress: () => setHelpStat('available'), accessibilityLabel: t('finance.balance_available_help') }}
+          infoAction={{ onPress: () => setHelpStat('available'), accessibilityLabel: t('common.more_info_about', { name: t('finance.balance_checking_net') }) }}
         />
         <StatCard
           density="compact"
@@ -178,7 +178,7 @@ function TotalSection({
           valueNumberOfLines={2}
           cardStyle={statCardStyle}
           contentAlign="center"
-          infoAction={{ onPress: () => setHelpStat('savings'), accessibilityLabel: t('finance.balance_savings_help') }}
+          infoAction={{ onPress: () => setHelpStat('savings'), accessibilityLabel: t('common.more_info_about', { name: t('finance.balance_savings') }) }}
         />
         <StatCard
           density="compact"
@@ -189,7 +189,7 @@ function TotalSection({
           valueNumberOfLines={2}
           cardStyle={statCardStyle}
           contentAlign="center"
-          infoAction={{ onPress: () => setHelpStat('investments'), accessibilityLabel: t('finance.balance_investments_help') }}
+          infoAction={{ onPress: () => setHelpStat('investments'), accessibilityLabel: t('common.more_info_about', { name: t('finance.balance_investments') }) }}
         />
       </View>
     </DataCardSection>
@@ -239,7 +239,7 @@ function MonthSection({
           valueNumberOfLines={2}
           cardStyle={statCardStyle}
           contentAlign="center"
-          infoAction={{ onPress: () => setHelpStat('income'), accessibilityLabel: t('finance.income_help') }}
+          infoAction={{ onPress: () => setHelpStat('income'), accessibilityLabel: t('common.more_info_about', { name: t('finance.income') }) }}
         />
         <StatCard
           density="compact"
@@ -251,7 +251,7 @@ function MonthSection({
           valueNumberOfLines={2}
           cardStyle={statCardStyle}
           contentAlign="center"
-          infoAction={{ onPress: () => setHelpStat('expense'), accessibilityLabel: t('finance.expense_help') }}
+          infoAction={{ onPress: () => setHelpStat('expense'), accessibilityLabel: t('common.more_info_about', { name: t('finance.expense') }) }}
         />
         <StatCard
           density="compact"
@@ -263,7 +263,7 @@ function MonthSection({
           valueNumberOfLines={2}
           cardStyle={statCardStyle}
           contentAlign="center"
-          infoAction={{ onPress: () => setHelpStat('credit'), accessibilityLabel: t('finance.credit_expense_help') }}
+          infoAction={{ onPress: () => setHelpStat('credit'), accessibilityLabel: t('common.more_info_about', { name: t('finance.credit_expense') }) }}
         />
         <StatCard
           density="compact"
@@ -274,7 +274,7 @@ function MonthSection({
           valueNumberOfLines={2}
           cardStyle={statCardStyle}
           contentAlign="center"
-          infoAction={{ onPress: () => setHelpStat('fijos'), accessibilityLabel: t('finance.fixed_costs_help') }}
+          infoAction={{ onPress: () => setHelpStat('fijos'), accessibilityLabel: t('common.more_info_about', { name: t('finance.fixed_costs') }) }}
         />
       </View>
     </DataCardSection>
