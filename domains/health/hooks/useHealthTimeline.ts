@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
 import type { HealthEvent } from '@/lib/types/health';
 import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
+import { warnIfDuplicateTrackers } from '../devLog';
 
 function dataAsRecord(data: unknown): Record<string, unknown> {
   return (data ?? {}) as Record<string, unknown>;
@@ -93,6 +94,9 @@ export function useHealthTimeline(
       const weightTracker = weightTrackers[0];
       const measurementTracker = measurementTrackers[0];
       const medicationTracker = medicationTrackers[0];
+      warnIfDuplicateTrackers(weightTrackers, 'weight', 'useHealthTimeline');
+      warnIfDuplicateTrackers(measurementTrackers, 'measurement', 'useHealthTimeline');
+      warnIfDuplicateTrackers(medicationTrackers, 'medication', 'useHealthTimeline');
 
       const now = Date.now();
       const since = now - 365 * 24 * 60 * 60 * 1000;

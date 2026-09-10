@@ -37,6 +37,18 @@ function sameStringSet(left: readonly string[], right: readonly string[]): boole
   return left.length === right.length && left.every((value) => right.includes(value));
 }
 
+// (user_id, type) is UNIQUE on health_trackers: a cross-device offline-setup
+// race can slip a second same-type tracker in between our snapshot list()
+// and create(). A unique violation therefore means "we lost the race" —
+// callers re-read the winner instead of failing the save.
+export function isUniqueViolation(err: unknown): boolean {
+  if (err !== null && typeof err === 'object' && 'code' in err) {
+    if ((err as { code?: unknown }).code === 'SQLITE_CONSTRAINT_UNIQUE') return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.includes('UNIQUE constraint failed');
+}
+
 const DEFAULT_MEDICATION_NAMES = [
   'mounjaro',
   'ozempic',
@@ -196,15 +208,24 @@ export function useHealthSettings() {
 
       const hasValidWeight = !Number.isNaN(cw);
       let weightTracker: import('@/lib/types/health').HealthTracker | undefined;
+      let weightFresh = false;
       if (hasValidWeight) {
         weightTracker = findTracker('weight');
         if (!weightTracker) {
-          const result = await trackerRepository.create({
-            userId, type: 'weight', name: 'Weight', enabled: true, sortOrder: 0,
-            config: { unit: 'kg' },
-          });
-          weightTracker = result.data;
-        } else {
+          try {
+            const result = await trackerRepository.create({
+              userId, type: 'weight', name: 'Weight', enabled: true, sortOrder: 0,
+              config: { unit: 'kg' },
+            });
+            weightTracker = result.data;
+            weightFresh = true;
+          } catch (err) {
+            if (!isUniqueViolation(err)) throw err;
+            weightTracker = (await trackerRepository.list(userId, { type: 'weight' }))[0];
+            if (!weightTracker) throw err;
+          }
+        }
+        if (!weightFresh) {
           await trackerRepository.update(weightTracker.id, {
             enabled: true,
             config: { ...(weightTracker.config as Record<string, unknown> ?? {}), unit: 'kg' },
@@ -212,13 +233,22 @@ export function useHealthSettings() {
         }
       }
 
-      const stepsTracker = findTracker('steps');
+      let stepsTracker = findTracker('steps');
+      let stepsFresh = false;
       if (!stepsTracker) {
-        await trackerRepository.create({
-          userId, type: 'steps', name: 'Steps', enabled: true, sortOrder: 1,
-          config: { defaultDailyGoalSteps: 10000 },
-        });
-      } else {
+        try {
+          stepsTracker = (await trackerRepository.create({
+            userId, type: 'steps', name: 'Steps', enabled: true, sortOrder: 1,
+            config: { defaultDailyGoalSteps: 10000 },
+          })).data;
+          stepsFresh = true;
+        } catch (err) {
+          if (!isUniqueViolation(err)) throw err;
+          stepsTracker = (await trackerRepository.list(userId, { type: 'steps' }))[0];
+          if (!stepsTracker) throw err;
+        }
+      }
+      if (!stepsFresh) {
         const rawStepsConfig = (stepsTracker.config ?? {}) as Record<string, unknown>;
         const existingDefault = typeof rawStepsConfig.defaultDailyGoalSteps === 'number'
           ? rawStepsConfig.defaultDailyGoalSteps : 10000;
@@ -228,15 +258,25 @@ export function useHealthSettings() {
         });
       }
 
-      const caloriesTracker = findTracker('calories');
+      let caloriesTracker = findTracker('calories');
+      let caloriesFresh = false;
       if (!caloriesTracker) {
-        await trackerRepository.create({
-          userId, type: 'calories', name: 'Calories',
-          enabled: parsedDailyCaloriesGoal !== null, sortOrder: 2,
-          config: parsedDailyCaloriesGoal !== null
-            ? { goalDaily: parsedDailyCaloriesGoal, goalDailyCalories: parsedDailyCaloriesGoal }
-            : {},
-        });
+        try {
+          caloriesTracker = (await trackerRepository.create({
+            userId, type: 'calories', name: 'Calories',
+            enabled: parsedDailyCaloriesGoal !== null, sortOrder: 2,
+            config: parsedDailyCaloriesGoal !== null
+              ? { goalDaily: parsedDailyCaloriesGoal, goalDailyCalories: parsedDailyCaloriesGoal }
+              : {},
+          })).data;
+          caloriesFresh = true;
+        } catch (err) {
+          if (!isUniqueViolation(err)) throw err;
+          caloriesTracker = (await trackerRepository.list(userId, { type: 'calories' }))[0];
+          if (!caloriesTracker) throw err;
+        }
+      }
+      if (!caloriesFresh) {
       } else {
         const existingCaloriesConfig = (caloriesTracker.config ?? {}) as Record<string, unknown>;
         const existingDailyGoalCaloriesRaw =
@@ -264,13 +304,22 @@ export function useHealthSettings() {
       }
 
       const medicationEnabled = medicationRef.current !== 'none';
-      const medicationTracker = findTracker('medication');
+      let medicationTracker = findTracker('medication');
+      let medicationFresh = false;
       if (!medicationTracker) {
-        await trackerRepository.create({
-          userId, type: 'medication', name: 'Medication', enabled: medicationEnabled, sortOrder: 3,
-          config: { selectedMedication: medicationRef.current, intervalDays: 7 },
-        });
-      } else {
+        try {
+          medicationTracker = (await trackerRepository.create({
+            userId, type: 'medication', name: 'Medication', enabled: medicationEnabled, sortOrder: 3,
+            config: { selectedMedication: medicationRef.current, intervalDays: 7 },
+          })).data;
+          medicationFresh = true;
+        } catch (err) {
+          if (!isUniqueViolation(err)) throw err;
+          medicationTracker = (await trackerRepository.list(userId, { type: 'medication' }))[0];
+          if (!medicationTracker) throw err;
+        }
+      }
+      if (!medicationFresh) {
         await trackerRepository.update(medicationTracker.id, {
           enabled: medicationEnabled,
           config: { ...((medicationTracker.config as Record<string, unknown>) ?? {}), selectedMedication: medicationRef.current, intervalDays: 7 },
@@ -281,13 +330,22 @@ export function useHealthSettings() {
         (DEFAULT_MEASUREMENT_FIELDS as readonly string[]).includes(field),
       );
       const measurementEnabled = selectedFields.length > 0;
-      const measurementTracker = findTracker('measurement');
+      let measurementTracker = findTracker('measurement');
+      let measurementFresh = false;
       if (!measurementTracker) {
-        await trackerRepository.create({
-          userId, type: 'measurement', name: 'Measurements', enabled: measurementEnabled, sortOrder: 4,
-          config: { fields: selectedFields },
-        });
-      } else {
+        try {
+          measurementTracker = (await trackerRepository.create({
+            userId, type: 'measurement', name: 'Measurements', enabled: measurementEnabled, sortOrder: 4,
+            config: { fields: selectedFields },
+          })).data;
+          measurementFresh = true;
+        } catch (err) {
+          if (!isUniqueViolation(err)) throw err;
+          measurementTracker = (await trackerRepository.list(userId, { type: 'measurement' }))[0];
+          if (!measurementTracker) throw err;
+        }
+      }
+      if (!measurementFresh) {
         await trackerRepository.update(measurementTracker.id, {
           enabled: measurementEnabled, config: { fields: selectedFields },
         });
@@ -347,14 +405,23 @@ export function useHealthSettings() {
     if (measurementTracker) {
       await trackerRepository.update(measurementTracker.id, patch);
     } else {
-      await trackerRepository.create({
-        userId,
-        type: 'measurement',
-        name: 'Measurements',
-        enabled: patch.enabled,
-        sortOrder: 4,
-        config: patch.config,
-      });
+      try {
+        await trackerRepository.create({
+          userId,
+          type: 'measurement',
+          name: 'Measurements',
+          enabled: patch.enabled,
+          sortOrder: 4,
+          config: patch.config,
+        });
+      } catch (err) {
+        // Same cross-device setup race as handleSaveSetup: re-read the
+        // winner and apply this device's fields on top.
+        if (!isUniqueViolation(err)) throw err;
+        const winner = (await trackerRepository.list(userId, { type: 'measurement' }))[0];
+        if (!winner) throw err;
+        await trackerRepository.update(winner.id, patch);
+      }
     }
   }, [userId]);
 

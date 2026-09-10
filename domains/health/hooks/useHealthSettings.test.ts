@@ -37,3 +37,26 @@ describe('health settings measurement selection', () => {
     expect(afterThirdToggle).toEqual(['hips']);
   });
 });
+
+describe('health settings unique-violation tolerance (Proposal 2)', () => {
+  it('exports a UNIQUE-constraint predicate', () => {
+    expect(source).toMatch(/export function isUniqueViolation\(err: unknown\): boolean/);
+    expect(source).toMatch(/SQLITE_CONSTRAINT_UNIQUE/);
+    expect(source).toMatch(/UNIQUE constraint failed/);
+  });
+
+  it('wraps every setup create in try/catch with re-read on conflict', () => {
+    // handleSaveSetup: all five tracker types re-read the winner instead of
+    // assuming the snapshot list() + create() is atomic.
+    for (const type of ['weight', 'steps', 'calories', 'medication', 'measurement']) {
+      expect(source).toContain(`trackerRepository.list(userId, { type: '${type}' })`);
+    }
+    const conflictHandlers = source.match(/if \(!isUniqueViolation\(err\)\) throw err;/g) ?? [];
+    // 5 setup types in handleSaveSetup + measurement quick-save path.
+    expect(conflictHandlers.length).toBe(6);
+  });
+
+  it('keeps the measurement quick-save update contract intact', () => {
+    expect(source).toMatch(/trackerRepository\.update\(measurementTracker\.id, patch\)/);
+  });
+});

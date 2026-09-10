@@ -1,7 +1,11 @@
-# Migration Proposals — Schema / Data-Risk Bugs (PROPOSAL ONLY)
+# Migration Proposals — Schema / Data-Risk Bugs
 
-Status: awaiting Juan's manual review and approval. NOTHING below has been implemented.
-No migration, backfill, or schema change has been run. Do not act on this file without explicit approval.
+Status: IMPLEMENTED on branch `fix/migration-proposals-batch-2` (approved by Juan; detection
+confirmed zero duplicate groups locally and server-wide, so no dedup/backfill was needed —
+constraint + upsert logic landed directly).
+- Proposal 1 (fitness): commit `585cf135`.
+- Proposal 2 (health): see commit on this branch after `585cf135`.
+Original proposal text below is kept for context.
 
 Source: `docs/architecture/CRITICAL_FINDINGS.md` lines 11-12 and the section-6 entries in
 `docs/architecture/fitness.md` (Q10) and `docs/architecture/health.md` (Q6).

@@ -4,6 +4,7 @@ import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useState } from 'react';
 import type { HealthQuickAction } from '../types/health.types';
 import type { HealthEvent } from '@/lib/types/health';
+import { warnIfDuplicateTrackers } from '../devLog';
 
 const INJECTION_CYCLE_LENGTH = 7;
 
@@ -47,6 +48,7 @@ export function useHealthQuickActions() {
   const loadActiveCycleDay = useCallback(async () => {
     if (!userId) return null;
     const medicationTrackers = await trackerRepository.list(userId, { type: 'medication' });
+    warnIfDuplicateTrackers(medicationTrackers, 'medication', 'useHealthQuickActions.loadActiveCycleDay');
     const medicationTracker = medicationTrackers[0];
     if (!medicationTracker) return null;
 

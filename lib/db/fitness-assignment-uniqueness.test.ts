@@ -39,6 +39,15 @@ function orderedIdx(): number[] {
   return [...migrationConfig.journal.entries].map((e) => e.idx).sort((a, b) => a - b)
 }
 
+// Pinned by tag (not position): later migrations may follow 0020.
+function constraintEntryIdx(): number {
+  const entry = migrationConfig.journal.entries.find(
+    (e) => e.tag === '0020_fitness_calendar_assignments_user_day_key',
+  )
+  if (!entry) throw new Error('migration 0020 not registered')
+  return entry.idx
+}
+
 function uniqueIndexOn(db: SqliteDb, table: string, name: string) {
   const list = db.prepare(`PRAGMA index_list(${table})`).all() as {
     name: string
@@ -58,11 +67,9 @@ const ASSIGNMENT_UPSERT = `
 `
 
 describe('Proposal 1 — UNIQUE(user_id, day_key) on fitness_calendar_assignments', () => {
-  it('is the last journal entry and carries the expected DDL', () => {
-    const entries = [...migrationConfig.journal.entries].sort((a, b) => a.idx - b.idx)
-    const last = entries[entries.length - 1]
-    expect(last.tag).toBe('0020_fitness_calendar_assignments_user_day_key')
-    const key = 'm' + String(last.idx).padStart(4, '0')
+  it('registers the 0020 entry with the expected DDL', () => {
+    const idx = constraintEntryIdx()
+    const key = 'm' + String(idx).padStart(4, '0')
     expect((migrationConfig.migrations as Record<string, string>)[key]).toContain(
       'CREATE UNIQUE INDEX `fitness_calendar_assignments_user_day_key`',
     )
@@ -90,11 +97,10 @@ describe('Proposal 1 — UNIQUE(user_id, day_key) on fitness_calendar_assignment
   it('applies cleanly on a populated DB with existing non-duplicate rows (safe for real bitacora.db)', () => {
     const db = new DatabaseSync(':memory:')
     try {
-      const idxs = orderedIdx()
-      const lastIdx = idxs[idxs.length - 1]
-      // Simulate Juan's real DB: every migration up to (not incl.) the new
-      // constraint, then rows accumulated across users and days.
-      for (const idx of idxs.slice(0, -1)) applyEntry(db, idx)
+      const constraintIdx = constraintEntryIdx()
+      // Simulate Juan's real DB: every migration before the new constraint,
+      // then rows accumulated across users and days.
+      for (const idx of orderedIdx().filter((i) => i < constraintIdx)) applyEntry(db, idx)
       expect(
         uniqueIndexOn(db, 'fitness_calendar_assignments', 'fitness_calendar_assignments_user_day_key'),
       ).toBeNull()
@@ -112,7 +118,7 @@ describe('Proposal 1 — UNIQUE(user_id, day_key) on fitness_calendar_assignment
       insert.run('a4', 'user-partner', '2026-09-01', 'routine-c', now - 1000, now - 1000, 'a4')
 
       // Landing the constraint on top of real data must succeed.
-      applyEntry(db, lastIdx)
+      applyEntry(db, constraintIdx)
 
       const count = (db.prepare('SELECT COUNT(*) AS n FROM fitness_calendar_assignments').get() as { n: number }).n
       expect(count).toBe(4)

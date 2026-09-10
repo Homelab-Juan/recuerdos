@@ -8,6 +8,7 @@ import { t } from '@/i18n';
 import { useCallback, useState } from 'react';
 import { DEFAULT_MEDICATIONS, DEFAULT_SIDE_EFFECTS, INJECTION_SITES } from '../constants';
 import { optionLabel } from '../healthFormatting';
+import { warnIfDuplicateTrackers } from '../devLog';
 import { useHealthQuickActions } from '../hooks/useHealthQuickActions';
 import { EntryEditModal } from './editors/EntryEditModal';
 import { HealthActionPickerModal } from './HealthActionPickerModal';
@@ -26,6 +27,8 @@ export function HealthQuickActionsFab() {
       trackerRepository.list(userId, { type: 'medication' }),
       trackerRepository.list(userId, { type: 'measurement' }),
     ]).then(([medTrackers, measTrackers]) => {
+      warnIfDuplicateTrackers(medTrackers, 'medication', 'HealthQuickActionsFab');
+      warnIfDuplicateTrackers(measTrackers, 'measurement', 'HealthQuickActionsFab');
       const medTracker = medTrackers[0];
       if (!medTracker) { setShowInjectionActions(false); }
       else {
