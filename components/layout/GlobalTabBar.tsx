@@ -21,7 +21,7 @@ export function GlobalTabBar() {
   const safeBottom = Math.max(insets.bottom, 0);
 
   const handlePress = (href: string, active: boolean) => {
-    if (!active) router.push(href as any);
+    if (!active) router.replace(href as any);
   };
 
   const backgroundColor = isModern ? colors.navbar : V.creamLight;

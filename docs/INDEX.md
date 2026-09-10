@@ -38,3 +38,4 @@ Findings & options:
 
 - [ADR 0001 — Tab state model: URL query params + one push per change](./decisions/0001-tab-state-model.md)
 - [ADR 0002 — Persist the web SQLite database in OPFS with an in-memory fallback](./decisions/0002-web-opfs-persistence.md) — accepted 2026-09-10.
+- [ADR 0003 — Bottom-tab navigation model: replace for top-level domains, push within a domain](./decisions/0003-bottom-tab-navigation-model.md) — accepted 2026-09-11.

@@ -287,3 +287,18 @@ Live MCP walk (authenticated web session, 3 full bottom-tab cycles plus a contro
 - Pre-existing console-buffer entries (`useTheme must be used inside ThemeProvider`, `Maximum update depth exceeded`) carry `performReactRefresh` stacks, predate the checkpoint run, and did not reproduce during it.
 
 Read-only checkpoint; no app code changed.
+
+### 10.2 Bottom-tab navigation model fix — `router.replace` (2026-09-11)
+
+Implements [ADR 0003](../../decisions/0003-bottom-tab-navigation-model.md): `GlobalTabBar.tsx:24` now navigates the 5 top-level domains with `router.replace` instead of `router.push`. Inner `?tab=`/`?view=` navigation keeps `push` and FinanceShell's persistent-tab prewarm is untouched.
+
+Methodology (same as §10.1): authenticated MCP Chrome session on `localhost:8081`, full reload to `/`, then 3 cycles of `Inicio → Finanzas → Entreno → Salud → Hogar` clicking the bottom bar; after each press record `document.querySelectorAll('*')`, `main`, hidden `main`, and `performance.memory.usedJSHeapSize` after a settle delay.
+
+- **BEFORE (fresh reproduction on the push code)**: 988 nodes / 1 `main` before cycle 1 → 1,848 / 5 after cycle 1 → 2,937 / 10 after cycle 2 → **4,026 / 15 after cycle 3** (14 hidden), i.e. ~1,000 nodes and 1 hidden `main` per cycle. Heap ~75 MiB before → 118–138 MiB settled (no recovery of attached DOM).
+- **AFTER (`replace`)**: per-route counts are identical on every cycle — Inicio 988, Finanzas 1,373, Entreno 1,146, Salud 1,138, Hogar 800 — and after cycles 1/2/3 the settled state is **800 nodes / 1 `main` / 0 hidden** each time. Two extra cycles (4 and 5) also ended at 800/1/0. Heap settled at ~101 MiB after 5 cycles (below the pre-test value); no per-cycle retention.
+- **Live behavior**: `aria-current="page"` updates to exactly the pressed item on all 5 routes; `history.length` stayed constant across the 5 presses (replace adds no entries); each domain remounts on re-entry and renders its data from SQLite/`queryRuntime` (no blank frame, 0 console errors).
+- **Inner model unchanged**: `/finance → Movimientos → Back → /finance → Forward → /finance?tab=movements`; `/health → Historial → Back/Forward`; `/finance/budget → Vista lista → Back/Forward` all behave exactly as in Batch 3. Combined case is the intended ADR 0003 trade-off: `/finance?tab=movements` → bottom-tab Entreno → Back lands on `/finance` (the bottom-tab replace removes the inner entry). No screen relied on staying mounted for warm data; the deliberate warm path is FinanceShell's in-domain prewarm plus the bounded `queryRuntime` cache.
+- **Regression gate**: `npx tsc --noEmit` 0 errors; `npm run lint` 0 errors / 2 pre-existing warnings (`app/_layout.tsx`); `npm test` 16 failed / 1,802 passed — the exact baseline list in `critical-bugfixes-status.md`, zero new; axe WCAG 2.1 A/AA zero violations on `/`, `/finance`, `/workouts`, `/health`, `/settings/user`, `/finance/budget`, `/finance/recurrentes` (21–26 passes each), same as Batch 1–3.
+- **E2E caveat (pre-existing, unrelated to this change)**: `npm run test:e2e`'s `setup` project does not load `playwright/.auth/user.json` (the "skip manual login while valid" validation runs with an unauthenticated context), so once the saved OAuth session expires the setup always demands a manual login. A valid session was exported from the authenticated MCP browser into the gitignored auth file and the suite's specs were run directly (`npx playwright test --project=chromium --no-deps`): **2 passed**. The setup-project gap should be fixed separately.
+
+Verification was live and MCP-driven; no production or Convex code touched. Branch `a11y/batch-1-tab-semantics` remains unmerged and unpushed.
