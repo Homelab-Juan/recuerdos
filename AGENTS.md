@@ -2,6 +2,72 @@
 
 Recuerdos is a local-first personal tracker built with Expo and React Native.
 
+This file is the durable memory of how work gets done in this repo. Any 
+agent (Claude, DeepSeek, whichever) picks this up cold and inherits the 
+same discipline — that's the point. Juan and a human-in-the-loop LLM 
+session remain "the brain": scoping, sequencing, and deciding. Agents 
+execute, verify, and report — they don't decide strategy on their own.
+
+## Read first, every session
+
+- `docs/OVERVIEW.md` — entry point, links every domain doc.
+- `docs/architecture/<domain>.md` — module map, data flow, dependencies, 
+  known state, open questions, features, for each of: sync, finance, 
+  fitness, health, hogar, social.
+- `docs/architecture/cross-cutting/*.md` — navigation, theming, 
+  ui-components, state-management, domain-coupling.
+- `docs/architecture/DECISION_OPTIONS.md` and 
+  `docs/architecture/cross-cutting/NAVIGATION_ACCESSIBILITY_PLAN.md` — 
+  active strategic decisions and their status (§10-style status tables).
+- `docs/decisions/000N-*.md` — ADRs for anything that was a genuine 
+  architecture choice. If you're about to make one, write the ADR, don't 
+  just make the call silently in a commit.
+- `docs/tasks/critical-bugfixes-status.md` — the known regression baseline 
+  (currently 16 pre-existing test failures). Any NEW failure beyond this 
+  list stops the task.
+
+## Non-negotiable rules
+
+1. **Tests must be ACTUALLY EXECUTED, not statically verified.** Write a 
+   failing test first when fixing a bug, confirm it fails, fix minimally, 
+   confirm it passes. Static reasoning ("this should work") is not a 
+   substitute for running it.
+2. **Regression gate.** After any change: run the full suite. Compare 
+   against the known baseline. Any new failure stops the task — fix or 
+   revert before continuing, don't build on top of a broken gate.
+3. **Branches: never merged, never pushed by an agent.** One branch per 
+   initiative, one commit per concern, clean history. The human merges.
+4. **Schema/migration changes are proposals, not actions.** Detection 
+   before destruction, always — if a change could conflict with or delete 
+   existing real data, write the proposal (impact, backfill plan, 
+   rollback) and stop. Do not execute against real data without explicit 
+   sign-off.
+5. **Scope discipline.** Every change must cite the specific finding, 
+   requirement, or doc section driving it. "While I'm here" edits outside 
+   that citation are out of scope — flag them, don't do them.
+6. **Big/ambiguous asks get a decision document first, not code.** 
+   "Redesign X", "unify Y", "rewrite Z" — these produce a research/options 
+   document (current state, options with real trade-offs, an explicit 
+   recommendation-free choice for the human) before any implementation 
+   begins. Implementation only starts once the human has picked an option.
+7. **Accessibility floor: WCAG 2.1 AA, currently zero axe violations** on 
+   `/`, `/finance`, `/workouts`, `/health`, `/settings/user`, 
+   `/finance/budget`, `/finance/recurrentes`. Never regress this — check 
+   before and after any UI-touching change.
+8. **Playwright MCP is a single authenticated session.** Never clear its 
+   storage/profile. If it reports "already in use," kill the stale 
+   process and remove `.playwright-mcp/profile/SingletonLock` only — never 
+   wipe the profile.
+
+## When a task feels like "rewrite everything"
+
+Stop. Write the current-state-and-options document first (same shape as 
+`docs/architecture/DECISION_OPTIONS.md`). Get explicit human sign-off on 
+which option. Then implement in small, independently-shippable, 
+domain-or-concern-sized batches — each with its own regression gate — the 
+same way the navigation/accessibility work shipped in Batches 1-3, not as 
+one undifferentiated rewrite.
+
 ## Reasoning
 
 Understand intent first. Use the most appropriate skills and tools for the task.
