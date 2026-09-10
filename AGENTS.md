@@ -337,6 +337,16 @@ npx convex codegen
 5. Run relevant verification.
 6. Never target production unless explicitly requested.
 
+## E2E Testing (Playwright)
+
+* Playwright (`@playwright/test`) is installed. Web E2E runs against Expo web (`http://localhost:8081`, auto-started by `playwright.config.ts`).
+* Tests use the installed Google Chrome (`channel: 'chrome'`), never the bundled Chromium. Each run gets an isolated browser profile; personal Chrome data is never touched.
+* Specs live in `tests/*.spec.ts`; the login setup lives in `tests/*.setup.ts`. Vitest (`*.test.ts`) and Playwright (`*.spec.ts`/`*.setup.ts`) do not overlap.
+* Scripts: `npm run test:e2e` (runs setup, then specs) and `npm run test:e2e:setup` (headed, manual login only).
+* Sign-in is OAuth-only (GitHub/Google via Convex Auth) and cannot be scripted. The setup project saves the session to `playwright/.auth/user.json` (gitignored). It skips the manual step while the saved session is still valid; delete that file to force re-login.
+* When waiting for login in Playwright, wait for the return to the app (same origin, outside `/auth/*`). Waiting for merely "away from `/auth/signin`" false-passes on the redirect *to* the provider.
+* A Playwright MCP server is configured in `opencode.json` (`--browser=chrome`, profile in gitignored `.playwright-mcp/profile`). Restart opencode after changing it.
+
 ## Git
 
 * Check git state before starting.

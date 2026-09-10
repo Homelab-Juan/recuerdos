@@ -13,6 +13,8 @@
     "lint": "expo lint && node scripts/check-domain-boundaries.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:e2e:setup": "playwright test --project=setup --headed",
     "check": "npm run lint && npm run test",
     "check-auth": "bash scripts/check-auth-boundaries.sh",
     "check-domains": "node scripts/check-domain-boundaries.js",
@@ -87,6 +89,7 @@
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4.2.1",
     "@types/node": "^26.1.1",
     "@types/react": "~19.2.10",
