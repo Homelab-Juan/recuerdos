@@ -29,6 +29,11 @@ CURRENT STATE (verify, don't re-derive)
   in app/_layout.tsx); `npm run test:e2e` 2 passed; axe WCAG 2.1 A/AA currently
   ZERO violations on /, /finance, /workouts, /health, /settings/user,
   /finance/budget, /finance/recurrentes — keep it that way.
+- Concurrency: another session is working in this same worktree on web
+  persistence (lib/db/drivers/webPersistence*, wa-sqlite.ts,
+  tests/web-persistence.spec.ts, docs/tasks/web-opfs-persistence.md, INDEX).
+  Never stage, revert or reformat those files; `git add` only the paths you
+  edit.
 
 BATCH 3 SCOPE (plan §3 A4/A5)
 Prerequisite (do FIRST): reproduce the `/finance/categories` crash
