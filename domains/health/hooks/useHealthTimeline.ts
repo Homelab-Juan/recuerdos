@@ -5,7 +5,6 @@ import { useSwipeableTab } from '@/shared/ui/components';
 import type { HealthEvent } from '@/lib/types/health';
 import { queryRuntime, useQueryRuntime } from '@/lib/queryRuntime';
 import { warnIfDuplicateTrackers } from '../devLog';
-
 function dataAsRecord(data: unknown): Record<string, unknown> {
   return (data ?? {}) as Record<string, unknown>;
 }
@@ -79,7 +78,6 @@ export function useHealthTimeline(
   todayKey: string,
   limit = 140,
   includeInjectionCycles = true,
-  localRefreshKey = 0,
 ) {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
@@ -217,20 +215,17 @@ export function useHealthTimeline(
   }), [userId]);
   const snapshot = useQueryRuntime<HealthTimelineData>(runtimeKey, load, runtimeOptions);
   const previousRefreshKey = useRef(refreshKey);
-  const previousLocalRefreshKey = useRef(localRefreshKey);
   const previousWriteCount = useRef(writeCount);
   useEffect(() => {
     if (
       previousRefreshKey.current !== refreshKey ||
-      previousLocalRefreshKey.current !== localRefreshKey ||
       previousWriteCount.current !== writeCount
     ) {
       queryRuntime.invalidate({ key: runtimeKey });
     }
     previousRefreshKey.current = refreshKey;
-    previousLocalRefreshKey.current = localRefreshKey;
     previousWriteCount.current = writeCount;
-  }, [localRefreshKey, refreshKey, runtimeKey, writeCount]);
+  }, [refreshKey, runtimeKey, writeCount]);
   const data = snapshot?.data;
   const refetch = useCallback(async () => {
     await queryRuntime.fetch(runtimeKey, load, runtimeOptions);
@@ -246,5 +241,126 @@ export function useHealthTimeline(
     isRefreshing: enabled && data !== undefined && snapshot?.isRefreshing === true,
     error: snapshot?.error,
     refetch,
+  };
+}
+
+export interface HealthHistorySetup {
+  isConfigured: boolean;
+  medication: string;
+  measurementFields: string[];
+}
+
+/**
+ * History setup probe for `HealthHistoryScreen` (S-A §3.2).
+ *
+ * Owns the `trackerRepository.list` read the screen used to run inline, on
+ * the same `useSwipeableTab` + `useQueryRuntime` shape as the timeline.
+ */
+export function useHealthHistorySetup(): {
+  setup: HealthHistorySetup | undefined;
+  isLoading: boolean;
+} {
+  const userId = useCurrentUserId();
+  const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
+  const load = useCallback(async (): Promise<HealthHistorySetup> => {
+    if (!userId) return { isConfigured: false, medication: 'none', measurementFields: [] };
+    const trackers = await trackerRepository.list(userId, { enabled: true });
+    const weightTracker = trackers.find((tracker) => tracker.type === 'weight');
+    const medicationTracker = trackers.find((tracker) => tracker.type === 'medication');
+    const measurementTracker = trackers.find((tracker) => tracker.type === 'measurement');
+    const medicationConfig = (medicationTracker?.config ?? {}) as Record<string, unknown>;
+    const measurementConfig = (measurementTracker?.config ?? {}) as Record<string, unknown>;
+    const selectedFieldsRaw = Array.isArray(measurementConfig.fields)
+      ? measurementConfig.fields
+      : [];
+    return {
+      isConfigured: Boolean(weightTracker),
+      medication:
+        typeof medicationConfig.selectedMedication === 'string'
+          ? medicationConfig.selectedMedication
+          : 'none',
+      measurementFields: selectedFieldsRaw.filter(
+        (item): item is string => typeof item === 'string',
+      ),
+    };
+  }, [userId]);
+  const runtimeKey = userId
+    ? `user:${userId}:health.history.setup:v1`
+    : 'health.history.setup:anonymous:v1';
+  const runtimeOptions = useMemo(() => ({
+    userId: userId ?? undefined,
+    scopes: ['health_trackers', 'health_events'] as const,
+  }), [userId]);
+  const snapshot = useQueryRuntime<HealthHistorySetup>(runtimeKey, load, runtimeOptions);
+  const previousRefreshKey = useRef(refreshKey);
+  const previousWriteCount = useRef(writeCount);
+  useEffect(() => {
+    if (
+      previousRefreshKey.current !== refreshKey ||
+      previousWriteCount.current !== writeCount
+    ) {
+      queryRuntime.invalidate({ key: runtimeKey });
+    }
+    previousRefreshKey.current = refreshKey;
+    previousWriteCount.current = writeCount;
+  }, [refreshKey, runtimeKey, writeCount]);
+  return {
+    setup: snapshot?.data,
+    isLoading: snapshot?.data === undefined && (snapshot === undefined || snapshot.isRefreshing),
+  };
+}
+
+type HistoryEventPatch = Partial<Pick<HealthEvent, 'data' | 'cycleDay' | 'cycleLength' | 'source' | 'dayKey' | 'occurredAt'>>;
+type NewCycleDayEvent = Omit<HealthEvent, 'createdAt' | 'updatedAt' | 'id'>;
+
+/**
+ * History mutations for `HealthHistoryScreen` (S-A §3.2).
+ *
+ * Thin wrappers over `eventRepository` so the screen layer performs no
+ * persistence directly. Every write goes through SQLite + `enqueueWrite`,
+ * whose `bumpWriteCount` refreshes the timeline/setup subscriptions above —
+ * callers must not keep a manual refresh counter.
+ */
+export function useHealthHistoryMutations(): {
+  deleteHistoryEvent: (eventId: string) => Promise<void>;
+  deleteInjectionCycle: (userId: string, injectionEventId: string) => Promise<void>;
+  updateHistoryEvent: (eventId: string, patch: HistoryEventPatch) => Promise<void>;
+  getHistoryEvent: (eventId: string) => Promise<HealthEvent | null>;
+  createCycleDayEvent: (data: NewCycleDayEvent) => Promise<void>;
+  deleteCycleDayEvent: (userId: string, injectionEventId: string, cycleDay: number) => Promise<void>;
+} {
+  const deleteHistoryEvent = useCallback(async (eventId: string) => {
+    await eventRepository.delete(eventId);
+  }, []);
+  const deleteInjectionCycle = useCallback(async (userId: string, injectionEventId: string) => {
+    const children = await eventRepository.listByParent(userId, injectionEventId);
+    for (const child of children) {
+      await eventRepository.delete(child.id);
+    }
+    await eventRepository.delete(injectionEventId);
+  }, []);
+  const updateHistoryEvent = useCallback(async (eventId: string, patch: HistoryEventPatch) => {
+    await eventRepository.update(eventId, patch);
+  }, []);
+  const getHistoryEvent = useCallback(async (eventId: string) => {
+    return eventRepository.getById(eventId);
+  }, []);
+  const createCycleDayEvent = useCallback(async (data: NewCycleDayEvent) => {
+    await eventRepository.create(data);
+  }, []);
+  const deleteCycleDayEvent = useCallback(async (userId: string, injectionEventId: string, cycleDay: number) => {
+    const children = await eventRepository.listByParent(userId, injectionEventId);
+    const child = children.find((entry) => entry.cycleDay === cycleDay);
+    if (child) {
+      await eventRepository.delete(child.id);
+    }
+  }, []);
+  return {
+    deleteHistoryEvent,
+    deleteInjectionCycle,
+    updateHistoryEvent,
+    getHistoryEvent,
+    createCycleDayEvent,
+    deleteCycleDayEvent,
   };
 }

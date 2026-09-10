@@ -1,8 +1,7 @@
-import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { t } from '@/i18n';
 import { formatDuration } from '@/shared/utils/numberUtils';
 import { ActivityIndicator, FlatList, View } from 'react-native';
-import { Body, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
+import { Body, EmptyState, ThemedCard, TitleM, useSwipeableTab } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useTheme } from '@/shared/ui/theme';
 import { useWorkoutList } from '../hooks/useWorkoutList';
@@ -15,10 +14,11 @@ type WorkoutsCardProps = {
 
 export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: WorkoutsCardProps) {
   const { colors } = useTheme();
-  const writeCount = useWriteCount(['fitness_workouts']);
-  const listResult = useWorkoutList(dayKey ? 90 : 10, writeCount);
-  const workouts = listResult.data
-    ?.filter((workout) => !dayKey || workout.dayKey === dayKey);
+  const { refreshKey, writeCount } = useSwipeableTab(['fitness_workouts']);
+  // The day predicate is pushed to the repository via useWorkoutList so days
+  // past the list cap cannot silently empty (S-A §3.4).
+  const listResult = useWorkoutList(dayKey ? 90 : 10, `${refreshKey}:${writeCount}`, dayKey);
+  const workouts = listResult.data;
 
   if (workouts === undefined) {
     return (

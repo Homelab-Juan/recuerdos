@@ -3,8 +3,6 @@ import { Animated } from 'react-native';
 
 import { Body, Caption } from '@/shared/ui/components/Typography';
 import { useTheme } from '@/shared/ui/theme';
-import { splitRepository } from '@/lib/repositories/finance/splitRepository';
-import type { SplitItem } from '@/lib/types/finance';
 import type { Id } from '@/lib/convex/queries';
 import { ChevronRight, Pencil } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -12,7 +10,7 @@ import { Pressable, View } from 'react-native';
 
 import { FinanceTransactionRow } from './FinanceTransactionRow';
 import type { FinanceTransactionRowItem } from '../../types/finance.types';
-import { useWriteCount } from '@/lib/repositories/writeCounter';
+import { useSplitChildren } from '../../hooks/useSplitChildren';
 
 type ExpandableSplitRowProps = {
   item: FinanceTransactionRowItem;
@@ -24,60 +22,25 @@ type ExpandableSplitRowProps = {
 export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: ExpandableSplitRowProps) {
   const { colors, tokens } = useTheme();
   const isSplitParent = item.tx.isSplit ?? false;
-  const splitWriteCount = useWriteCount(['finance_split_items']);
 
   const [expanded, setExpanded] = useState(false);
-  const [children, setChildren] = useState<SplitItem[] | undefined>(undefined);
-  const [loading, setLoading] = useState(false);
+  // Subscription + children read live in the hook (S-A §3.3); only
+  // expand/animation UI state stays in this presentational component.
+  const { children, isLoading: loading } = useSplitChildren(item.tx.id as string, expanded);
   const animHeight = useRef(new Animated.Value(0)).current;
-  const previousSplitWriteCount = useRef(splitWriteCount);
 
-  const loadChildren = useCallback(async () => {
-    if (children !== undefined || loading) return;
-    setLoading(true);
-    try {
-      const items = await splitRepository.listByTransaction(item.tx.id as string);
-      setChildren(items);
+  useEffect(() => {
+    if (expanded && children !== undefined) {
       Animated.timing(animHeight, {
-        toValue: items.length * 56,
+        toValue: children.length * 56,
         duration: 200,
         useNativeDriver: false,
       }).start();
-    } catch {
-      setChildren([]);
-    } finally {
-      setLoading(false);
     }
-  }, [item.tx.id, children, loading, animHeight]);
-
-  useEffect(() => {
-    if (previousSplitWriteCount.current === splitWriteCount) return;
-    previousSplitWriteCount.current = splitWriteCount;
-    if (children === undefined) return;
-
-    let cancelled = false;
-    setLoading(true);
-    void splitRepository.listByTransaction(item.tx.id as string).then((items) => {
-      if (cancelled) return;
-      setChildren(items);
-      if (expanded) {
-        Animated.timing(animHeight, {
-          toValue: items.length * 56,
-          duration: 200,
-          useNativeDriver: false,
-        }).start();
-      }
-    }).catch(() => {
-      if (!cancelled) setChildren([]);
-    }).finally(() => {
-      if (!cancelled) setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [splitWriteCount, children, item.tx.id, expanded, animHeight]);
+  }, [animHeight, children, expanded]);
 
   const handleToggle = useCallback(() => {
     if (!expanded) {
-      loadChildren();
       Animated.timing(animHeight, {
         toValue: (children?.length ?? 0) * 56,
         duration: 200,
@@ -91,7 +54,7 @@ export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: E
       }).start();
     }
     setExpanded(!expanded);
-  }, [expanded, loadChildren, children, animHeight]);
+  }, [expanded, children, animHeight]);
 
   const handleEdit = useCallback(() => {
     onEdit?.(item);

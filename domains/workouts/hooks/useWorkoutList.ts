@@ -5,19 +5,19 @@ import { useStaleWhileRevalidate } from '@/shared/hooks';
 import { useCallback } from 'react';
 
 /** Shared local workout-list snapshot used by activity surfaces and cards. */
-export function useWorkoutList(limit: number, refreshKey: unknown) {
+export function useWorkoutList(limit: number, refreshKey: unknown, dayKey?: string) {
   const userId = useCurrentUserId();
   const query = useCallback(
     () => userId
-      ? workoutRepository.listWorkouts(userId, { userId, limit })
+      ? workoutRepository.listWorkouts(userId, { userId, limit, ...(dayKey ? { dayKey } : {}) })
       : Promise.resolve<Workout[]>([]),
-    [userId, limit],
+    [userId, limit, dayKey],
   );
   return useStaleWhileRevalidate(query, {
     enabled: Boolean(userId),
     userId: userId ?? undefined,
     queryKey: 'fitness.workouts.list',
-    resourceKey: `limit=${limit}`,
+    resourceKey: `limit=${limit}${dayKey ? `:day=${dayKey}` : ''}`,
     refreshKey,
   });
 }
