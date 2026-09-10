@@ -1,13 +1,17 @@
 import * as ExpoSQLite from 'expo-sqlite'
 import { drizzle } from './wa-sqlite-async'
+import { openWebDb, type WebDbMode } from './webPersistence'
 import * as schema from '../schema'
 import migrationConfig from '../migrations'
+
+const WEB_DB_NAME = 'bitacora.db'
 
 let _sqlite: ExpoSQLite.SQLiteDatabase | null = null
 let _db: ReturnType<typeof drizzle> | null = null
 let _migrated = false
 let _openPromise: Promise<ExpoSQLite.SQLiteDatabase> | null = null
 let _migrationPromise: Promise<void> | null = null
+let _mode: WebDbMode | null = null
 
 function isVfsError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err)
@@ -234,9 +238,51 @@ async function resetDbConnection() {
   _migrationPromise = null
 }
 
-async function openDbWithRetry(): Promise<ExpoSQLite.SQLiteDatabase> {
+function hasOpfsSupport(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function'
+}
+
+async function openPersistentClient(): Promise<ExpoSQLite.SQLiteDatabase> {
+  const raw = await ExpoSQLite.openDatabaseAsync(WEB_DB_NAME)
+  return createQueuedClient(raw)
+}
+
+async function openMemoryClient(): Promise<ExpoSQLite.SQLiteDatabase> {
   const raw = await ExpoSQLite.openDatabaseAsync(':memory:')
   return createQueuedClient(raw)
+}
+
+async function hasHealthySchema(sqlite: ExpoSQLite.SQLiteDatabase): Promise<boolean> {
+  const row = await sqlite.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check(1)')
+  return row?.quick_check?.toLowerCase() === 'ok'
+}
+
+async function openDbWithRetry(): Promise<ExpoSQLite.SQLiteDatabase> {
+  const { db, mode } = await openWebDb<ExpoSQLite.SQLiteDatabase>({
+    hasOpfs: hasOpfsSupport,
+    openPersistent: openPersistentClient,
+    openMemory: openMemoryClient,
+    close: async (sqlite) => {
+      await sqlite.closeAsync()
+    },
+    deletePersistent: () => ExpoSQLite.deleteDatabaseAsync(WEB_DB_NAME),
+    isIntegrityOk: hasHealthySchema,
+    warn: (message, error) => {
+      if (error === undefined) console.warn(`[db] ${message}`)
+      else console.warn(`[db] ${message}`, error)
+    },
+  })
+
+  if (_mode !== mode) {
+    _mode = mode
+    console.info(`[db] web SQLite mode: ${mode}`)
+  }
+
+  return db
+}
+
+export function getWebDbMode(): WebDbMode | null {
+  return _mode
 }
 
 async function ensureOpen() {
@@ -244,7 +290,8 @@ async function ensureOpen() {
 
   // Multiple local-first reads start at the same time during web bootstrap.
   // Keep the in-flight open shared: the browser permits only one access
-  // handle for a file, and expo-sqlite may map even :memory: to its OPFS VFS.
+  // handle for a file, and expo-sqlite maps the persistent database (and the
+  // AccessHandlePoolVFS it always initializes) to OPFS.
   if (!_openPromise) {
     _openPromise = openDbWithRetry().catch((error) => {
       _openPromise = null

@@ -28,6 +28,7 @@ Findings & options:
 
 ## Tasks
 
+- [web-opfs-persistence.md](./tasks/web-opfs-persistence.md) — **active**: persist the web SQLite DB in OPFS with a tested `:memory:` fallback; removes the full re-download on every web reload.
 - [navigation-accessibility-handoff.md](./tasks/navigation-accessibility-handoff.md) — **current state + next steps. Read this before continuing navigation/accessibility work.**
 - [navigation-accessibility-next-prompt.md](./tasks/navigation-accessibility-next-prompt.md) — ready-to-paste prompt for the next (planning) session.
 - [critical-bugfixes-status.md](./tasks/critical-bugfixes-status.md) — regression baseline: 16 pre-existing test failures.
@@ -36,3 +37,4 @@ Findings & options:
 ## Decisions
 
 - [ADR 0001 — Tab state model: URL query params + one push per change](./decisions/0001-tab-state-model.md)
+- [ADR 0002 — Persist the web SQLite database in OPFS with an in-memory fallback](./decisions/0002-web-opfs-persistence.md) — accepted 2026-09-10.
