@@ -122,71 +122,85 @@ async function assignRoutine(userId: string, dayKey: string, routineId: RoutineI
   const db = await getDb()
   const now = Date.now()
 
-  const existing = await db
-    .select()
-    .from(fitnessCalendarAssignments)
-    .where(and(eq(fitnessCalendarAssignments.userId, userId), eq(fitnessCalendarAssignments.dayKey, dayKey)))
-    .get()
+  // Atomic upsert against the (user_id, day_key) unique index: two assigns to
+  // the same day converge on one row instead of racing a get-then-write (the
+  // duplicate-assignment race from MIGRATION_PROPOSALS.md, Proposal 1). The
+  // cross-device race is closed server-side in `applyChanges` (lookup
+  // by_user_day, update-instead-of-insert, last-writer-wins on updatedAt).
+  const insertId = generateId()
 
-  if (existing) {
-    await db
-      .update(fitnessCalendarAssignments)
-      .set({ routineId, updatedAt: now })
-      .where(eq(fitnessCalendarAssignments.id, existing.id))
-
-    const updated: CalendarAssignment = {
-      id: existing.convexId ?? existing.id,
-      userId: userId as CalendarAssignment['userId'],
+  const result = await db
+    .insert(fitnessCalendarAssignments)
+    .values({
+      id: insertId,
+      userId,
       dayKey,
       routineId,
-      createdAt: existing.createdAt,
+      createdAt: now,
       updatedAt: now,
-    }
-
-    // Strategy 16-A: the local row keeps the client routineId (text-PK parents
-    // keep their client-UUID `id` forever), but the payload resolves it to the
-    // real Convex `_id` when the routine has already round-tripped.
-    const resolvedRoutineId = await resolveFkField('fitness_routines', routineId)
-    await enqueueWrite({
-      operation: 'update',
-      tableName: 'fitness_calendar_assignments',
-      recordId: existing.convexId ?? existing.id,
-      payload: { ...updated, routineId: resolvedRoutineId } as unknown as Record<string, unknown>,
+      // Repo convention: seed convexId = local id; the push write-back
+      // rewrites it to the real Convex _id after the first successful push.
+      convexId: insertId,
+    })
+    .onConflictDoUpdate({
+      target: [fitnessCalendarAssignments.userId, fitnessCalendarAssignments.dayKey],
+      set: { routineId, updatedAt: now },
+    })
+    .returning({
+      id: fitnessCalendarAssignments.id,
+      convexId: fitnessCalendarAssignments.convexId,
+      createdAt: fitnessCalendarAssignments.createdAt,
+      updatedAt: fitnessCalendarAssignments.updatedAt,
     })
 
-    return { data: updated, queued: true }
+  const row = result[0]
+  if (!row) {
+    throw new Error(`assignRoutine upsert returned no row for ${userId} ${dayKey}`)
   }
 
-  const recordId = generateId()
-
-  await db.insert(fitnessCalendarAssignments).values({
-    id: recordId,
-    userId,
-    dayKey,
-    routineId,
-    createdAt: now,
-    updatedAt: now,
-    convexId: recordId,
-  })
-
-  const created: CalendarAssignment = {
+  // The DO UPDATE set-list never touches id/convexId/createdAt, so on conflict
+  // the returning row is the winner: the pre-existing row's durable identity
+  // and creation time, with this call's routineId + updatedAt.
+  const recordId = row.convexId ?? row.id
+  const assignment: CalendarAssignment = {
     id: recordId,
     userId: userId as CalendarAssignment['userId'],
     dayKey,
     routineId,
-    createdAt: now,
-    updatedAt: now,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   }
 
+  // Strategy 16-A: the local row keeps the client routineId (text-PK parents
+  // keep their client-UUID `id` forever), but the payload resolves it to the
+  // real Convex `_id` when the routine has already round-tripped. Falls back
+  // to the raw value when no mapping exists yet — the same-batch insertIdMap
+  // resolves it server-side.
   const resolvedRoutineId = await resolveFkField('fitness_routines', routineId)
-  await enqueueWrite({
-    operation: 'insert',
-    tableName: 'fitness_calendar_assignments',
-    recordId,
-    payload: { ...created, routineId: resolvedRoutineId } as unknown as Record<string, unknown>,
-  })
 
-  return { data: created, queued: true }
+  // True iff the upsert took the insert branch this call: only the insert path
+  // produces the freshly generated local id. A conflicting re-assign (even
+  // with identical values) takes the update branch and re-enqueues an
+  // update, keeping the queued op in sync with the row's server state.
+  const inserted = row.id === insertId
+
+  if (inserted) {
+    await enqueueWrite({
+      operation: 'insert',
+      tableName: 'fitness_calendar_assignments',
+      recordId,
+      payload: { ...assignment, routineId: resolvedRoutineId } as unknown as Record<string, unknown>,
+    })
+  } else {
+    await enqueueWrite({
+      operation: 'update',
+      tableName: 'fitness_calendar_assignments',
+      recordId,
+      payload: { ...assignment, routineId: resolvedRoutineId } as unknown as Record<string, unknown>,
+    })
+  }
+
+  return { data: assignment, queued: true }
 }
 
 async function unassignDay(userId: string, dayKey: string): Promise<void> {

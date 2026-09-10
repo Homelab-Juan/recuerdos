@@ -539,7 +539,32 @@ export const applyChanges = mutation({
                 patchedPayload.routineId = realRoutineId;
               }
               const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = patchedPayload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("fitness_calendar_assignments", { ...cleanPayload1, updatedAt: Date.now() } as any);
+              // Uniqueness on (userId, dayKey) is enforced here (Convex has no
+              // declarative unique constraints). A stray duplicate pushed by a
+              // device that has not yet pulled the local unique index
+              // self-heals into an update instead of forking a second row.
+              // Last-writer-wins by accept order: updatedAt is always forced
+              // to the server timestamp on accept, so the later-processed
+              // write wins without trusting client clocks.
+              const incomingDayKey = cleanPayload1.dayKey as string | undefined;
+              const existingAssignment = incomingDayKey !== undefined
+                ? await ctx.db
+                    .query("fitness_calendar_assignments")
+                    .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("dayKey", incomingDayKey))
+                    .first()
+                : null;
+              if (existingAssignment) {
+                await ctx.db.patch("fitness_calendar_assignments", existingAssignment._id, {
+                  ...cleanPayload1,
+                  updatedAt: Date.now(),
+                } as any);
+                // Point the client's row at the surviving server row so the
+                // push write-back rewrites its convexId (and same-batch FK
+                // references resolve to the survivor).
+                insertIdMap[recordId] = existingAssignment._id;
+              } else {
+                insertIdMap[recordId] = await ctx.db.insert("fitness_calendar_assignments", { ...cleanPayload1, updatedAt: Date.now() } as any);
+              }
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_calendar_assignments",
