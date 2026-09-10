@@ -1,10 +1,11 @@
 import type { HealthQuickAction } from '@/domains/health/types/health.types';
 import { t } from '@/i18n';
-import { Body, TitleM } from '@/shared/ui/components';
+import { Body } from '@/shared/ui/components';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { useTheme } from '@/shared/ui/theme';
 import { Activity, Droplets, HeartPulse, Scale, Stethoscope, Syringe } from 'lucide-react-native';
 import React from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 type HealthActionPickerModalProps = {
   visible: boolean;
@@ -35,51 +36,36 @@ export function HealthActionPickerModal({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable
-        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}
-        onPress={onClose}
-      >
-        <Pressable
-          style={{
-            backgroundColor: colors.card,
-            borderRadius: 20,
-            padding: 20,
-            paddingTop: 24,
-            width: '85%',
-            maxWidth: 400,
-          }}
-          onPress={() => {}}
-        >
-          <View style={{ gap: 16 }}>
-            <TitleM style={{ textAlign: 'center' }}>{t('health.quick_actions')}</TitleM>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            {actions.map((action) => (
-              <Pressable
-                key={action.key}
-                onPress={() => onSelectAction(action.key)}
-                style={({ pressed }) => ({
-                  flexBasis: '46%',
-                  flexGrow: 1,
-                  minWidth: 120,
-                  padding: 16,
-                  borderRadius: 16,
-                  borderWidth: 1.5,
-                  borderColor: colors.border,
-                  backgroundColor: colors.actionEdit,
-                  alignItems: 'center',
-                  gap: 8,
-                  opacity: pressed ? 0.85 : 1,
-                })}
-              >
-                {action.icon}
-                <Body style={{ fontWeight: '600', fontSize: 14, textAlign: 'center' }}>{action.label}</Body>
-              </Pressable>
-            ))}
-          </View>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <Sheet
+      visible={visible}
+      title={t('health.quick_actions')}
+      onClose={onClose}
+      mode="list"
+    >
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+        {actions.map((action) => (
+          <Pressable
+            key={action.key}
+            onPress={() => onSelectAction(action.key)}
+            style={({ pressed }) => ({
+              flexBasis: '46%',
+              flexGrow: 1,
+              minWidth: 120,
+              padding: 16,
+              borderRadius: 16,
+              borderWidth: 1.5,
+              borderColor: colors.border,
+              backgroundColor: colors.actionEdit,
+              alignItems: 'center',
+              gap: 8,
+              opacity: pressed ? 0.85 : 1,
+            })}
+          >
+            {action.icon}
+            <Body style={{ fontWeight: '600', fontSize: 14, textAlign: 'center' }}>{action.label}</Body>
+          </Pressable>
+        ))}
+      </View>
+    </Sheet>
   );
 }

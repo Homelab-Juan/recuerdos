@@ -1,22 +1,55 @@
 import { Caption } from '@/shared/ui/components/Typography';
 import { useTheme } from '@/shared/ui/theme';
 import React from 'react';
-import { View } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 type BadgeProps = {
-  label: string;
-  tone?: 'primary' | 'success' | 'danger' | 'neutral';
+  label?: string;
+  tone?: 'primary' | 'success' | 'danger' | 'neutral' | 'accent';
+  /** Leading status dot rendered in the given color (e.g. split pills). */
+  dotColor?: string;
+  /** Leading icon rendered before the label. */
+  icon?: React.ReactNode;
+  /**
+   * Render only the adornment with no pill container (e.g. icon-only
+   * badges such as the shared-users glyph). Keeps one badge API for
+   * pill and icon-only usages.
+   */
+  plain?: boolean;
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
 };
 
-export function Badge({ label, tone = 'neutral' }: BadgeProps) {
+export function Badge({ label, tone = 'neutral', dotColor, icon, plain = false, accessibilityLabel, style }: BadgeProps) {
   const { tokens, colors, fonts, themeName } = useTheme();
   const isModern = themeName === 'modern';
+
+  if (plain) {
+    return (
+      <View
+        style={[{ alignSelf: 'center' }, style]}
+        accessibilityRole="image"
+        accessibilityLabel={accessibilityLabel}
+      >
+        {icon}
+      </View>
+    );
+  }
 
   const background = {
     primary: colors.primarySoft,
     success: colors.successSoft,
     danger: colors.dangerSoft,
     neutral: colors.card,
+    accent: colors.accentSoft,
+  };
+
+  const borderColor = {
+    primary: colors.border,
+    success: colors.border,
+    danger: colors.border,
+    neutral: colors.border,
+    accent: colors.accent,
   };
 
   const textColor = {
@@ -24,19 +57,35 @@ export function Badge({ label, tone = 'neutral' }: BadgeProps) {
     success: colors.text,
     danger: colors.text,
     neutral: colors.subtext,
+    accent: colors.text,
   };
+
+  const hasAdornment = dotColor !== undefined || icon !== undefined;
 
   return (
     <View
       className="self-start px-2.5 py-1"
-      style={{
-        backgroundColor: background[tone],
-        borderRadius: tokens.radius.xl,
-        borderWidth: isModern ? 1 : 2,
-        borderColor: colors.border,
-      }}
+      style={[
+        {
+          backgroundColor: background[tone],
+          borderRadius: tokens.radius.xl,
+          borderWidth: isModern ? 1 : 2,
+          borderColor: borderColor[tone],
+          flexDirection: hasAdornment ? 'row' : undefined,
+          alignItems: hasAdornment ? 'center' : undefined,
+          gap: hasAdornment ? 4 : undefined,
+        },
+        style,
+      ]}
+      accessibilityLabel={accessibilityLabel ?? label}
     >
-      <Caption style={{ color: textColor[tone], fontFamily: fonts.label.fontFamily, fontWeight: fonts.label.fontWeight }}>{label}</Caption>
+      {dotColor !== undefined ? (
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: dotColor }} />
+      ) : null}
+      {icon}
+      {label !== undefined ? (
+        <Caption style={{ color: textColor[tone], fontFamily: fonts.label.fontFamily, fontWeight: fonts.label.fontWeight }}>{label}</Caption>
+      ) : null}
     </View>
   );
 }

@@ -8,12 +8,19 @@ type InputProps = TextInputProps & {
   hint?: string;
   error?: string;
   rightAddon?: React.ReactNode;
+  /**
+   * Visual size. `'default'` renders the standard bordered field with
+   * label/hint/error chrome. `'amount'` renders the borderless centred
+   * 48px amount entry (previously hand-rolled in FinanceAmountField).
+   */
+  size?: 'default' | 'amount';
 };
 
-export function Input({ label, hint, error, rightAddon, className, style, onFocus, onBlur, ...props }: InputProps) {
+export function Input({ label, hint, error, rightAddon, size = 'default', className, style, onFocus, onBlur, ...props }: InputProps) {
   const { colors, tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const [focused, setFocused] = useState(false);
+  const isAmount = size === 'amount';
 
   return (
     <View className="gap-1">
@@ -22,21 +29,33 @@ export function Input({ label, hint, error, rightAddon, className, style, onFocu
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          borderWidth: isModern ? 1 : 2,
+          justifyContent: isAmount ? 'center' : undefined,
+          borderWidth: isAmount ? 0 : isModern ? 1 : 2,
           borderColor: error ? colors.danger : focused ? colors.primary : colors.border,
-          borderRadius: tokens.radius.md,
-          backgroundColor: colors.inputBg,
+          borderRadius: isAmount ? 0 : tokens.radius.md,
+          backgroundColor: isAmount ? 'transparent' : colors.inputBg,
           overflow: 'hidden',
           position: 'relative',
         }}
       >
         <TextInput
-          className={`min-h-11 flex-1 px-3 ${className ?? ''}`}
+          className={isAmount ? `flex-1 ${className ?? ''}` : `min-h-11 flex-1 px-3 ${className ?? ''}`}
           style={[
             {
               color: colors.text,
               fontWeight: '500',
             },
+            isAmount
+              ? {
+                  minHeight: 56,
+                  paddingHorizontal: 0,
+                  paddingVertical: 8,
+                  fontSize: 48,
+                  fontWeight: '700',
+                  letterSpacing: -1,
+                  textAlign: 'center',
+                }
+              : null,
             style,
           ]}
           placeholderTextColor={colors.subtext}
@@ -64,17 +83,19 @@ export function Input({ label, hint, error, rightAddon, className, style, onFocu
             </Caption>
           </View>
         ) : null}
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 3,
-            backgroundColor: 'rgba(0,0,0,0.04)',
-            pointerEvents: 'none',
-          }}
-        />
+        {isAmount ? null : (
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 3,
+              backgroundColor: 'rgba(0,0,0,0.04)',
+              pointerEvents: 'none',
+            }}
+          />
+        )}
       </View>
       {error ? <Body color="danger">{error}</Body> : hint ? <Caption color="subtext">{hint}</Caption> : null}
     </View>

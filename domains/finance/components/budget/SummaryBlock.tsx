@@ -20,8 +20,7 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Body, Caption } from '@/shared/ui/components';
-import { useTheme } from '@/shared/ui/theme';
+import { Body, Caption, Card } from '@/shared/ui/components';
 
 import type {
   BudgetYearGrid,
@@ -63,18 +62,12 @@ function SummarySubtitle({ children }: { children: string }) {
 }
 
 export function SummaryBlock({ grid, loans }: SummaryBlockProps) {
-  const { colors } = useTheme();
   const totals = useMemo(() => computePillarYearTotals(grid), [grid]);
   const prestamos = loans?.yearTotal ?? 0;
   const sobra = totals.income - totals.expense - prestamos;
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: colors.card, borderColor: colors.border },
-      ]}
-    >
+    <Card density="compact" style={styles.card}>
       <SummarySubtitle>{t('finance.year_grid_title')}</SummarySubtitle>
       <SummaryRow
         label={t('finance.year_grid_summary_income')}
@@ -101,15 +94,12 @@ export function SummaryBlock({ grid, loans }: SummaryBlockProps) {
         amount={sobra}
         amountColor={sobra >= 0 ? 'success' : 'danger'}
       />
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
+  card: {
     marginBottom: 12,
     gap: 6,
   },
