@@ -132,8 +132,16 @@ export function FinanceTransactionRow({
               </Caption>
             ) : null}
             {pending ? (
-              <View style={pendingStyles.tag}>
-                <Body style={pendingStyles.tagText}>
+              <View
+                style={{
+                  backgroundColor: colors.cardAlt ?? colors.card,
+                  borderRadius: 6,
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  marginLeft: 6,
+                }}
+              >
+                <Body style={{ fontSize: 10, color: colors.subtext, fontWeight: '600' }}>
                   {t('finance.budget_pending')}
                 </Body>
               </View>
@@ -163,20 +171,5 @@ const timeStyles = {
     fontSize: 14,
     fontWeight: '600' as const,
     opacity: 0.6,
-  },
-};
-
-const pendingStyles = {
-  tag: {
-    backgroundColor: '#ece6d6',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginLeft: 6,
-  },
-  tagText: {
-    fontSize: 10,
-    color: '#8a8273',
-    fontWeight: '600' as const,
   },
 };

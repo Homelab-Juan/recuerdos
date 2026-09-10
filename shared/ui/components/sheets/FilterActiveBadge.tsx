@@ -48,7 +48,7 @@ export function FilterActiveBadge({ count, compact }: FilterActiveBadgeProps) {
           backgroundColor: colors.actionDelete,
         }}
       >
-        <Caption style={{ color: '#fff', fontWeight: '700', fontSize: 11 }}>{count}</Caption>
+        <Caption style={{ color: colors.onPrimary ?? '#fff', fontWeight: '700', fontSize: 11 }}>{count}</Caption>
       </View>
     </View>
   );

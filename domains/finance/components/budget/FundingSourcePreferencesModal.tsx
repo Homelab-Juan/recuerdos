@@ -259,7 +259,7 @@ export function FundingSourcePreferencesModal({
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: !isDisabled }}
                           >
-                            {!isDisabled ? <Check size={12} color="#fff" /> : null}
+                            {!isDisabled ? <Check size={12} color={colors.onPrimary ?? '#fff'} /> : null}
                           </TouchableOpacity>
 
                           {/* Account Info */}

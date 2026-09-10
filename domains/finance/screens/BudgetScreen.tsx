@@ -71,7 +71,7 @@ function ViewToggleGroup({
           >
             <Icon
               size={18}
-              color={isActive ? '#fff' : colors.text}
+              color={isActive ? (colors.onPrimary ?? '#fff') : colors.text}
             />
           </TouchableOpacity>
         );
@@ -238,7 +238,7 @@ export function BudgetScreen() {
               accessibilityRole="button"
               accessibilityLabel={showDeviation ? t('finance.hide_deviation') : t('finance.show_deviation')}
             >
-              {showDeviation ? <EyeOff size={18} color="#fff" /> : <Eye size={18} color={colors.text} />}
+              {showDeviation ? <EyeOff size={18} color={colors.onPrimary ?? '#fff'} /> : <Eye size={18} color={colors.text} />}
             </TouchableOpacity>
           </View>
           {tableGrid.grid ? (

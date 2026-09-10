@@ -291,7 +291,7 @@ export function YearGrid({
                           depth={depth}
                           width={nameWidth}
                           sectionPillar={section.pillar}
-                          stripeBg={idx % 2 === 1 ? '#EBE8E0' : colors.card}
+                          stripeBg={idx % 2 === 1 ? (colors.cardAlt ?? colors.card) : colors.card}
                           isCollapsed={isCollapsed}
                           onToggleParent={
                             isParent ? () => toggleParent(asCategoryId(node.categoryId)) : undefined
@@ -363,7 +363,7 @@ export function YearGrid({
                         currentMonthKey={currentMonthKey}
                         cellWidth={cellWidth}
                         showDeviation={showDeviation}
-                        stripeBg={idx % 2 === 1 ? '#EBE8E0' : undefined}
+                        stripeBg={idx % 2 === 1 ? (colors.cardAlt ?? colors.card) : undefined}
                       />
                     ))}
                   {expanded && (                      <PillarSubtotalCells

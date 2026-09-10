@@ -138,11 +138,11 @@ function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: s
               <Svg width="100%" height="100%" viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
                 <Line x1={0} y1={chartHeight} x2={chartWidth} y2={chartHeight} stroke={colors.border} strokeWidth={1} />
 
-                {areaPath ? <Path d={areaPath} fill="#5BB8AD" opacity={0.18} /> : null}
-                {linePath ? <Path d={linePath} stroke="#5BB8AD" strokeWidth={3} fill="none" /> : null}
+                {areaPath ? <Path d={areaPath} fill={colors.success} opacity={0.18} /> : null}
+                {linePath ? <Path d={linePath} stroke={colors.success} strokeWidth={3} fill="none" /> : null}
 
                 {pointCoords.filter((pt) => pt && pt.dayKey).map((pt) => (
-                  <Circle key={pt.dayKey} cx={pt.x} cy={pt.y} r={5.5} fill={colors.card} stroke="#5BB8AD" strokeWidth={3} />
+                  <Circle key={pt.dayKey} cx={pt.x} cy={pt.y} r={5.5} fill={colors.card} stroke={colors.success} strokeWidth={3} />
                 ))}
               </Svg>
             </SafeChart>
@@ -263,7 +263,7 @@ export function HealthDashboardSection({
               <View className="flex-row items-center gap-2">
                 <Caption color="subtext">{t('common.day_today')}</Caption>
                 {weightDeltaLabel ? (
-                  <Caption style={{ color: '#4CB3A7' }}>
+                  <Caption style={{ color: colors.success }}>
                     {weightDeltaLabel}
                   </Caption>
                 ) : null}
@@ -297,11 +297,11 @@ export function HealthDashboardSection({
             style={{
               height: 14,
               borderRadius: tokens.radius.xl,
-              backgroundColor: '#B9E3DD',
+              backgroundColor: colors.successSoft,
               overflow: 'hidden',
             }}
           >
-            <View style={{ height: '100%', width: `${progressPct}%`, backgroundColor: '#4CB3A7' }} />
+            <View style={{ height: '100%', width: `${progressPct}%`, backgroundColor: colors.success }} />
           </View>
 
           <View className="flex-row items-center justify-between">
