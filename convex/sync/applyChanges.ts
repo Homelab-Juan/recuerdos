@@ -539,7 +539,32 @@ export const applyChanges = mutation({
                 patchedPayload.routineId = realRoutineId;
               }
               const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = patchedPayload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("fitness_calendar_assignments", { ...cleanPayload1, updatedAt: Date.now() } as any);
+              // Uniqueness on (userId, dayKey) is enforced here (Convex has no
+              // declarative unique constraints). A stray duplicate pushed by a
+              // device that has not yet pulled the local unique index
+              // self-heals into an update instead of forking a second row.
+              // Last-writer-wins by accept order: updatedAt is always forced
+              // to the server timestamp on accept, so the later-processed
+              // write wins without trusting client clocks.
+              const incomingDayKey = cleanPayload1.dayKey as string | undefined;
+              const existingAssignment = incomingDayKey !== undefined
+                ? await ctx.db
+                    .query("fitness_calendar_assignments")
+                    .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("dayKey", incomingDayKey))
+                    .first()
+                : null;
+              if (existingAssignment) {
+                await ctx.db.patch("fitness_calendar_assignments", existingAssignment._id, {
+                  ...cleanPayload1,
+                  updatedAt: Date.now(),
+                } as any);
+                // Point the client's row at the surviving server row so the
+                // push write-back rewrites its convexId (and same-batch FK
+                // references resolve to the survivor).
+                insertIdMap[recordId] = existingAssignment._id;
+              } else {
+                insertIdMap[recordId] = await ctx.db.insert("fitness_calendar_assignments", { ...cleanPayload1, updatedAt: Date.now() } as any);
+              }
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_calendar_assignments",
@@ -713,7 +738,34 @@ export const applyChanges = mutation({
               continue;
             }
             const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
-            insertIdMap[recordId] = await ctx.db.insert("health_trackers", { ...cleanPayload, updatedAt: Date.now() } as any);
+            // Uniqueness on (userId, type) is enforced here (Convex has no
+            // declarative unique constraints). A stray same-type tracker
+            // pushed by a device that has not yet pulled the local unique
+            // index self-heals into an update instead of forking a second
+            // tracker that would split events across ids. Last-writer-wins
+            // by accept order: updatedAt is always forced to the server
+            // timestamp on accept, so the later-processed write wins
+            // without trusting client clocks.
+            const incomingType = cleanPayload.type as string | undefined;
+            const existingTracker = incomingType !== undefined
+              ? await ctx.db
+                  .query("health_trackers")
+                  .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", incomingType as any))
+                  .first()
+              : null;
+            if (existingTracker) {
+              await ctx.db.patch("health_trackers", existingTracker._id, {
+                ...cleanPayload,
+                updatedAt: Date.now(),
+              });
+              // Point the client's row at the surviving server tracker so
+              // the push write-back rewrites its convexId (and same-batch
+              // health_events/health_tracker_items resolve their trackerId
+              // to the survivor instead of a phantom id).
+              insertIdMap[recordId] = existingTracker._id;
+            } else {
+              insertIdMap[recordId] = await ctx.db.insert("health_trackers", { ...cleanPayload, updatedAt: Date.now() } as any);
+            }
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "health_trackers",

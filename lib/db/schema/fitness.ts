@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const fitnessRoutines = sqliteTable("fitness_routines", {
   id: text("id").primaryKey(),
@@ -36,7 +36,13 @@ export const fitnessCalendarAssignments = sqliteTable("fitness_calendar_assignme
   updatedAt: integer("updated_at").notNull(),
   syncedAt: integer("synced_at"),
   convexId: text("convex_id"),
-});
+}, (table) => [
+  // One assigned routine per (user, day): enforced locally with a unique
+  // index and via lookup-before-insert in `applyChanges` server-side
+  // (Convex has no declarative uniqueness). `assignRoutine` is an atomic
+  // upsert on this target.
+  uniqueIndex("fitness_calendar_assignments_user_day_key").on(table.userId, table.dayKey),
+]);
 
 export const fitnessWorkoutLogs = sqliteTable("fitness_workout_logs", {
   id: text("id").primaryKey(),

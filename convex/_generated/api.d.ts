@@ -68,6 +68,7 @@ import type * as shared_workoutData from "../shared/workoutData.js";
 import type * as social_friendRequests from "../social/friendRequests.js";
 import type * as social_friendships from "../social/friendships.js";
 import type * as sync_applyChanges from "../sync/applyChanges.js";
+import type * as sync_detectDuplicates from "../sync/detectDuplicates.js";
 import type * as sync_fkRemap from "../sync/fkRemap.js";
 import type * as sync_getChangesSince from "../sync/getChangesSince.js";
 import type * as sync_grants from "../sync/grants.js";
@@ -145,6 +146,7 @@ declare const fullApi: ApiFromModules<{
   "social/friendRequests": typeof social_friendRequests;
   "social/friendships": typeof social_friendships;
   "sync/applyChanges": typeof sync_applyChanges;
+  "sync/detectDuplicates": typeof sync_detectDuplicates;
   "sync/fkRemap": typeof sync_fkRemap;
   "sync/getChangesSince": typeof sync_getChangesSince;
   "sync/grants": typeof sync_grants;
