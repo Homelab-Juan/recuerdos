@@ -1,115 +1,95 @@
-# Next session prompt — Navigation + Accessibility planning (planning-only)
+# Next session prompt — Navigation + Accessibility implementation, Batch 3 (finance)
 
-Paste the block below into a fresh session. It is read-only for app code: it turns the completed audit into a scoped, phased remediation plan and stops for Juan's decisions. Do not start implementation until those decisions are approved.
+Paste the block below into a fresh orchestrator session. Batches 1–2 and lanes C1/C2/C3/C4/C5/D2 are already implemented, committed and verified on `a11y/batch-1-tab-semantics`; do not re-plan or redo them.
 
 ```text
-You are the orchestrator for the PLANNING session that turns the completed
-read-only navigation + accessibility audit into a scoped, phased remediation
-plan for Recuerdos. This session is READ-ONLY for app code: do not change
-navigation, screens, components, or tests. The only files you may write are
-the plan doc and (only if a genuine architecture choice needs recording) ADRs
-under docs/decisions/ plus the ADR index update.
+You are the orchestrator for Batch 3 (A-finance) of
+docs/architecture/cross-cutting/NAVIGATION_ACCESSIBILITY_PLAN.md in the
+Recuerdos repo. Batch 1, Batch 2 and lanes C1/C2/C3/C4/C5/D2 are DONE and
+verified; do not redo or re-litigate them.
 
-CONTEXT — COMPLETED, DO NOT REDO
-- Start from docs/INDEX.md and docs/tasks/navigation-accessibility-handoff.md.
-- Navigation map: docs/architecture/cross-cutting/NAVIGATION_STRUCTURE_MAP.md
-- Synthesis: docs/architecture/cross-cutting/ACCESSIBILITY_SUMMARY.md
-- Domain audits: docs/architecture/cross-cutting/ACCESSIBILITY_AUDIT_{finance,
-  fitness_health,hogar_social,home}.md
-- Totals: 69 findings — 4 Critical / 39 Serious / 18 Moderate / 8 Minor.
-  Systemic (3+ domains): theme-token contrast (both themes); role-less
-  div[tabindex=0] controls whose aria-label is ignored; navigation/selection
-  state not programmatic (state-only tabs, bottom tab only `disabled`,
-  color-only selection); unnamed icon-only controls incl. the header avatar;
-  shell identity gaps (<title>, lang="en" over Spanish, no headings/landmarks);
-  small targets; error toast unusable by AT; div-built grids/calendars with no
-  table semantics; focus not managed on route change.
-- Navigation facts: state-only tabs (no URL, no history entry, reset on reload)
-  in /finance inner, /finance/budget inner, /finance/wealth inner, /workouts,
-  /health, /settings/user; bottom tabs and finance chips use history REPLACE so
-  Back does not walk the tab chain; real routes deep-link fine; /finance/
-  categories crashes (Maximum update depth); /social errors (listFriends
-  pagination). State-only tabs + missing aria-selected are the SAME root cause.
-- N4 ("deep-linkable nested routes for swipe-tab domains") was deferred as its
-  own large cycle. Juan's goal: deep-linkable, back/forward-correct navigation
-  that is accessible to everyone (WCAG 2.1 AA), WITHOUT redesigning the app.
-- Baseline already done and out of scope: N3, S-A, U-B, C3, T-C (batch 1).
-  If that branch is not merged into master yet, note it as a dependency in the
-  plan — do not code around it. Explicitly out of scope: N1/N2, T-A/T-B/T-D,
-  U-A/U-C, S-B/S-C, C1/C2, the silent-inconsistency/boundary items in
-  CRITICAL_FINDINGS.md, and the two pending schema migrations.
+CURRENT STATE (verify, don't re-derive)
+- Branch: a11y/batch-1-tab-semantics, working tree clean, 3 commits ahead of
+  master (dc062bb1 a11y systemic; acc64988 Batch 2 deep links; a44ce9aa docs),
+  never merged/pushed. Continue on this branch; one commit per concern.
+- Read first (only these): plan §3 A4/A5 + §5 gate + §10 implementation status;
+  docs/decisions/0001-tab-state-model.md; docs/tasks/navigation-accessibility-handoff.md
+  (process rules); docs/architecture/cross-cutting/NAVIGATION_STRUCTURE_MAP.md
+  rows for /finance inner, /finance/budget, /finance/wealth.
+- Decided model (ADR 0001): query params (`?tab=`, `?view=`) + one router.push
+  per change; invalid values fall back to the default; `SwipeableTabs` already
+  supports controlled `activeIndex`/`onChangeTab` (Batch 1).
+- Patterns already established: `shared/navigation/tabState.ts` (createTabState
+  parse/validate/href); Batch 2 screens dedupe press+momentum with a
+  pendingSlugRef. Finance will be the 4th copy — consider extracting a small
+  shared hook (`useUrlTab`) before wiring, but keep it minimal.
+- Verification baseline: `npm test` = 16 pre-existing failures (enumerated in
+  docs/tasks/critical-bugfixes-status.md) — no new failures allowed;
+  `npx tsc --noEmit` 0 errors; `npm run lint` 0 errors (2 pre-existing warnings
+  in app/_layout.tsx); `npm run test:e2e` 2 passed; axe WCAG 2.1 A/AA currently
+  ZERO violations on /, /finance, /workouts, /health, /settings/user,
+  /finance/budget, /finance/recurrentes — keep it that way.
 
-INPUTS (read in order, then stop)
-1. docs/INDEX.md
-2. docs/OVERVIEW.md
-3. docs/architecture/DECISION_OPTIONS.md — use the doc's exact N/S/U/T/C option
-   wording; do not invent new option names.
-4. docs/architecture/cross-cutting/navigation.md, state-management.md,
-   ui-components.md, theming.md, domain-coupling.md (§3 and §5 only).
-5. The audit docs above. Do not run a new full axe audit and do not re-audit
-   what the docs already establish. Use the Playwright MCP only for read-only
-   confirmation when a plan decision is genuinely uncertain (the MCP profile is
-   the only authenticated session; never clear its storage).
+BATCH 3 SCOPE (plan §3 A4/A5)
+Prerequisite (do FIRST): reproduce the `/finance/categories` crash
+("Maximum update depth exceeded" from /finance/accounts → Cuentas chip; direct
+load does not crash) and fix or isolate it. Do not wire finance URL state until
+it is fixed or a hard isolation is in place.
+Then:
+- Finance inner tabs become URL state: `/finance?tab=summary|movements`,
+  `/finance/budget?tab=bubbles|templates` (Presupuesto/Configuración),
+  `/finance/wealth?tab=summary|settings` (Resumen/Configuración).
+- Budget view modes become URL state: `?view=bubble|list|table|funding`.
+- Verbs (A5): finance chips and CategoriesStoresBar use one push per change and
+  active state derives from the URL (query included).
+- Preserve the persistent-tab `display:none` model and the prewarm keyed on
+  pathname (`FinanceShell.tsx:107-116`) — verify prewarm still fires only on
+  pathname changes.
+Primary files (plan): domains/finance/FinanceShell.tsx,
+constants/tabRoutes.ts, screens/ResumenMovimientosScreen.tsx, BudgetScreen.tsx,
+WealthScreen.tsx, hooks/useBudgetViewMode.ts, components/CategoriesStoresBar.tsx;
+app/finance routes as needed. Do not touch Batch 1's shared components beyond
+what A4/A5 cite; avoid editing shared/navigation if possible.
+Evidence: NM:74-78, NM:99; F-O2, F-R3/F-P6; S3 must not regress (Batch 1
+ARIA/focus semantics stay).
 
-JOB — produce docs/architecture/cross-cutting/NAVIGATION_ACCESSIBILITY_PLAN.md
+PROCESS
+1. Inspect git state; capture the baseline commands before editing.
+2. Plan the smallest change; if you extract a shared hook, say why in the
+   commit message, not a new doc.
+3. Implement. Keep routes thin, behavior in domains/, no repository/Convex
+   changes, no new deps, strings in i18n/es.ts + en.ts.
+4. Verify: tsc, lint, focused vitest; the orchestrator runs npm test and
+   npm run test:e2e centrally.
+5. Browser verification is SERIALIZED (single authenticated Playwright MCP
+   session; never clear its storage). If MCP reports "Browser is already in use
+   for .playwright-mcp/profile", kill the stale MCP/chrome process and remove
+   `.playwright-mcp/profile/SingletonLock` (do not clear profile data).
+   MCP checks: deep links /finance?tab=movements, /finance/budget?view=table,
+   /finance/wealth?tab=settings; reload restores; Back/Forward walk the chain;
+   one history entry per change; aria-selected/tabpanel intact; prewarm fires
+   on pathname only.
+6. Update plan §10 status for Batch 3 and commit (focused branch, one commit
+   per concern, never merge/push).
 
-1. Problem statement tied to evidence. Every workstream item MUST cite a
-   specific finding ID (P#/O#/U#/R#/S1–S6) or a specific nav-map observation.
-   Reject any "while we're here" item with no citation.
+OPTIONAL PARALLEL LANE (only if Batch 3's files are untouched by it)
+- D1 workouts-calendar slice (plan §3 D1): DayStripDatePicker.tsx, DayCard.tsx
+  — isolated from finance; or
+- C6 target sizes (advisory) — its finance month-nav files may overlap
+  Batch 3, so serialize if unsure.
 
-2. Workstreams, each sized S/M/L with dependency order:
-   A. Deep-linkable tab state (N4 proper): for each state-only tab family
-      (finance inner, budget/wealth inner Configuración, workouts
-      Entreno/Rutinas, health Resumen/Historial/Configuración, settings
-      General/Modelos) choose the target model: URL shape (nested segments vs
-      query param), back-forward semantics, restore on reload/deep link, and
-      the verb/active-state rules ONLY where N4 requires them.
-   B. Programmatic state + ARIA tabs: aria-selected + tablist/tabpanel wiring,
-      roving tabindex/arrow keys, fix the pager desync; bottom bar
-      aria-current/selected; focus placement on route change (fixes S3 + the
-      nav-map "replace semantics" back behavior together).
-   C. Systemic a11y foundations, token/component-level first: contrast tokens,
-      role-less Pressable → semantic button, accessible names for icon-only
-      actions, shell <title>/lang/landmarks, error live region/toast. Decide
-      explicitly what is fixed once at component level vs per screen.
-   D. Data-view accessibility: annual/recurring grids + workouts calendar
-      (roles/headers/keyboard/zoom), chart text alternatives (budget bubble,
-      weight trend), drag-reorder alternatives.
-   For each: affected files/symbols (cite paths), risk, test approach
-   (vitest + Playwright E2E where behavior changes), and the regression gate.
+DEFENSIBLE DETAILS FROM LAST SESSION (do not regress)
+- DataCard has a WEB-ONLY sibling press layer (Platform.OS === 'web'); native
+  keeps the wrapping Pressable — do not "simplify" without native testing.
+- SwipeableTabs inactive panes are `inert` via a web-only ref effect; keyboard
+  navigation is attached to the tablist DOM node.
+- Screen uses NestedScreenContext to avoid duplicate `main` landmarks; focus
+  hook `useFocusOnRouteChange` targets the Screen container.
+- BubbleCanvas is role=group (interactive children); Bubble graphics are
+  role=img.
+- Batch 2 left a per-screen pendingSlugRef dedupe in 3 screens; if you extract
+  `useUrlTab`, migrate all three and keep the same behavior.
 
-3. Sequencing into agent-sized batches, each independently shippable. Mark
-   which batches can run in parallel (disjoint files) vs sequential. A and B
-   are the N4 critical path; C/D may interleave only where files don't
-   overlap with the active batch.
-
-4. Decisions for Juan: 3–6 explicit questions, each with options,
-   recommendation, and consequence. At minimum cover: URL shape for tabs;
-   keep hand-rolled GlobalTabBar/SwipeableTabs vs expo-router Tabs; scope of
-   contrast-token changes given T-C just landed; grids: real table semantics
-   vs stacked mobile layout; how far to take drag-reorder alternatives;
-   whether the error-toast fix ships here or as a separate bugfix.
-
-5. Definition of done per batch + regression gate: full test suite, known
-   baseline of 16 pre-existing failures in
-   docs/tasks/critical-bugfixes-status.md, any new failure stops the batch.
-
-6. Final section: the exact next-session implementation prompt for Batch 1,
-   ready to copy.
-
-GUARDRAILS
-- No app code, no navigation changes, no tests modified, no commits, no new
-  branch, never merge/push. Documentation only.
-- Minimal, localized proposals; prefer existing patterns; no external
-  navigation/framework adoption.
-- WCAG 2.1 AA is the acceptance bar; navigation changes must improve, never
-  regress, the audit findings (state tabs must gain proper semantics as they
-  become routes).
-- Code, identifiers, and docs in English.
-- End by asking Juan to confirm the decisions before any implementation.
-
-REPORT
-Plan path; workstreams with sizes; batch sequence + dependencies; the
-decisions needed; and confirmation that the app was not modified (git status
-clean except the new docs).
+Report: what changed; crash triage result; exact commands/results; MCP walk
+results; remaining issues. No completion claim without output.
 ```

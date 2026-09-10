@@ -66,18 +66,19 @@ Multi-domain (2 each): error/toast layer unusable by AT; focus not managed on ro
 6. **Out of scope for the upcoming N4 cycle**: N1/N2, T-A/T-B/T-D, U-A/U-C, S-B/S-C, C1/C2, the silent-inconsistency/boundary items in `CRITICAL_FINDINGS.md`, and schema migrations. N4 itself is its own large cycle — do not fold it into a broader redesign.
 7. **Verification honesty**: no completion claims without tests/checks; list pass counts; state blockers and regressions explicitly.
 
-## Next steps (in order)
+## Current state (2026-09-10, post-implementation)
 
-1. Open a fresh session and paste the prompt from [navigation-accessibility-next-prompt.md](./navigation-accessibility-next-prompt.md). It is a **planning-only** session: it produces `docs/architecture/cross-cutting/NAVIGATION_ACCESSIBILITY_PLAN.md` (workstreams A–D, batches, risks, test strategy) and 3–6 explicit decisions for Juan. It must not write app code.
-2. Juan approves the decisions; only then start implementation Batch 1 from the plan.
-3. Deep-linkable navigation (N4) and the systemic accessibility fixes that share its root cause (S3/ARIA tabs/focus) go first; the rest of the a11y patterns (S1 tokens, S2 semantics, S4 names, S5 shell, S6 targets) sequence as component/token-level batches per the plan.
+- Branch `a11y/batch-1-tab-semantics`: Batch 1 (tabs/ARIA/focus + verbs), Batch 2 (deep-link health/workouts/settings via `?tab=`) and lanes C1/C2/C3/C4/C5/D2 are implemented, committed and verified; 3 commits ahead of `master`, never merged/pushed. Plan §10 records status; `docs/decisions/0001-tab-state-model.md` records Q1/Q2 (both option A).
+- Verified: `tsc` 0 errors; `lint` 0 errors (2 pre-existing warnings); `npm test` 16 pre-existing failures (enumerated in [critical-bugfixes-status.md](./critical-bugfixes-status.md)), no new; `npm run test:e2e` 2/2; axe WCAG 2.1 A/AA zero violations on `/`, `/finance`, `/workouts`, `/health`, `/settings/user`, `/finance/budget`, `/finance/recurrentes`; MCP walk confirmed deep links, Back/Forward, roving tabindex, inert panes, focus-not-body and the push chain.
+- Next: **Batch 3** (finance inner tabs + budget view modes) — prerequisite `/finance/categories` crash triage. Then **D1** grids/calendar and **D3** keyboard reorder; **C6** target sizes is advisory.
+- Ready-to-paste orchestrator prompt for Batch 3: [navigation-accessibility-next-prompt.md](./navigation-accessibility-next-prompt.md).
 
-## Current repo state (as left by the audit)
+## Repo state as left by the audit (historical, commit `51ca1d42`)
 
-- New, uncommitted docs: `docs/INDEX.md`, `docs/architecture/cross-cutting/NAVIGATION_STRUCTURE_MAP.md`, the four `ACCESSIBILITY_AUDIT_*.md`, `ACCESSIBILITY_SUMMARY.md`, and this handoff + next-prompt pair.
-- `package.json` / `package-lock.json`: `@axe-core/playwright` added as a devDependency (tooling only).
-- No app code, routes, screens, or tests were modified.
-- MCP browser left on `/` with the app authenticated.
+Historical snapshot; the audit docs were later committed in `b22d8891` and the remediation is on the branch above.
+
+- The audit added `docs/INDEX.md`, the nav map, the four `ACCESSIBILITY_AUDIT_*.md`, `ACCESSIBILITY_SUMMARY.md`, this handoff and the next-prompt pair. `@axe-core/playwright` was added as a devDependency (tooling only). No app code was modified by the audit.
+- The MCP browser was left on `/` with the app authenticated (single session; never clear its storage).
 
 ## Known uncertainties / flags
 
