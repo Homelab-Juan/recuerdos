@@ -1,6 +1,7 @@
 import type { Log, NoteDoc } from '@/domains/workouts/types/workout.types';
 import { useCurrentUserId } from '@/lib/auth';
-import { routineRepository, trackerRepository, workoutRepository } from '@/lib/repositories';
+import { routineRepository, workoutRepository } from '@/lib/repositories';
+import { saveStepsGoal } from '@/lib/repositories/health/stepsGoal';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
@@ -245,29 +246,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       const parsed = Number.parseInt(value.trim(), 10);
       if (Number.isNaN(parsed) || parsed <= 0) return;
       try {
-        const now = Date.now();
-        const monthlyGoals = {
-          ...(stepsTracker?.config?.monthlyGoals as Record<string, { goal: number; updatedAt?: number }> | undefined),
-          [monthKey]: { goal: parsed, updatedAt: now },
-        };
-        if (stepsTracker) {
-          await trackerRepository.update(stepsTracker.id, {
-            config: { ...stepsTracker.config, monthlyGoals },
-          });
-        } else {
-          await trackerRepository.create({
-            userId,
-            type: 'steps',
-            name: 'Steps',
-            enabled: true,
-            sortOrder: 0,
-            config: {
-              unit: 'steps',
-              defaultDailyGoalSteps: parsed,
-              monthlyGoals,
-            },
-          });
-        }
+        await saveStepsGoal({ userId, tracker: stepsTracker ?? null, monthKey, goal: parsed });
         refreshSteps();
       } finally {
         setEditingStepsGoal(false);

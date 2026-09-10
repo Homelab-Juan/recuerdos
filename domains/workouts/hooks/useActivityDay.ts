@@ -1,5 +1,5 @@
 import { useCurrentUserId } from '@/lib/auth';
-import { eventRepository, trackerRepository } from '@/lib/repositories';
+import { getStepsEvents, getStepsTracker, normalizeLegacyStepsConfig, resolveMonthlyGoal } from '@/lib/repositories/health/stepsGoal';
 import type { HealthEvent, HealthTracker } from '@/lib/types/health';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { useCallback, useMemo, useState } from 'react';
@@ -43,38 +43,6 @@ function getMonthBounds(dayKey: string): { start: string; end: string; daysInMon
     daysInMonth,
     daysPassed,
   };
-}
-
-function normalizeLegacyStepsConfig(config: Record<string, unknown> = {}): {
-  defaultDailyGoalSteps?: number;
-  monthlyGoals?: Record<string, { goal: number; updatedAt?: number }>;
-} {
-  const defaultDailyGoalSteps =
-    typeof config.defaultDailyGoalSteps === 'number'
-      ? config.defaultDailyGoalSteps
-      : typeof config.goalDaily === 'number'
-        ? config.goalDaily
-        : typeof config.monthlyGoalDailySteps === 'number'
-          ? config.monthlyGoalDailySteps
-          : undefined;
-
-  const monthlyGoals =
-    config.monthlyGoals && typeof config.monthlyGoals === 'object'
-      ? (config.monthlyGoals as Record<string, { goal: number; updatedAt?: number }>)
-      : undefined;
-
-  return { defaultDailyGoalSteps, monthlyGoals };
-}
-
-function resolveMonthlyGoal(
-  config: ReturnType<typeof normalizeLegacyStepsConfig>,
-  monthKey: string,
-): number | undefined {
-  const override = config.monthlyGoals?.[monthKey];
-  if (override && typeof override.goal === 'number' && override.goal > 0) {
-    return override.goal;
-  }
-  return config.defaultDailyGoalSteps;
 }
 
 function eventToSteps(event: HealthEvent): StepsHistoryEntry | null {
@@ -151,8 +119,8 @@ export function useActivityDay(selectedDayKey: string, limit = 90, _historyDays 
   const { data: ingestedWorkouts } = workoutsResult;
   const trackerQuery = useCallback(async () => {
     if (!userId) return { tracker: null as HealthTracker | null, events: [] as HealthEvent[] };
-    const tracker = (await trackerRepository.list(userId, { type: 'steps' }))[0] ?? null;
-    return { tracker, events: tracker ? await eventRepository.listByTracker(userId, tracker.id, { limit }) : [] };
+    const tracker = await getStepsTracker(userId);
+    return { tracker, events: tracker ? await getStepsEvents(userId, tracker.id, limit) : [] };
   }, [userId, limit]);
   const stepsResult = useStaleWhileRevalidate(trackerQuery, { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'fitness.steps.activity', resourceKey: `limit=${limit}`, refreshKey: `${healthRefreshKey}:${healthWriteCount}:${stepsRefreshNonce}` });
   const { data: stepsData } = stepsResult;

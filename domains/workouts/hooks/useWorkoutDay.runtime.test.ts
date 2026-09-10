@@ -15,11 +15,16 @@ const repositories = vi.hoisted(() => ({
   },
   routineRepository: { getById: vi.fn(), listExercises: vi.fn(), list: vi.fn() },
   trackerRepository: { update: vi.fn(), create: vi.fn() },
+  stepsGoal: { saveStepsGoal: vi.fn() },
 }));
 vi.mock('@/lib/auth', () => ({ useCurrentUserId: () => 'user-1' }));
 vi.mock('@/shared/ui/components', () => ({ useSwipeableTab: () => ({ refreshKey: 0, writeCount: 0 }) }));
 vi.mock('@/shared/hooks', async () => ({ useStaleWhileRevalidate: (await import('@/shared/hooks/useStaleWhileRevalidate')).useStaleWhileRevalidate }));
 vi.mock('@/lib/repositories', () => repositories);
+// Health-owned steps-goal facade (C3): useWorkoutDay calls saveStepsGoal
+// instead of trackerRepository directly; keep the seam stubbed (this suite
+// never exercises the steps-goal write path).
+vi.mock('@/lib/repositories/health/stepsGoal', () => ({ saveStepsGoal: repositories.stepsGoal.saveStepsGoal }));
 vi.mock('./useActivityDay', () => ({ useActivityDay: () => activity.state }));
 
 function deferred<T>() {

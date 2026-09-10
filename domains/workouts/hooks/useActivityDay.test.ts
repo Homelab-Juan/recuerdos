@@ -15,6 +15,16 @@ vi.mock('@/shared/hooks', async () => ({
   useStaleWhileRevalidate: (await import('@/shared/hooks/useStaleWhileRevalidate')).useStaleWhileRevalidate,
 }));
 vi.mock('@/lib/repositories', () => repos);
+// Health-owned steps-goal facade (C3): the hook no longer imports health
+// repositories via the barrel, so the facade's DB-touching functions are
+// rewired to the same barrel mocks. Pure helpers are stubbed for the empty
+// configs these tests use (no monthly goals configured).
+vi.mock('@/lib/repositories/health/stepsGoal', () => ({
+  normalizeLegacyStepsConfig: () => ({ defaultDailyGoalSteps: undefined, monthlyGoals: undefined }),
+  resolveMonthlyGoal: () => undefined,
+  getStepsTracker: async () => (await repos.trackerRepository.list())[0] ?? null,
+  getStepsEvents: async () => repos.eventRepository.listByTracker(),
+}));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

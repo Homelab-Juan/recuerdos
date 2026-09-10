@@ -3,7 +3,6 @@ import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { TABLE_MAP } from './tableMap'
 import { recordIdMapping } from './syncIdMap'
-import { rebuildFinanceAccountBalances, rebuildFinanceMonthlySummaries } from '@/lib/repositories/finance/triggers'
 import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 import type { SyncProvider, SyncChange, SyncResult } from './SyncProvider'
 import type { RestoreStage } from './restoreState'
@@ -11,6 +10,19 @@ import { logSyncEvent, runSyncCycle, addCycleStat, type SyncTrigger } from './lo
 import { measurePerformance } from '@/lib/performance/diagnostics'
 
 type Listener = () => void
+
+/**
+ * Domain-owned post-pull hook (domain-coupling facade).
+ *
+ * Runs after a pull's pages are applied, with the live set of changed
+ * tables. Hooks may add derived tables (e.g. finance rebuilds add their
+ * balance/summary tables) so write-count subscribers refresh. The engine
+ * never names a domain here — composition roots register hooks.
+ */
+export type PostPullHook = (
+  db: Awaited<ReturnType<typeof getDb>>,
+  changedTables: Set<string>,
+) => Promise<void>
 
 // Tables with text-based primary keys — the Convex _id must be stored as the local PK `id`
 const TEXT_ID_TABLES = new Set([
@@ -109,9 +121,11 @@ export class SyncEngine {
   private pendingSyncTrigger: SyncTrigger | null = null
   private pendingRestore: { onStage?: (stage: RestoreStage) => void } | null = null
   private watermarkTimeout: ReturnType<typeof setTimeout> | null = null
+  private postPullHooks: PostPullHook[]
 
-  constructor(provider: SyncProvider) {
+  constructor(provider: SyncProvider, postPullHooks: PostPullHook[] = []) {
     this.provider = provider
+    this.postPullHooks = postPullHooks
   }
 
   setProgressCallback(cb: (info: { pulled: number; stage: string }) => void): void {
@@ -499,7 +513,6 @@ export class SyncEngine {
     let cursor: string | null = null
     let hasMore = true
     let totalPulled = 0
-    let pulledFinanceTransactions = false
     const changedTables = new Set<string>()
 
     while (hasMore) {
@@ -558,7 +571,6 @@ export class SyncEngine {
 
         const appliedTables = await this.applyPulledRecords(result.changes)
         for (const table of appliedTables) changedTables.add(table)
-        if (appliedTables.has('finance_transactions')) pulledFinanceTransactions = true
         totalPulled += result.changes.length
       }
 
@@ -609,12 +621,11 @@ export class SyncEngine {
 
     addCycleStat('pulled', totalPulled)
 
-    if (pulledFinanceTransactions) {
-      const rebuildDb = await getDb()
-      await rebuildFinanceAccountBalances(rebuildDb)
-      await rebuildFinanceMonthlySummaries(rebuildDb)
-      changedTables.add('finance_account_balances')
-      changedTables.add('finance_monthly_summaries')
+    if (this.postPullHooks.length > 0) {
+      const hookDb = await getDb()
+      for (const hook of this.postPullHooks) {
+        await hook(hookDb, changedTables)
+      }
     }
 
     for (const table of changedTables) bumpWriteCount(table)
