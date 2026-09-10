@@ -91,12 +91,25 @@ function PersistentFinanceTabs({ pathname }: { pathname: string }) {
 
 function FinanceRouteContent() {
   const pathname = usePathname();
+  const persistentTab = isFinancePersistentTabPath(pathname);
 
-  if (isFinancePersistentTabPath(pathname)) {
-    return <PersistentFinanceTabs pathname={normalizeFinancePath(pathname)} />;
-  }
-
-  return isFinanceSecondaryPath(pathname) ? <Slot /> : null;
+  return (
+    <View style={{ flex: 1 }}>
+      {/* The Slot navigator must stay mounted while the shell lives: unmounting
+          it during a secondary <-> persistent transition makes expo-router
+          rewrite the URL to the parent route and can loop
+          ("Maximum update depth exceeded"). Hide it instead. */}
+      <View
+        style={{
+          flex: 1,
+          display: persistentTab || !isFinanceSecondaryPath(pathname) ? 'none' : 'flex',
+        }}
+      >
+        <Slot />
+      </View>
+      {persistentTab ? <PersistentFinanceTabs pathname={normalizeFinancePath(pathname)} /> : null}
+    </View>
+  );
 }
 
 export function FinanceShell() {

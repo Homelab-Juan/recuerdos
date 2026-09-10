@@ -32,9 +32,14 @@ describe('FinanceShell persistent routing contract', () => {
     expect(SOURCE).toContain('<RouteErrorBoundary contextLabel={t(contextLabel)}>');
   });
 
-  it('uses Slot only for non-tab finance routes', () => {
-    expect(SOURCE).toContain('isFinanceSecondaryPath(pathname) ? <Slot /> : null');
+  it('keeps the Slot navigator mounted and hides it on persistent tabs', () => {
+    // Unmounting the Slot during secondary <-> persistent transitions makes
+    // expo-router rewrite the URL to the parent route and can loop
+    // ("Maximum update depth exceeded", F-R5).
+    expect(SOURCE).toContain('<Slot />');
     expect(SOURCE).not.toContain('return <Slot />;');
+    expect(SOURCE).not.toContain('? <Slot /> : null');
+    expect(SOURCE).toContain('persistentTab ?');
     expect(SOURCE).toContain('FinanceScopeProvider');
     expect(SOURCE).not.toContain('useFinanceSetupStatus');
     expect(SOURCE).toContain('<FinanceRouteContent />');
