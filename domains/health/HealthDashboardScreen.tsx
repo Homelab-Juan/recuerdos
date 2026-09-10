@@ -3,6 +3,7 @@ import { t } from '@/i18n';
 import { Body, Button, EmptyState, ScreenSkeleton, ThemedCard, ThemedFrame } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { useRouter } from 'expo-router';
 import { devHealthLog } from './devLog';
 import { HealthDashboardSection } from './components/dashboard/HealthDashboardSection';
 import { ActivityIndicator, View } from 'react-native';
@@ -18,6 +19,7 @@ type HealthDashboardScreenProps = {
 
 export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProps) {
   const { colors } = useTheme();
+  const router = useRouter();
   const {
     isLoading,
     setup,
@@ -28,7 +30,7 @@ export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProp
     showDashboardEmpty,
   } = useHealthDashboard();
 
-  const navigateToSettings = onChangeTab ? () => onChangeTab(2) : () => {};
+  const navigateToSettings = onChangeTab ? () => onChangeTab(2) : () => router.replace('/health');
 
   useEffect(() => {
     if (!__DEV__) return;

@@ -242,7 +242,6 @@ export function PlanningTabContent() {
   const { isLoading, loanRows, recurringRows, leafCategories, categoryTreeForSelector, accounts } = useFinancePlanningData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
-  const router = useRouter();
   const { singleColumn } = useResponsiveLayout();
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);

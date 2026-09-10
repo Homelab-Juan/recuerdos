@@ -6,8 +6,7 @@ import { useViewer } from '@/shared/hooks/useViewer';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import * as Clipboard from 'expo-clipboard';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 function getDateFormatter() {
   const locale = getLocale() === 'en' ? 'en-US' : 'es-ES';
@@ -29,8 +28,6 @@ function extractMessage(error: unknown): string {
 export function useSocialHub() {
   const { showConfirm } = useConfirm();
   const viewer = useViewer();
-  const router = useRouter();
-  const inviteParams = useLocalSearchParams<{ inviteToken?: string | string[] }>();
   const [targetUserId, setTargetUserId] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const [sendSuccess, setSendSuccess] = useState<string | null>(null);
@@ -40,8 +37,6 @@ export function useSocialHub() {
 
   const [requestActionError, setRequestActionError] = useState<string | null>(null);
   const [activeRequestActionId, setActiveRequestActionId] = useState<string | null>(null);
-  const processedInviteTokenRef = useRef<string | null>(null);
-  void processedInviteTokenRef;
 
   const friends = useCachedQuery(api.social.friendships.listFriends, {});
   const pendingIncoming = useCachedQuery(api.social.friendships.listPendingIncomingRequests, {});

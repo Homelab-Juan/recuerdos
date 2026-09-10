@@ -2,7 +2,6 @@ import { getLocale, t } from '@/i18n';
 import { Body, Caption, DataCard, DataCardSection, StatCard, StatIcon } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
-import { useRouter } from 'expo-router';
 import { Pencil, RefreshCw } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -76,7 +75,6 @@ function formatYearsMonths(months: number): string {
 }
 
 export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
-  const router = useRouter();
   const { colors } = useTheme();
   const { singleColumn } = useResponsiveLayout();
   const { accounts } = useVisibleAccounts();
