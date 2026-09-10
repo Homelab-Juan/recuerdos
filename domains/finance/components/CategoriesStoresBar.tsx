@@ -11,7 +11,7 @@ export function CategoriesStoresBar() {
   return (
     <View style={styles.container}>
       <Pressable
-        onPress={() => router.navigate('/finance/categories')}
+        onPress={() => router.push('/finance/categories')}
         style={({ pressed }) => [
           styles.button,
           {
@@ -30,7 +30,7 @@ export function CategoriesStoresBar() {
         <Body color="text" style={styles.label}>{t('configuration.categorias')}</Body>
       </Pressable>
       <Pressable
-        onPress={() => router.navigate('/finance/stores')}
+        onPress={() => router.push('/finance/stores')}
         style={({ pressed }) => [
           styles.button,
           {

@@ -4,6 +4,8 @@ import { useRef } from 'react';
 import { View } from 'react-native';
 import { EmptyState } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
+import { createTabState } from '@/shared/navigation/tabState';
+import { useUrlTab } from '@/shared/navigation/useUrlTab';
 import { OverviewScreen } from '@/domains/finance/screens/OverviewScreen';
 import { TransactionsScreen, type TransactionsScreenHandle } from '@/domains/finance/screens/TransactionsScreen';
 import { useFinanceSetupStatus } from '@/domains/finance/hooks/useFinanceSetupStatus';
@@ -11,8 +13,14 @@ import { useAccountForm } from '@/domains/finance/hooks/useAccountForm';
 import { AccountFormModal } from '@/domains/finance/components/forms';
 import { useState } from 'react';
 
+const RESUMEN_TABS = createTabState({
+  slugs: ['summary', 'movements'],
+  defaultSlug: 'summary',
+});
+
 export function ResumenMovimientosScreen() {
   const transactionsRef = useRef<TransactionsScreenHandle>(null);
+  const { activeIndex, handleChangeTab } = useUrlTab(RESUMEN_TABS, '/finance');
   const { hasAccounts, isResolved } = useFinanceSetupStatus();
   const [showAccountModal, setShowAccountModal] = useState(false);
   const accountForm = useAccountForm();
@@ -32,7 +40,7 @@ export function ResumenMovimientosScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <SwipeableTabs initialIndex={0}>
+      <SwipeableTabs activeIndex={activeIndex} onChangeTab={handleChangeTab}>
         <SwipeableTabs.Screen title={t('finance.dashboard')}>
           {hasAccounts === false && isResolved ? setupContent : <OverviewScreen />}
         </SwipeableTabs.Screen>

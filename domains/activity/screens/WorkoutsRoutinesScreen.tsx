@@ -1,10 +1,10 @@
 import { SwipeableTabs } from '@/shared/ui/components';
 import { t } from '@/i18n';
 import { createTabState } from '@/shared/navigation/tabState';
+import { useUrlTab } from '@/shared/navigation/useUrlTab';
 import { WorkoutsScreen } from '@/domains/workouts';
 import { RoutinesScreen } from '@/domains/routines';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { View } from 'react-native';
 
 const WORKOUTS_TABS = createTabState({
@@ -13,27 +13,8 @@ const WORKOUTS_TABS = createTabState({
 });
 
 export function WorkoutsRoutinesScreen() {
-  const router = useRouter();
-  const { tab } = useLocalSearchParams<{ tab?: string }>();
   const workoutGestureRef = useRef(null);
-  const activeSlug = WORKOUTS_TABS.parse(tab);
-  const activeIndex = WORKOUTS_TABS.indexOf(activeSlug);
-  const pendingSlugRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    pendingSlugRef.current = null;
-  }, [activeSlug]);
-
-  const handleChangeTab = useCallback((index: number) => {
-    const slug = WORKOUTS_TABS.slugAt(index);
-    if (slug === activeSlug) {
-      pendingSlugRef.current = null;
-      return;
-    }
-    if (pendingSlugRef.current === slug) return;
-    pendingSlugRef.current = slug;
-    router.push(WORKOUTS_TABS.href('/workouts', slug));
-  }, [activeSlug, router]);
+  const { activeIndex, handleChangeTab } = useUrlTab(WORKOUTS_TABS, '/workouts');
 
   return (
     <View style={{ flex: 1 }}>

@@ -21,6 +21,29 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).toContain("'bubbles'");
   });
 
+  it('useBudgetActiveTab reads and pushes ?tab= through the shared URL tab hook', () => {
+    const src = read('domains/finance/hooks/useBudgetActiveTab.ts');
+    expect(src).toContain('useUrlTab');
+    expect(src).toContain("'/finance/budget'");
+    expect(src).toContain("'templates'");
+    expect(src).toContain("keepParams: KEEP_PARAMS");
+  });
+
+  it('BudgetScreen binds its swipe tabs to the URL-backed active index', () => {
+    const src = read('domains/finance/screens/BudgetScreen.tsx');
+    expect(src).toContain('<SwipeableTabs activeIndex={activeIndex} onChangeTab={onChangeTab}>');
+    expect(src).not.toContain('initialIndex={TAB_INDEX[tab]}');
+  });
+
+  it('useBudgetViewMode reads ?view= and preserves ?tab= on change', () => {
+    const src = read('domains/finance/hooks/useBudgetViewMode.ts');
+    expect(src).toContain('buildQueryHref');
+    expect(src).toContain('params.view');
+    expect(src).toContain('params.tab');
+    expect(src).toContain('router.push');
+    expect(src).toContain('VIEW_MODE_KEY');
+  });
+
   it('PillarListView implements the 2-level state machine (pillars / category-list)', () => {
     const src = read('domains/finance/components/budget/PillarListView.tsx');
     expect(src).toContain("kind: 'pillars'");

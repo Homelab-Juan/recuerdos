@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTabState } from './tabState';
+import { buildQueryHref, createTabState } from './tabState';
 
 const HEALTH_TABS = createTabState({
   slugs: ['summary', 'history', 'settings'],
@@ -74,5 +74,29 @@ describe('createTabState href', () => {
       defaultSlug: 'plain',
     });
     expect(encoded.href('/settings/user', 'models+ai')).toBe('/settings/user?tab=models%2Bai');
+  });
+});
+
+describe('buildQueryHref', () => {
+  it('drops empty, missing and repeated values', () => {
+    expect(
+      buildQueryHref('/finance/budget', {
+        tab: 'templates',
+        view: undefined,
+        empty: '',
+        repeated: ['list', 'table'],
+      }),
+    ).toBe('/finance/budget?tab=templates&repeated=list');
+  });
+
+  it('falls back to the bare pathname when no value survives', () => {
+    expect(buildQueryHref('/finance/budget', { view: undefined, empty: '' })).toBe('/finance/budget');
+    expect(buildQueryHref('/finance/budget', {})).toBe('/finance/budget');
+  });
+
+  it('keeps sibling params such as tab and view together', () => {
+    expect(
+      buildQueryHref('/finance/budget', { view: 'table', tab: 'templates' }),
+    ).toBe('/finance/budget?view=table&tab=templates');
   });
 });

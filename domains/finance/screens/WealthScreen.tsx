@@ -9,6 +9,8 @@ import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup'
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet'
 import { Screen } from '@/shared/ui/layout'
 import { useTheme } from '@/shared/ui/theme'
+import { createTabState } from '@/shared/navigation/tabState'
+import { useUrlTab } from '@/shared/navigation/useUrlTab'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive, CalendarClock, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
@@ -36,9 +38,15 @@ function findPaymentForRecurring(recurringId: string | undefined, transactions: 
   return transactions.find((tx) => tx.recurringId !== undefined && String(tx.recurringId) === id)
 }
 
+const WEALTH_TABS = createTabState({
+  slugs: ['summary', 'settings'],
+  defaultSlug: 'summary',
+})
+
 export function WealthScreen() {
   const readyMarked = useRef(false)
   const { colors } = useTheme()
+  const { activeIndex: wealthTabIndex, handleChangeTab: handleWealthTabChange } = useUrlTab(WEALTH_TABS, '/finance/wealth')
     const { goals, assets, groups, assetContributions, reserves, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, createReserve, topUpEmergencyFund, drawDownFromReserve, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
     useEffect(() => {
       if (!readyMarked.current && !isLoading) {
@@ -173,7 +181,7 @@ export function WealthScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <SwipeableTabs initialIndex={0}>
+      <SwipeableTabs activeIndex={wealthTabIndex} onChangeTab={handleWealthTabChange}>
         {/* ─── Resumen tab: Ahorros + Inversiones ─── */}
         <SwipeableTabs.Screen title={t('wealth.summary')}>
           <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>

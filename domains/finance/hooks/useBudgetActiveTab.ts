@@ -1,28 +1,41 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 
-export type PresupuestoActiveTab = 'bubbles' | 'plantillas';
+import { createTabState } from '@/shared/navigation/tabState';
+import { useUrlTab } from '@/shared/navigation/useUrlTab';
+
+export type PresupuestoActiveTab = 'bubbles' | 'templates';
+
+const BUDGET_TABS = createTabState({
+  slugs: ['bubbles', 'templates'],
+  defaultSlug: 'bubbles',
+});
+
+/** `?view=` is owned by `useBudgetViewMode`; a tab change must preserve it. */
+const KEEP_PARAMS = ['view'] as const;
 
 /**
- * Sub-tab state for BudgetScreen.
+ * URL-backed sub-tab state for BudgetScreen: `?tab=bubbles|templates`.
  *
  *   - Burbujas (the budget engine)
  *   - Plantillas (budget rules)
  *
  * Recurring plans / loans live on their own `/finance/recurrentes`
  * route (navbar), not as a budget sub-tab.
- *
- * Intentionally NOT persisted via `@/lib/kvStore`: the swipe-based design always
- * starts from the default tab so that navigation feels predictable.
  */
 export function useBudgetActiveTab(): {
   tab: PresupuestoActiveTab;
   setTab: (next: PresupuestoActiveTab) => void;
+  activeIndex: number;
+  onChangeTab: (index: number) => void;
 } {
-  const [tab, setTabState] = useState<PresupuestoActiveTab>('bubbles');
+  const { activeSlug, activeIndex, handleChangeTab } = useUrlTab(BUDGET_TABS, '/finance/budget', {
+    keepParams: KEEP_PARAMS,
+  });
 
-  const setTab = useCallback((next: PresupuestoActiveTab) => {
-    setTabState(next);
-  }, []);
+  const setTab = useCallback(
+    (next: PresupuestoActiveTab) => handleChangeTab(BUDGET_TABS.indexOf(next)),
+    [handleChangeTab],
+  );
 
-  return { tab, setTab };
+  return { tab: activeSlug, setTab, activeIndex, onChangeTab: handleChangeTab };
 }

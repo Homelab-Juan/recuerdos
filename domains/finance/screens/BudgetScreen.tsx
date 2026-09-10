@@ -23,7 +23,6 @@ import {
   useBudgetViewMode,
   useBudgetScreenData,
   useMonthlyPlanning,
-  type PresupuestoActiveTab,
   type PresupuestoViewMode,
 } from '../hooks';
 import { toMonthKey } from '../hooks/useFinanceDashboard';
@@ -109,7 +108,7 @@ export function BudgetScreen() {
   }, [screenDataLoading, treeLoading]);
   const editForm = useEditBudgetRuleForm(editingRuleId);
 
-  const { tab, setTab } = useBudgetActiveTab();
+  const { tab, setTab, activeIndex, onChangeTab } = useBudgetActiveTab();
 
   const [showDeviation, setShowDeviation] = useState(false);
   const toggleShowDeviation = useCallback(() => setShowDeviation((p) => !p), []);
@@ -200,7 +199,7 @@ export function BudgetScreen() {
       title={t('finance.no_active_budget')}
       description={t('finance.no_active_budget_hint')}
       actionLabel={t('finance.no_active_budget_cta_go')}
-      onAction={() => setTab('plantillas')}
+      onAction={() => setTab('templates')}
     />
   );
 
@@ -303,16 +302,10 @@ export function BudgetScreen() {
     </>
   );
 
-  const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, plantillas: 1 };
-  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'plantillas' };
-
   return (
     <>
       <View style={{ flex: 1 }}>
-        <SwipeableTabs
-          initialIndex={TAB_INDEX[tab]}
-          onChangeTab={(index) => setTab(INDEX_TAB[index])}
-        >
+        <SwipeableTabs activeIndex={activeIndex} onChangeTab={onChangeTab}>
           <SwipeableTabs.Screen title={t('finance.tab_bubbles')}>
             <Screen
               safeAreaEdges={['left', 'right']}
