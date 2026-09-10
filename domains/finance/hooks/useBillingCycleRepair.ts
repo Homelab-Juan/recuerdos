@@ -14,6 +14,15 @@ import { getSyncEngine } from '@/lib/sync/SyncEngine'
  * server repair mutation on demand. The server mutation is idempotent and
  * never forces a premature reset — it reconstructs a missed closed cycle +
  * auto payment, opens the current cycle, and/or walks overdue transitions.
+ *
+ * S-A state-management §3.5: the server-first repair call below is the
+ * deliberate sole server-first exception in finance, not a local-first
+ * violation to "fix" by routing through SQLite + enqueueWrite. The repair is
+ * owner-only server computation that must run exactly once against live
+ * server state (missed-cycle reconstruction + overdue walks cannot be
+ * emulated locally without changing sync semantics), so the hook keeps the
+ * local read path on SQLite and pulls the server-created rows down right
+ * after the mutation.
  */
 export function useBillingCycleRepair() {
   const userId = useCurrentUserId()

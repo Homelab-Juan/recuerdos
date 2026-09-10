@@ -4,11 +4,14 @@ import { describe, expect, it } from 'vitest';
 
 const source = fs.readFileSync(path.resolve(__dirname, 'GlobalCreateFab.tsx'), 'utf8');
 
-describe('GlobalCreateFab category invalidation', () => {
-  it('subscribes to category and grant writes when loading categories', () => {
-    expect(source).toContain("useWriteCount(['finance_categories', 'share_grants'])");
-    expect(source).toContain('categoryRepository.list(userId)');
-    expect(source).toMatch(/categoryRepository\.list\(userId\)[\s\S]*?\}, \[userId, categoryWriteCount\]\)/);
-    expect(source).toContain('if (!cancelled) setCategories(rows);');
+describe('GlobalCreateFab categories via shared hook', () => {
+  it('reads categories through useFinanceCategories instead of a component-level fetch', () => {
+    expect(source).toContain('useFinanceCategories()');
+    expect(source).toContain("from \"../../hooks\"");
+  });
+
+  it('owns no subscription or repository read in the component', () => {
+    expect(source).not.toContain('useWriteCount');
+    expect(source).not.toContain('categoryRepository');
   });
 });

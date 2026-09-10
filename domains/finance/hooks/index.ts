@@ -101,6 +101,7 @@ export type {
   UseLoanNotificationsResult,
 } from './useLoanNotifications';
 export { useFinanceCategories } from './useFinanceCategories';
+export { useSplitChildren } from './useSplitChildren';
 export { useLeafROverrides } from './useLeafROverrides';
 export { useRecurringStatus } from './useRecurringStatus';
 export { useTransactions } from './useTransactions';

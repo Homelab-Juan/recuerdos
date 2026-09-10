@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body } from '@/shared/ui/components/Typography';
+import { Badge } from '@/shared/ui/components/Badge';
 import { useTheme } from '@/shared/ui/theme';
 import { View } from 'react-native';
 
@@ -32,38 +32,20 @@ export function TransactionAttributeBadge({ tx }: Props) {
   return (
     <View style={{ flexDirection: 'row', gap: 4, marginTop: 4 }}>
       {tx.cycleAttributionStatus === 'unattributed' ? (
-        <View
-          style={{
-            paddingHorizontal: 8,
-            paddingVertical: 2,
-            borderRadius: 6,
-            backgroundColor: colors.accentSoft,
-            borderWidth: 1,
-            borderColor: colors.accent,
-          }}
+        <Badge
+          tone="accent"
+          label={t('finance.cycle_attribution_unattributed_badge')}
           accessibilityLabel={t('finance.cycle_attribution_unattributed_tooltip')}
-        >
-          <Body style={{ fontSize: 10, fontWeight: '600', color: colors.text }}>
-            {t('finance.cycle_attribution_unattributed_badge')}
-          </Body>
-        </View>
+          style={{ borderRadius: 6 }}
+        />
       ) : null}
       {tx.excludeFromBudget ? (
-        <View
-          style={{
-            paddingHorizontal: 8,
-            paddingVertical: 2,
-            borderRadius: 6,
-            backgroundColor: colors.cardAlt ?? colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
+        <Badge
+          tone="neutral"
+          label={t('finance.exclude_from_budget_badge')}
           accessibilityLabel={t('finance.exclude_from_budget_tooltip')}
-        >
-          <Body style={{ fontSize: 10, fontWeight: '600', color: colors.text }}>
-            {t('finance.exclude_from_budget_badge')}
-          </Body>
-        </View>
+          style={{ borderRadius: 6, backgroundColor: colors.cardAlt ?? colors.card }}
+        />
       ) : null}
     </View>
   );

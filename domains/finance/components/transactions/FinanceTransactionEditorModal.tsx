@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
+import { USER_SETTINGS_ROUTE } from '@/components/layout/navigationDestinations';
 import { Body, Input } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
@@ -264,8 +265,8 @@ export function FinanceTransactionEditorModal({
         <TransactionFormFields
           form={form}
           allowInitialBalance={allowInitialBalance}
-          receiptCapture={!form.editingId && (form.kind === 'expense' || form.kind === 'income') ? <ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push('/settings/user')} slot="capture" /> : null}
-          receiptStatus={receipt.state.kind === 'needs_model' || receipt.state.kind === 'error' ? <SheetSection topGap={EDITOR_SECTION_GAP}><ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push('/settings/user')} slot="status" /></SheetSection> : null}
+          receiptCapture={!form.editingId && (form.kind === 'expense' || form.kind === 'income') ? <ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)} slot="capture" /> : null}
+          receiptStatus={receipt.state.kind === 'needs_model' || receipt.state.kind === 'error' ? <SheetSection topGap={EDITOR_SECTION_GAP}><ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)} slot="status" /></SheetSection> : null}
           showSplitBodyButton={showSplitBodyButton}
           onSplitPress={() => {
             const snapshot = captureSnapshot();
@@ -291,7 +292,7 @@ export function FinanceTransactionEditorModal({
                 storeSuggestion={storeSuggestion}
                 onCategorySuggestionChange={setCategorySuggestion}
                 onStoreSuggestionChange={setStoreSuggestion}
-                onGoToSettings={() => router.push('/settings/user')}
+                onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)}
               />
 
               {toAccount}

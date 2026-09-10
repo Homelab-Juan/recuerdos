@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
-import { useCurrentUserId } from "@/lib/auth";
-import { categoryRepository } from "@/lib/repositories";
-import { useWriteCount } from "@/lib/repositories/writeCounter";
 import type { Id } from "@/lib/convex/queries";
-import type { Category } from "@/lib/types/finance";
 import { FloatingActionButton } from "@/shared/ui/components";
 
 import {
   useBudgetRuleForm,
+  useFinanceCategories,
   useGlobalCreate,
   useGoalForm,
 } from "../../hooks";
@@ -37,35 +34,24 @@ export type GlobalCreateFabProps = {
  * then closes itself.
  */
 export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
-  const userId = useCurrentUserId();
   const create = useGlobalCreate();
-  const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);
-  const [categories, setCategories] = useState<Category[]>([]);
-
-  useEffect(() => {
-    if (!userId) {
-      setCategories([]);
-      return;
-    }
-    let cancelled = false;
-    categoryRepository.list(userId).then((rows) => {
-      if (!cancelled) setCategories(rows);
-    });
-    return () => { cancelled = true; };
-  }, [userId, categoryWriteCount]);
+  // Category reads go through the shared hook (queryRuntime + swipeable-tab
+  // subscription) instead of a component-level fetch (S-A §3.8).
+  const { categories } = useFinanceCategories();
 
   const categoryTree = useMemo(
     () =>
       flattenCategoryTree(
-        categories.map((c) => ({ id: c.id as unknown as Id<'finance_categories'>, name: c.name, parentIds: c.parentIds as unknown as Id<'finance_categories'>[] })),
+        (categories ?? []).map((c) => ({ id: c.id as unknown as Id<'finance_categories'>, name: c.name, parentIds: c.parentIds as unknown as Id<'finance_categories'>[] })),
       ),
     [categories],
   );
 
   // First leaf is used as the default category for new budget rules.
   const firstLeafId = useMemo(() => {
-    const parentIds = new Set(categories.flatMap((c) => c.parentIds ?? []));
-    return categories.find((c) => !parentIds.has(c.id))?.id as Id<'finance_categories'> | undefined;
+    const list = categories ?? [];
+    const parentIds = new Set(list.flatMap((c) => c.parentIds ?? []));
+    return list.find((c) => !parentIds.has(c.id))?.id as Id<'finance_categories'> | undefined;
   }, [categories]);
 
   // All form hooks are constructed unconditionally so React's hook

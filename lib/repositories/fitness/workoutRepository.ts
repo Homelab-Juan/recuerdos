@@ -520,12 +520,16 @@ async function getPreviousNotesForExercises(
   return results.filter((r): r is ExerciseNote => r !== null)
 }
 
-async function listWorkouts(userId: string, opts?: ListOptions): Promise<Workout[]> {
+async function listWorkouts(userId: string, opts?: ListOptions & { dayKey?: string }): Promise<Workout[]> {
   const db = await getDb()
 
   const conditions = [
     eq(fitnessWorkouts.userId, userId),
   ]
+
+  if (opts?.dayKey) {
+    conditions.push(eq(fitnessWorkouts.dayKey, opts.dayKey))
+  }
 
   if (opts?.since) {
     conditions.push(sql`${fitnessWorkouts.createdAt} >= ${opts.since}`)

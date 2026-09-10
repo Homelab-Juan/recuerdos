@@ -9,11 +9,21 @@ describe('shared workout list snapshot', () => {
   it('uses a stable user-scoped runtime resource', () => {
     expect(source).toContain("queryKey: 'fitness.workouts.list'");
     expect(source).toContain('userId: userId ?? undefined');
-    expect(source).toContain('resourceKey: `limit=${limit}`');
+    expect(source).toContain('resourceKey: `limit=${limit}${dayKey');
+  });
+
+  it('pushes the day predicate to the repository instead of filtering a capped list', () => {
+    expect(source).toContain('dayKey');
+    expect(source).toMatch(/listWorkouts\(userId, \{[^}]*dayKey/);
   });
 
   it('keeps WorkoutsCard on the shared hook instead of reading SQLite itself', () => {
     expect(card).toContain('useWorkoutList');
     expect(card).not.toContain('workoutRepository.listWorkouts');
+  });
+
+  it('passes dayKey into the hook instead of filtering client-side', () => {
+    expect(card).toMatch(/useWorkoutList\(dayKey \? 90 : 10,[\s\S]*?dayKey\)/);
+    expect(card).not.toContain('.filter((workout)');
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { SyncEngine, setSyncEngine } from './SyncEngine'
+import { rebuildFinanceDerivedData } from '@/lib/repositories/finance/postPull'
 import { ConvexSyncProvider } from './providers/ConvexSyncProvider'
 import { useAuthState } from '@/lib/auth'
 import { ensureEncryptionKeyForUser } from './keyStore'
@@ -29,7 +30,7 @@ export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error 
       if (cancelled) return
 
       const provider = new ConvexSyncProvider()
-      const engine = new SyncEngine(provider)
+      const engine = new SyncEngine(provider, [rebuildFinanceDerivedData])
       engineRef.current = engine
       setSyncEngine(engine)
       await engine.start(300_000)

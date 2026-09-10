@@ -9,7 +9,6 @@ export { EmptyState } from '@/shared/ui/components/EmptyState';
 export { IconButton } from '@/shared/ui/components/IconButton';
 export { Input } from '@/shared/ui/components/Input';
 export { ListItem, QuickActionCard } from '@/shared/ui/components/ListItem';
-export { Modal } from '@/shared/ui/components/Modal';
 export { PopupOverlay } from '@/shared/ui/components/PopupOverlay';
 export { ScreenHeader } from '@/shared/ui/components/ScreenHeader';
 export { ScrollableNav } from '@/shared/ui/components/ScrollableNav';

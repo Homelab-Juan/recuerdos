@@ -4,6 +4,7 @@ import { Camera } from 'lucide-react-native'
 import { useRouter } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
 import { useTheme } from '@/shared/ui/theme'
+import { USER_SETTINGS_ROUTE } from '@/components/layout/navigationDestinations'
 import { Body, Button } from '@/shared/ui/components'
 import { t } from '@/i18n'
 import { getReceiptImageProcessor } from '@/lib/ai'
@@ -94,7 +95,7 @@ export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) 
           <Button
             label={t('settings.ai_model_go_to_settings')}
             variant="primary"
-            onPress={() => router.push('/settings/user')}
+            onPress={() => router.push(USER_SETTINGS_ROUTE)}
           />
         </View>
       )}

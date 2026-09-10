@@ -75,6 +75,11 @@ function StackNavigator() {
         <Stack.Screen name="workouts" options={sharedHeaderOptions} />
         <Stack.Screen name="health" options={sharedHeaderOptions} />
         <Stack.Screen name="finance" options={sharedHeaderOptions} />
+        <Stack.Screen name="finance/accounts" options={sharedHeaderOptions} />
+        <Stack.Screen name="finance/categories" options={sharedHeaderOptions} />
+        <Stack.Screen name="finance/stores" options={sharedHeaderOptions} />
+        <Stack.Screen name="finance/loans/[id]" options={sharedHeaderOptions} />
+        <Stack.Screen name="oauth/callback" options={sharedHeaderOptions} />
         <Stack.Screen name="hogar" options={sharedHeaderOptions} />
         <Stack.Screen name="social" options={sharedHeaderOptions} />
         <Stack.Screen

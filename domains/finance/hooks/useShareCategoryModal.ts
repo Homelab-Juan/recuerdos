@@ -5,8 +5,8 @@ import { t } from '@/i18n';
 import { useCurrentUserId } from '@/lib/auth';
 import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { grantRepository } from '@/lib/repositories/finance/grantRepository';
-import { api, type Id } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import type { Id } from '@/lib/convex/queries';
+import { useFriends, useUserPublicProfiles } from '@/domains/social/hooks/useFriends';
 
 import { useEntityVisibility, type FinanceGrantListItem, type FriendVisibilityInfo } from './useFinanceSharing';
 
@@ -58,8 +58,8 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [revokingGrantId, setRevokingGrantId] = useState<Id<'share_grants'> | null>(null);
 
-  // Social queries still on Convex (no local social tables)
-  const rawFriends = useCachedQuery(api.social.friendships.listFriends, visible ? {} : 'skip');
+  // Friend picker lives in the social-owned facade (no local social tables)
+  const { rawFriends, friendIds, friendProfiles, friends } = useFriends(visible);
 
   // Grants read from local repo
   const [activeGrants, setActiveGrants] = useState<FinanceGrantListItem[]>([]);
@@ -86,16 +86,6 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     return () => { cancelled = true; };
   }, [categoryId, visible, writeCount]);
 
-  const friendIds = useMemo(
-    () => (rawFriends ?? []).map((f) => f.friendUserId),
-    [rawFriends],
-  );
-
-  const friendProfiles = useCachedQuery(
-    api.users.getUsersPublicProfiles,
-    visible && friendIds.length > 0 ? { userIds: friendIds } : 'skip',
-  );
-
   const {
     entityVisibility,
     friendVisibilityMap,
@@ -107,20 +97,7 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     [activeGrants],
   );
 
-  const granteeProfiles = useCachedQuery(
-    api.users.getUsersPublicProfiles,
-    visible && granteeIds.length > 0 ? { userIds: granteeIds } : 'skip',
-  );
-
-  const friends = useMemo<FriendRow[]>(() => {
-    if (!rawFriends) return [];
-    return rawFriends.map((f) => ({
-      friendUserId: f.friendUserId,
-      name: friendProfiles?.[f.friendUserId]?.name ?? null,
-      nickname: f.profile?.nickname ?? null,
-      image: friendProfiles?.[f.friendUserId]?.image ?? null,
-    }));
-  }, [rawFriends, friendProfiles]);
+  const granteeProfiles = useUserPublicProfiles(granteeIds, visible);
 
   const granteeNames = useMemo<Record<string, string | null>>(() => {
     const names: Record<string, string | null> = {};

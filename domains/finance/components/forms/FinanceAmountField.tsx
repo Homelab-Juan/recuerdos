@@ -1,6 +1,6 @@
-import { Body } from '@/shared/ui/components';
+import { Body, Input } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { devFinanceLog } from '../../devLog';
 
 type FinanceAmountFieldProps = {
@@ -22,15 +22,15 @@ export function FinanceAmountField({ value, onChangeText, placeholder = '0,00', 
 
   return (
     <View style={styles.row}>
-      <TextInput
+      <Input
+        size="amount"
         value={value}
         onChangeText={handleChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.subtext}
         editable={editable}
         keyboardType="numeric"
         inputMode="decimal"
-        style={[styles.input, { color: colors.text, opacity: editable ? 1 : 0.6 }]}
+        style={{ opacity: editable ? 1 : 0.6 }}
       />
       <Body color="subtext" style={[styles.currencySymbol, { color: colors.subtext }]}>€</Body>
     </View>
@@ -46,17 +46,5 @@ const styles = {
   },
   currencySymbol: {
     fontSize: 28,
-  },
-  input: {
-    minHeight: 56,
-    borderWidth: 0,
-    borderRadius: 0,
-    backgroundColor: 'transparent',
-    fontSize: 48,
-    fontWeight: '700' as const,
-    letterSpacing: -1,
-    textAlign: 'center' as const,
-    paddingHorizontal: 0,
-    paddingVertical: 8,
   },
 };
