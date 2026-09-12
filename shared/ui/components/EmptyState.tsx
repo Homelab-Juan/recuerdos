@@ -21,18 +21,17 @@ export function EmptyState({
   icon,
   containerStyle,
 }: EmptyStateProps) {
-  const { colors, tokens } = useTheme();
+  // useTheme remainder: radius token is structural, not a color.
+  const { tokens } = useTheme();
 
   return (
     <View
-      className="items-center gap-3 px-5 py-6"
+      className="items-center gap-3 px-5 py-6 bg-card border-border"
       style={[
         {
           borderRadius: tokens.radius.lg,
           borderWidth: 2,
           borderStyle: 'dashed',
-          borderColor: colors.border,
-          backgroundColor: colors.card,
         },
         containerStyle,
       ]}

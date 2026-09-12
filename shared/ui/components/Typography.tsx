@@ -14,10 +14,12 @@ function Typography({
   color = 'text',
   align,
   style,
+  className,
   children,
   ...rest
 }: TypographyProps & { variant: Variant }) {
-  const { colors, tokens, fonts } = useTheme();
+  // useTheme remainder: font tokens (sizes/line-heights) and per-theme font families are structural, not colors.
+  const { tokens, fonts } = useTheme();
 
   const displayFont = { fontFamily: fonts.display.fontFamily, fontWeight: fonts.display.fontWeight };
   const bodyFont = { fontFamily: fonts.body.fontFamily, fontWeight: fonts.body.fontWeight };
@@ -60,20 +62,20 @@ function Typography({
     },
   };
 
-  const colorMap = {
-    text: colors.text,
-    subtext: colors.subtext,
-    primary: colors.primary,
-    danger: colors.danger,
-    success: colors.success,
+  const colorClassMap: Record<NonNullable<TypographyProps['color']>, string> = {
+    text: 'text-text',
+    subtext: 'text-subtext',
+    primary: 'text-primary',
+    danger: 'text-danger',
+    success: 'text-success',
   };
 
   return (
     <Text
+      className={`${colorClassMap[color]} ${className ?? ''}`}
       style={[
         variantStyles[variant],
         {
-          color: colorMap[color],
           textAlign: align,
         },
         style,

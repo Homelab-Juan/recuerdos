@@ -70,6 +70,9 @@ function compareValues<T>(a: T, b: T): boolean {
 
 export function PickerField<T>(props: PickerFieldProps<T>) {
   const { colors, tokens, themeName } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept only for icon `color` props and
+  // `placeholderTextColor`, which take plain color values and cannot be className.
+  // `themeName`/`tokens` remain for border-width geometry and radius tokens.
   const isModern = themeName === 'modern';
   const isMulti = (props as PickerFieldMultiProps<T>).multiValue !== undefined;
 
@@ -147,13 +150,12 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
       {props.label ? <FieldLabel>{props.label}</FieldLabel> : null}
       <Pressable
         onPress={() => setOpen((v) => !v)}
+        className={`bg-input-bg ${open ? 'border-primary' : 'border-border'}`}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           borderWidth: isModern ? 1 : 1.5,
-          borderColor: open ? colors.primary : colors.border,
           borderRadius: tokens.radius.md,
-          backgroundColor: colors.inputBg,
           paddingHorizontal: 12,
           paddingVertical: 11,
           minHeight: 44,
@@ -163,9 +165,9 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
       >
         <Caption
           numberOfLines={1}
+          color={showValue ? 'text' : 'subtext'}
           style={{
             flex: 1,
-            color: showValue ? colors.text : colors.subtext,
             fontWeight: showValue ? '600' : '500',
           }}
         >
@@ -193,23 +195,21 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
 
       {open ? (
         <View
+          className="border-border bg-input-bg"
           style={{
             borderWidth: 1,
-            borderColor: colors.border,
             borderRadius: tokens.radius.md,
-            backgroundColor: colors.inputBg,
             overflow: 'hidden',
           }}
         >
           {searchable ? (
             <View
+              className="border-b border-border"
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 paddingHorizontal: 12,
                 paddingVertical: 8,
-                borderBottomWidth: 1,
-                borderColor: colors.border,
                 gap: 8,
               }}
             >
@@ -219,7 +219,8 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
                 onChangeText={setQuery}
                 placeholder="Buscar..."
                 placeholderTextColor={colors.subtext}
-                style={{ flex: 1, color: colors.text, fontSize: 14, paddingVertical: 4 }}
+                className="text-text"
+                style={{ flex: 1, fontSize: 14, paddingVertical: 4 }}
                 autoCorrect={false}
                 autoCapitalize="none"
               />
@@ -244,6 +245,7 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
                     <Pressable
                       key={String(option.value)}
                       onPress={() => handleSelect(option.value)}
+                      className={selected ? 'bg-primary-soft' : undefined}
                       style={{
                         flexDirection: 'row',
                         alignItems: 'center',
@@ -252,7 +254,6 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
                         paddingRight: 8,
                         paddingVertical: 10,
                         borderRadius: tokens.radius.sm,
-                        backgroundColor: selected ? colors.primarySoft : 'transparent',
                       }}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
@@ -269,10 +270,10 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
                       ) : null}
                       <Caption
                         numberOfLines={1}
+                        color={selected ? 'primary' : 'text'}
                         style={{
                           flex: 1,
                           fontWeight: selected ? '700' : '500',
-                          color: selected ? colors.primary : colors.text,
                         }}
                       >
                         {option.label}
@@ -287,38 +288,35 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
           </ScrollView>
           {isMulti ? (
             <View
+              className="border-t border-border"
               style={{
                 flexDirection: 'row',
-                borderTopWidth: 1,
-                borderColor: colors.border,
                 padding: 8,
                 gap: SHEET_FIELD_GAP,
               }}
             >
               <Pressable
                 onPress={handleClear}
+                className="border-border bg-background"
                 style={{
                   flex: 1,
                   paddingVertical: 10,
                   alignItems: 'center',
                   borderRadius: tokens.radius.md,
                   borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: colors.background,
                 }}
               >
                 <Caption style={{ fontWeight: '600' }}>Limpiar</Caption>
               </Pressable>
               <Pressable
                 onPress={() => setOpen(false)}
+                className="border-primary bg-primary-soft"
                 style={{
                   flex: 1,
                   paddingVertical: 10,
                   alignItems: 'center',
                   borderRadius: tokens.radius.md,
                   borderWidth: 1,
-                  borderColor: colors.primary,
-                  backgroundColor: colors.primarySoft,
                 }}
               >
                 <Caption style={{ fontWeight: '700' }}>Listo</Caption>

@@ -31,47 +31,45 @@ export function Button({
   style,
   ...props
 }: ButtonProps) {
+  // useTheme remainder: tint override (arbitrary caller string), label
+  // on-primary-container tone (Body color prop has no such tone), editOrange
+  // alpha ring derives a string color, and radius/borderWidth tokens plus the
+  // isModern structural branches are not colors.
   const { tokens, colors, fonts, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const scale = useSharedValue(1);
 
   const editOrange = colors.actionEdit;
-  const variantStyles: Record<ButtonVariant, ViewStyle> = {
+  const variantClass: Record<ButtonVariant, string> = {
+    primary: isModern ? 'bg-primary-container border-primary-container' : 'bg-card-alt border-primary',
+    standard: isModern ? 'bg-primary-container border-primary-container' : 'bg-primary-soft border-primary',
+    secondary: isModern ? 'bg-card border-action-edit' : 'bg-card-alt border-primary',
+    ghost: isModern ? 'bg-accent-soft border-action-edit' : 'bg-primary-soft border-accent',
+    danger: isModern ? 'bg-action-delete border-action-edit' : 'bg-action-delete border-primary',
+    edit: isModern ? 'bg-action-edit border-action-edit' : 'bg-action-edit border-primary',
+  };
+  const variantStructure: Record<ButtonVariant, ViewStyle> = {
     primary: {
-      backgroundColor: isModern ? (colors.primaryContainer ?? colors.primarySoft) : (colors.cardAlt ?? colors.primarySoft),
-      borderColor: isModern ? editOrange : colors.primary,
       borderWidth: isModern ? 0 : 2,
     },
     standard: {
-      backgroundColor: isModern ? (colors.primaryContainer ?? colors.primarySoft) : colors.primarySoft,
-      borderColor: isModern ? editOrange : colors.primary,
       borderWidth: isModern ? 0 : 2,
     },
     secondary: {
-      backgroundColor: isModern ? colors.card : (colors.cardAlt ?? colors.card),
-      borderColor: isModern ? editOrange : colors.primary,
       borderWidth: isModern ? 1 : 2,
     },
     ghost: {
-      backgroundColor: isModern ? (colors.accentSoft ?? colors.primarySoft) : colors.primarySoft,
-      borderColor: isModern ? editOrange : colors.accent,
       borderWidth: isModern ? 0 : 2,
     },
     danger: {
-      backgroundColor: colors.actionDelete,
-      borderColor: isModern ? editOrange : colors.primary,
       borderWidth: isModern ? 1 : 2,
     },
     edit: {
-      backgroundColor: colors.actionEdit,
-      borderColor: isModern ? editOrange : colors.primary,
       borderWidth: isModern ? 1 : 2,
     },
   };
 
-  const resolvedVariantStyle: ViewStyle = tint
-    ? { ...variantStyles[variant], backgroundColor: tint }
-    : variantStyles[variant];
+  const tintStyle: ViewStyle | undefined = tint ? { backgroundColor: tint } : undefined;
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -88,13 +86,14 @@ export function Button({
       disabled={disabled}
       className={`min-h-11 flex-row items-center justify-center gap-2 px-4 ${
         fullWidth ? 'w-full' : 'self-start'
-      } ${className ?? ''}`}
+      } ${variantClass[variant]} ${className ?? ''}`}
       style={[
         {
           borderRadius: isModern && variant === 'primary' ? tokens.radius.xl : tokens.radius.md,
           opacity: disabled ? 0.6 : 1,
         },
-        resolvedVariantStyle,
+        variantStructure[variant],
+        tintStyle,
         animatedStyle,
         style,
       ]}
@@ -113,6 +112,7 @@ export function Button({
         <>
           <View
             pointerEvents="none"
+            className="border-border"
             style={{
               position: 'absolute',
               top: 2,
@@ -120,12 +120,12 @@ export function Button({
               bottom: 2,
               left: 2,
               borderWidth: 1,
-              borderColor: colors.border,
               borderRadius: tokens.radius.md - 2,
             }}
           />
           <View
             pointerEvents="none"
+            className="border-outline-variant"
             style={{
               position: 'absolute',
               top: 4,
@@ -133,7 +133,6 @@ export function Button({
               bottom: 4,
               left: 4,
               borderWidth: 1,
-              borderColor: colors.outlineVariant ?? colors.border,
               borderRadius: tokens.radius.md - 4,
             }}
           />

@@ -50,6 +50,12 @@ export type ChipGroupProps<T> = ChipGroupSingleProps<T> | ChipGroupMultiProps<T>
 
 export function ChipGroup<T>(props: ChipGroupProps<T>) {
   const { colors } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept for (a) the selected chip
+  // border, which resolves from user-overridable `selectedTint` /
+  // `selectedBorderColor` props and cannot be a static className; (b) the
+  // default selected tint overlay (`colors.primary` at 0.12 opacity — no
+  // pixel-equivalent opacity-modifier utility); (c) `leadingDotColor` data
+  // dots per theming.md §5 Option D.
   const {
     label,
     options,
@@ -118,6 +124,7 @@ export function ChipGroup<T>(props: ChipGroupProps<T>) {
               <Pressable
                 key={String(option.value)}
                 onPress={() => handlePress(option.value)}
+                className="bg-card"
                 style={{
                   minHeight: chipMinHeight,
                   paddingHorizontal: chipPaddingHorizontal,
@@ -126,7 +133,6 @@ export function ChipGroup<T>(props: ChipGroupProps<T>) {
                   borderRadius: 999,
                   borderWidth: 1.5,
                   borderColor: selected ? baseSelectedBorder : colors.border,
-                  backgroundColor: colors.card,
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexDirection: 'row',
@@ -177,7 +183,6 @@ export function ChipGroup<T>(props: ChipGroupProps<T>) {
                   numberOfLines={numberOfLines}
                   style={{
                     fontWeight: selected ? '700' : '500',
-                    color: colors.text,
                     flexShrink: 1,
                   }}
                 >

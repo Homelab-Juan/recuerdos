@@ -8,14 +8,16 @@ type ThemedCardProps = ViewProps & {
 };
 
 export function ThemedCard({ children, style, contentStyle, ...props }: ThemedCardProps) {
-  const { themeName, colors } = useTheme();
+  // useTheme remainder: themeName branch selects structural inner padding only, not colors.
+  const { themeName } = useTheme();
   const isModern = themeName === 'modern';
 
   return (
     <ThemedFrame style={style} contentStyle={isModern ? modernFrameInner : victorianFrameInner} {...props}>
       <View
+        className="bg-card"
         style={[
-          { backgroundColor: colors.card, paddingHorizontal: 16, paddingVertical: 16, borderRadius: 6 },
+          { paddingHorizontal: 16, paddingVertical: 16, borderRadius: 6 },
           contentStyle,
         ]}
       >

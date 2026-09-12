@@ -21,7 +21,9 @@ type BadgeProps = {
 };
 
 export function Badge({ label, tone = 'neutral', dotColor, icon, plain = false, accessibilityLabel, style }: BadgeProps) {
-  const { tokens, colors, fonts, themeName } = useTheme();
+  // useTheme remainder: radius/font tokens + the isModern border-width branch
+  // are structural, not colors; dotColor is an arbitrary caller string prop, not a var.
+  const { tokens, fonts, themeName } = useTheme();
   const isModern = themeName === 'modern';
 
   if (plain) {
@@ -36,41 +38,39 @@ export function Badge({ label, tone = 'neutral', dotColor, icon, plain = false, 
     );
   }
 
-  const background = {
-    primary: colors.primarySoft,
-    success: colors.successSoft,
-    danger: colors.dangerSoft,
-    neutral: colors.card,
-    accent: colors.accentSoft,
+  const backgroundClass = {
+    primary: 'bg-primary-soft',
+    success: 'bg-success-soft',
+    danger: 'bg-danger-soft',
+    neutral: 'bg-card',
+    accent: 'bg-accent-soft',
   };
 
-  const borderColor = {
-    primary: colors.border,
-    success: colors.border,
-    danger: colors.border,
-    neutral: colors.border,
-    accent: colors.accent,
+  const borderClass = {
+    primary: 'border-border',
+    success: 'border-border',
+    danger: 'border-border',
+    neutral: 'border-border',
+    accent: 'border-accent',
   };
 
-  const textColor = {
-    primary: colors.text,
-    success: colors.text,
-    danger: colors.text,
-    neutral: colors.subtext,
-    accent: colors.text,
+  const textClass = {
+    primary: 'text-text',
+    success: 'text-text',
+    danger: 'text-text',
+    neutral: 'text-subtext',
+    accent: 'text-text',
   };
 
   const hasAdornment = dotColor !== undefined || icon !== undefined;
 
   return (
     <View
-      className="self-start px-2.5 py-1"
+      className={`self-start px-2.5 py-1 ${backgroundClass[tone]} ${borderClass[tone]}`}
       style={[
         {
-          backgroundColor: background[tone],
           borderRadius: tokens.radius.xl,
           borderWidth: isModern ? 1 : 2,
-          borderColor: borderColor[tone],
           flexDirection: hasAdornment ? 'row' : undefined,
           alignItems: hasAdornment ? 'center' : undefined,
           gap: hasAdornment ? 4 : undefined,
@@ -84,7 +84,7 @@ export function Badge({ label, tone = 'neutral', dotColor, icon, plain = false, 
       ) : null}
       {icon}
       {label !== undefined ? (
-        <Caption style={{ color: textColor[tone], fontFamily: fonts.label.fontFamily, fontWeight: fonts.label.fontWeight }}>{label}</Caption>
+        <Caption className={textClass[tone]} style={{ fontFamily: fonts.label.fontFamily, fontWeight: fonts.label.fontWeight }}>{label}</Caption>
       ) : null}
     </View>
   );

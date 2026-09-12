@@ -59,6 +59,8 @@ function compareValues<T>(a: T, b: T): boolean {
 
 export function PickerSheet<T>(props: PickerSheetProps<T>) {
   const { colors, tokens, themeName } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept only for icon `color` props,
+  // `placeholderTextColor`, and data colors (`leadingDotColor` user content).
   const isModern = themeName === 'modern';
   const isMulti = (props as PickerSheetMultiProps<T>).multiValue !== undefined;
 
@@ -122,13 +124,12 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
       {props.searchable ? (
         <SheetSection>
           <View
+            className="border-border bg-card"
             style={{
               flexDirection: 'row',
               alignItems: 'center',
               borderWidth: isModern ? 1 : 1.5,
-              borderColor: colors.border,
               borderRadius: tokens.radius.md,
-              backgroundColor: colors.card,
               paddingHorizontal: 12,
               paddingVertical: 8,
               gap: 8,
@@ -140,7 +141,8 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
               onChangeText={setQuery}
               placeholder="Buscar..."
               placeholderTextColor={colors.subtext}
-              style={{ flex: 1, color: colors.text, fontSize: 14, paddingVertical: 4 }}
+              className="text-text"
+              style={{ flex: 1, fontSize: 14, paddingVertical: 4 }}
               autoCorrect={false}
               autoCapitalize="none"
             />
@@ -169,6 +171,7 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
                 <Pressable
                   key={String(option.value)}
                   onPress={() => handleSelect(option.value)}
+                  className={`${selected ? 'bg-primary-soft' : ''} ${isLast ? '' : 'border-b border-border'}`}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -177,9 +180,6 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
                     paddingLeft: 16 + depth * 16,
                     paddingRight: 16,
                     paddingVertical: 12,
-                    backgroundColor: selected ? colors.primarySoft : 'transparent',
-                    borderBottomWidth: isLast ? 0 : 1,
-                    borderBottomColor: colors.border,
                   }}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
@@ -204,10 +204,10 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
                     ) : null}
                     <Caption
                       numberOfLines={1}
+                      color={selected ? 'primary' : isChild ? 'subtext' : 'text'}
                       style={{
                         flex: 1,
                         fontWeight: selected ? '700' : isChild ? '400' : '600',
-                        color: selected ? colors.primary : isChild ? colors.subtext : colors.text,
                       }}
                     >
                       {option.label}
@@ -217,10 +217,10 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
                     {option.rightLabel ? (
                       <Caption
                         numberOfLines={1}
+                        color={selected ? 'primary' : 'subtext'}
                         style={{
                           fontVariant: ['tabular-nums'],
                           fontWeight: '500',
-                          color: selected ? colors.primary : colors.subtext,
                         }}
                       >
                         {option.rightLabel}
@@ -238,22 +238,23 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
       {hasAddNew ? (
         <Pressable
           onPress={props.onAddNew}
+          className="border-t border-border"
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             gap: SHEET_FIELD_GAP,
             paddingHorizontal: 16,
             paddingVertical: 14,
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
           }}
           accessibilityRole="button"
         >
+          {/* REMAINDER (Task 02): icon/text color prop with defensive fallback —
+              cannot be expressed as a single static className. */}
           <Plus size={16} color={colors.primary ?? colors.text} />
           <Caption
+            color="primary"
             style={{
               fontWeight: '600',
-              color: colors.primary ?? colors.text,
             }}
           >
             {props.addLabel}
@@ -263,10 +264,9 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
 
       {isMulti ? (
         <View
+          className="border-t border-border"
           style={{
             flexDirection: 'row',
-            borderTopWidth: 1,
-            borderTopColor: colors.border,
             paddingHorizontal: 16,
             paddingVertical: 12,
             gap: SHEET_FIELD_GAP,
@@ -274,28 +274,26 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
         >
           <Pressable
             onPress={handleClear}
+            className="border-border bg-background"
             style={{
               flex: 1,
               paddingVertical: 10,
               alignItems: 'center',
               borderRadius: tokens.radius.md,
               borderWidth: 1,
-              borderColor: colors.border,
-              backgroundColor: colors.background,
             }}
           >
             <Caption style={{ fontWeight: '600' }}>Limpiar</Caption>
           </Pressable>
           <Pressable
             onPress={props.onClose}
+            className="border-primary bg-primary-soft"
             style={{
               flex: 1,
               paddingVertical: 10,
               alignItems: 'center',
               borderRadius: tokens.radius.md,
               borderWidth: 1,
-              borderColor: colors.primary,
-              backgroundColor: colors.primarySoft,
             }}
           >
             <Caption style={{ fontWeight: '700' }}>Listo</Caption>

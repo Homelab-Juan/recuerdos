@@ -115,7 +115,9 @@ function SwipeableTabsMain({
   tabBarContainerStyle,
   waitFor,
 }: SwipeableTabsProps) {
-  const { themeName, colors } = useTheme();
+  // useTheme remainder: themeName structural branch only; victorian V.* tokens
+  // are a structural variant, not vars. All modern colors route through the bridge.
+  const { themeName } = useTheme();
   const isModern = themeName === 'modern';
 
   const childrenArray = Children.toArray(children);
@@ -309,12 +311,10 @@ function SwipeableTabsMain({
       {/* ─── TAB HEADERS BAR ─── */}
       <View
         ref={tabListRef}
+        className={isModern ? 'bg-background border-border' : undefined}
         style={[
           isModern ? mStyles.tabBarContainer : vStyles.tabBarContainer,
-          {
-            borderColor: isModern ? colors.border : V.gold,
-            backgroundColor: isModern ? colors.background : 'rgba(245, 242, 235, 0.55)',
-          },
+          !isModern ? { borderColor: V.gold, backgroundColor: 'rgba(245, 242, 235, 0.55)' } : undefined,
           tabBarContainerStyle,
         ]}
         onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}
@@ -337,6 +337,7 @@ function SwipeableTabsMain({
                 key={index}
                 onLayout={(e) => handleHeaderLayout(index, e)}
                 onPress={() => handleTabPress(index)}
+                className={isModern && isActive ? 'border-primary' : undefined}
                 style={[
                   isModern ? mStyles.tabButton : vStyles.tabButton,
                   isModern && isActive && mStyles.tabButtonActive,
@@ -353,16 +354,11 @@ function SwipeableTabsMain({
                 accessibilityLabel={screen.props.title}
               >
                 <Text
+                  className={isModern ? (isActive ? 'text-primary' : 'text-subtext') : undefined}
                   style={[
                     isModern ? mStyles.tabText : vStyles.tabText,
                     {
-                      color: isModern
-                        ? isActive
-                          ? colors.primary
-                          : colors.subtext
-                        : isActive
-                          ? V.text
-                          : V.textMuted,
+                      color: isModern ? undefined : isActive ? V.text : V.textMuted,
                       fontWeight: isModern
                         ? isActive
                           ? '600'
@@ -470,7 +466,8 @@ const mStyles = StyleSheet.create({
   },
   tabButtonActive: {
     borderBottomWidth: 3,
-    borderBottomColor: '#8b6b45',
+    // borderBottomColor moved to className `border-primary` on the active tab
+    // (bridge var --color-primary; resolves old '#8b6b45' arbitrary fallback).
   },
   tabText: {
     fontSize: 14,

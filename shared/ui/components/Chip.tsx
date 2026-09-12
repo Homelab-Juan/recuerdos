@@ -11,13 +11,13 @@ type ChipProps = PressableProps & {
 };
 
 export function Chip({ children, selected = false, selectedBackgroundColor, style, ...props }: ChipProps) {
-  const { colors, tokens, themeName } = useTheme();
+  // useTheme remainder: themeName branch + radius tokens are structural, not
+  // colors; selectedBackgroundColor is an arbitrary caller string prop, not a var.
+  const { tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
 
   const baseStyle: ViewStyle = {
     borderWidth: isModern ? 1 : 2,
-    borderColor: selected ? colors.primary : colors.border,
-    backgroundColor: selected ? (selectedBackgroundColor ?? colors.actionEdit) : colors.card,
     borderRadius: tokens.radius.xl,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -27,18 +27,22 @@ export function Chip({ children, selected = false, selectedBackgroundColor, styl
     justifyContent: 'center',
   } as ViewStyle;
 
+  const toneClass = selected ? 'border-primary bg-action-edit' : 'border-border bg-card';
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
       {...({ 'aria-pressed': selected } as const)}
-      style={[baseStyle, style]}
+      className={toneClass}
+      style={[baseStyle, selected && selectedBackgroundColor ? { backgroundColor: selectedBackgroundColor } : undefined, style]}
       {...props}
     >
       {!isModern && (
         <>
           <View
             pointerEvents="none"
+            className="border-border"
             style={{
               position: 'absolute',
               top: 2,
@@ -46,12 +50,12 @@ export function Chip({ children, selected = false, selectedBackgroundColor, styl
               bottom: 2,
               left: 2,
               borderWidth: 1,
-              borderColor: colors.border,
               borderRadius: tokens.radius.xl - 2,
             }}
           />
           <View
             pointerEvents="none"
+            className="border-outline-variant"
             style={{
               position: 'absolute',
               top: 4,
@@ -59,14 +63,13 @@ export function Chip({ children, selected = false, selectedBackgroundColor, styl
               bottom: 4,
               left: 4,
               borderWidth: 1,
-              borderColor: colors.outlineVariant ?? colors.border,
               borderRadius: tokens.radius.xl - 4,
             }}
           />
         </>
       )}
       {typeof children === 'string' || typeof children === 'number' ? (
-        <Caption style={{ color: colors.text, fontWeight: '600' }}>{children}</Caption>
+        <Caption className="text-text" style={{ fontWeight: '600' }}>{children}</Caption>
       ) : (
         children
       )}

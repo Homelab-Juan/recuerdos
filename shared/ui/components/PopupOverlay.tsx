@@ -1,4 +1,3 @@
-import { useTheme } from '@/shared/ui/theme';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -29,13 +28,6 @@ const PRESETS: Record<PopupPreset, { align: 'center' | 'bottom'; horizontalPaddi
   },
 };
 
-function withAlpha(hex: string, opacity: number): string {
-  const alpha = Math.round(Math.min(1, Math.max(0, opacity)) * 255)
-    .toString(16)
-    .padStart(2, '0');
-  return `${hex}${alpha}`;
-}
-
 export function PopupOverlay({
   onClose,
   children,
@@ -45,7 +37,6 @@ export function PopupOverlay({
   verticalPadding,
   backdropOpacity,
 }: PopupOverlayProps) {
-  const { colors } = useTheme();
   const defaults = PRESETS[preset];
   const resolvedAlign = align ?? defaults.align;
   const resolvedHorizontalPadding = horizontalPadding ?? defaults.horizontalPadding;
@@ -77,10 +68,13 @@ export function PopupOverlay({
     >
       {/* Absolute fill backdrop that catches outer clicks */}
       <Pressable
+        className="bg-on-surface"
         style={{
           ...StyleSheet.absoluteFill,
           zIndex: 0,
-          backgroundColor: withAlpha(colors.onSurface ?? colors.text, resolvedBackdropOpacity),
+          // Per-instance opacity prop stays in style; the scrim color itself
+          // resolves through the var bridge (equivalent to the old hex+alpha).
+          opacity: resolvedBackdropOpacity,
         }}
         onPress={onClose}
       />
@@ -92,11 +86,11 @@ export function PopupOverlay({
           {isBottomSheet ? (
             <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }} pointerEvents="none">
               <View
+                className="bg-subtext"
                 style={{
                   width: 40,
                   height: 5,
                   borderRadius: 999,
-                  backgroundColor: colors.subtext,
                   opacity: 0.92,
                 }}
               />

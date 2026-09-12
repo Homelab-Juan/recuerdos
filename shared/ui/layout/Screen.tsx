@@ -5,7 +5,6 @@ import { Edge, SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '@/i18n';
 import { useFocusOnRouteChange } from '@/shared/hooks';
 import { RouteTitle } from '@/shared/ui/components/RouteTitle';
-import { useTheme } from '@/shared/ui/theme';
 
 type ScreenProps = {
   children: React.ReactNode;
@@ -25,7 +24,6 @@ type ScreenProps = {
 const NestedScreenContext = React.createContext(false);
 
 function SkipLink({ targetRef }: { targetRef: React.RefObject<View | null> }) {
-  const { colors } = useTheme();
   const [focused, setFocused] = React.useState(false);
 
   if (Platform.OS !== 'web') return null;
@@ -41,6 +39,7 @@ function SkipLink({ targetRef }: { targetRef: React.RefObject<View | null> }) {
         const element = targetRef.current as unknown as HTMLElement | null;
         element?.focus?.();
       }}
+      className="bg-card"
       style={{
         position: 'absolute',
         left: 8,
@@ -49,11 +48,10 @@ function SkipLink({ targetRef }: { targetRef: React.RefObject<View | null> }) {
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 6,
-        backgroundColor: colors.card,
         opacity: focused ? 1 : 0,
       }}
     >
-      <Text style={{ color: colors.text, fontSize: 14 }}>{t('accessibility.skip_to_content')}</Text>
+      <Text className="text-text" style={{ fontSize: 14 }}>{t('accessibility.skip_to_content')}</Text>
     </Pressable>
   );
 }
@@ -68,7 +66,6 @@ export function Screen({
   className,
   contentClassName,
 }: ScreenProps) {
-  const { colors } = useTheme();
   const containerRef = React.useRef<View>(null);
   useFocusOnRouteChange(containerRef);
   const isNested = React.useContext(NestedScreenContext);
@@ -87,10 +84,11 @@ export function Screen({
 
     if (keyboardAware) {
       content = (
-        <SafeAreaView ref={containerRef} tabIndex={-1} {...landmarkProps} edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: colors.background }}>
+        <SafeAreaView ref={containerRef} tabIndex={-1} {...landmarkProps} edges={safeAreaEdges} className={`flex-1 bg-background ${className ?? ''}`} style={{ flex: 1 }}>
           {shellChrome}
           <KeyboardAwareScrollView
-            style={{ flex: 1, backgroundColor: colors.background }}
+            className="flex-1 bg-background"
+            style={{ flex: 1 }}
             contentContainerClassName={contentContainerClassName}
             keyboardShouldPersistTaps="handled"
             bottomOffset={bottomOffset}
@@ -101,10 +99,11 @@ export function Screen({
       );
     } else {
       content = (
-        <SafeAreaView ref={containerRef} tabIndex={-1} {...landmarkProps} edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: colors.background }}>
+        <SafeAreaView ref={containerRef} tabIndex={-1} {...landmarkProps} edges={safeAreaEdges} className={`flex-1 bg-background ${className ?? ''}`} style={{ flex: 1 }}>
           {shellChrome}
           <ScrollView
-            style={{ flex: 1, backgroundColor: colors.background }}
+            className="flex-1 bg-background"
+            style={{ flex: 1 }}
             contentContainerClassName={contentContainerClassName}
             keyboardShouldPersistTaps="handled"
           >
@@ -115,9 +114,9 @@ export function Screen({
     }
   } else {
     content = (
-      <SafeAreaView ref={containerRef} tabIndex={-1} {...landmarkProps} edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView ref={containerRef} tabIndex={-1} {...landmarkProps} edges={safeAreaEdges} className={`flex-1 bg-background ${className ?? ''}`} style={{ flex: 1 }}>
         {shellChrome}
-        <View style={{ flex: 1, backgroundColor: colors.background }} className={`${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}>
+        <View style={{ flex: 1 }} className={`bg-background ${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}>
           {children}
         </View>
       </SafeAreaView>

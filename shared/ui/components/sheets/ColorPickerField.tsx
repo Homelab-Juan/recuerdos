@@ -28,6 +28,11 @@ export function ColorPickerField({
   colors: customColors,
 }: ColorPickerFieldProps) {
   const { colors } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept only for the selected-ring
+  // `borderColor` on data swatches, which must contrast against arbitrary
+  // user-content colors and cannot be a static className. PRESET_COLORS,
+  // swatch `backgroundColor: preset`, and the `#fff` Check icon are
+  // DATA colors per theming.md §5 Option D — intentionally not theme vars.
   const palette = customColors ?? PRESET_COLORS;
 
   return (
@@ -43,13 +48,12 @@ export function ColorPickerField({
       >
         <Pressable
           onPress={() => onSelect(undefined)}
+          className={`bg-input-bg ${selected === undefined ? 'border-primary' : 'border-border'}`}
           style={{
             width: 36,
             height: 36,
             borderRadius: 18,
             borderWidth: 2,
-            borderColor: selected === undefined ? colors.primary : colors.border,
-            backgroundColor: colors.inputBg,
             alignItems: 'center',
             justifyContent: 'center',
           }}

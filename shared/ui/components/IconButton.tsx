@@ -9,6 +9,9 @@ type IconButtonProps = PressableProps & {
 };
 
 export function IconButton({ icon, tone = 'neutral', tint, disabled, className, style, ...props }: IconButtonProps) {
+  // useTheme remainder: cloned icon color props take string values, not vars;
+  // tint is an arbitrary caller string override; themeName branch + radius
+  // tokens are structural, not colors.
   const { tokens, colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const resolvedIconColor =
@@ -17,35 +20,26 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
     ? React.cloneElement(icon as React.ReactElement<{ color?: string }>, { color: resolvedIconColor })
     : icon;
 
-  const toneBg: Record<string, string> = {
-    neutral: colors.card,
-    primary: colors.primarySoft,
-    danger: colors.actionDelete,
-    edit: colors.actionEdit,
-  };
-
-  const toneBorder: Record<string, string> = {
-    neutral: colors.border,
-    primary: colors.primary,
-    danger: colors.danger,
-    edit: colors.primary,
+  const toneClass: Record<string, string> = {
+    neutral: 'bg-card border-border',
+    primary: 'bg-primary-soft border-primary',
+    danger: 'bg-action-delete border-danger',
+    edit: 'bg-action-edit border-primary',
   };
 
   const baseStyle = {
     borderRadius: tokens.radius.md,
     borderWidth: isModern ? 1 : 2,
-    backgroundColor: tint ?? toneBg[tone],
-    borderColor: toneBorder[tone],
     position: 'relative' as const,
     overflow: 'hidden' as const,
     opacity: disabled ? 0.6 : 1,
   };
 
-  const mergedStyle: StyleProp<ViewStyle> = [baseStyle, style as StyleProp<ViewStyle>];
+  const mergedStyle: StyleProp<ViewStyle> = [baseStyle, tint ? { backgroundColor: tint } : undefined, style as StyleProp<ViewStyle>];
 
   return (
     <Pressable
-      className={`min-h-11 min-w-11 items-center justify-center px-3 ${className ?? ''}`}
+      className={`min-h-11 min-w-11 items-center justify-center px-3 ${toneClass[tone]} ${className ?? ''}`}
       disabled={disabled}
       style={mergedStyle}
       accessibilityRole="button"
@@ -55,6 +49,7 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
         <>
           <View
             pointerEvents="none"
+            className="border-border"
             style={{
               position: 'absolute',
               top: 2,
@@ -62,12 +57,12 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
               bottom: 2,
               left: 2,
               borderWidth: 1,
-              borderColor: colors.border,
               borderRadius: tokens.radius.md - 2,
             }}
           />
           <View
             pointerEvents="none"
+            className="border-outline-variant"
             style={{
               position: 'absolute',
               top: 4,
@@ -75,7 +70,6 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
               bottom: 4,
               left: 4,
               borderWidth: 1,
-              borderColor: colors.outlineVariant ?? colors.border,
               borderRadius: tokens.radius.md - 4,
             }}
           />

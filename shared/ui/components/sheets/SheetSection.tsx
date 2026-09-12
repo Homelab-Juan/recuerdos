@@ -1,5 +1,4 @@
 import { Body, Caption } from '@/shared/ui/components/Typography';
-import { useTheme } from '@/shared/ui/theme';
 import React from 'react';
 import { View, type TextStyle, type ViewStyle } from 'react-native';
 
@@ -28,17 +27,16 @@ type SheetSectionProps = {
 };
 
 export function SheetSection({ label, hint, children, gap, topGap, labelStyle, style }: SheetSectionProps) {
-  const { colors } = useTheme();
   return (
     <View style={[{ gap: gap ?? SHEET_FIELD_GAP, marginTop: topGap ?? 0 }, style]}>
       {label ? (
         <Body
+          color="text"
           style={[
             {
               letterSpacing: SHEET_LABEL_LETTER_SPACING,
               textTransform: 'uppercase',
               fontWeight: '700',
-              color: colors.text,
             },
             labelStyle,
           ]}

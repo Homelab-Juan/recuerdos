@@ -49,6 +49,8 @@ export function StatCard({
   density = 'normal',
   infoAction,
 }: StatCardProps) {
+  // Remainder: info-icon `color` is a string prop, genuinely
+  // non-expressible as className — keep useTheme.
   const { colors } = useTheme();
   const safeProgress = progress === undefined ? undefined : Math.min(100, Math.max(0, progress));
   const contentStyle: StyleProp<ViewStyle> = fixedHeight
@@ -97,10 +99,13 @@ export function StatCard({
       {hint ? <Body color="subtext">{hint}</Body> : null}
       {safeProgress !== undefined ? (
         <View
-          className="mt-3 h-2.5 overflow-hidden rounded-full"
-          style={{ backgroundColor: progressBackgroundColor ?? colors.primarySoft }}
+          className={`mt-3 h-2.5 overflow-hidden rounded-full ${progressBackgroundColor ? '' : 'bg-primary-soft'}`}
+          style={progressBackgroundColor ? { backgroundColor: progressBackgroundColor } : undefined}
         >
-          <View className="h-full rounded-full" style={{ width: `${safeProgress}%`, backgroundColor: progressColor ?? colors.success }} />
+          <View
+            className={`h-full rounded-full ${progressColor ? '' : 'bg-success'}`}
+            style={[{ width: `${safeProgress}%` }, progressColor ? { backgroundColor: progressColor } : null]}
+          />
         </View>
       ) : null}
     </Card.Content>

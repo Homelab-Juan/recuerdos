@@ -18,19 +18,20 @@ export function EntityPickerField({
   onClear,
 }: EntityPickerFieldProps) {
   const { colors, tokens, themeName } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept only for icon `color` props,
+  // which take plain color values and cannot be className.
   const isModern = themeName === 'modern';
   const showValue = selectedLabel !== null;
 
   return (
     <Pressable
       onPress={() => { Keyboard.dismiss(); onPress(); }}
+      className="border-border bg-input-bg"
       style={{
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: isModern ? 1 : 1.5,
-        borderColor: colors.border,
         borderRadius: tokens.radius.md,
-        backgroundColor: colors.inputBg,
         paddingHorizontal: 12,
         paddingVertical: 11,
         minHeight: 44,
@@ -39,9 +40,9 @@ export function EntityPickerField({
     >
       <Caption
         numberOfLines={1}
+        color={showValue ? 'text' : 'subtext'}
         style={{
           flex: 1,
-          color: showValue ? colors.text : colors.subtext,
           fontWeight: showValue ? '600' : '500',
         }}
       >

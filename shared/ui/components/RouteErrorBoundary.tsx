@@ -2,7 +2,6 @@ import { t } from '@/i18n';
 import { useFocusOnRouteChange } from '@/shared/hooks';
 import { Button } from '@/shared/ui/components/Button';
 import { Body, TitleM } from '@/shared/ui/components/Typography';
-import { useTheme } from '@/shared/ui/theme';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import React from 'react';
 import { View } from 'react-native';
@@ -24,7 +23,6 @@ type RouteErrorFallbackProps = {
 };
 
 function RouteErrorFallback({ contextLabel, message, onRetry }: RouteErrorFallbackProps) {
-  const { colors } = useTheme();
   const containerRef = React.useRef<View>(null);
   useFocusOnRouteChange(containerRef);
 
@@ -34,13 +32,13 @@ function RouteErrorFallback({ contextLabel, message, onRetry }: RouteErrorFallba
       role="alert"
       accessibilityLiveRegion="assertive"
       tabIndex={-1}
+      className="bg-background"
       style={{
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
         paddingHorizontal: 20,
         gap: 8,
-        backgroundColor: colors.background,
       }}
     >
       <TitleM align="center">

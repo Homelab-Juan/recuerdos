@@ -136,6 +136,9 @@ export function SharedEditorModal({
   sheetPosition = 'center',
   bodyScrollable = true,
 }: SharedEditorModalProps) {
+  // Remainder: surface colors come from getModalSurfaceStyle() (modalStyles.ts,
+  // outside group C scope) and the close-icon `color` is a string prop — both
+  // genuinely non-expressible as className here. Keep useTheme.
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -244,26 +247,28 @@ export function SharedEditorModal({
         ]}
       >
         <View
+          className="border-border"
           style={{
             flexDirection: 'row',
             alignItems: 'flex-start',
             justifyContent: 'space-between',
             borderBottomWidth: 1,
-            borderColor: colors.border,
             paddingHorizontal: MODAL_HEADER_HORIZONTAL_PADDING,
             paddingVertical: MODAL_HEADER_VERTICAL_PADDING,
           }}
         >
           <View style={{ flex: 1, paddingRight: 8 }}>
             <Text
-              style={[MODAL_TITLE_STYLE, { color: colors.text }]}
+              className="text-text"
+              style={MODAL_TITLE_STYLE}
               numberOfLines={titleNumberOfLines}
             >
               {title}
             </Text>
             {subtitle ? (
               <Text
-                style={[MODAL_SUBTITLE_STYLE, { color: colors.subtext }]}
+                className="text-subtext"
+                style={MODAL_SUBTITLE_STYLE}
                 numberOfLines={1}
               >
                 {subtitle}
@@ -304,13 +309,12 @@ export function SharedEditorModal({
 
         {footer ? (
           <View
+            className="border-border bg-card"
             style={{
               borderTopWidth: 1,
-              borderTopColor: colors.border,
               paddingHorizontal: MODAL_FOOTER_HORIZONTAL_PADDING,
               paddingTop: MODAL_FOOTER_TOP_PADDING,
               paddingBottom: Math.max(10, insets.bottom + 2),
-              backgroundColor: colors.card,
             }}
           >
             {footer}

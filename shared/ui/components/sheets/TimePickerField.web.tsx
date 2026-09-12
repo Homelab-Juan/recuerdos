@@ -26,6 +26,8 @@ export function TimePickerField({
   placeholder,
 }: TimePickerFieldProps) {
   const { colors, tokens, themeName } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept only for the icon `color` prop,
+  // which takes a plain color value and cannot be className.
   const isModern = themeName === 'modern';
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -51,13 +53,12 @@ export function TimePickerField({
         <Pressable
           onPress={handlePress}
           disabled={disabled}
+          className="border-border bg-input-bg"
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             borderWidth: isModern ? 1 : 1.5,
-            borderColor: colors.border,
             borderRadius: tokens.radius.md,
-            backgroundColor: colors.inputBg,
             paddingHorizontal: 12,
             paddingVertical: 11,
             minHeight: 44,
@@ -67,9 +68,9 @@ export function TimePickerField({
         >
           <Caption
             numberOfLines={1}
+            color={value ? 'text' : 'subtext'}
             style={{
               flex: 1,
-              color: value ? colors.text : colors.subtext,
               fontWeight: value ? '600' : '500',
             }}
           >

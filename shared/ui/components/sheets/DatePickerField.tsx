@@ -67,14 +67,13 @@ export function DatePickerField({
         <Pressable
           onPress={() => { if (!disabled) { Keyboard.dismiss(); setOpen(true); } }}
           disabled={disabled}
+          className="border-border bg-input-bg"
           style={{
             flex: 1,
             flexDirection: 'row',
             alignItems: 'center',
             borderWidth: isModern ? 1 : 1.5,
-            borderColor: colors.border,
             borderRadius: tokens.radius.md,
-            backgroundColor: colors.inputBg,
             paddingHorizontal: 10,
             paddingVertical: 6,
             minHeight: 34,
@@ -84,9 +83,9 @@ export function DatePickerField({
         >
           <Body
             numberOfLines={1}
+            color={value ? 'text' : 'subtext'}
             style={{
               flex: 1,
-              color: value ? colors.text : colors.subtext,
               fontWeight: value ? '600' : '500',
             }}
           >
@@ -99,21 +98,20 @@ export function DatePickerField({
       {open ? (
         <Modal transparent animationType="fade" onRequestClose={handleCancel}>
           <Pressable
+            className="bg-black/40"
             style={{
               flex: 1,
               justifyContent: 'center',
               alignItems: 'center',
-              backgroundColor: 'rgba(0,0,0,0.4)',
             }}
             onPress={handleCancel}
           >
             <Pressable
               onPress={() => {}}
+              className="border-border bg-input-bg"
               style={{
                 borderRadius: tokens.radius.md,
                 borderWidth: 1.5,
-                borderColor: colors.border,
-                backgroundColor: colors.inputBg,
                 overflow: 'hidden',
                 paddingBottom: 8,
                 alignItems: 'center',
@@ -132,11 +130,10 @@ export function DatePickerField({
               />
               <Pressable
                 onPress={handleDone}
+                className="border-border bg-background"
                 style={{
                   alignSelf: 'flex-end',
                   borderWidth: 1.5,
-                  borderColor: colors.border,
-                  backgroundColor: colors.background,
                   borderRadius: 999,
                   paddingHorizontal: 20,
                   paddingVertical: 8,
@@ -144,7 +141,7 @@ export function DatePickerField({
                   marginRight: 12,
                 }}
               >
-                <Caption style={{ color: colors.text, fontWeight: '700' }}>
+                <Caption style={{ fontWeight: '700' }}>
                   {t('keyboard.done')}
                 </Caption>
               </Pressable>

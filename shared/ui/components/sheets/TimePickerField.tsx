@@ -49,6 +49,9 @@ export function TimePickerField({
   onOpenChange,
 }: TimePickerFieldProps) {
   const { colors, tokens, themeName } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept only for the icon `color` prop
+  // and `DateTimePicker` `accentColor`, which take plain color values and
+  // cannot be className.
   const isModern = themeName === 'modern';
   const [internalOpen, setInternalOpen] = React.useState(false);
 
@@ -81,13 +84,12 @@ export function TimePickerField({
       <Pressable
         onPress={() => { if (!disabled) { Keyboard.dismiss(); setOpen(true); } }}
         disabled={disabled}
+        className="border-border bg-input-bg"
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           borderWidth: isModern ? 1 : 1.5,
-          borderColor: colors.border,
           borderRadius: tokens.radius.md,
-          backgroundColor: colors.inputBg,
           paddingHorizontal: 12,
           paddingVertical: 11,
           minHeight: 44,
@@ -97,9 +99,9 @@ export function TimePickerField({
       >
         <Caption
           numberOfLines={1}
+          color={value ? 'text' : 'subtext'}
           style={{
             flex: 1,
-            color: value ? colors.text : colors.subtext,
             fontWeight: value ? '600' : '500',
           }}
         >
@@ -111,21 +113,20 @@ export function TimePickerField({
       {open ? (
         <Modal transparent animationType="fade" onRequestClose={handleCancel}>
           <Pressable
+            className="bg-black/40"
             style={{
               flex: 1,
               justifyContent: 'center',
               alignItems: 'center',
-              backgroundColor: 'rgba(0,0,0,0.4)',
             }}
             onPress={handleCancel}
           >
             <Pressable
               onPress={() => {}}
+              className="border-border bg-input-bg"
               style={{
                 borderRadius: tokens.radius.md,
                 borderWidth: 1.5,
-                borderColor: colors.border,
-                backgroundColor: colors.inputBg,
                 overflow: 'hidden',
                 paddingBottom: 8,
                 alignItems: 'center',
@@ -145,11 +146,10 @@ export function TimePickerField({
               />
               <Pressable
                 onPress={handleDone}
+                className="border-border bg-background"
                 style={{
                   alignSelf: 'flex-end',
                   borderWidth: 1.5,
-                  borderColor: colors.border,
-                  backgroundColor: colors.background,
                   borderRadius: 999,
                   paddingHorizontal: 20,
                   paddingVertical: 8,
@@ -157,7 +157,7 @@ export function TimePickerField({
                   marginRight: 12,
                 }}
               >
-                <Caption style={{ color: colors.text, fontWeight: '700' }}>
+                <Caption style={{ fontWeight: '700' }}>
                   {t('keyboard.done')}
                 </Caption>
               </Pressable>

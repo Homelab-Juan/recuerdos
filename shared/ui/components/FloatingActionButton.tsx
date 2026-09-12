@@ -13,6 +13,7 @@ export function FloatingActionButton({
   onPress,
   accessibilityLabel,
 }: FloatingActionButtonProps) {
+  // useTheme remainder: Plus icon color prop takes a string value, not a var.
   const { colors } = useTheme();
 
   return (
@@ -20,10 +21,10 @@ export function FloatingActionButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? t('common.create')}
       onPress={onPress}
+      className="bg-primary"
       style={({ pressed }) => [
         styles.fab,
         {
-          backgroundColor: colors.primary,
           opacity: pressed ? 0.85 : 1,
         },
       ]}

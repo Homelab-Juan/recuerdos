@@ -20,22 +20,20 @@ type CardComposition = React.FC<CardProps> & {
 };
 
 const BaseCard: React.FC<CardProps> = ({ children, className, style, density = 'normal', ...props }) => {
-  const { tokens, themeName, colors } = useTheme();
+  // useTheme remainder: themeName branch + radius tokens + shadows are structural, not colors.
+  const { tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
-  const innerBorder = colors.outlineVariant ?? colors.border;
   const padClass = density === 'compact' ? 'p-3' : 'p-4';
 
   if (isModern) {
     return (
       <View
-        className={`rounded-xl ${padClass} ${className ?? ''}`}
+        className={`rounded-xl bg-card border-border ${padClass} ${className ?? ''}`}
         style={[
           {
             position: 'relative',
-            backgroundColor: colors.card,
             borderRadius: tokens.radius.lg,
             borderWidth: 1,
-            borderColor: colors.border,
           },
           style,
         ]}
@@ -48,11 +46,9 @@ const BaseCard: React.FC<CardProps> = ({ children, className, style, density = '
 
   return (
     <View
-      className={`rounded-xl border ${padClass} ${className ?? ''}`}
+      className={`rounded-xl border bg-card border-border ${padClass} ${className ?? ''}`}
       style={[
         {
-          backgroundColor: colors.card,
-          borderColor: colors.border,
           borderWidth: 2,
           borderRadius: tokens.radius.lg,
           position: 'relative',
@@ -64,11 +60,13 @@ const BaseCard: React.FC<CardProps> = ({ children, className, style, density = '
     >
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderWidth: 1, borderColor: colors.border, borderRadius: tokens.radius.lg - 3, opacity: 0.5 }}
+        className="border-border"
+        style={{ position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderWidth: 1, borderRadius: tokens.radius.lg - 3, opacity: 0.5 }}
       />
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1, borderColor: innerBorder, borderRadius: tokens.radius.lg - 6, opacity: 0.4 }}
+        className="border-outline-variant"
+        style={{ position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1, borderRadius: tokens.radius.lg - 6, opacity: 0.4 }}
       />
       {children}
     </View>

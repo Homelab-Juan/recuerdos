@@ -21,23 +21,27 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
   const isModern = themeName === 'modern';
   const [focused, setFocused] = useState(false);
   const isAmount = size === 'amount';
+  // Dynamic border tone (error/focused/default) expressed via conditional
+  // className against the var bridge; structural width/radius stay in style.
+  const borderToneClass = error ? 'border-danger' : focused ? 'border-primary' : 'border-border';
 
   return (
     <View className="gap-1">
       {label ? <Body color="subtext">{label}</Body> : null}
       <View
+        className={isAmount ? borderToneClass : `bg-input-bg ${borderToneClass}`}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: isAmount ? 'center' : undefined,
           borderWidth: isAmount ? 0 : isModern ? 1 : 2,
-          borderColor: error ? colors.danger : focused ? colors.primary : colors.border,
           borderRadius: isAmount ? 0 : tokens.radius.md,
-          backgroundColor: isAmount ? 'transparent' : colors.inputBg,
           overflow: 'hidden',
           position: 'relative',
         }}
       >
+        {/* Remainder: TextInput `color` style + `placeholderTextColor` are
+            string props, genuinely non-expressible as className — keep useTheme. */}
         <TextInput
           className={isAmount ? `flex-1 ${className ?? ''}` : `min-h-11 flex-1 px-3 ${className ?? ''}`}
           style={[

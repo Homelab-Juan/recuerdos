@@ -27,6 +27,9 @@ export function DayOfMonthPicker({
   disabled = false,
 }: DayOfMonthPickerProps) {
   const { colors, tokens } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept only for the icon `color` prop
+  // and day-number text (`colors.onPrimary` has no Typography `color` slot;
+  // Typography is owned by another Task 02 group).
   const [open, setOpen] = useState(false);
   const selectedLabel = value === 0 ? lastDayLabel : value > 0 ? String(value) : placeholder;
 
@@ -42,12 +45,11 @@ export function DayOfMonthPicker({
         accessibilityLabel={title}
         disabled={disabled}
         onPress={() => setOpen(true)}
+        className={`bg-card ${open ? 'border-primary' : 'border-border'}`}
         style={{
           minHeight: 48,
           borderWidth: 1,
-          borderColor: open ? colors.primary : colors.border,
           borderRadius: tokens.radius.md,
-          backgroundColor: colors.card,
           paddingHorizontal: 14,
           flexDirection: 'row',
           alignItems: 'center',
@@ -69,12 +71,11 @@ export function DayOfMonthPicker({
         <Pressable
           accessibilityRole="button"
           onPress={() => select(0)}
+          className={value === 0 ? 'bg-primary-soft border-primary' : 'bg-card border-border'}
           style={{
             minHeight: 48,
             borderRadius: tokens.radius.md,
             borderWidth: 1,
-            borderColor: value === 0 ? colors.primary : colors.border,
-            backgroundColor: value === 0 ? colors.primarySoft : colors.card,
             alignItems: 'center',
             justifyContent: 'center',
             marginBottom: 12,
@@ -92,14 +93,13 @@ export function DayOfMonthPicker({
                   accessibilityRole="button"
                   accessibilityLabel={String(day)}
                   onPress={() => select(day)}
+                  className={selected ? 'bg-primary border-primary' : 'bg-card border-border'}
                   style={{
                     flex: 1,
                     alignItems: 'center',
                     justifyContent: 'center',
                     borderRadius: tokens.radius.md,
-                    backgroundColor: selected ? colors.primary : colors.card,
                     borderWidth: 1,
-                    borderColor: selected ? colors.primary : colors.border,
                   }}
                 >
                   <Body style={{ color: selected ? colors.onPrimary : colors.text, fontWeight: selected ? '700' : '500' }}>

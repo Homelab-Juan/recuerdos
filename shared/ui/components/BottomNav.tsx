@@ -47,6 +47,8 @@ function Scrollable({ scrollable, children, contentStyle, fadeColor }: Scrollabl
 }
 
 export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
+  // useTheme remainder: fadeColor is a string prop to ScrollableNav (cannot be
+  // className); V.* victorian tokens are a structural variant, not vars.
   const { colors, themeName } = useTheme();
   const insets = useSafeAreaInsets();
   const isModern = themeName === 'modern';
@@ -70,16 +72,16 @@ export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
         activeOpacity={0.7}
       >
         {active && (
-          <View style={[mStyles.indicator, { backgroundColor: colors.primary }]} />
+          <View className="bg-primary" style={[mStyles.indicator]} />
         )}
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.82}
+          className={active ? 'text-primary' : 'text-subtext'}
           style={[
             mStyles.label,
             {
-              color: active ? colors.primary : colors.subtext,
               fontWeight: active ? '600' : '400',
             },
           ]}
@@ -125,12 +127,9 @@ export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
   if (isModern) {
     return (
       <View
+        className="bg-navbar border-border"
         style={[
           mStyles.container,
-          {
-            backgroundColor: colors.navbar,
-            borderTopColor: colors.border,
-          },
         ]}
       >
         <View style={[mStyles.contentWrapper, { paddingBottom: safeBottom }]}>

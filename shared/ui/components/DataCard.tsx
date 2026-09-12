@@ -123,6 +123,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function DataCardSharedBadge({ compact = false }: SharedBadgeProps) {
+  // Remainder: icon `color` is a string prop, genuinely non-expressible as
+  // className — keep useTheme.
   const { colors } = useTheme();
   return (
     <View
@@ -159,7 +161,9 @@ export function DataCard({
   style,
   children,
 }: DataCardProps) {
-  const { colors, tokens } = useTheme();
+  // Structural radius tokens only; all chrome colors are className or
+  // Typography `color` props against the var bridge.
+  const { tokens } = useTheme();
   const { singleColumn } = useResponsiveLayout();
   const hasMeta = !!meta && meta.length > 0;
   const showDivider = divider && (hasMeta || !!amount);
@@ -179,6 +183,10 @@ export function DataCard({
           ? 1
           : 2;
   const metaCellWidth = (effectiveMetaColumns === 1 ? '100%' : '48%') as `${number}%`;
+  // Custom progress colors are caller-provided strings (non-expressible);
+  // defaults resolve through the var bridge via conditional className below.
+  const progressFillColor =
+    progress && progress.ratio > 1 && progress.overColor ? progress.overColor : progress?.color;
 
   const content = (
     <View
@@ -216,16 +224,16 @@ export function DataCard({
             ) : null}
             {badge ? (
               <View
+                className={
+                  badge.tone === 'success'
+                    ? 'bg-success-soft border-border'
+                    : badge.tone === 'danger'
+                      ? 'bg-danger-soft border-border'
+                      : badge.tone === 'primary'
+                        ? 'bg-primary-soft border-border'
+                        : 'bg-card border-border'
+                }
                 style={{
-                  backgroundColor:
-                    badge.tone === 'success'
-                      ? colors.successSoft
-                      : badge.tone === 'danger'
-                        ? colors.dangerSoft
-                        : badge.tone === 'primary'
-                          ? colors.primarySoft
-                          : colors.card,
-                  borderColor: colors.border,
                   borderWidth: 1,
                   borderRadius: tokens.radius.xl,
                   paddingHorizontal: 8,
@@ -250,10 +258,8 @@ export function DataCard({
             {headerValue ? (
               <View style={{ flexShrink: 1, alignItems: 'flex-end' }}>
                 <Body
-                  style={[
-                    { fontWeight: '700', fontSize: 18, textAlign: 'right' },
-                    headerValue.valueColor ? { color: colors[headerValue.valueColor] } : null,
-                  ]}
+                  color={headerValue.valueColor ?? 'text'}
+                  style={{ fontWeight: '700', fontSize: 18, textAlign: 'right' }}
                   numberOfLines={headerValue.valueNumberOfLines ?? 1}
                   adjustsFontSizeToFit={headerValue.valueNumberOfLines === 1}
                 >
@@ -289,10 +295,8 @@ export function DataCard({
 
       {summary ? (
         <Body
-          style={[
-            { fontWeight: '700', fontSize: 18 },
-            summary.valueColor ? { color: colors[summary.valueColor] } : null,
-          ]}
+          color={summary.valueColor ?? 'text'}
+          style={{ fontWeight: '700', fontSize: 18 }}
           numberOfLines={1}
           adjustsFontSizeToFit
         >
@@ -323,10 +327,8 @@ export function DataCard({
                   {cell.label}
                 </Micro>
                 <Body
-                  style={[
-                    { marginTop: 2, fontWeight: '600', flexShrink: 1 },
-                    cell.valueColor ? { color: colors[cell.valueColor] } : null,
-                  ]}
+                  color={cell.valueColor ?? 'text'}
+                  style={{ marginTop: 2, fontWeight: '600', flexShrink: 1 }}
                   numberOfLines={cell.valueNumberOfLines ?? 2}
                 >
                   {cell.value}
@@ -346,38 +348,41 @@ export function DataCard({
           }}
         >
           <View
-            style={{
-              flex: 1,
-              height: 6,
-              borderRadius: 3,
-              overflow: 'hidden',
-              backgroundColor: progress.trackColor ?? colors.border,
-            }}
+            className={progress.trackColor ? undefined : 'bg-border'}
+            style={[
+              {
+                flex: 1,
+                height: 6,
+                borderRadius: 3,
+                overflow: 'hidden',
+              },
+              progress.trackColor ? { backgroundColor: progress.trackColor } : null,
+            ]}
           >
             <View
-              style={{
-                height: '100%',
-                width: `${Math.round(clamp(progress.ratio, 0, 1) * 100)}%`,
-                backgroundColor:
-                  progress.ratio > 1 && progress.overColor
-                    ? progress.overColor
-                    : (progress.color ?? colors.success),
-                borderRadius: 3,
-              }}
+              className={progressFillColor ? undefined : 'bg-success'}
+              style={[
+                {
+                  height: '100%',
+                  width: `${Math.round(clamp(progress.ratio, 0, 1) * 100)}%`,
+                  borderRadius: 3,
+                },
+                progressFillColor ? { backgroundColor: progressFillColor } : null,
+              ]}
             />
           </View>
           {progress.showPercent ? (
             <Caption
               numberOfLines={1}
-              style={{
-                fontWeight: '700',
-                color:
-                  progress.ratio > 1 && progress.overColor
-                    ? progress.overColor
-                    : (progress.color ?? colors.success),
-                minWidth: 36,
-                textAlign: 'right',
-              }}
+              color="success"
+              style={[
+                {
+                  fontWeight: '700',
+                  minWidth: 36,
+                  textAlign: 'right',
+                },
+                progressFillColor ? { color: progressFillColor } : null,
+              ]}
               accessibilityLabel={`${Math.round(clamp(progress.ratio, 0, 1) * 100)} percent`}
             >
               {`${Math.round(clamp(progress.ratio, 0, 1) * 100)} %`}
@@ -395,10 +400,8 @@ export function DataCard({
             {amount.label}
           </Caption>
           <Body
-            style={[
-              { fontWeight: '700', fontSize: 18, flexShrink: 1, textAlign: 'right' },
-              amount.valueColor ? { color: colors[amount.valueColor] } : null,
-            ]}
+            color={amount.valueColor ?? 'text'}
+            style={{ fontWeight: '700', fontSize: 18, flexShrink: 1, textAlign: 'right' }}
             numberOfLines={amount.valueNumberOfLines ?? 2}
           >
             {amount.value}

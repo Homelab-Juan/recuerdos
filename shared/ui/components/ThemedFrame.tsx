@@ -8,17 +8,17 @@ type ThemedFrameProps = ViewProps & {
 };
 
 export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedFrameProps) {
-  const { themeName, colors, tokens } = useTheme();
+  // useTheme remainder: themeName branch + radius tokens are structural, not colors.
+  const { themeName, tokens } = useTheme();
   const isModern = themeName === 'modern';
 
   if (isModern) {
     return (
       <View
+        className="bg-card border-border"
         style={[
           modernStyles.outer,
           {
-            borderColor: colors.border,
-            backgroundColor: colors.card,
             borderRadius: tokens.radius.lg,
           },
           style,
@@ -32,20 +32,18 @@ export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedF
     );
   }
 
-  const innerBorderColor = colors.outlineVariant ?? colors.border;
-
   return (
-    <View style={[victorianStyles.outer, { borderColor: colors.border, backgroundColor: colors.card }, style]} {...props}>
-      <View style={[victorianStyles.midToneReveal, { borderColor: colors.border, backgroundColor: colors.background, flex: style ? undefined : 1 }]}>
-        <View style={[victorianStyles.inner, { borderColor: innerBorderColor, backgroundColor: colors.card }, contentStyle]}>
-          <View pointerEvents="none" style={[victorianStyles.innerInsetGlow, { borderColor: colors.border }]} />
+    <View className="bg-card border-border" style={[victorianStyles.outer, style]} {...props}>
+      <View className="bg-background border-border" style={[victorianStyles.midToneReveal, { flex: style ? undefined : 1 }]}>
+        <View className="bg-card border-outline-variant" style={[victorianStyles.inner, contentStyle]}>
+          <View pointerEvents="none" className="border-border" style={[victorianStyles.innerInsetGlow]} />
           <View style={victorianStyles.content}>{children}</View>
         </View>
       </View>
-      <View style={[victorianStyles.rosette, { backgroundColor: colors.border, borderColor: innerBorderColor }, victorianStyles.topLeft]} />
-      <View style={[victorianStyles.rosette, { backgroundColor: colors.border, borderColor: innerBorderColor }, victorianStyles.topRight]} />
-      <View style={[victorianStyles.rosette, { backgroundColor: colors.border, borderColor: innerBorderColor }, victorianStyles.bottomLeft]} />
-      <View style={[victorianStyles.rosette, { backgroundColor: colors.border, borderColor: innerBorderColor }, victorianStyles.bottomRight]} />
+      <View className="bg-border border-outline-variant" style={[victorianStyles.rosette, victorianStyles.topLeft]} />
+      <View className="bg-border border-outline-variant" style={[victorianStyles.rosette, victorianStyles.topRight]} />
+      <View className="bg-border border-outline-variant" style={[victorianStyles.rosette, victorianStyles.bottomLeft]} />
+      <View className="bg-border border-outline-variant" style={[victorianStyles.rosette, victorianStyles.bottomRight]} />
     </View>
   );
 }

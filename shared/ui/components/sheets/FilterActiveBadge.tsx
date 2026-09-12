@@ -11,6 +11,9 @@ type FilterActiveBadgeProps = {
 
 export function FilterActiveBadge({ count, compact }: FilterActiveBadgeProps) {
   const { colors } = useTheme();
+  // REMAINDER (Task 02): `colors` below is kept only for icon `color` props and
+  // the count text (`colors.onPrimary ?? '#fff'` fallback cannot be className;
+  // Typography `color` prop has no on-primary slot).
 
   if (count === 0) {
     return (
@@ -22,7 +25,7 @@ export function FilterActiveBadge({ count, compact }: FilterActiveBadgeProps) {
         }}
       >
         <SlidersHorizontal size={14} color={colors.subtext} />
-        <Caption style={{ color: colors.subtext, fontWeight: '600' }}>Filtros</Caption>
+        <Caption color="subtext" style={{ fontWeight: '600' }}>Filtros</Caption>
       </View>
     );
   }
@@ -36,8 +39,9 @@ export function FilterActiveBadge({ count, compact }: FilterActiveBadgeProps) {
       }}
     >
       <SlidersHorizontal size={14} color={colors.primary} />
-      <Caption style={{ color: colors.primary, fontWeight: '700' }}>Filtros</Caption>
+      <Caption color="primary" style={{ fontWeight: '700' }}>Filtros</Caption>
       <View
+        className="bg-action-delete"
         style={{
           minWidth: compact ? 18 : 20,
           height: compact ? 18 : 20,
@@ -45,7 +49,6 @@ export function FilterActiveBadge({ count, compact }: FilterActiveBadgeProps) {
           paddingHorizontal: 6,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: colors.actionDelete,
         }}
       >
         <Caption style={{ color: colors.onPrimary ?? '#fff', fontWeight: '700', fontSize: 11 }}>{count}</Caption>
