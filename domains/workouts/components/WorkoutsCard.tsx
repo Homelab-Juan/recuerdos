@@ -13,6 +13,7 @@ type WorkoutsCardProps = {
 };
 
 export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: WorkoutsCardProps) {
+  // useTheme remainder: ActivityIndicator `color` takes a JS string.
   const { colors } = useTheme();
   const { refreshKey, writeCount } = useSwipeableTab(['fitness_workouts']);
   // The day predicate is pushed to the repository via useWorkoutList so days

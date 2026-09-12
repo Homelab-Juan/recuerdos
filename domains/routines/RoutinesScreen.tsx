@@ -8,7 +8,6 @@ import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import { IconButton, EmptyState, ScreenSkeleton, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
 import { Alert, View } from 'react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
-import { useTheme } from '@/shared/ui/theme';
 import React, { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import { RoutineRail } from './components/RoutineRail';
@@ -42,7 +41,6 @@ export function RoutinesScreen() {
   const { showConfirm } = useConfirm();
   const [renamingRoutine, setRenamingRoutine] = useState(false);
   const [renameText, setRenameText] = useState('');
-  const { colors } = useTheme();
 
   const onDeleteRoutine = () => {
     if (!selectedRoutine) return;
@@ -121,7 +119,7 @@ export function RoutinesScreen() {
             onSubmitEditing={onCommitRename}
             onBlur={onCommitRename}
             selectTextOnFocus
-            style={{ borderColor: colors.border, backgroundColor: colors.card }}
+            className="border-border bg-card"
           />
         ) : null}
         <CreateRoutineModal visible={createModalVisible} onCreate={handleCreate} onClose={() => setCreateModalVisible(false)} />

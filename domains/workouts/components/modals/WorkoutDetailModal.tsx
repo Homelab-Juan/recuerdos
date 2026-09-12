@@ -55,6 +55,7 @@ export function WorkoutDetailModal({
   onClose,
 }: WorkoutDetailModalProps) {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: ActivityIndicator `color` takes a JS string.
   const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [editingUrl, setEditingUrl] = useState('');
@@ -291,7 +292,8 @@ export function WorkoutDetailModal({
                               accessibilityRole="button"
                             >
                               <Body
-                                style={{ color: colors.primary, textDecorationLine: 'underline' }}
+                                className="text-primary"
+                                style={{ textDecorationLine: 'underline' }}
                                 numberOfLines={1}
                               >
                                 {workout.userMetaUrl}
@@ -302,24 +304,24 @@ export function WorkoutDetailModal({
 
                         const thumbnailUrl = `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`;
                         return (
-                          <Pressable
-                            onPress={() => void handleOpenUrl(workout.userMetaUrl!)}
-                            accessibilityRole="button"
-                            style={{
-                              marginTop: 6,
-                              borderWidth: 1,
-                              borderColor: colors.border,
-                              borderRadius: 10,
-                              padding: 8,
-                              backgroundColor: colors.card,
-                            }}
-                          >
-                            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                              <Image
-                                source={{ uri: thumbnailUrl }}
-                                style={{ width: 96, height: 54, borderRadius: 8, backgroundColor: colors.background }}
-                                resizeMode="cover"
-                              />
+                            <Pressable
+                              onPress={() => void handleOpenUrl(workout.userMetaUrl!)}
+                              accessibilityRole="button"
+                              className="border-border bg-card"
+                              style={{
+                                marginTop: 6,
+                                borderWidth: 1,
+                                borderRadius: 10,
+                                padding: 8,
+                              }}
+                            >
+                              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                                <Image
+                                  source={{ uri: thumbnailUrl }}
+                                  className="bg-background"
+                                  style={{ width: 96, height: 54, borderRadius: 8 }}
+                                  resizeMode="cover"
+                                />
                               <View style={{ flex: 1 }}>
                                 <Body numberOfLines={2} style={{ fontWeight: '600' }}>
                                   {youtubeTitle ?? `YouTube • ${videoId}`}

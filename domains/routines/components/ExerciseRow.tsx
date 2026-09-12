@@ -16,6 +16,8 @@ type ExerciseRowProps = {
 };
 
 export function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelete }: ExerciseRowProps) {
+  // useTheme remainder: lucide icon `color` and DataCard `style` (shared
+  // primitive) take JS colors, not vars.
   const { colors } = useTheme();
   const scale = useSharedValue(1);
 

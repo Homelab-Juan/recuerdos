@@ -35,3 +35,26 @@
 
 Done means fitness renders identically from `className` on both themes with a green gate, so
 task **05** is unblocked (no shared in-flight styling work remains outside health).
+
+## Outcome (executed on `ui-unification/task-04-usetheme-to-classname-fitness`, 2026-09-12)
+
+- Migrated all 12 fitness `useTheme()` consumers + the activity shell
+  (`WorkoutsScreen`, `ExerciseForm`, `DayCard`, `DayStripDatePicker`, `DayPlannerModal`,
+  `SetRow`, `WorkoutsCard`, `WorkoutDetailModal`, `RoutinesScreen`, `RoutineRail`,
+  `ExerciseRow`, `CreateRoutineModal`, `WorkoutsRoutinesScreen`) to `className` on the
+  task-02 var bridge. Branch base: `master` — task 03b was already merged to master
+  (`a679abe6`) with a clean tree, so no cherry-pick was needed (the 03b cherry-pick
+  pattern was checked first and found unnecessary).
+- Bespoke cells preserved exactly: `DayCard` 54×58 geometry, `borderWidth` ladder,
+  snap-stride (`CARD_STRIDE`/`snapToInterval` untouched in `DayStripDatePicker`),
+  `SetRow` reanimated flash overlays, and the `V.*` victorian tokens (corner dots,
+  `textMuted` ghost overlays) which are outside the CSS-var bridge stay JS styles with
+  documented `useTheme remainder` comments (same convention as 03b).
+- Raw `Text` `fontFamily: 'Georgia'` (DayCard day labels, SetRow ghost values) mapped to
+  the bridge's `font-serif` (`--font-serif`: Georgia on iOS, default sans on Android —
+  same cross-platform resolution as before); sizes stay inline (12/16).
+- `WorkoutsScreen` and `RoutinesScreen` drop `useTheme()` entirely (no JS-color
+  remainders); the other 10 keep it only for string-typed props (lucide `color`,
+  `placeholderTextColor`, `Switch` track/thumb, reanimated `Animated.Text`).
+- The "Ahorros" pillar-card contrast defect found while gating 03b was filed as
+  **task 13** (`13-fix-finance-budget-contrast.md`, README entry: unordered/low priority).

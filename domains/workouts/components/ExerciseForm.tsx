@@ -51,6 +51,7 @@ export function ExerciseForm({
   renderFooter = true,
   autoFocusName = false,
 }: ExerciseFormProps) {
+  // useTheme remainder: Switch `trackColor`/`thumbColor` take JS color objects.
   const { tokens, colors } = useTheme();
   const [name, setName] = useState(initialValues.name);
   const [sets, setSets] = useState(initialValues.sets);
@@ -69,7 +70,7 @@ export function ExerciseForm({
         returnKeyType="done"
         onSubmitEditing={submit}
         autoFocus={autoFocusName}
-        style={{ borderColor: colors.border, backgroundColor: colors.card }}
+        className="border-border bg-card"
       />
 
       <View className="flex-row gap-3">
@@ -79,7 +80,7 @@ export function ExerciseForm({
             value={sets}
             onChangeText={setSets}
             keyboardType="number-pad"
-            style={{ borderColor: colors.border, backgroundColor: colors.card }}
+            className="border-border bg-card"
           />
         </View>
         <View className="flex-1">
@@ -88,14 +89,14 @@ export function ExerciseForm({
             value={reps}
             onChangeText={setReps}
             keyboardType="number-pad"
-            style={{ borderColor: colors.border, backgroundColor: colors.card }}
+            className="border-border bg-card"
           />
         </View>
       </View>
 
       <View
-        className="min-h-12 flex-row flex-wrap items-center justify-between rounded-xl border px-3 py-3"
-        style={{ borderColor: colors.border, backgroundColor: colors.card, rowGap: 8, columnGap: 12 }}
+        className="min-h-12 flex-row flex-wrap items-center justify-between rounded-xl border border-border bg-card px-3 py-3"
+        style={{ rowGap: 8, columnGap: 12 }}
       >
         <View style={{ minWidth: '60%', flexGrow: 1, flexShrink: 1, paddingRight: tokens.spacing[12] }}>
           <Body>{t('exercise_form.track_sides')}</Body>
@@ -116,7 +117,8 @@ export function ExerciseForm({
         placeholder={t('exercise_form.notes_optional')}
         multiline
         numberOfLines={3}
-        style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: 12, borderColor: colors.border, backgroundColor: colors.card }}
+        className="border-border bg-card"
+        style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: 12 }}
       />
 
       {renderFooter ? (

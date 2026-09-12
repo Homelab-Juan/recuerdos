@@ -171,6 +171,7 @@ export function DayStripDatePicker({
     listRef.current?.scrollToIndex({ index: next, animated: true });
   }, [visibleStartIndex]);
 
+  // useTheme remainder: lucide icon `color` props take strings, not vars.
   const { colors } = useTheme();
 
   const list = (

@@ -17,7 +17,7 @@ export function WorkoutsRoutinesScreen() {
   const { activeIndex, handleChangeTab } = useUrlTab(WORKOUTS_TABS, '/workouts');
 
   return (
-    <View style={{ flex: 1 }}>
+    <View className="flex-1 bg-background">
       <SwipeableTabs activeIndex={activeIndex} onChangeTab={handleChangeTab} waitFor={[workoutGestureRef]}>
         <SwipeableTabs.Screen title={t('tabs.workouts')}>
           <WorkoutsScreen gestureHandlerRef={workoutGestureRef} />

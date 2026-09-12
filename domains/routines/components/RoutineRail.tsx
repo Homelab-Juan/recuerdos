@@ -17,6 +17,7 @@ type RoutineRailProps = {
 };
 
 export function RoutineRail({ routines, selectedId, onSelect, onAdd, children }: RoutineRailProps) {
+  // useTheme remainder: lucide icon `color` props take strings, not vars.
   const { colors, tokens } = useTheme();
   const [visible, setVisible] = useState(false);
   const selected = routines.find((r) => r.id === selectedId);
@@ -36,7 +37,7 @@ export function RoutineRail({ routines, selectedId, onSelect, onAdd, children }:
       <ThemedCard>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
           <Pressable onPress={() => setVisible(true)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 8 }}>
-            <Body style={{ color: colors.text, fontWeight: '700', fontSize: 17, flex: 1, flexShrink: 1 }}>
+            <Body className="text-text font-bold" style={{ fontSize: 17, flex: 1, flexShrink: 1 }}>
               {selected ? selected.name : t('day_planner.select_routine')}
             </Body>
             <ChevronDown size={18} color={colors.subtext} />
@@ -68,20 +69,19 @@ export function RoutineRail({ routines, selectedId, onSelect, onAdd, children }:
             <Pressable
               key={item.id}
               onPress={() => void handleSelect(item.id)}
+              className={isActive ? 'border-primary bg-primary-soft' : 'border-border bg-card'}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 borderRadius: tokens.radius.lg,
                 borderWidth: 1.5,
-                borderColor: isActive ? colors.primary : colors.border,
-                backgroundColor: isActive ? colors.primarySoft : colors.card,
                 paddingHorizontal: 14,
                 paddingVertical: 13,
                 marginBottom: 8,
               }}
             >
-              <Body style={{ color: isActive ? colors.primary : colors.text, fontWeight: isActive ? '700' : '500' }}>
+              <Body className={isActive ? 'text-primary font-bold' : 'text-text font-medium'}>
                 {item.name}
               </Body>
             </Pressable>

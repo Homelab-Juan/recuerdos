@@ -42,7 +42,7 @@ export const DayCard = React.memo(function DayCard({
   onPress,
   onLongPress,
 }: DayCardProps) {
-  const { colors, themeName } = useTheme();
+  const { themeName } = useTheme();
   const { accessibilityMode } = useResponsiveLayout();
   const isModern = themeName === 'modern';
   const dayKey = toDayKey(date);
@@ -51,28 +51,20 @@ export const DayCard = React.memo(function DayCard({
 
   const isPast = !isFuture && !isToday;
   const opacity = isPast && !isSelected ? 0.62 : 1;
-  const modernAccent = colors.primaryContainer ?? colors.primarySoft;
 
-  const outerBorderColor = isSelected
-    ? (isModern ? modernAccent : colors.primary)
-    : colors.border;
-  const midBorderColor = isSelected
-    ? (isModern ? modernAccent : colors.primary)
-    : colors.border;
-  const innerBorderColor = isSelected
-    ? (isModern ? modernAccent : colors.primary)
-    : colors.border;
-
-  const backgroundColor = isSelected ? colors.actionEdit : colors.card;
-  const textColor = isSelected ? colors.text : colors.subtext;
+  const borderClass = isSelected
+    ? (isModern ? 'border-primary-container' : 'border-primary')
+    : 'border-border';
+  const backgroundClass = isSelected ? 'bg-action-edit' : 'bg-card';
+  const textClass = isSelected ? 'text-text' : 'text-subtext';
 
   const victorianRings = tier === 'none' ? null : tier === 'partial' ? (
     <View
       pointerEvents="none"
+      className={borderClass}
       style={{
         ...StyleSheet.absoluteFill,
         borderWidth: 1,
-        borderColor: midBorderColor,
         borderRadius: BORDER_RADIUS - 2,
         margin: 2,
       }}
@@ -81,20 +73,20 @@ export const DayCard = React.memo(function DayCard({
     <>
       <View
         pointerEvents="none"
+        className={borderClass}
         style={{
           ...StyleSheet.absoluteFill,
           borderWidth: 1,
-          borderColor: midBorderColor,
           borderRadius: BORDER_RADIUS - 2,
           margin: 2,
         }}
       />
       <View
         pointerEvents="none"
+        className={borderClass}
         style={{
           ...StyleSheet.absoluteFill,
           borderWidth: 1,
-          borderColor: innerBorderColor,
           borderRadius: BORDER_RADIUS - 4,
           margin: 4,
         }}
@@ -125,10 +117,10 @@ export const DayCard = React.memo(function DayCard({
   const modernRings = workoutDone ? (
     <View
       pointerEvents="none"
+      className="border-primary-container"
       style={{
         ...StyleSheet.absoluteFill,
         borderWidth: 1,
-        borderColor: modernAccent,
         borderRadius: BORDER_RADIUS - 2,
         margin: 2,
         opacity: 0.9,
@@ -142,6 +134,7 @@ export const DayCard = React.memo(function DayCard({
     <Pressable
       onPress={() => onPress(dayKey)}
       onLongPress={onLongPress}
+      className={`${borderClass} ${backgroundClass} items-center justify-center`}
       style={{
         width: CARD_WIDTH,
         height: cardHeight,
@@ -155,10 +148,6 @@ export const DayCard = React.memo(function DayCard({
             : tier === 'none'
               ? (isSelected ? 2 : 1)
               : 2,
-        borderColor: outerBorderColor,
-        backgroundColor,
-        alignItems: 'center',
-        justifyContent: 'center',
       }}
     >
       {rings ? (
@@ -169,14 +158,16 @@ export const DayCard = React.memo(function DayCard({
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        style={{ color: textColor, fontSize: 12, fontFamily: 'Georgia', width: '100%', textAlign: 'center' }}
+        className={`${textClass} font-serif`}
+        style={{ fontSize: 12, width: '100%', textAlign: 'center' }}
       >
         {date.toLocaleDateString('es-ES', { weekday: 'short' })}
       </Text>
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        style={{ fontWeight: '700', fontSize: 16, color: textColor, fontFamily: 'Georgia', width: '100%', textAlign: 'center' }}
+        className={`${textClass} font-serif font-bold`}
+        style={{ fontSize: 16, width: '100%', textAlign: 'center' }}
       >
         {date.getDate()}
       </Text>

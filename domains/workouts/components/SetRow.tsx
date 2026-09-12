@@ -27,6 +27,9 @@ export function SetRow({
   prevReps,
   prevWeight,
 }: SetRowProps) {
+  // useTheme remainder: ActivityIndicator `color` and reanimated
+  // Animated.Text `color` take JS strings; `V.textMuted` ghost overlays
+  // are static victorian tokens outside the CSS-var bridge.
   const { colors } = useTheme();
   const [reps, setReps] = useState(initialReps);
   const [weight, setWeight] = useState(initialWeight);
@@ -116,7 +119,7 @@ export function SetRow({
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontSize: 16, color: V.textMuted, fontFamily: 'Georgia' }}>{prevReps}</Text>
+            <Text className="font-serif" style={{ fontSize: 16, color: V.textMuted }}>{prevReps}</Text>
           </View>
         ) : null}
       </View>
@@ -149,7 +152,7 @@ export function SetRow({
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontSize: 16, color: V.textMuted, fontFamily: 'Georgia' }}>{prevWeight}</Text>
+            <Text className="font-serif" style={{ fontSize: 16, color: V.textMuted }}>{prevWeight}</Text>
           </View>
         ) : null}
       </View>

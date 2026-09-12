@@ -13,6 +13,7 @@ type CreateRoutineModalProps = {
 };
 
 export function CreateRoutineModal({ visible, onCreate, onClose }: CreateRoutineModalProps) {
+  // useTheme remainder: TextInput `placeholderTextColor` takes a string.
   const { colors } = useTheme();
   const [name, setName] = useState('');
 

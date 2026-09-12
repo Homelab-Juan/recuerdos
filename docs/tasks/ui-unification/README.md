@@ -21,6 +21,10 @@ re-litigate the framework choice.
 | 11 | `11-view-plan-vs-actual-heatmap.md` | 01, 06 | 07–10, 12 |
 | 12 | `12-view-spending-by-hour-store.md` | 01, 06 | 07–11 |
 
+Task 13 (`13-fix-finance-budget-contrast.md`) is **unordered, low priority**: a pre-existing
+`/finance/budget` "Ahorros" pillar-card contrast defect (both themes, only with savings data).
+It depends on whichever domain migration lands on that screen — 03b once merged.
+
 Supporting doc (not a task): `a11y-checklist-template.md` — created by task 06, referenced by
 every view task (07–12). Browser verification is serialized: the Playwright MCP profile is a
 single authenticated session (`AGENTS.md` rule 8).

@@ -7,7 +7,6 @@ import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
 import { Badge, Body, Button, Caption, Card, IconButton, Input, ThemedCard, TitleM } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
-import { useTheme } from '@/shared/ui/theme';
 import { dayKeyToDate, getTodayKey } from '@/shared/utils/dateUtils';
 import { formatNumber } from '@/shared/utils/numberUtils';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
@@ -30,7 +29,6 @@ function getWeekOffsetFromDayKey(dayKey: string): number {
 
 export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: React.RefObject<unknown> }) {
   const { showConfirm } = useConfirm();
-  const { colors } = useTheme();
   const [selectedDayKey, setSelectedDayKey] = useState(() => getTodayKey());
   const [plannerVisible, setPlannerVisible] = useState(false);
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
@@ -251,15 +249,13 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
           {!isLoading && displayContext === null ? (
             <ThemedCard>
               <View
+                className="border-border bg-card border-dashed"
                 style={{
-                  borderColor: colors.border,
-                  borderStyle: 'dashed',
                   borderWidth: 1,
                   borderRadius: 8,
                   padding: 16,
                   alignItems: 'center',
                   gap: 12,
-                  backgroundColor: colors.card,
                 }}
               >
                 <Body>{t('workouts.day_without_routine')}</Body>
