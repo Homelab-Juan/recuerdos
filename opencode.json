@@ -16,6 +16,24 @@
         "--user-data-dir=.playwright-mcp/profile"
       ],
       "enabled": true
+    },
+    "knip": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@knip/mcp"
+      ],
+      "enabled": false
+    },
+    "codegraph": {
+      "type": "local",
+      "command": [
+        "codegraph",
+        "serve",
+        "--mcp"
+      ],
+      "enabled": true
     }
   }
 }
