@@ -9,6 +9,7 @@ export type SharedBadgeProps = {
 };
 
 export function SharedBadge({ compact = false }: SharedBadgeProps) {
+  // useTheme remainder: lucide icon `color` prop takes a string, not a var.
   const { colors } = useTheme();
   const size = compact ? 18 : 22;
   return (

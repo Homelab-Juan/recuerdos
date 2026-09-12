@@ -88,6 +88,8 @@ const RATE_TYPE_OPTIONS = [
 
 export function LoanFormModal({ visible, onClose, form, accounts, categories, summary, initialInstallment }: LoanFormModalProps) {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: Switch track/thumbColor + ChipGroup selectedTint take plain color strings;
+  // tokens.radius/shadows are structural values, not colors.
   const { colors, tokens } = useTheme();
   const isReadOnly = form.isEditing && !form.isOwned;
 
@@ -304,19 +306,20 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
     form.firstInstallmentOverride !== '' && form.isEditing;
 
   // ── UI constants: cuota highlight ──────────────────────────────────
+  // Colors via `bg-primary-container border-primary` classNames on the
+  // View itself (the bridge var already falls back to primarySoft when
+  // primaryContainer is undefined); radius/shadows stay structural here.
   const cuotaStyle = useMemo<ViewStyle>(
     () => ({
-      backgroundColor: colors.primaryContainer ?? colors.primarySoft,
       borderRadius: tokens.radius.lg,
       padding: 20,
       borderLeftWidth: 4,
-      borderLeftColor: colors.primary,
       alignItems: 'center',
       gap: 4,
       marginVertical: 12,
       ...tokens.shadows.md,
     }),
-    [colors.primaryContainer, colors.primarySoft, tokens.radius.lg, colors.primary, tokens.shadows.md],
+    [tokens.radius.lg, tokens.shadows.md],
   );
 
   return (
@@ -556,21 +559,21 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
       {/* Live preview of the engine output. */}
         <>
           {preview && (previewTouched || !form.isEditing) ? (
-            <View style={cuotaStyle}>
-              <Body style={{ fontWeight: '600', color: colors.primary }}>
+            <View className="bg-primary-container border-primary" style={cuotaStyle}>
+              <Body color="primary" style={{ fontWeight: '600' }}>
                 {t('finance.loan_current_installment')}
               </Body>
-              <Body style={{ fontWeight: '800', fontSize: 22, color: colors.text }}>
+              <Body style={{ fontWeight: '800', fontSize: 22 }}>
                 {formatCurrency(preview.regularInstallment)}
               </Body>
             </View>
           ) : null}
           {form.isEditing && !previewTouched && initialInstallment !== undefined ? (
-            <View style={cuotaStyle}>
-              <Body style={{ fontWeight: '600', color: colors.primary }}>
+            <View className="bg-primary-container border-primary" style={cuotaStyle}>
+              <Body color="primary" style={{ fontWeight: '600' }}>
                 {t('finance.loan_current_installment')}
               </Body>
-              <Body style={{ fontWeight: '800', fontSize: 22, color: colors.text }}>
+              <Body style={{ fontWeight: '800', fontSize: 22 }}>
                 {formatCurrency(initialInstallment)}
               </Body>
             </View>
@@ -643,7 +646,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
                 accessibilityLabel={t('finance.loan_first_installment_reset')}
                 hitSlop={8}
               >
-                <Caption style={{ color: colors.primary, fontWeight: '600' }}>
+                <Caption color="primary" style={{ fontWeight: '600' }}>
                   {t('finance.loan_first_installment_reset')}
                 </Caption>
               </Pressable>

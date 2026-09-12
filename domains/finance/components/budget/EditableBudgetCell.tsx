@@ -51,7 +51,7 @@ export type EditableBudgetCellProps = {
   deviation?: Deviation;
   /** When false, deviation badges/highlights are hidden. Default true. */
   showDeviation?: boolean;
-  /** Stripe background for alternating rows (ignored when isCurrentMonth). */
+  /** Stripe background class for alternating rows (e.g. `bg-card-alt`, from `colors.cardAlt` via the CSS-var bridge). */
   stripeBg?: string;
   /** True for months that end a quarter (Mar, Jun, Sep) — adds a stronger right border. */
   quarterEnd?: boolean;
@@ -73,6 +73,9 @@ export function EditableBudgetCell({
   quarterEnd = false,
   width = 86,
 }: EditableBudgetCellProps) {
+  // useTheme remainder: the current-month overlay and deviation badges are
+  // translucent token blends (primary/success/danger + alpha) with no single
+  // bridge var; `stripeBg` is a theme class name from the caller.
   const { colors } = useTheme();
 
   const [isEditing, setIsEditing] = useState(false);
@@ -158,13 +161,12 @@ export function EditableBudgetCell({
   if (isEditing) {
     return (
       <View
+        className="border-primary bg-card"
         style={[
           styles.cellEditing,
           {
             width,
             height: 44,
-            borderColor: colors.primary,
-            backgroundColor: colors.card,
           },
         ]}
       >
@@ -187,10 +189,8 @@ export function EditableBudgetCell({
           keyboardType="decimal-pad"
           inputMode="decimal"
           selectTextOnFocus
-          style={[
-            styles.input,
-            { color: colors.text, backgroundColor: 'transparent' },
-          ]}
+          className="text-text"
+          style={[styles.input, { backgroundColor: 'transparent' }]}
           accessibilityLabel={t('finance.year_grid_cell_a11y')
             .replace('{category}', '')
             .replace('{month}', monthKey)
@@ -204,14 +204,12 @@ export function EditableBudgetCell({
 
   return (
     <View
+      className={`${stripeBg ?? 'bg-card'} border-border`}
       style={[
         styles.cell,
         {
           width,
-          backgroundColor: stripeBg ?? colors.card,
-          borderColor: colors.border,
           borderRightWidth: quarterEnd ? 2.5 : 1,
-
         },
       ]}
     >

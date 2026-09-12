@@ -235,6 +235,8 @@ function LoanProgressCard({
   expanded: boolean;
   onToggleExpanded: () => void;
 }) {
+  // useTheme remainder: lucide icon `color` props take strings, not vars;
+  // shadowColor uses the theme token (no bridge utility for shadows).
   const { colors } = useTheme();
   const router = useRouter();
   const scale = useSharedValue(1);
@@ -260,12 +262,11 @@ function LoanProgressCard({
           if (suppressPress) return;
           router.push(`/finance/loans/${loan.loanId}`);
         }}
+        className="border-border bg-card"
         style={[
           styles.itemCard,
           {
-            borderColor: colors.border,
-            backgroundColor: colors.card,
-            shadowColor: '#000',
+            shadowColor: colors.shadow ?? '#000',
           },
         ]}
       >
@@ -275,7 +276,7 @@ function LoanProgressCard({
             <View style={{ marginRight: 2 }}>
               <GripVertical size={18} color={colors.subtext} />
             </View>
-            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+            <View className="bg-input-bg" style={styles.iconBadge}>
               <Landmark size={16} color={colors.primary} />
             </View>
             <TitleM style={styles.itemTitle}>{loan.name}</TitleM>
@@ -319,7 +320,7 @@ function LoanProgressCard({
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.installment_months').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+            <Body className="text-danger" style={[styles.metricValue, { fontWeight: '700' }]}>
               {loan.recurringId ? `-${formatFinanceAmount(loan.currentInstallment)}` : '—'}
             </Body>
           </View>
@@ -329,7 +330,7 @@ function LoanProgressCard({
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.loan_remaining_principal').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>
+            <Body className="text-text" style={[styles.metricValue, { fontWeight: '600' }]}>
               {formatFinanceAmount(loan.remainingPrincipal)}
             </Body>
           </View>
@@ -339,7 +340,7 @@ function LoanProgressCard({
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.paid').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '600' }]}>
+            <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '600' }]}>
               {formatFinanceAmount(loan.totalPaid)}
             </Body>
           </View>
@@ -347,15 +348,10 @@ function LoanProgressCard({
 
         {/* Progress bar */}
         <View style={styles.progressContainer}>
-          <View style={[styles.track, { backgroundColor: colors.border }]}>
+          <View className="bg-border" style={styles.track}>
             <View
-              style={[
-                styles.bar,
-                {
-                  width: `${Math.min(100, progressPercent)}%`,
-                  backgroundColor: colors.primary,
-                },
-              ]}
+              className="bg-primary"
+              style={[styles.bar, { width: `${Math.min(100, progressPercent)}%` }]}
             />
           </View>
           <View style={styles.progressFooter}>
@@ -372,7 +368,7 @@ function LoanProgressCard({
 
         {/* Expanded Meta Details */}
         {expanded ? (
-          <View style={[styles.expandedMetaGrid, { borderTopColor: colors.border }]}>
+          <View className="border-border" style={styles.expandedMetaGrid}>
             <View style={styles.metaCell}>
               <Caption color="subtext" style={styles.metricLabel}>
                 {t('finance.interest_rate').toUpperCase()}
@@ -421,6 +417,8 @@ function RecurringCardRow({
   onEdit: () => void;
   drawOffer?: { amount: number; noCoverage: boolean; onConfirm: () => void } | null;
 }) {
+  // useTheme remainder: lucide icon `color` props take strings, not vars;
+  // shadowColor uses the theme token (no bridge utility for shadows).
   const { colors } = useTheme();
   const scale = useSharedValue(1);
   const isIncome = recurring.kind === 'income';
@@ -441,12 +439,11 @@ function RecurringCardRow({
           if (suppressPress) return;
           onEdit();
         }}
+        className="border-border bg-card"
         style={[
           styles.itemCard,
           {
-            borderColor: colors.border,
-            backgroundColor: colors.card,
-            shadowColor: '#000',
+            shadowColor: colors.shadow ?? '#000',
           },
         ]}
       >
@@ -457,10 +454,8 @@ function RecurringCardRow({
               <GripVertical size={18} color={colors.subtext} />
             </View>
             <View
-              style={[
-                styles.iconBadge,
-                { backgroundColor: isIncome ? colors.successSoft : (colors.inputBg ?? colors.card) },
-              ]}
+              className={isIncome ? 'bg-success-soft' : 'bg-input-bg'}
+              style={styles.iconBadge}
             >
               {isIncome ? (
                 <ArrowDownLeft size={16} color={colors.success} />
@@ -499,13 +494,8 @@ function RecurringCardRow({
               {t('finance.amount').toUpperCase()}
             </Caption>
             <Body
-              style={[
-                styles.metricValue,
-                {
-                  color: isIncome ? colors.success : colors.danger,
-                  fontWeight: '700',
-                },
-              ]}
+              className={isIncome ? 'text-success' : 'text-danger'}
+              style={[styles.metricValue, { fontWeight: '700' }]}
             >
               {`${isIncome ? '+' : '-'}${formatFinanceAmount(recurring.amount)}`}
             </Body>
@@ -516,7 +506,7 @@ function RecurringCardRow({
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.frequency').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.text, fontWeight: '500' }]}>
+            <Body className="text-text" style={[styles.metricValue, { fontWeight: '500' }]}>
               {frequencyLabel}
             </Body>
           </View>
@@ -526,7 +516,7 @@ function RecurringCardRow({
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.associated_account').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+            <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '500' }]}>
               {accountName || '—'}
             </Body>
           </View>
@@ -535,7 +525,7 @@ function RecurringCardRow({
         {/* Draw-down offer (Open Q1b): only when this provisioning recurring's
             payment already exists — confirming writes, never auto-posts. */}
         {drawOffer ? (
-          <View style={[styles.drawOfferBar, { borderTopColor: colors.border }]}>
+          <View className="border-border" style={styles.drawOfferBar}>
             <View style={styles.drawOfferInfo}>
               <PiggyBank size={14} color={colors.primary} />
               <Caption color="subtext">{t('finance.recurring_draw_down')}</Caption>
@@ -569,6 +559,7 @@ const PLANNING_ORDER_KEY = 'finance:planning-order:v1';
 const PLANNING_ITEM_HEIGHT = 135;
 
 export function RecurrentesScreen() {
+  // useTheme remainder: shadowColor uses the theme token (no bridge utility for shadows).
   const { colors } = useTheme();
   const { isLoading, loanRows, recurringRows, categoryTreeForSelector, accounts } =
     useFinancePlanningData();
@@ -807,12 +798,11 @@ export function RecurrentesScreen() {
           {baseList.length > 0 ? (
             <View style={styles.topSummaryWrapper}>
               <View
+                className="border-border bg-card"
                 style={[
                   styles.summaryCard,
                   {
-                    borderColor: colors.border,
-                    backgroundColor: colors.card,
-                    shadowColor: '#000',
+                    shadowColor: colors.shadow ?? '#000',
                   },
                 ]}
               >
@@ -820,33 +810,31 @@ export function RecurrentesScreen() {
                   <Caption color="subtext" style={styles.summaryLabel}>
                     {t('finance.total_recurring_income').toUpperCase()}
                   </Caption>
-                  <Body style={[styles.summaryTotalAmount, { color: colors.success }]}>
+                  <Body className="text-success" style={styles.summaryTotalAmount}>
                     {formatFinanceAmount(planningTotals.income)}
                   </Body>
                 </View>
 
-                <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+                <View className="bg-border" style={styles.summaryDivider} />
 
                 <View style={styles.summaryCol}>
                   <Caption color="subtext" style={styles.summaryLabel}>
                     {t('finance.total_recurring_expenses').toUpperCase()}
                   </Caption>
-                  <Body style={[styles.summaryTotalAmount, { color: colors.danger }]}>
+                  <Body className="text-danger" style={styles.summaryTotalAmount}>
                     {formatFinanceAmount(planningTotals.expenses)}
                   </Body>
                 </View>
 
-                <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+                <View className="bg-border" style={styles.summaryDivider} />
 
                 <View style={styles.summaryCol}>
                   <Caption color="subtext" style={styles.summaryLabel}>
                     {t('finance.net_recurring').toUpperCase()}
                   </Caption>
                   <Body
-                    style={[
-                      styles.summaryTotalAmount,
-                      { color: planningTotals.net >= 0 ? colors.success : colors.danger },
-                    ]}
+                    className={planningTotals.net >= 0 ? 'text-success' : 'text-danger'}
+                    style={styles.summaryTotalAmount}
                   >
                     {formatFinanceSignedAmount(planningTotals.net)}
                   </Body>
@@ -1037,14 +1025,13 @@ function RecurringYearGridView({
   categories: Array<{ id: string; name: string }>;
   year: number;
 }) {
-  const { colors } = useTheme();
   const [expanded, setExpanded] = useState(false);
   if (!data) return null;
   const rows = categories.filter((category) => data.yearTotalByCategory[String(category.id)] !== undefined);
   if (rows.length === 0) return null;
 
   return (
-    <View style={[styles.yearGridCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View className="bg-card border-border" style={styles.yearGridCard}>
       <Pressable
         onPress={() => setExpanded((p) => !p)}
         style={styles.yearGridHeader}

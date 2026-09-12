@@ -9,7 +9,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { Body, Caption } from '@/shared/ui/components';
-import { useTheme } from '@/shared/ui/theme';
 
 import { formatFinanceAmount } from '../../utils';
 
@@ -38,8 +37,6 @@ export function BubbleBreadcrumb({
   onBack,
   placeholder = false,
 }: BubbleBreadcrumbProps) {
-  const { colors } = useTheme();
-
   return (
     <View style={styles.row}>
       {placeholder ? null : canGoBack ? (
@@ -49,7 +46,7 @@ export function BubbleBreadcrumb({
           style={styles.backButton}
           accessibilityLabel={t('finance.budget_back')}
         >
-          <Body style={[styles.backChevron, { color: colors.primary }]}>
+          <Body color="primary" style={styles.backChevron}>
             {'‹'}
           </Body>
         </Pressable>

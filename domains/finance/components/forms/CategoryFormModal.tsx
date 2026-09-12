@@ -34,6 +34,7 @@ type CategoryFormModalProps = {
 
 export function CategoryFormModal({ visible, onClose, form, parentOptions, onEditSubcategory, onAddSubcategory, onSaved }: CategoryFormModalProps) {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: lucide icon `color` prop takes a plain string, not a className.
   const { colors } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const isReadOnly = form.isEditing && !form.isOwned;

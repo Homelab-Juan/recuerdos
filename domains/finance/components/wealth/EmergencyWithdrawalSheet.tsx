@@ -12,7 +12,6 @@ import { Body, Caption, Input } from '@/shared/ui/components'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet'
-import { useTheme } from '@/shared/ui/theme'
 import { formatFinanceAmount } from '../../utils'
 import { nextOccurrenceForRecurring } from '../../utils/recurrenceTiming'
 
@@ -28,7 +27,6 @@ export type EmergencyWithdrawalSheetProps = {
 }
 
 export function EmergencyWithdrawalSheet({ visible, onClose, fund, allocations, accounts, ledgerLines, provisioning, onComplete }: EmergencyWithdrawalSheetProps) {
-  const { colors } = useTheme()
   const userId = useCurrentUserId()
   const [amountText, setAmountText] = useState('')
   const [reason, setReason] = useState('')
@@ -81,7 +79,7 @@ export function EmergencyWithdrawalSheet({ visible, onClose, fund, allocations, 
       <Caption color="subtext">{t('wealth.emergency_withdrawal_available', { amount: formatFinanceAmount(cap) })}</Caption>
     </SheetSection>
     <SheetSection label={t('wealth.emergency_withdrawal_account')}>
-      <Pressable onPress={() => setPickerVisible(true)} style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors.inputBg, borderRadius: 8, padding: 12 }}>
+      <Pressable onPress={() => setPickerVisible(true)} className="border-border bg-input-bg" style={{ borderWidth: 1, borderRadius: 8, padding: 12 }}>
         <Body>{accounts.find((account) => String(account.accountId) === accountId)?.name ?? t('finance.select_account')}</Body>
       </Pressable>
       <PickerSheet<string> visible={pickerVisible} onClose={() => setPickerVisible(false)} title={t('wealth.emergency_withdrawal_account')} options={accounts.map((account) => ({ value: String(account.accountId), label: account.name }))} value={accountId} onChange={(value) => { setAccountId(value); setPickerVisible(false) }} />
@@ -90,8 +88,8 @@ export function EmergencyWithdrawalSheet({ visible, onClose, fund, allocations, 
       <Input value={reason} onChangeText={setReason} placeholder={t('wealth.emergency_withdrawal_reason_placeholder')} />
     </SheetSection>
     <SheetSection label={t('wealth.emergency_withdrawal_impact')}>
-      <View style={{ borderWidth: 1, borderColor: colors.actionEdit, backgroundColor: colors.primarySoft, borderRadius: 10, padding: 12, gap: 8 }}>
-        <Caption style={{ color: colors.actionEdit }}>{t('wealth.emergency_withdrawal_warning')}</Caption>
+      <View className="border-action-edit bg-primary-soft" style={{ borderWidth: 1, borderRadius: 10, padding: 12, gap: 8 }}>
+        <Caption className="text-action-edit">{t('wealth.emergency_withdrawal_warning')}</Caption>
         <Body style={{ fontWeight: '700' }}>{formatFinanceAmount(before)} → {formatFinanceAmount(preview?.hero ?? before)}</Body>
         {states.map((state, index) => {
           const afterState = preview?.perObligationStates[index]

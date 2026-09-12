@@ -43,6 +43,8 @@ export function TransactionFormFields({
   showSplitBodyButton,
   onSplitPress,
 }: TransactionFormFieldsProps) {
+  // useTheme remainder: lucide icon color + Input placeholderTextColor take
+  // string values, not vars.
   const { colors } = useTheme();
 
   return (
@@ -63,8 +65,9 @@ export function TransactionFormFields({
                 accessibilityLabel={t('finance.split_this_transaction')}
                 style={({ pressed }) => [
                   styles.splitButton,
-                  { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
+                  { opacity: pressed ? 0.7 : 1 },
                 ]}
+                className="border-border bg-card"
               >
                 <Split size={20} color={colors.primary ?? colors.text} />
               </Pressable>

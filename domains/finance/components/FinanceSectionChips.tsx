@@ -15,6 +15,9 @@ function isChipActive(itemHref: string, pathname: string): boolean {
 export function FinanceSectionChips() {
   const pathname = usePathname();
   const router = useRouter();
+  // useTheme remainder: themeName branch is structural (picks which surface
+  // the fade matches); fadeColor is a string prop for ScrollableNav's edge
+  // fade, not a className-able element.
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const fadeColor = isModern ? colors.background : colors.card;

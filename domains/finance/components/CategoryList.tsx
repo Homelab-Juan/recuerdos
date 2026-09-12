@@ -36,6 +36,9 @@ function CategoryRowItem({
   onEdit: () => void;
   onShare: () => void;
 }) {
+  // useTheme remainder: category.color is a dynamic per-row data color;
+  // colors.primary is only the fallback string for DataCard leadingColor,
+  // which takes a string prop (not a className).
   const { colors } = useTheme();
   const categoryTint = category.color?.trim() || colors.primary;
   const subtitle = childCount > 0

@@ -1,7 +1,6 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
 import { Body, Input } from '@/shared/ui/components';
-import { useTheme } from '@/shared/ui/theme';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
 import { PickerField } from '@/shared/ui/components/sheets/PickerField';
@@ -75,7 +74,6 @@ const TIMEZONE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = buildT
 
 export function AccountFormModal({ visible, onClose, form, availableAccounts = [], onSaved }: AccountFormModalProps) {
   const { showConfirm } = useConfirm();
-  const { colors } = useTheme();
 
   const isReadOnly = form.isEditing && !form.isOwned;
   const isCredit = form.type === 'credit';
@@ -204,7 +202,8 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
              */}
             {form.paymentDayError ? (
               <Body
-                style={{ color: colors.danger, marginTop: 8 }}
+                color="danger"
+                style={{ marginTop: 8 }}
                 numberOfLines={0}
               >
                 {t(`finance.${form.paymentDayError}`)}
@@ -246,18 +245,17 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
           {form.cycleConfigChangedMidCycle ? (
             <SheetSection label="">
               <View
+                className="bg-accent-soft border-accent"
                 style={{
                   padding: 12,
                   borderRadius: 8,
-                  backgroundColor: colors.accentSoft,
                   borderWidth: 1,
-                  borderColor: colors.accent,
                 }}
               >
-                <Body style={{ fontWeight: '600', color: colors.text }}>
+                <Body style={{ fontWeight: '600' }}>
                   {t('finance.cycle_config_change_notice_title')}
                 </Body>
-                <Body style={{ color: colors.subtext, marginTop: 6 }}>
+                <Body color="subtext" style={{ marginTop: 6 }}>
                   {t('finance.cycle_config_change_notice_body')}
                 </Body>
               </View>

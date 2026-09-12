@@ -105,6 +105,8 @@ export function SplitTransactionSheet({
   onSaved,
 }: SplitTransactionSheetProps) {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: Trash2 icon color + TextInput placeholderTextColor
+  // take string values, not vars; radius tokens are structural, not colors.
   const { colors, tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const isCreate = parent.mode === 'create';
@@ -375,7 +377,7 @@ export function SplitTransactionSheet({
         }}
       >
         {/* ── Hero: total amount ───────────────────────────────── */}
-        <View style={[styles.heroCard, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: tokens.radius.lg }]}>
+        <View style={[styles.heroCard, { borderRadius: tokens.radius.lg }]} className="bg-card border-border">
           <Caption style={styles.heroLabel}>{t("finance.split_total_to_distribute")}</Caption>
           {isCreate ? (
             <FinanceAmountField
@@ -383,7 +385,7 @@ export function SplitTransactionSheet({
               onChangeText={setParentAmountText}
             />
           ) : (
-            <Body style={[styles.heroAmount, { color: colors.text }]}>
+            <Body style={styles.heroAmount}>
               {formatAmountForRemaining(effectiveAmount)}
             </Body>
           )}
@@ -416,7 +418,7 @@ export function SplitTransactionSheet({
         )}
 
         {/* ── Action bar: remaining + add + distribute ─────────── */}
-        <View style={[styles.actionBar, { borderColor: colors.border, backgroundColor: colors.inputBg, borderRadius: tokens.radius.md }]}>
+        <View style={[styles.actionBar, { borderRadius: tokens.radius.md }]} className="border-border bg-input-bg">
           <View style={styles.remainingContainer}>
             <Body
               color={isBalanced && remaining === 0 ? "success" : "danger"}
@@ -446,7 +448,7 @@ export function SplitTransactionSheet({
         {/* ── Draft line cards ─────────────────────────────────── */}
         <View style={styles.linesContainer}>
           {drafts.map((d, index) => (
-            <View key={d.key} style={[styles.lineCard, { borderColor: colors.border, backgroundColor: colors.card, borderRadius: tokens.radius.md }]}>
+            <View key={d.key} style={[styles.lineCard, { borderRadius: tokens.radius.md }]} className="border-border bg-card">
               <View style={styles.lineHeader}>
                 <Body color="subtext" style={styles.lineNumber}>#{index + 1}</Body>
                 {drafts.length > 2 && (
@@ -461,14 +463,15 @@ export function SplitTransactionSheet({
                 )}
               </View>
               <View style={styles.lineFieldsRow}>
-                <View style={[styles.amountInputWrapper, { borderColor: colors.border, borderRadius: tokens.radius.md, backgroundColor: colors.inputBg }]}>
+                <View style={[styles.amountInputWrapper, { borderRadius: tokens.radius.md }]} className="border-border bg-input-bg">
                   <TextInput
                     value={d.amountText}
                     onChangeText={(text) => updateDraft(d.key, { amountText: text })}
                     placeholder="0,00"
                     keyboardType="numeric"
                     inputMode="decimal"
-                    style={[styles.lineAmountInput, { color: colors.text }]}
+                    style={styles.lineAmountInput}
+                    className="text-text"
                     placeholderTextColor={colors.subtext}
                   />
                   <Body color="subtext" style={styles.lineCurrencyChar}>€</Body>
@@ -487,7 +490,8 @@ export function SplitTransactionSheet({
                 onChangeText={(text) => updateDraft(d.key, { note: text })}
                 placeholder={t("finance.split_line_note_placeholder")}
                 placeholderTextColor={colors.subtext}
-                style={[styles.lineNoteInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.inputBg, borderRadius: tokens.radius.md }]}
+                style={[styles.lineNoteInput, { borderRadius: tokens.radius.md }]}
+                className="text-text border-border bg-input-bg"
               />
             </View>
           ))}

@@ -48,6 +48,8 @@ function BudgetSettingsModal({
   onClose: () => void;
 }) {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: TextInput `placeholderTextColor` and lucide icon
+  // `color` props take strings, not vars.
   const { colors } = useTheme();
   const { updateBudget } = useUpdateBudget();
   const { archiveBudget } = useArchiveBudget();
@@ -111,10 +113,8 @@ function BudgetSettingsModal({
           onChangeText={setName}
           placeholder={t('finance.budget_create_placeholder')}
           placeholderTextColor={colors.subtext}
-          style={[
-            styles.input,
-            { borderColor: colors.border, color: colors.text, backgroundColor: colors.card },
-          ]}
+          className="border-border bg-card text-text"
+          style={styles.input}
           autoFocus
         />
         <View style={styles.modalActions}>
@@ -136,10 +136,11 @@ function BudgetSettingsModal({
         <Pressable
           onPress={handleArchive}
           disabled={busy}
-          style={[styles.destructiveButton, { borderColor: colors.border }]}
+          className="border-border"
+          style={styles.destructiveButton}
         >
-          <Trash2 size={16} color={colors.danger ?? '#dc2626'} />
-          <Body style={{ color: colors.danger ?? '#dc2626', marginLeft: 8 }}>
+          <Trash2 size={16} color={colors.danger} />
+          <Body color="danger" style={{ marginLeft: 8 }}>
             {t('finance.budget_archive')}
           </Body>
         </Pressable>
@@ -150,6 +151,8 @@ function BudgetSettingsModal({
 
 export function BudgetTabContent() {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: DataCard `style` prop needs a JS color for the active
+  // border; lucide icon `color` props take strings, not vars.
   const { colors } = useTheme();
   const viewer = useViewer();
   const { budgets } = useBudgets();

@@ -19,6 +19,7 @@ export type CreateBudgetModalProps = {
 };
 
 export function CreateBudgetModal({ visible, onClose }: CreateBudgetModalProps) {
+  // useTheme remainder: TextInput placeholderTextColor takes a plain color string, not a className.
   const { colors } = useTheme();
   const { createBudget } = useCreateBudget();
   const { setActiveBudget } = useSetActiveBudget();
@@ -52,10 +53,8 @@ export function CreateBudgetModal({ visible, onClose }: CreateBudgetModalProps) 
           onChangeText={setName}
           placeholder={t('finance.budget_create_placeholder')}
           placeholderTextColor={colors.subtext}
-          style={[
-            styles.input,
-            { borderColor: colors.border, color: colors.text, backgroundColor: colors.card },
-          ]}
+          className="border-border text-text bg-card"
+          style={styles.input}
           autoFocus
         />
         <View style={styles.modalActions}>

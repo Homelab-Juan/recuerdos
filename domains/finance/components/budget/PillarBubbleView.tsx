@@ -92,6 +92,8 @@ export function PillarBubbleView({
   onRowPress,
   onCenterPress,
 }: PillarBubbleViewProps) {
+  // useTheme remainder: `colors` is forwarded to Bubble via its `colors` prop
+  // and `colorOverride` takes data/string colors — neither accepts vars.
   const { colors } = useTheme();
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
 

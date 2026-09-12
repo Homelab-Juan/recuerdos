@@ -84,7 +84,6 @@ function RecurringCadencePreview({
   form: UseRecurringFormReturn;
   frequency: 'intervalMonths' | 'intervalYears';
 }) {
-  const { colors } = useTheme();
   const anchor = Number.parseInt(form.monthOfYear, 10) || 1;
   const interval = Number.parseInt(form.interval, 10) || 2;
   const day = form.isLastDay ? 0 : Number.parseInt(form.dayOfMonth, 10) || 1;
@@ -110,7 +109,7 @@ function RecurringCadencePreview({
   return (
     <View style={styles.previewContainer}>
       <View style={styles.previewHeader}>
-        <View style={[styles.previewDot, { backgroundColor: colors.actionEdit }]} />
+        <View className="bg-action-edit" style={styles.previewDot} />
         <Caption color="subtext">
           {frequency === 'intervalMonths'
             ? t('finance.repeat_months_preview')
@@ -122,7 +121,8 @@ function RecurringCadencePreview({
           {monthSet.map((m) => (
             <View
               key={m}
-              style={[styles.monthPill, { borderColor: colors.border, backgroundColor: colors.accentSoft }]}
+              className="border-border bg-accent-soft"
+              style={styles.monthPill}
             >
               <Caption color="text">{MONTH_NAMES[m]}</Caption>
             </View>
@@ -144,6 +144,7 @@ function RecurringCadencePreview({
 
 export function RecurringFormModal({ visible, onClose, form, accounts, categories }: RecurringFormModalProps) {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: Switch track/thumbColor + ChipGroup selectedTint take plain color strings.
   const { colors } = useTheme();
   const isReadOnly = (form.isEditing && !form.isOwned) || !!form.loanId;
   const accentColor = form.kind === 'income' ? colors.successSoft : colors.actionEdit;

@@ -39,6 +39,8 @@ function ViewToggleGroup({
   value: ViewMode;
   onChange: (next: ViewMode) => void;
 }) {
+  // useTheme remainder: lucide icon `color` props take strings, not vars
+  // (colors.onPrimary keeps its legacy '#fff' fallback for the cupcake theme).
   const { colors } = useTheme();
   const options: { key: ViewMode; icon: typeof List; label: string }[] = [
     { key: 'bubble', icon: LayoutGrid, label: t('finance.budget_view_bubble') },
@@ -48,10 +50,8 @@ function ViewToggleGroup({
   ];
   return (
     <View
-      style={[
-        styles.viewToggleGroup,
-        { borderColor: colors.border, backgroundColor: colors.card },
-      ]}
+      style={styles.viewToggleGroup}
+      className="border-border bg-card"
     >
       {options.map((opt) => {
         const Icon = opt.icon;
@@ -60,10 +60,8 @@ function ViewToggleGroup({
           <TouchableOpacity
             key={opt.key}
             onPress={() => onChange(opt.key)}
-            style={[
-              styles.viewToggleOption,
-              isActive ? { backgroundColor: colors.primary } : null,
-            ]}
+            style={styles.viewToggleOption}
+            className={isActive ? 'bg-primary' : undefined}
             accessibilityRole="button"
             accessibilityLabel={opt.label}
             accessibilityState={{ selected: isActive }}
@@ -82,6 +80,8 @@ function ViewToggleGroup({
 
 export function BudgetScreen() {
   const readyMarked = useRef(false);
+  // useTheme remainder: lucide icon `color` props take strings, not vars
+  // (colors.onPrimary keeps its legacy '#fff' fallback for the cupcake theme).
   const { colors } = useTheme();
   const { showConfirm } = useConfirm();
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
@@ -208,7 +208,7 @@ export function BudgetScreen() {
       {viewMode === 'table' ? (
         <>
           <View style={styles.toolbarRow}>
-            <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <View style={styles.monthPicker} className="border-border bg-card">
               <Pressable onPress={goToPrevYear} style={styles.arrowButton} accessibilityRole="button" accessibilityLabel={t('finance.previous_year')}>
                 <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
               </Pressable>
@@ -229,14 +229,11 @@ export function BudgetScreen() {
               style={[
                 styles.viewToggleOption,
                 {
-                  backgroundColor: showDeviation ? colors.primary : colors.card,
-                  borderColor: colors.border,
                   borderWidth: 1,
                   borderRadius: 8,
                 },
               ]}
-              accessibilityRole="button"
-              accessibilityLabel={showDeviation ? t('finance.hide_deviation') : t('finance.show_deviation')}
+              className={showDeviation ? 'bg-primary border-border' : 'bg-card border-border'}
             >
               {showDeviation ? <EyeOff size={18} color={colors.onPrimary ?? '#fff'} /> : <Eye size={18} color={colors.text} />}
             </TouchableOpacity>
@@ -257,7 +254,7 @@ export function BudgetScreen() {
       ) : (
         <>
           <View style={styles.toolbarRow}>
-            <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <View style={styles.monthPicker} className="border-border bg-card">
               <Pressable onPress={goToPrevMonth} style={styles.arrowButton} accessibilityRole="button" accessibilityLabel={t('finance.previous_month')}>
                 <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
               </Pressable>

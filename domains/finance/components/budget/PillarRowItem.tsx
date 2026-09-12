@@ -2,7 +2,6 @@ import { View } from 'react-native';
 
 import { t } from '@/i18n';
 import { DataCard } from '@/shared/ui/components/DataCard';
-import { useTheme } from '@/shared/ui/theme';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
@@ -17,19 +16,13 @@ export function RealPlannedBar({
   planned: number;
   accent: string;
 }) {
-  const { colors } = useTheme();
   const plannedAbs = Math.abs(planned);
   const realizedAbs = Math.min(Math.abs(realized), plannedAbs);
   if (plannedAbs <= 0 && realizedAbs <= 0) return null;
   const ratio = plannedAbs > 0 ? realizedAbs / plannedAbs : 0;
 
   return (
-    <View
-      style={[
-        styles.barTrack,
-        { backgroundColor: colors.border },
-      ]}
-    >
+    <View className="bg-border" style={styles.barTrack}>
       <View
         style={[
           styles.barSegment,

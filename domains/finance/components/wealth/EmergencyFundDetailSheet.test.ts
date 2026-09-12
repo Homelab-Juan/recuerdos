@@ -30,7 +30,10 @@ describe('aggregateEmergencyFundAllocations', () => {
 
   it('renders drawdowns green and withdrawals amber in the reserve-ledger history', () => {
     expect(SOURCE).toContain("line.purpose === 'reserve_withdrawal'")
-    expect(SOURCE).toContain('colors.actionEdit : colors.success')
+    // Task 03b: the amber/green mapping moved from `colors.actionEdit : colors.success`
+    // to the className bridge (`text-action-edit` / `text-success`, resolved to the
+    // same tokens via ThemeProvider). The semantic contract is unchanged.
+    expect(SOURCE).toContain("isWithdrawal ? 'text-action-edit' : 'text-success'")
     expect(SOURCE).toContain("t('wealth.emergency_withdrawal_history_item')")
     expect(SOURCE).toContain("t('wealth.provisioning_drawdown_history_item')")
     expect(SOURCE).toContain('line.recurringId')

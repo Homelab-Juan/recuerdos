@@ -90,6 +90,8 @@ export function YearGrid({
   summaryLoans,
   loading,
 }: YearGridProps) {
+  // useTheme remainder: sticky-column shadowColor uses the shadow token
+  // (RN default is black when undefined, same as the legacy literal).
   const { colors } = useTheme();
 
   // Disclosure state
@@ -246,7 +248,7 @@ export function YearGrid({
             style={
               scrollX > 8
                 ? {
-                    shadowColor: '#000',
+                    shadowColor: colors.shadow,
                     shadowOpacity: 0.12,
                     shadowRadius: 4,
                     shadowOffset: { width: 2, height: 0 },
@@ -257,13 +259,12 @@ export function YearGrid({
             }
           >
             <View
+              className="bg-card border-border"
               style={[
                 styles.cornerCell,
                 {
                   height: HEADER_HEIGHT,
                   width: nameWidth,
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
                 },
               ]}
             >
@@ -291,7 +292,7 @@ export function YearGrid({
                           depth={depth}
                           width={nameWidth}
                           sectionPillar={section.pillar}
-                          stripeBg={idx % 2 === 1 ? (colors.cardAlt ?? colors.card) : colors.card}
+                          stripeBg={idx % 2 === 1 ? 'bg-card-alt' : 'bg-card'}
                           isCollapsed={isCollapsed}
                           onToggleParent={
                             isParent ? () => toggleParent(asCategoryId(node.categoryId)) : undefined
@@ -322,13 +323,12 @@ export function YearGrid({
                 />
               ))}
               <View
+                className="bg-card-alt border-border"
                 style={[
                   styles.monthHeaderCell,
                   {
                     width: cellWidth,
                     height: HEADER_HEIGHT,
-                    backgroundColor: colors.cardAlt ?? colors.card,
-                    borderColor: colors.border,
                   },
                 ]}
               >
@@ -341,12 +341,11 @@ export function YearGrid({
               return (
                 <View key={section.pillar}>
                   <View
+                    className="bg-card-alt border-border"
                     style={[
                       styles.sectionHeaderMonths,
                       {
                         height: SECTION_HEADER_HEIGHT,
-                        backgroundColor: colors.cardAlt ?? colors.card,
-                        borderColor: colors.border,
                       },
                     ]}
                   >
@@ -363,7 +362,7 @@ export function YearGrid({
                         currentMonthKey={currentMonthKey}
                         cellWidth={cellWidth}
                         showDeviation={showDeviation}
-                        stripeBg={idx % 2 === 1 ? (colors.cardAlt ?? colors.card) : undefined}
+                        stripeBg={idx % 2 === 1 ? 'bg-card-alt' : undefined}
                       />
                     ))}
                   {expanded && (                      <PillarSubtotalCells
@@ -392,16 +391,14 @@ export function YearGrid({
 }
 
 function SubtotalNameRow({ width }: { width: number }) {
-  const { colors } = useTheme();
   return (
     <View
+      className="bg-card-alt border-border"
       style={[
         styles.subtotalName,
         {
           height: SUBTOTAL_ROW_HEIGHT,
           width,
-          backgroundColor: colors.cardAlt ?? colors.card,
-          borderColor: colors.border,
         },
       ]}
     >
@@ -485,7 +482,6 @@ function PillarSubtotalCells({
   cellWidth?: number;
   showDeviation: boolean;
 }) {
-  const { colors } = useTheme();
   const currentMonthKey = grid.today.slice(0, 7);
 
   const monthData = useMemo(() => {
@@ -535,19 +531,21 @@ function SubtotalValueCell({
   width: number;
   showDeviation: boolean;
 }) {
+  // useTheme remainder: subtotal badges are translucent success/danger token
+  // blends (alpha suffixes) with per-status text colors — no single bridge
+  // var, and raw <Text> cannot take the Typography color prop.
   const { colors } = useTheme();
   const isBadge = showDeviation && (deviation === 'favorable' || deviation === 'unfavorable');
 
   return (
     <View
+      className="bg-card-alt border-border"
       style={[
         styles.cell,
         styles.subtotalCell,
         {
           width,
           height: SUBTOTAL_ROW_HEIGHT,
-          backgroundColor: colors.cardAlt ?? colors.card,
-          borderColor: colors.border,
         },
       ]}
     >

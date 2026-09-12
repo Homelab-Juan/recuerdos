@@ -28,6 +28,7 @@ export function GoalFormModal({
   onSuccess,
   form,
 }: GoalFormModalProps) {
+  // useTheme remainder: Input placeholderTextColor takes a plain color string, not a className.
   const { colors } = useTheme();
   // Emergency-fund goals are a target-only form: the name defaults to a
   // localized string, the pillar is forced to savings, and there is no

@@ -24,6 +24,8 @@ export function ReceiptSection({
   slot,
   suggestion,
 }: ReceiptSectionProps) {
+  // useTheme remainder: lucide icon color + ActivityIndicator color take
+  // string values, not vars.
   const { colors } = useTheme();
 
   const pickReceipt = React.useCallback(async (source: 'camera' | 'library') => {
@@ -46,7 +48,7 @@ export function ReceiptSection({
 
   if (slot === 'capture') {
     return state.kind === 'extracting' ? (
-      <View style={[styles.iconButton, { borderColor: colors.border, backgroundColor: colors.card }]}>
+      <View style={styles.iconButton} className="border-border bg-card">
         <ActivityIndicator size="small" color={colors.text} />
       </View>
     ) : (
@@ -55,8 +57,9 @@ export function ReceiptSection({
         accessibilityLabel={t('finance.receipt_scan')}
         style={({ pressed }) => [
           styles.iconButton,
-          { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
+          { opacity: pressed ? 0.7 : 1 },
         ]}
+        className="border-border bg-card"
       >
         <Camera size={20} color={colors.primary ?? colors.text} />
       </Pressable>
@@ -75,9 +78,9 @@ export function ReceiptSection({
   if (slot === 'status' && state.kind === 'error') {
     return (
       <View style={styles.receiptErrorRow}>
-        <Body style={{ color: colors.danger, flex: 1 }}>{state.message}</Body>
+        <Body color="danger" style={{ flex: 1 }}>{state.message}</Body>
         <Pressable onPress={onReset}>
-          <Body style={{ color: colors.primary ?? colors.text }}>{t('common.retry')}</Body>
+          <Body color="primary">{t('common.retry')}</Body>
         </Pressable>
       </View>
     );
@@ -85,7 +88,7 @@ export function ReceiptSection({
 
   if ((slot === 'category-suggestion' || slot === 'store-suggestion') && suggestion) {
     return (
-      <Body style={{ color: colors.subtext, fontSize: 12, marginTop: 4 }}>
+      <Body color="subtext" style={{ fontSize: 12, marginTop: 4 }}>
         {t(slot === 'category-suggestion' ? 'finance.receipt_category_suggestion' : 'finance.receipt_store_suggestion', { name: suggestion })}
       </Body>
     );

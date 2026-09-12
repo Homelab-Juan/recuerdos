@@ -64,6 +64,9 @@ export function FundingSourcePreferencesModal({
   onClose,
   accounts,
 }: FundingSourcePreferencesModalProps) {
+  // useTheme remainder: lucide icon `color` props take strings, not vars;
+  // `surface ?? inputBg` blends and the shadow token have no single bridge
+  // var; Check keeps its legacy `onPrimary ?? '#fff'` fallback for cupcake.
   const { colors } = useTheme();
   const {
     preferences,
@@ -126,7 +129,8 @@ export function FundingSourcePreferencesModal({
         <View style={styles.topActionsRow}>
           <TouchableOpacity
             onPress={resetToDefaults}
-            style={[styles.resetButton, { borderColor: colors.border }]}
+            className="border-border"
+            style={styles.resetButton}
             accessibilityRole="button"
           >
             <RotateCcw size={14} color={colors.subtext} />
@@ -159,11 +163,10 @@ export function FundingSourcePreferencesModal({
               <Animated.View
                 key={cat}
                 layout={LinearTransition.springify().damping(18).stiffness(200)}
+                className="border-border bg-card"
                 style={[
                   styles.categorySection,
                   {
-                    borderColor: colors.border,
-                    backgroundColor: colors.card,
                     shadowColor: colors.shadow ?? '#000',
                   },
                 ]}
@@ -195,10 +198,8 @@ export function FundingSourcePreferencesModal({
                     <TouchableOpacity
                       disabled={catIndex === 0}
                       onPress={() => moveCategory(catIndex, 'up')}
-                      style={[
-                        styles.arrowButton,
-                        { borderColor: colors.border, opacity: catIndex === 0 ? 0.3 : 1 },
-                      ]}
+                      className="border-border"
+                      style={[styles.arrowButton, { opacity: catIndex === 0 ? 0.3 : 1 }]}
                       accessibilityRole="button"
                     >
                       <ArrowUp size={14} color={colors.text} />
@@ -206,10 +207,10 @@ export function FundingSourcePreferencesModal({
                     <TouchableOpacity
                       disabled={catIndex === preferences.categoryOrder.length - 1}
                       onPress={() => moveCategory(catIndex, 'down')}
+                      className="border-border"
                       style={[
                         styles.arrowButton,
                         {
-                          borderColor: colors.border,
                           opacity: catIndex === preferences.categoryOrder.length - 1 ? 0.3 : 1,
                         },
                       ]}
@@ -222,10 +223,11 @@ export function FundingSourcePreferencesModal({
 
                 {/* Accounts list inside this category */}
                 {sortedCatAccounts.length > 0 ? (
-                  <Animated.View
-                    layout={LinearTransition.springify().damping(18).stiffness(200)}
-                    style={[styles.accountsList, { borderTopColor: colors.border }]}
-                  >
+                    <Animated.View
+                      layout={LinearTransition.springify().damping(18).stiffness(200)}
+                      className="border-t-border"
+                      style={styles.accountsList}
+                    >
                     {sortedCatAccounts.map((acc, accIndex) => {
                       const isDisabled = preferences.disabledAccountIds.includes(acc.id);
 
@@ -233,13 +235,8 @@ export function FundingSourcePreferencesModal({
                         <Animated.View
                           key={acc.id}
                           layout={LinearTransition.springify().damping(18).stiffness(200)}
-                          style={[
-                            styles.accountRow,
-                            {
-                              borderBottomColor: colors.border,
-                              opacity: isDisabled ? 0.5 : 1,
-                            },
-                          ]}
+                          className="border-b-border"
+                          style={[styles.accountRow, { opacity: isDisabled ? 0.5 : 1 }]}
                         >
                           {/* Grip handle */}
                           <GripVertical size={14} color={colors.subtext} style={{ opacity: 0.6 }} />
@@ -247,14 +244,10 @@ export function FundingSourcePreferencesModal({
                           {/* Toggle active for funding */}
                           <TouchableOpacity
                             onPress={() => toggleAccountDisabled(acc.id)}
+                            className={isDisabled ? 'border-border' : 'border-border bg-primary'}
                             style={[
                               styles.toggleButton,
-                              {
-                                backgroundColor: isDisabled
-                                  ? colors.surface ?? colors.inputBg
-                                  : colors.primary,
-                                borderColor: colors.border,
-                              },
+                              isDisabled && { backgroundColor: colors.surface ?? colors.inputBg },
                             ]}
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: !isDisabled }}
@@ -263,10 +256,10 @@ export function FundingSourcePreferencesModal({
                           </TouchableOpacity>
 
                           {/* Account Info */}
-                          <View style={styles.accountInfo}>
-                            <Body style={[styles.accountName, isDisabled && { color: colors.subtext }]}>
-                              {acc.name}
-                            </Body>
+                            <View style={styles.accountInfo}>
+                              <Body color={isDisabled ? 'subtext' : 'text'} style={styles.accountName}>
+                                {acc.name}
+                              </Body>
                             <Caption color="subtext">
                               {formatFinanceAmount(acc.currentBalance)}
                             </Caption>
@@ -278,10 +271,8 @@ export function FundingSourcePreferencesModal({
                               <TouchableOpacity
                                 disabled={accIndex === 0}
                                 onPress={() => moveAccount(cat, accIndex, 'up', sortedIds)}
-                                style={[
-                                  styles.smallArrowButton,
-                                  { borderColor: colors.border, opacity: accIndex === 0 ? 0.3 : 1 },
-                                ]}
+                                className="border-border"
+                                style={[styles.smallArrowButton, { opacity: accIndex === 0 ? 0.3 : 1 }]}
                                 accessibilityRole="button"
                               >
                                 <ArrowUp size={12} color={colors.text} />
@@ -289,10 +280,10 @@ export function FundingSourcePreferencesModal({
                               <TouchableOpacity
                                 disabled={accIndex === sortedCatAccounts.length - 1}
                                 onPress={() => moveAccount(cat, accIndex, 'down', sortedIds)}
+                                className="border-border"
                                 style={[
                                   styles.smallArrowButton,
                                   {
-                                    borderColor: colors.border,
                                     opacity: accIndex === sortedCatAccounts.length - 1 ? 0.3 : 1,
                                   },
                                 ]}
@@ -307,7 +298,7 @@ export function FundingSourcePreferencesModal({
                     })}
                   </Animated.View>
                 ) : (
-                  <View style={[styles.emptyCategoryNotice, { borderTopColor: colors.border }]}>
+                  <View className="border-t-border" style={styles.emptyCategoryNotice}>
                     <Caption color="subtext" style={{ fontStyle: 'italic' }}>
                       {t('common.empty')}
                     </Caption>

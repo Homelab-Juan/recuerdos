@@ -5,7 +5,6 @@ import { Body, Caption, Input, Micro } from '@/shared/ui/components'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
-import { useTheme } from '@/shared/ui/theme'
 import { formatFinanceAmount } from '../../utils'
 import { aggregateEmergencyFundAllocations } from './emergencyFundAllocations'
 import type {
@@ -43,7 +42,6 @@ export function EmergencyFundDetailSheet({
   transactions = [],
   provisioning,
 }: EmergencyFundDetailSheetProps) {
-  const { colors } = useTheme()
   const { showConfirm } = useConfirm()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(fund.name)
@@ -106,7 +104,7 @@ export function EmergencyFundDetailSheet({
         ) : (
           <View style={{ gap: 8 }}>
             {accountAllocations.map((allocation) => (
-              <View key={allocation.accountId} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 4 }}>
+              <View key={allocation.accountId} className="border-b-border" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, paddingVertical: 4 }}>
                 <Body style={{ flex: 1 }}>{allocation.name}</Body>
                 <Body>{formatFinanceAmount(allocation.amount)}</Body>
               </View>
@@ -124,8 +122,8 @@ export function EmergencyFundDetailSheet({
             const isWithdrawal = line.purpose === 'reserve_withdrawal'
             const transaction = transactions.find((item) => String(item.id) === String(line.transactionId))
             const obligation = provisioning?.obligations.find((item) => item.children.some((child) => String(child.id) === String(line.recurringId)))
-            return <View key={line.id} style={{ borderLeftWidth: 3, borderLeftColor: isWithdrawal ? colors.actionEdit : colors.success, paddingLeft: 8 }}>
-              <Body style={{ color: isWithdrawal ? colors.actionEdit : colors.success }}>{isWithdrawal ? t('wealth.emergency_withdrawal_history_item') : `${t('wealth.provisioning_drawdown_history_item')} ${obligation?.parent.name ?? ''}`}</Body>
+            return <View key={line.id} className={isWithdrawal ? 'border-l-action-edit' : 'border-l-success'} style={{ borderLeftWidth: 3, paddingLeft: 8 }}>
+              <Body className={isWithdrawal ? 'text-action-edit' : 'text-success'}>{isWithdrawal ? t('wealth.emergency_withdrawal_history_item') : `${t('wealth.provisioning_drawdown_history_item')} ${obligation?.parent.name ?? ''}`}</Body>
               <Caption color="subtext">{isWithdrawal ? (transaction?.name ?? t('wealth.emergency_withdrawal_history_reason')) : formatFinanceAmount(Math.abs(line.amount))}</Caption>
             </View>
           })}

@@ -37,6 +37,8 @@ export function FinanceTransactionRow({
   onToggleExpand,
   pending,
 }: FinanceTransactionRowProps) {
+  // useTheme remainder: lucide chevron icon colors take string values,
+  // not vars.
   const { colors } = useTheme();
   const isSplitParent = splitCount !== undefined;
 
@@ -47,11 +49,7 @@ export function FinanceTransactionRow({
       : categoryName || t('finance.transaction_singular');
   const isIncome = tx.kind === 'income';
   const isExpense = tx.kind === 'expense';
-  const valueColor = isIncome
-    ? colors.success
-    : isExpense
-      ? colors.danger
-      : colors.text;
+  const valueToneClass = isIncome ? 'text-success' : isExpense ? 'text-danger' : 'text-text';
   const amountDisplay = formatFinanceTransactionAmount(tx.amount, tx.kind);
 
   const subtitle = tx.isSplitChild
@@ -109,10 +107,10 @@ export function FinanceTransactionRow({
             ) : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Body
+                className={valueToneClass}
                 style={{
                   fontWeight: '700',
                   fontSize: 18,
-                  color: valueColor,
                   textAlign: 'right',
                 }}
               >
@@ -133,15 +131,15 @@ export function FinanceTransactionRow({
             ) : null}
             {pending ? (
               <View
+                className="bg-card-alt"
                 style={{
-                  backgroundColor: colors.cardAlt ?? colors.card,
                   borderRadius: 6,
                   paddingHorizontal: 6,
                   paddingVertical: 2,
                   marginLeft: 6,
                 }}
               >
-                <Body style={{ fontSize: 10, color: colors.subtext, fontWeight: '600' }}>
+                <Body color="subtext" style={{ fontSize: 10, fontWeight: '600' }}>
                   {t('finance.budget_pending')}
                 </Body>
               </View>

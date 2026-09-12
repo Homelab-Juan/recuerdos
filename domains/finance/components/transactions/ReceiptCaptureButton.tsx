@@ -24,6 +24,8 @@ interface Props {
 }
 
 export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) {
+  // useTheme remainder: lucide icon color + ActivityIndicator color take
+  // string values, not vars.
   const { colors } = useTheme()
   const router = useRouter()
   const { state, run, cancel, reset } = useReceiptExtraction()
@@ -70,28 +72,29 @@ export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) 
           onPress={handlePress}
           style={({ pressed }) => [
             styles.button,
-            { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.7 : 1 },
+            { opacity: pressed ? 0.7 : 1 },
           ]}
+          className="bg-card border-border"
           accessibilityLabel={t('finance.receipt_scan')}
         >
           <Camera size={20} color={colors.primary ?? colors.text} />
-          <Body style={[styles.label, { color: colors.primary ?? colors.text }]}>
+          <Body color="primary" style={styles.label}>
             {t('finance.receipt_scan')}
           </Body>
         </Pressable>
       )}
       {state.kind === 'extracting' && (
-        <View style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={styles.row} className="bg-card border-border">
           <ActivityIndicator size="small" color={colors.text} />
-          <Body style={[styles.label, { color: colors.text }]}>{t('finance.receipt_extracting')}</Body>
+          <Body style={styles.label}>{t('finance.receipt_extracting')}</Body>
           <Pressable onPress={cancel} style={styles.cancelButton}>
-            <Body style={{ color: colors.danger ?? colors.text }}>{t('common.cancel')}</Body>
+            <Body color="danger">{t('common.cancel')}</Body>
           </Pressable>
         </View>
       )}
       {needsModel && (
-        <View style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Body style={[styles.label, { color: colors.text }]}>{t('finance.receipt_model_missing')}</Body>
+        <View style={styles.row} className="bg-card border-border">
+          <Body style={styles.label}>{t('finance.receipt_model_missing')}</Body>
           <Button
             label={t('settings.ai_model_go_to_settings')}
             variant="primary"
@@ -100,11 +103,11 @@ export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) 
         </View>
       )}
       {state.kind === 'error' && (
-        <View style={[styles.row, { backgroundColor: colors.card, borderColor: colors.danger }]}>
+        <View style={styles.row} className="bg-card border-danger">
           <View style={styles.errorContent}>
-            <Body style={[styles.label, { color: colors.danger }]}>{state.message}</Body>
+            <Body color="danger" style={styles.label}>{state.message}</Body>
             {copiedToast && (
-              <Body style={[styles.copiedToast, { color: colors.success ?? colors.text }]}>
+              <Body color="success" style={styles.copiedToast}>
                 {t('finance.receipt_trace_copied')}
               </Body>
             )}
@@ -119,13 +122,13 @@ export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) 
                 }}
                 style={styles.traceButton}
               >
-                <Body style={{ color: colors.primary ?? colors.text, fontSize: 12 }}>
+                <Body color="primary" style={{ fontSize: 12 }}>
                   {t('finance.receipt_copy_trace')}
                 </Body>
               </Pressable>
             )}
             <Pressable onPress={reset} style={styles.cancelButton}>
-              <Body style={{ color: colors.primary ?? colors.text }}>{t('common.retry')}</Body>
+              <Body color="primary">{t('common.retry')}</Body>
             </Pressable>
           </View>
         </View>

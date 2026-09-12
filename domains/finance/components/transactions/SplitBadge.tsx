@@ -8,6 +8,7 @@ type SplitBadgeProps = {
 };
 
 export function SplitBadge({ count }: SplitBadgeProps) {
+  // useTheme remainder: Badge dotColor takes a string value, not a var.
   const { colors } = useTheme();
   const label = count && count > 1
     ? `${t("finance.split_badge")} · ${count}`

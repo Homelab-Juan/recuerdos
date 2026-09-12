@@ -3,21 +3,18 @@ import { View } from 'react-native';
 import { t } from '@/i18n';
 import { Chip, ThemedCard, TitleM } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
-import { useTheme } from '@/shared/ui/theme';
-
 import { useFinanceScope } from '../../hooks';
 import type { FinanceScope } from '../../types/finance.types';
 
 const SCOPES: readonly FinanceScope[] = ['personal', 'all'];
 
 export function FinanceScopeSelector() {
-  const { colors } = useTheme();
   const { scope, setScope } = useFinanceScope();
 
   const availableScopes = SCOPES;
 
   return (
-    <ThemedCard style={[styles.card, { borderColor: colors.border }]}>
+    <ThemedCard className="border-border" style={styles.card}>
       <Stack space={12}>
         <TitleM>{t('finance.scope_title')}</TitleM>
         <View style={styles.chipRow}>

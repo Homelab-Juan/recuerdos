@@ -1,7 +1,6 @@
 import { getLocale, t } from '@/i18n';
 import { Body, Micro } from '@/shared/ui/components';
 import { Card } from '@/shared/ui/components/Card';
-import { useTheme } from '@/shared/ui/theme';
 import React from 'react';
 import { View } from 'react-native';
 
@@ -28,8 +27,6 @@ function strategyLabel(s: AmortizationEvent['strategy']): string {
 }
 
 export function LoanAmortizationEventsList({ events }: LoanAmortizationEventsListProps) {
-  const { colors } = useTheme();
-
   if (events.length === 0) {
     return (
       <Body style={{ fontSize: 12, opacity: 0.6, paddingVertical: 8 }}>
@@ -55,7 +52,7 @@ export function LoanAmortizationEventsList({ events }: LoanAmortizationEventsLis
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 {event.type === 'full' ? (
-                  <Body style={{ fontSize: 12, color: colors.success ?? colors.text, fontWeight: '600' }}>
+                  <Body color="success" style={{ fontSize: 12, fontWeight: '600' }}>
                     {t('finance.amortization_type_full')}
                   </Body>
                 ) : null}

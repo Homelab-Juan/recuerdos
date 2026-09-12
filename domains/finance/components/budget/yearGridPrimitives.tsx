@@ -52,17 +52,15 @@ export function YearGridSectionHeader({
   onToggle,
   onAdd,
 }: YearGridSectionHeaderProps) {
-  const { colors } = useTheme();
   return (
     <Pressable
       onPress={onToggle}
+      className="bg-card-alt border-border"
       style={[
         styles.sectionHeader,
         {
           height: SECTION_HEADER_HEIGHT,
           width,
-          backgroundColor: colors.cardAlt ?? colors.card,
-          borderColor: colors.border,
         },
       ]}
     >
@@ -95,6 +93,7 @@ export type YearGridNameCellProps = {
   depth: number;
   width: number;
   sectionPillar: Pillar;
+  /** Stripe background class (e.g. `bg-card-alt`); falls back to `bg-card`. */
   stripeBg?: string;
   isCollapsed?: boolean;
   onToggleParent?: () => void;
@@ -111,6 +110,7 @@ export function YearGridNameCell({
   onToggleParent,
   a11yLabel,
 }: YearGridNameCellProps) {
+  // useTheme remainder: chevron lucide icon `color` props take strings, not vars.
   const { colors } = useTheme();
   const isParent = node.childIds.length > 0;
 
@@ -138,13 +138,12 @@ export function YearGridNameCell({
       disabled={!interactive}
       accessibilityRole={interactive ? 'button' : undefined}
       accessibilityLabel={a11yLabel ?? derivedA11y}
+      className={`${stripeBg ?? 'bg-card'} border-border`}
       style={[
         styles.nameCell,
         {
           height: CELL_HEIGHT,
           width,
-          borderColor: colors.border,
-          backgroundColor: stripeBg ?? colors.card,
         },
         interactive ? styles.nameCellClickable : null,
       ]}
@@ -187,18 +186,19 @@ export function YearGridMonthHeader({
   highlightStyle = 'overlay',
   shortMonthLabel,
 }: YearGridMonthHeaderProps) {
+  // useTheme remainder: the current-month overlay is a translucent primary
+  // blend (opacity 0.1), no single bridge var.
   const { colors } = useTheme();
   const borderHighlight = highlightStyle === 'border';
 
   return (
     <View
+      className={`bg-card ${isCurrent && borderHighlight ? 'border-primary' : 'border-border'}`}
       style={[
         styles.monthHeaderCell,
         {
           width,
           height: HEADER_HEIGHT,
-          backgroundColor: colors.card,
-          borderColor: isCurrent && borderHighlight ? colors.primary : colors.border,
           borderLeftWidth: isCurrent && borderHighlight ? 2 : 1,
           borderRightWidth: isQuarterEnd ? 2.5 : isCurrent && borderHighlight ? 2 : 1,
         },

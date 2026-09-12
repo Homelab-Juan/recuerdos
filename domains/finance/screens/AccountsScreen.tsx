@@ -96,6 +96,8 @@ function AccountCardRow({
   showRepair?: boolean;
   onRepair?: () => void;
 }) {
+  // useTheme remainder: lucide icon `color` props take strings, not vars;
+  // shadowColor uses the theme token (no bridge utility for shadows).
   const { colors } = useTheme();
   const scale = useSharedValue(1);
 
@@ -138,12 +140,11 @@ function AccountCardRow({
       <TouchableOpacity
         activeOpacity={onPress ? 0.75 : 1}
         onPress={onPress}
+        className="border-border bg-card"
         style={[
           styles.accountCard,
           {
-            borderColor: colors.border,
-            backgroundColor: colors.card,
-            shadowColor: '#000',
+            shadowColor: colors.shadow ?? '#000',
           },
         ]}
       >
@@ -153,7 +154,7 @@ function AccountCardRow({
             <View style={{ marginRight: 2 }}>
               <GripVertical size={18} color={colors.subtext} />
             </View>
-            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+            <View style={styles.iconBadge} className="bg-input-bg">
               <IconComponent size={16} color={colors.text} />
             </View>
             <TitleM style={styles.accountTitle}>{account.name}</TitleM>
@@ -204,7 +205,7 @@ function AccountCardRow({
                 <Caption color="subtext" style={styles.metricLabel}>
                   {t('finance.spent').toUpperCase()}
                 </Caption>
-                <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+                <Body className="text-danger" style={[styles.metricValue, { fontWeight: '700' }]}>
                   {formatFinanceAmount(spent)}
                 </Body>
               </View>
@@ -214,7 +215,7 @@ function AccountCardRow({
                 <Caption color="subtext" style={styles.metricLabel}>
                   {t('finance.available_credit').toUpperCase()}
                 </Caption>
-                <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>
+                <Body className="text-text" style={[styles.metricValue, { fontWeight: '600' }]}>
                   {availableCredit !== null ? formatFinanceAmount(availableCredit) : '—'}
                 </Body>
               </View>
@@ -224,7 +225,7 @@ function AccountCardRow({
                 <Caption color="subtext" style={styles.metricLabel}>
                   {t('finance.credit_limit').toUpperCase()}
                 </Caption>
-                <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '600' }]}>
+                <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '600' }]}>
                   {creditLimit ? formatFinanceAmount(creditLimit) : '—'}
                 </Body>
               </View>
@@ -237,10 +238,10 @@ function AccountCardRow({
                   {t('finance.current_balance').toUpperCase()}
                 </Caption>
                 <Body
+                  className={account.balance < 0 ? 'text-danger' : 'text-text'}
                   style={[
                     styles.metricValue,
                     {
-                      color: account.balance < 0 ? colors.danger : colors.text,
                       fontWeight: '700',
                     },
                   ]}
@@ -255,7 +256,7 @@ function AccountCardRow({
                   <Caption color="subtext" style={styles.metricLabel}>
                     {t('finance.child_credit_debt').toUpperCase()}
                   </Caption>
-                  <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '600' }]}>
+                  <Body className="text-danger" style={[styles.metricValue, { fontWeight: '600' }]}>
                     {formatFinanceAmount(totalCreditDebt)}
                   </Body>
                 </View>
@@ -264,7 +265,7 @@ function AccountCardRow({
                   <Caption color="subtext" style={styles.metricLabel}>
                     {t('finance.account_type').toUpperCase()}
                   </Caption>
-                  <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+                  <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '500' }]}>
                     {getAccountTypeLabel(account.type)}
                   </Body>
                 </View>
@@ -277,10 +278,10 @@ function AccountCardRow({
                     {t('finance.available_credit').toUpperCase()}
                   </Caption>
                   <Body
+                    className={(remainingAfterCredit ?? 0) < 0 ? 'text-danger' : 'text-primary'}
                     style={[
                       styles.metricValue,
                       {
-                        color: (remainingAfterCredit ?? 0) < 0 ? colors.danger : colors.primary,
                         fontWeight: '700',
                       },
                     ]}
@@ -293,7 +294,7 @@ function AccountCardRow({
                   <Caption color="subtext" style={styles.metricLabel}>
                     {t('finance.currency').toUpperCase()}
                   </Caption>
-                  <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+                  <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '500' }]}>
                     {account.currency?.toUpperCase() || 'EUR'}
                   </Body>
                 </View>
@@ -305,15 +306,15 @@ function AccountCardRow({
         {/* Credit Progress & Auto-Debit Tag */}
         {isCredit && creditLimit ? (
           <View style={styles.progressContainer}>
-            <View style={[styles.track, { backgroundColor: colors.border }]}>
+            <View style={styles.track} className="bg-border">
               <View
                 style={[
                   styles.bar,
                   {
                     width: `${Math.min(100, creditPercent)}%`,
-                    backgroundColor: colors.danger,
                   },
                 ]}
+                className="bg-danger"
               />
             </View>
             <View style={styles.progressFooter}>
@@ -321,7 +322,7 @@ function AccountCardRow({
                 {`${creditPercent}% ${t('finance.spent')} · ${t('finance.credit_limit')}: ${formatFinanceAmount(creditLimit)}`}
               </Caption>
               {parentAccount ? (
-                <View style={[styles.autoDebitPill, { backgroundColor: colors.inputBg ?? colors.card }]}>
+                <View style={styles.autoDebitPill} className="bg-input-bg">
                   <CornerDownRight size={12} color={colors.subtext} style={{ marginRight: 4 }} />
                   <Caption color="subtext" style={{ fontSize: 11, fontWeight: '600' }}>
                     {t('finance.credit_auto_debit', { account: parentAccount.name })}
@@ -341,6 +342,7 @@ const ACCOUNT_ITEM_HEIGHT = 138;
 
 export function AccountsScreen() {
   const readyMarked = useRef(false);
+  // useTheme remainder: shadowColor uses the theme token (no bridge utility for shadows).
   const { colors } = useTheme();
   const { isLoading, accounts } = useFinanceAccountsData();
 
@@ -482,12 +484,11 @@ export function AccountsScreen() {
         {accounts.length > 0 ? (
           <View style={styles.topSummaryWrapper}>
             <View
+              className="border-border bg-card"
               style={[
                 styles.summaryCard,
                 {
-                  borderColor: colors.border,
-                  backgroundColor: colors.card,
-                  shadowColor: '#000',
+                  shadowColor: colors.shadow ?? '#000',
                 },
               ]}
             >
@@ -495,22 +496,20 @@ export function AccountsScreen() {
                 <Caption color="subtext" style={styles.summaryLabel}>
                   {t('finance.total_accounts_balance').toUpperCase()}
                 </Caption>
-                <Body style={[styles.summaryTotalAmount, { color: colors.text }]}>
+                <Body className="text-text" style={styles.summaryTotalAmount}>
                   {formatFinanceAmount(totals.totalLiquid)}
                 </Body>
               </View>
 
-              <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+              <View style={styles.summaryDivider} className="bg-border" />
 
               <View style={styles.summaryCol}>
                 <Caption color="subtext" style={styles.summaryLabel}>
                   {t('finance.total_credit_debt').toUpperCase()}
                 </Caption>
                 <Body
-                  style={[
-                    styles.summaryTotalAmount,
-                    { color: totals.totalCredit > 0 ? colors.danger : colors.text },
-                  ]}
+                  className={totals.totalCredit > 0 ? 'text-danger' : 'text-text'}
+                  style={styles.summaryTotalAmount}
                 >
                   {formatFinanceAmount(totals.totalCredit)}
                 </Body>

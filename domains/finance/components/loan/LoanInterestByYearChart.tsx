@@ -1,7 +1,6 @@
 import { getLocale, t } from '@/i18n';
 import { Body, Micro } from '@/shared/ui/components';
 import { Card } from '@/shared/ui/components/Card';
-import { useTheme } from '@/shared/ui/theme';
 import React, { useMemo } from 'react';
 import { View } from 'react-native';
 
@@ -41,8 +40,6 @@ export function LoanInterestByYearChart({
   feeTotal,
   events,
 }: LoanInterestByYearChartProps) {
-  const { colors } = useTheme();
-
   // Derive per-year fees from the amortization events. This mirrors
   // the engine contract: each event's fee amount = amount * (percentage
   // value / 100) for percentage fees, or the fixed value for fixed
@@ -121,15 +118,15 @@ export function LoanInterestByYearChart({
       )}
 
       <View
+        className="bg-card"
         style={{
-          backgroundColor: colors.card,
           borderRadius: 6,
           paddingHorizontal: 10,
           paddingVertical: 6,
           marginTop: 4,
         }}
       >
-        <Body style={{ fontSize: 11, color: colors.subtext, fontStyle: 'italic' }}>
+        <Body color="subtext" style={{ fontSize: 11, fontStyle: 'italic' }}>
           {t('finance.loan_fee_disclaimer')}
         </Body>
       </View>

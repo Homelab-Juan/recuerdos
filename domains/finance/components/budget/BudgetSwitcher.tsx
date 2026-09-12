@@ -13,6 +13,8 @@ import {
 import { CreateBudgetModal } from '../create/CreateBudgetModal';
 
 export function BudgetSwitcher({ compact }: { compact?: boolean }) {
+  // useTheme remainder: lucide icon `color` props take strings, not vars;
+  // the active picker highlight is a translucent primary blend (no bridge var).
   const { colors } = useTheme();
   const { budgets } = useBudgets();
   const { active } = useActiveBudgetRow();
@@ -59,7 +61,8 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
         <Pressable
           onPress={handleSync}
           disabled={syncing || !active}
-          style={[styles.syncButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: syncing || !active ? 0.5 : 1 }]}
+          className="border-border bg-card"
+          style={[styles.syncButton, { opacity: syncing || !active ? 0.5 : 1 }]}
           accessibilityRole="button"
           accessibilityLabel={t('finance.budget_sync')}
         >
@@ -70,7 +73,8 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
           <Pressable
             onPress={() => setShowPicker((p) => !p)}
             accessibilityRole="button"
-            style={[styles.switcher, { borderColor: colors.border, backgroundColor: colors.card }]}
+            className="border-border bg-card"
+            style={styles.switcher}
           >
             <Body numberOfLines={1} style={styles.switcherLabel}>
               {active ? active.name : t('finance.no_active_budget')}
@@ -86,14 +90,18 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
           <Pressable
             onPress={handleSync}
             disabled={syncing || !active}
-            style={[styles.syncButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: syncing || !active ? 0.5 : 1 }]}
+            className="border-border bg-card"
+            style={[styles.syncButton, { opacity: syncing || !active ? 0.5 : 1 }]}
             accessibilityRole="button"
             accessibilityLabel={t('finance.budget_sync')}
           >
             <RefreshCw size={16} color={colors.subtext} />
           </Pressable>
           {showPicker ? (
-            <View style={[styles.pickerDropdown, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <View
+              className="border-border bg-card"
+              style={[styles.pickerDropdown, { shadowColor: colors.shadow }]}
+            >
               {items.length === 0 ? (
                 <View style={styles.emptyItem}>
                   <Micro color="subtext">{t('finance.no_budgets')}</Micro>
@@ -172,7 +180,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     zIndex: 200,
     elevation: 8,
-    shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },

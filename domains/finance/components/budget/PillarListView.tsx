@@ -4,7 +4,6 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
-import { useTheme } from '@/shared/ui/theme';
 
 import { useBudgetPillarViewData, type BudgetTreeNode } from '../../hooks';
 import { formatFinanceAmount } from '../../utils';
@@ -205,20 +204,19 @@ function PillarSection({
   totals,
   onRowPress,
 }: PillarRowSectionProps) {
-  const { colors } = useTheme();
   const accentColor = PILLAR_COLORS[pillar];
 
   if (rows.length === 0) return null;
 
   return (
     <View style={styles.section}>
-      <View style={[styles.sectionHeader, { borderBottomColor: colors.border }]}>
+      <View className="border-border" style={styles.sectionHeader}>
         <View style={[styles.pillarDot, { backgroundColor: accentColor }]} />
-        <Body style={[styles.pillarLabel, { color: colors.text }]}>
+        <Body style={styles.pillarLabel}>
           {pillarLabel(pillar).toUpperCase()}
         </Body>
         <View style={styles.spacer} />
-        <Body style={[styles.totalsLabel, { color: colors.subtext }]}>
+        <Body color="subtext" style={styles.totalsLabel}>
           {formatFinanceAmount(totals.realized)} / {formatFinanceAmount(totals.planned)}
         </Body>
       </View>

@@ -25,6 +25,9 @@ type Props = {
  * the badges themselves.
  */
 export function TransactionAttributeBadge({ tx }: Props) {
+  // useTheme remainder: Badge style passthrough takes string values, not
+  // vars (Badge has no className prop); cardAlt override keeps the pill
+  // distinct from the default neutral tone.
   const { colors } = useTheme();
   if (!tx.excludeFromBudget && tx.cycleAttributionStatus !== 'unattributed') {
     return null;

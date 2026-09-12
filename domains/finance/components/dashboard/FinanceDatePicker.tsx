@@ -1,6 +1,5 @@
 import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
-import { useTheme } from '@/shared/ui/theme';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatFinanceMonthLabel } from '../../utils';
@@ -20,26 +19,24 @@ export function FinanceDatePicker({
   onPrevYear,
   onNextYear,
 }: FinanceDatePickerProps) {
-  const { colors } = useTheme();
-
   const formattedMonth = useMemo(() => {
     return formatFinanceMonthLabel(monthKey, 'picker');
   }, [monthKey]);
 
   return (
-    <View style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.card }]}>
+    <View className="border-border bg-card" style={styles.pill}>
       <Pressable onPress={onPrevYear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Año anterior" style={styles.arrowButton}>
-        <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u00AB'}</Text>
+        <Text className="text-subtext" style={styles.arrowText}>{'\u00AB'}</Text>
       </Pressable>
       <Pressable onPress={onPrevMonth} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('finance.previous_month')} style={styles.arrowButton}>
-        <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u2039'}</Text>
+        <Text className="text-subtext" style={styles.arrowText}>{'\u2039'}</Text>
       </Pressable>
       <Body style={styles.monthLabel}>{formattedMonth}</Body>
       <Pressable onPress={onNextMonth} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('finance.next_month')} style={styles.arrowButton}>
-        <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u203A'}</Text>
+        <Text className="text-subtext" style={styles.arrowText}>{'\u203A'}</Text>
       </Pressable>
       <Pressable onPress={onNextYear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Año siguiente" style={styles.arrowButton}>
-        <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u00BB'}</Text>
+        <Text className="text-subtext" style={styles.arrowText}>{'\u00BB'}</Text>
       </Pressable>
     </View>
   );

@@ -134,6 +134,12 @@ export function TransactionsSheet({
   onRestoreForThisMonth,
   hasMonthOverride = false,
 }: TransactionsSheetProps) {
+  // useTheme remainder: lucide icon color props take strings, not vars
+  // (chevrons use colors.subtext); swatch backgroundColor is the dynamic
+  // pillar/category data color prop (theme-stable by design, see theming.md
+  // §5 Option D); progressColor is a data-state color whose over-budget
+  // '#8a3a34' is intentionally identical across themes; the pending-row
+  // pressed overlay is transient interaction feedback kept as-is.
   const { colors } = useTheme();
 
   const { transactions, isLoading: txLoading } = useTransactions({ monthKey });
@@ -504,7 +510,7 @@ export function TransactionsSheet({
         ) : (
           <>
             {/* Progress bar — red-shifted if over 100%. */}
-            <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+            <View className="bg-border" style={styles.progressTrack}>
               <View
                 style={[
                   styles.progressFill,
@@ -621,6 +627,8 @@ function PendingRecurringRow({
   accountName?: string;
   isActionable: boolean;
 }) {
+  // useTheme remainder: lucide chevron icon color prop takes a string, not a var.
+  const { colors } = useTheme();
   const isIncome = item.kind === 'income';
   const pendingAmount = item.amount - item.actualAmount;
 
@@ -686,7 +694,7 @@ function PendingRecurringRow({
         }}
         trailing={
           <View style={styles.chevron}>
-            <ChevronRight size={18} color="#999" />
+            <ChevronRight size={18} color={colors.subtext} />
           </View>
         }
       />

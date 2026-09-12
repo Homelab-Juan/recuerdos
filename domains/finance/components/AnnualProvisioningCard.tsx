@@ -2,24 +2,22 @@ import { useState } from 'react'
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native'
 import { Badge, Body, Button, Caption, IconButton, Micro } from '@/shared/ui/components'
 import { formatFinanceAmount, provisioningFlagFor } from '../utils'
-import { useTheme } from '@/shared/ui/theme'
 import { t, getLocale } from '@/i18n'
 import type { AnnualProvisioning } from '../hooks/useAnnualProvisioning'
 import { nextOccurrenceForRecurring } from '../utils'
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
 
 export function AnnualProvisioningCard({ data, onTopUp }: { data: AnnualProvisioning; onTopUp?: (amount: number) => void }) {
-  const { colors } = useTheme()
   const [expanded, setExpanded] = useState(true)
   const formatDay = (key: string) => new Intl.DateTimeFormat(getLocale() === 'es' ? 'es' : 'en', { day: 'numeric', month: 'short' }).format(new Date(`${key}T12:00:00`))
   const status = (value: string) => t(`finance.annual_status_${value}` as never)
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View className="border-border bg-card" style={styles.card}>
       <Pressable onPress={() => setExpanded((p) => !p)} style={styles.header} accessibilityRole="button" accessibilityLabel={t('finance.annual_provisioning')}>
         <View style={styles.headerTitleRow}>
           <Micro color="subtext">{t('finance.annual_provisioning').toUpperCase()}</Micro>
-          <Body style={{ color: colors.primary, fontWeight: '800' }}>{formatFinanceAmount(data.heroQuota)}</Body>
+          <Body color="primary" style={{ fontWeight: '800' }}>{formatFinanceAmount(data.heroQuota)}</Body>
         </View>
         <IconButton
           icon={expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -39,7 +37,7 @@ export function AnnualProvisioningCard({ data, onTopUp }: { data: AnnualProvisio
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.gridScroll}>
             {data.yearPlan.months.map((month) => (
-              <View key={month.monthKey} style={[styles.month, { backgroundColor: colors.inputBg ?? colors.card }]}>
+              <View key={month.monthKey} className="bg-input-bg" style={styles.month}>
                 <Caption color="subtext" style={{ fontSize: 11 }}>{month.monthKey.slice(5)}</Caption>
                 <Body style={{ fontSize: 13, fontWeight: '600' }}>{formatFinanceAmount(month.total)}</Body>
               </View>
@@ -57,7 +55,7 @@ export function AnnualProvisioningCard({ data, onTopUp }: { data: AnnualProvisio
             data.obligations.map(({ parent, children, cycle }) => {
               const flag = provisioningFlagFor(cycle)
               return (
-                <View key={parent.id} style={[styles.obligation, { borderTopColor: colors.border }]}>
+                <View key={parent.id} className="border-t-border" style={styles.obligation}>
                   <View style={styles.obligationHeader}>
                     <View style={{ flex: 1, gap: 2 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -72,7 +70,7 @@ export function AnnualProvisioningCard({ data, onTopUp }: { data: AnnualProvisio
                       <Caption color="subtext">{t('finance.annual_provisioning_total')}: {formatFinanceAmount(children.reduce((sum, child) => sum + child.amount, 0))} · {status(cycle.state)}</Caption>
                       <Caption color="subtext">{t('finance.annual_next_due')}: {children[0] ? formatDay(children.map((child) => nextDayKey(child)).sort()[0]!) : '—'} · {t('finance.annual_shortfall')}: {formatFinanceAmount(cycle.shortfall)}</Caption>
                     </View>
-                    <Body style={{ color: colors.primary, fontWeight: '700' }}>
+                    <Body color="primary" style={{ fontWeight: '700' }}>
                       {formatFinanceAmount(cycle.plannedMonthly)}
                     </Body>
                   </View>

@@ -68,6 +68,7 @@ function FriendSelectorItem({
   cascadeSources: CascadeSourceInfo[];
   onSelect: () => void;
 }) {
+  // useTheme remainder: lucide icon `color` props take plain strings, not classNames.
   const { colors } = useTheme();
 
   const isDisabled = visibilityState !== 'none';
@@ -81,6 +82,13 @@ function FriendSelectorItem({
   return (
     <Pressable
       onPress={isDisabled ? undefined : onSelect}
+      className={
+        isSelected
+          ? 'bg-primary-soft border-primary'
+          : visibilityState === 'cascade'
+            ? 'bg-card border-accent'
+            : 'bg-card border-border'
+      }
       style={({ pressed }) => [
         {
           flexDirection: 'row',
@@ -89,12 +97,6 @@ function FriendSelectorItem({
           borderWidth: 1.5,
           paddingHorizontal: 12,
           paddingVertical: 10,
-          backgroundColor: isSelected ? colors.primarySoft : colors.card,
-          borderColor: isSelected
-            ? colors.primary
-            : visibilityState === 'cascade'
-              ? colors.accent
-            : colors.border,
           opacity: pressed && !isDisabled ? 0.75 : isDisabled ? 0.65 : 1,
         },
       ]}
@@ -112,6 +114,7 @@ function FriendSelectorItem({
         />
       ) : (
         <View
+          className="bg-primary-soft border-primary"
           style={{
             width: 36,
             height: 36,
@@ -119,8 +122,6 @@ function FriendSelectorItem({
             alignItems: 'center',
             justifyContent: 'center',
             borderWidth: 1,
-            backgroundColor: colors.primarySoft,
-            borderColor: colors.primary,
             marginRight: 10,
           }}
         >
@@ -135,7 +136,7 @@ function FriendSelectorItem({
           {getFriendDisplayName(friend)}
         </Body>
         {cascadeLabel && (
-          <Micro style={{ color: colors.subtext, marginTop: 2 }}>
+          <Micro color="subtext" style={{ marginTop: 2 }}>
             {cascadeLabel}
           </Micro>
         )}
@@ -162,6 +163,7 @@ function CascadedGrantRow({
   friendName: string;
   cascadeSources: CascadeSourceInfo[];
 }) {
+  // useTheme remainder: lucide icon `color` prop takes a plain string, not a className.
   const { colors } = useTheme();
   const subtitle = cascadeSources
     .map((s) => s.rootEntityName)
@@ -209,8 +211,6 @@ function GrantRow({
 }
 
 export function ShareEntitySheet({ visible, onClose, entity, entityType }: ShareEntitySheetProps) {
-  const { colors } = useTheme();
-
   // Use the appropriate hook based on entity type. The hooks accept
   // slightly different args but expose the same return shape, so we
   // route through a small wrapper to keep the body type-uniform.

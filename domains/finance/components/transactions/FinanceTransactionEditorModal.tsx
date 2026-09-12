@@ -60,6 +60,8 @@ export function FinanceTransactionEditorModal({
   onSplit,
 }: FinanceTransactionEditorModalProps) {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: Input placeholderTextColor takes a string value,
+  // not a var.
   const { colors } = useTheme();
   const router = useRouter();
   // Receipt extraction (subtask 09 + 12)
@@ -320,7 +322,7 @@ export function FinanceTransactionEditorModal({
                 />
               )}
               {section.direction === 'withdrawal' && form.insufficientFundsMessage ? (
-                <Body style={{ color: colors.danger, marginTop: 8 }}>{form.insufficientFundsMessage}</Body>
+                <Body color="danger" style={{ marginTop: 8 }}>{form.insufficientFundsMessage}</Body>
               ) : null}
             </SheetSection>
           )

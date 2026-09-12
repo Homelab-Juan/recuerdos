@@ -8,7 +8,6 @@ import { IconButton } from '@/shared/ui/components/IconButton'
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
-import { useTheme } from '@/shared/ui/theme'
 import type {
   EmergencyFundAccountBalance,
   EmergencyFundAllocation,
@@ -39,7 +38,6 @@ export function EmergencyFundTopUpSheet({
   currentAllocations,
   prefillAmount,
 }: EmergencyFundTopUpSheetProps) {
-  const { colors } = useTheme()
   const [scope, setScope] = useState<'all' | 'selected'>('all')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [distributionValues, setDistributionValues] = useState<Record<string, string>>({})
@@ -122,7 +120,7 @@ export function EmergencyFundTopUpSheet({
               onChange={(value) => setScope(value)}
             />
             {scope === 'selected' && (
-              <View style={{ marginTop: 12, marginLeft: 4, paddingLeft: 12, borderLeftWidth: 3, borderLeftColor: colors.primary }}>
+              <View className="border-l-primary" style={{ marginTop: 12, marginLeft: 4, paddingLeft: 12, borderLeftWidth: 3 }}>
                 <ChipGroup<string>
                   multiValue={selectedIds}
                   onMultiChange={setSelectedIds}
@@ -153,7 +151,7 @@ export function EmergencyFundTopUpSheet({
             </View>
             <View style={{ gap: 10, marginTop: 4 }}>
               {selectedBalances.map((account) => (
-                <View key={String(account.accountId)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 4 }}>
+                <View key={String(account.accountId)} className="border-b-border" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, paddingVertical: 4 }}>
                   <View style={{ flex: 1 }}>
                     <Body>{account.name}</Body>
                   </View>

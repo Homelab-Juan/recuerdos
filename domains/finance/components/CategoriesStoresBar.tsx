@@ -6,17 +6,22 @@ import { FolderTree, Store } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 export function CategoriesStoresBar() {
+  // useTheme remainder: lucide icon color props take strings, not vars;
+  // `colors.primary + '18'` is a runtime translucent tint derived from the
+  // theme color (no bridge equivalent); the pressed-state background toggle
+  // is runtime state that cannot be a static className; radius tokens are
+  // structural, not colors.
   const { colors, tokens } = useTheme();
   const router = useRouter();
   return (
     <View style={styles.container}>
       <Pressable
         onPress={() => router.push('/finance/categories')}
+        className="border-border"
         style={({ pressed }) => [
           styles.button,
           {
             borderRadius: tokens.radius.md,
-            borderColor: colors.border,
             backgroundColor: pressed ? colors.card : (colors.cardAlt ?? colors.card),
             opacity: pressed ? 0.75 : 1,
           },
@@ -31,11 +36,11 @@ export function CategoriesStoresBar() {
       </Pressable>
       <Pressable
         onPress={() => router.push('/finance/stores')}
+        className="border-border"
         style={({ pressed }) => [
           styles.button,
           {
             borderRadius: tokens.radius.md,
-            borderColor: colors.border,
             backgroundColor: pressed ? colors.card : (colors.cardAlt ?? colors.card),
             opacity: pressed ? 0.75 : 1,
           },

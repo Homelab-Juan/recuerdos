@@ -67,6 +67,7 @@ export function BudgetRuleFormModal({
   onArchive,
 }: BudgetRuleFormModalProps) {
   const { showConfirm } = useConfirm();
+  // useTheme remainder: ChipGroup selectedTint takes a plain color string, not a className.
   const { colors } = useTheme();
   const isEdit = mode === "edit";
   const editForm = isEditForm(form) ? form : null;

@@ -1,7 +1,6 @@
 import { t } from '@/i18n';
 import { Body, Micro } from '@/shared/ui/components';
 import { Card } from '@/shared/ui/components/Card';
-import { useTheme } from '@/shared/ui/theme';
 import React from 'react';
 import { View } from 'react-native';
 
@@ -12,8 +11,6 @@ type LoanRatePeriodsListProps = {
 };
 
 export function LoanRatePeriodsList({ tranches }: LoanRatePeriodsListProps) {
-  const { colors } = useTheme();
-
   if (tranches.length === 0) {
     return (
       <Body style={{ fontSize: 12, opacity: 0.6, paddingVertical: 8 }}>

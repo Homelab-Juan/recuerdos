@@ -22,6 +22,8 @@ function daysUntil(dayKey: string): number {
 }
 
 export function LoanReviewBanner({ kind, dayKey, onAccept, onDismiss }: LoanReviewBannerProps) {
+  // useTheme remainder: lucide icon color props take strings, not vars;
+  // radius tokens are structural, not colors.
   const { colors, tokens } = useTheme();
   const days = daysUntil(dayKey);
 
@@ -33,19 +35,18 @@ export function LoanReviewBanner({ kind, dayKey, onAccept, onDismiss }: LoanRevi
   const tint = isOverdue
     ? colors.danger ?? colors.border
     : colors.actionEdit;
-  const backgroundTint = isOverdue
-    ? colors.dangerSoft ?? colors.card
-    : colors.primarySoft ?? colors.card;
+  const toneClass = isOverdue
+    ? 'border-danger bg-danger-soft'
+    : 'border-action-edit bg-primary-soft';
 
   return (
     <View
+      className={toneClass}
       style={{
-        backgroundColor: backgroundTint,
         borderRadius: tokens.radius.md,
         paddingHorizontal: 12,
         paddingVertical: 10,
         borderWidth: 1,
-        borderColor: tint,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,

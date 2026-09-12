@@ -16,15 +16,17 @@ export function CycleBoundarySeparator({
   onShift,
   isShifting,
 }: CycleBoundarySeparatorProps) {
+  // useTheme remainder: lucide chevron icon colors take string values,
+  // not vars.
   const { colors } = useTheme();
   const isOpen = boundary.cycleStatus === 'open';
 
   return (
     <View style={{ paddingVertical: 4 }}>
       <View
+        className="bg-primary"
         style={{
           height: 1,
-          backgroundColor: colors.primary,
           opacity: 0.4,
           marginBottom: 6,
         }}
@@ -39,14 +41,14 @@ export function CycleBoundarySeparator({
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
           <View
+            className="bg-primary"
             style={{
               width: 8,
               height: 8,
               borderRadius: 4,
-              backgroundColor: colors.primary,
             }}
           />
-          <Caption style={{ color: colors.primary, fontWeight: '600' }} numberOfLines={1}>
+          <Caption color="primary" style={{ fontWeight: '600' }} numberOfLines={1}>
             {t('finance.cycle_boundary_label')
               .replace('{account}', boundary.accountName)
               .replace('{start}', boundary.cycleStartDayKey)
@@ -59,13 +61,12 @@ export function CycleBoundarySeparator({
             <Pressable
               onPress={() => onShift(boundary.cycleId, -1)}
               disabled={isShifting}
+              className="border-border bg-card"
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 4,
                 borderRadius: 6,
                 borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.card,
                 opacity: isShifting ? 0.5 : 1,
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -78,13 +79,12 @@ export function CycleBoundarySeparator({
             <Pressable
               onPress={() => onShift(boundary.cycleId, 1)}
               disabled={isShifting}
+              className="border-border bg-card"
               style={{
                 paddingHorizontal: 8,
                 paddingVertical: 4,
                 borderRadius: 6,
                 borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.card,
                 opacity: isShifting ? 0.5 : 1,
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -98,9 +98,9 @@ export function CycleBoundarySeparator({
         ) : null}
       </View>
       <View
+        className="bg-primary"
         style={{
           height: 1,
-          backgroundColor: colors.primary,
           opacity: 0.4,
           marginTop: 6,
         }}

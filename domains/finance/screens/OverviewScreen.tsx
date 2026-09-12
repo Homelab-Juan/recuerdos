@@ -31,6 +31,7 @@ import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 
 export function OverviewScreen() {
   const readyMarked = useRef(false);
+  // useTheme remainder: lucide icon `color` props take strings, not vars.
   const { colors } = useTheme();
   const router = useRouter();
 
@@ -101,7 +102,7 @@ export function OverviewScreen() {
       <DataCardSection style={styles.sectionCard} density="compact">
         <View style={styles.cardHeader}>
           <View style={styles.headerLeft}>
-            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+            <View style={styles.iconBadge} className="bg-input-bg">
               <Wallet size={16} color={colors.primary} />
             </View>
             <TitleM style={styles.itemTitle}>{t('finance.total_balance').toUpperCase()}</TitleM>
@@ -129,10 +130,8 @@ export function OverviewScreen() {
               {t('finance.total').toUpperCase()}
             </Caption>
             <Body
-              style={[
-                styles.metricValue,
-                { color: netWorth < 0 ? colors.danger : colors.text, fontWeight: '700' },
-              ]}
+              className={netWorth < 0 ? 'text-danger' : 'text-text'}
+              style={[styles.metricValue, { fontWeight: '700' }]}
             >
               {signedAmount(netWorth)}
             </Body>
@@ -145,10 +144,8 @@ export function OverviewScreen() {
               {t('finance.balance_checking_net').toUpperCase()}
             </Caption>
             <Body
-              style={[
-                styles.metricValue,
-                { color: availableAfterObligations < 0 ? colors.danger : colors.text, fontWeight: '700' },
-              ]}
+              className={availableAfterObligations < 0 ? 'text-danger' : 'text-text'}
+              style={[styles.metricValue, { fontWeight: '700' }]}
             >
               {signedAmount(availableAfterObligations)}
             </Body>
@@ -157,7 +154,7 @@ export function OverviewScreen() {
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.balance_savings').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.success, fontWeight: '700' }]}>
+            <Body className="text-success" style={[styles.metricValue, { fontWeight: '700' }]}>
               {signedAmount(savingsAndInvestments)}
             </Body>
             <Micro color="subtext">
@@ -176,7 +173,7 @@ export function OverviewScreen() {
         >
           <View style={styles.cardHeader}>
             <View style={styles.headerLeft}>
-              <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+              <View style={styles.iconBadge} className="bg-input-bg">
                 <Calendar size={16} color={colors.primary} />
               </View>
               <TitleM style={styles.itemTitle}>{t('finance.month').toUpperCase()}</TitleM>
@@ -188,7 +185,7 @@ export function OverviewScreen() {
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.income').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.success, fontWeight: '700' }]}>
+            <Body className="text-success" style={[styles.metricValue, { fontWeight: '700' }]}>
               {hasData ? formatFinanceAmount(monthIncome) : placeholder}
             </Body>
           </View>
@@ -196,7 +193,7 @@ export function OverviewScreen() {
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.expense').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+            <Body className="text-danger" style={[styles.metricValue, { fontWeight: '700' }]}>
               {hasData ? formatFinanceAmount(monthExpense) : placeholder}
             </Body>
           </View>
@@ -204,21 +201,16 @@ export function OverviewScreen() {
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.credit_expense').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.primary, fontWeight: '700' }]}>
+            <Body className="text-primary" style={[styles.metricValue, { fontWeight: '700' }]}>
               {areCyclesResolved ? formatFinanceAmount(creditCycleAccrued) : placeholder}
             </Body>
           </View>
         </View>
         <View style={styles.progressContainer}>
-          <View style={[styles.track, { backgroundColor: colors.border }]}>
+          <View className="bg-border" style={styles.track}>
             <View
-              style={[
-                styles.bar,
-                {
-                  width: `${monthBudgetConsumedPct}%`,
-                  backgroundColor: monthOverBudget ? colors.danger : colors.primary,
-                },
-              ]}
+              className={monthOverBudget ? 'bg-danger' : 'bg-primary'}
+              style={[styles.bar, { width: `${monthBudgetConsumedPct}%` }]}
             />
           </View>
           <View style={styles.progressFooter}>
@@ -233,7 +225,7 @@ export function OverviewScreen() {
       <DataCardSection style={styles.sectionCard} density="compact">
         <View style={styles.cardHeader}>
           <View style={styles.headerLeft}>
-            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+            <View style={styles.iconBadge} className="bg-input-bg">
               <Landmark size={16} color={colors.primary} />
             </View>
             <TitleM style={styles.itemTitle}>{t('finance.loans_total_label').toUpperCase()}</TitleM>
@@ -253,7 +245,7 @@ export function OverviewScreen() {
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.loans_total').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.text, fontWeight: '700' }]}>
+            <Body className="text-text" style={[styles.metricValue, { fontWeight: '700' }]}>
               {amount(loansTotalRemaining)}
             </Body>
           </View>
@@ -261,7 +253,7 @@ export function OverviewScreen() {
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.loans_monthly').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+            <Body className="text-danger" style={[styles.metricValue, { fontWeight: '700' }]}>
               {amount(loansMonthlyPayment)}
             </Body>
           </View>
@@ -272,7 +264,7 @@ export function OverviewScreen() {
       <DataCardSection style={styles.sectionCard} density="compact">
         <View style={styles.cardHeader}>
           <View style={styles.headerLeft}>
-            <View style={[styles.iconBadge, { backgroundColor: colors.inputBg ?? colors.card }]}>
+            <View style={styles.iconBadge} className="bg-input-bg">
               <Receipt size={16} color={colors.primary} />
             </View>
             <TitleM style={styles.itemTitle}>{t('finance.recurring_title').toUpperCase()}</TitleM>
@@ -292,7 +284,7 @@ export function OverviewScreen() {
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.recurring_budget').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.text, fontWeight: '700' }]}>
+            <Body className="text-text" style={[styles.metricValue, { fontWeight: '700' }]}>
               {amount(recurringBudget)}
             </Body>
           </View>
@@ -300,21 +292,16 @@ export function OverviewScreen() {
             <Caption color="subtext" style={styles.metricLabel}>
               {t('finance.recurring_actual').toUpperCase()}
             </Caption>
-            <Body style={[styles.metricValue, { color: colors.danger, fontWeight: '700' }]}>
+            <Body className="text-danger" style={[styles.metricValue, { fontWeight: '700' }]}>
               {amount(recurringActual)}
             </Body>
           </View>
         </View>
         <View style={styles.progressContainer}>
-          <View style={[styles.track, { backgroundColor: colors.border }]}>
+          <View className="bg-border" style={styles.track}>
             <View
-              style={[
-                styles.bar,
-                {
-                  width: `${recurringConsumedPct}%`,
-                  backgroundColor: recurringOverBudget ? colors.danger : colors.primary,
-                },
-              ]}
+              className={recurringOverBudget ? 'bg-danger' : 'bg-primary'}
+              style={[styles.bar, { width: `${recurringConsumedPct}%` }]}
             />
           </View>
           <View style={styles.progressFooter}>

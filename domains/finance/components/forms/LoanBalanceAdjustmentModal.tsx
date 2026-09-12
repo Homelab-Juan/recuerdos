@@ -5,7 +5,6 @@ import { Body, Caption, Input } from '@/shared/ui/components';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
-import { useTheme } from '@/shared/ui/theme';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -38,7 +37,6 @@ export function LoanBalanceAdjustmentModal({
   calculatedBalance,
   onSaved,
 }: LoanBalanceAdjustmentModalProps) {
-  const { colors } = useTheme();
   const [dayKey, setDayKey] = useState(toDayKey(new Date()));
   const [bankBalance, setBankBalance] = useState('');
   const [reason, setReason] = useState('');
@@ -129,7 +127,7 @@ export function LoanBalanceAdjustmentModal({
         <Input value={reason} onChangeText={setReason} placeholder={t('finance.loan_balance_adjustment_reason_placeholder')} />
       </SheetSection>
 
-      <View style={{ backgroundColor: colors.cardAlt, borderRadius: 12, padding: 12, gap: 4 }}>
+      <View className="bg-card-alt" style={{ borderRadius: 12, padding: 12, gap: 4 }}>
         <Body>{t('finance.loan_balance_adjustment_calculated', { amount: formatCurrency(calculatedBalance) })}</Body>
         {difference !== null ? (
           <Body>{t('finance.loan_balance_adjustment_difference', { amount: formatCurrency(difference) })}</Body>

@@ -1,6 +1,5 @@
 import { t } from "@/i18n";
 import { Body, SharedEditorModal } from "@/shared/ui/components";
-import { useTheme } from "@/shared/ui/theme";
 import { useWindowDimensions, Pressable, StyleSheet, View } from "react-native";
 
 import type { CreatePillar } from "../../hooks/useGlobalCreate";
@@ -28,7 +27,6 @@ export function PillarPickerModal({
   onClose,
   onPick,
 }: PillarPickerModalProps) {
-  const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const sheetWidth = Math.min(560, Math.max(320, windowWidth - horizontalPadding * 2));
@@ -47,17 +45,19 @@ export function PillarPickerModal({
           <Pressable
             key={p.id}
             onPress={() => onPick(p.id)}
+            className="bg-card"
             style={({ pressed }) => [
               styles.card,
               {
-                backgroundColor: colors.card,
+                // Theme-stable pillar palette (theming.md §5 Option D):
+                // intentionally identical across themes, kept as data.
                 borderColor: p.color,
                 opacity: pressed ? 0.85 : 1,
               },
             ]}
           >
             <Body style={styles.emoji}>{p.emoji}</Body>
-            <Body style={[styles.label, { color: colors.text }]}>
+            <Body style={styles.label}>
               {p.label}
             </Body>
           </Pressable>

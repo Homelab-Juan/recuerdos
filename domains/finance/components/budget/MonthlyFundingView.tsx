@@ -48,6 +48,9 @@ function getAccountIcon(type?: string) {
 }
 
 export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
+  // useTheme remainder: lucide icon `color` props take strings, not vars;
+  // `surface ?? inputBg`/`surface ?? card` blends have no single bridge var;
+  // `shadowColor` uses the shadow token.
   const { colors } = useTheme();
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const { preferences } = useFundingSourcePreferences();
@@ -106,11 +109,10 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
     <View accessibilityRole="summary" style={styles.container}>
       {/* Top Summary Card */}
       <View
+        className="border-border bg-card"
         style={[
           styles.summaryCard,
           {
-            borderColor: colors.border,
-            backgroundColor: colors.card,
             shadowColor: colors.shadow ?? '#000',
           },
         ]}
@@ -119,12 +121,12 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
           <Caption color="subtext" style={styles.summaryLabel}>
             {t('finance.monthly_required')}
           </Caption>
-          <Body style={[styles.summaryTotalAmount, { color: colors.text }]}>
+          <Body style={styles.summaryTotalAmount}>
             {formatFinanceAmount(model.totals.monthlyRequired)}
           </Body>
         </View>
 
-        <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+        <View className="bg-border" style={styles.summaryDivider} />
 
         <View style={styles.summaryCol}>
           <Caption color="subtext" style={styles.summaryLabel}>
@@ -132,10 +134,8 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
           </Caption>
           <View style={styles.transferRow}>
             <Body
-              style={[
-                styles.summaryTotalAmount,
-                { color: allFunded ? colors.success : colors.primary },
-              ]}
+              color={allFunded ? 'success' : 'primary'}
+              style={styles.summaryTotalAmount}
             >
               {formatFinanceAmount(model.totals.transferNeeded)}
             </Body>
@@ -147,7 +147,8 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
 
         <TouchableOpacity
           onPress={() => setShowPreferencesModal(true)}
-          style={[styles.configTriggerButton, { borderColor: colors.border, backgroundColor: colors.surface ?? colors.inputBg }]}
+          className="border-border"
+          style={[styles.configTriggerButton, { backgroundColor: colors.surface ?? colors.inputBg }]}
           accessibilityRole="button"
           accessibilityLabel={t('finance.customize_funding_sources')}
         >
@@ -158,11 +159,10 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
       {/* Suggested Transfers Card (when transfers are needed) */}
       {suggestedTransfers.length > 0 ? (
         <View
+          className="border-border bg-card"
           style={[
             styles.suggestedCard,
             {
-              borderColor: colors.border,
-              backgroundColor: colors.card,
               shadowColor: colors.shadow ?? '#000',
             },
           ]}
@@ -183,9 +183,10 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
             {suggestedTransfers.map((tx, idx) => (
               <View
                 key={`${tx.fromAccountId}-${tx.toAccountId}-${idx}`}
+                className={idx > 0 ? 'border-border' : undefined}
                 style={[
                   styles.suggestedRow,
-                  idx > 0 ? { borderTopWidth: 1, borderTopColor: colors.border } : null,
+                  idx > 0 ? { borderTopWidth: 1 } : null,
                 ]}
               >
                 <View style={styles.suggestedRoute}>
@@ -194,7 +195,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                   <ArrowRight size={14} color={colors.subtext} />
                   <Body style={{ fontWeight: '600' }}>{tx.toAccountName}</Body>
                 </View>
-                <Body style={[styles.suggestedAmount, { color: colors.primary }]}>
+                <Body color="primary" style={styles.suggestedAmount}>
                   {formatFinanceAmount(tx.amount)}
                 </Body>
               </View>
@@ -215,11 +216,10 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
             <View key={parentId} style={styles.groupContainer}>
               {/* Parent Account Card */}
               <View
+                className="border-border bg-card"
                 style={[
                   styles.accountCard,
                   {
-                    borderColor: colors.border,
-                    backgroundColor: colors.card,
                     shadowColor: colors.shadow ?? '#000',
                   },
                   children.length > 0 ? styles.parentCardWithChildren : null,
@@ -273,10 +273,8 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                       {parentRow.isCredit ? t('finance.credit_spent_this_month') : t('finance.current_balance')}
                     </Caption>
                     <Body
-                      style={[
-                        styles.metricValue,
-                        parentRow.currentBalance < 0 && { color: colors.danger },
-                      ]}
+                      color={parentRow.currentBalance < 0 ? 'danger' : 'text'}
+                      style={styles.metricValue}
                     >
                       {formatFinanceAmount(parentRow.isCredit ? Math.abs(parentRow.currentBalance) : parentRow.currentBalance)}
                     </Body>
@@ -311,14 +309,16 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                   >
                     <Caption color="subtext">{t('finance.send_to_account')}</Caption>
                     <Body
+                      color={
+                        parentNeedsTransfer
+                          ? 'primary'
+                          : parentRow.isCredit
+                            ? 'subtext'
+                            : 'success'
+                      }
                       style={[
                         styles.metricValue,
                         {
-                          color: parentNeedsTransfer
-                            ? colors.primary
-                            : parentRow.isCredit
-                              ? colors.subtext
-                              : colors.success,
                           fontWeight: parentNeedsTransfer ? '700' : '500',
                         },
                       ]}
@@ -353,10 +353,10 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                 return (
                   <View
                     key={childId}
+                    className="border-border"
                     style={[
                       styles.childCreditCard,
                       {
-                        borderColor: colors.border,
                         backgroundColor: colors.surface ?? colors.card,
                         shadowColor: colors.shadow ?? '#000',
                       },
@@ -367,10 +367,8 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                       <View style={styles.headerLeft}>
                         <CornerDownRight size={14} color={colors.subtext} style={{ marginRight: 2 }} />
                         <View
-                          style={[
-                            styles.iconBadge,
-                            { backgroundColor: colors.card },
-                          ]}
+                          className="bg-card"
+                          style={styles.iconBadge}
                         >
                           <ChildIcon size={14} color={colors.primary} />
                         </View>
@@ -378,7 +376,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                         <Badge tone="primary" label={t('finance.account_type_credit')} />
                       </View>
 
-                      <View style={[styles.autoDebitPill, { backgroundColor: colors.card }]}>
+                      <View className="bg-card" style={styles.autoDebitPill}>
                         <Caption color="subtext" style={styles.autoDebitText}>
                           {t('finance.credit_auto_debit', { account: parentRow.name })}
                         </Caption>
@@ -408,7 +406,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                         <Caption color="subtext">
                           {t('finance.credit_auto_charged', { account: parentRow.name })}
                         </Caption>
-                        <Body style={[styles.metricValue, { color: colors.subtext }]}>
+                        <Body color="subtext" style={styles.metricValue}>
                           {formatFinanceAmount(childSpent + childRow.monthlyRequired)}
                         </Body>
                       </View>
@@ -423,12 +421,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
 
       {/* Unallocated Expenses Callout */}
       {model.unallocated.monthlyRequired > 0 ? (
-        <View
-          style={[
-            styles.unallocatedCard,
-            { borderColor: colors.border, backgroundColor: colors.card },
-          ]}
-        >
+        <View className="border-border bg-card" style={styles.unallocatedCard}>
           <View style={styles.unallocatedHeader}>
             <Badge tone="danger" label="!" />
             <Body style={styles.accountName}>{t('finance.unallocated_planned')}</Body>

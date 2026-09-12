@@ -45,6 +45,8 @@ const WEALTH_TABS = createTabState({
 
 export function WealthScreen() {
   const readyMarked = useRef(false)
+  // useTheme remainder: lucide icon `color` props take strings, not vars;
+  // shadowColor uses the theme token (no bridge utility for shadows).
   const { colors } = useTheme()
   const { activeIndex: wealthTabIndex, handleChangeTab: handleWealthTabChange } = useUrlTab(WEALTH_TABS, '/finance/wealth')
     const { goals, assets, groups, assetContributions, reserves, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, createReserve, topUpEmergencyFund, drawDownFromReserve, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
@@ -190,12 +192,11 @@ export function WealthScreen() {
             {wealthTotals.savingsAccountsTotal > 0 || orderedSavingsGoals.length > 0 ? (
               <View style={styles.topSummaryWrapper}>
                 <View
+                  className="border-border bg-card"
                   style={[
                     styles.summaryCard,
                     {
-                      borderColor: colors.border,
-                      backgroundColor: colors.card,
-                      shadowColor: '#000',
+                      shadowColor: colors.shadow ?? '#000',
                     },
                   ]}
                 >
@@ -203,29 +204,29 @@ export function WealthScreen() {
                     <Caption color="subtext" style={styles.summaryLabel}>
                       {t('wealth.total_savings').toUpperCase()}
                     </Caption>
-                    <Body style={[styles.summaryTotalAmount, { color: colors.text }]}>
+                    <Body className="text-text" style={styles.summaryTotalAmount}>
                       {formatFinanceAmount(wealthTotals.savingsAccountsTotal)}
                     </Body>
                   </View>
 
-                  <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+                  <View className="bg-border" style={styles.summaryDivider} />
 
                   <View style={styles.summaryCol}>
                     <Caption color="subtext" style={styles.summaryLabel}>
                       {t('finance.allocated_to_goals').toUpperCase()}
                     </Caption>
-                    <Body style={[styles.summaryTotalAmount, { color: colors.primary }]}>
+                    <Body className="text-primary" style={styles.summaryTotalAmount}>
                       {formatFinanceAmount(totalAllocatedToGoals)}
                     </Body>
                   </View>
 
-                  <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+                  <View className="bg-border" style={styles.summaryDivider} />
 
                   <View style={styles.summaryCol}>
                     <Caption color="subtext" style={styles.summaryLabel}>
                       {t('finance.free_savings').toUpperCase()}
                     </Caption>
-                    <Body style={[styles.summaryTotalAmount, { color: colors.success }]}>
+                    <Body className="text-success" style={styles.summaryTotalAmount}>
                       {formatFinanceAmount(freeSavings)}
                     </Body>
                   </View>
@@ -288,18 +289,17 @@ export function WealthScreen() {
 
                       return (
                         <View style={styles.goalCardContainer}>
-                          <TouchableOpacity
-                            activeOpacity={0.75}
-                            onPress={() => setSelectedReserve(item.reserve)}
-                            style={[
-                              styles.itemCard,
-                              {
-                                borderColor: colors.border,
-                                backgroundColor: colors.card,
-                                shadowColor: '#000',
-                              },
-                            ]}
-                          >
+                            <TouchableOpacity
+                              activeOpacity={0.75}
+                              onPress={() => setSelectedReserve(item.reserve)}
+                              className="border-border bg-card"
+                              style={[
+                                styles.itemCard,
+                                {
+                                  shadowColor: colors.shadow ?? '#000',
+                                },
+                              ]}
+                            >
                             {/* Card Header */}
                             <View style={styles.cardHeader}>
                               <View style={styles.headerLeft}>
@@ -307,10 +307,8 @@ export function WealthScreen() {
                                   <GripVertical size={18} color={colors.subtext} />
                                 </View>
                                 <View
-                                  style={[
-                                    styles.iconBadge,
-                                    { backgroundColor: colors.primarySoft ?? colors.inputBg },
-                                  ]}
+                                  className="bg-primary-soft"
+                                  style={styles.iconBadge}
                                 >
                                   {isProvisioning ? <CalendarClock size={16} color={colors.primary} /> : <PiggyBank size={16} color={colors.primary} />}
                                 </View>
@@ -345,7 +343,7 @@ export function WealthScreen() {
                                 <Caption color="subtext" style={styles.metricLabel}>
                                   {t('wealth.current').toUpperCase()}
                                 </Caption>
-                                <Body style={[styles.metricValue, { color: colors.primary, fontWeight: '700' }]}>
+                                <Body className="text-primary" style={[styles.metricValue, { fontWeight: '700' }]}>
                                   {formatFinanceAmount(fund.totalAllocated)}
                                 </Body>
                               </View>
@@ -355,7 +353,7 @@ export function WealthScreen() {
                                 <Caption color="subtext" style={styles.metricLabel}>
                                   {t('wealth.target').toUpperCase()}
                                 </Caption>
-                                <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>
+                                <Body className="text-text" style={[styles.metricValue, { fontWeight: '600' }]}>
                                   {fund.targetAmount > 0 ? formatFinanceAmount(fund.targetAmount) : '—'}
                                 </Body>
                               </View>
@@ -365,7 +363,7 @@ export function WealthScreen() {
                                 <Caption color="subtext" style={styles.metricLabel}>
                                   {t('wealth.remaining').toUpperCase()}
                                 </Caption>
-                                <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '600' }]}>
+                                <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '600' }]}>
                                   {fund.targetAmount > 0 ? (remaining === 0 ? t('finance.all_funded') : formatFinanceAmount(remaining)) : '—'}
                                 </Body>
                               </View>
@@ -377,22 +375,17 @@ export function WealthScreen() {
                                 <Caption color="subtext">
                                   {`${t('wealth.annual_provisioning_monthly')}: ${formatFinanceAmount(pace)}`}
                                 </Caption>
-                                {annualPlan?.ledgerLines.some((line) => line.purpose === 'reserve_withdrawal' && line.reserveId === fund.id) ? <Caption style={{ color: colors.actionEdit }}>{t('wealth.emergency_withdrawal_pace_reduced')}</Caption> : null}
+                                {annualPlan?.ledgerLines.some((line) => line.purpose === 'reserve_withdrawal' && line.reserveId === fund.id) ? <Caption className="text-action-edit">{t('wealth.emergency_withdrawal_pace_reduced')}</Caption> : null}
                               </View>
                             ) : null}
 
                             {/* Progress bar */}
                             {fund.targetAmount > 0 ? (
                               <View style={styles.progressContainer}>
-                                <View style={[styles.track, { backgroundColor: colors.border }]}>
+                                <View className="bg-border" style={styles.track}>
                                   <View
-                                    style={[
-                                      styles.bar,
-                                      {
-                                        width: `${Math.min(100, Math.round(percent))}%`,
-                                        backgroundColor: colors.primary,
-                                      },
-                                    ]}
+                                    className="bg-primary"
+                                    style={[styles.bar, { width: `${Math.min(100, Math.round(percent))}%` }]}
                                   />
                                 </View>
                                  <View style={styles.progressFooter}>
@@ -406,8 +399,8 @@ export function WealthScreen() {
                              {/* Next-due draw-down offer (Scope 2, Open Q1a): shown
                                  only when a payment for an installment already exists;
                                  confirming reduces the plan book, never auto-posts. */}
-                             {isProvisioning && annualProvisioning.data ? (
-                               <View style={styles.drawOfferList}>
+                              {isProvisioning && annualProvisioning.data ? (
+                                <View className="border-border" style={styles.drawOfferList}>
                                  {annualProvisioning.data.obligations.map((obligation) => {
                                    const payment =
                                      obligation.children
@@ -427,7 +420,7 @@ export function WealthScreen() {
                                           <Caption color="subtext" style={styles.metricLabel}>
                                             {t('wealth.reserve_draw_down_due').toUpperCase()}
                                           </Caption>
-                                          <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>{obligation.parent.name}</Body>
+                                          <Body className="text-text" style={[styles.metricValue, { fontWeight: '600' }]}>{obligation.parent.name}</Body>
                                           {flag ? <Badge tone={flag.tone} label={formatFinanceAmount(flag.gap)} /> : null}
                                         </View>
                                         <View style={styles.drawOfferActions}>
@@ -494,12 +487,11 @@ export function WealthScreen() {
                       return (
                         <View style={styles.goalCardContainer}>
                           <View
+                            className="border-border bg-card"
                             style={[
                               styles.itemCard,
                               {
-                                borderColor: colors.border,
-                                backgroundColor: colors.card,
-                                shadowColor: '#000',
+                                shadowColor: colors.shadow ?? '#000',
                               },
                             ]}
                           >
@@ -510,10 +502,8 @@ export function WealthScreen() {
                                   <GripVertical size={18} color={colors.subtext} />
                                 </View>
                                 <View
-                                  style={[
-                                    styles.iconBadge,
-                                    { backgroundColor: colors.primarySoft ?? colors.inputBg },
-                                  ]}
+                                  className="bg-primary-soft"
+                                  style={styles.iconBadge}
                                 >
                                   <CalendarClock size={16} color={colors.primary} />
                                 </View>
@@ -543,7 +533,7 @@ export function WealthScreen() {
                                 <Caption color="subtext" style={styles.metricLabel}>
                                   {t('wealth.annual_provisioning_total').toUpperCase()}
                                 </Caption>
-                                <Body style={[styles.metricValue, { color: colors.text, fontWeight: '600' }]}>
+                                <Body className="text-text" style={[styles.metricValue, { fontWeight: '600' }]}>
                                   {formatFinanceAmount(item.target)}
                                 </Body>
                               </View>
@@ -552,7 +542,7 @@ export function WealthScreen() {
                                 <Caption color="subtext" style={styles.metricLabel}>
                                   {t('wealth.annual_provisioning_monthly').toUpperCase()}
                                 </Caption>
-                                <Body style={[styles.metricValue, { color: colors.primary, fontWeight: '600' }]}>
+                                <Body className="text-primary" style={[styles.metricValue, { fontWeight: '600' }]}>
                                   {formatFinanceAmount(item.pace)}
                                 </Body>
                               </View>
@@ -593,12 +583,11 @@ export function WealthScreen() {
                                   monthsLeft,
                                 })
                           }
+                          className="border-border bg-card"
                           style={[
                             styles.itemCard,
                             {
-                              borderColor: colors.border,
-                              backgroundColor: colors.card,
-                              shadowColor: '#000',
+                              shadowColor: colors.shadow ?? '#000',
                             },
                           ]}
                         >
@@ -609,10 +598,8 @@ export function WealthScreen() {
                                 <GripVertical size={18} color={colors.subtext} />
                               </View>
                               <View
-                                style={[
-                                  styles.iconBadge,
-                                  { backgroundColor: colors.inputBg ?? colors.card },
-                                ]}
+                                className="bg-input-bg"
+                                style={styles.iconBadge}
                               >
                                 <PiggyBank size={16} color={colors.text} />
                               </View>
@@ -654,7 +641,7 @@ export function WealthScreen() {
                               <Caption color="subtext" style={styles.metricLabel}>
                                 {t('wealth.current').toUpperCase()}
                               </Caption>
-                              <Body style={[styles.metricValue, { color: colors.text, fontWeight: '700' }]}>
+                              <Body className="text-text" style={[styles.metricValue, { fontWeight: '700' }]}>
                                 {formatFinanceAmount(current)}
                               </Body>
                             </View>
@@ -664,7 +651,7 @@ export function WealthScreen() {
                               <Caption color="subtext" style={styles.metricLabel}>
                                 {t('wealth.target').toUpperCase()}
                               </Caption>
-                              <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '600' }]}>
+                              <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '600' }]}>
                                 {!isGeneral && goal.targetAmount > 0
                                   ? formatFinanceAmount(goal.targetAmount)
                                   : '—'}
@@ -676,7 +663,7 @@ export function WealthScreen() {
                               <Caption color="subtext" style={styles.metricLabel}>
                                 {t('wealth.remaining').toUpperCase()}
                               </Caption>
-                              <Body style={[styles.metricValue, { color: isGeneral ? colors.subtext : (remaining === 0 ? colors.success : colors.primary), fontWeight: '600' }]}>
+                              <Body className={isGeneral ? 'text-subtext' : remaining === 0 ? 'text-success' : 'text-primary'} style={[styles.metricValue, { fontWeight: '600' }]}>
                                 {!isGeneral && goal.targetAmount > 0
                                   ? (remaining === 0 ? t('finance.all_funded') : formatFinanceAmount(remaining))
                                   : '—'}
@@ -687,15 +674,10 @@ export function WealthScreen() {
                           {/* Progress bar */}
                           {!isGeneral && goal.targetAmount > 0 ? (
                             <View style={styles.progressContainer}>
-                              <View style={[styles.track, { backgroundColor: colors.border }]}>
+                              <View className="bg-border" style={styles.track}>
                                 <View
-                                  style={[
-                                    styles.bar,
-                                    {
-                                      width: `${Math.min(100, Math.round(percent))}%`,
-                                      backgroundColor: current >= goal.targetAmount ? colors.success : colors.primary,
-                                    },
-                                  ]}
+                                  className={current >= goal.targetAmount ? 'bg-success' : 'bg-primary'}
+                                  style={[styles.bar, { width: `${Math.min(100, Math.round(percent))}%` }]}
                                 />
                               </View>
                               <View style={styles.progressFooter}>
@@ -722,11 +704,10 @@ export function WealthScreen() {
             {wealthTotals.investmentAccountsTotal > 0 || assets.length > 0 ? (
               <View style={styles.topSummaryWrapper}>
                 <View
+                  className="border-border bg-card"
                   style={[
                     styles.summaryCard,
                     {
-                      borderColor: colors.border,
-                      backgroundColor: colors.card,
                       shadowColor: colors.shadow ?? '#000',
                     },
                   ]}
@@ -735,18 +716,18 @@ export function WealthScreen() {
                     <Caption color="subtext" style={styles.summaryLabel}>
                       {t('wealth.total_investments').toUpperCase()}
                     </Caption>
-                    <Body style={[styles.summaryTotalAmount, { color: colors.text }]}>
+                    <Body className="text-text" style={styles.summaryTotalAmount}>
                       {formatFinanceAmount(wealthTotals.investmentAccountsTotal)}
                     </Body>
                   </View>
 
-                  <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+                  <View className="bg-border" style={styles.summaryDivider} />
 
                   <View style={styles.summaryCol}>
                     <Caption color="subtext" style={styles.summaryLabel}>
                       {t('finance.active_assets').toUpperCase()}
                     </Caption>
-                    <Body style={[styles.summaryTotalAmount, { color: colors.primary }]}>
+                    <Body className="text-primary" style={styles.summaryTotalAmount}>
                       {assets.length}
                     </Body>
                   </View>
@@ -777,26 +758,23 @@ export function WealthScreen() {
             ) : (
               <View style={styles.cardGrid}>
                 {assets.map((asset) => (
-                  <View
-                    key={String(asset.id)}
-                    style={[
-                      styles.itemCard,
-                      {
-                        borderColor: colors.border,
-                        backgroundColor: colors.card,
-                        shadowColor: colors.shadow ?? '#000',
-                        width: '100%',
-                      },
-                    ]}
-                  >
+                    <View
+                      key={String(asset.id)}
+                      className="border-border bg-card"
+                      style={[
+                        styles.itemCard,
+                        {
+                          shadowColor: colors.shadow ?? '#000',
+                          width: '100%',
+                        },
+                      ]}
+                    >
                     {/* Header */}
                     <View style={styles.cardHeader}>
                       <View style={styles.headerLeft}>
                         <View
-                          style={[
-                            styles.iconBadge,
-                            { backgroundColor: colors.surface ?? colors.inputBg },
-                          ]}
+                          className="bg-input-bg"
+                          style={styles.iconBadge}
                         >
                           <TrendingUp size={16} color={colors.primary} />
                         </View>
@@ -826,7 +804,7 @@ export function WealthScreen() {
                         <Caption color="subtext" style={styles.metricLabel}>
                           {t('wealth.current').toUpperCase()}
                         </Caption>
-                        <Body style={[styles.metricValue, { color: colors.text, fontWeight: '700' }]}>
+                        <Body className="text-text" style={[styles.metricValue, { fontWeight: '700' }]}>
                           {formatFinanceAmount(assetContributions[String(asset.id)] ?? 0)}
                         </Body>
                       </View>
@@ -835,7 +813,7 @@ export function WealthScreen() {
                         <Caption color="subtext" style={styles.metricLabel}>
                           {t('wealth.asset_symbol').toUpperCase()}
                         </Caption>
-                        <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+                        <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '500' }]}>
                           {asset.symbol || '—'}
                         </Body>
                       </View>
@@ -844,7 +822,7 @@ export function WealthScreen() {
                         <Caption color="subtext" style={styles.metricLabel}>
                           {t('wealth.asset_provider').toUpperCase()}
                         </Caption>
-                        <Body style={[styles.metricValue, { color: colors.subtext, fontWeight: '500' }]}>
+                        <Body className="text-subtext" style={[styles.metricValue, { fontWeight: '500' }]}>
                           {asset.provider || '—'}
                         </Body>
                       </View>
@@ -869,7 +847,7 @@ export function WealthScreen() {
                 itemHeight={42}
                 keyExtractor={(item) => item}
                 onReorder={(keys) => savingsPriority.setPriority(keys as typeof savingsPriority.priority)}
-                renderItem={(item, _isDragging, index) => <View style={[styles.priorityRow, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body>{priorityLabels[item]}</Body></View>}
+                renderItem={(item, _isDragging, index) => <View className="bg-card border-border" style={styles.priorityRow}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body>{priorityLabels[item]}</Body></View>}
               />
               <Micro color="subtext" style={styles.subsectionTitle}>{t('finance.allocation_selected_goals').toUpperCase()}</Micro>
               {selectedSavingsGoals.length > 0 ? <SortableList
@@ -877,7 +855,7 @@ export function WealthScreen() {
                 itemHeight={42}
                 keyExtractor={({ goal }) => String(goal.id)}
                 onReorder={savingsPriority.setSelectedGoalIds}
-                renderItem={({ goal }, _isDragging, index) => <View style={[styles.priorityRow, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body style={{ flex: 1 }}>{goal.name}</Body><Pressable onPress={() => savingsPriority.removeGoal(String(goal.id))}><Micro color="subtext">{t('common.delete')}</Micro></Pressable></View>}
+                renderItem={({ goal }, _isDragging, index) => <View className="bg-card border-border" style={styles.priorityRow}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body style={{ flex: 1 }}>{goal.name}</Body><Pressable onPress={() => savingsPriority.removeGoal(String(goal.id))}><Micro color="subtext">{t('common.delete')}</Micro></Pressable></View>}
               /> : <Body color="subtext">{t('finance.allocation_no_goals_selected')}</Body>}
             </View>
 
@@ -1127,7 +1105,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#000',
   },
   drawOfferRow: {
     flexDirection: 'row',
@@ -1181,7 +1158,6 @@ const styles = StyleSheet.create({
   priorityRow: {
     minHeight: 42,
     borderWidth: 1,
-    borderColor: '#cbbfa9',
     borderRadius: 8,
     paddingHorizontal: 10,
     flexDirection: 'row',

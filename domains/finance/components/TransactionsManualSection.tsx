@@ -26,6 +26,7 @@ export function TransactionsManualSection({
   onCreateFromManual,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
+  // useTheme remainder: lucide chevron icon color props take strings, not vars.
   const { colors } = useTheme();
 
   const toggle = useCallback(() => {
@@ -78,6 +79,8 @@ function ManualRow({
   accountName?: string;
   onPress: (item: ManualRecurringEntry) => void;
 }) {
+  // useTheme remainder: lucide chevron icon color prop takes a string, not a var.
+  const { colors } = useTheme();
   const isIncome = item.kind === 'income';
   const badge = accountName ? { label: accountName, tone: 'neutral' as const } : undefined;
 
@@ -97,7 +100,7 @@ function ManualRow({
         }}
         trailing={
           <View style={styles.chevron}>
-            <ChevronRight size={18} color="#999" />
+            <ChevronRight size={18} color={colors.subtext} />
           </View>
         }
       />

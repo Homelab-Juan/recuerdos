@@ -75,6 +75,7 @@ export function AmortizationFormModal({
   remainingPrincipal,
   accounts,
 }: AmortizationFormModalProps) {
+  // useTheme remainder: ChipGroup selectedTint takes a plain color string, not a className.
   const { colors, tokens } = useTheme();
 
   // Live preview of the fee amount.
@@ -228,13 +229,12 @@ export function AmortizationFormModal({
       ) : null}
 
       <View
+        className="bg-primary-soft border-border"
         style={{
-          backgroundColor: colors.primarySoft,
           borderRadius: tokens.radius.md,
           paddingHorizontal: 12,
           paddingVertical: 8,
           borderWidth: 1,
-          borderColor: colors.border,
           alignItems: 'center',
           gap: 2,
           marginTop: 8,

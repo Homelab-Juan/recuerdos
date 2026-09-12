@@ -1,6 +1,5 @@
 import { t } from "@/i18n";
 import { Body, Button, SharedEditorModal } from "@/shared/ui/components";
-import { useTheme } from "@/shared/ui/theme";
 import { useWindowDimensions, Pressable, StyleSheet, View } from "react-native";
 
 import type { CreateKind, CreatePillar } from "../../hooks/useGlobalCreate";
@@ -18,7 +17,6 @@ export function RuleTypePickerModal({
   onClose,
   onPick,
 }: RuleTypePickerModalProps) {
-  const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const sheetWidth = Math.min(560, Math.max(320, windowWidth - horizontalPadding * 2));
@@ -43,11 +41,10 @@ export function RuleTypePickerModal({
     >
       <Pressable
         onPress={() => onPick("fixed")}
+        className="bg-card border-primary"
         style={({ pressed }) => [
           styles.card,
           {
-            backgroundColor: colors.card,
-            borderColor: colors.primary,
             opacity: pressed ? 0.85 : 1,
           },
         ]}
@@ -59,11 +56,10 @@ export function RuleTypePickerModal({
       </Pressable>
       <Pressable
         onPress={() => onPick("goal")}
+        className="bg-card border-success"
         style={({ pressed }) => [
           styles.card,
           {
-            backgroundColor: colors.card,
-            borderColor: colors.success,
             opacity: pressed ? 0.85 : 1,
           },
         ]}

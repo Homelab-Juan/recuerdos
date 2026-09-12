@@ -2,7 +2,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { Body, Caption } from '@/shared/ui/components';
-import { useTheme } from '@/shared/ui/theme';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
@@ -70,7 +69,6 @@ export function PillarCategoryList({
   onBack,
   onRowPress,
 }: PillarCategoryListProps) {
-  const { colors } = useTheme();
   const accent = PILLAR_COLORS[pillar];
 
   // The shared hook owns the filter logic; it already applies
@@ -107,7 +105,7 @@ export function PillarCategoryList({
           style={styles.backButton}
           accessibilityLabel={t('finance.list_view_back_to_pillars')}
         >
-          <Body style={[styles.backChevron, { color: colors.primary }]}>{'‹'}</Body>
+          <Body color="primary" style={styles.backChevron}>{'‹'}</Body>
         </Pressable>
         <View style={styles.headerTitleBlock}>
           <Body style={styles.headerTitle}>{headerTitle}</Body>

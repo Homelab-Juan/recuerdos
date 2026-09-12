@@ -75,6 +75,7 @@ function formatYearsMonths(months: number): string {
 }
 
 export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
+  // useTheme remainder: DataCard `progress.color`/`overColor` are string props, not vars.
   const { colors } = useTheme();
   const { singleColumn } = useResponsiveLayout();
   const { accounts } = useVisibleAccounts();
@@ -262,11 +263,11 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
 
         {detail.balanceAdjustments[0] ? (
           <View
+            className="bg-card-alt"
             style={{
               marginTop: 16,
               padding: 12,
               borderRadius: 12,
-              backgroundColor: colors.cardAlt,
               gap: 4,
             }}
           >
@@ -329,8 +330,8 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
           <View style={{ gap: 8, marginTop: 16 }}>
             {loan.installmentsAlreadyPaid !== undefined ? (
               <View
+                className="bg-card-alt"
                 style={{
-                  backgroundColor: colors.cardAlt,
                   borderRadius: 12,
                   padding: 12,
                 }}
@@ -344,8 +345,8 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
               </View>
             ) : null}
             <View
+              className="bg-card-alt"
               style={{
-                backgroundColor: colors.cardAlt,
                 borderRadius: 12,
                 padding: 12,
               }}
@@ -465,6 +466,7 @@ function SummaryGrid({
   onOpenRateReview,
   showRateReviewButton,
 }: SummaryGridProps) {
+  // useTheme remainder: `tint` is an arbitrary caller string prop, not a var.
   const { colors } = useTheme();
   return (
     <View style={{ gap: 8, marginTop: 16 }}>
@@ -585,6 +587,8 @@ function ActionButton({
   onPress: () => void;
   tint?: string;
 }) {
+  // useTheme remainder: `tint` is an arbitrary caller string prop (no var
+  // bridge for caller overrides); radius tokens are structural.
   const { colors, tokens } = useTheme();
   return (
     <Pressable
@@ -605,7 +609,7 @@ function ActionButton({
       })}
     >
       {icon}
-      <Body style={{ color: colors.text, fontWeight: '600' }}>{label}</Body>
+      <Body style={{ fontWeight: '600' }}>{label}</Body>
     </Pressable>
   );
 }

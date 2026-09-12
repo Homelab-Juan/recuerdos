@@ -20,6 +20,8 @@ type ExpandableSplitRowProps = {
 };
 
 export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: ExpandableSplitRowProps) {
+  // useTheme remainder: lucide icon colors take string values, not vars;
+  // radius tokens are structural, not colors.
   const { colors, tokens } = useTheme();
   const isSplitParent = item.tx.isSplit ?? false;
 
@@ -91,11 +93,10 @@ export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: E
               return (
                 <View
                   key={child.id}
+                  className="bg-card border-border"
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
                     borderWidth: 1,
                     borderRadius: tokens.radius.md,
                     paddingVertical: 6,
@@ -104,10 +105,10 @@ export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: E
                   }}
                 >
                   <Body
+                    className={item.tx.kind === 'income' ? 'text-success' : 'text-danger'}
                     style={{
                       fontWeight: '600',
                       fontSize: 14,
-                      color: item.tx.kind === 'income' ? colors.success : colors.danger,
                       minWidth: 56,
                       textAlign: 'right',
                     }}

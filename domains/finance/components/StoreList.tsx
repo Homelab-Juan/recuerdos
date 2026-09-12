@@ -30,6 +30,8 @@ function StoreRowItem({
   onEdit: () => void;
   onShare?: () => void;
 }) {
+  // useTheme remainder: DataCard leadingColor takes a string prop
+  // (not a className), so the theme token is passed through as a string.
   const { colors } = useTheme();
 
   return (
