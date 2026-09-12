@@ -1,4 +1,4 @@
-# ADR — UI unification: NativeWind stays, React Native Reusables for new web-only views
+# ADR 0004 — UI unification: NativeWind stays, React Native Reusables for new web-only views
 
 - **Status:** accepted (2026-09-11) — Phase 1 decision record, documents only, no code changed.
 - **Related:** `docs/architecture/UI_FRAMEWORK_OPTIONS.md` (Phase 0 research, all figures 2026-09-11),

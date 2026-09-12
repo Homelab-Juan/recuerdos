@@ -1,4 +1,4 @@
-# Task 03 — `useTheme()` → `className` migration: finance
+# Task 03b — `useTheme()` → `className` migration: finance
 
 ## Scope
 
@@ -12,6 +12,8 @@
 - Bubble/pillar palette (`BubbleCanvas.tsx`, `bubbleData.ts`, `layout.ts`, `pillarColors.ts`,
   `PillarPickerModal.tsx`) is a **data palette**: per `theming.md` §5 Option D it stays
   theme-stable — route it through named data tokens, not `ThemeColors`, and do not redesign it.
+- Prerequisite: task **03a** (F-R5) is done — the `/finance/categories` crash is fixed or
+  isolated, so no migration happens around a live crash.
 
 ## Acceptance criteria
 
@@ -22,9 +24,6 @@
   finance test subset plus the full gate).
 - No finance screen bypasses the bridge with new arbitrary values; `WealthScreen.tsx` triple-mix
   (NativeWind + `StyleSheet.create` + inline) reduced to `className` + documented data tokens.
-- Prerequisite respected: **reproduce/isolate the `/finance/categories` crash** (`F-R5`,
-  `NAVIGATION_ACCESSIBILITY_PLAN.md` §2.8) before calling budget-adjacent work done — fix or
-  isolate, never migrate around a crash silently.
 
 ## Must not contradict
 

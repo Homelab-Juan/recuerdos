@@ -22,7 +22,7 @@ execute, verify, and report — they don't decide strategy on their own.
 - `docs/decisions/000N-*.md` — ADRs for anything that was a genuine 
   architecture choice. If you're about to make one, write the ADR, don't 
   just make the call silently in a commit.
-- `docs/architecture/decisions/ADR-ui-unification.md` — UI framework choice is 
+- `docs/decisions/0004-ui-unification.md` — UI framework choice is 
   settled (NativeWind stays; Reusables for new web-only views). Do not 
   re-litigate — implement `docs/tasks/ui-unification/` in README order.
 - `docs/tasks/critical-bugfixes-status.md` — the known regression baseline 

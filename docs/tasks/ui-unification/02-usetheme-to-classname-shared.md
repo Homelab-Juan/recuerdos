@@ -38,4 +38,4 @@
 ## Done means
 
 Done means the shared kit is `className`-native on a complete var bridge with a green gate, so
-tasks **03, 04, 05** can migrate their domains without touching shared plumbing.
+tasks **03b, 04, 05** can migrate their domains without touching shared plumbing.
