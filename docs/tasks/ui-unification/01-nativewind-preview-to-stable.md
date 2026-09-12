@@ -73,6 +73,27 @@
   and break this task's byte-identical-UI / version-only-diff guarantee. Flagged
   for the domain migration tasks (02–05) if the deprecation starts warning.
 
+## Execution record (2026-09-12, branch `ui-unification/task-01-nativewind-v5`)
+
+- Fresh dist-tag check immediately before install: `nativewind` → `latest: 4.2.6`,
+  `preview: 5.0.0-preview.4`, no RC; `react-native-css` → `latest: 3.0.7`. Landed:
+  `nativewind@5.0.0-preview.4` + `react-native-css@3.0.7`
+  (`package.json` floors `^5.0.0-preview.4` / `^3.0.7`; `npm ls` resolves flat,
+  preview.4's `^3.0.1` peer satisfied). Diff is version-only: 2 lines each in
+  `package.json` / `package-lock.json`; no source, bridge, or style files touched.
+- Gate: `tsc --noEmit` 0 errors; `npm run lint` 0 errors (+2 pre-existing
+  `import/no-duplicates` warnings in `app/_layout.tsx`, domain boundaries clean);
+  vitest **16 failed / 1802 passed (1818)** — the 16 failures are exactly the
+  `critical-bugfixes-status.md` baseline set, no new failures.
+- Axe (wcag2a+wcag2aa) **zero violations on all 7 guarded routes**: `/`, `/finance`,
+  `/workouts`, `/health`, `/settings/user`, `/finance/budget`, `/finance/recurrentes`.
+- Note: the default `npm run test:e2e` setup project could not validate the saved
+  CLI session (expired OAuth; its skip-check races the client's auth redirect and
+  it runs without `storageState`), so the axe run used an equivalent temporary
+  config with the suite's `storageState` refreshed from a live authenticated
+  session. Temp spec/config removed afterwards; `playwright/.auth/user.json`
+  (gitignored) now holds the refreshed session.
+
 ## Acceptance criteria
 
 - `npm ls nativewind react-native-css` resolves to the override target —
