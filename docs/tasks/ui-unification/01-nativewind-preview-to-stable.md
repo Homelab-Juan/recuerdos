@@ -1,4 +1,4 @@
-# Task 01 — NativeWind preview → stable migration (isolated, no UI changes)
+# Task 01 — NativeWind preview bump to v5 latest (isolated, no UI changes)
 
 ## Scope
 
@@ -38,14 +38,51 @@
   today: pin `nativewind` to the v4.x stable line (**4.2.6** observed) with its
   `react-native-css` companion (**3.0.7** observed), exact versions to be confirmed
   by the executor's fresh check.
+- **2026-09-12 (OVERRIDE by Juan — supersedes the 2026-09-11 rule outcome, do not
+  re-derive):** fresh `npm view` check confirms the release line is unchanged —
+  `nativewind` dist-tags `latest: 4.2.6`, `preview: 5.0.0-preview.4`, no RC;
+  `react-native-css` dist-tag `latest: 3.0.7`; discussion #1818 still shows no RC
+  cut. The rule's default outcome would still be branch 3 (v4 stable), but Juan
+  explicitly chose to go straight to **NativeWind v5 at the verified-latest
+  pre-release (`5.0.0-preview.4`)** now, accepting the risk of building on a
+  pre-RC API. Reasoning: avoiding a second migration pass (preview→v4→v5)
+  outweighs the pre-RC API risk for this project — tasks 02–06 build directly on
+  the v5 line, no v4 detour. Target at execution: `nativewind@5.0.0-preview.4`
+  with `react-native-css@3.0.7` (satisfies the preview.4 `^3.0.1` peer range);
+  re-check dist-tags immediately before installing and take whatever is newest
+  if a newer preview or RC has shipped since — do not blindly install preview.4.
+  Nothing is deferred: there is no follow-up "migrate to v5" task.
+
+## v5 migration-guide applicability (preview.2 → preview.4 delta)
+
+- This is a **preview-to-preview bump on the v5 line, not a v4→v5 migration**,
+  so the v4→v5 migration guide's 7 setup steps do **not** apply — all already
+  satisfied on this repo: `global.css` already uses the v5 Tailwind v4 imports
+  (`tailwindcss/theme.css`, `preflight.css`, `utilities.css`, `nativewind/theme`);
+  `metro.config.js` already calls `withNativewind(config)` with no second arg;
+  `postcss.config.mjs` already has `@tailwindcss/postcss`; no `tailwind.config.js`;
+  no `nativewind/babel` entry; `package.json` already carries the
+  `lightningcss: 1.30.1` override. Verified by inspection 2026-09-12.
+- Preview.3/Preview.4 release notes are chore-only (release-it config restore,
+  `./types` export fix, SafeAreaView cssInterop deprecation removal) — no
+  API-breaking changes in this delta. No code changes required beyond the version
+  bump.
+- Deliberately **not** migrated in this task: the `vars()` → `VariableContextProvider`
+  deprecation (`shared/ui/theme/ThemeProvider.tsx:5,85-116`). `vars()` still
+  functions in preview.4; swapping the theme bridge would touch rendering output
+  and break this task's byte-identical-UI / version-only-diff guarantee. Flagged
+  for the domain migration tasks (02–05) if the deprecation starts warning.
 
 ## Acceptance criteria
 
-- `npm ls nativewind react-native-css` (or interop equivalent) resolves to the
-  rule's outcome — the v4 stable line, or v5 at RC-or-later — compatible with
-  Expo 57 / RN 0.86 / React 19.2.
+- `npm ls nativewind react-native-css` resolves to the override target —
+  `nativewind@5.0.0-preview.4` (or newer if dist-tags moved at execution time)
+  with `react-native-css@3.0.7+` — compatible with Expo 57 / RN 0.86 / React 19.2.
 - Full test suite passes with no new failures vs `docs/tasks/critical-bugfixes-status.md`.
-- Axe spot check on `/`, `/finance`, `/workouts` shows zero violations (unchanged from baseline).
+- Axe check on all 7 guarded routes (`/`, `/finance`, `/workouts`, `/health`,
+  `/settings/user`, `/finance/budget`, `/finance/recurrentes`) shows zero violations
+  (unchanged from baseline). Tightened from the original 3-route spot check because
+  task 01 knowingly lands on a pre-release foundation.
 - `git diff` contains only version/bridge-plumbing changes; reviewer can verify no style values
   changed.
 
@@ -59,5 +96,5 @@
 
 ## Done means
 
-Done means the stable styling engine is pinned with a green gate, so task **02** (and 06, which
-only needs 01) can start `className` work without building on a preview foundation.
+Done means the v5-preview styling engine is pinned (per the 2026-09-12 override) with a green gate, so task **02** (and 06, which
+only needs 01) can start `className` work directly on the v5 line — no v4 detour, no second migration.

@@ -25,9 +25,6 @@ Supporting doc (not a task): `a11y-checklist-template.md` — created by task 06
 every view task (07–12). Browser verification is serialized: the Playwright MCP profile is a
 single authenticated session (`AGENTS.md` rule 8).
 
-If task 01 lands on v4 (no v5 RC at execution time), a "migrate to NativeWind v5 GA" task
-will be scoped separately once v5 ships.
-
 ## Standing rules for every task file below
 
 - Regression gate: full suite before/after, compared against
