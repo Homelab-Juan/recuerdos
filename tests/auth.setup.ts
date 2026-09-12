@@ -35,29 +35,94 @@ setup.setTimeout(11 * 60 * 1000);
  */
 const jwtKeyInfix = '__convexAuthJWT';
 
-/** True once the app has persisted a non-empty Convex Auth JWT in localStorage. */
-async function hasPersistedJwt(page: import('@playwright/test').Page): Promise<boolean> {
-  return page.evaluate((infix) => {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.includes(infix) && (localStorage.getItem(key) ?? '').length > 0) return true;
+/**
+ * `useAuthState` writes this key (via `localSessionStore.writeVerifiedSession`)
+ * only after Convex has verified the current session, so a *new* generation
+ * here is the app's own "authenticated" signal — stronger than the mere
+ * presence of a JWT, which can be stale.
+ */
+const localSessionScopeKey = 'recuerdos.local-session-scope';
+
+type ReuseOutcome = 'valid' | 'signed_out';
+
+/** Reads the sessionGeneration persisted in the saved state, if any. */
+function readPersistedScopeGeneration(): string | null {
+  try {
+    const state = JSON.parse(fs.readFileSync(authFile, 'utf8')) as {
+      origins?: { localStorage?: { name: string; value: string }[] }[];
+    };
+    for (const origin of state.origins ?? []) {
+      for (const item of origin.localStorage ?? []) {
+        if (item.name !== localSessionScopeKey) continue;
+        const parsed = JSON.parse(item.value) as { sessionGeneration?: unknown };
+        return typeof parsed.sessionGeneration === 'string' ? parsed.sessionGeneration : null;
+      }
     }
-    return false;
-  }, jwtKeyInfix);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Waits for the app's auth routing to settle into a deterministic outcome
+ * instead of trusting a fixed-timing network-idle check (which fired before
+ * the redirect and accepted an invalid JWT):
+ *   - 'signed_out' → the app navigated to /auth/signin, so the JWT is stale;
+ *   - 'valid'      → the JWT is present AND the app verified it, writing a
+ *                    fresh local-session-scope generation.
+ * A timeout is treated as 'signed_out' so an unverified session is never reused.
+ */
+async function waitForAuthOutcome(
+  page: import('@playwright/test').Page,
+  priorGeneration: string | null,
+): Promise<ReuseOutcome> {
+  try {
+    const handle = await page.waitForFunction(
+      ({ infix, scopeKey, priorGeneration }) => {
+        if (location.pathname.startsWith('/auth')) return 'signed_out';
+        let hasJwt = false;
+        let generation: unknown = null;
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key) continue;
+          if (key.includes(infix) && (localStorage.getItem(key) ?? '').length > 0) hasJwt = true;
+          if (key === scopeKey) {
+            try {
+              generation = (
+                JSON.parse(localStorage.getItem(key) ?? 'null') as
+                  | { sessionGeneration?: unknown }
+                  | null
+              )?.sessionGeneration ?? null;
+            } catch {
+              generation = null;
+            }
+          }
+        }
+        if (hasJwt && typeof generation === 'string' && generation !== priorGeneration) {
+          return 'valid';
+        }
+        return false;
+      },
+      { infix: jwtKeyInfix, scopeKey: localSessionScopeKey, priorGeneration },
+      { timeout: 60 * 1000 },
+    );
+    return (await handle.jsonValue()) as ReuseOutcome;
+  } catch {
+    return 'signed_out';
+  }
 }
 
 setup('authenticate', async ({ page }) => {
   if (fs.existsSync(authFile)) {
+    const priorGeneration = readPersistedScopeGeneration();
     await page.goto('/');
-    await page.waitForLoadState('networkidle').catch(() => undefined);
-    // A session is only reusable if the app stayed in the app AND the token
-    // really persisted. URL-only checks passed on the pre-callback redirect
-    // and saved a sessionless state (OAuth verifier, no JWT).
-    if (!page.url().includes('/auth/signin') && (await hasPersistedJwt(page))) {
+    const outcome = await waitForAuthOutcome(page, priorGeneration);
+    if (outcome === 'valid') {
       // Re-save so any token the app refreshed during load is written back.
       fs.mkdirSync(path.dirname(authFile), { recursive: true });
       await page.context().storageState({ path: authFile });
-      console.log('[auth] saved session is still valid, skipping manual login');
+      console.log('[auth] saved session verified by the app, skipping manual login');
       return;
     }
     console.log('[auth] saved session expired or incomplete, manual login required');
