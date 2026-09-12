@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import fs from 'node:fs';
+
+const authFile = 'playwright/.auth/user.json';
 
 export default defineConfig({
   testDir: './tests',
@@ -12,6 +15,10 @@ export default defineConfig({
     {
       name: 'setup',
       testMatch: /.*\.setup\.ts/,
+      // Load the saved session so the reuse check can actually see the
+      // persisted JWT. Without this the setup context is always fresh and
+      // demands a (headless, invisible) manual login on every run.
+      use: fs.existsSync(authFile) ? { storageState: authFile } : {},
     },
     {
       name: 'chromium',
