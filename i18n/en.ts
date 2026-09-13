@@ -289,6 +289,24 @@ const en = {
     trends_column_medication: "Medication",
     trends_column_dose: "Dose",
     trends_column_site: "Site",
+
+    goal_history_title: "Steps goal history",
+    goal_history_subtitle: "Monthly goal changes and actual steps, read from your local records.",
+    goal_history_caveat:
+      "The seeded steps values repeat and most records are from April 2026; comparisons outside that period are thin and are not interpolated.",
+    goal_history_section_chart: "Goals vs actual steps",
+    goal_history_section_goals: "Goal changes",
+    goal_history_chart_summary:
+      "{name}: {stepCount} step samples (min {stepMin}, max {stepMax}) and {goalCount} goals (min {goalMin}, max {goalMax}). From {from} to {to}.",
+    goal_history_no_tracker: "You have no steps tracker configured.",
+    goal_history_no_goals: "No goal changes recorded yet.",
+    goal_history_no_data: "No steps or goals to show yet.",
+    goal_history_no_steps: "No steps recorded",
+    goal_history_default_goal: "Default daily goal: {goal} steps",
+    goal_history_table_label: "Recorded steps goal changes",
+    goal_history_column_month: "Month",
+    goal_history_column_goal: "Goal",
+    goal_history_column_set: "Set",
   },
   social: {
     title: "Social",

@@ -289,6 +289,24 @@ const es = {
     trends_column_medication: "Medicación",
     trends_column_dose: "Dosis",
     trends_column_site: "Zona",
+
+    goal_history_title: "Historial de metas de pasos",
+    goal_history_subtitle: "Los cambios de meta mensuales y los pasos reales, leídos de tus registros locales.",
+    goal_history_caveat:
+      "Los pasos de prueba se repiten y la mayoría de registros son de abril de 2026; la comparación fuera de ese periodo es escasa y no se interpola.",
+    goal_history_section_chart: "Metas frente a pasos reales",
+    goal_history_section_goals: "Cambios de meta",
+    goal_history_chart_summary:
+      "{name}: {stepCount} muestras de pasos (mín {stepMin}, máx {stepMax}) y {goalCount} metas (mín {goalMin}, máx {goalMax}). Del {from} al {to}.",
+    goal_history_no_tracker: "No tienes un registro de pasos configurado.",
+    goal_history_no_goals: "Aún no hay cambios de meta registrados.",
+    goal_history_no_data: "Aún no hay datos de pasos ni metas que mostrar.",
+    goal_history_no_steps: "Sin pasos registrados",
+    goal_history_default_goal: "Meta diaria por defecto: {goal} pasos",
+    goal_history_table_label: "Cambios de meta de pasos registrados",
+    goal_history_column_month: "Mes",
+    goal_history_column_goal: "Meta",
+    goal_history_column_set: "Establecida",
   },
   social: {
     title: "Social",

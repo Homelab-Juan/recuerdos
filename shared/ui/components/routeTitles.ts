@@ -12,6 +12,7 @@ const ROUTE_TITLE_KEYS: ReadonlyArray<readonly [prefix: string, key: string]> = 
   ['/workouts/timeseries', 'workouts.timeseries_title'],
   ['/workouts', 'tabs.workouts'],
   ['/health/trends', 'health.trends_title'],
+  ['/health/goal-history', 'health.goal_history_title'],
   ['/health', 'tabs.health'],
   ['/hogar', 'hogar.title'],
   ['/social', 'social.title'],
