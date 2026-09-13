@@ -387,6 +387,13 @@ npx convex codegen
 5. Run relevant verification.
 6. Never target production unless explicitly requested.
 
+## Testing in dev
+
+* Two Convex deployments: dev (`joyous-goldfinch-620`) and prod (`mild-echidna-341`). Never target prod — not even for read-only diagnostics.
+* Dev-only test login (`e2e-dev@recuerdos.local`, real Convex-verified session): server registers the Password provider only when `AUTH_DEV_TEST_LOGIN_ENABLED=1` (dev only; per the handoff verification, absent from prod's env store). Client references live behind build-time `__DEV__` via `require()` plus a `metro.config.js` prod stub, so prod bundles contain no dev-login path.
+* `scripts/axe-check.mjs` uses the dev login automatically — no manual OAuth step for a11y runs.
+* Full history lives in the task docs, not here: `docs/tasks/ui-unification/axe-check-dev-login-handoff.md`, `docs/tasks/ui-unification/14-fix-screen-scrollable-region-focusable.md`.
+
 ## E2E Testing (Playwright)
 
 * Playwright (`@playwright/test`) is installed. Web E2E runs against Expo web (`http://localhost:8081`, auto-started by `playwright.config.ts`).
