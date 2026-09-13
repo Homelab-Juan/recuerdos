@@ -7,6 +7,12 @@ import { StyleSheet, View } from 'react-native';
 
 export function SignInScreen() {
   const { signInWithProvider } = useSignIn();
+  // Dev-only: loaded via require() inside the __DEV__ branch (never a
+  // static import) so production bundles have no edge to the test-login
+  // module — metro.config.js additionally stubs it out for production.
+  const DevTestSignInButton = __DEV__
+    ? require("@/lib/auth/components/DevTestSignInButton").DevTestSignInButton
+    : null;
 
   return (
     <Screen padded={false}>
@@ -25,6 +31,7 @@ export function SignInScreen() {
                 label={t('auth.sign_in_with_google')} 
                 onPress={() => void signInWithProvider('google')} 
               />
+              {__DEV__ && DevTestSignInButton ? <DevTestSignInButton /> : null}
             </Stack>
           </Stack>
         </Card>

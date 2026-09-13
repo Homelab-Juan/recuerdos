@@ -1,5 +1,6 @@
 import GitHub from "@auth/core/providers/github";
 import Google from "@auth/core/providers/google";
+import { Password } from "@convex-dev/auth/providers/Password";
 import { convexAuth } from "@convex-dev/auth/server";
 
 const ALLOWED_REDIRECT_EXACT = ["https://recuerdos.juancasa.party"];
@@ -22,6 +23,26 @@ export const { auth, signIn, signOut, store } = convexAuth({
       clientId: process.env.AUTH_GOOGLE_ID,
       clientSecret: process.env.AUTH_GOOGLE_SECRET,
     }),
+    // Dev-only credential login for automated tests (Playwright setup,
+    // axe-check). Registered only when the backend deployment opts in via
+    // AUTH_DEV_TEST_LOGIN_ENABLED=1 (set on the dev deployment, never on
+    // prod). Coexists with the OAuth providers above: same session/JWT
+    // issuance, same `api.users.viewer` verification, same guarded routes.
+    // The client additionally gates every reference behind the build-time
+    // __DEV__ flag, so production bundles contain no path to this provider.
+    ...(process.env.AUTH_DEV_TEST_LOGIN_ENABLED === "1"
+      ? [
+          Password({
+            profile(params) {
+              const email =
+                typeof params.email === "string"
+                  ? params.email
+                  : "dev-test@recuerdos.local";
+              return { email, name: "Recuerdos Dev Test" };
+            },
+          }),
+        ]
+      : []),
   ],
   callbacks: {
     async redirect({ redirectTo }) {

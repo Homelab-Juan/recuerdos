@@ -123,6 +123,7 @@ const es = {
     sign_out_confirm_title: "Cerrar sesión",
     sign_out_confirm_message: "¿Estás seguro de que quieres cerrar sesión?",
     sign_in_failed: "Error al iniciar sesión",
+    sign_in_as_dev_test: "Entrar como cuenta de prueba",
     no_redirect_url: "No se recibió URL de redirección desde signIn",
     no_callback_code: "No se encontró código en la URL de callback",
   },

@@ -113,6 +113,60 @@ async function waitForAuthOutcome(
   }
 }
 
+/**
+ * Dev-build programmatic login via the dev-only test account button on
+ * /auth/signin (testID `dev-test-sign-in-button`, rendered only when the
+ * app runs with __DEV__). Uses the real Convex Auth Password flow, so the
+ * saved session is a genuine verified JWT and the guarded routes run
+ * exactly as for an OAuth user. Returns true on success (state saved),
+ * false when the button is absent (e.g. production build) or login failed.
+ *
+ * Keep the testID literal in sync with DEV_TEST_LOGIN_TEST_ID in
+ * lib/auth/devTestLogin.ts (importing that module here would pull
+ * react-native into the Node Playwright process).
+ */
+async function tryDevTestLogin(
+  page: import('@playwright/test').Page,
+): Promise<boolean> {
+  await page.goto('/auth/signin');
+  const button = page.getByTestId('dev-test-sign-in-button');
+  try {
+    await button.waitFor({ timeout: 15 * 1000 });
+  } catch {
+    console.log('[auth] no dev test login button — not a dev build');
+    return false;
+  }
+  // Force-click: Expo's dev error-overlay root can win hit-testing in some
+  // dev bundles even while empty. Presence was already gated by waitFor
+  // above, so bypassing the hit-target check here is safe.
+  await button.click({ force: true, timeout: 15 * 1000 });
+  // First wait for the redirect into the app: the shared
+  // `waitForAuthOutcome` helper reports 'signed_out' while still on /auth/*,
+  // so it may only run once the login has navigated away (same ordering as
+  // the manual OAuth flow below).
+  try {
+    const appOrigin = new URL(page.url()).origin;
+    await page.waitForURL(
+      (url) => url.origin === appOrigin && !url.pathname.startsWith('/auth'),
+      { timeout: 60 * 1000 },
+    );
+  } catch {
+    console.log('[auth] dev test login did not leave /auth, falling back to manual login');
+    return false;
+  }
+  // Same bar as session reuse: JWT present AND the app verified it (fresh
+  // local-session-scope generation), never a fixed sleep.
+  const outcome = await waitForAuthOutcome(page, readPersistedScopeGeneration());
+  if (outcome !== 'valid') {
+    console.log('[auth] dev test login did not verify, falling back to manual login');
+    return false;
+  }
+  fs.mkdirSync(path.dirname(authFile), { recursive: true });
+  await page.context().storageState({ path: authFile });
+  console.log('[auth] dev test login verified by the app, session saved');
+  return true;
+}
+
 setup('authenticate', async ({ page }) => {
   if (fs.existsSync(authFile)) {
     const priorGeneration = readPersistedScopeGeneration();
@@ -126,6 +180,13 @@ setup('authenticate', async ({ page }) => {
       return;
     }
     console.log('[auth] saved session expired or incomplete, manual login required');
+  }
+
+  // Dev builds offer a programmatic login (fixed test account, real JWT)
+  // that needs no human OAuth step. Production builds have no such button
+  // and fall through to the manual flow below.
+  if (await tryDevTestLogin(page)) {
+    return;
   }
 
   await page.goto('/auth/signin');

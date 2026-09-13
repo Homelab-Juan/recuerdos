@@ -4,7 +4,7 @@ set -euo pipefail
 # Auth-only modules are the boundary. Nothing outside them may import
 # either of these packages for auth purposes.
 ALLOW_CONVEX_REACT='^(\./)?(lib/convex/(client|queries|mutations)\.ts|lib/sync/(providers/ConvexSyncProvider|keyStore)\.ts|shared/hooks/useCachedQuery\.ts|lib/auth/(useAuthState|useCurrentUserId|useSignIn|useSignOut)\.ts)$'
-ALLOW_CONVEX_AUTH='^(\./)?(lib/auth/(useSignIn|useSignOut)\.ts|lib/auth/AuthRootProvider\.tsx)$'
+ALLOW_CONVEX_AUTH='^(\./)?(lib/auth/(useSignIn|useSignOut|devTestLogin)\.ts|lib/auth/AuthRootProvider\.tsx)$'
 
 # Find every file that imports convex/react for non-allow-listed reasons.
 VIOLATIONS=$(rg -l "from ['\"]convex/react['\"]" \

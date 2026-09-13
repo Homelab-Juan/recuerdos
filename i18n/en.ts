@@ -123,6 +123,7 @@ const en = {
     sign_out_confirm_title: "Sign out",
     sign_out_confirm_message: "Are you sure you want to sign out?",
     sign_in_failed: "Sign in failed",
+    sign_in_as_dev_test: "Sign in as dev test account",
     no_redirect_url: "No redirect URL returned from signIn",
     no_callback_code: "No code found in callback URL",
   },
