@@ -69,3 +69,7 @@ lib/db/migrations/
 /playwright/.auth/
 .playwright-mcp
 *.png
+# nav-audit evidence is a named deliverable of this initiative; track just its screenshots
+!docs/tasks/nav-audit/screenshots/*.png
+*.log
+*.playwright-mcp/*.yml
