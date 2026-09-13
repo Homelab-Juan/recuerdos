@@ -8,6 +8,7 @@ const ROUTE_TITLE_KEYS: ReadonlyArray<readonly [prefix: string, key: string]> = 
   ['/finance/configuration', 'configuration.title'],
   ['/finance/loans', 'finance.loan_singular'],
   ['/finance/summary', 'finance.monthly_summary_title'],
+  ['/finance/spending-by-hour-store', 'finance.spending_by_hour_store_title'],
   ['/finance', 'finance.title'],
   ['/workouts/timeseries', 'workouts.timeseries_title'],
   ['/workouts/plan-vs-actual', 'workouts.plan_vs_actual_title'],
