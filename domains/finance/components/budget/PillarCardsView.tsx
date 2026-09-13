@@ -70,7 +70,11 @@ function PillarCard({
   const amount = {
     label: `${t('finance.list_view_realized')} / ${t('finance.list_view_planned')}`,
     value: `${formatFinanceAmount(realized)} / ${formatFinanceAmount(planned)}`,
-    valueColor: amountColor as 'danger' | 'success' | 'text',
+    // Empty cards de-emphasize with the muted subtext token instead of
+    // dimming the whole card: a card-level opacity composites subtext
+    // toward the wallpaper and drops it below AA (2.3:1). The token
+    // stays AA on the card in both themes.
+    valueColor: (isEmpty ? 'subtext' : amountColor) as 'danger' | 'success' | 'text' | 'subtext',
   };
 
   return (
@@ -91,7 +95,6 @@ function PillarCard({
       hint={t('finance.list_view_view_more')}
       onPress={onPress}
       accessibilityLabel={pillarLabel(pillar)}
-      style={isEmpty ? { opacity: 0.6 } : undefined}
     />
   );
 }
