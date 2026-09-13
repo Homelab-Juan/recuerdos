@@ -43,6 +43,7 @@ export { useGoalForm } from './useGoalForm';
 export { usePersistedOrder } from './usePersistedOrder';
 export { useWealthAllocationPriority } from './useWealthAllocationPriority';
 export { useMonthlySummary } from './useMonthlySummary';
+export { useMonthlySummaries } from './useMonthlySummaries';
 export { usePaginatedTransactions } from './usePaginatedTransactions';
 export {
   PILLARS,

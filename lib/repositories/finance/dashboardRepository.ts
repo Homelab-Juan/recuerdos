@@ -1,4 +1,4 @@
-import { eq, and, gte, lte, inArray, or } from 'drizzle-orm'
+import { eq, and, gte, lte, inArray, or, desc } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import {
   financeMonthlySummaries,
@@ -104,6 +104,50 @@ export type DashboardRecurringSummary = {
   budget: number
   actual: number
   effectiveCost: number
+}
+
+export type MonthlySummaryCategoryTotal = {
+  categoryId: string
+  name: string
+  amount: number
+}
+
+export type MonthlySummaryRecurringTotal = {
+  recurringId: string
+  name: string
+  amount: number
+}
+
+export type MonthlySummaryLoanPayment = {
+  loanId: string
+  name: string
+  amount: number
+}
+
+export type MonthlySummarySavingContribution = {
+  savingId: string
+  name: string
+  amount: number
+}
+
+export type MonthlySummaryAccountMovement = {
+  accountId: string
+  name: string
+  movement: number
+}
+
+export type MonthlySummaryRecord = {
+  monthKey: string
+  income: number
+  expense: number
+  creditExpense: number
+  netBalance: number
+  categoryTotals: MonthlySummaryCategoryTotal[]
+  recurringTransactions: MonthlySummaryRecurringTotal[]
+  loanPayments: MonthlySummaryLoanPayment[]
+  savingContributions: MonthlySummarySavingContribution[]
+  accountMovements: MonthlySummaryAccountMovement[]
+  updatedAt: number
 }
 
 export type FinanceDashboard = {
@@ -450,6 +494,82 @@ async function getMonthlySummary(
   }
 }
 
+function toNameMap(rows: { convexId: string | null; id: number | string; name: string }[]): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const row of rows) map.set(row.convexId ?? String(row.id), row.name)
+  return map
+}
+
+function parseJsonArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[]
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value)
+      return Array.isArray(parsed) ? (parsed as T[]) : []
+    } catch {
+      return []
+    }
+  }
+  return []
+}
+
+async function listMonthlySummaries(userId: string): Promise<MonthlySummaryRecord[]> {
+  const db = await getDb()
+
+  const [rows, categoryRows, accountRows, loanRows, recurringRows, savingRows] = await Promise.all([
+    db.select().from(financeMonthlySummaries)
+      .where(eq(financeMonthlySummaries.userId, userId))
+      .orderBy(desc(financeMonthlySummaries.monthKey)),
+    db.select().from(financeCategories),
+    db.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
+    db.select().from(financeLoans).where(eq(financeLoans.userId, userId)),
+    db.select().from(financeRecurring).where(eq(financeRecurring.userId, userId)),
+    db.select().from(financeSavings).where(eq(financeSavings.userId, userId)),
+  ])
+
+  const categoryNames = toNameMap(categoryRows.map((r) => ({ convexId: r.convexId, id: r.id, name: r.name })))
+  const accountNames = toNameMap(accountRows.map((r) => ({ convexId: r.convexId, id: r.id, name: r.name })))
+  const loanNames = toNameMap(loanRows.map((r) => ({ convexId: r.convexId, id: r.id, name: r.name })))
+  const recurringNames = toNameMap(recurringRows.map((r) => ({ convexId: r.convexId, id: r.id, name: r.name })))
+  const savingNames = toNameMap(savingRows.map((r) => ({ convexId: r.convexId, id: r.id, name: r.name })))
+
+  const name = (map: Map<string, string>, id: string) => map.get(id) ?? id
+
+  return rows.map((row) => ({
+    monthKey: row.monthKey,
+    income: row.income,
+    expense: row.expense,
+    creditExpense: row.creditExpense,
+    netBalance: row.netBalance,
+    categoryTotals: parseJsonArray<{ categoryId: string; amount: number }>(row.categoryTotals).map((c) => ({
+      categoryId: c.categoryId,
+      name: name(categoryNames, c.categoryId),
+      amount: c.amount,
+    })),
+    recurringTransactions: parseJsonArray<{ recurringId: string; amount: number }>(row.recurringTransactions).map((r) => ({
+      recurringId: r.recurringId,
+      name: name(recurringNames, r.recurringId),
+      amount: r.amount,
+    })),
+    loanPayments: parseJsonArray<{ loanId: string; amount: number }>(row.loanPayments).map((l) => ({
+      loanId: l.loanId,
+      name: name(loanNames, l.loanId),
+      amount: l.amount,
+    })),
+    savingContributions: parseJsonArray<{ savingId: string; amount: number }>(row.savingContributions).map((s) => ({
+      savingId: s.savingId,
+      name: name(savingNames, s.savingId),
+      amount: s.amount,
+    })),
+    accountMovements: parseJsonArray<{ accountId: string; movement: number }>(row.accountMovements).map((a) => ({
+      accountId: a.accountId,
+      name: name(accountNames, a.accountId),
+      movement: a.movement,
+    })),
+    updatedAt: row.updatedAt,
+  }))
+}
+
 // ── Core data loaders (shared by getFullDashboard and getDashboardAsOf) ────
 
 async function loadEntityRows(userId: string) {
@@ -778,6 +898,7 @@ const measuredRead = <T>(name: string, operation: () => Promise<T>) =>
   })
 export const dashboardRepository = {
   getMonthlySummary: (userId: string, monthKey: string) => measuredRead('finance.repository.dashboard-month', () => getMonthlySummary(userId, monthKey)),
+  listMonthlySummaries: (userId: string) => measuredRead('finance.repository.dashboard-months', () => listMonthlySummaries(userId)),
   getFullDashboard: (userId: string, monthKey: string) => measuredRead('finance.repository.dashboard-full', () => getFullDashboard(userId, monthKey)),
   getDashboardAsOf: (userId: string, dayKey: string) => measuredRead('finance.repository.dashboard-as-of', () => getDashboardAsOf(userId, dayKey)),
 }

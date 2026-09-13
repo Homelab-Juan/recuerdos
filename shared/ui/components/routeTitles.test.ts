@@ -25,6 +25,7 @@ describe('resolveRouteTitleKey', () => {
     expect(resolveRouteTitleKey('/finance/budget')).toBe('finance.budget_title');
     expect(resolveRouteTitleKey('/finance/wealth')).toBe('wealth.title');
     expect(resolveRouteTitleKey('/finance/configuration')).toBe('configuration.title');
+    expect(resolveRouteTitleKey('/finance/summary')).toBe('finance.monthly_summary_title');
   });
 
   it('maps dynamic finance loan detail routes to the parent prefix', () => {
