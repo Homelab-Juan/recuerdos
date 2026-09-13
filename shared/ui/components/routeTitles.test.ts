@@ -6,6 +6,7 @@ describe('resolveRouteTitleKey', () => {
     expect(resolveRouteTitleKey('/')).toBe('tabs.nav_home');
     expect(resolveRouteTitleKey('/workouts')).toBe('tabs.workouts');
     expect(resolveRouteTitleKey('/workouts/timeseries')).toBe('workouts.timeseries_title');
+    expect(resolveRouteTitleKey('/workouts/plan-vs-actual')).toBe('workouts.plan_vs_actual_title');
     expect(resolveRouteTitleKey('/health/trends')).toBe('health.trends_title');
     expect(resolveRouteTitleKey('/health/goal-history')).toBe('health.goal_history_title');
     expect(resolveRouteTitleKey('/health')).toBe('tabs.health');
