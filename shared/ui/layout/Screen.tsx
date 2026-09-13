@@ -92,6 +92,11 @@ export function Screen({
             contentContainerClassName={contentContainerClassName}
             keyboardShouldPersistTaps="handled"
             bottomOffset={bottomOffset}
+            // WCAG 2.1.1: an overflowing read-only scrollable region must be
+            // keyboard-reachable (axe scrollable-region-focusable). RNW maps
+            // tabIndex onto the scrollable DOM div (via ScrollViewBase rest
+            // spread + createDOMProps); inert on non-overflowing pages.
+            tabIndex={0}
           >
             {children}
           </KeyboardAwareScrollView>
@@ -106,6 +111,11 @@ export function Screen({
             style={{ flex: 1 }}
             contentContainerClassName={contentContainerClassName}
             keyboardShouldPersistTaps="handled"
+            // WCAG 2.1.1: an overflowing read-only scrollable region must be
+            // keyboard-reachable (axe scrollable-region-focusable). RNW maps
+            // tabIndex onto the scrollable DOM div (via ScrollViewBase rest
+            // spread + createDOMProps); inert on non-overflowing pages.
+            tabIndex={0}
           >
             {children}
           </ScrollView>
