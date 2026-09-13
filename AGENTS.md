@@ -1,445 +1,206 @@
-# Recuerdos
+# Recuerdos — Agent Instructions
 
-Recuerdos is a local-first personal tracker built with Expo and React Native.
+Local-first personal tracker (Expo + React Native). Juan (or a
+human-in-the-loop LLM session) is the brain: scope, sequence, decide.
+Agents execute, verify, report. Do not decide strategy on your own.
 
-This file is the durable memory of how work gets done in this repo. Any 
-agent (Claude, DeepSeek, whichever) picks this up cold and inherits the 
-same discipline — that's the point. Juan and a human-in-the-loop LLM 
-session remain "the brain": scoping, sequencing, and deciding. Agents 
-execute, verify, and report — they don't decide strategy on their own.
-
-## Read first, every session
+## Read first
 
 - `docs/OVERVIEW.md` — entry point, links every domain doc.
-- `docs/architecture/<domain>.md` — module map, data flow, dependencies, 
-  known state, open questions, features, for each of: sync, finance, 
-  fitness, health, hogar, social.
-- `docs/architecture/cross-cutting/*.md` — navigation, theming, 
+- `docs/architecture/<domain>.md` — sync, finance, fitness, health,
+  hogar, social.
+- `docs/architecture/cross-cutting/*.md` — navigation, theming,
   ui-components, state-management, domain-coupling.
-- `docs/architecture/DECISION_OPTIONS.md` and 
-  `docs/architecture/cross-cutting/NAVIGATION_ACCESSIBILITY_PLAN.md` — 
-  active strategic decisions and their status (§10-style status tables).
-- `docs/decisions/000N-*.md` — ADRs for anything that was a genuine 
-  architecture choice. If you're about to make one, write the ADR, don't 
-  just make the call silently in a commit.
-- `docs/decisions/0004-ui-unification.md` — UI framework choice is 
-  settled (NativeWind stays; Reusables for new web-only views). Do not 
-  re-litigate — implement `docs/tasks/ui-unification/` in README order.
-- `docs/tasks/critical-bugfixes-status.md` — the known regression baseline 
-  (currently 16 pre-existing test failures). Any NEW failure beyond this 
-  list stops the task.
-
-## Non-negotiable rules
-
-1. **Tests must be ACTUALLY EXECUTED, not statically verified.** Write a 
-   failing test first when fixing a bug, confirm it fails, fix minimally, 
-   confirm it passes. Static reasoning ("this should work") is not a 
-   substitute for running it.
-2. **Regression gate.** After any change: run the full suite. Compare 
-   against the known baseline. Any new failure stops the task — fix or 
-   revert before continuing, don't build on top of a broken gate.
-3. **Branches: never merged, never pushed by an agent unless specified by human.** One branch per 
-   initiative, one commit per concern, clean history.
-4. **Schema/migration changes are proposals, not actions.** Detection 
-   before destruction, always — if a change could conflict with or delete 
-   existing real data, write the proposal (impact, backfill plan, 
-   rollback) and stop. Do not execute against real data without explicit 
-   sign-off.
-5. **Scope discipline.** Every change must cite the specific finding, 
-   requirement, or doc section driving it. "While I'm here" edits outside 
-   that citation are out of scope — flag them, don't do them.
-6. **Big/ambiguous asks get a decision document first, not code.** 
-   "Redesign X", "unify Y", "rewrite Z" — these produce a research/options 
-   document (current state, options with real trade-offs, an explicit 
-   recommendation-free choice for the human) before any implementation 
-   begins. Implementation only starts once the human has picked an option.
-7. **Accessibility floor: WCAG 2.1 AA, currently zero axe violations** on 
-   `/`, `/finance`, `/workouts`, `/health`, `/settings/user`, 
-   `/finance/budget`, `/finance/recurrentes`. Never regress this — check 
-   before and after any UI-touching change.
-8. **Playwright MCP is a single authenticated session.** Never clear its 
-   storage/profile. If it reports "already in use," kill the stale 
-   process and remove `.playwright-mcp/profile/SingletonLock` only — never 
-   wipe the profile.
-
-## When a task feels like "rewrite everything"
-
-Stop. Write the current-state-and-options document first (same shape as 
-`docs/architecture/DECISION_OPTIONS.md`). Get explicit human sign-off on 
-which option. Then implement in small, independently-shippable, 
-domain-or-concern-sized batches — each with its own regression gate — the 
-same way the navigation/accessibility work shipped in Batches 1-3, not as 
-one undifferentiated rewrite.
-
-## Reasoning
-
-Understand intent first. Use the most appropriate skills and tools for the task.
-
-## Engineering Rules
-
-* SQLite on the device is the source of truth. The UI must render and write locally without waiting for auth, network, or sync.
-* Keep the dependency chain `screen -> hook -> repository -> SQLite`.
-* Repositories must not import from `convex/`.
-* Keep routes thin, domain behavior in `domains/`, reusable UI in `shared/`, and backend behavior in `convex/`.
-* Put user-facing strings in both `i18n/es.ts` and `i18n/en.ts`.
-* Use `useTheme()` and the existing theme tokens for UI.
-* Prefer existing components, hooks, repositories, utilities, and patterns over introducing new abstractions.
-* Keep changes minimal and localized.
-* Do not introduce dependencies unless clearly justified.
-* Enforce authentication and ownership in Convex mutations and use indexed, bounded reads.
-* Keep code, identifiers, and documentation in English.
-* When changing Convex code, run `npx convex codegen`.
-* Never target production unless explicitly requested.
-* Do not weaken validation, ownership checks, typing, or persistence guarantees to make a task easier.
-
-## Agent Workflow
-
-Work in this order:
-
-**Inspect → Plan → Implement → Verify**
-
-### Inspect
-
-Before changing code:
-
-1. Check `git status` and relevant recent changes.
-2. Start with `docs/INDEX.md`.
-3. Follow only the relevant documentation.
-4. For non-trivial changes, use CodeGraph to establish the relevant code path.
-5. Read the specific source needed to confirm behavior.
-6. Identify existing patterns and tests.
-7. Check the blast radius before modifying shared code.
-
-Do not modify code while still discovering basic architecture.
-
-### Plan
-
-* Make the smallest design that satisfies the task.
-* Preserve existing architecture unless the task explicitly requires architectural change.
-* For non-trivial changes, record the plan in the relevant existing `docs/` note.
-* Do not create process paperwork for routine changes.
-* Identify relevant verification before implementation.
-* If the requested change conflicts with existing architecture, stop and resolve the architectural conflict before coding.
-
-### Implement
-
-* Implement the approved plan directly.
-* Prefer existing patterns.
-* Keep the change set minimal.
-* Do not opportunistically refactor unrelated code.
-* Do not rewrite working code merely for stylistic preference.
-* Keep changes within the intended architectural boundary.
-* Update documentation when implementation changes invalidate existing documented behavior.
-
-### Verify
-
-* Run the cheapest relevant checks first.
-* Then run broader checks when the change warrants them.
-* Verify behavior, types, lint, tests, and generated artifacts as applicable.
-* Never claim completion without verification.
-* If verification fails:
-
-  * localized failure → fix directly
-  * wrong assumption → re-plan
-  * architectural problem → stop and re-plan
-* Re-check the final diff and `git status`.
-
-## Codebase Navigation
-
-Use the **CodeGraph MCP** as the primary tool for structural codebase navigation and relationship discovery for non-trivial tasks.
-
-Use CodeGraph to discover:
-
-* symbol definitions and implementations
-* callers and callees
-* import/reference relationships
-* UI → hook → repository → SQLite paths
-* dependency and blast radius before modifying shared code
-* related tests
-* cross-domain dependencies
-* architectural boundaries
-* persistence paths
-* affected consumers of shared symbols
-
-### Navigation Rules
-
-* Simple, isolated change → inspect the relevant file directly.
-* Non-trivial change → CodeGraph first, then targeted source reads.
-* Shared/core change → CodeGraph blast radius first, then inspect callers and tests.
-* Unknown code path → CodeGraph before broad repository searching.
-* Do not use broad `grep`, `find`, or indiscriminate file reads when CodeGraph can establish the structure more efficiently.
-* Use direct source reads to confirm important implementation details after graph discovery.
-
-### Exploration Strategy
-
-Explore incrementally:
-
-1. Find the relevant entry point.
-2. Follow the call path.
-3. Identify the domain/business-logic boundary.
-4. Identify the persistence boundary.
-5. Identify affected callers.
-6. Identify relevant tests.
-7. Read only the source required to confirm the findings.
-
-Do not repeatedly rediscover a path that has already been established.
-
-### CodeGraph Query Quality
-
-Prefer exact symbols and concrete concepts.
-
-Good:
-
-`useTransactionForm onSubmit transactionRepository.create`
-
-`transactionRepository.update applyTransactionTriggers`
-
-`FinanceTransactionEditorModal useTransactionForm`
-
-`wealthRepository.replaceAllocations enqueueWrite`
-
-`useTransactions transactionRepository delete`
-
-Bad:
-
-`onSubmit create update`
-
-`data flow`
-
-`how does finance work`
-
-Avoid generic terms such as:
-
-* `onSubmit`
-* `create`
-* `update`
-* `handle`
-* `data`
-* `state`
-
-unless they are anchored to a specific domain symbol, operation, or file.
-
-Prefer:
-
-`<specific entry symbol> <specific operation> <specific dependency/boundary>`
-
-### CodeGraph Trust Model
-
-* Treat CodeGraph as structural navigation evidence, not architectural truth.
-* Confirm important behavior against current source before modifying code.
-* If CodeGraph and source disagree, trust the current source.
-* If a result is incomplete, run a focused follow-up query rather than repeating a broad exploration.
-* If a result contains unrelated generic symbols, narrow the query with exact symbol names or paths.
-* Do not assume that a graph edge proves runtime behavior when dynamic dispatch, hooks, callbacks, dependency injection, or framework behavior is involved.
-* Prefer current source and tests when determining actual behavior.
-
-### Token Efficiency
-
-The objective is:
-
-**minimum exploration tokens + maximum architectural certainty**
-
-Do not make unnecessary CodeGraph calls.
-
-Do not make unnecessary source reads.
-
-Do not repeatedly ask the model to rediscover:
-
-* repository structure
-* documented architecture
-* already-established call paths
-* previous investigation results
-* known design decisions
-
-Persist durable findings in `docs/` when they matter beyond the current task.
-
-## Context & Delegation
-
-* Start with `docs/INDEX.md`; follow only the relevant index/task/design/architecture docs.
-
-* Treat `docs/` as persistent project state.
-
-* Update the relevant existing note instead of repeating context in prompts.
-
-* Do not read broad documentation by default.
-
-* Do not pass full conversation history to subagents.
-
-* Do not pass unrelated documentation or already-known repository context to subagents.
-
-* Keep delegated prompts minimal:
-
-  **task + relevant files/symbols + approved plan + required context + latest failure/output**
-
-* Use subagents for:
-
-  * focused investigation
-  * design review
-  * implementation
-  * verification
-
-* Do not use subagents to rediscover the whole project.
-
-* Subagents must return concise:
-
-  * findings
-  * decisions
-  * changed files
-  * verification results
-
-* The orchestrator persists important durable state to `docs/`.
-
-* Escalate only when needed:
-
-  * localized failure → fix directly
-  * incorrect assumption → re-plan
-  * architectural conflict → re-plan
+- `docs/architecture/DECISION_OPTIONS.md`,
+  `docs/architecture/cross-cutting/NAVIGATION_ACCESSIBILITY_PLAN.md` —
+  active decisions and status.
+- `docs/decisions/000N-*.md` — ADRs. Write one before making an
+  architecture choice silently in a commit.
+- `docs/decisions/0004-ui-unification.md` — settled: NativeWind stays,
+  Reusables for new web-only views. Do not re-litigate; implement
+  `docs/tasks/ui-unification/` in README order.
+- `docs/tasks/critical-bugfixes-status.md` — known baseline (16
+  pre-existing test failures). Any NEW failure beyond this list stops
+  the task.
+
+Read only what's relevant to the task at hand. Don't re-derive what a
+doc already states.
+
+## Rules (non-negotiable)
+
+1. Run tests for real. Write a failing test first when fixing a bug,
+   confirm it fails, fix minimally, confirm it passes. Static reasoning
+   ("this should work") is not verification.
+2. After any change: run the full suite, diff against the known
+   baseline. Any new failure stops the task — fix or revert before
+   continuing. Don't build on top of a broken gate.
+3. Branches: never merged, never pushed by an agent unless a human
+   says so. One branch per initiative, one commit per concern, clean
+   history.
+4. Schema/migration changes are proposals, not actions. If a change
+   could conflict with or delete real data: write the proposal (impact,
+   backfill plan, rollback), stop, wait for explicit sign-off. Never
+   execute against real data without it.
+5. Every change cites the specific finding, requirement, or doc section
+   driving it. "While I'm here" edits outside that citation are out of
+   scope — flag them, don't do them.
+6. "Redesign X" / "unify Y" / "rewrite Z" → write a decision document
+   first: current state, real options with trade-offs, no
+   recommendation baked in. Implementation starts only once the human
+   has picked an option — then ships in small, independently-shippable,
+   domain-or-concern-sized batches, each with its own regression gate.
+   Never one undifferentiated rewrite.
+7. Accessibility floor: WCAG 2.1 AA, zero axe violations on `/`,
+   `/finance`, `/workouts`, `/health`, `/settings/user`,
+   `/finance/budget`, `/finance/recurrentes`. Check before and after any
+   UI-touching change — never regress this.
+8. Playwright MCP is one shared authenticated session. Never clear its
+   storage/profile. If it reports "already in use," kill the stale
+   process and remove `.playwright-mcp/profile/SingletonLock` only.
+9. Never target prod (`mild-echidna-341`) for anything, including
+   read-only diagnostics. Dev is `joyous-goldfinch-620`.
+10. Do not weaken validation, ownership checks, typing, or persistence
+    guarantees to make a task easier.
+11. A task is done only when: the behavior is implemented, architecture
+    stays intact, tests were actually run and are green (or failures
+    are explicitly reported), docs are updated if the change invalidated
+    them, and the diff contains only intentional changes. Never claim
+    success without having run the verification.
+
+## Workflow: Inspect → Plan → Implement → Verify
+
+**Inspect** — `git status` first. Read only the relevant docs. For
+non-trivial changes, use CodeGraph before reading source. Check blast
+radius before touching shared code. Don't edit while still learning the
+architecture.
+
+**Plan** — smallest design that satisfies the task. Preserve existing
+architecture unless the task requires changing it. If the request
+conflicts with existing architecture, stop and resolve that conflict
+first, not in code.
+
+**Implement** — follow existing patterns. No opportunistic refactors,
+no stylistic rewrites of working code, stay inside the architectural
+boundary the plan set.
+
+**Verify** — cheapest checks first, then broader ones as the change
+warrants. Localized failure → fix directly. Wrong assumption →
+re-plan. Architectural problem → stop and re-plan. Re-check the final
+diff and `git status` before reporting.
+
+## Codebase navigation (CodeGraph MCP)
+
+Use it before source reads for anything non-trivial: symbol
+definitions, callers/callees, import graphs, the
+UI→hook→repository→SQLite path, blast radius, related tests,
+cross-domain dependencies.
+
+- Simple, isolated change → read the file directly, skip CodeGraph.
+- Query with exact symbols, not generic terms. Good:
+  `transactionRepository.update applyTransactionTriggers`. Bad:
+  `onSubmit create update`, `how does finance work`.
+- CodeGraph is navigation evidence, not ground truth — if it disagrees
+  with current source, trust the source.
+- Don't re-run a query for a path already established this session.
+
+## Architecture
+
+```
+app/routes → domains → hooks/domain services → repositories → SQLite
+convex/    → authentication / authorization / sync / backend behavior
+```
+
+- SQLite is the local source of truth; the UI renders and writes
+  locally without waiting for auth, network, or sync.
+- Repositories own local persistence and must not import from
+  `convex/`.
+- Screens/routes orchestrate; domain behavior lives in `domains/`;
+  reusable UI in `shared/`; backend behavior in `convex/`. UI
+  components hold no persistence logic. Don't bypass repositories to
+  make a feature work.
+- For persistence changes, trace: caller → hook → repository → SQLite
+  → triggers/derived data → related repositories → tests. Preserve
+  idempotency and consistency guarantees. A successful write doesn't
+  mean derived state (balances, summaries, allocations) is correct —
+  verify it explicitly.
+- Use `useTheme()` and existing tokens; never hardcode a color a token
+  already covers. Prefer existing components/hooks/repositories/
+  patterns over new abstractions. User-facing strings go in both
+  `i18n/es.ts` and `i18n/en.ts`. Preserve existing interaction patterns
+  unless the task explicitly changes UX. Code, identifiers, and docs
+  stay in English.
+- Convex changes: check ownership/auth and indexed, bounded reads, run
+  `npx convex codegen`, verify, never target prod.
+
+## Testing
+
+- Two deployments: dev (`joyous-goldfinch-620`), prod
+  (`mild-echidna-341`). Never target prod, not even read-only.
+- Dev-only test login (`e2e-dev@recuerdos.local`, a real
+  Convex-verified session): the server enables the Password provider
+  only when `AUTH_DEV_TEST_LOGIN_ENABLED=1` (dev only). The client path
+  is gated behind build-time `__DEV__` plus a `metro.config.js` prod
+  stub — absent from prod bundles. `scripts/axe-check.mjs` uses it
+  automatically; no manual OAuth step needed for a11y runs.
+- Playwright (`@playwright/test`) runs against Expo web
+  (`localhost:8081`, auto-started by `playwright.config.ts`), using the
+  real installed Chrome (`channel: 'chrome'`) with an isolated profile
+  per run — personal Chrome data is never touched. Specs:
+  `tests/*.spec.ts`; login setup: `tests/*.setup.ts`. `npm run
+  test:e2e` (full run) / `npm run test:e2e:setup` (headed, manual
+  login only).
+- When waiting for login: wait for the return to the app (same origin,
+  outside `/auth/*`) — waiting for merely "away from /auth/signin"
+  false-passes on the redirect *to* the provider.
+- Deeper history for the auth/a11y test infra:
+  `docs/tasks/ui-unification/axe-check-dev-login-handoff.md`,
+  `docs/tasks/ui-unification/14-fix-screen-scrollable-region-focusable.md`.
+
+## Long-running / unsupervised sessions
+
+Any task expected to run unattended for many hours or many turns
+(overnight batches, multi-wave orchestration) maintains one state
+file — `docs/tasks/<initiative>/STATE.md` — updated after every
+completed step. Never rely on conversation history surviving context
+compaction. STATE.md always holds: what's done (with commit hashes),
+what's in progress right now and exactly where it left off, what's
+next in order, anything blocked and why, and the single next action —
+concrete enough that a fresh session with zero history could resume
+from this file plus the relevant task doc alone. Commit STATE.md's
+update immediately after finishing a step, before starting the next.
+If a resumed session finds STATE.md's "in progress" step doesn't match
+git reality, trust git and correct the file first.
+
+## Skills
+
+Reusable, repo-specific methodology lives in
+`.opencode/skills/<name>/SKILL.md` (auto-discovered). Before writing ad
+hoc instructions for a recurring kind of work (an audit, a check, a
+review), check whether a skill for it exists; if it'll recur, write it
+as a skill instead of a one-off prompt.
+
+## Delegation & git
+
+- Subagent prompts carry only: task + relevant files/symbols + approved
+  plan + required context + latest failure/output. No full conversation
+  history, no docs the subagent doesn't need. Don't use subagents to
+  rediscover the whole project.
+- Subagents report concisely: findings, decisions, changed files,
+  verification results. Escalate — localized failure → fix directly;
+  wrong assumption → re-plan; architectural conflict → re-plan.
+- The orchestrator, not subagents, persists durable state to `docs/`.
+- One focused commit per concern; never mix unrelated refactors with
+  feature work. Review `git diff` and check untracked/generated files
+  before declaring done. Never commit unverified or broken work.
 
 ## Documentation
 
-* Keep useful implementation notes in the relevant `docs/` area.
-* Prefer updating an existing task/design note over creating a new document.
-* Record meaningful architectural choices as ADRs in `docs/decisions/`.
-* Update the ADR index when adding an ADR.
-* Update existing task or project notes when directly affected.
-* Do not create documentation solely to describe routine implementation work.
-* Documentation must describe current reality, not intended or obsolete behavior.
-* Keep documentation concise and actionable.
+Update the relevant existing note instead of creating a new one.
+Record real architecture choices as ADRs and update the ADR index.
+Documentation describes current reality, not intended or obsolete
+behavior. Don't write docs for routine implementation work.
 
-## Architecture Boundaries
+## Final response
 
-Maintain this dependency direction:
-
-```text
-app/routes
-    ↓
-domains
-    ↓
-hooks / domain services
-    ↓
-repositories
-    ↓
-SQLite
-```
-
-Backend:
-
-```text
-convex/
-    ↓
-authentication / authorization / sync / backend behavior
-```
-
-Rules:
-
-* UI components must not contain persistence logic.
-* Screens/routes should orchestrate, not implement domain behavior.
-* Hooks may coordinate UI state and domain operations.
-* Repositories own local persistence.
-* Repositories must not depend on `convex/`.
-* SQLite remains the local source of truth.
-* Network/authentication must not block local rendering or local writes.
-* Do not bypass repositories merely to make a feature work.
-
-## Database & Persistence
-
-* Treat the local SQLite schema and repository layer as critical infrastructure.
-* Inspect repository behavior before changing persistence code.
-* For persistence changes, trace:
-
-  * caller
-  * hook/domain logic
-  * repository
-  * SQLite operation
-  * triggers/derived data
-  * related repositories
-  * tests
-* Check whether writes are queued, transactional, synchronous, asynchronous, or trigger-driven before changing them.
-* Preserve idempotency and consistency guarantees.
-* Consider partial-failure behavior when multiple persistence operations occur during one user action.
-* Do not assume that a successful repository call means every related derived-data operation succeeded.
-* Verify affected balances, summaries, allocations, or other derived state when applicable.
-
-## UI
-
-* Use existing UI primitives and patterns.
-* Use `useTheme()` and existing theme tokens.
-* Do not introduce hard-coded colors when an existing theme token exists.
-* Keep screens thin.
-* Keep domain-specific behavior in `domains/`.
-* Keep reusable UI in `shared/`.
-* Keep user-facing strings in both Spanish and English translation files.
-* Preserve existing interaction patterns unless the task explicitly changes UX.
-
-## Convex
-
-When modifying Convex:
-
-1. Inspect the relevant schema/functions/indexes.
-2. Check ownership/authentication behavior.
-3. Check query bounds and indexes.
-4. Run:
-
-```bash
-npx convex codegen
-```
-
-5. Run relevant verification.
-6. Never target production unless explicitly requested.
-
-## Testing in dev
-
-* Two Convex deployments: dev (`joyous-goldfinch-620`) and prod (`mild-echidna-341`). Never target prod — not even for read-only diagnostics.
-* Dev-only test login (`e2e-dev@recuerdos.local`, real Convex-verified session): server registers the Password provider only when `AUTH_DEV_TEST_LOGIN_ENABLED=1` (dev only; per the handoff verification, absent from prod's env store). Client references live behind build-time `__DEV__` via `require()` plus a `metro.config.js` prod stub, so prod bundles contain no dev-login path.
-* `scripts/axe-check.mjs` uses the dev login automatically — no manual OAuth step for a11y runs.
-* Full history lives in the task docs, not here: `docs/tasks/ui-unification/axe-check-dev-login-handoff.md`, `docs/tasks/ui-unification/14-fix-screen-scrollable-region-focusable.md`.
-
-## E2E Testing (Playwright)
-
-* Playwright (`@playwright/test`) is installed. Web E2E runs against Expo web (`http://localhost:8081`, auto-started by `playwright.config.ts`).
-* Tests use the installed Google Chrome (`channel: 'chrome'`), never the bundled Chromium. Each run gets an isolated browser profile; personal Chrome data is never touched.
-* Specs live in `tests/*.spec.ts`; the login setup lives in `tests/*.setup.ts`. Vitest (`*.test.ts`) and Playwright (`*.spec.ts`/`*.setup.ts`) do not overlap.
-* Scripts: `npm run test:e2e` (runs setup, then specs) and `npm run test:e2e:setup` (headed, manual login only).
-* Sign-in is OAuth-only (GitHub/Google via Convex Auth) and cannot be scripted. The setup project saves the session to `playwright/.auth/user.json` (gitignored). It skips the manual step while the saved session is still valid; delete that file to force re-login.
-* When waiting for login in Playwright, wait for the return to the app (same origin, outside `/auth/*`). Waiting for merely "away from `/auth/signin`" false-passes on the redirect *to* the provider.
-* A Playwright MCP server is configured in `opencode.json` (`--browser=chrome`, profile in gitignored `.playwright-mcp/profile`). Restart opencode after changing it.
-
-## Git
-
-* Check git state before starting.
-* Do not overwrite unrelated user changes.
-* Keep commits focused.
-* Do not mix unrelated refactors with feature work.
-* Review `git diff` before declaring completion.
-* Verify generated/untracked files before finishing.
-* If the project workflow requires one commit per completed task, create the commit after verification.
-* Never commit broken or unverified work.
-
-## Completion Criteria
-
-A task is complete only when:
-
-* the requested behavior is implemented
-* architecture remains intact
-* relevant callers were considered
-* relevant tests/checks were run
-* failures were resolved or explicitly reported
-* documentation was updated when necessary
-* the final diff contains only intentional changes
-* git state is understood
-* no unsupported claim of success is made
-
-### Final Response
-
-Report only:
-
-* what changed
-* important decisions
-* verification performed
-* remaining issues, if any
-
-No long narration.
-
-No repetition.
-
-No unnecessary implementation diary.
+Report only: what changed, key decisions, verification performed,
+remaining issues. No narration, no repetition, no implementation diary.
