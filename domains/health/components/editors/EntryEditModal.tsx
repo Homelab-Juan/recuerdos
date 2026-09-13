@@ -1,4 +1,3 @@
-import { makeHealthSharedStyles } from '@/domains/health/styles/health.styles';
 import { t } from '@/i18n';
 import { Chip } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
@@ -14,6 +13,11 @@ type SideEffectEntry = {
   effect: string;
   severity?: number;
 };
+
+// Colors ride the task-02 var bridge via className; border width stays inline
+// (numeric geometry, same convention as CreateBudgetModal).
+const inputClassName = 'rounded-[10px] border-border bg-card px-3 py-2.5 text-sm text-text';
+const inputStyle = { borderWidth: 1.5 } as const;
 
 type HealthMeasurementType = 'blood_pressure' | 'glucose';
 
@@ -143,8 +147,9 @@ export function EntryEditModal({
   initialDayKey,
 }: EntryEditModalProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // useTheme remainder: TextInput `placeholderTextColor` takes a plain color
+  // string, not a className.
   const { colors } = useTheme();
-  const shared = React.useMemo(() => makeHealthSharedStyles(colors), [colors]);
 
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const verticalPadding = 12;
@@ -223,14 +228,12 @@ export function EntryEditModal({
   const showDateField = dateFieldMode !== 'hidden';
   const dateLocked = dateFieldMode === 'locked';
 
+  const fieldContainerClass = 'border-border bg-background text-text';
   const fieldContainerStyle = {
     borderWidth: 1.5,
-    borderColor: colors.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: colors.background,
-    color: colors.text,
     fontSize: 14,
     flexGrow: 1,
     minWidth: 120,
@@ -357,7 +360,7 @@ export function EntryEditModal({
       >
             {usesDateTimeField ? (
               <>
-                <Text style={shared.label}>{t('health.history_datetime_label')}</Text>
+                <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.history_datetime_label')}</Text>
                 <View style={styles.dateTimeRow}>
                   <DatePickerField
                     value={toDayKey(new Date(occurredAtValue))}
@@ -387,15 +390,15 @@ export function EntryEditModal({
 
             {mode === 'weight' ? (
               <>
-                <Text style={shared.label}>{t('health.current_weight')}</Text>
-                <TextInput style={shared.input} keyboardType="decimal-pad" value={weightValue} onChangeText={setWeightValue} placeholderTextColor={colors.subtext} placeholder="0" />
+                <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.current_weight')}</Text>
+                <TextInput className={inputClassName} style={inputStyle} keyboardType="decimal-pad" value={weightValue} onChangeText={setWeightValue} placeholderTextColor={colors.subtext} placeholder="0" />
               </>
             ) : null}
 
             {mode === 'steps' ? (
               <>
-                <Text style={shared.label}>{t('health.today_steps')}</Text>
-                <TextInput style={shared.input} keyboardType="number-pad" value={stepsValue} onChangeText={setStepsValue} placeholderTextColor={colors.subtext} placeholder="0" />
+                <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.today_steps')}</Text>
+                <TextInput className={inputClassName} style={inputStyle} keyboardType="number-pad" value={stepsValue} onChangeText={setStepsValue} placeholderTextColor={colors.subtext} placeholder="0" />
               </>
             ) : null}
 
@@ -403,9 +406,9 @@ export function EntryEditModal({
               <>
                 {healthMeasurementConfig.fields.map((field) => (
                   <React.Fragment key={field.key}>
-                    <Text style={shared.label}>{t(field.label)}</Text>
+                    <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t(field.label)}</Text>
                     <TextInput
-                      style={shared.input}
+                      className={inputClassName} style={inputStyle}
                       keyboardType={field.key === 'glucose' ? 'decimal-pad' : 'number-pad'}
                       value={healthMeasurementValues[field.key] ?? ''}
                       onChangeText={(value) => setHealthMeasurementValues((prev) => ({ ...prev, [field.key]: value }))}
@@ -413,7 +416,7 @@ export function EntryEditModal({
                     />
                   </React.Fragment>
                 ))}
-                <Text style={{ color: colors.subtext, fontSize: 13, fontWeight: '600' }}>
+                <Text className="text-subtext" style={{ fontSize: 13, fontWeight: '600' }}>
                   {t('health.measurement_unit_label')}: {t(healthMeasurementConfig.unitLabel)}
                 </Text>
               </>
@@ -422,13 +425,13 @@ export function EntryEditModal({
             {mode === 'measurements' ? (
               <>
                 {(measurementFields ?? []).length === 0 ? (
-                  <Text style={shared.cardSubtitle}>{t('health.activate_measurements_first')}</Text>
+                  <Text className="mt-1 mb-2.5 text-sm text-subtext">{t('health.activate_measurements_first')}</Text>
                 ) : (
                   (measurementFields ?? []).map((field) => (
                     <View key={field} style={styles.measureRow}>
-                      <Text style={[styles.measureLabel, { color: colors.text }]}>{optionLabel('measurements', field)}</Text>
+                      <Text className="text-text" style={styles.measureLabel}>{optionLabel('measurements', field)}</Text>
                       <TextInput
-                        style={fieldContainerStyle}
+                        className={fieldContainerClass} style={fieldContainerStyle}
                         keyboardType="decimal-pad"
                         value={measurementValues[field] ?? ''}
                         onChangeText={(value) => setMeasurementValues((prev) => ({ ...prev, [field]: value }))}
@@ -444,7 +447,7 @@ export function EntryEditModal({
               <>
                 {showMedicationField ? (
                   <>
-                    <Text style={shared.label}>{t('health.medication')}</Text>
+                    <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.medication')}</Text>
                     <View style={styles.chipWrap}>
                       {(availableMedications ?? []).map((item) => {
                         const selected = medicationValue === item;
@@ -458,10 +461,10 @@ export function EntryEditModal({
                   </>
                 ) : null}
 
-                <Text style={shared.label}>{t('health.dose')} ({t('common.unit_mg')})</Text>
-                <TextInput style={shared.input} keyboardType="decimal-pad" value={doseMgValue} onChangeText={setDoseMgValue} placeholderTextColor={colors.subtext} placeholder="5" />
+                <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.dose')} ({t('common.unit_mg')})</Text>
+                <TextInput className={inputClassName} style={inputStyle} keyboardType="decimal-pad" value={doseMgValue} onChangeText={setDoseMgValue} placeholderTextColor={colors.subtext} placeholder="5" />
 
-                <Text style={shared.label}>{t('health.injection_site')}</Text>
+                <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.injection_site')}</Text>
                 <View style={styles.chipWrap}>
                   {(availableInjectionSites ?? []).map((site) => {
                     const selected = injectionSiteValue === site;
@@ -475,7 +478,7 @@ export function EntryEditModal({
 
                 {showInjectionSideEffects ? (
                   <>
-                    <Text style={shared.label}>{t('health.side_effects')}</Text>
+                    <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.side_effects')}</Text>
                     <View style={styles.chipWrap}>
                       {(availableSideEffects ?? []).map((effect) => {
                         const selected = selectedEffects.includes(effect);
@@ -489,9 +492,9 @@ export function EntryEditModal({
 
                     {selectedEffects.map((effect) => (
                       <View key={`inj-sev-${effect}`} style={styles.severityRow}>
-                        <Text style={[styles.severityLabel, { color: colors.text }]}>{optionLabel('effects', effect)}</Text>
+                        <Text className="text-text" style={styles.severityLabel}>{optionLabel('effects', effect)}</Text>
                         <TextInput
-                          style={fieldContainerStyle}
+                          className={fieldContainerClass} style={fieldContainerStyle}
                           value={severityMap[effect] ?? ''}
                           onChangeText={(value) => setSeverityMap((prev) => ({ ...prev, [effect]: value }))}
                           keyboardType="number-pad"
@@ -519,9 +522,9 @@ export function EntryEditModal({
 
                 {selectedEffects.map((effect) => (
                   <View key={`sev-${effect}`} style={styles.severityRow}>
-                    <Text style={[styles.severityLabel, { color: colors.text }]}>{optionLabel('effects', effect)}</Text>
+                    <Text className="text-text" style={styles.severityLabel}>{optionLabel('effects', effect)}</Text>
                     <TextInput
-                      style={fieldContainerStyle}
+                      className={fieldContainerClass} style={fieldContainerStyle}
                       value={severityMap[effect] ?? ''}
                       onChangeText={(value) => setSeverityMap((prev) => ({ ...prev, [effect]: value }))}
                       keyboardType="number-pad"
@@ -534,8 +537,8 @@ export function EntryEditModal({
 
             {mode !== 'date_only' && showNoteField ? (
               <>
-                <Text style={shared.label}>{t('common.optional_note')}</Text>
-                <TextInput style={shared.input} value={note} onChangeText={setNote} placeholderTextColor={colors.subtext} placeholder={t('common.optional_note')} />
+                <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('common.optional_note')}</Text>
+                <TextInput className={inputClassName} style={inputStyle} value={note} onChangeText={setNote} placeholderTextColor={colors.subtext} placeholder={t('common.optional_note')} />
               </>
             ) : null}
       </Sheet>

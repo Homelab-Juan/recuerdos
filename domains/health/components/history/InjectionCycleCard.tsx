@@ -1,7 +1,6 @@
 import { t } from '@/i18n';
 import { Caption } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
-import { useTheme } from '@/shared/ui/theme';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, View } from 'react-native';
@@ -37,7 +36,6 @@ export function InjectionCycleCard({
   isActiveCycle = false,
   isTodayCycle = false,
 }: InjectionCycleCardProps) {
-  const { colors, tokens } = useTheme();
   const dateText = formatDate(cycle.injection.dayKey);
 
   return (
@@ -71,36 +69,41 @@ export function InjectionCycleCard({
           const isSelected =
             selectedCycleDay === day.cycleDay ||
             (selectedCycleDay == null && (isActiveCycle || isTodayCycle) && day.cycleDay === 1);
-          const tone = isSelected
-            ? colors.actionEdit
+          const toneClass = isSelected
+            ? 'bg-action-edit'
             : !day.reached
-            ? colors.background
+            ? 'bg-background'
             : day.effectsCount > 0
-            ? colors.dangerSoft
-            : colors.successSoft;
-          const textTone = isSelected
-            ? colors.primary
+            ? 'bg-danger-soft'
+            : 'bg-success-soft';
+          const textColor = isSelected
+            ? 'primary'
             : !day.reached
-            ? colors.subtext
+            ? 'subtext'
             : day.effectsCount > 0
-            ? colors.danger
-            : colors.success;
+            ? 'danger'
+            : 'success';
+          const borderClass = isSelected
+            ? 'border-primary'
+            : day.effectsCount > 0
+            ? 'border-danger'
+            : day.reached
+            ? 'border-success'
+            : 'border-border';
 
           return (
             <Pressable
               key={`${cycle.injection._id}-${day.cycleDay}`}
               onPress={() => onPressDay(cycle.injection._id, day.cycleDay)}
+              className={`rounded-xl border ${toneClass} ${borderClass}`}
               style={{
                 minWidth: 44,
-                borderRadius: tokens.radius.xl,
                 paddingVertical: 8,
                 paddingHorizontal: 12,
-                backgroundColor: tone,
                 borderWidth: 1.5,
-                borderColor: isSelected ? colors.primary : day.effectsCount > 0 ? colors.danger : day.reached ? colors.success : colors.border,
               }}
             >
-              <Caption style={{ color: textTone, fontWeight: '700', textAlign: 'center' }}>D{day.cycleDay}</Caption>
+              <Caption color={textColor} className="text-center font-bold">D{day.cycleDay}</Caption>
             </Pressable>
           );
         })}

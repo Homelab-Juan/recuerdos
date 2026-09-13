@@ -20,6 +20,7 @@ export function HealthActionPickerModal({
   onSelectAction,
   showInjectionActions = true,
 }: HealthActionPickerModalProps) {
+  // useTheme remainder: lucide icon `color` props take a plain color string, not a className.
   const { colors } = useTheme();
   const actions: { key: Exclude<HealthQuickAction, null>; label: string; icon: React.ReactNode }[] = [
     { key: 'weight', label: t('health.quick_action_weight'), icon: <Scale size={20} color={colors.subtext} /> },
@@ -47,6 +48,7 @@ export function HealthActionPickerModal({
           <Pressable
             key={action.key}
             onPress={() => onSelectAction(action.key)}
+            className="border-border bg-action-edit"
             style={({ pressed }) => ({
               flexBasis: '46%',
               flexGrow: 1,
@@ -54,8 +56,6 @@ export function HealthActionPickerModal({
               padding: 16,
               borderRadius: 16,
               borderWidth: 1.5,
-              borderColor: colors.border,
-              backgroundColor: colors.actionEdit,
               alignItems: 'center',
               gap: 8,
               opacity: pressed ? 0.85 : 1,

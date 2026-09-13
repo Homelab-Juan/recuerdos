@@ -75,6 +75,8 @@ function formatInt(value?: number): string {
 }
 
 function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: string; weight: number }[]; maxVisiblePoints?: number }) {
+  // useTheme remainder: SVG `stroke`/`fill` props take JS color strings; chart
+  // fills are the success/successSoft data remainder (task 04 pattern).
   const { colors } = useTheme();
 
   // FIX 1: deduplicar por dayKey antes de slicear
@@ -218,7 +220,9 @@ export function HealthDashboardSection({
   showInjectionFeatures = true,
   optionLabel,
 }: HealthDashboardSectionProps) {
-  const { colors, tokens } = useTheme();
+  // useTheme remainder: lucide icon `color` and StatCard `progressColor`/
+  // `progressBackgroundColor` are JS string props.
+  const { colors } = useTheme();
   const progressPct = clamp(dashboard.progressPct ?? 0, 0, 100);
   const progressPctLabel = `${progressPct.toFixed(1)}%`;
   const startWeightCandidates = [...dashboard.weightHistory.map((point) => point.weight), dashboard.currentWeight]
@@ -273,14 +277,14 @@ export function HealthDashboardSection({
 
   return (
     <Stack space={16}>
-      <Card style={{ backgroundColor: colors.card, borderColor: colors.border }}>
+      <Card>
         <Stack space={12}>
           <View className="flex-row flex-wrap items-start justify-between gap-3">
             <View className="flex-1 gap-1" style={{ minWidth: '60%' }}>
               <View className="flex-row items-center gap-2">
                 <Caption color="subtext">{t('common.day_today')}</Caption>
                 {weightDeltaLabel ? (
-                  <Caption style={{ color: colors.success }}>
+                  <Caption color="success">
                     {weightDeltaLabel}
                   </Caption>
                 ) : null}
@@ -311,14 +315,13 @@ export function HealthDashboardSection({
           </View>
 
           <View
+            className="bg-success-soft rounded-xl"
             style={{
               height: 14,
-              borderRadius: tokens.radius.xl,
-              backgroundColor: colors.successSoft,
               overflow: 'hidden',
             }}
           >
-            <View style={{ height: '100%', width: `${progressPct}%`, backgroundColor: colors.success }} />
+            <View className="bg-success" style={{ height: '100%', width: `${progressPct}%` }} />
           </View>
 
           <View className="flex-row items-center justify-between">
@@ -398,7 +401,6 @@ export function HealthDashboardSection({
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
-            cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
           <StatCard
             label={t('health.difference_from_goal')}
@@ -409,7 +411,6 @@ export function HealthDashboardSection({
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
-            cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
           {showInjectionFeatures ? (
             <StatCard
@@ -419,7 +420,6 @@ export function HealthDashboardSection({
               fixedHeight={progressCardsHeight}
               onMeasureHeight={handleProgressCardMeasure}
               contentAlign="center"
-              cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
             />
           ) : null}
           <StatCard
@@ -432,7 +432,6 @@ export function HealthDashboardSection({
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
-            cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
         </Grid>
       </Section>

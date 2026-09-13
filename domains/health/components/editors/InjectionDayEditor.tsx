@@ -43,6 +43,7 @@ export function InjectionDayEditor({
   onDelete,
   optionLabel,
 }: InjectionDayEditorProps) {
+  // useTheme remainder: Input `placeholderTextColor` takes a plain color string, not a className.
   const { colors } = useTheme();
   const [dayKey, setDayKey] = React.useState(initialDayKey);
   const [selectedEffects, setSelectedEffects] = React.useState<string[]>([]);

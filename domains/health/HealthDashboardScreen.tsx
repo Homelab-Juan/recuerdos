@@ -18,6 +18,7 @@ type HealthDashboardScreenProps = {
 };
 
 export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProps) {
+  // useTheme remainder: ActivityIndicator `color` takes a plain color string, not a className.
   const { colors } = useTheme();
   const router = useRouter();
   const {

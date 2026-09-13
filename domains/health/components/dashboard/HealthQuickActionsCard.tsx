@@ -12,6 +12,8 @@ type HealthQuickActionsCardProps = {
 };
 
 export function HealthQuickActionsCard({ onSelectAction, showInjectionActions = true }: HealthQuickActionsCardProps) {
+  // useTheme remainder: lucide icon `color` and QuickActionCard `cardStyle`
+  // (a JS style prop on the shared primitive) take plain color values.
   const { colors } = useTheme();
   const actions: { key: Exclude<HealthQuickAction, null>; label: string; icon: React.ReactNode }[] = [
     { key: 'weight', label: t('health.quick_action_weight'), icon: <Scale size={16} color={colors.subtext} /> },
