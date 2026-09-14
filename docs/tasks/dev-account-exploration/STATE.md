@@ -39,9 +39,17 @@ completed step, committed immediately, before starting the next.
   tsc/lint and full suite passed at baseline; Fitness tests 46 passed / 1
   baseline failure; axe `/workouts` 0 violations. Cupcake restored, tree clean.
   (commits: `3547363f`, `c6a7520e`)
+- [2026-09-14] Task H (health exploration): exercised health quick actions and
+  settings, created/edited weight, measurements, blood pressure, glucose,
+  injection, and side-effect records, and visited steps goal history. Added 18
+  Health schema/UI gaps. No genuine bugs found. Seed rerun confirmed the
+  populated account remained available. tsc/lint and health tests passed; full
+  suite remained 1834 passed / 16 baseline failures. Cupcake restored, tree
+  clean. (commit: `2ed33605`)
 
 ## In progress
-- Task H (health exploration) — subagent dispatched, awaiting result.
+- Final reconciliation — aggregate gap counts, verify clean tree and final
+  account/state report.
 
 ## Next (in order, strictly sequential — shared MCP browser session)
 - None; Task H is final.
@@ -50,4 +58,4 @@ completed step, committed immediately, before starting the next.
 - None.
 
 ## Single next action
-- Await Task H result; then perform final state/diff/account cleanliness report.
+- Reconcile final git state and schema/UI gap totals, then mark initiative done.
