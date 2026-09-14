@@ -15,7 +15,15 @@ Seed: `npm run seed:dev-account` (trigger-aware; see Task S notes).
 
 ## Fitness
 
-(empty — Task W appends here)
+- `fitness_exercises.deletedAt` has no UI path to view the tombstone state; exercise deletion is exposed only as removal.
+- `fitness_workouts.externalId` has no UI path to set or view the HealthKit/external source identifier.
+- `fitness_workouts.healthKitData.intensity` has no UI path to view the imported workout intensity.
+- `fitness_workouts.healthKitData.temperature` has no UI path to view the imported workout temperature.
+- `fitness_workouts.healthKitData.humidity` has no UI path to view the imported workout humidity.
+- `fitness_workouts.healthKitData.heartRateData` has no UI path to view the imported heart-rate time series.
+- `fitness_workouts.healthKitData.activeEnergyData` has no UI path to view the imported active-energy time series.
+- `fitness_workouts.source` has no UI path to set or view the imported workout source.
+- `fitness_workouts.deletedAt` has no UI path to view the imported workout tombstone state; deletion is exposed only as removal.
 
 ## Health
 
