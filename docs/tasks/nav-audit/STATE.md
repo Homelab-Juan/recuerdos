@@ -74,19 +74,12 @@ changed.
 
 ## In progress right now
 
-**Phase D + axe gates** (next step after this commit): run
-`node scripts/axe-check.mjs` for BOTH themes on (a) all 7 guarded
-routes — `/`, `/finance`, `/workouts`, `/health`, `/settings/user`,
-`/finance/budget`, `/finance/recurrentes` (floor regression check after
-the chip-bar change) and (b) all 6 newly-reachable routes —
-`/finance/summary`, `/finance/spending-by-hour-store`,
-`/workouts/timeseries`, `/workouts/plan-vs-actual`, `/health/trends`,
-`/health/goal-history`. This single sweep covers Phase C's axe gate AND
-Phase D (the 4 D routes are a subset; record their results explicitly,
-both themes, real seeded data). Any real violation: prove + document +
-flag for its own task; do NOT fix.
+**Skills + final verification** (next step after this commit):
+refresh the two skills with what this initiative learned, then final
+verification (tree, seeded account intact, no mutations, reachability
+0 orphans, all gates run) and the REPORT.
 
-## Phase C — orphan-route reachability fix (code + static gates + live proof DONE; axe sweep pending)
+## Phase C — orphan-route reachability fix (COMPLETE)
 
 **Orphan count BEFORE C: 6 → AFTER C: 0** (re-proved live, see below).
 
@@ -136,6 +129,33 @@ Cupcake, 0 console errors on every page):
   `docs/tasks/nav-audit/screenshots/`).
 - Dev server had died again before the walk; restarted detached
   (nohup) — same workaround, no data impact.
+- **axe gate (with Phase D below): 26/26 runs PASS** (see Phase D).
+
+## Phase D — real-data axe sweep (COMPLETE)
+
+`node scripts/axe-check.mjs <route> <theme>` — WCAG 2.1 A/AA — 26 runs,
+sequential, seeded account `e2e-dev@recuerdos.local`, dev server reused:
+
+- **7 guarded floor routes × 2 themes (14 runs): all PASS** — no
+  floor regression from the chip-bar change (`/`, `/finance`,
+  `/workouts`, `/health`, `/settings/user`, `/finance/budget`,
+  `/finance/recurrentes`).
+- **6 newly-reachable routes × 2 themes (12 runs): all PASS** — the
+  26/26 total means zero axe violations anywhere in the sweep.
+- **Phase D's 4 routes, both themes, real seeded data:**
+  | route | cupcake | modern | data state |
+  |---|---|---|---|
+  | `/finance/summary` | PASS | PASS | **EMPTY** (no monthly summaries this month) — the empty-state caveat from Phase A still applies; this pass does not prove a with-data pass for this route |
+  | `/workouts/timeseries` | PASS | PASS | real data (imported-workout table) |
+  | `/health/trends` | PASS | PASS | real data (steps/weight/calories/measurement/injection series) |
+  | `/finance/spending-by-hour-store` | PASS | PASS | real data (hourly/store tables, 21/33 with hour, 14/33 with store) |
+- **Verdict: D is CLEAN** — no real-data violation surfaced in either
+  theme; nothing to flag. (`/workouts/plan-vs-actual` and
+  `/health/goal-history` also PASS; plan-vs-actual renders its EMPTY
+  state on this account, goal-history renders real data.)
+- Raw verbatim output for all 26 runs: `docs/tasks/nav-audit/AXE_SWEEP.md`
+  (appendix) + per-run logs in `/tmp/opencode/axe-sweep/`. Orchestrator
+  spot-checked raw logs against the table.
 
 ## Done (this session, before this section)
 
@@ -271,9 +291,7 @@ drift** between AUDIT_NOTES.md and the code on this branch.
 ## Next (remaining phases)
 
 1. **Phase C** — DONE (section above).
-2. **Phase D** — axe sweep above (7 guarded + 6 new routes, both themes);
-   record the 4 D routes' results explicitly; violations flagged, NOT
-   fixed.
+2. **Phase D** — DONE (section above; 26/26 PASS).
 3. **Skills** — verify/refresh `.opencode/skills/ux-navigation-audit` +
    `.opencode/skills/axe-a11y-check` with what this initiative learned
    (orphan confirmation = code grep + live walk; server-died restart;
@@ -300,8 +318,6 @@ Nothing.
 
 ## Single next action (concrete)
 
-Run the Phase D + axe sweep: `node scripts/axe-check.mjs <route> <theme>`
-for the 7 guarded routes + 6 newly-reachable routes, themes `cupcake` and
-`modern` (26 runs). Record per route/theme; then commit Phase C + D
-results, refresh the two skills, do final verification, and write the
-REPORT.
+Refresh the two skills (`.opencode/skills/ux-navigation-audit`,
+`.opencode/skills/axe-a11y-check`) with what this initiative learned,
+commit; then final verification + REPORT.
