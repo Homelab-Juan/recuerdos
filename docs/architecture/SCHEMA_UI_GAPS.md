@@ -1,0 +1,20 @@
+# Schema ↔ UI gaps
+
+Catalog of Convex schema fields with no UI path to set or view them, found
+during active functional exploration of the seeded dev account
+(e2e-dev@recuerdos.local). One line per gap. No build recommendations —
+just the gap, catalogued.
+
+Seed: `npm run seed:dev-account` (trigger-aware; see Task S notes).
+
+## Finance
+
+(empty — Task F appends here)
+
+## Fitness
+
+(empty — Task W appends here)
+
+## Health
+
+(empty — Task H appends here)
