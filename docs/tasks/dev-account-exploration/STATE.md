@@ -29,17 +29,18 @@ completed step, committed immediately, before starting the next.
   proven stable investment-asset id lookup bug after sync write-back
   (`11ec9f20`), and separately fixed reader refresh after id write-back
   (`18e73a6e`).
+- Verification: `npx tsc --noEmit`, lint, targeted wealth tests, and full suite
+  passed with 1834 passed / 16 documented baseline failures; worktree clean.
+  State record commit: `7202e3ef`.
 
 ## In progress
-- None. Task F complete.
+- Task W (fitness exploration) — subagent dispatched, awaiting result.
 
 ## Next (in order, strictly sequential — shared MCP browser session)
-1. Task W (fitness exploration) — needs S done (done).
-2. Task H (health exploration) — needs S done (done).
+1. Task H (health exploration) — needs S and W done.
 
 ## Blocked
 - None.
 
 ## Single next action
-- Dispatch Task W (fitness exploration); preserve the shared authenticated MCP
-  session and do not clear storage.
+- Await Task W result; update this file before dispatching Task H.
