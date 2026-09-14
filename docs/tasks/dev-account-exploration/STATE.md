@@ -32,15 +32,22 @@ completed step, committed immediately, before starting the next.
 - Verification: `npx tsc --noEmit`, lint, targeted wealth tests, and full suite
   passed with 1834 passed / 16 documented baseline failures; worktree clean.
   State record commit: `7202e3ef`.
+- [2026-09-14] Task W (fitness exploration): exercised routine creation/deletion,
+  exercise editing, routine picker, steps-goal editor, day navigation, and
+  seeded rendering. Added 9 Fitness schema/UI gaps. Fixed list-mode sheets
+  dropping singular `footerActions.action`, verified via temporary routine flow.
+  tsc/lint and full suite passed at baseline; Fitness tests 46 passed / 1
+  baseline failure; axe `/workouts` 0 violations. Cupcake restored, tree clean.
+  (commits: `3547363f`, `c6a7520e`)
 
 ## In progress
-- Task W (fitness exploration) — subagent dispatched, awaiting result.
+- Task H (health exploration) — subagent dispatched, awaiting result.
 
 ## Next (in order, strictly sequential — shared MCP browser session)
-1. Task H (health exploration) — needs S and W done.
+- None; Task H is final.
 
 ## Blocked
 - None.
 
 ## Single next action
-- Await Task W result; update this file before dispatching Task H.
+- Await Task H result; then perform final state/diff/account cleanliness report.
