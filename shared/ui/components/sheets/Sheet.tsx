@@ -129,6 +129,9 @@ export function Sheet(props: SheetProps) {
         }
         return <SheetFooterActions layout="detail" actions={fa.actions} />;
       }
+      if (props.mode === 'list' && 'action' in fa) {
+        return <SheetFooterActions layout="single" action={fa.action} />;
+      }
       if (props.mode === 'single' && 'action' in fa) {
         return <SheetFooterActions layout="single" action={fa.action} />;
       }
