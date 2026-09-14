@@ -10,6 +10,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "seed:phase-c": "echo 'Use npm run web, sign in, and open the app with ?seed=phase-c; the fixture must run inside Expo web SQLite.'",
+    "seed:dev-account": "echo 'Use npm run web, sign in as e2e-dev@recuerdos.local, and open the app with ?seed=dev-account; the seed must run inside Expo web SQLite so repository triggers fire.'",
     "lint": "expo lint && node scripts/check-domain-boundaries.js",
     "test": "vitest run",
     "test:watch": "vitest",

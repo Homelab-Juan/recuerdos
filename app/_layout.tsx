@@ -26,14 +26,21 @@ function AppContent() {
 
   useEffect(() => {
     if (!__DEV__ || typeof window === 'undefined' || !userId) return
-    if (new URLSearchParams(window.location.search).get('seed') !== 'phase-c') return
+    const seed = new URLSearchParams(window.location.search).get('seed')
+    if (seed !== 'phase-c' && seed !== 'dev-account') return
     // Restore can still apply remote rows after identity becomes available.
     // Seed after that pass so the fixture is the final local state in this
     // deliberate dev-only verification session.
     const timer = setTimeout(() => {
-      void import('@/scripts/seed-phase-c-dev-data')
-        .then(({ seedPhaseCData }) => seedPhaseCData(userId))
-        .catch((error) => console.error('[seed-phase-c] failed', error))
+      if (seed === 'phase-c') {
+        void import('@/scripts/seed-phase-c-dev-data')
+          .then(({ seedPhaseCData }) => seedPhaseCData(userId))
+          .catch((error) => console.error('[seed-phase-c] failed', error))
+      } else {
+        void import('@/scripts/seed-dev-account-data')
+          .then(({ seedDevAccount }) => seedDevAccount(userId))
+          .catch((error) => console.error('[seed-dev-account] failed', error))
+      }
     }, 3000)
     return () => clearTimeout(timer)
   }, [userId])

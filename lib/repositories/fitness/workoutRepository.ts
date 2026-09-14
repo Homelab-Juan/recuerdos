@@ -647,6 +647,92 @@ async function deleteWorkout(userId: string, workoutId: string): Promise<WriteRe
   return { data: undefined as void, queued: true }
 }
 
+/**
+ * Local-first import of a watch/app workout (Apple HealthKit style).
+ *
+ * This is the client-side write path for `fitness_workouts`: insert locally
+ * and enqueue an `insert` for the sync push. `applyChanges` accepts client
+ * inserts for this table (ownership: `payload.userId` must equal the caller;
+ * see `convex/tests/sync.applyChanges.test.ts` "remaining client-writable
+ * sync tables"), and the push write-back rewrites `convexId` to the real
+ * Convex `_id` after the first successful push — the same convention as
+ * `assignRoutine`/`logSet` above.
+ *
+ * Idempotent on the ingestion natural key `(userId, externalId)`: a repeated
+ * import returns the existing row instead of duplicating it.
+ */
+async function importWorkout(
+  userId: string,
+  data: {
+    externalId: string
+    dayKey: string
+    startedAt: number
+    endedAt: number
+    durationSeconds: number
+    name: string
+    healthKitData?: Record<string, unknown>
+    userMeta?: Record<string, unknown>
+    source?: string
+  },
+): Promise<WriteResult<Workout>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const existing = await db
+    .select()
+    .from(fitnessWorkouts)
+    .where(and(eq(fitnessWorkouts.userId, userId), eq(fitnessWorkouts.externalId, data.externalId)))
+    .get()
+
+  if (existing) return { data: drizzleRowToWorkout(existing), queued: false }
+
+  const recordId = generateId()
+
+  await db.insert(fitnessWorkouts).values({
+    id: recordId,
+    userId,
+    externalId: data.externalId,
+    dayKey: data.dayKey,
+    startedAt: data.startedAt,
+    endedAt: data.endedAt,
+    durationSeconds: data.durationSeconds,
+    name: data.name,
+    healthKitData: data.healthKitData ?? null,
+    userMeta: data.userMeta ?? null,
+    source: data.source ?? null,
+    createdAt: now,
+    updatedAt: now,
+    convexId: recordId,
+  })
+
+  const created: Workout = {
+    id: recordId,
+    userId: userId as Workout['userId'],
+    externalId: data.externalId,
+    dayKey: data.dayKey,
+    startedAt: data.startedAt,
+    endedAt: data.endedAt,
+    durationSeconds: data.durationSeconds,
+    name: data.name,
+    ...(data.healthKitData ? { healthKitData: data.healthKitData } : {}),
+    // userMeta is REQUIRED by the Convex schema (all-optional object) — an
+    // omitted value rejects the sync push, so default to {}.
+    userMeta: data.userMeta ?? {},
+    ...(data.source ? { source: data.source } : {}),
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'fitness_workouts',
+    recordId,
+    payload: created as unknown as Record<string, unknown>,
+  })
+
+  return { data: created, queued: true }
+}
+
 export const workoutRepository = {
   getAssignmentForDay,
   getAssignmentsForRange,
@@ -663,4 +749,5 @@ export const workoutRepository = {
   getById,
   updateUserMetadata,
   deleteWorkout,
+  importWorkout,
 }
