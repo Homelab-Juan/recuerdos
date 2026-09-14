@@ -47,9 +47,9 @@ completed step, committed immediately, before starting the next.
   suite remained 1834 passed / 16 baseline failures. Cupcake restored, tree
   clean. (commit: `2ed33605`)
 
-## In progress
-- Final reconciliation — aggregate gap counts, verify clean tree and final
-  account/state report.
+## Done
+- [2026-09-14] Final reconciliation: `SCHEMA_UI_GAPS.md` contains 3 Finance,
+  9 Fitness, and 18 Health gaps (30 total). Final git tree is clean.
 
 ## Next (in order, strictly sequential — shared MCP browser session)
 - None; Task H is final.
@@ -58,4 +58,5 @@ completed step, committed immediately, before starting the next.
 - None.
 
 ## Single next action
-- Reconcile final git state and schema/UI gap totals, then mark initiative done.
+- None. Initiative complete; account was left seeded, authenticated, Cupcake,
+  and without broken exploratory records.
