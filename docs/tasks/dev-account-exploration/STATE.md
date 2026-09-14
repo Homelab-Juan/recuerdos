@@ -19,9 +19,19 @@ completed step, committed immediately, before starting the next.
   (commit: fdfbec3a)
   Out-of-scope flags from S (not fixed): listFriends double-paginate crash;
   local-vs-server summary nested-shape divergence.
+- [2026-09-14] Task F (finance exploration): actively explored the shared
+  authenticated browser session across `/finance`, `/finance/summary`,
+  `/finance/budget`, `/finance/wealth`, `/finance/configuration`, and
+  `/finance/recurrentes`; Cupcake restored and confirmed active. Catalogued 3
+  Finance-only schema/UI gaps in `docs/architecture/SCHEMA_UI_GAPS.md`:
+  transaction `participants`, `externalRef`, and `tags` have schema/sync
+  support but no Finance create/view path. Fixed and separately tested the
+  proven stable investment-asset id lookup bug after sync write-back
+  (`11ec9f20`), and separately fixed reader refresh after id write-back
+  (`18e73a6e`).
 
 ## In progress
-- Task F (finance exploration) — subagent dispatched, awaiting result.
+- None. Task F complete.
 
 ## Next (in order, strictly sequential — shared MCP browser session)
 1. Task W (fitness exploration) — needs S done (done).
@@ -31,4 +41,5 @@ completed step, committed immediately, before starting the next.
 - None.
 
 ## Single next action
-- Await Task F result; on success update this file + dispatch Task W.
+- Dispatch Task W (fitness exploration); preserve the shared authenticated MCP
+  session and do not clear storage.
