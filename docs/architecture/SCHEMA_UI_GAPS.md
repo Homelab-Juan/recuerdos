@@ -9,7 +9,9 @@ Seed: `npm run seed:dev-account` (trigger-aware; see Task S notes).
 
 ## Finance
 
-(empty — Task F appends here)
+- `finance_transactions.participants` is accepted by the Convex schema and transaction create/update payloads, but Finance has no form control, setter, or row/detail rendering path to create or view participant shares.
+- `finance_transactions.externalRef` is accepted by the Convex schema and transaction create/update payloads, but Finance has no form control, setter, or row/detail rendering path to create or view an external reference.
+- `finance_transactions.tags` is accepted by the Convex schema and transaction create/update payloads, but Finance has no form control, setter, filter, or row/detail rendering path to create or view transaction tags.
 
 ## Fitness
 
