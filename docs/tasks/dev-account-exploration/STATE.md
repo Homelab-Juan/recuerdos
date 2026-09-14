@@ -8,18 +8,27 @@ completed step, committed immediately, before starting the next.
 
 ## Done
 - [2026-09-14] Setup: branch created off master (4f2ade70, clean tree);
-  STATE.md + SCHEMA_UI_GAPS.md skeleton created. (commit: TBD)
+  STATE.md + SCHEMA_UI_GAPS.md skeleton created. (commit: 35a9521a)
+- [2026-09-14] Task S (seed): `scripts/seed-dev-account-data.ts`
+  (`npm run seed:dev-account`, in-app `?seed=dev-account`), repository-level
+  writes (not raw inserts); finance 23 txs over 2026-06/07/08 + 2 accounts /
+  7 categories / 2 stores / 2 recurrings, fitness 8 assignments + 60 logs +
+  4 watch workouts w/ samples, health 5 trackers + 12 steps events + weights /
+  calories / measurements + injection + cycle-day. Trigger-consistency proven
+  in-app + server inline-query. tsc/eslint clean, suite 16 failed = baseline.
+  (commit: fdfbec3a)
+  Out-of-scope flags from S (not fixed): listFriends double-paginate crash;
+  local-vs-server summary nested-shape divergence.
 
 ## In progress
-- Task S (seed) — subagent dispatched, awaiting result.
+- Task F (finance exploration) — subagent dispatched, awaiting result.
 
 ## Next (in order, strictly sequential — shared MCP browser session)
-1. Task F (finance exploration) — needs S done.
-2. Task W (fitness exploration) — needs S done.
-3. Task H (health exploration) — needs S done.
+1. Task W (fitness exploration) — needs S done (done).
+2. Task H (health exploration) — needs S done (done).
 
 ## Blocked
 - None.
 
 ## Single next action
-- Await Task S result; on success update this file + dispatch Task F.
+- Await Task F result; on success update this file + dispatch Task W.
