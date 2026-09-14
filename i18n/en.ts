@@ -291,6 +291,7 @@ const en = {
     trends_column_site: "Site",
 
     goal_history_title: "Steps goal history",
+    tab_goal_history: "Steps goals",
     goal_history_subtitle: "Monthly goal changes and actual steps, read from your local records.",
     goal_history_caveat:
       "The seeded steps values repeat and most records are from April 2026; comparisons outside that period are thin and are not interpolated.",
@@ -398,6 +399,7 @@ const en = {
     monthly_summary_savings_empty: "No contributions recorded in this summary.",
     monthly_summary_account_movements_empty: "No account movements in this summary.",
     spending_by_hour_store_title: "Spending by hour and by store",
+    tab_spending_hour_store: "Hour & store",
     spending_by_hour_store_subtitle:
       "Local read of your transactions: which hours and which stores you spend at.",
     spending_by_hour_store_caveat:
@@ -1298,6 +1300,7 @@ const en = {
     unassign_title: "Unassign routine",
     unassign_confirm: "Remove this routine from this day?",
     timeseries_title: "Workout time series",
+    tab_timeseries: "Time series",
     timeseries_subtitle: "Heart rate and active energy from your imported Apple Watch workouts.",
     timeseries_caveat: "Personal history of your workouts; not a representative statistic.",
     timeseries_empty: "No workouts with time-series data yet.",
@@ -1321,6 +1324,7 @@ const en = {
     timeseries_samples: "{count} samples",
     timeseries_no_samples: "No stored samples for this workout.",
     plan_vs_actual_title: "Planned vs actual training",
+    tab_plan_vs_actual: "Plan vs actual",
     plan_vs_actual_subtitle:
       "Planned days and logged sessions in a year heatmap, read from your local records.",
     plan_vs_actual_caveat:

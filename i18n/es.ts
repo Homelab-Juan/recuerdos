@@ -291,6 +291,7 @@ const es = {
     trends_column_site: "Zona",
 
     goal_history_title: "Historial de metas de pasos",
+    tab_goal_history: "Metas de pasos",
     goal_history_subtitle: "Los cambios de meta mensuales y los pasos reales, leídos de tus registros locales.",
     goal_history_caveat:
       "Los pasos de prueba se repiten y la mayoría de registros son de abril de 2026; la comparación fuera de ese periodo es escasa y no se interpola.",
@@ -398,6 +399,7 @@ const es = {
     monthly_summary_savings_empty: "Sin aportaciones registradas en este resumen.",
     monthly_summary_account_movements_empty: "Sin movimientos por cuenta en este resumen.",
     spending_by_hour_store_title: "Gastos por hora y por tienda",
+    tab_spending_hour_store: "Hora y tienda",
     spending_by_hour_store_subtitle:
       "Lectura local de tus movimientos: a qué horas y en qué tiendas gastas.",
     spending_by_hour_store_caveat:
@@ -1303,6 +1305,7 @@ const es = {
     unassign_title: "Desvincular rutina",
     unassign_confirm: "¿Eliminar la rutina de este día?",
     timeseries_title: "Series temporales de entreno",
+    tab_timeseries: "Series",
     timeseries_subtitle: "Frecuencia cardiaca y energía activa de tus entrenamientos importados del Apple Watch.",
     timeseries_caveat: "Historial personal de tus entrenamientos; no es una estadística representativa.",
     timeseries_empty: "Todavía no hay entrenamientos con datos de series.",
@@ -1326,6 +1329,7 @@ const es = {
     timeseries_samples: "{count} muestras",
     timeseries_no_samples: "Sin muestras guardadas para este entrenamiento.",
     plan_vs_actual_title: "Planificación frente a lo entrenado",
+    tab_plan_vs_actual: "Plan vs real",
     plan_vs_actual_subtitle:
       "Días planificados y sesiones registradas en un mapa anual, leídos de tus registros locales.",
     plan_vs_actual_caveat:

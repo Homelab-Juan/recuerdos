@@ -74,17 +74,68 @@ changed.
 
 ## In progress right now
 
-**Phase C — orphan-route reachability fix** (next step after this
-commit): add ONE minimal nav entry per orphan route (2 finance chips,
-2 workouts chips, 2 health chips), following the existing navItems
-patterns exactly; i18n labels in BOTH `i18n/es.ts` + `i18n/en.ts`; no
-restructuring, no IA change, no SCHEMA_UI_GAPS work. Then: re-run
-reachability (live, via the shared Playwright MCP session) to prove
-ZERO orphans remain; record before (6) / after (0); run the full gate
-set (tsc, lint, vitest vs the 16-failure baseline, axe on all 7 guarded
-routes × 2 themes + all 6 newly-reachable routes × 2 themes). No gate
-may be weakened; pre-existing gate failures must be proven pre-existing
-against the baseline, not fixed.
+**Phase D + axe gates** (next step after this commit): run
+`node scripts/axe-check.mjs` for BOTH themes on (a) all 7 guarded
+routes — `/`, `/finance`, `/workouts`, `/health`, `/settings/user`,
+`/finance/budget`, `/finance/recurrentes` (floor regression check after
+the chip-bar change) and (b) all 6 newly-reachable routes —
+`/finance/summary`, `/finance/spending-by-hour-store`,
+`/workouts/timeseries`, `/workouts/plan-vs-actual`, `/health/trends`,
+`/health/goal-history`. This single sweep covers Phase C's axe gate AND
+Phase D (the 4 D routes are a subset; record their results explicitly,
+both themes, real seeded data). Any real violation: prove + document +
+flag for its own task; do NOT fix.
+
+## Phase C — orphan-route reachability fix (code + static gates + live proof DONE; axe sweep pending)
+
+**Orphan count BEFORE C: 6 → AFTER C: 0** (re-proved live, see below).
+
+Implementation (2 subagent passes, orchestrator-verified):
+1. `domains/{finance,workouts,health}/constants/navItems.ts`: +2 entries
+   each (`/finance/summary`, `/finance/spending-by-hour-store`,
+   `/workouts/timeseries`, `/workouts/plan-vs-actual`, `/health/trends`,
+   `/health/goal-history`), appended, existing entries untouched.
+2. `i18n/es.ts` + `i18n/en.ts`: 4 new short chip-label keys
+   (`finance.tab_spending_hour_store`, `workouts.tab_timeseries`,
+   `workouts.tab_plan_vs_actual`, `health.tab_goal_history`); 2 labels
+   reuse existing title keys. Both languages.
+3. `domains/workouts/components/WorkoutSectionChips.tsx` +
+   `domains/health/components/HealthSectionChips.tsx` — exact copies of
+   `FinanceSectionChips` consuming the previously-ghost
+   `WORKOUT_NAV_ITEMS`/`HEALTH_NAV_ITEMS` (ghost status was flagged in
+   `docs/architecture/fitness.md:76`, now updated).
+4. `app/workouts/_layout.tsx` + `app/health/_layout.tsx`: chip bar above
+   `RouteErrorBoundary > Slot` inside `ProtectedRoute` — the same shape
+   `FinanceShell.tsx:132-141` uses for finance. Chips persist on every
+   route of the domain (incl. the orphan views themselves), matching the
+   finance model.
+5. New contract tests `WorkoutSectionChips.test.ts` /
+   `HealthSectionChips.test.ts` (copies of the finance pattern, 4 tests
+   each, passing).
+
+Gates (run by subagent, results verified): tsc 0 errors; lint 0 errors
+(+2 pre-existing `app/_layout.tsx` warnings); vitest 16 failed / 1842
+passed — the 16 = the exact `critical-bugfixes-status.md` baseline, no
+new failures.
+
+Live re-proof (orchestrator, shared MCP session, seeded account, theme
+Cupcake, 0 console errors on every page):
+- `/finance`: chip row now 7 entries; clicked "Resumen mensual" →
+  `/finance/summary` and "Hora y tienda" →
+  `/finance/spending-by-hour-store`.
+- `/workouts`: new chip row "Entreno/Series/Plan vs real"; clicked
+  "Series" → `/workouts/timeseries`, "Plan vs real" →
+  `/workouts/plan-vs-actual`.
+- `/health`: new chip row "Resumen/Tendencias de salud/Metas de pasos";
+  clicked "Tendencias de salud" → `/health/trends`, "Metas de pasos" →
+  `/health/goal-history` (rendered with real data: 12 step samples, 3
+  goal changes).
+- Chip bars persist on the orphan routes themselves with correct
+  `pressed`/aria-current state; verified at desktop 1280×800 and mobile
+  390×844 (screenshots `postfix-*` in
+  `docs/tasks/nav-audit/screenshots/`).
+- Dev server had died again before the walk; restarted detached
+  (nohup) — same workaround, no data impact.
 
 ## Done (this session, before this section)
 
@@ -219,13 +270,10 @@ drift** between AUDIT_NOTES.md and the code on this branch.
 
 ## Next (remaining phases)
 
-1. **Phase C** — the 6 minimal nav entries + re-prove zero orphans (live)
-   + full gates (tsc, lint, vitest vs 16-failure baseline, axe: 7 guarded
-   routes × 2 themes + 6 newly-reachable routes × 2 themes).
-2. **Phase D** — `node scripts/axe-check.mjs` on `/finance/summary`,
-   `/workouts/timeseries`, `/health/trends`,
-   `/finance/spending-by-hour-store`, BOTH themes, with the seeded real
-   data; record exact results; violations flagged, NOT fixed.
+1. **Phase C** — DONE (section above).
+2. **Phase D** — axe sweep above (7 guarded + 6 new routes, both themes);
+   record the 4 D routes' results explicitly; violations flagged, NOT
+   fixed.
 3. **Skills** — verify/refresh `.opencode/skills/ux-navigation-audit` +
    `.opencode/skills/axe-a11y-check` with what this initiative learned
    (orphan confirmation = code grep + live walk; server-died restart;
@@ -252,7 +300,8 @@ Nothing.
 
 ## Single next action (concrete)
 
-Launch the Phase C subagent: minimal nav-entry additions for the 6 orphans
-(2 finance + 2 workouts + 2 health chips, i18n es+en), run tsc/lint/vitest
-gates, report results. Orchestrator then re-proves reachability live via
-Playwright MCP and commits.
+Run the Phase D + axe sweep: `node scripts/axe-check.mjs <route> <theme>`
+for the 7 guarded routes + 6 newly-reachable routes, themes `cupcake` and
+`modern` (26 runs). Record per route/theme; then commit Phase C + D
+results, refresh the two skills, do final verification, and write the
+REPORT.
