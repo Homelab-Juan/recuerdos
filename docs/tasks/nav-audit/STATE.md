@@ -74,10 +74,48 @@ changed.
 
 ## In progress right now
 
-**Skills + final verification** (next step after this commit):
-refresh the two skills with what this initiative learned, then final
-verification (tree, seeded account intact, no mutations, reachability
-0 orphans, all gates run) and the REPORT.
+**COMPLETE — initiative finished** (this commit). Nothing in flight.
+
+### Final verification (done at completion)
+
+- Working tree: clean; every change committed per concern (5 commits on
+  the branch, see git log).
+- Seeded dev account `e2e-dev@recuerdos.local`: intact and usable —
+  re-verified live at completion (`/finance` renders real transactions:
+  ingresos 23.500,00 €, gastos 7.984,99 €, presupuesto 6.650,00 €,
+  today's movements; session verified, no sign-in bounce; theme left as
+  found).
+- No destructive/mutating exploration occurred: Phase A read-only;
+  Phase C/D code + docs only; axe script is read-only (its session
+  write-back to `playwright/.auth/user.json` is by design).
+- Final reachability: **0 orphans** (6 before Phase C → 0 after; every
+  route reached via a real nav element or by design/guard).
+- Gates: tsc 0 errors; lint 0 new; vitest 16 baseline failures / 1842
+  passed (no new); axe 26/26 PASS both themes (7 guarded floor + 6 new
+  routes) — floor not regressed.
+- D: CLEAN — the 4 real-data routes PASS in both themes (see Phase D
+  section; `/finance/summary` remains an empty-state pass on this
+  account).
+- Skills: `.opencode/skills/ux-navigation-audit` +
+  `.opencode/skills/axe-a11y-check` refreshed on disk with this
+  initiative's learnings. NOTE: `.opencode/*` is gitignored by repo
+  policy (only `.opencode/agents/` tracked), so the skill updates are
+  local-to-machine, not committed.
+- Dev web server on :8081 died 6× from outside during the session; each
+  time restarted detached (nohup) — no data impact; it is running now.
+  If it dies again: `nohup npx expo start --web --port 8081 >
+  /tmp/opencode/expo-web.log 2>&1 &`, wait for 200.
+- Unresolved (intentionally NOT done, all tracked elsewhere):
+  - IA problems 2–3 from the findings doc (configuration≡accounts
+    duplicated destination; loans/[id] no not-found state) need
+    decisions/own tasks.
+  - Web-vs-mobile-web options W1–W4 await Juan's pick (findings doc).
+  - SCHEMA_UI_GAPS: 30 gaps untouched (2 of them gain a reachable view
+    path via Phase C, noted in the findings doc).
+  - `/social` C5 error alert = stale dev Convex deploy (pre-existing,
+    dev-account-exploration Task S).
+  - Branch `ui-unification/nav-audit-2026-09-14` is NOT merged — merge
+    only on explicit human instruction.
 
 ## Phase C — orphan-route reachability fix (COMPLETE)
 
@@ -292,15 +330,9 @@ drift** between AUDIT_NOTES.md and the code on this branch.
 
 1. **Phase C** — DONE (section above).
 2. **Phase D** — DONE (section above; 26/26 PASS).
-3. **Skills** — verify/refresh `.opencode/skills/ux-navigation-audit` +
-   `.opencode/skills/axe-a11y-check` with what this initiative learned
-   (orphan confirmation = code grep + live walk; server-died restart;
-   empty-state vs real-data caveat).
-4. **Final verification + REPORT** — tree only intended changes; seeded
-   account intact; reachability 0 orphans; all gates run; D results;
-   STATE.md complete; one commit per concern; report with merge commit,
-   branch, doc path, orphan counts before/after, screenshot location,
-   D results, skills, gates, no out-of-scope IA implemented.
+3. **Skills** — DONE (refreshed on disk; gitignored by repo policy).
+4. **Final verification + REPORT** — DONE (section above; report
+   delivered to the human).
 
 ### Rules (restate the hard gates)
 
@@ -318,6 +350,8 @@ Nothing.
 
 ## Single next action (concrete)
 
-Refresh the two skills (`.opencode/skills/ux-navigation-audit`,
-`.opencode/skills/axe-a11y-check`) with what this initiative learned,
-commit; then final verification + REPORT.
+None — initiative COMPLETE. A fresh session resumes here: if Juan picks a
+`NAVIGATION_IA_FINDINGS.md` option (W1–W4) or asks for the tracked
+follow-ups, start from this file + the findings doc. To merge, the human
+must say so explicitly; then `git merge --ff-only` or a real merge commit
+of `ui-unification/nav-audit-2026-09-14` into `master`.
