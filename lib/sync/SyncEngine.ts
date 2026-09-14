@@ -493,6 +493,19 @@ export class SyncEngine {
           })
         }
       }
+      // The patch above rewrites convex_id on the accepted local rows
+      // (client UUID → real Convex _id). Local readers key on convexId
+      // (e.g. transaction update/delete look up eq(convexId, id)), so a UI
+      // holding the pre-push client UUID would fail its next edit/delete
+      // with "not found" until something re-reads. Bumping the patched
+      // tables forces subscribed lists to refresh with the new ids.
+      const patchedTables = new Set<string>()
+      for (const clientUuid of Object.keys(result.insertIdMap)) {
+        const row = pending.find((r) => r.recordId === clientUuid)
+        const mapping = row ? TABLE_MAP[row.tableName] : undefined
+        if (row && mapping && mapping.idColumn !== 'id') patchedTables.add(row.tableName)
+      }
+      for (const table of patchedTables) bumpWriteCount(table)
     }
   }
 

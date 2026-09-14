@@ -350,6 +350,47 @@ describe('Strategy 16-A: persistent client-UUID → Convex _id map', () => {
     expect(state.stores['sync_queue'].get('q1').status).toBe('synced')
   })
 
+  // ── Write-back refresh: convex_id rewrite must notify readers ──────────
+  // Regression test: push write-back rewrites convex_id on the local row
+  // (client UUID → real Convex _id). Readers key on convexId, so a UI
+  // holding the pre-push client UUID fails its next edit/delete with
+  // "not found" unless the patched tables are bumped for refresh.
+  it('SyncEngine.doPush bumps write counts for tables whose convex_id was rewritten', async () => {
+    register('sync_id_map', syncIdMap)
+    register('sync_queue', syncQueue)
+    register('finance_accounts', financeAccounts)
+    const { bumpWriteCount } = await import('@/lib/repositories/writeCounter')
+    vi.mocked(bumpWriteCount).mockClear()
+
+    const accountUuid = 'uuid-account-refresh'
+    state.stores['finance_accounts'].set(accountUuid, {
+      id: 7, userId: USER, name: 'Cash', type: 'checking', currency: 'EUR',
+      initialBalance: 0, currentBalance: 0, createdAt: 1, updatedAt: 1, convexId: accountUuid,
+    })
+    seedPendingQueue([{ tableName: 'finance_accounts', recordId: accountUuid }])
+
+    const provider: SyncProvider = {
+      push: vi.fn(async (changes: SyncChange[]): Promise<SyncResult> => ({
+        pushed: changes.length,
+        pulled: 0,
+        conflicts: 0,
+        accepted: changes.map((c) => c.recordId),
+        rejected: [],
+        insertIdMap: Object.fromEntries(changes.map((c) => [c.recordId, `convex-${c.recordId}`])),
+      })),
+      pull: vi.fn(async () => ({ changes: [], timestamp: 0, cursor: null, hasMore: false })),
+      subscribe: vi.fn(() => () => {}),
+      authenticate: vi.fn(async () => {}),
+      isOnline: vi.fn(() => true),
+    }
+
+    const engine = new SyncEngine(provider)
+    await (engine as any).doPush()
+
+    expect(state.stores['finance_accounts'].get(accountUuid).convexId).toBe(`convex-${accountUuid}`)
+    expect(vi.mocked(bumpWriteCount)).toHaveBeenCalledWith('finance_accounts')
+  })
+
   // ── Scenario: routine created in batch 1, exercise added in batch 2 ──
   it('addExercise resolves routineId through the map once the routine has round-tripped', async () => {
     register('sync_id_map', syncIdMap)
