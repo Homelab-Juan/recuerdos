@@ -71,5 +71,7 @@ lib/db/migrations/
 *.png
 # nav-audit evidence is a named deliverable of this initiative; track just its screenshots
 !docs/tasks/nav-audit/screenshots/*.png
+# full-visual-audit evidence is a named deliverable of this initiative; track just its screenshots
+!docs/tasks/full-visual-audit-2026-09-16/screenshots/*.png
 *.log
 *.playwright-mcp/*.yml
