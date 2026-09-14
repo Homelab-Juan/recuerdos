@@ -96,4 +96,7 @@ routes it covers.
 
 ## Log
 
-- 2026-09-15 — Init: branch + STATE.md + .gitignore exception.
+- 2026-09-15 — Init: branch + STATE.md + .gitignore exception (`109259ad`).
+- 2026-09-15 (resumed) — Fresh session re-verified git vs STATE.md (match:
+  only init commit, screenshots empty). `observations/` dir created.
+  Proceeding with Step 1 (route discovery subagent, no Playwright).
