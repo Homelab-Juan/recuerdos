@@ -128,6 +128,15 @@ function createFakeDb(): any {
         },
       }),
     }),
+    delete: (table: any) => ({
+      where: async (cond: any) => {
+        const rows = state.tables.get(table) ?? []
+        const conditions = Array.isArray(cond) ? cond : [cond]
+        const kept = rows.filter((row) => !evaluateCondition(row, conditions))
+        state.tables.set(table, kept)
+        return { changes: rows.length - kept.length }
+      },
+    }),
   }
 }
 
@@ -173,6 +182,42 @@ describe('wealth repository local-first contract', () => {
 
   it('queues deletion of replaced allocation lines before inserting replacements', () => {
     expect(SOURCE).toMatch(/oldRows[\s\S]*operation: 'delete'[\s\S]*finance_wealth_allocations/)
+  })
+})
+
+describe('wealth repository stable-id lookups after push write-back', () => {
+  beforeEach(() => {
+    state.tables.clear()
+    state.enqueued.length = 0
+  })
+
+  // Regression test: text-PK wealth tables keep the client UUID in `id`
+  // forever, while push write-back rewrites `convex_id` to the server _id.
+  // Mutations keyed on convexId alone can no longer find a pushed row when
+  // the caller holds the stable local id (the UI list reads row.id).
+  async function createPushedAsset(): Promise<string> {
+    const created = await wealthRepository.createAsset({
+      userId: USER, name: 'TaskF asset', assetType: 'other', isActive: true,
+    })
+    const stableId = String(created.data.id)
+    // Simulate SyncEngine push write-back: convex_id rewritten to server _id.
+    const { eq: eqOp } = await import('drizzle-orm')
+    const { financeInvestmentAssets } = await import('@/lib/db/schema')
+    const db: any = await (await import('@/lib/db/driver')).getDb()
+    await db.update(financeInvestmentAssets).set({ convexId: 'server-asset-1' }).where(eqOp(financeInvestmentAssets.convexId, stableId))
+    return stableId
+  }
+
+  it('updateAsset finds the row by stable local id after convex_id was rewritten', async () => {
+    const stableId = await createPushedAsset()
+    const result = await wealthRepository.updateAsset(stableId as never, { isActive: false })
+    expect(result.data.isActive).toBe(false)
+  })
+
+  it('deleteAsset finds the row by stable local id after convex_id was rewritten', async () => {
+    const stableId = await createPushedAsset()
+    const result = await wealthRepository.deleteAsset(stableId as never)
+    expect(result.data.id).toBe(stableId)
   })
 })
 
