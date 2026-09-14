@@ -77,25 +77,29 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 
 ### In progress
 
-- Step 2 — Modal-flow enumeration (subagent, no Playwright): which modals
-  exist per screen, their trigger and purpose; to extend
-  `ROUTE_INVENTORY.md` with a modal table. **In flight.**
+- Step 3 — Screenshot pass A (subagent, Playwright): dev server up +
+  login verified first; finance screens `root`…`finance-stores` (10) +
+  8 finance modals, both viewports, per-target findings in
+  `observations/pass-a.md`. **In flight.**
 
 ### Next (in order)
 
-1. ~~Route discovery → record route list.~~ done (`ROUTE_INVENTORY.md`).
-2. Modal enumeration → append modal table to `ROUTE_INVENTORY.md`.
-3. Screenshot pass A (subagent, Playwright): dev server up + login
-   verified first; then finance routes 1–12 + their modals, both
-   viewports + per-route findings file `observations/pass-a.md`.
-4. Screenshot pass B (subagent, Playwright): routes 13–22 + modals;
-   `/auth/signin` LAST (sign out via `/auth/signout`, screenshot signin,
-   leave session signed out — dev test login can re-auth); log-only
-   `/auth/signout` + `/oauth/callback`; file `observations/pass-b.md`.
-5. Findings doc (subagent): `docs/architecture/FULL_UI_AUDIT_FINDINGS.md`
-   from the per-route reports + recon of the reference doc's shape
-   (recorded in `ROUTE_INVENTORY.md`).
-6. Final: tree clean, this file current, list every produced file.
+1. ~~Route discovery.~~ done (`ROUTE_INVENTORY.md`).
+2. ~~Modal enumeration.~~ done (`ROUTE_INVENTORY.md` §Modal flows, 35+
+   modals, 3-pass plan appended).
+3. Pass A (in flight — see above).
+4. Pass B (subagent, Playwright): `finance-summary`,
+   `finance-spending-by-hour-store`, `finance-loans-sample` + 12
+   budget/wealth modals → `observations/pass-b.md`.
+5. Pass C (subagent, Playwright): workouts/health/hogar/social/
+   settings routes + 9 workout/health modals; sign out via
+   `/auth/signout` LAST, screenshot `auth-signin`, leave session
+   signed out (dev test login can re-auth); log-only `/oauth/callback`
+   → `observations/pass-c.md`.
+6. Findings doc (subagent): `docs/architecture/FULL_UI_AUDIT_FINDINGS.md`
+   from the three observation files + ref-doc shape (in
+   `ROUTE_INVENTORY.md`).
+7. Final: tree clean, this file current, list every produced file.
 
 ### Blocked
 
@@ -103,12 +107,52 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 
 ## Single next action
 
-Dispatch subagent 2 (explore, NO Playwright): enumerate every primary
-create/edit modal per screen (transaction, category, account, store,
-budget, asset, recurring/loan, workout, health record, settings) — trigger
-(button label + screen), purpose, key fields — from source; report a table
-so the orchestrator can append it to `ROUTE_INVENTORY.md` before the
-screenshot passes.
+Dispatch pass-A subagent (general, Playwright): per the common Playwright
+brief (below), start dev server if down, verify dev-test login, then
+screenshot + observe the 10 finance screens and 8 finance modals at both
+viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
+`observations/pass-a.md`; report concisely (counts, key findings, anomalies).
+
+## Common Playwright brief (for passes A–C)
+
+- Read `.opencode/skills/axe-a11y-check/SKILL.md` first (server + login).
+- Server: `curl -s -o /dev/null -w %{http_code} http://localhost:8081/` —
+  if not 200 start detached `nohup npx expo start --web --port 8081 > /tmp/opencode/expo-web.log 2>&1 &`
+  and poll until 200 (~2 min max). `AUTH_DEV_TEST_LOGIN_ENABLED=1` lives on
+  the dev Convex deployment, NOT the local server.
+- Playwright MCP = one shared session: never clear `.playwright-mcp` storage;
+  if "already in use" → kill stale process + remove
+  `.playwright-mcp/profile/SingletonLock` ONLY.
+- Login: go to http://localhost:8081/; if at `/auth/signin` click the dev
+  test-login button (e2e-dev@recuerdos.local) and wait for the return to
+  the app (same origin, outside `/auth/*`).
+- Viewports: `playwright_browser_resize` 1280x800 (desktop) / 390x844
+  (mobile). Do ALL desktop shots first, then ALL mobile shots.
+- Each target: navigate (URL is fine; verify reachability once via the
+  real nav surface), wait for content, take `browser_snapshot` for
+  observations, `browser_take_screenshot` to
+  `docs/tasks/full-visual-audit-2026-09-16/screenshots/<name>.png` (relative
+  path resolves from workspace root), check `browser_console_messages`
+  (errors only).
+- Modals: trigger through the UI, screenshot while open, then CLOSE WITHOUT
+  SAVING (cancel/backdrop/esc). NEVER submit forms, NEVER delete or modify
+  data — seeded data must stay untouched.
+- Observation file format (one block per target):
+
+  ```
+  ## <name>
+  - Data: <what it shows with seeded data / empty / placeholder / error>
+  - Reachable via: <nav paths + what I actually used>
+  - Desktop (screenshots/<file>): <unclear/cluttered/inconsistent/hard-to-use, 1–4 lines>
+  - Mobile (screenshots/<file>): <same + what differs from desktop: hidden/summarized sections, layout changes>
+  - Theming: <token/hardcoded-color inconsistency vs theming.md, or "—">
+  - Console: <errors, or "—">
+  ```
+
+- Final message: counts (screenshots made vs expected), key findings
+  (≤10 bullets), anomalies (broken routes, failed logins, un-capturable
+  targets and why). STOP and report if login or server fails — do not
+  debug beyond one retry.
 
 ## Log
 
@@ -120,3 +164,7 @@ screenshot passes.
   inbound map, ref-doc shape, theming summary, prior-audit status).
   Human addendum: modals in scope (create transaction / category /
   account / etc., both viewports). Subagent 2 (modal enumeration) next.
+- 2026-09-15 — Subagent 2 done: 35+ modals inventoried (triggers, fields,
+  chains, exclusions) + 3-pass screenshot plan appended to
+  `ROUTE_INVENTORY.md`. Dev server currently DOWN (verified). Pass A
+  dispatched next (single subagent at a time — shared Playwright session).

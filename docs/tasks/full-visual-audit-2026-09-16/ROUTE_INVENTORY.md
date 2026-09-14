@@ -126,3 +126,64 @@ No recommendation; the human picks (AGENTS.md rule 6)". Section 4 tags findings
   orphans); settings sign-out no longer routes through `/auth/signout` (that
   route is now itself orphaned). Per-route data/empty-state observations
   likely still valid (seed script unchanged since 2026-09-14).
+
+## Modal flows (from source enumeration, subagent 2, 2026-09-15)
+
+All sheets render via `Sheet`/`SharedEditorModal` (`shared/ui/components/sheets/Sheet.tsx`): centered modal, width `min(560, vw-2·pad)`, maxH `vh-24` → on a phone viewport it's effectively a near-full-screen centered card; `sheetPosition="bottom"` variants are full-width bottom sheets. Confirmations everywhere go through `ConfirmDialog` (2 buttons, no form — excluded).
+
+| Modal (file, short) | Screen(s) | Trigger | Purpose | Key fields | Responsive | Slug |
+|---|---|---|---|---|---|---|
+| `FinanceTransactionEditorModal` | /finance (FAB + Movimientos), /finance/budget (bubble sheet) | FAB; tap any row; "Create" in upcoming; tap row in bubble TransactionsSheet; empty-state CTA | Create/edit transaction (incl. split-parent read-only) | kind, amount, name, date(+time), account, toAccount, category, store, receipt, split, allocations | Center | `finance-transaction-editor` |
+| `FiltersSheet` | /finance (Movimientos) | Filter chip | Filter transaction list | category, account, store, date/amount ranges | Center | `finance-filters` |
+| `SplitTransactionSheet` | /finance, /finance/budget | "Split" in editor; split badge on row | Split into children | parent name/amount/account, per-child amount, category, account | Center, tall | `finance-split-transaction` |
+| `SplitTransactionConflictModal` | /finance | Auto on conflicting split save | Resolve mismatch | mismatch amount, accept/adjust | Center | `finance-split-conflict` (conditional — skip) |
+| `AccountFormModal` | /finance (setup empty), /finance/accounts | FAB "add account"; tap card/pencil; empty CTA | Add/edit account | name, type chips, +credit: parent/limit/paymentDay/resetDay/closingTime/timezone/months/rate/initialBalance, currency | Center | `finance-accounts-account-form` |
+| `ShareAccountModal` | /finance/accounts | Share icon | Manage sharing | friend select, grants | Center | (secondary) |
+| `CategoryFormModal` | /finance/categories | "+ Añadir categoría"; tap row; "+ subcategoría" | Add/edit category | name, color, parent (PickerSheet), subcategory list | Center, maxH 82% | `finance-categories-category-form` |
+| `ShareCategoryModal` | /finance/categories | Share icon | Manage sharing | friend select, grants | Center | (secondary) |
+| `StoreFormModal` | /finance/stores | "+ Añadir tienda"; tap row | Add/edit store | name + delete | Center | `finance-stores-store-form` |
+| `ShareEntitySheet` (store/budget) | /finance/stores, /finance/budget | Share icon | Manage sharing | friend select, grants, revoke | Center | (secondary) |
+| `RecurringFormModal` | /finance/recurrentes | FAB → "recurring payment"; tap row/pencil | Add/edit recurring | name, kind, amount, frequency, day fields, weekendRule, account, category | Center | `finance-recurrentes-recurring-form` |
+| `LoanFormModal` | /finance/recurrentes, /finance/loans/[id] | FAB → "loan"; pencil | Add/edit loan | type, name, principal, rate, termMonths, startDate, paymentDay, account, category | Center, tall | `finance-recurrentes-loan-form` |
+| `AmortizationFormModal` | /finance/recurrentes, /finance/loans/[id] | Piggy icon; "Add amortization" | Record extra amortization | date, amount, type, strategy, fee, account | Center | (secondary) |
+| `RateReviewSheet` | /finance/loans/[id] | "Rate review" (variable/mixed) | Update rate | day, new rate, nextReviewDate | Center | (needs loan — not exercisable) |
+| `LoanBalanceAdjustmentModal` | /finance/loans/[id] | Refresh icon on detail | Bank balance adjustment | date, bankBalance, reason | Center | (not exercisable — no loans) |
+| `GlobalCreateFab`: `PillarPickerModal` → `RuleTypePickerModal` → `BudgetRuleFormModal`/`GoalFormModal` | /finance/budget (Burbujas) | FAB → pillar card → type card | Create rule or goal | pillar (4 cards); type (fixed/goal); rule: category+amount+kind+frequency+month; goal: name+target+deadline+pace | Center ≤560 | `finance-budget-create-pillar` / `finance-budget-create-type` / `finance-budget-rule-form` / `finance-budget-goal-form` |
+| `CreateBudgetModal` | /finance/budget (Plantillas + BudgetSwitcher) | "+ Crear presupuesto"; switcher | Create named budget | name | Center | `finance-budget-create-budget` |
+| `BudgetSettingsModal` | /finance/budget (Plantillas) | Pencil on budget row | Rename/archive | name, archive | Center | `finance-budget-settings` |
+| `FundingSourcePreferencesModal` | /finance/budget (Financiamiento) | "Customize funding sources" | Reorder/toggle funding accounts | category priority, per-account order+toggles, reset | Center, scroll, maxH 750 | `finance-budget-funding-sources` |
+| `BudgetRuleFormModal` (edit) | /finance/budget (Burbujas/Lista/YearGrid) | Pencil in TransactionsSheet header / row / YearGrid cell | Edit rule for month | category (ro), amount, kind, frequency | Center | (secondary — same form as create) |
+| YearGrid "+" create | /finance/budget (Tabla) | "+" in section header | Create rule/goal for cell | same as global create | Center | (secondary — same forms) |
+| `TransactionsSheet` (bubble) | /finance/budget (Burbujas) | Tap bubble leaf/aggregate | Category tx list + realized/planned | SectionList, pending recurrings, progress; pencil/trash/row actions | Center, list, maxBody 480 | `finance-budget-bubble-transactions` |
+| `GoalDetailSheet` | /finance/wealth | Tap goal card | View goal progress | progress, edit/delete/contribute | Center | `finance-wealth-goal-detail` (secondary) |
+| `GoalContributionSheet` | /finance/wealth | "Contribute" | Deposit into goal | amount + allocation + preview | Center | (secondary) |
+| `EmergencyFundDetailSheet` | /finance/wealth | Tap reserve card | View/edit reserve | name, target, per-account, ledger; top-up/withdraw/delete | Center, scroll | `finance-wealth-emergency-detail` (secondary) |
+| `EmergencyFundTopUpSheet` | /finance/wealth | Piggy icon; shortfall button | Fund reserve | amount + allocation, "Max" | Center | `finance-wealth-emergency-topup` |
+| `EmergencyWithdrawalSheet` | /finance/wealth | "Withdraw" | Withdraw | amount, account, reason, impact preview | Center | (secondary) |
+| `GoalFormModal` via type Sheet | /finance/wealth | "+ Añadir objetivo" → type card | Create goal/emergency fund | name, target, deadline, pace (emergency: target only) | Center | `finance-wealth-goal-create` |
+| Inline add-asset Sheet | /finance/wealth (Inversiones) | "+ Añadir activo" | Create investment asset | name, type chips, symbol, provider, group | Center | `finance-wealth-add-asset` |
+| Inline add-group Sheet | /finance/wealth (Config) | "+ Añadir grupo" | Create investment group | name, parent | Center | `finance-wealth-add-group` |
+| Inline goal-priority PickerSheet | /finance/wealth (Config) | "+ Añadir objetivo de prioridad" | Add goal to priority | goal select | Bottom picker | (secondary) |
+| Inline month-calendar Sheet + help Sheet | /finance (Resumen) | Tap "Mes" card; "?" on stat | View calendar / help text | — (no form) | Center | (skip — no form) |
+| `DayPlannerModal` | /workouts (Workouts tab) | Tap routine context card; "Assign routine" | Assign routine/rest to day | routine list, "mark rest day" | **Bottom sheet**, ≥768px check | `workouts-day-planner` |
+| `WorkoutDetailModal` | /workouts | Tap workout card | View/edit workout, delete | sets log, video URL, location, delete | Center | `workouts-workout-detail` |
+| `CreateRoutineModal` | /workouts (Routines tab) | "+" in routine rail | Create routine | name | Center | `workouts-create-routine` |
+| `EditExerciseModal` | /workouts (Routines tab) | Pencil on exercise row | Edit exercise | name, sets, reps, trackSides, notes | Center | `workouts-edit-exercise` |
+| `HealthActionPickerModal` | /health (all tabs) | FAB (plus) | Pick quick action | grid: weight, measurements, blood pressure, glucose (+injection, side-effects) | Center | `health-action-picker` |
+| `EntryEditModal` ×6 | /health (FAB chain; History row tap) | Picker tile; History tap; cycle day tap | Log/edit entry | date, value(s), note; injection: med/dose/site; effects: checkboxes+note | Center | `health-log-weight`, `health-log-measurements`, `health-log-injection` (+ `-history-edit-*` secondary) |
+| `InjectionDayEditor` | /health (History, injections) | Tap cycle day | Log effects for day | date, side-effects, notes | Center | `health-injection-day` |
+| `HomeScreen` help Sheet | / (root) | "?" on Total/Month stat cards | Stat help text | — (no form) | Center | `root-help-stat` (secondary) |
+
+Excluded (dead/no-form/programmatic): `ConfirmDialog` (2-button confirm), `RestoreScreen`, `ScreenSkeleton`/`Alert`/toasts, `BudgetDetailModal` + `CategoryTransactionsModal` (exported but not mounted — dead code), `ShareStoreModal` (unused), `HealthQuickActionsCard` (unused), inline non-overlay cards (ExerciseForm "new exercise", steps-goal edit, date pickers, `LoanReviewBanner`, `TransferAllocator`/`FundsSourceSelector` sections), shared field sub-pickers.
+
+No create-workout modal exists (logging is inline `ExerciseCard`/`SetRow`); dev-test sign-in is a button on `/auth/signin`, not a modal; settings has no modals (only ConfirmDialog).
+
+Modal-free routes confirmed: `/health/trends`, `/health/goal-history`, `/workouts/plan-vs-actual`, `/workouts/timeseries`, `/finance/spending-by-hour-store`, `/finance/summary`, `/hogar`, `/social`, `/settings/user`, `/oauth/callback`.
+
+## Screenshot pass plan
+
+- **Pass A** — routes: `root`, `finance`, `finance-budget`, `finance-wealth`, `finance-recurrentes`, `finance-configuration`, `finance-accounts`, `finance-categories`, `finance-stores` (+ `root-help-stat` modal). Modals: `finance-transaction-editor`, `finance-filters`, `finance-split-transaction`, `finance-accounts-account-form`, `finance-categories-category-form`, `finance-stores-store-form`, `finance-recurrentes-recurring-form`, `finance-recurrentes-loan-form`. → 10 screens + 8 modals = 36 PNG.
+- **Pass B** — routes: `finance-summary`, `finance-spending-by-hour-store`, `finance-loans-sample`. Modals: `finance-budget-create-budget`, `finance-budget-settings`, `finance-budget-create-pillar`, `finance-budget-create-type`, `finance-budget-rule-form`, `finance-budget-goal-form`, `finance-budget-funding-sources`, `finance-budget-bubble-transactions`, `finance-wealth-goal-create`, `finance-wealth-add-asset`, `finance-wealth-add-group`, `finance-wealth-emergency-topup`. → 3 screens + 12 modals = 30 PNG.
+- **Pass C** — routes: `workouts`, `workouts-timeseries`, `workouts-plan-vs-actual`, `health`, `health-trends`, `health-goal-history`, `hogar`, `social`, `settings-user`, then sign out via `/auth/signout` and screenshot `auth-signin` LAST. Modals: `workouts-day-planner`, `workouts-workout-detail`, `workouts-create-routine`, `workouts-edit-exercise`, `health-action-picker`, `health-log-weight`, `health-log-measurements`, `health-log-injection`, `health-injection-day`. → 10 screens + 9 modals = 38 PNG.
+
+Total expected: 44 screen PNG + 60 modal PNG = 104 PNG.
