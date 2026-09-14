@@ -74,22 +74,21 @@ changed.
 
 ## In progress right now
 
-**Phase B — findings + options doc** (next step after this commit):
-write `docs/architecture/NAVIGATION_IA_FINDINGS.md` in the shape of
-`DECISION_OPTIONS.md` (current nav map, all orphans, 14-view
-confirm/refute, concrete IA problems, 2–4 real web-vs-mobile-web
-options, trade-offs only, NO recommendation). Cross-reference
-`SCHEMA_UI_GAPS.md` (30 gaps) for nav/reachability overlap — none of the
-30 gaps are navigation problems (all are "field has no UI path to
-set/view" data-path gaps, e.g. `finance_transactions.tags`); verify each
-and record the overlap analysis in the doc without duplicating issues.
-After B: Phase C (minimal nav-entry additions for the 6 orphans ONLY,
-follow existing patterns, re-prove zero orphans, full gate set), Phase D
-(4 routes × 2 themes with real data), skills, final verification.
+**Phase C — orphan-route reachability fix** (next step after this
+commit): add ONE minimal nav entry per orphan route (2 finance chips,
+2 workouts chips, 2 health chips), following the existing navItems
+patterns exactly; i18n labels in BOTH `i18n/es.ts` + `i18n/en.ts`; no
+restructuring, no IA change, no SCHEMA_UI_GAPS work. Then: re-run
+reachability (live, via the shared Playwright MCP session) to prove
+ZERO orphans remain; record before (6) / after (0); run the full gate
+set (tsc, lint, vitest vs the 16-failure baseline, axe on all 7 guarded
+routes × 2 themes + all 6 newly-reachable routes × 2 themes). No gate
+may be weakened; pre-existing gate failures must be proven pre-existing
+against the baseline, not fixed.
 
 ## Done (this session, before this section)
 
-Phase 0 + Phase A complete (see below).
+Phase 0, Phase A, Phase B complete (see sections below).
 
 ## History
 
@@ -190,28 +189,54 @@ changes; theme/auth left exactly as found.
   (nohup). If it dies again: `nohup npx expo start --web --port 8081 >
   /tmp/opencode/expo-web.log 2>&1 &` then wait for 200 on :8081.
 
-## Next (Session 2 — the actual audit)
+## Phase B — findings + options doc (COMPLETE)
 
-**Exact next step:** perform the **full navigation audit + reachability
-fixes + axe checks** described in the continuation prompt:
+Written `docs/architecture/NAVIGATION_IA_FINDINGS.md` (in the shape of
+`DECISION_OPTIONS.md`, trade-offs only, NO recommendation, nothing
+implemented). Sections: (1) current nav map — 6 surfaces + 24-route
+reachability table; (2) the 6 orphans w/ code+live proof; (3) cross-check
+vs the 14 ui-unification task files (12 point at the 6 orphans; task 13
+`/finance/budget` REFUTED; task 14 fixes 3 orphan routes); (4) IA problems
+(6, tagged bounded/decision/recorded — incl. configuration≡accounts
+duplicated destination, loans/[id] no not-found state); (5)
+SCHEMA_UI_GAPS cross-reference; (6) options W1–W4 for web vs mobile-web
+(trade-offs only); (7) status/next steps (sign-off per rule 6; Phase C
+separate).
 
-1. Load the `ux-navigation-audit` skill; walk **every route** in the app
-   through the shared Playwright MCP session (desktop + mobile-width
-   viewports), screenshot each, catalog how it is reached (which nav
-   element or "not reachable"), and flag orphaned routes.
-2. Produce the findings document (the audit catalog) — this is the
-   first thing Session 2 creates.
-3. For each bounded, in-scope reachability gap that is a clear bug
-   (not a redesign), apply a minimal fix following existing patterns
-   (no nav/IA redesign; no new abstractions; reuse existing components,
-   tokens via `useTheme()`, i18n in both `i18n/es.ts` and `i18n/en.ts`).
-4. Run the `axe-a11y-check` skill against the accessibility-floor routes
-   before and after any UI-touching fix; zero regressions.
-5. Run the full test suite; diff against the known 16-failure baseline.
-   Any NEW failure stops the work.
-6. Commit per concern; update this file after every completed step.
+**SCHEMA_UI_GAPS overlap result (verified in code):** of the 30 gaps,
+exactly TWO have a navigation/reachability dimension —
+`fitness_workouts.healthKitData.heartRateData` and
+`fitness_workouts.healthKitData.activeEnergyData` — because the orphaned
+`/workouts/timeseries` view is the ONLY UI rendering those fields
+(verified: `WorkoutTimeSeriesView.tsx` renders avg/max HR from
+heartRateData, energy columns from activeEnergyData). They are
+cross-referenced, not duplicated. The other 28 gaps are refuted as
+navigation problems (pure missing-field/form-control gaps inside
+reachable screens).
 
-### Rules for Session 2 (restate the hard gates)
+Verification: nav constants re-checked against current code — **no
+drift** between AUDIT_NOTES.md and the code on this branch.
+
+## Next (remaining phases)
+
+1. **Phase C** — the 6 minimal nav entries + re-prove zero orphans (live)
+   + full gates (tsc, lint, vitest vs 16-failure baseline, axe: 7 guarded
+   routes × 2 themes + 6 newly-reachable routes × 2 themes).
+2. **Phase D** — `node scripts/axe-check.mjs` on `/finance/summary`,
+   `/workouts/timeseries`, `/health/trends`,
+   `/finance/spending-by-hour-store`, BOTH themes, with the seeded real
+   data; record exact results; violations flagged, NOT fixed.
+3. **Skills** — verify/refresh `.opencode/skills/ux-navigation-audit` +
+   `.opencode/skills/axe-a11y-check` with what this initiative learned
+   (orphan confirmation = code grep + live walk; server-died restart;
+   empty-state vs real-data caveat).
+4. **Final verification + REPORT** — tree only intended changes; seeded
+   account intact; reachability 0 orphans; all gates run; D results;
+   STATE.md complete; one commit per concern; report with merge commit,
+   branch, doc path, orphan counts before/after, screenshot location,
+   D results, skills, gates, no out-of-scope IA implemented.
+
+### Rules (restate the hard gates)
 
 - Do NOT redesign navigation/IA (rule 6 — needs decision doc + sign-off).
 - Do NOT target prod (rule 9).
@@ -219,6 +244,7 @@ fixes + axe checks** described in the continuation prompt:
 - Any schema/migration that could touch real data = propose + stop (rule 4).
 - Every change cites the finding driving it; flag out-of-scope edits, don't do them (rule 5).
 - Accessibility floor must not regress (rule 7).
+- ONE subagent at a time (orchestrator decision, 2026-09-14).
 
 ## Blocked
 
@@ -226,6 +252,7 @@ Nothing.
 
 ## Single next action (concrete)
 
-Resume Session 2: `skill ux-navigation-audit`, then walk route `/` first
-through the shared Playwright MCP session at the dev target, screenshot,
-and record its reachability in the findings document.
+Launch the Phase C subagent: minimal nav-entry additions for the 6 orphans
+(2 finance + 2 workouts + 2 health chips, i18n es+en), run tsc/lint/vitest
+gates, report results. Orchestrator then re-proves reachability live via
+Playwright MCP and commits.
