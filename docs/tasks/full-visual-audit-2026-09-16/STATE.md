@@ -77,12 +77,12 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 
 ### In progress
 
-- Step 4 — Screenshot pass B (subagent, Playwright): `finance-summary`,
-  `finance-spending-by-hour-store`, `finance-loans-sample` + 12
-  budget/wealth modals, both viewports → `observations/pass-b.md`.
-  **In flight — checkpoint: all 15 pass-B desktop PNGs done (incl.
-  bonus `finance-wealth-goal-type`); 1 mobile done
-  (`finance-summary-mobile`); 14 mobile remaining + pass-b.md.**
+- Step 5 — Screenshot pass C (subagent, Playwright): 7 desktop
+  re-captures (animation-composite/loading fixes) + workouts/health/
+  hogar/social/settings routes (10) + 9 workout/health modals, both
+  viewports; sign out via `/auth/signout` LAST, screenshot
+  `auth-signin`, leave session signed out → `observations/pass-c.md`.
+  **Next.**
 
 ### Next (in order)
 
@@ -92,12 +92,12 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 3. ~~Pass A.~~ done: 36/36 PNG + `observations/pass-a.md` (duplication
    findings on recurrentes/stores, configuration≡accounts, number
    contradictions root vs /finance; zero console errors).
-4. Pass B (in flight — see In progress).
-5. Pass C (subagent, Playwright): workouts/health/hogar/social/
-   settings routes + 9 workout/health modals; sign out via
-   `/auth/signout` LAST, screenshot `auth-signin`, leave session
-   signed out (dev test login can re-auth); log-only `/oauth/callback`
-   → `observations/pass-c.md`.
+4. ~~Pass B.~~ done: 32/30 PNG (15 targets ×2 + bonus
+   `finance-wealth-goal-type` pair) + `observations/pass-b.md`.
+   Quality note: 7 pass-B desktop PNGs need re-capture (6
+   mid-animation composites, 1 pre-settle "Cargando") — folded into
+   pass C.
+5. Pass C (see In progress — next).
 6. Findings doc (subagent): `docs/architecture/FULL_UI_AUDIT_FINDINGS.md`
    from the three observation files + ref-doc shape (in
    `ROUTE_INVENTORY.md`).
@@ -193,3 +193,12 @@ viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
   done (incl. bonus `finance-wealth-goal-type-desktop`), 1 mobile done
   (`finance-summary-mobile`); server died again. Orchestrator restarted
   (200). Pass B re-dispatched: 14 mobile shots + pass-b.md only.
+- 2026-09-15 — Pass B COMPLETE: 32 pass-B PNG on disk (68 total),
+  `observations/pass-b.md` (15 targets). Highlights: /finance/summary is
+  NOT empty (4 saved summaries; Sept contradicts /finance MES); loans
+  unknown-id → "Cargando…" forever; raw i18n key `common.empty` in
+  funding-sources modal; budget pencil-modal unreachable in seeded state
+  while implicit plan active; bubble sheet repeats recurring rule ×7;
+  wealth top-up "Máx" enabled with 0 capacity. Zero console errors.
+  7 desktop PNGs flagged for re-capture (animation composites /
+  pre-settle) — folded into pass C.
