@@ -34,6 +34,40 @@ export function useHealthQuickActions() {
     setActiveCycleDay(null);
   }, []);
 
+  /**
+   * Picker context for `HealthQuickActionsFab` (proposal
+   * `UI_DATA_BOUNDARY_AND_RESPONSIVE_PROPOSAL.md` §4, option B1a).
+   *
+   * The FAB keeps its picker UI state locally; the two
+   * `trackerRepository.list` reads live here — next to the hook's other
+   * tracker reads — so the component holds no persistence logic.
+   */
+  const loadPickerContext = useCallback(async (): Promise<{
+    showInjectionActions: boolean;
+    measurementFields: string[];
+  } | null> => {
+    if (!userId) return null;
+    const [medTrackers, measTrackers] = await Promise.all([
+      trackerRepository.list(userId, { type: 'medication' }),
+      trackerRepository.list(userId, { type: 'measurement' }),
+    ]);
+    warnIfDuplicateTrackers(medTrackers, 'medication', 'useHealthQuickActions.loadPickerContext');
+    warnIfDuplicateTrackers(measTrackers, 'measurement', 'useHealthQuickActions.loadPickerContext');
+    const medTracker = medTrackers[0];
+    const showInjectionActions = medTracker
+      ? ((medTracker.config as Record<string, unknown> ?? {}).selectedMedication !== 'none')
+      : false;
+
+    const measTracker = measTrackers[0];
+    let measurementFields: string[] = [];
+    if (measTracker) {
+      const config = (measTracker.config as Record<string, unknown>) ?? {};
+      const raw = Array.isArray(config.fields) ? config.fields : [];
+      measurementFields = raw.filter((f): f is string => typeof f === 'string');
+    }
+    return { showInjectionActions, measurementFields };
+  }, [userId]);
+
   const withClose = useCallback(<T extends (...args: never[]) => Promise<unknown>>(fn: T): T => {
     return (async (...args: Parameters<T>) => {
       try {
@@ -236,6 +270,7 @@ export function useHealthQuickActions() {
     activeCycleDay,
     setActiveAction,
     closeAction,
+    loadPickerContext,
     handleEffectsPress,
     handleLogWeight,
     handleLogInjection,

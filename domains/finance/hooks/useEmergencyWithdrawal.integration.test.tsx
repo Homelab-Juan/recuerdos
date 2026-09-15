@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, create } from 'react-test-renderer'
 import { financeEmergencyFunds, financeEmergencyFundAllocations, financeWealthAllocations } from '@/lib/db/schema'
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository'
-import { performEmergencyWithdrawal } from './emergencyWithdrawal'
+import { useEmergencyWithdrawal, type EmergencyWithdrawalInput } from './useEmergencyWithdrawal'
 
 const state = vi.hoisted(() => ({
   enqueued: [] as Array<{ operation: string; tableName: string; recordId: string }>,
@@ -17,7 +18,7 @@ vi.mock('@/lib/sync/queue', () => ({ enqueueWrite: vi.fn(async (write: any) => s
 vi.mock('@/lib/sync/syncIdMap', () => ({ resolveFkField: vi.fn(async (_field: string, value: unknown) => value) }))
 vi.mock('@/lib/sync/idGenerator', () => ({ generateId: vi.fn(() => 'generated-line') }))
 
-function getValue(row: Record<string, unknown>, name: string) {
+function getValue(row: Record<string, unknown>, name: string): unknown {
   return name in row ? row[name] : row[name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())]
 }
 
@@ -47,7 +48,19 @@ function createFakeDb(): any {
   }
 }
 
-describe('performEmergencyWithdrawal integration contract', () => {
+function renderWithdraw(): (params: EmergencyWithdrawalInput) => Promise<unknown> {
+  let withdraw!: (params: EmergencyWithdrawalInput) => Promise<unknown>
+  function Harness() {
+    withdraw = useEmergencyWithdrawal().withdraw
+    return null
+  }
+  let root: ReturnType<typeof create> | undefined
+  act(() => { root = create(<Harness />) })
+  void root
+  return withdraw
+}
+
+describe('useEmergencyWithdrawal integration contract', () => {
   beforeEach(() => {
     state.tables.clear()
     state.enqueued.length = 0
@@ -64,7 +77,8 @@ describe('performEmergencyWithdrawal integration contract', () => {
     const fundSnapshot = structuredClone(state.tables.get(financeEmergencyFunds))
     const allocationSnapshot = structuredClone(state.tables.get(financeEmergencyFundAllocations))
 
-    await performEmergencyWithdrawal({ userId: 'user-1', accountId: 'account-1', amount: 300, reason: 'Urgent repair', reserveId: 'fund-1', now: Date.parse('2026-01-15T12:00:00Z') })
+    const withdraw = renderWithdraw()
+    await withdraw({ userId: 'user-1', accountId: 'account-1', amount: 300, reason: 'Urgent repair', reserveId: 'fund-1', now: Date.parse('2026-01-15T12:00:00Z') })
 
     expect(state.tables.get(financeEmergencyFunds)).toEqual(fundSnapshot)
     expect(state.tables.get(financeEmergencyFundAllocations)).toEqual(allocationSnapshot)

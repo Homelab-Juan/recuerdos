@@ -4,6 +4,8 @@ import path from 'path'
 import { redistributeAfterWithdrawal } from '@/lib/finance/annualProvisioning'
 
 const SOURCE = fs.readFileSync(path.join(__dirname, 'EmergencyWithdrawalSheet.tsx'), 'utf8')
+const HOOK = fs.readFileSync(path.join(__dirname, '../../hooks/useEmergencyWithdrawal.ts'), 'utf8')
+const BARREL = fs.readFileSync(path.join(__dirname, '../../hooks/index.ts'), 'utf8')
 
 describe('EmergencyWithdrawalSheet contract', () => {
   it('uses the exact A1 redistribution output for its impact preview', () => {
@@ -25,11 +27,20 @@ describe('EmergencyWithdrawalSheet contract', () => {
     expect(Math.max(0, 0)).toBe(0)
   })
 
-  it('requires explicit confirmation and records the withdrawal through the dedicated flow', () => {
+  it('requires explicit confirmation and records the withdrawal through the dedicated hook', () => {
     expect(SOURCE).toContain('footerActions={{ save:')
     expect(SOURCE).toContain('onPress: () => void save()')
-    expect(SOURCE).toContain('performEmergencyWithdrawal({')
+    expect(SOURCE).toContain('useEmergencyWithdrawal(')
     expect(SOURCE).toContain('reserveId: fund.id')
     expect(SOURCE).not.toContain('emergencyFundRepository.')
+    expect(SOURCE).not.toContain('transactionRepository')
+    expect(SOURCE).not.toContain('wealthRepository')
+  })
+
+  it('keeps the persistence logic in the hook, exported from the barrel', () => {
+    expect(HOOK).toContain('transactionRepository.create')
+    expect(HOOK).toContain('wealthRepository.replaceAllocations')
+    expect(HOOK).toContain("purpose: 'reserve_withdrawal'")
+    expect(BARREL).toContain("export { useEmergencyWithdrawal } from './useEmergencyWithdrawal'")
   })
 })

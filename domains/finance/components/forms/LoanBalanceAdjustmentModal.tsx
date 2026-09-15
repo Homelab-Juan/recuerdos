@@ -1,5 +1,4 @@
 import { t } from '@/i18n';
-import { loanBalanceAdjustmentRepository } from '@/lib/repositories';
 import type { LoanId, UserId } from '@/lib/types/branded';
 import { Body, Caption, Input } from '@/shared/ui/components';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
@@ -8,6 +7,7 @@ import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import React, { useState } from 'react';
 import { View } from 'react-native';
+import { useLoanBalanceAdjustment } from '../../hooks/useLoanBalanceAdjustment';
 
 type LoanBalanceAdjustmentModalProps = {
   visible: boolean;
@@ -41,7 +41,7 @@ export function LoanBalanceAdjustmentModal({
   const [bankBalance, setBankBalance] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { createAdjustment, isSubmitting } = useLoanBalanceAdjustment();
 
   const reset = () => {
     setDayKey(toDayKey(new Date()));
@@ -67,10 +67,9 @@ export function LoanBalanceAdjustmentModal({
       return;
     }
 
-    setIsSubmitting(true);
     setError(null);
     try {
-      await loanBalanceAdjustmentRepository.create({
+      await createAdjustment({
         userId,
         loanId,
         dayKey,
@@ -81,8 +80,6 @@ export function LoanBalanceAdjustmentModal({
       close();
     } catch {
       setError(t('finance.loan_balance_adjustment_error'));
-    } finally {
-      setIsSubmitting(false);
     }
   };
 

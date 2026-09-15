@@ -28,13 +28,13 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useTheme } from '@/shared/ui/theme';
 import { ChevronRight, Pencil, RotateCcw, Trash2 } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 
-import { splitRepository } from '@/lib/repositories/finance/splitRepository';
 import {
     useFinanceCategories,
     useRecurringStatus,
+    useSplitTransactionsFor,
     useStores,
     useTransactions,
     useVisibleAccounts,
@@ -147,51 +147,45 @@ export function TransactionsSheet({
 
   // Expand split parent transactions into their child lines so that
   // each split line is visible under its own category. This mirrors
-  // the budget engine's `expandSplits` pattern.
-  const [expandedTransactions, setExpandedTransactions] = useState<any[]>([]);
+  // the budget engine's `expandSplits` pattern. The split-item read
+  // lives in `useSplitTransactionsFor` (persistence belongs to hooks);
+  // only the grouping — pure presentation shaping — stays here.
+  const splitParentIds = useMemo(
+    () => (transactions as any[]).filter((tx: any) => tx.isSplit === true).map((tx: any) => tx.id as string),
+    [transactions],
+  );
+  const splitItems = useSplitTransactionsFor(splitParentIds);
 
-  useEffect(() => {
-    const txs = (transactions as any[]);
-    const splitParents = txs.filter((tx: any) => tx.isSplit === true);
-    if (splitParents.length === 0) {
-      setExpandedTransactions(txs);
-      return;
+  const expandedTransactions = useMemo(() => {
+    const txs = transactions as any[];
+    const itemsByParent = new Map<string, any[]>();
+    for (const item of splitItems) {
+      const tid = item.transactionId;
+      if (!itemsByParent.has(tid)) itemsByParent.set(tid, []);
+      itemsByParent.get(tid)!.push(item);
     }
-    let cancelled = false;
-    (async () => {
-      const parentIds = splitParents.map((tx: any) => tx.id);
-      const items = await splitRepository.listByTransactions(parentIds);
-      if (cancelled) return;
-      const itemsByParent = new Map<string, any[]>();
-      for (const item of items) {
-        const tid = item.transactionId;
-        if (!itemsByParent.has(tid)) itemsByParent.set(tid, []);
-        itemsByParent.get(tid)!.push(item);
+    const expanded: any[] = [];
+    for (const tx of txs) {
+      if (tx.isSplit === true) continue;
+      expanded.push(tx);
+    }
+    for (const parent of txs.filter((tx: any) => tx.isSplit === true)) {
+      const children = itemsByParent.get(parent.id) ?? [];
+      for (const child of children) {
+        expanded.push({
+          ...parent,
+          id: `${parent.id}::${child.id}`,
+          parentId: parent.id,
+          splitItemId: child.id,
+          amount: child.amount,
+          categoryId: child.categoryId,
+          isSplitChild: true,
+          parentName: parent.name,
+        });
       }
-      const expanded: any[] = [];
-      for (const tx of txs) {
-        if (tx.isSplit === true) continue;
-        expanded.push(tx);
-      }
-      for (const parent of splitParents) {
-        const children = itemsByParent.get(parent.id) ?? [];
-        for (const child of children) {
-          expanded.push({
-            ...parent,
-            id: `${parent.id}::${child.id}`,
-            parentId: parent.id,
-            splitItemId: child.id,
-            amount: child.amount,
-            categoryId: child.categoryId,
-            isSplitChild: true,
-            parentName: parent.name,
-          });
-        }
-      }
-      if (!cancelled) setExpandedTransactions(expanded);
-    })();
-    return () => { cancelled = true; };
-  }, [transactions]);
+    }
+    return expanded;
+  }, [transactions, splitItems]);
   // Local-first categories (replaces the Convex category query).
   // Same shape: array of { id, name, parentIds, color, icon, userId, ... }.
   const { categories: localCategories, isLoading: catLoading } = useFinanceCategories();

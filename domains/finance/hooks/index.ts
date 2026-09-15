@@ -103,7 +103,9 @@ export type {
   UseLoanNotificationsResult,
 } from './useLoanNotifications';
 export { useFinanceCategories } from './useFinanceCategories';
+export { useLoanBalanceAdjustment } from './useLoanBalanceAdjustment';
 export { useSplitChildren } from './useSplitChildren';
+export { useSplitTransactionsFor } from './useSplitTransactionsFor';
 export { useLeafROverrides } from './useLeafROverrides';
 export { useRecurringStatus } from './useRecurringStatus';
 export { useTransactions } from './useTransactions';
@@ -145,3 +147,5 @@ export { useSavingsGoalRecurrings } from './useSavingsGoalRecurrings';
 export type { EligibleGoalRecurring } from './useSavingsGoalRecurrings';
 export { useAnnualProvisioning } from './useAnnualProvisioning';
 export type { AnnualProvisioning } from './useAnnualProvisioning';
+export { useEmergencyWithdrawal } from './useEmergencyWithdrawal';
+export type { EmergencyWithdrawalInput } from './useEmergencyWithdrawal';

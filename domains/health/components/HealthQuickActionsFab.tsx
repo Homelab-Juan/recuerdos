@@ -1,5 +1,4 @@
 import { useCurrentUserId } from '@/lib/auth';
-import { trackerRepository } from '@/lib/repositories';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { FloatingActionButton, Body } from '@/shared/ui/components';
@@ -8,7 +7,6 @@ import { t } from '@/i18n';
 import { useCallback, useState } from 'react';
 import { DEFAULT_MEDICATIONS, DEFAULT_SIDE_EFFECTS, INJECTION_SITES } from '../constants';
 import { optionLabel } from '../healthFormatting';
-import { warnIfDuplicateTrackers } from '../devLog';
 import { useHealthQuickActions } from '../hooks/useHealthQuickActions';
 import { EntryEditModal } from './editors/EntryEditModal';
 import { HealthActionPickerModal } from './HealthActionPickerModal';
@@ -19,33 +17,17 @@ export function HealthQuickActionsFab() {
   const [measurementFields, setMeasurementFields] = useState<string[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const quickActions = useHealthQuickActions();
+  const { loadPickerContext } = quickActions;
 
   const handleOpen = useCallback(() => {
     setShowPicker(true);
     if (!userId) return;
-    Promise.all([
-      trackerRepository.list(userId, { type: 'medication' }),
-      trackerRepository.list(userId, { type: 'measurement' }),
-    ]).then(([medTrackers, measTrackers]) => {
-      warnIfDuplicateTrackers(medTrackers, 'medication', 'HealthQuickActionsFab');
-      warnIfDuplicateTrackers(measTrackers, 'measurement', 'HealthQuickActionsFab');
-      const medTracker = medTrackers[0];
-      if (!medTracker) { setShowInjectionActions(false); }
-      else {
-        const config = (medTracker.config as Record<string, unknown>) ?? {};
-        setShowInjectionActions(config.selectedMedication !== 'none');
-      }
-
-      const measTracker = measTrackers[0];
-      if (measTracker) {
-        const config = (measTracker.config as Record<string, unknown>) ?? {};
-        const raw = Array.isArray(config.fields) ? config.fields : [];
-        setMeasurementFields(raw.filter((f): f is string => typeof f === 'string'));
-      } else {
-        setMeasurementFields([]);
-      }
+    void loadPickerContext().then((ctx) => {
+      if (!ctx) return;
+      setShowInjectionActions(ctx.showInjectionActions);
+      setMeasurementFields(ctx.measurementFields);
     });
-  }, [userId]);
+  }, [userId, loadPickerContext]);
 
   const handleClosePicker = useCallback(() => {
     setShowPicker(false);

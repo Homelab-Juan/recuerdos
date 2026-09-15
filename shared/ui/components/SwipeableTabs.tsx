@@ -1,6 +1,6 @@
 import { useTheme } from '@/shared/ui/theme';
 import { V, VFont } from '@/shared/ui/theme/victorianTokens';
-import { useWriteCount, type WriteScope } from '@/lib/repositories/writeCounter';
+import { useWriteCount, type WriteScope } from '@/shared/hooks/useWriteCount';
 import React, { Children, createContext, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,

@@ -6,7 +6,7 @@ import type { WealthAllocationLine } from '@/lib/types/wealth'
 import type { AnnualProvisioning } from '../../hooks/useAnnualProvisioning'
 import { obligationCycle, redistributeAfterWithdrawal } from '@/lib/finance/annualProvisioning'
 import { effectivePool } from '@/lib/finance/reserveLedger'
-import { performEmergencyWithdrawal } from './emergencyWithdrawal'
+import { useEmergencyWithdrawal } from '../../hooks/useEmergencyWithdrawal';
 import { useCurrentUserId } from '@/lib/auth'
 import { Body, Caption, Input } from '@/shared/ui/components'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
@@ -28,6 +28,7 @@ export type EmergencyWithdrawalSheetProps = {
 
 export function EmergencyWithdrawalSheet({ visible, onClose, fund, allocations, accounts, ledgerLines, provisioning, onComplete }: EmergencyWithdrawalSheetProps) {
   const userId = useCurrentUserId()
+  const { withdraw } = useEmergencyWithdrawal()
   const [amountText, setAmountText] = useState('')
   const [reason, setReason] = useState('')
   const [accountId, setAccountId] = useState<string>()
@@ -56,9 +57,9 @@ export function EmergencyWithdrawalSheet({ visible, onClose, fund, allocations, 
 
   const save = async () => {
     if (!canSave || !userId || !accountId) return
-    await performEmergencyWithdrawal({
-      userId: userId as never,
-      accountId: accountId as never,
+    await withdraw({
+      userId,
+      accountId,
       amount,
       reason,
       reserveId: fund.id,
