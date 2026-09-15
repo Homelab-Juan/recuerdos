@@ -91,7 +91,13 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     useCallback(() => userId ? workoutRepository.getAssignmentForDay(userId, selectedDayKey) : Promise.resolve(null), [userId, selectedDayKey]),
     { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'fitness.assignment.day', resourceKey: selectedDayKey, refreshKey: `${calendarRefreshKey}:${calendarWriteCount}` },
   );
-  const assignment = assignmentResult.data?.dayKey === selectedDayKey ? assignmentResult.data : undefined;
+  // Pass a resolved null (no assignment) through: the empty state checks
+  // `displayContext === null`, while undefined keeps meaning loading or a
+  // stale dayKey mismatch (audit #19).
+  const assignmentResultData = assignmentResult.data;
+  const assignment = assignmentResultData === undefined || assignmentResultData === null
+    ? assignmentResultData
+    : assignmentResultData.dayKey === selectedDayKey ? assignmentResultData : undefined;
   const routineId: RoutineId | undefined = assignment?.routineId;
   const routineNameResult = useStaleWhileRevalidate(
     useCallback(() => routineId ? routineRepository.getById(routineId).then((r) => r?.name) : Promise.resolve(undefined), [routineId]),

@@ -121,8 +121,16 @@ describe('useWorkoutDay runtime state', () => {
     mounted.unmount();
   });
 
-  it('includes ActivityDay loading, refresh, and error in aggregate status', async () => {
-    activity.state = { ...activity.state, isLoading: true };
+  it('resolves a missing assignment to displayContext null so the empty state renders (audit #19)', async () => {
+    repositories.workoutRepository.getAssignmentForDay.mockResolvedValue(null);
+    const mounted = mount(() => useWorkoutDay('2026-08-28', false));
+    await act(flush);
+    expect(mounted.value.routineId).toBeUndefined();
+    expect(mounted.value.displayContext).toBeNull();
+    mounted.unmount();
+  });
+
+  it('includes ActivityDay loading, refresh, and error in aggregate status', async () => {    activity.state = { ...activity.state, isLoading: true };
     let day = '2026-08-28';
     const mounted = mount(() => useWorkoutDay(day, false));
     expect(mounted.value.isLoading).toBe(true);
