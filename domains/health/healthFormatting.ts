@@ -2,7 +2,12 @@ import { t } from '@/i18n';
 import { dayKeyToDate } from '@/shared/utils/dateUtils';
 
 export function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'injection_sites', value: string): string {
-  return t(`${domain}.${value}`);
+  // Fall back to the raw value on a dictionary miss: t() returns the key
+  // path itself, which used to leak prefixes like "medication.<CustomName>"
+  // for custom user-entered names (audit #12).
+  const key = `${domain}.${value}`;
+  const label = t(key);
+  return label === key ? value : label;
 }
 
 /**

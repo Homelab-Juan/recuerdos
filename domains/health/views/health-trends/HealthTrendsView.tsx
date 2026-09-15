@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import type { TrackerType } from '@/lib/types/health';
 import { useHealthTrends } from '@/domains/health/hooks';
+import { optionLabel } from '@/domains/health/healthFormatting';
 import type { InjectionEntry, MeasurementSeries, TrendPoint } from '@/domains/health/trends';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
@@ -169,7 +170,7 @@ function InjectionsTable({ injections }: { injections: InjectionEntry[] }) {
               <Text variant="small">{formatDisplayDate(injection.dayKey)}</Text>
             </View>
             <View role="cell" className="min-w-[150px] flex-[1.6] px-3 py-2">
-              <Text variant="small">{injection.medication || t('common.value_not_available')}</Text>
+              <Text variant="small">{injection.medication ? optionLabel('medication', injection.medication) : t('common.value_not_available')}</Text>
             </View>
             <View role="cell" className="flex-1 px-3 py-2">
               <Text variant="small">
@@ -177,7 +178,7 @@ function InjectionsTable({ injections }: { injections: InjectionEntry[] }) {
               </Text>
             </View>
             <View role="cell" className="flex-1 px-3 py-2">
-              <Text variant="small">{injection.site || t('common.value_not_available')}</Text>
+              <Text variant="small">{injection.site ? optionLabel('injection_sites', injection.site) : t('common.value_not_available')}</Text>
             </View>
           </View>
         ))}

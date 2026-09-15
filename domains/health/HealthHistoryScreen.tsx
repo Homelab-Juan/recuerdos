@@ -476,5 +476,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
 }
 
 function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'injection_sites', value: string): string {
-  return t(`${domain}.${value}`);
+  const key = `${domain}.${value}`;
+  const label = t(key);
+  return label === key ? value : label;
 }

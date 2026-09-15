@@ -1508,6 +1508,7 @@ const en = {
     stomach: "Stomach",
     arm: "Arm",
     thigh: "Thigh",
+    abdomen: "Abdomen",
     other: "Other",
   },
   dashboard: {

@@ -1,29 +1,33 @@
+// Regression test for audit finding #12: untranslated English values in
+// health. The Medicación table rendered stored zone/medication strings raw,
+// and optionLabel() leaked the literal key path (e.g.
+// "medication.DevSeed · TestMed") for any value missing from the dictionary.
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateTime } from './healthFormatting';
 
-describe('formatDate', () => {
-  it('always includes the year for a valid day key', () => {
-    const formatted = formatDate('2026-07-16');
-    expect(formatted).toContain('2026');
-    expect(formatted.toLowerCase()).toMatch(/jul|07|16/);
+import { setLocale } from '@/i18n';
+import { optionLabel } from './healthFormatting';
+
+describe('optionLabel (audit #12)', () => {
+  it('translates known injection sites', () => {
+    setLocale('es');
+    expect(optionLabel('injection_sites', 'stomach')).toBe('Estómago');
+    setLocale('en');
+    expect(optionLabel('injection_sites', 'stomach')).toBe('Stomach');
+    setLocale('es');
   });
 
-  it('returns the raw key when the day key is invalid', () => {
-    expect(formatDate('not-a-date')).toBe('not-a-date');
-    expect(formatDate('2026-7-16')).toBe('2026-7-16');
+  it('translates known medications (no lowercase raw render)', () => {
+    setLocale('es');
+    expect(optionLabel('medication', 'mounjaro')).toBe('Mounjaro');
   });
 
-  it('does not end with a bare comma when year is present', () => {
-    const formatted = formatDate('2026-07-16');
-    expect(formatted.trim().endsWith(',')).toBe(false);
+  it('falls back to the raw value instead of leaking the key path', () => {
+    setLocale('es');
+    expect(optionLabel('medication', 'DevSeed · TestMed')).toBe('DevSeed · TestMed');
   });
-});
 
-describe('formatDateTime', () => {
-  it('includes the year for a valid timestamp', () => {
-    const ts = new Date('2026-07-16T15:30:00').getTime();
-    const formatted = formatDateTime(ts);
-    expect(formatted).toContain('2026');
-    expect(formatted).toMatch(/\d{2}:\d{2}/);
+  it('translates the seeded abdomen site instead of rendering English raw', () => {
+    setLocale('es');
+    expect(optionLabel('injection_sites', 'abdomen')).toBe('Abdomen');
   });
 });

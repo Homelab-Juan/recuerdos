@@ -582,7 +582,7 @@ export async function seedDevAccount(userId: string): Promise<DevSeedResult> {
       trackerType: 'medication',
       occurredAt: Date.UTC(2026, 7, 3, 9, 0, 0),
       dayKey: '2026-08-03',
-      data: { entryType: 'health', subType: 'injection', payload: { medication: `${NS}TestMed`, doseMg: 0.5, site: 'abdomen', cycleLength: 7 } },
+      data: { entryType: 'health', subType: 'injection', payload: { medication: `${NS}TestMed`, doseMg: 0.5, site: 'stomach', cycleLength: 7 } },
       source: 'manual',
     })
     parent = res.data
