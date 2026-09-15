@@ -252,7 +252,7 @@ export function EntryEditModal({
 
     if (mode === 'weight' && onSaveWeight) {
       const parsed = parseLocalizedDecimal(weightValue);
-      if (Number.isNaN(parsed)) return;
+      if (Number.isNaN(parsed) || parsed <= 0) return;
       onSaveWeight({
         dayKey: dayKey.trim(),
         weight: parsed,
@@ -343,6 +343,47 @@ export function EntryEditModal({
     }
   };
 
+  // Finding #26: Guardar stays disabled until the required field(s)
+  // hold a real value — an empty weight field (or all-empty
+  // measurements) must not be submittable.
+  const canSave = React.useMemo(() => {
+    if (mode === 'weight') {
+      const parsed = parseLocalizedDecimal(weightValue);
+      return dayKey.trim().length > 0 && Number.isFinite(parsed) && parsed > 0;
+    }
+    if (mode === 'steps') {
+      const parsed = Math.round(parseLocalizedDecimal(stepsValue));
+      return dayKey.trim().length > 0 && Number.isFinite(parsed) && parsed > 0;
+    }
+    if (mode === 'measurements') {
+      if (dayKey.trim().length === 0) return false;
+      return Object.values(measurementValues).some((raw) =>
+        Number.isFinite(parseLocalizedDecimal(raw ?? '')),
+      );
+    }
+    if (mode === 'health_measurement') {
+      return Object.values(healthMeasurementValues).some((raw) =>
+        Number.isFinite(parseLocalizedDecimal(raw ?? '')),
+      );
+    }
+    if (mode === 'injection') {
+      const parsedDose = parseLocalizedDecimal(doseMgValue);
+      return dayKey.trim().length > 0 && Number.isFinite(parsedDose) && parsedDose > 0;
+    }
+    if (mode === 'date_only') {
+      return dayKey.trim().length > 0;
+    }
+    return true;
+  }, [
+    mode,
+    dayKey,
+    weightValue,
+    stepsValue,
+    measurementValues,
+    healthMeasurementValues,
+    doseMgValue,
+  ]);
+
   return (
     <>
       <Sheet
@@ -355,6 +396,7 @@ export function EntryEditModal({
             label: t('common.save'),
             onPress: handleSave,
             variant: 'primary',
+            disabled: !canSave,
           },
         }}
       >

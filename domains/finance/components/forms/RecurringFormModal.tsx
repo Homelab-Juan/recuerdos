@@ -316,7 +316,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
         <Input
           value={form.name}
           onChangeText={form.setName}
-          placeholder="Alquiler"
+          placeholder={t('finance.recurring_name')}
           editable={!isReadOnly}
         />
       </SheetSection>
@@ -337,7 +337,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
         <Input
           value={form.amount}
           onChangeText={form.setAmount}
-          placeholder="500"
+          placeholder="0"
           keyboardType="decimal-pad"
           editable={!isReadOnly}
         />

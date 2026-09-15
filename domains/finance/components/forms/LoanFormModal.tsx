@@ -427,7 +427,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
             <Input
               value={form.mixedFixedMonths}
               onChangeText={form.setMixedFixedMonths}
-              placeholder="60"
+              placeholder="0"
               keyboardType="number-pad"
               editable={!isReadOnly}
             />
@@ -456,7 +456,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
               form.setPrincipal(normalized);
               setPreviewTouched(true);
             }}
-            placeholder="10000"
+            placeholder="0"
             keyboardType="decimal-pad"
             editable={!isReadOnly}
             rightAddon="€"
@@ -470,7 +470,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
               form.setInitialRate(text);
               setPreviewTouched(true);
             }}
-            placeholder="5"
+            placeholder="0"
             keyboardType="decimal-pad"
             editable={!isReadOnly}
             rightAddon="%"
@@ -484,7 +484,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
               form.setTermMonths(text);
               setPreviewTouched(true);
             }}
-            placeholder="60"
+            placeholder="0"
             keyboardType="number-pad"
             editable={!isReadOnly}
           />

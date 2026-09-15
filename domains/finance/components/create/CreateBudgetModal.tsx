@@ -1,17 +1,10 @@
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
-import { t, getLocale } from '@/i18n';
+import { t } from '@/i18n';
 import { Body, Button } from '@/shared/ui/components';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { useTheme } from '@/shared/ui/theme';
 import { useCreateBudget, useSetActiveBudget } from '../../hooks';
-
-const DEFAULT_BUDGET_NAME_ES = 'Mi presupuesto';
-const DEFAULT_BUDGET_NAME_EN = 'My budget';
-
-function defaultBudgetName(): string {
-  return getLocale().startsWith('es') ? DEFAULT_BUDGET_NAME_ES : DEFAULT_BUDGET_NAME_EN;
-}
 
 export type CreateBudgetModalProps = {
   visible: boolean;
@@ -23,15 +16,19 @@ export function CreateBudgetModal({ visible, onClose }: CreateBudgetModalProps) 
   const { colors } = useTheme();
   const { createBudget } = useCreateBudget();
   const { setActiveBudget } = useSetActiveBudget();
-  const [name, setName] = useState(defaultBudgetName());
+  // Finding #25: the field starts empty with a generic hint placeholder
+  // instead of a pre-filled "Mi presupuesto" value that reads as an
+  // existing budget. Crear stays disabled until the user types a name.
+  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
 
   const handleCreate = useCallback(async () => {
     if (busy) return;
+    if (name.trim().length === 0) return;
     setBusy(true);
     try {
       const id = await createBudget({
-        name: name.trim() || defaultBudgetName(),
+        name: name.trim(),
       });
       await setActiveBudget({ budgetId: id });
       onClose();

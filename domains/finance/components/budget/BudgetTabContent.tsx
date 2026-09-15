@@ -11,8 +11,8 @@
 // A "Crear presupuesto" button at the bottom opens the
 // CreateBudgetModal.
 //
-// The "Mi presupuesto" default is shown as the default name in
-// the CreateBudgetModal prefill, localized at the call site.
+// The create modal starts with an empty name field and a generic hint
+// placeholder (finding #25) — no pre-filled default budget name.
 
 import { Body, Button, IconButton, Micro, TitleM } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';

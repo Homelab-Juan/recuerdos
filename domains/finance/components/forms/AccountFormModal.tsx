@@ -149,7 +149,7 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
         <Input
           value={form.name}
           onChangeText={form.setName}
-          placeholder="Banco principal"
+          placeholder={t('finance.account_name')}
           editable={!isReadOnly}
         />
       </SheetSection>
