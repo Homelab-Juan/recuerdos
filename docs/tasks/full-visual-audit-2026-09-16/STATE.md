@@ -259,13 +259,42 @@ orchestrator from those reports; this file is updated after every step.
 
 ### Follow-on status
 
-- In progress: step 1 — data-boundary audit subagent.
-- Next: step 2 — responsive-proposal subagent; step 3 — write the doc;
-  step 4 — final (clean tree + deliverables listed).
+- In progress: (none — follow-on COMPLETE).
+- Next: none. Human picks per `UI_DATA_BOUNDARY_AND_RESPONSIVE_PROPOSAL.md`
+  §10 (B1–B4, per-view-type §6 options, R1–R3).
 - Blocked: (none).
+
+### Follow-on deliverables
+
+- `docs/architecture/UI_DATA_BOUNDARY_AND_RESPONSIVE_PROPOSAL.md` — the
+  decision doc (rule-6 shape; no recommendation).
+- Subagent reports (working artifacts, outside the repo):
+  `/tmp/opencode/boundary-audit-report.md`,
+  `/tmp/opencode/responsive-proposals-report.md`.
 
 ### Follow-on log
 
 - 2026-09-15 — Follow-on init: same branch `ui-unification/full-visual-audit-2026-09-16`
   (follow-on; previous initiative complete, tree clean at `659a1ece`);
   STATE.md updated; boundary-audit subagent next.
+- 2026-09-15 — Subagent 1 (data-boundary audit) done: report at
+  `/tmp/opencode/boundary-audit-report.md`. Layers located
+  (`lib/repositories`, `lib/db`, `lib/sync`, `lib/convex`); verdicts —
+  class 1: 4 real violations (+1 gray); class 2: 1 real (+4 gray
+  sync-internal); class 3: 1 type-only; class 4: 0 real, 6 gray
+  (un-synced social / credentials / `useViewer`). Local-first core intact.
+- 2026-09-15 — Subagent 2 (responsive proposals) done: report at
+  `/tmp/opencode/responsive-proposals-report.md` (~6.8k words): token
+  vocabulary + doc-drift correction (`theming.md` §3.9 partially stale);
+  all 22 screens (desktop 1280×800 + mobile 390×844 summary, theming fit,
+  §6 mapping each); 10 modal groups; §8 cross-cutting flags (bubble
+  palette, health teal, YearGrid zebra, `onPrimary ?? '#fff'`, `warning`
+  gap, `SwipeableTabs` `#8b6b45`, shadow one-offs, ~25 `isModern`).
+- 2026-09-15 — Decision doc written:
+  `docs/architecture/UI_DATA_BOUNDARY_AND_RESPONSIVE_PROPOSAL.md`
+  (10 sections: contract + layer locations; audit current state; B1–B4
+  options; rendition current state + token vocabulary; 22 screens; 10
+  modal groups; cross-cutting flags; R1–R3 sequencing options; status /
+  human picks). No code changes; no Playwright; no data touched.
+- 2026-09-15 — **FOLLOW-ON COMPLETE.** Tree clean (only the doc + this
+  file); deliverables listed above.
