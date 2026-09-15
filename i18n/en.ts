@@ -79,6 +79,7 @@ const en = {
     select_time: "HH:mm",
     day_today: "Today",
     none: "None",
+    empty: "Empty",
     notes: "Notes",
     optional_note: "Optional note",
     unit_kg: "kg",
