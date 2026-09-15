@@ -231,3 +231,41 @@ follow-ups in its §7 (re-run on modern theme, web day-strip limitation,
   .gitignore exception from init); deliverables listed above. Shared
   Playwright session left SIGNED OUT (re-auth via dev test-login on
   /auth/signin). No code changed, no data changed, prod never touched.
+
+---
+
+## Follow-on (same branch): data-boundary audit + responsive proposal
+
+New task (human, 2026-09-15). Input = `FULL_UI_AUDIT_FINDINGS.md` (treated
+as input, not decisions). Deliver ONE decision doc
+`docs/architecture/UI_DATA_BOUNDARY_AND_RESPONSIVE_PROPOSAL.md` in rule-6
+shape (current state, options with trade-offs, NO recommendation; no code
+changes):
+
+1. **Boundary audit** — violations of the mandated
+   `app/routes → domains → hooks → repositories → SQLite` contract:
+   UI components holding persistence logic, hooks bypassing repositories,
+   repositories importing from `convex/`, anywhere the local-first /
+   sync-behind-an-interface contract is broken.
+2. **Per-view responsive proposals** — for every view catalogued in the
+   findings doc: concretely what a NativeWind-v5-token-driven desktop
+   rendition vs. a mobile summary rendition would look like, tied to
+   `docs/architecture/cross-cutting/theming.md`, not ad hoc per view.
+
+Method: orchestrator keeps context minimal — one subagent per audit,
+sequentially (ONE AT A TIME); each writes its full report to
+`/tmp/opencode/` and returns a short summary; the doc is written by the
+orchestrator from those reports; this file is updated after every step.
+
+### Follow-on status
+
+- In progress: step 1 — data-boundary audit subagent.
+- Next: step 2 — responsive-proposal subagent; step 3 — write the doc;
+  step 4 — final (clean tree + deliverables listed).
+- Blocked: (none).
+
+### Follow-on log
+
+- 2026-09-15 — Follow-on init: same branch `ui-unification/full-visual-audit-2026-09-16`
+  (follow-on; previous initiative complete, tree clean at `659a1ece`);
+  STATE.md updated; boundary-audit subagent next.
