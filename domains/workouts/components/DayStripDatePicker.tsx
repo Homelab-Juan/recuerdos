@@ -1,7 +1,7 @@
 import { ThemedFrame } from '@/shared/ui/components';
 import { t } from '@/i18n';
 import { useTheme } from '@/shared/ui/theme';
-import { getTodayKey, toDayKey } from '@/shared/utils/dateUtils';
+import { getTodayKey, toDayKey, dayKeyToDate } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, View, type ViewToken } from 'react-native';
 import { NativeViewGestureHandler } from 'react-native-gesture-handler';
@@ -161,15 +161,20 @@ export function DayStripDatePicker({
 
   const keyExtractor = useCallback((item: Date) => toDayKey(item), []);
 
+  // The arrows are labeled previous/next day: move the selection, not just the
+  // viewport (audit #18 partial). Window scrolling stays as-is; prepend and
+  // onScrollBeginDrag are untouched.
   const scrollLeft = useCallback(() => {
     const next = Math.max(0, visibleStartIndex - 3);
     listRef.current?.scrollToIndex({ index: next, animated: true });
-  }, [visibleStartIndex]);
+    onSelectDay(toDayKey(shiftDays(dayKeyToDate(selectedDayKey), -1)));
+  }, [visibleStartIndex, selectedDayKey, onSelectDay]);
 
   const scrollRight = useCallback(() => {
     const next = visibleStartIndex + 3;
     listRef.current?.scrollToIndex({ index: next, animated: true });
-  }, [visibleStartIndex]);
+    onSelectDay(toDayKey(shiftDays(dayKeyToDate(selectedDayKey), 1)));
+  }, [visibleStartIndex, selectedDayKey, onSelectDay]);
 
   // useTheme remainder: lucide icon `color` props take strings, not vars.
   const { colors } = useTheme();

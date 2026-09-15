@@ -13,3 +13,13 @@ describe('DayStripDatePicker initial positioning contract', () => {
     expect(SOURCE).toContain('if (!initializedRef.current) return;');
   });
 });
+
+describe('DayStripDatePicker arrow-selection contract (audit #18 partial)', () => {
+  it('left arrow moves selection one day back', () => {
+    expect(SOURCE).toContain('onSelectDay(toDayKey(shiftDays(dayKeyToDate(selectedDayKey), -1)))');
+  });
+
+  it('right arrow moves selection one day forward', () => {
+    expect(SOURCE).toContain('onSelectDay(toDayKey(shiftDays(dayKeyToDate(selectedDayKey), 1)))');
+  });
+});
