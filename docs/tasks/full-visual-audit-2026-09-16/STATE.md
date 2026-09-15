@@ -80,9 +80,9 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 - Step 4 — Screenshot pass B (subagent, Playwright): `finance-summary`,
   `finance-spending-by-hour-store`, `finance-loans-sample` + 12
   budget/wealth modals, both viewports → `observations/pass-b.md`.
-  **In flight — checkpoint: 5 desktop PNGs done (summary,
-  spending-by-hour-store, loans-sample, budget-create-budget,
-  budget-settings); resume remaining desktop modals then ALL mobile.**
+  **In flight — checkpoint: all 15 pass-B desktop PNGs done (incl.
+  bonus `finance-wealth-goal-type`); 1 mobile done
+  (`finance-summary-mobile`); 14 mobile remaining + pass-b.md.**
 
 ### Next (in order)
 
@@ -189,3 +189,7 @@ viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
   `finance-budget-settings`). Server died with the session; orchestrator
   restarted via `setsid nohup …` (200). Pass B re-dispatched as
   continuation (10 desktop modals + all 15 mobile + pass-b.md).
+- 2026-09-15 — Pass B interrupted AGAIN (2nd time): all 15 desktop PNGs
+  done (incl. bonus `finance-wealth-goal-type-desktop`), 1 mobile done
+  (`finance-summary-mobile`); server died again. Orchestrator restarted
+  (200). Pass B re-dispatched: 14 mobile shots + pass-b.md only.
