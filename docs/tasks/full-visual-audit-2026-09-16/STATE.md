@@ -80,7 +80,9 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 - Step 4 — Screenshot pass B (subagent, Playwright): `finance-summary`,
   `finance-spending-by-hour-store`, `finance-loans-sample` + 12
   budget/wealth modals, both viewports → `observations/pass-b.md`.
-  **In flight.**
+  **In flight — checkpoint: 5 desktop PNGs done (summary,
+  spending-by-hour-store, loans-sample, budget-create-budget,
+  budget-settings); resume remaining desktop modals then ALL mobile.**
 
 ### Next (in order)
 
@@ -181,3 +183,9 @@ viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
   budget Configuración "no budgets" while active plan exists; wealth
   all-zero + "TaskF asset" test artifact; mobile modals = near-full-screen
   sheets. Zero console errors. Pass B next.
+- 2026-09-15 — Pass B interrupted mid-run: 5 desktop PNGs done
+  (`finance-summary`, `finance-spending-by-hour-store`,
+  `finance-loans-sample`, `finance-budget-create-budget`,
+  `finance-budget-settings`). Server died with the session; orchestrator
+  restarted via `setsid nohup …` (200). Pass B re-dispatched as
+  continuation (10 desktop modals + all 15 mobile + pass-b.md).
