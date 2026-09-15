@@ -20,6 +20,15 @@ void startLocalBootstrap().catch(err => {
   console.error('[db] initialize failed', err)
 })
 
+// Belt-and-braces against overlapping `?seed=dev-account` runs in one page
+// session (remount/userId-flicker double-scheduling used to pass two
+// find-by-name checks before either seed inserted — audit findings #3/#4).
+// The seed itself also serializes concurrent calls and heals duplicates, so a
+// repeat run stays a no-op; this just avoids scheduling one pointlessly.
+// Module-level on purpose: a full page reload resets it, so revisiting the
+// URL still re-seeds intentionally.
+let seedStartedFor: string | null = null
+
 function AppContent() {
   useSyncEngine()
   const userId = useCurrentUserId()
@@ -32,6 +41,9 @@ function AppContent() {
     // Seed after that pass so the fixture is the final local state in this
     // deliberate dev-only verification session.
     const timer = setTimeout(() => {
+      const runKey = `${seed}:${userId}`
+      if (seedStartedFor === runKey) return
+      seedStartedFor = runKey
       if (seed === 'phase-c') {
         void import('@/scripts/seed-phase-c-dev-data')
           .then(({ seedPhaseCData }) => seedPhaseCData(userId))
