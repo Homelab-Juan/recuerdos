@@ -1,7 +1,8 @@
 import { getLocale, t } from '@/i18n';
-import { Body, Caption, DataCard, DataCardSection, StatCard, StatIcon } from '@/shared/ui/components';
+import { Body, Caption, DataCard, DataCardSection, EmptyState, StatCard, StatIcon } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { useRouter } from 'expo-router';
 import { Pencil, RefreshCw } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -77,6 +78,7 @@ function formatYearsMonths(months: number): string {
 export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   // useTheme remainder: DataCard `progress.color`/`overColor` are string props, not vars.
   const { colors } = useTheme();
+  const router = useRouter();
   const { singleColumn } = useResponsiveLayout();
   const { accounts } = useVisibleAccounts();
   const setNextReviewDate = useSetNextReviewDate();
@@ -100,11 +102,26 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   const [rateReviewOpen, setRateReviewOpen] = useState(false);
   const [balanceAdjustmentOpen, setBalanceAdjustmentOpen] = useState(false);
 
-  if (detail.isLoading || !detail.loan) {
+  if (detail.isLoading) {
     return (
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 32 }}>
           <Body>{t('common.loading')}</Body>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (!detail.loan) {
+    return (
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={{ padding: 16 }}>
+          <EmptyState
+            title={t('finance.loan_not_found_title')}
+            description={t('finance.loan_not_found_description')}
+            actionLabel={t('finance.loan_not_found_back')}
+            onAction={() => router.replace('/finance/recurrentes')}
+          />
         </View>
       </Screen>
     );

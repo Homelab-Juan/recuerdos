@@ -125,8 +125,16 @@ export function FinanceTransactionRow({
               ) : null}
             </View>
             {!tx.isSplitChild && tx.runningBalanceAfter !== undefined ? (
-              <Caption color="subtext" style={{ fontSize: 11, fontVariant: ['tabular-nums'], textAlign: 'right' }}>
-                {formatFinanceSignedAmount(tx.runningBalanceAfter)}
+              <Caption
+                color="subtext"
+                style={{ fontSize: 11, fontVariant: ['tabular-nums'], textAlign: 'right' }}
+                accessibilityLabel={t('finance.running_balance', {
+                  amount: formatFinanceSignedAmount(tx.runningBalanceAfter),
+                })}
+              >
+                {t('finance.running_balance', {
+                  amount: formatFinanceSignedAmount(tx.runningBalanceAfter),
+                })}
               </Caption>
             ) : null}
             {pending ? (
