@@ -77,9 +77,7 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 
 ### In progress
 
-- Step 6 — Findings doc (subagent, NO Playwright):
-  `docs/architecture/FULL_UI_AUDIT_FINDINGS.md` from the 4 observation
-  files + `ROUTE_INVENTORY.md` + ref-doc shape. **Next.**
+- (none — initiative COMPLETE).
 
 ### Next (in order)
 
@@ -99,8 +97,11 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
    2 workout modals unreachable on web — documented); C2 = 24 PNGs
    (`observations/pass-c2.md`), sign-out via /auth/signout worked,
    shared session now SIGNED OUT.
-6. Findings doc (see In progress).
-7. Final: tree clean, this file current, list every produced file.
+6. ~~Findings doc.~~ done: `docs/architecture/FULL_UI_AUDIT_FINDINGS.md`
+   (557 lines, 7 sections, 29 tagged findings, 18 option blocks; every
+   item grounded in the observation files).
+7. ~~Final.~~ done: tree clean (only docs/ produced), this file current,
+   deliverables listed below.
 
 ### Blocked
 
@@ -108,11 +109,24 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 
 ## Single next action
 
-Dispatch pass-A subagent (general, Playwright): per the common Playwright
-brief (below), start dev server if down, verify dev-test login, then
-screenshot + observe the 10 finance screens and 8 finance modals at both
-viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
-`observations/pass-a.md`; report concisely (counts, key findings, anomalies).
+None — initiative COMPLETE. A human picks options in
+`docs/architecture/FULL_UI_AUDIT_FINDINGS.md` §6 (AGENTS.md rule 6);
+follow-ups in its §7 (re-run on modern theme, web day-strip limitation,
+/social fix, dedup question).
+
+## Deliverables (zip these for external review)
+
+- `docs/architecture/FULL_UI_AUDIT_FINDINGS.md` — the findings doc.
+- `docs/tasks/full-visual-audit-2026-09-16/STATE.md` — this file.
+- `docs/tasks/full-visual-audit-2026-09-16/ROUTE_INVENTORY.md` — route
+  inventory, inbound map, modal inventory, pass plan.
+- `docs/tasks/full-visual-audit-2026-09-16/observations/pass-a.md`,
+  `pass-b.md`, `pass-c1.md`, `pass-c2.md` — per-target evidence.
+- `docs/tasks/full-visual-audit-2026-09-16/screenshots/` — 102 PNGs
+  (22 screens + 29 modals × desktop 1280x800 / mobile 390x844; flat,
+  named `<route>[-<modal>]-<viewport>.png`).
+- `.gitignore` — 2-line exception tracking the screenshots deliverable
+  (init commit `109259ad`).
 
 ## Common Playwright brief (for passes A–C)
 
@@ -208,3 +222,12 @@ viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
   (listFriends "multiple paginated queries"); sign-out flow worked.
   **Walk complete: 102 PNGs on disk (0 empty), 4 observation files.**
   Findings-doc subagent next.
+- 2026-09-15 — Findings doc done: `docs/architecture/FULL_UI_AUDIT_FINDINGS.md`
+  (557 lines; §2 nav map, §3 orphans, §4 29 tagged findings, §5 theming
+  cross-check, §6 18 option blocks across 7 view types — no recommendation,
+  §7 status/next steps; every finding grounded in observation files, all
+  cited screenshots verified on disk).
+- 2026-09-15 — **INITIATIVE COMPLETE.** Branch clean (only docs/ + the
+  .gitignore exception from init); deliverables listed above. Shared
+  Playwright session left SIGNED OUT (re-auth via dev test-login on
+  /auth/signin). No code changed, no data changed, prod never touched.
