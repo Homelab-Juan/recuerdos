@@ -77,20 +77,20 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 
 ### In progress
 
-- Step 3 — Screenshot pass A (subagent, Playwright): finance screens
-  `root`…`finance-stores` (10) + 8 finance modals, both viewports,
-  per-target findings in `observations/pass-a.md`. **In flight —
-  checkpoint: 8 desktop PNGs done, resume desktop then mobile.**
+- Step 4 — Screenshot pass B (subagent, Playwright): `finance-summary`,
+  `finance-spending-by-hour-store`, `finance-loans-sample` + 12
+  budget/wealth modals, both viewports → `observations/pass-b.md`.
+  **In flight.**
 
 ### Next (in order)
 
 1. ~~Route discovery.~~ done (`ROUTE_INVENTORY.md`).
 2. ~~Modal enumeration.~~ done (`ROUTE_INVENTORY.md` §Modal flows, 35+
    modals, 3-pass plan appended).
-3. Pass A (in flight — see above).
-4. Pass B (subagent, Playwright): `finance-summary`,
-   `finance-spending-by-hour-store`, `finance-loans-sample` + 12
-   budget/wealth modals → `observations/pass-b.md`.
+3. ~~Pass A.~~ done: 36/36 PNG + `observations/pass-a.md` (duplication
+   findings on recurrentes/stores, configuration≡accounts, number
+   contradictions root vs /finance; zero console errors).
+4. Pass B (in flight — see In progress).
 5. Pass C (subagent, Playwright): workouts/health/hogar/social/
    settings routes + 9 workout/health modals; sign out via
    `/auth/signout` LAST, screenshot `auth-signin`, leave session
@@ -174,3 +174,10 @@ viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
   `finance-recurrentes-loan-form`); server died with the session.
   Orchestrator restarted server via `setsid nohup …` (survives sessions),
   verified 200. Pass A re-dispatched as continuation from this checkpoint.
+- 2026-09-15 — Pass A COMPLETE: 36/36 PNG (18 targets × 2 viewports),
+  `observations/pass-a.md` written. Highlights: duplicated rows on
+  /finance/recurrentes (×7) and /finance/stores; /finance/configuration
+  ≡ /finance/accounts at two URLs; root vs /finance number contradictions;
+  budget Configuración "no budgets" while active plan exists; wealth
+  all-zero + "TaskF asset" test artifact; mobile modals = near-full-screen
+  sheets. Zero console errors. Pass B next.
