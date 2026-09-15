@@ -77,10 +77,10 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 
 ### In progress
 
-- Step 3 — Screenshot pass A (subagent, Playwright): dev server up +
-  login verified first; finance screens `root`…`finance-stores` (10) +
-  8 finance modals, both viewports, per-target findings in
-  `observations/pass-a.md`. **In flight.**
+- Step 3 — Screenshot pass A (subagent, Playwright): finance screens
+  `root`…`finance-stores` (10) + 8 finance modals, both viewports,
+  per-target findings in `observations/pass-a.md`. **In flight —
+  checkpoint: 8 desktop PNGs done, resume desktop then mobile.**
 
 ### Next (in order)
 
@@ -168,3 +168,9 @@ viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
   chains, exclusions) + 3-pass screenshot plan appended to
   `ROUTE_INVENTORY.md`. Dev server currently DOWN (verified). Pass A
   dispatched next (single subagent at a time — shared Playwright session).
+- 2026-09-15 — Pass A interrupted mid-run: 8 desktop PNGs done
+  (`root`, `finance`, `finance-budget`, `finance-wealth`,
+  `finance-recurrentes`, `root-help-stat`, `finance-recurrentes-recurring-form`,
+  `finance-recurrentes-loan-form`); server died with the session.
+  Orchestrator restarted server via `setsid nohup …` (survives sessions),
+  verified 200. Pass A re-dispatched as continuation from this checkpoint.
