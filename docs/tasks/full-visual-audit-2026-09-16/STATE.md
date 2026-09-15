@@ -77,12 +77,9 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
 
 ### In progress
 
-- Step 5 — Screenshot pass C (subagent, Playwright): 7 desktop
-  re-captures (animation-composite/loading fixes) + workouts/health/
-  hogar/social/settings routes (10) + 9 workout/health modals, both
-  viewports; sign out via `/auth/signout` LAST, screenshot
-  `auth-signin`, leave session signed out → `observations/pass-c.md`.
-  **Next.**
+- Step 6 — Findings doc (subagent, NO Playwright):
+  `docs/architecture/FULL_UI_AUDIT_FINDINGS.md` from the 4 observation
+  files + `ROUTE_INVENTORY.md` + ref-doc shape. **Next.**
 
 ### Next (in order)
 
@@ -97,10 +94,12 @@ Modals: `<route>-<modal-slug>-<viewport>.png` (e.g. `finance-new-transaction-des
    Quality note: 7 pass-B desktop PNGs need re-capture (6
    mid-animation composites, 1 pre-settle "Cargando") — folded into
    pass C.
-5. Pass C (see In progress — next).
-6. Findings doc (subagent): `docs/architecture/FULL_UI_AUDIT_FINDINGS.md`
-   from the three observation files + ref-doc shape (in
-   `ROUTE_INVENTORY.md`).
+5. ~~Pass C.~~ done as C1+C2 (provider timeout on single big run):
+   C1 = 7 re-captures + 10 workout PNGs (`observations/pass-c1.md`,
+   2 workout modals unreachable on web — documented); C2 = 24 PNGs
+   (`observations/pass-c2.md`), sign-out via /auth/signout worked,
+   shared session now SIGNED OUT.
+6. Findings doc (see In progress).
 7. Final: tree clean, this file current, list every produced file.
 
 ### Blocked
@@ -202,3 +201,10 @@ viewports (names per `ROUTE_INVENTORY.md` §Screenshot pass plan); write
   wealth top-up "Máx" enabled with 0 capacity. Zero console errors.
   7 desktop PNGs flagged for re-capture (animation composites /
   pre-settle) — folded into pass C.
+- 2026-09-15 — Pass C done as C1+C2 (single big run hit a provider
+  timeout; split). C1: 17 PNGs (7 re-captures clean + 10 workout);
+  `workouts-day-planner` + `workouts-workout-detail` UNREACHABLE on web
+  (recorded with actual state). C2: 24/24 PNGs; /social hard error
+  (listFriends "multiple paginated queries"); sign-out flow worked.
+  **Walk complete: 102 PNGs on disk (0 empty), 4 observation files.**
+  Findings-doc subagent next.
