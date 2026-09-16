@@ -71,7 +71,9 @@ describe('Hook exports', () => {
   it('hooks/index exports only generic shared hooks (no domain leakage)', () => {
     const content = fs.readFileSync(path.join(PROJECT_ROOT, 'shared/hooks/index.ts'), 'utf-8');
     expect(content).toContain("export { useFontScale }");
-    expect(content).toContain("export { useResponsiveLayout }");
+    // The responsive-layout barrel is a generic shared module (DA2/XA2
+    // renditions depend on `useWideLayout` + `useResponsiveLayout`).
+    expect(content).toContain("export { isWideLayoutWidth, useResponsiveLayout, useWideLayout, WIDE_LAYOUT_BREAKPOINT } from './useResponsiveLayout'");
     // The shared barrel must not re-export feature/domain hooks.
     expect(content).not.toContain('useHomeData');
     expect(content).not.toContain('useUserSettings');
