@@ -119,6 +119,36 @@ const cases: ContrastCase[] = [
     minimumRatio: AA_NORMAL_TEXT,
   },
   {
+    name: 'cupcake warning on card',
+    foreground: cupcake.colors.warning,
+    background: cupcake.colors.card,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'cupcake warning on background',
+    foreground: cupcake.colors.warning,
+    background: cupcake.colors.background,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern warning on card',
+    foreground: modern.colors.warning,
+    background: modern.colors.card,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'cupcake onPrimary on primary',
+    foreground: cupcake.colors.onPrimary,
+    background: cupcake.colors.primary,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern onPrimary on primary',
+    foreground: modern.colors.onPrimary,
+    background: modern.colors.primary,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
     name: 'cupcake primary active theme bar on accentSoft',
     foreground: cupcake.colors.primary,
     background: cupcake.colors.accentSoft,

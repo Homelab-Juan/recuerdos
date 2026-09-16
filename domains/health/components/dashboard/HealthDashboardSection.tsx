@@ -406,8 +406,8 @@ export function HealthDashboardSection({
             label={t('health.difference_from_goal')}
             value={`${dashboard.differenceFromGoal?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
             progress={progressPct}
-            progressBackgroundColor={colors.accentSoft ?? '#B8E1DD'}
-            progressColor={colors.accent ?? '#3F6663'}
+            progressBackgroundColor={colors.accentSoft}
+            progressColor={colors.accent}
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"

@@ -33,7 +33,7 @@ export function LoanReviewBanner({ kind, dayKey, onAccept, onDismiss }: LoanRevi
     : t('finance.loan_review_due_in', { days });
 
   const tint = isOverdue
-    ? colors.danger ?? colors.border
+    ? colors.danger
     : colors.actionEdit;
   const toneClass = isOverdue
     ? 'border-danger bg-danger-soft'

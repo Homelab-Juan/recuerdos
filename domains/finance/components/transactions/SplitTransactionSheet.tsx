@@ -458,7 +458,7 @@ export function SplitTransactionSheet({
                     style={styles.deleteButton}
                     accessibilityLabel={t("finance.split_delete_line")}
                   >
-                    <Trash2 size={14} color={colors.danger ?? colors.text} />
+                    <Trash2 size={14} color={colors.danger} />
                   </Pressable>
                 )}
               </View>

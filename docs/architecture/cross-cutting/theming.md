@@ -13,9 +13,9 @@ Read-only audit of how the Expo + React Native app handles theming. No app code 
 
 No third-party UI/theming framework is used. Theming is an in-house two-theme token system:
 
-- Token sources: `shared/ui/theme/victorianTokens.ts` (`V`, `VFont`, `VDepth`, `VAction`), `shared/ui/theme/modernTokens.ts` (`M`), and theme-independent primitives in `shared/ui/theme/tokens.ts` (`spacing`, `radius`, `fontSizes`, `lineHeights`, `textWeights`, `shadows`).
-- Theme definitions: `shared/ui/theme/themes.ts` maps `ThemeName = 'cupcake' | 'modern'` to `ThemeColors` (~30 keys: `primary`, `accent`, `background`, `card`, `cardAlt`, `inputBg`, `border`, `navbar`, `text`, `subtext`, `success`, `danger`, `actionEdit`, `actionDelete`, plus `surfaceContainer*` / `onPrimary` / `outline*` mostly populated for `modern`). `DEFAULT_THEME = 'cupcake'`.
-- Provider: `shared/ui/theme/ThemeProvider.tsx` (`ThemeProvider`, mounted once in `app/_layout.tsx:60`) holds `themeName` state, persists to kvStore key `ui.theme.name`, exposes `{ themeName, colors, fonts, setTheme, toggleTheme, availableThemes, useWallpaper }` via `ThemeContext`, and injects a subset of tokens as NativeWind CSS vars via `vars()` (`themeVars`, lines 85-116). Note the wallpaper override at lines 80-83: when `useWallpaper` is true (cupcake), `colors.background` is replaced with `'transparent'`.
+- Token sources: `shared/ui/theme/victorianTokens.ts` (`V`, `VFont`, `VDepth`, `VAction`), `shared/ui/theme/modernTokens.ts` (`M`), `shared/ui/theme/bubbleTokens.ts` (`cupcakeBubble`/`modernBubble` canvas chrome), and theme-independent primitives in `shared/ui/theme/tokens.ts` (`spacing`, `radius`, `fontSizes`, `lineHeights`, `textWeights`, `shadows`, `overlay`).
+- Theme definitions: `shared/ui/theme/themes.ts` maps `ThemeName = 'cupcake' | 'modern'` to `ThemeColors` (33 keys, all required: `primary`, `accent`, `background`, `card`, `cardAlt`, `inputBg`, `border`, `navbar`, `text`, `subtext`, `success`, `danger`, `warning`, `actionEdit`, `actionDelete`, `surfaceContainer*`, `onPrimary`, `shadow`, `outline*`, …) plus a per-theme `bubble` palette. `DEFAULT_THEME = 'cupcake'`.
+- Provider: `shared/ui/theme/ThemeProvider.tsx` (`ThemeProvider`, mounted once in `app/_layout.tsx:60`) holds `themeName` state, persists to kvStore key `ui.theme.name`, exposes `{ themeName, colors, fonts, setTheme, toggleTheme, availableThemes, useWallpaper }` via `ThemeContext`, and injects the full `ThemeColors` surface as NativeWind CSS vars via `vars()` (`themeVars`, lines 85-117, including `--color-warning`). Note the wallpaper override at lines 80-83: when `useWallpaper` is true (cupcake), `colors.background` is replaced with `'transparent'`.
 - Consumer hook: `shared/ui/theme/useTheme.ts` returns `{ ...context, tokens }`, so every consumer gets both theme-aware `colors`/`fonts` and theme-independent `tokens`.
 - Enforcement is by convention only: `AGENTS.md` ("Use `useTheme()` and the existing theme tokens for UI", "no hard-coded colors") and `README.md:146` ("Theming is mandatory"). There is no lint rule, no test gate, and no wrapper that blocks raw color literals (the only automated check found is `shared/ui/components/Skeleton.test.tsx:9`, which asserts the Skeleton source contains the `useTheme` import string).
 - Typical domain screen consumption (`domains/finance/screens/OverviewScreen.tsx:13,34`): `import { useTheme } from '@/shared/ui/theme'`, then `const { colors } = useTheme()` and inline styles such as `backgroundColor: colors.card` / `borderColor: colors.border` / `color={colors.text}`. Screens are wrapped in `shared/ui/layout/Screen.tsx:28-63`, which itself calls `useTheme()` and paints `colors.background` on the `SafeAreaView`/scroll container, so screens that render inside `Screen` inherit the background without calling the hook. Shared primitives (`shared/ui/components/Card.tsx:22-24`, `Button.tsx:34-35`, `Typography.tsx:20`, `Input.tsx:14`, `Badge.tsx:12`, `sheets/*`, `BottomNav.tsx:50`, `ThemedFrame.tsx:11`) all call `useTheme()` and additionally branch on `themeName === 'modern'` (`const isModern = ...`) to switch border widths, radii, double-border ornament vs flat Material-style surfaces, and fonts (`ThemeProvider.tsx:118-132`).
@@ -32,16 +32,77 @@ Enforced in most domains, ad-hoc in pockets — convention without a gate.
 
 ## 3. Concrete inconsistencies / pain points
 
-1. Health chart + progress bar ignore theme tokens — `domains/health/components/dashboard/HealthDashboardSection.tsx:141-142` (`fill="#5BB8AD"`, `stroke="#5BB8AD"`), `:145` (`stroke="#5BB8AD"`), `:266` (`color: '#4CB3A7'`), `:300` (`backgroundColor: '#B9E3DD'`) and `:304` (`backgroundColor: '#4CB3A7'`). The surrounding card uses `colors.card`/`colors.border`, so the teal chart family stays identical under cupcake and modern while everything around it changes.
-2. Finance pending-tag chip uses fixed beige/grey — `domains/finance/components/transactions/FinanceTransactionRow.tsx:171` (`backgroundColor: '#ece6d6'`) and `:179` (`color: '#8a8273'`). Should derive from `colors.cardAlt`/`colors.subtext` (or a soft token); currently unreadable-contrast risk is invisible to the theme switcher.
-3. Year-grid zebra striping is a fixed cream — `domains/finance/components/budget/YearGrid.tsx:294` (`stripeBg={idx % 2 === 1 ? '#EBE8E0' : colors.card}`) and `:366` (same literal for `DataRow`). Alternating rows do not respond to `modern` surfaces (`surfaceContainerLow` etc.).
-4. Hardcoded white icon/text on themed fills — `domains/finance/screens/BudgetScreen.tsx:74` (`color={isActive ? '#fff' : colors.text}`), `:241` (`<EyeOff size={18} color="#fff" />`), `domains/finance/components/budget/FundingSourcePreferencesModal.tsx:262` (`<Check size={12} color="#fff" />`), `shared/ui/components/FloatingActionButton.tsx:29` (`<Plus size={24} color="#fff" />`), `shared/ui/components/sheets/FilterActiveBadge.tsx:51` (`color: '#fff'`). No `colors.onPrimary` is used even though the token exists (`themes.ts:32`, populated for modern via `M.onPrimary`).
-5. Finance bubble engine runs on its own palette, bypassing `colors` — `domains/finance/components/bubble/BubbleCanvas.tsx:45` (`ROOT_CENTER_COLOR = '#7c9070'`), `:203` (`'#9b6fc4'`/`'#d9a441'` wealth pillar), `:292,326,509,627` (`?? '#9b6fc4'` / `?? '#7c9070'` fallbacks); mirrored in `domains/finance/components/bubble/bubbleData.ts:32,191,206` and `layout.ts:262,627,685` (`'#bdb6a4'`, `?? '#a89c89'`); canonicalized in `domains/finance/components/budget/pillarColors.ts:17-20` (`income '#22C55E'`, `expense '#EF4444'`, `savings '#3B82F6'`, `investment '#F59E0B'`) and duplicated again in `PillarPickerModal.tsx:20-23`. Bubble text contrast then hardcodes `'#3a3631'`/`'#FFFFFF'` (`bubble/Bubble.tsx:138,287-289`; legacy `components/Bubble.tsx:64` uses `colors.text` vs `'#FFFFFF'`). Switching themes leaves the entire bubble visualization unchanged.
-6. `colors.danger` fallback literal is not a token — `domains/finance/components/budget/BudgetTabContent.tsx:141-142` (`colors.danger ?? '#dc2626'`). If `danger` were ever undefined the fallback red belongs to no palette; adjacent `useBudgetPillarViewData.ts:285,364` pins `'#9b8bc4'`/`'#d9a441'` for savings/investment pseudo-nodes the same way.
-7. Raw hex inside the theme definitions themselves — `shared/ui/theme/themes.ts:71` (`inputBg: '#EDE8DC'` duplicates `V.cream` instead of referencing it) and `:99` (`inputBg: '#F0EFEC'` exists in neither `M` nor `V`), plus cupcake `success/danger` (`:76-79`) hand-picked per theme rather than shared. Token provenance is untraceable for these keys.
-8. Duplicated `isModern` branching in ~25 call sites — `shared/ui/components/Card.tsx:24`, `Button.tsx:35`, `Chip.tsx:15`, `Badge.tsx:13`, `Input.tsx:15`, `IconButton.tsx:13`, `SwipeableTabs.tsx:96`, `ThemedCard.tsx:12`, `BottomNav.tsx:52`, `ThemedFrame.tsx:11`, `sheets/PickerField.tsx:73`, `DatePickerField.tsx:37`, `TimePickerField.tsx:52`, `components/layout/AppShell.tsx:34`, `Header.tsx:38,96`, `GlobalTabBar.tsx:20`, `Sidebar.tsx:33`, `domains/finance/components/FinanceSectionChips.tsx:19`, `SplitTransactionSheet.tsx:109`, `domains/workouts/components/DayCard.tsx:47`. Every component independently re-derives "modern vs victorian" styling; adding a third theme means editing all of them, and several already disagree (e.g. `Button.tsx:41-69` maps `primaryContainer`/`actionEdit` per variant while `Card.tsx:28-47` maps `card`/`border`).
-9. NativeWind CSS-var bridge covers only a subset of `ThemeColors` — `ThemeProvider.tsx:85-116` maps ~20 vars (`--color-primary`, `--color-card`, `--color-text`, …) but omits `accent`/`accentSoft`, `inputBg`, `navbar`, `cardAlt`, `primaryContainer` consumers outside `modern`, and `successSoft`/`dangerSoft` are mapped while `warning` does not exist at all (`domains/settings/components/SyncStatusIndicator.tsx:38` carries `TODO: add warning color to Body/Typography component + theme colors.warning`). `className`-styled code cannot reach the missing keys and falls back to arbitrary values (e.g. `SwipeableTabs.tsx:374` `borderBottomColor: '#8b6b45'` in the modern stylesheet).
-10. Scattered shadow/overlay literals instead of `tokens.shadows` — `shared/ui/theme/tokens.ts:51,58,65` defines `shadows.sm/md/lg` (`shadowColor '#0f172a'`), but `FloatingActionButton.tsx:44`, `SortableList.tsx:134`, `WealthScreen.tsx:190,291,494,593`, `AccountsScreen.tsx:146,490`, `RecurrentesScreen.tsx:268,449,815`, `health.styles.ts:12`, plus `WealthScreen.tsx:1122` (`borderTopColor: '#000'`) and `:1176` (`borderColor: '#cbbfa9'`) re-declare their own. Overlays add more one-offs: `HealthActionPickerModal.tsx:40` (`'rgba(0,0,0,0.5)'`), `Sidebar.tsx:76` (`'rgba(0,0,0,0.36)'`), `SummaryBlock.tsx:130` (`'rgba(0,0,0,0.06)'`), `TransactionsSheet.tsx:674` (`pressed ? '#f5f5f5' : 'transparent'`), `TransactionsUpcomingSection.tsx:118` / `TransactionsManualSection.tsx:100` (`color="#999"` chevrons).
+Status after the R2 theming-tokenization batch (branch
+`ui-unification/r2-theming-tokenization`): items 1–6, 9, 10 are closed;
+items 7–8 remain open by design (out of R2 scope). Each item below is
+re-verified against current source.
+
+1. [CLOSED — R2] Health chart + progress bar now use theme tokens —
+   `domains/health/components/dashboard/HealthDashboardSection.tsx`:
+   `WeightTrendBars` draws line/area/dots in `colors.success`
+   (`:160-164`), baseline in `colors.border` (`:158`), dot fill in
+   `colors.card`; the progress track/fill are bridge classes
+   `bg-success-soft`/`bg-success` (`:318-324`); the goal `StatCard`
+   passes `colors.accentSoft`/`colors.accent` directly (`:409-410`,
+   R2 removed the last `??` fallbacks there).
+2. [CLOSED — earlier batch] Finance pending-tag chip is tokenized —
+   `domains/finance/components/transactions/FinanceTransactionRow.tsx:142`
+   (`className="bg-card-alt"`) and `:150` (`Body color="subtext"`).
+3. [CLOSED — earlier batch] Year-grid zebra striping is tokenized —
+   `domains/finance/components/budget/YearGrid.tsx:295,365` pass
+   `stripeBg` as `bg-card-alt`/`bg-card` class names, applied via
+   className in `EditableBudgetCell.tsx:207` and
+   `yearGridPrimitives.tsx:141`.
+4. [CLOSED — R2] White icon/text on themed fills now uses the token —
+   cupcake defines a real `onPrimary: '#FFFFFF'` (`themes.ts:93`, the
+   value every old fallback resolved to) and all five consumers use it
+   directly (`BudgetScreen.tsx:72,238`,
+   `FundingSourcePreferencesModal.tsx:255`,
+   `FloatingActionButton.tsx:32`, `FilterActiveBadge.tsx:54`). Remaining
+   `#fff` is intentional: the `ColorPickerField.tsx:84` Check on
+   user-content data swatches (carve-out), and bubble flat fills now via
+   the palette's `inkInverse` (`Bubble.tsx`).
+5. [CLOSED — R2] Finance bubble engine runs on a theme-keyed palette —
+   `shared/ui/theme/bubbleTokens.ts` (`cupcakeBubble`/`modernBubble`,
+   owned per theme in `themes.ts`); `BubbleCanvas`, `bubbleData`,
+   `layout`, `Bubble` (`ink`/`inkInverse` props), and the
+   `useBudgetPillarViewData` pseudo-nodes all resolve through it.
+   Cupcake values are the exact pre-tokenization literals (including
+   the documented `savings`/`savingsWealth` near-duplicate, kept
+   distinct so cupcake pixels don't move). `pillarColors.ts:16-21`
+   stays the data-color carve-out, as does its `PillarPickerModal`
+   mirror.
+6. [CLOSED — R2] `colors.danger` fallbacks removed — `BudgetTabContent`
+   uses `colors.danger` directly, the dead `?? colors.border` /
+   `?? colors.text` fallbacks in `LoanReviewBanner.tsx:36` and
+   `SplitTransactionSheet.tsx:461` are gone (`danger` is a required
+   `ThemeColors` key), and the `useBudgetPillarViewData` savings/
+   investment pseudo-nodes use the bubble palette.
+7. Raw hex inside the theme definitions themselves — `shared/ui/theme/themes.ts:76` (`inputBg: '#EDE8DC'` duplicates `V.cream` instead of referencing it) and `:113` (`inputBg: '#F0EFEC'` exists in neither `M` nor `V`), plus cupcake `success/danger` (`:81-84`) hand-picked per theme rather than shared. Token provenance is untraceable for these keys. (Still open — out of R2 scope.)
+8. Duplicated `isModern` branching in ~25 call sites — `shared/ui/components/Card.tsx:24`, `Button.tsx:35`, `Chip.tsx:15`, `Badge.tsx:13`, `Input.tsx:15`, `IconButton.tsx:13`, `SwipeableTabs.tsx:96`, `ThemedCard.tsx:12`, `BottomNav.tsx:52`, `ThemedFrame.tsx:11`, `sheets/PickerField.tsx:73`, `DatePickerField.tsx:37`, `TimePickerField.tsx:52`, `components/layout/AppShell.tsx:34`, `Header.tsx:38,96`, `GlobalTabBar.tsx:20`, `Sidebar.tsx:33`, `domains/finance/components/FinanceSectionChips.tsx:19`, `SplitTransactionSheet.tsx:109`, `domains/workouts/components/DayCard.tsx:47`. Every component independently re-derives "modern vs victorian" styling; adding a third theme means editing all of them, and several already disagree (e.g. `Button.tsx:41-69` maps `primaryContainer`/`actionEdit` per variant while `Card.tsx:28-47` maps `card`/`border`). (Still open — maintenance risk, not a rendering gap.)
+9. [CLOSED — R2] NativeWind CSS-var bridge now covers the full
+   `ThemeColors` surface — `ThemeProvider.tsx:85-117` maps
+   `accent`/`accentSoft`, `inputBg`, `navbar`, `cardAlt`,
+   `primaryContainer`, `successSoft`/`dangerSoft`, **`warning`**
+   (`:106`, added R2 alongside the required `ThemeColors.warning` key
+   `themes.ts:28,88,123`), and all surface/on/outline keys; `global.css`
+   exposes `--color-warning`, and `Typography` accepts
+   `color="warning"` (`text-warning`). The old
+   `SyncStatusIndicator.tsx:38` TODO is resolved (stuck-queue notice
+   renders `color="warning"`). The `SwipeableTabs` modern active
+   indicator is a `border-primary` className (`SwipeableTabs.tsx:340`,
+   `mStyles` comment at `:469`) — the `#8b6b45` literal is gone.
+10. [CLOSED — R2] Shadow/overlay literals are tokenized — `shadow` is a
+    required `ThemeColors` key (cupcake `#000000`, modern `#0f172a`
+    matching `tokens.shadows`); every `colors.shadow ?? '#000'` now
+    reads `colors.shadow` (`WealthScreen`, `AccountsScreen`,
+    `RecurrentesScreen`, `FundingSourcePreferencesModal`,
+    `MonthlyFundingView`, `FAB`, `SortableList`, `health.styles`,
+    `YearGrid` sticky column). Overlays live in `tokens.overlay`
+    (`tokens.ts`): `backdrop` (Sidebar), `divider` (SummaryBlock),
+    `pressed` (TransactionsSheet), `topShade` (Input) — same values as
+    the literals they replace. `HealthActionPickerModal` renders via
+    `Sheet` (no hand-rolled scrim); section chevrons use `colors.subtext`.
 
 ## 4. Coupling with domains
 
