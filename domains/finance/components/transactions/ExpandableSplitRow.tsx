@@ -17,9 +17,11 @@ type ExpandableSplitRowProps = {
   onEdit?: (item: FinanceTransactionRowItem) => void;
   onOpenSplit?: (item: FinanceTransactionRowItem) => void;
   categoryMap: Map<string, string>;
+  /** LA2 (audit §6.2): compact mobile row — forwards to FinanceTransactionRow. */
+  compact?: boolean;
 };
 
-export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: ExpandableSplitRowProps) {
+export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap, compact }: ExpandableSplitRowProps) {
   // useTheme remainder: lucide icon colors take string values, not vars;
   // radius tokens are structural, not colors.
   const { colors, tokens } = useTheme();
@@ -67,13 +69,14 @@ export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: E
   }, [onOpenSplit, item]);
 
   if (!isSplitParent) {
-    return <FinanceTransactionRow {...item} onEdit={onEdit ? handleEdit : undefined} />;
+    return <FinanceTransactionRow {...item} compact={compact} onEdit={onEdit ? handleEdit : undefined} />;
   }
 
   return (
     <View>
       <FinanceTransactionRow
         {...item}
+        compact={compact}
         onEdit={onEdit ? handleEdit : undefined}
         splitCount={children?.length ?? 0}
         expanded={expanded}

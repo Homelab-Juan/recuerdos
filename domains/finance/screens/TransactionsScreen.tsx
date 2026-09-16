@@ -1,10 +1,11 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Caption, Chip, EmptyState, Micro, ScreenSkeleton } from '@/shared/ui/components';
+import { Body, Button, Caption, Chip, EmptyState, Micro, ScreenSkeleton } from '@/shared/ui/components';
 import { FilterActiveBadge } from '@/shared/ui/components/sheets/FilterActiveBadge';
 import { Screen } from '@/shared/ui/layout';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { useCallback, useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react';
-import { ActivityIndicator, SectionList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, SectionList, ScrollView, StyleSheet, View } from 'react-native';
 import {
   CycleBoundarySeparator,
   EMPTY_FILTERS,
@@ -107,6 +108,16 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
   } = useFinanceTransactions();
   const { scope, setScope } = useFinanceScope();
   const { hasTransactions, upcomingRecurring, manualRecurring } = useTransactionsScreenData();
+  // LA2 (FULL_UI_AUDIT_FINDINGS.md §6.2, proposal §6.2): narrow viewports render
+  // the mobile summary — scope + filter chips, the 10 latest rows as compact
+  // rows (name, category, account, amount; the running-balance caption and the
+  // cycle-attribution badge stay off the row), Ver todos to the full list.
+  // Desktop keeps the full-width list with the labeled full rows. Large-font
+  // mode keeps the full stacked list on either width.
+  const { singleColumn } = useResponsiveLayout();
+  const wide = useWideLayout();
+  const isSummary = !wide && !singleColumn;
+  const [showFull, setShowFull] = useState(false);
   useEffect(() => {
     if (
       !readyMarked.current &&
@@ -310,6 +321,20 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
     [cycleEndDayMap, groupedTransactions, filtersState],
   );
 
+  // LA2: the mobile summary shows the 10 latest rows of the *filtered* list
+  // (sections are already sorted newest day first; boundary sections carry
+  // no rows and contribute nothing).
+  const summaryItems = useMemo(() => {
+    const items: FlatTransaction[] = [];
+    for (const section of sections) {
+      for (const item of section.data) {
+        items.push(item);
+        if (items.length >= 10) return items;
+      }
+    }
+    return items;
+  }, [sections]);
+
   useEffect(() => {
     listRef.current?.scrollToLocation({ sectionIndex: 0, itemIndex: 0, viewPosition: 0, animated: false });
   }, [filter]);
@@ -340,37 +365,56 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
     [manualRecurring],
   );
 
+  // Shared by the full list's ListHeaderComponent and the LA2 mobile summary.
+  const scopeChips = (
+    <View style={styles.scopeWrap}>
+      {SCOPES.map((s) => (
+        <FilterChip
+          key={s}
+          label={t(`finance.scope_${s}`)}
+          active={scope === s}
+          onPress={() => setScope(s)}
+        />
+      ))}
+    </View>
+  );
+  const filterChips = (
+    <View style={styles.filterWrap}>
+      {FILTERS.map((f) => (
+        <FilterChip
+          key={f}
+          label={getFilterLabel(f)}
+          active={filter === f}
+          onPress={() => setFilter(f)}
+        />
+      ))}
+      <Chip
+        selected={activeFilterCount > 0}
+        onPress={() => setIsFiltersSheetOpen(true)}
+        style={styles.filterChip}
+      >
+        <FilterActiveBadge count={activeFilterCount} />
+      </Chip>
+    </View>
+  );
+
   const renderHeader = useCallback(
     () => {
       return (
         <View>
-          <View style={styles.scopeWrap}>
-            {SCOPES.map((s) => (
-              <FilterChip
-                key={s}
-                label={t(`finance.scope_${s}`)}
-                active={scope === s}
-                onPress={() => setScope(s)}
+          {isSummary ? (
+            <View style={styles.summaryToggleRow}>
+              <Button
+                label={t('finance.view_less')}
+                variant="secondary"
+                fullWidth={false}
+                onPress={() => setShowFull(false)}
+                accessibilityLabel={t('finance.view_less')}
               />
-            ))}
-          </View>
-          <View style={styles.filterWrap}>
-            {FILTERS.map((f) => (
-              <FilterChip
-                key={f}
-                label={getFilterLabel(f)}
-                active={filter === f}
-                onPress={() => setFilter(f)}
-              />
-            ))}
-            <Chip
-              selected={activeFilterCount > 0}
-              onPress={() => setIsFiltersSheetOpen(true)}
-              style={styles.filterChip}
-            >
-              <FilterActiveBadge count={activeFilterCount} />
-            </Chip>
-          </View>
+            </View>
+          ) : null}
+          {scopeChips}
+          {filterChips}
           <TransactionsManualSection
             entries={manualEntries}
             accountNameMap={accountMap}
@@ -387,7 +431,8 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
       );
     },
     [
-      filter, setFilter, scope, setScope, openNewTransaction, activeFilterCount,
+      isSummary,
+      scopeChips, filterChips,
       manualEntries, upcomingEntries, accountMap, categoryMap,
       handleCreateFromManual, handleCreateFromRecurring,
     ],
@@ -460,37 +505,20 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
             onEdit={openTransactionForEdit}
             onOpenSplit={handleOpenSplitFromRow}
             categoryMap={categoryMap}
+            compact={isSummary}
           />
         </View>
       );
     },
-    [openTransactionForEdit, handleOpenSplitFromRow, categoryMap],
+    [openTransactionForEdit, handleOpenSplitFromRow, categoryMap, isSummary],
   );
 
   if (isLoading) {
     return <ScreenSkeleton rows={5} />;
   }
-  return (
-    <>
-      <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']} contentClassName="px-2">
-          <SectionList
-            ref={listRef}
-            sections={sections}
-            style={{ flex: 1 }}
-            keyExtractor={(item) => String(item.tx.id)}
-            renderSectionHeader={renderSectionHeader}
-            renderItem={renderItem}
-            ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-            ListHeaderComponent={renderHeader}
-            ListFooterComponent={renderFooter}
-            ListEmptyComponent={renderEmpty}
-            onEndReached={handleEndReached}
-            onEndReachedThreshold={0.3}
-            stickySectionHeadersEnabled
-            contentContainerStyle={[styles.contentContainer, { flexGrow: 1 }]}
-          />
-      </Screen>
 
+  const editorOverlays = (
+    <>
       <FinanceTransactionEditorModal
         visible={isTransactionModalOpen}
         onClose={closeTransactionModal}
@@ -524,6 +552,83 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
         onReload={() => setConflictOpen(false)}
         onKeepEditing={() => setConflictOpen(false)}
       />
+    </>
+  );
+
+  // LA2 mobile summary: scope + filter chips, the 10 latest compact rows,
+  // and Ver todos → the full list below (with Ver menos to come back).
+  if (isSummary && !showFull) {
+    return (
+      <>
+        <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']} contentClassName="px-2">
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={[styles.contentContainer, { flexGrow: 1 }]}
+            keyboardShouldPersistTaps="handled"
+          >
+            {scopeChips}
+            {filterChips}
+            {summaryItems.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <EmptyState
+                  title={t('finance.no_transactions')}
+                  actionLabel={t('finance.add_transaction')}
+                  onAction={openNewTransaction}
+                />
+              </View>
+            ) : (
+              <View style={styles.summaryTxList}>
+                {summaryItems.map((item) => (
+                  <View key={String(item.tx.id)} style={styles.txRow}>
+                    <ExpandableSplitRow
+                      item={item}
+                      onEdit={openTransactionForEdit}
+                      onOpenSplit={handleOpenSplitFromRow}
+                      categoryMap={categoryMap}
+                      compact
+                    />
+                  </View>
+                ))}
+              </View>
+            )}
+            <View style={styles.summaryToggleRow}>
+              <Button
+                label={t('finance.view_all')}
+                variant="primary"
+                fullWidth
+                onPress={() => setShowFull(true)}
+                accessibilityLabel={t('finance.view_all')}
+              />
+            </View>
+          </ScrollView>
+        </Screen>
+        {editorOverlays}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']} contentClassName="px-2">
+          <SectionList
+            ref={listRef}
+            sections={sections}
+            style={{ flex: 1 }}
+            keyExtractor={(item) => String(item.tx.id)}
+            renderSectionHeader={renderSectionHeader}
+            renderItem={renderItem}
+            ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+            ListHeaderComponent={renderHeader}
+            ListFooterComponent={renderFooter}
+            ListEmptyComponent={renderEmpty}
+            onEndReached={handleEndReached}
+            onEndReachedThreshold={0.3}
+            stickySectionHeadersEnabled
+            contentContainerStyle={[styles.contentContainer, { flexGrow: 1 }]}
+          />
+      </Screen>
+
+      {editorOverlays}
     </>
   );
 });
@@ -571,6 +676,15 @@ const styles = StyleSheet.create({
   emptyContainer: {
     paddingHorizontal: 8,
     paddingVertical: 8,
+  },
+  summaryTxList: {
+    marginTop: 4,
+    gap: 8,
+  },
+  summaryToggleRow: {
+    marginHorizontal: 8,
+    marginTop: 12,
+    marginBottom: 12,
   },
   loadingContainer: {
     flex: 1,

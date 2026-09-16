@@ -23,6 +23,12 @@ type FinanceTransactionRowProps = FinanceTransactionRowItem & {
    * "pendiente" label is metadata, not styling).
    */
   pending?: boolean;
+  /**
+   * LA2 (FULL_UI_AUDIT_FINDINGS.md §6.2): compact mobile row. Hides the
+   * running-balance caption and the cycle-attribution badge row; the row
+   * keeps name, category, account, amount, and the edit action.
+   */
+  compact?: boolean;
 };
 
 export function FinanceTransactionRow({
@@ -36,6 +42,7 @@ export function FinanceTransactionRow({
   expanded,
   onToggleExpand,
   pending,
+  compact,
 }: FinanceTransactionRowProps) {
   // useTheme remainder: lucide chevron icon colors take string values,
   // not vars.
@@ -124,7 +131,7 @@ export function FinanceTransactionRow({
                 )
               ) : null}
             </View>
-            {!tx.isSplitChild && tx.runningBalanceAfter !== undefined ? (
+            {!compact && !tx.isSplitChild && tx.runningBalanceAfter !== undefined ? (
               <Caption
                 color="subtext"
                 style={{ fontSize: 11, fontVariant: ['tabular-nums'], textAlign: 'right' }}
@@ -155,7 +162,7 @@ export function FinanceTransactionRow({
           </View>
         }
       />
-      {tx.excludeFromBudget || tx.cycleAttributionStatus ? (
+      {!compact && (tx.excludeFromBudget || tx.cycleAttributionStatus) ? (
         <View style={{ paddingHorizontal: 12, paddingBottom: 4 }}>
           <TransactionAttributeBadge tx={tx} />
         </View>
