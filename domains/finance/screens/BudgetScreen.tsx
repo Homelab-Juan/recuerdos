@@ -22,6 +22,7 @@ import {
   useBudgetActiveTab,
   useBudgetViewMode,
   useBudgetScreenData,
+  useEnsureDefaultBudget,
   useMonthlyPlanning,
   type PresupuestoViewMode,
 } from '../hooks';
@@ -98,6 +99,11 @@ export function BudgetScreen() {
 
   const { rules: allRules, categories, isLoading: screenDataLoading, archiveFromMonth, restoreFromMonth } = useBudgetScreenData();
   const monthlyPlanning = useMonthlyPlanning(selectedMonthKey);
+  // Finding #7 (FULL_UI_AUDIT_FINDINGS §4.7): link the implicit
+  // recurring-derived plan to an explicit Budget row so Configuración
+  // shows the plan instead of a fake empty state. The writes refresh all
+  // budget hooks on their own via the write-count runtime.
+  useEnsureDefaultBudget();
   useEffect(() => {
     if (!readyMarked.current && !treeLoading && !screenDataLoading) {
       readyMarked.current = true;

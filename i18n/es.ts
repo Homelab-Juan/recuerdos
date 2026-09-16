@@ -1034,6 +1034,7 @@ const es = {
     budget_create_hint: "Dale un nombre a tu presupuesto.",
     budget_create_skip_auto: "Empezar desde cero (sin importar reglas existentes)",
     budget_create_placeholder: "Nombre del presupuesto",
+    budget_default_name: "Mi presupuesto",
     budget_sync: "Sincronizar presupuesto",
     budget_sync_title: "Presupuesto sincronizado",
     budget_sync_success: "Las reglas de presupuesto se han actualizado con los importes actuales de los pagos recurrentes.",

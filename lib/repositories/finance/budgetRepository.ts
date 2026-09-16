@@ -321,6 +321,67 @@ async function syncWithRecurrings(userId: string, budgetId: string): Promise<voi
   }
 }
 
+/**
+ * Finding #7 (`docs/architecture/FULL_UI_AUDIT_FINDINGS.md` §4.7): the
+ * budget engine derives a live implicit plan from active recurrings even
+ * when no Budget row exists, so the Presupuesto tab shows a plan while
+ * Configuración shows a fake "no budgets" empty state.
+ *
+ * When the user has no Budget rows at all but does have active
+ * recurring-derived planning data, create a default budget, mark it
+ * active, and run `syncWithRecurrings` against it so Configuración shows
+ * the existing plan (with working rename/archive) instead of the
+ * empty-state CTA. Genuinely new accounts (no active recurrings) get
+ * `{ created: false, budget: null }` and zero writes, so the empty-state
+ * CTA only ever renders for them. Accounts that already have a budget
+ * are left untouched — this never duplicates the implicit plan.
+ *
+ * The display name is a parameter (not an i18n lookup) because
+ * `lib/repositories/` owns persistence, not UI strings; callers pass
+ * `t('finance.budget_default_name')`.
+ *
+ * Concurrent callers for the same user share one in-flight promise so a
+ * double-mount (e.g. StrictMode) cannot create two default budgets.
+ */
+const ensureDefaultBudgetInflight = new Map<string, Promise<{ created: boolean; budget: Budget | null }>>()
+
+async function ensureDefaultBudget(
+  userId: string,
+  name: string,
+): Promise<{ created: boolean; budget: Budget | null }> {
+  const pending = ensureDefaultBudgetInflight.get(userId)
+  if (pending) return pending
+
+  const run = (async (): Promise<{ created: boolean; budget: Budget | null }> => {
+    const existing = await list(userId)
+    if (existing.length > 0) {
+      const active = await getActive(userId)
+      return { created: false, budget: active ?? existing[0] ?? null }
+    }
+
+    const planningRecurrings = (await recurringRepository.list(userId)).filter(
+      (r) => r.isActive && (r.kind === 'income' || r.kind === 'expense'),
+    )
+    if (planningRecurrings.length === 0) {
+      return { created: false, budget: null }
+    }
+
+    const result = await create({ userId: userId as Budget['userId'], name })
+    await setActive(userId, result.data.id)
+    await syncWithRecurrings(userId, result.data.id)
+    return { created: true, budget: result.data }
+  })()
+
+  ensureDefaultBudgetInflight.set(userId, run)
+  try {
+    return await run
+  } finally {
+    if (ensureDefaultBudgetInflight.get(userId) === run) {
+      ensureDefaultBudgetInflight.delete(userId)
+    }
+  }
+}
+
 export const budgetRepository = {
   list,
   getById,
@@ -330,4 +391,5 @@ export const budgetRepository = {
   getActive,
   setActive,
   syncWithRecurrings,
+  ensureDefaultBudget,
 }
