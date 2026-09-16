@@ -1,4 +1,5 @@
 import { t } from '@/i18n';
+import { useWideLayout } from '@/shared/hooks';
 import { Body, Input } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 import { Trash2 } from 'lucide-react-native';
@@ -45,6 +46,8 @@ export function InjectionDayEditor({
 }: InjectionDayEditorProps) {
   // useTheme remainder: Input `placeholderTextColor` takes a plain color string, not a className.
   const { colors } = useTheme();
+  // §7.10: 480px card on desktop; near-full-screen on narrow viewports.
+  const wide = useWideLayout();
   const [dayKey, setDayKey] = React.useState(initialDayKey);
   const [selectedEffects, setSelectedEffects] = React.useState<string[]>([]);
   const [notes, setNotes] = React.useState('');
@@ -91,6 +94,7 @@ export function InjectionDayEditor({
       onClose={onClose}
       mode="edit"
       title={t('health.day_editor_title').replace('{day}', `D${cycleDay}`)}
+      width={wide ? 480 : undefined}
       footerActions={{
         cancel: { onPress: onClose },
         save: { onPress: handleSave, label: t('common.save') },

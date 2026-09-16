@@ -1,5 +1,6 @@
 import type { HealthQuickAction } from '@/domains/health/types/health.types';
 import { t } from '@/i18n';
+import { useWideLayout } from '@/shared/hooks';
 import { Body } from '@/shared/ui/components';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { useTheme } from '@/shared/ui/theme';
@@ -22,6 +23,8 @@ export function HealthActionPickerModal({
 }: HealthActionPickerModalProps) {
   // useTheme remainder: lucide icon `color` props take a plain color string, not a className.
   const { colors } = useTheme();
+  // §7.10: 480px card on desktop; near-full-screen on narrow viewports.
+  const wide = useWideLayout();
   const actions: { key: Exclude<HealthQuickAction, null>; label: string; icon: React.ReactNode }[] = [
     { key: 'weight', label: t('health.quick_action_weight'), icon: <Scale size={20} color={colors.subtext} /> },
     { key: 'measurements', label: t('health.quick_action_measurements'), icon: <Activity size={20} color={colors.subtext} /> },
@@ -42,6 +45,7 @@ export function HealthActionPickerModal({
       title={t('health.quick_actions')}
       onClose={onClose}
       mode="list"
+      width={wide ? 480 : undefined}
     >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         {actions.map((action) => (

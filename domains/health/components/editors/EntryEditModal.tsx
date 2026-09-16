@@ -1,12 +1,15 @@
 import { t } from '@/i18n';
 import { Chip } from '@/shared/ui/components';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { useTheme } from '@/shared/ui/theme';
 import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
 import { parseLocalizedDecimal } from '@/shared/utils/numberUtils';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { TimePickerField } from '@/shared/ui/components/sheets/TimePickerField';
+import { FormSection } from '@/shared/ui/components/sheets/FormSection';
+import { SHEET_FIELD_GAP } from '@/shared/ui/components/sheets/tokens';
 import React from 'react';
-import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 
 type SideEffectEntry = {
@@ -41,6 +44,33 @@ function mergeTimePart(timestamp: number, nextTime: Date): number {
   const merged = new Date(timestamp);
   merged.setHours(nextTime.getHours(), nextTime.getMinutes(), 0, 0);
   return merged.getTime();
+}
+
+// FA2 (proposal §7.10): the measurements form groups its fields into
+// body fields (body fat & co.) and circumferences. Circumference is a
+// stable anatomical property of a field name; anything else (e.g.
+// body_fat) lands in the body group.
+const CIRCUMFERENCE_MEASUREMENT_FIELDS = new Set([
+  'waist',
+  'hips',
+  'chest',
+  'arms',
+  'thighs',
+  'calves',
+  'neck',
+]);
+
+type MeasurementGroup = { id: string; label: string; fields: string[] };
+
+function groupMeasurementFields(fields: string[]): MeasurementGroup[] {
+  const body = fields.filter((field) => !CIRCUMFERENCE_MEASUREMENT_FIELDS.has(field));
+  const circumferences = fields.filter((field) => CIRCUMFERENCE_MEASUREMENT_FIELDS.has(field));
+  const groups: MeasurementGroup[] = [];
+  if (body.length > 0) groups.push({ id: 'body', label: t('health.measurements_section_body'), fields: body });
+  if (circumferences.length > 0) {
+    groups.push({ id: 'circumferences', label: t('health.measurements_section_circumferences'), fields: circumferences });
+  }
+  return groups;
 }
 
 function getHealthMeasurementConfig(type: HealthMeasurementType) {
@@ -146,15 +176,15 @@ export function EntryEditModal({
   initialNote,
   initialDayKey,
 }: EntryEditModalProps) {
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // useTheme remainder: TextInput `placeholderTextColor` takes a plain color
   // string, not a className.
   const { colors } = useTheme();
-
-  const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
-  const verticalPadding = 12;
-  const sheetWidth = Math.min(560, Math.max(280, windowWidth - horizontalPadding * 2));
-  const maxAvailableHeight = Math.max(240, windowHeight - 20);
+  // §7.10: the health entry forms render a 480px card on desktop; narrow
+  // viewports keep the near-full-screen sheet. The 2-column injection
+  // layout only applies on desktop (large-font mode stays single column).
+  const wide = useWideLayout();
+  const { singleColumn } = useResponsiveLayout();
+  const desktopForm = wide && !singleColumn;
 
   const defaultOccurredAt = React.useMemo(() => {
     if (typeof initialOccurredAt === 'number' && !Number.isNaN(initialOccurredAt)) {
@@ -183,6 +213,25 @@ export function EntryEditModal({
   const [injectionSiteValue, setInjectionSiteValue] = React.useState(initialInjectionSite ?? 'stomach');
   const [selectedEffects, setSelectedEffects] = React.useState<string[]>([]);
   const [severityMap, setSeverityMap] = React.useState<Record<string, string>>({});
+
+  // FA2: on narrow viewports the first measurement group starts open and the
+  // rest collapsed; desktop / large-font mode show every group (FormSection
+  // ignores `open` there).
+  const measurementGroups = React.useMemo(
+    () => groupMeasurementFields(measurementFields ?? []),
+    [measurementFields],
+  );
+  const [measurementOpenSections, setMeasurementOpenSections] = React.useState<Record<string, boolean>>({});
+  React.useEffect(() => {
+    if (!visible || mode !== 'measurements') return;
+    setMeasurementOpenSections(
+      Object.fromEntries(measurementGroups.map((group, index) => [group.id, index === 0])),
+    );
+  }, [visible, mode, measurementGroups]);
+  const toggleMeasurementSection = React.useCallback(
+    (id: string) => setMeasurementOpenSections((sections) => ({ ...sections, [id]: !sections[id] })),
+    [],
+  );
 
   React.useEffect(() => {
     if (!visible) return;
@@ -343,6 +392,90 @@ export function EntryEditModal({
     }
   };
 
+  const renderMeasurementRow = (field: string) => (
+    <View key={field} style={styles.measureRow}>
+      <Text className="text-text" style={styles.measureLabel}>{optionLabel('measurements', field)}</Text>
+      <TextInput
+        className={fieldContainerClass} style={fieldContainerStyle}
+        keyboardType="decimal-pad"
+        value={measurementValues[field] ?? ''}
+        onChangeText={(value) => setMeasurementValues((prev) => ({ ...prev, [field]: value }))}
+        placeholderTextColor={colors.subtext} placeholder="--"
+      />
+    </View>
+  );
+
+  // §7.10: the injection form splits into two columns on desktop
+  // (medication + dose | site chips); the side-effects block stays full
+  // width under both columns.
+  const medicationBlock = showMedicationField ? (
+    <>
+      <Text className="text-[13px] font-semibold text-text">{t('health.medication')}</Text>
+      <View style={styles.chipWrap}>
+        {(availableMedications ?? []).map((item) => {
+          const selected = medicationValue === item;
+          return (
+            <Chip key={item} selected={selected} onPress={() => setMedicationValue(item)}>
+              {optionLabel('medication', item)}
+            </Chip>
+          );
+        })}
+      </View>
+    </>
+  ) : null;
+
+  const doseBlock = (
+    <>
+      <Text className="text-[13px] font-semibold text-text">{t('health.dose')} ({t('common.unit_mg')})</Text>
+      <TextInput className={inputClassName} style={inputStyle} keyboardType="decimal-pad" value={doseMgValue} onChangeText={setDoseMgValue} placeholderTextColor={colors.subtext} placeholder="5" />
+    </>
+  );
+
+  const siteBlock = (
+    <>
+      <Text className="text-[13px] font-semibold text-text">{t('health.injection_site')}</Text>
+      <View style={styles.chipWrap}>
+        {(availableInjectionSites ?? []).map((site) => {
+          const selected = injectionSiteValue === site;
+          return (
+            <Chip key={site} selected={selected} onPress={() => setInjectionSiteValue(site)}>
+              {optionLabel('injection_sites', site)}
+            </Chip>
+          );
+        })}
+      </View>
+    </>
+  );
+
+  const injectionSideEffectsBlock = showInjectionSideEffects ? (
+    <>
+      <Text className="text-[13px] font-semibold text-text">{t('health.side_effects')}</Text>
+      <View style={styles.chipWrap}>
+        {(availableSideEffects ?? []).map((effect) => {
+          const selected = selectedEffects.includes(effect);
+          return (
+            <Chip key={effect} selected={selected} onPress={() => toggleEffect(effect)}>
+              {optionLabel('effects', effect)}
+            </Chip>
+          );
+        })}
+      </View>
+
+      {selectedEffects.map((effect) => (
+        <View key={`inj-sev-${effect}`} style={styles.severityRow}>
+          <Text className="text-text" style={styles.severityLabel}>{optionLabel('effects', effect)}</Text>
+          <TextInput
+            className={fieldContainerClass} style={fieldContainerStyle}
+            value={severityMap[effect] ?? ''}
+            onChangeText={(value) => setSeverityMap((prev) => ({ ...prev, [effect]: value }))}
+            keyboardType="number-pad"
+            placeholderTextColor={colors.subtext} placeholder={t('health.severity_optional')}
+          />
+        </View>
+      ))}
+    </>
+  ) : null;
+
   // Finding #26: Guardar stays disabled until the required field(s)
   // hold a real value — an empty weight field (or all-empty
   // measurements) must not be submittable.
@@ -391,6 +524,7 @@ export function EntryEditModal({
         onClose={onClose}
         mode="single"
         title={title}
+        width={wide ? 480 : undefined}
         footerActions={{
           action: {
             label: t('common.save'),
@@ -465,88 +599,39 @@ export function EntryEditModal({
             ) : null}
 
             {mode === 'measurements' ? (
-              <>
-                {(measurementFields ?? []).length === 0 ? (
-                  <Text className="mt-1 mb-2.5 text-sm text-subtext">{t('health.activate_measurements_first')}</Text>
-                ) : (
-                  (measurementFields ?? []).map((field) => (
-                    <View key={field} style={styles.measureRow}>
-                      <Text className="text-text" style={styles.measureLabel}>{optionLabel('measurements', field)}</Text>
-                      <TextInput
-                        className={fieldContainerClass} style={fieldContainerStyle}
-                        keyboardType="decimal-pad"
-                        value={measurementValues[field] ?? ''}
-                        onChangeText={(value) => setMeasurementValues((prev) => ({ ...prev, [field]: value }))}
-                        placeholderTextColor={colors.subtext} placeholder="--"
-                      />
-                    </View>
-                  ))
-                )}
-              </>
+              (measurementFields ?? []).length === 0 ? (
+                <Text className="mt-1 mb-2.5 text-sm text-subtext">{t('health.activate_measurements_first')}</Text>
+              ) : measurementGroups.length > 1 ? (
+                <View style={{ gap: SHEET_FIELD_GAP * 2 }}>
+                  {measurementGroups.map((group) => (
+                    <FormSection
+                      key={group.id}
+                      id={group.id}
+                      label={group.label}
+                      open={measurementOpenSections[group.id] ?? false}
+                      onToggle={toggleMeasurementSection}
+                    >
+                      {group.fields.map((field) => renderMeasurementRow(field))}
+                    </FormSection>
+                  ))}
+                </View>
+              ) : (
+                (measurementFields ?? []).map((field) => renderMeasurementRow(field))
+              )
             ) : null}
 
             {mode === 'injection' ? (
-              <>
-                {showMedicationField ? (
-                  <>
-                    <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.medication')}</Text>
-                    <View style={styles.chipWrap}>
-                      {(availableMedications ?? []).map((item) => {
-                        const selected = medicationValue === item;
-                        return (
-                          <Chip key={item} selected={selected} onPress={() => setMedicationValue(item)}>
-                            {optionLabel('medication', item)}
-                          </Chip>
-                        );
-                      })}
-                    </View>
-                  </>
-                ) : null}
-
-                <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.dose')} ({t('common.unit_mg')})</Text>
-                <TextInput className={inputClassName} style={inputStyle} keyboardType="decimal-pad" value={doseMgValue} onChangeText={setDoseMgValue} placeholderTextColor={colors.subtext} placeholder="5" />
-
-                <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.injection_site')}</Text>
-                <View style={styles.chipWrap}>
-                  {(availableInjectionSites ?? []).map((site) => {
-                    const selected = injectionSiteValue === site;
-                    return (
-                      <Chip key={site} selected={selected} onPress={() => setInjectionSiteValue(site)}>
-                        {optionLabel('injection_sites', site)}
-                      </Chip>
-                    );
-                  })}
+              desktopForm ? (
+                <View style={{ gap: 10 }}>
+                  <View className="flex-row gap-6">
+                    <View style={{ flex: 1, gap: 10 }}>{medicationBlock}{doseBlock}</View>
+                    <View style={{ flex: 1, gap: 10 }}>{siteBlock}</View>
+                  </View>
+                  {injectionSideEffectsBlock}
                 </View>
-
-                {showInjectionSideEffects ? (
-                  <>
-                    <Text className="mt-2.5 mb-1 text-[13px] font-semibold text-text">{t('health.side_effects')}</Text>
-                    <View style={styles.chipWrap}>
-                      {(availableSideEffects ?? []).map((effect) => {
-                        const selected = selectedEffects.includes(effect);
-                        return (
-                          <Chip key={effect} selected={selected} onPress={() => toggleEffect(effect)}>
-                            {optionLabel('effects', effect)}
-                          </Chip>
-                        );
-                      })}
-                    </View>
-
-                    {selectedEffects.map((effect) => (
-                      <View key={`inj-sev-${effect}`} style={styles.severityRow}>
-                        <Text className="text-text" style={styles.severityLabel}>{optionLabel('effects', effect)}</Text>
-                        <TextInput
-                          className={fieldContainerClass} style={fieldContainerStyle}
-                          value={severityMap[effect] ?? ''}
-                          onChangeText={(value) => setSeverityMap((prev) => ({ ...prev, [effect]: value }))}
-                          keyboardType="number-pad"
-                          placeholderTextColor={colors.subtext} placeholder={t('health.severity_optional')}
-                        />
-                      </View>
-                    ))}
-                  </>
-                ) : null}
-              </>
+              ) : (
+                <View style={{ gap: 10 }}>{medicationBlock}{doseBlock}{siteBlock}{injectionSideEffectsBlock}</View>
+              )
             ) : null}
 
             {mode === 'side_effects' ? (

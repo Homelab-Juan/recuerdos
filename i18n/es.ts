@@ -189,6 +189,8 @@ const es = {
     dose: "Dosis",
     injection_site: "Zona de inyección",
     activate_measurements_first: "Activa mediciones en configuración primero.",
+    measurements_section_body: "Cuerpo",
+    measurements_section_circumferences: "Circunferencias",
     next_injection: "Próxima dosis",
     days: "días",
     today_steps: "Pasos de hoy",
