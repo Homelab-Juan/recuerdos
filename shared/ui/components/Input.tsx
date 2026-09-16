@@ -95,7 +95,7 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
               left: 0,
               right: 0,
               height: 3,
-              backgroundColor: 'rgba(0,0,0,0.04)',
+              backgroundColor: tokens.overlay.topShade,
               pointerEvents: 'none',
             }}
           />

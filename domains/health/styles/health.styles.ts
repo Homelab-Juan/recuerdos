@@ -9,7 +9,7 @@ export function makeHealthSharedStyles(colors: ThemeColors) {
       padding: 14,
       borderWidth: 1.5,
       borderColor: colors.border,
-      shadowColor: '#000',
+      shadowColor: colors.shadow,
       shadowOpacity: 0.06,
       shadowRadius: 10,
       shadowOffset: { width: 0, height: 4 },

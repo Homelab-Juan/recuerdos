@@ -21,6 +21,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { Body, Caption, Card } from '@/shared/ui/components';
+import { tokens } from '@/shared/ui/theme/tokens';
 
 import type {
   BudgetYearGrid,
@@ -117,7 +118,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: 'rgba(0,0,0,0.06)',
+    backgroundColor: tokens.overlay.divider,
     marginVertical: 4,
   },
 });

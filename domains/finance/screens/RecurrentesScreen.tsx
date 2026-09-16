@@ -266,7 +266,7 @@ function LoanProgressCard({
         style={[
           styles.itemCard,
           {
-            shadowColor: colors.shadow ?? '#000',
+            shadowColor: colors.shadow,
           },
         ]}
       >
@@ -443,7 +443,7 @@ function RecurringCardRow({
         style={[
           styles.itemCard,
           {
-            shadowColor: colors.shadow ?? '#000',
+            shadowColor: colors.shadow,
           },
         ]}
       >
@@ -802,7 +802,7 @@ export function RecurrentesScreen() {
                 style={[
                   styles.summaryCard,
                   {
-                    shadowColor: colors.shadow ?? '#000',
+                    shadowColor: colors.shadow,
                   },
                 ]}
               >

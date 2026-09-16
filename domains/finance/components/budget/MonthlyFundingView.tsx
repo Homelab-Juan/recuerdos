@@ -113,7 +113,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
         style={[
           styles.summaryCard,
           {
-            shadowColor: colors.shadow ?? '#000',
+            shadowColor: colors.shadow,
           },
         ]}
       >
@@ -163,7 +163,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
           style={[
             styles.suggestedCard,
             {
-              shadowColor: colors.shadow ?? '#000',
+              shadowColor: colors.shadow,
             },
           ]}
         >
@@ -220,7 +220,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                 style={[
                   styles.accountCard,
                   {
-                    shadowColor: colors.shadow ?? '#000',
+                    shadowColor: colors.shadow,
                   },
                   children.length > 0 ? styles.parentCardWithChildren : null,
                 ]}
@@ -358,7 +358,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                       styles.childCreditCard,
                       {
                         backgroundColor: colors.surface ?? colors.card,
-                        shadowColor: colors.shadow ?? '#000',
+                        shadowColor: colors.shadow,
                       },
                     ]}
                   >

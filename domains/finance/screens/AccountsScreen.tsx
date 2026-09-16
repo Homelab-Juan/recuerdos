@@ -145,7 +145,7 @@ function AccountCardRow({
         style={[
           styles.accountCard,
           {
-            shadowColor: colors.shadow ?? '#000',
+            shadowColor: colors.shadow,
           },
         ]}
       >
@@ -491,7 +491,7 @@ export function AccountsScreen() {
               style={[
                 styles.summaryCard,
                 {
-                  shadowColor: colors.shadow ?? '#000',
+                  shadowColor: colors.shadow,
                 },
               ]}
             >

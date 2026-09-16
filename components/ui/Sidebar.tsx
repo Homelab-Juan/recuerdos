@@ -29,7 +29,7 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const DRAWER_WIDTH = Math.min(320, SCREEN_WIDTH * 0.82);
 
 export function Sidebar({ isOpen, onClose, items }: SidebarProps) {
-  const { colors, themeName } = useTheme();
+  const { colors, tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const translateX = useMemo(() => new Animated.Value(-DRAWER_WIDTH), []);
   const backdropOpacity = useMemo(() => new Animated.Value(0), []);
@@ -73,7 +73,7 @@ export function Sidebar({ isOpen, onClose, items }: SidebarProps) {
           accessibilityRole="button"
           accessibilityLabel={t('accessibility.close_sidebar')}
           onPress={onClose}
-          style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.36)' }]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: tokens.overlay.backdrop }]}
         />
       </Animated.View>
 

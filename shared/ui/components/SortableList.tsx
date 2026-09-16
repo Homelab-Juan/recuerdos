@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useTheme } from '@/shared/ui/theme';
 import Animated, {
     useAnimatedStyle,
     useSharedValue,
@@ -43,6 +44,9 @@ function SortableItem<T>({
   const startSlot = useSharedValue(0);
   const startY = useSharedValue(0);
   const [isDragging, setIsDragging] = React.useState(false);
+  // Shadow ink comes from the theme (captured by the worklet below as a
+  // plain string value).
+  const { colors } = useTheme();
 
   const gesture = Gesture.Pan()
     .activateAfterLongPress(250)
@@ -131,7 +135,7 @@ function SortableItem<T>({
       height: h,
       transform: [{ translateY: y }],
       zIndex: isActive.value ? 99 : 1,
-      shadowColor: '#000',
+      shadowColor: colors.shadow,
       shadowOpacity: isActive.value ? 0.2 : 0,
       shadowRadius: isActive.value ? 10 : 0,
       elevation: isActive.value ? 6 : 0,

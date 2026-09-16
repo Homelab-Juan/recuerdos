@@ -196,7 +196,7 @@ export function WealthScreen() {
                   style={[
                     styles.summaryCard,
                     {
-                      shadowColor: colors.shadow ?? '#000',
+                      shadowColor: colors.shadow,
                     },
                   ]}
                 >
@@ -296,7 +296,7 @@ export function WealthScreen() {
                               style={[
                                 styles.itemCard,
                                 {
-                                  shadowColor: colors.shadow ?? '#000',
+                                  shadowColor: colors.shadow,
                                 },
                               ]}
                             >
@@ -491,7 +491,7 @@ export function WealthScreen() {
                             style={[
                               styles.itemCard,
                               {
-                                shadowColor: colors.shadow ?? '#000',
+                                shadowColor: colors.shadow,
                               },
                             ]}
                           >
@@ -587,7 +587,7 @@ export function WealthScreen() {
                           style={[
                             styles.itemCard,
                             {
-                              shadowColor: colors.shadow ?? '#000',
+                              shadowColor: colors.shadow,
                             },
                           ]}
                         >
@@ -708,7 +708,7 @@ export function WealthScreen() {
                   style={[
                     styles.summaryCard,
                     {
-                      shadowColor: colors.shadow ?? '#000',
+                      shadowColor: colors.shadow,
                     },
                   ]}
                 >
@@ -764,7 +764,7 @@ export function WealthScreen() {
                       style={[
                         styles.itemCard,
                         {
-                          shadowColor: colors.shadow ?? '#000',
+                          shadowColor: colors.shadow,
                           width: '100%',
                         },
                       ]}

@@ -25,6 +25,7 @@ export function FloatingActionButton({
       style={({ pressed }) => [
         styles.fab,
         {
+          shadowColor: colors.shadow,
           opacity: pressed ? 0.85 : 1,
         },
       ]}
@@ -44,7 +45,6 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.18,
     shadowRadius: 6,

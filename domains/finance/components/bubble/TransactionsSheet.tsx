@@ -622,7 +622,7 @@ function PendingRecurringRow({
   isActionable: boolean;
 }) {
   // useTheme remainder: lucide chevron icon color prop takes a string, not a var.
-  const { colors } = useTheme();
+  const { colors, tokens } = useTheme();
   const isIncome = item.kind === 'income';
   const pendingAmount = item.amount - item.actualAmount;
 
@@ -673,7 +673,7 @@ function PendingRecurringRow({
       onPress={() => onPress(item)}
       style={({ pressed }) => [
         styles.pendingCard,
-        { backgroundColor: pressed ? '#f5f5f5' : 'transparent' },
+        { backgroundColor: pressed ? tokens.overlay.pressed : 'transparent' },
       ]}
       accessibilityLabel={t('finance.create_transaction_from_recurring', { name: item.name })}
     >

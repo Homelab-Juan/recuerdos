@@ -167,7 +167,7 @@ export function FundingSourcePreferencesModal({
                 style={[
                   styles.categorySection,
                   {
-                    shadowColor: colors.shadow ?? '#000',
+                    shadowColor: colors.shadow,
                   },
                 ]}
               >
