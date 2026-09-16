@@ -109,7 +109,7 @@ describe('BubbleCanvas: uses the consolidated budget pillar data hook (Task 3)',
 
   it('gets budget view data from useBudgetPillarViewData', () => {
     const src = read('domains/finance/components/bubble/BubbleCanvas.tsx');
-    expect(src).toContain('useBudgetPillarViewData(monthKey)');
+    expect(src).toContain('useBudgetPillarViewData(monthKey, bubble)');
   });
 
   it('does not call useRecurringStatus directly', () => {
@@ -126,7 +126,7 @@ describe('PillarListView: uses the consolidated budget pillar data hook (Task 3)
 
   it('gets budget view data from useBudgetPillarViewData', () => {
     const src = read('domains/finance/components/budget/PillarListView.tsx');
-    expect(src).toContain('useBudgetPillarViewData(monthKey)');
+    expect(src).toContain('useBudgetPillarViewData(monthKey, themes[themeName].bubble)');
   });
 
   it('does not call useRecurringStatus directly', () => {
