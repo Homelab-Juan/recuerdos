@@ -131,6 +131,10 @@ convex/    → authentication / authorization / sync / backend behavior
   stay in English.
 - Convex changes: check ownership/auth and indexed, bounded reads, run
   `npx convex codegen`, verify, never target prod.
+- Social is an unsynced domain by design (server-authoritative identity
+  graph: no SQLite tables, no repositories, no `enqueueWrite`/`TABLE_MAP`
+  entries — see `docs/architecture/social.md` §6 Q7); do not "fix" it
+  into the local-first path.
 
 ## Testing
 
