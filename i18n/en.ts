@@ -287,6 +287,7 @@ const en = {
     trends_field_thighs: "Thighs",
     trends_field_calves: "Calves",
     trends_field_neck: "Neck",
+    trends_points_line: "{name}: {count} points · min {min}–max {max} {unit}",
     trends_injections_table_label: "Injection history",
     trends_column_date: "Date",
     trends_column_medication: "Medication",

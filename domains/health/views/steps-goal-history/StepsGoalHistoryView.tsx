@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { useStepsGoalHistory } from '@/domains/health/hooks';
 import type { GoalChange } from '@/domains/health/stepsGoalHistory';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { Screen } from '@/shared/ui/layout';
 import { formatDisplayDate, toDayKey } from '@/shared/utils/dateUtils';
 import { View } from 'react-native';
@@ -61,6 +62,14 @@ export function StepsGoalHistoryView() {
   const result = useStepsGoalHistory();
   const data = result.data;
 
+  // GA1 (proposal §6.17): desktop 60/40 two columns (chart left, taller;
+  // goal changes right); mobile stays the compact stacked view — parity,
+  // nothing hidden. Hooks stay above the no-tracker early return so the
+  // hook order is stable when the tracker appears after load.
+  const wide = useWideLayout();
+  const { singleColumn } = useResponsiveLayout();
+  const isDesktop = wide && !singleColumn;
+
   if (!data?.hasTracker) {
     return (
       <Screen scrollable contentClassName="gap-6">
@@ -82,6 +91,73 @@ export function StepsGoalHistoryView() {
   const { defaultDailyGoal, goalChanges, steps } = data;
   const hasChartData = steps.length > 0 || goalChanges.length > 0;
 
+  const chartCard = (
+    <Card>
+      <CardContent>
+        {hasChartData ? (
+          <GoalHistoryChart
+            steps={steps}
+            goalChanges={goalChanges}
+            defaultDailyGoal={defaultDailyGoal}
+            height={isDesktop ? 260 : 150}
+          />
+        ) : (
+          <Text variant="muted">{t('health.goal_history_no_data')}</Text>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  const goalsCard = (
+    <Card>
+      <CardContent className="gap-3">
+        {defaultDailyGoal !== null ? (
+          <Text variant="muted">
+            {t('health.goal_history_default_goal', { goal: numberFormat.format(defaultDailyGoal) })}
+          </Text>
+        ) : null}
+        <Separator />
+        {goalChanges.length > 0 ? (
+          <GoalChangesTable changes={goalChanges} />
+        ) : (
+          <Text variant="muted">{t('health.goal_history_no_goals')}</Text>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  if (isDesktop) {
+    return (
+      <Screen scrollable contentClassName="gap-6">
+        <View className="gap-1">
+          <Text variant="h1" className="text-left">
+            {t('health.goal_history_title')}
+          </Text>
+          <Text variant="muted">{t('health.goal_history_subtitle')}</Text>
+          <Text variant="muted">{t('health.goal_history_caveat')}</Text>
+        </View>
+        <View className="flex-row items-stretch gap-6">
+          <View style={{ flex: 6 }}>
+            <View className="gap-3">
+              <Text variant="h2" className="text-left">
+                {t('health.goal_history_section_chart')}
+              </Text>
+              {chartCard}
+            </View>
+          </View>
+          <View style={{ flex: 4 }}>
+            <View className="gap-3">
+              <Text variant="h2" className="text-left">
+                {t('health.goal_history_section_goals')}
+              </Text>
+              {goalsCard}
+            </View>
+          </View>
+        </View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen scrollable contentClassName="gap-6">
       <View className="gap-1">
@@ -96,36 +172,14 @@ export function StepsGoalHistoryView() {
         <Text variant="h2" className="text-left">
           {t('health.goal_history_section_chart')}
         </Text>
-        <Card>
-          <CardContent>
-            {hasChartData ? (
-              <GoalHistoryChart steps={steps} goalChanges={goalChanges} defaultDailyGoal={defaultDailyGoal} />
-            ) : (
-              <Text variant="muted">{t('health.goal_history_no_data')}</Text>
-            )}
-          </CardContent>
-        </Card>
+        {chartCard}
       </View>
 
       <View className="gap-3">
         <Text variant="h2" className="text-left">
           {t('health.goal_history_section_goals')}
         </Text>
-        <Card>
-          <CardContent className="gap-3">
-            {defaultDailyGoal !== null ? (
-              <Text variant="muted">
-                {t('health.goal_history_default_goal', { goal: numberFormat.format(defaultDailyGoal) })}
-              </Text>
-            ) : null}
-            <Separator />
-            {goalChanges.length > 0 ? (
-              <GoalChangesTable changes={goalChanges} />
-            ) : (
-              <Text variant="muted">{t('health.goal_history_no_goals')}</Text>
-            )}
-          </CardContent>
-        </Card>
+        {goalsCard}
       </View>
     </Screen>
   );
