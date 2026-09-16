@@ -1,6 +1,7 @@
 import { t } from "@/i18n";
 import type { Id } from "@/lib/convex/queries";
 import { Body, Input } from "@/shared/ui/components";
+import { useResponsiveLayout, useWideLayout } from "@/shared/hooks";
 import { useTheme } from "@/shared/ui/theme";
 import { ChipGroup } from "@/shared/ui/components/sheets/ChipGroup";
 import { DatePickerField } from "@/shared/ui/components/sheets/DatePickerField";
@@ -8,6 +9,7 @@ import { EntityPickerField } from "@/shared/ui/components/sheets/EntityPickerFie
 import { PickerSheet } from "@/shared/ui/components/sheets/PickerSheet";
 import { Sheet } from "@/shared/ui/components/sheets/Sheet";
 import { SheetSection } from "@/shared/ui/components/sheets/SheetSection";
+import { View } from "react-native";
 import React from "react";
 
 import { useCategoryForm } from "../../hooks/useCategoryForm";
@@ -139,6 +141,74 @@ export function BudgetRuleFormModal({
   const currentKind: BudgetRuleFormKind = form.kind;
   const pillar = "pillar" in form ? form.pillar : undefined;
 
+  // FA1 (proposal §7.6): desktop lays the rule form in two columns
+  // (category + amount left, schedule fields right); mobile / large-font
+  // keep the single stacked column.
+  const wide = useWideLayout();
+  const { singleColumn } = useResponsiveLayout();
+  const isDesktop = wide && !singleColumn;
+
+  const categorySection = isEdit ? (
+    <SheetSection label={t("finance.budget_rules_choose_category")}>
+      <Body style={{ fontWeight: '600' }}>
+        {mergedCategoryOptions.find((c) => c.value === currentCategoryId)?.label ?? ''}
+      </Body>
+    </SheetSection>
+  ) : (
+    <SheetSection label={t("finance.budget_rules_choose_category")}>
+      <EntityPickerField
+        selectedLabel={selectedCategoryLabel}
+        placeholder={t("finance.budget_rules_choose_category")}
+        onPress={() => setShowCategoryPicker(true)}
+        onClear={() => (form as UseBudgetRuleFormReturn).setCategoryId(undefined)}
+      />
+    </SheetSection>
+  );
+
+  const amountSection = (
+    <SheetSection label={t("finance.amount")}>
+      <Input
+        value={form.amount}
+        onChangeText={form.setAmount}
+        placeholder={t("finance.budget_rules_amount_placeholder")}
+        keyboardType="decimal-pad"
+      />
+    </SheetSection>
+  );
+
+  const kindSection = pillar === "income" || pillar === "expense" ? (
+    <SheetSection label={t("finance.budget_kind_label")}>
+      <ChipGroup<BudgetRuleFormKind>
+        options={kindOptions}
+        value={currentKind}
+        onChange={(value) => form.setKind(value)}
+        selectedTint={colors.primary}
+      />
+    </SheetSection>
+  ) : null;
+
+  const frequencySection = currentKind === "fixed" ? (
+    <SheetSection label={t("finance.frequency")}>
+      <ChipGroup<RecurringFrequency>
+        options={FREQUENCY_OPTIONS}
+        value={form.frequency}
+        onChange={(value) => form.setFrequency(value)}
+        selectedTint={colors.primary}
+      />
+    </SheetSection>
+  ) : null;
+
+  const monthOfYearSection =
+    currentKind === "fixed" && form.frequency === "yearly" && "monthOfYearDayKey" in form ? (
+      <SheetSection label={t("finance.month_of_year")}>
+        <DatePickerField
+          value={form.monthOfYearDayKey}
+          onChange={(dayKey) => form.setMonthOfYearDayKey(dayKey)}
+          placeholder={t("finance.select_month")}
+        />
+      </SheetSection>
+    ) : null;
+
   return (
     <>
       <Sheet
@@ -178,63 +248,27 @@ export function BudgetRuleFormModal({
             : {}),
         }}
       >
-        {isEdit ? (
-          <SheetSection label={t("finance.budget_rules_choose_category")}>
-            <Body style={{ fontWeight: '600' }}>
-              {mergedCategoryOptions.find((c) => c.value === currentCategoryId)?.label ?? ''}
-            </Body>
-          </SheetSection>
+        {isDesktop ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, gap: 16, paddingRight: 12 }}>
+              {categorySection}
+              {amountSection}
+            </View>
+            <View style={{ flex: 1, gap: 16, paddingLeft: 12 }}>
+              {kindSection}
+              {frequencySection}
+              {monthOfYearSection}
+            </View>
+          </View>
         ) : (
-          <SheetSection label={t("finance.budget_rules_choose_category")}>
-            <EntityPickerField
-              selectedLabel={selectedCategoryLabel}
-              placeholder={t("finance.budget_rules_choose_category")}
-              onPress={() => setShowCategoryPicker(true)}
-              onClear={() => (form as UseBudgetRuleFormReturn).setCategoryId(undefined)}
-            />
-          </SheetSection>
+          <>
+            {categorySection}
+            {amountSection}
+            {kindSection}
+            {frequencySection}
+            {monthOfYearSection}
+          </>
         )}
-
-        <SheetSection label={t("finance.amount")}>
-          <Input
-            value={form.amount}
-            onChangeText={form.setAmount}
-            placeholder={t("finance.budget_rules_amount_placeholder")}
-            keyboardType="decimal-pad"
-          />
-        </SheetSection>
-
-        {pillar === "income" || pillar === "expense" ? (
-          <SheetSection label={t("finance.budget_kind_label")}>
-            <ChipGroup<BudgetRuleFormKind>
-              options={kindOptions}
-              value={currentKind}
-              onChange={(value) => form.setKind(value)}
-              selectedTint={colors.primary}
-            />
-          </SheetSection>
-        ) : null}
-
-        {currentKind === "fixed" ? (
-          <SheetSection label={t("finance.frequency")}>
-            <ChipGroup<RecurringFrequency>
-              options={FREQUENCY_OPTIONS}
-              value={form.frequency}
-              onChange={(value) => form.setFrequency(value)}
-              selectedTint={colors.primary}
-            />
-          </SheetSection>
-        ) : null}
-
-        {currentKind === "fixed" && form.frequency === "yearly" && "monthOfYearDayKey" in form ? (
-          <SheetSection label={t("finance.month_of_year")}>
-            <DatePickerField
-              value={form.monthOfYearDayKey}
-              onChange={(dayKey) => form.setMonthOfYearDayKey(dayKey)}
-              placeholder={t("finance.select_month")}
-            />
-          </SheetSection>
-        ) : null}
 
         {!isEdit ? (
           <PickerSheet<Id<"finance_categories">>

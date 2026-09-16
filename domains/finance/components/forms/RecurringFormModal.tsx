@@ -6,7 +6,7 @@ import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 
 import type { RecurringFrequency, UseRecurringFormReturn } from '../../hooks/useRecurringForm';
@@ -19,6 +19,7 @@ import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { FormSection } from './FormSection';
 
 type RecurringFormModalProps = {
   visible: boolean;
@@ -149,6 +150,22 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
   const isReadOnly = (form.isEditing && !form.isOwned) || !!form.loanId;
   const accentColor = form.kind === 'income' ? colors.successSoft : colors.actionEdit;
   const showDelete = form.isEditing && form.isOwned;
+
+  // FA2 (proposal §7.5): section open state — Básico / Programación.
+  // Narrow viewports start with only the first section open;
+  // desktop / large-font mode show every section (FormSection
+  // ignores `open` there).
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    basico: true,
+    programacion: false,
+  });
+  useEffect(() => {
+    if (visible) setOpenSections({ basico: true, programacion: false });
+  }, [visible]);
+  const toggleSection = useCallback(
+    (id: string) => setOpenSections((s) => ({ ...s, [id]: !s[id] })),
+    [],
+  );
 
   // ── Inline category creation ──────────────────────────────────────
   const categoryForm = useCategoryForm();
@@ -312,172 +329,193 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
             : {}),
         }}
       >
-        <SheetSection label={t('finance.recurring_name')}>
-        <Input
-          value={form.name}
-          onChangeText={form.setName}
-          placeholder={t('finance.recurring_name')}
-          editable={!isReadOnly}
-        />
-      </SheetSection>
-
-      <SheetSection label={t('finance.kind')}>
-        <ChipGroup<UseRecurringFormReturn['kind']>
-          options={[
-            { value: 'expense', label: t('finance.kind_expense') },
-            { value: 'income', label: t('finance.kind_income') },
-          ]}
-          value={form.kind}
-          onChange={(value) => form.setKind(value)}
-          selectedTint={accentColor}
-        />
-      </SheetSection>
-
-      <SheetSection label={t('finance.amount')}>
-        <Input
-          value={form.amount}
-          onChangeText={form.setAmount}
-          placeholder="0"
-          keyboardType="decimal-pad"
-          editable={!isReadOnly}
-        />
-      </SheetSection>
-
-      <SheetSection label={t('finance.frequency')}>
-        <ChipGroup<RecurringFrequency>
-          options={FREQUENCY_OPTIONS}
-          value={form.frequency}
-          onChange={(value) => form.setFrequency(value)}
-          selectedTint={accentColor}
-        />
-      </SheetSection>
-
-      {form.frequency !== 'manual' ? <SheetSection>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Body style={{ fontWeight: '600' }}>
-              {t('finance.move_to_next_business_day')}
-            </Body>
-            <Caption color="subtext">
-              {t('finance.move_to_next_business_day_hint')}
-            </Caption>
-          </View>
-          <Switch
-            value={form.weekendRule === 'next'}
-            onValueChange={(v) => form.setWeekendRule(v ? 'next' : 'none')}
-            disabled={isReadOnly}
-            trackColor={{ false: colors.border, true: colors.primary }}
-            thumbColor={form.weekendRule === 'next' ? colors.primary : colors.text}
-          />
-        </View>
-      </SheetSection> : null}
-
-      {needsDayOfWeek ? (
-        <SheetSection label={t('finance.day_of_week')}>
-          <ChipGroup<string>
-            options={DAY_OF_WEEK_OPTIONS}
-            value={form.dayOfWeek}
-            onChange={(value) => form.setDayOfWeek(value)}
-            selectedTint={accentColor}
-          />
-        </SheetSection>
-      ) : null}
-
-      {needsDaysOfMonth ? (
-        <SheetSection label={t('finance.days_of_month')}>
-          <FieldRow>
+        {/* FA2 (proposal §7.5): sectioned form — Básico /
+            Programación. Narrow viewports: the first section
+            starts open, the rest collapsed; desktop / large-font
+            mode show both as labeled groups. */}
+        <FormSection
+          id="basico"
+          label={t('finance.form_section_basico')}
+          open={openSections.basico}
+          onToggle={toggleSection}
+        >
+          <SheetSection label={t('finance.recurring_name')}>
             <Input
-              value={form.daysOfMonth[0]}
-              onChangeText={(v) => form.setDaysOfMonth([v, form.daysOfMonth[1]])}
-              placeholder="1-31"
-              keyboardType="number-pad"
+              value={form.name}
+              onChangeText={form.setName}
+              placeholder={t('finance.recurring_name')}
               editable={!isReadOnly}
             />
+          </SheetSection>
+
+          <SheetSection label={t('finance.kind')} topGap={12}>
+            <ChipGroup<UseRecurringFormReturn['kind']>
+              options={[
+                { value: 'expense', label: t('finance.kind_expense') },
+                { value: 'income', label: t('finance.kind_income') },
+              ]}
+              value={form.kind}
+              onChange={(value) => form.setKind(value)}
+              selectedTint={accentColor}
+            />
+          </SheetSection>
+
+          <SheetSection label={t('finance.amount')} topGap={12}>
             <Input
-              value={form.daysOfMonth[1]}
-              onChangeText={(v) => form.setDaysOfMonth([form.daysOfMonth[0], v])}
-              placeholder="1-31"
-              keyboardType="number-pad"
+              value={form.amount}
+              onChangeText={form.setAmount}
+              placeholder="0"
+              keyboardType="decimal-pad"
               editable={!isReadOnly}
             />
-          </FieldRow>
-        </SheetSection>
-      ) : null}
+          </SheetSection>
 
-      {needsDayOfMonth ? (
-        <SheetSection label={t('finance.day_of_month')}>
-          <DayOfMonthPicker
-            value={form.isLastDay ? 0 : Number.parseInt(form.dayOfMonth, 10) || 1}
-            onChange={(value) => {
-              form.setIsLastDay(value === 0);
-              form.setDayOfMonth(String(value));
-            }}
-            title={t('finance.day_of_month')}
-            lastDayLabel={t('finance.last_day')}
-            placeholder={t('finance.day_of_month')}
-            cancelLabel={t('common.cancel')}
-            disabled={isReadOnly}
-          />
-        </SheetSection>
-      ) : null}
-
-      {needsInterval ? (
-        <SheetSection label={t('finance.interval')}>
-          <Input
-            value={form.interval}
-            onChangeText={form.setInterval}
-            placeholder="2"
-            keyboardType="number-pad"
-            editable={!isReadOnly}
-          />
-        </SheetSection>
-      ) : null}
-
-      {form.frequency === 'intervalMonths' ? (
-        <SheetSection label={t('finance.interval_anchor_month')}>
-          <ChipGroup<string>
-            options={MONTH_OPTIONS}
-            value={form.monthOfYear}
-            onChange={(value) => form.setMonthOfYear(value)}
-            selectedTint={accentColor}
-          />
-          {!isReadOnly ? <RecurringCadencePreview form={form} frequency="intervalMonths" /> : null}
-        </SheetSection>
-      ) : null}
-
-      {needsMonthOfYear ? (
-        <SheetSection label={t('finance.month_of_year')}>
-          <ChipGroup<string>
-            options={MONTH_OPTIONS}
-            value={form.monthOfYear}
-            onChange={(value) => form.setMonthOfYear(value)}
-            selectedTint={accentColor}
-          />
-          {!isReadOnly && form.frequency === 'intervalYears' ? (
-            <RecurringCadencePreview form={form} frequency="intervalYears" />
+          {accounts && accounts.length > 0 ? (
+            <SheetSection label={t('finance.account')} topGap={12}>
+              <EntityPickerField
+                selectedLabel={selectedAccountLabel}
+                placeholder={t('finance.select_account')}
+                onPress={() => setShowAccountPicker(true)}
+                onClear={() => form.setAccountId(undefined as any)}
+              />
+            </SheetSection>
           ) : null}
-        </SheetSection>
-      ) : null}
 
-      {accounts && accounts.length > 0 ? (
-        <SheetSection label={t('finance.account')}>
-          <EntityPickerField
-            selectedLabel={selectedAccountLabel}
-            placeholder={t('finance.select_account')}
-            onPress={() => setShowAccountPicker(true)}
-            onClear={() => form.setAccountId(undefined as any)}
-          />
-        </SheetSection>
-      ) : null}
+          <SheetSection label={t('finance.category')} topGap={12}>
+            <EntityPickerField
+              selectedLabel={selectedCategoryLabel}
+              placeholder={t('finance.select_category')}
+              onPress={() => setShowCategoryPicker(true)}
+              onClear={() => form.setCategoryId(undefined as any)}
+            />
+          </SheetSection>
+        </FormSection>
 
-      <SheetSection label={t('finance.category')}>
-        <EntityPickerField
-          selectedLabel={selectedCategoryLabel}
-          placeholder={t('finance.select_category')}
-          onPress={() => setShowCategoryPicker(true)}
-          onClear={() => form.setCategoryId(undefined as any)}
-        />
-      </SheetSection>
+        <FormSection
+          id="programacion"
+          label={t('finance.form_section_scheduling')}
+          open={openSections.programacion}
+          onToggle={toggleSection}
+          topGap={16}
+        >
+          <SheetSection label={t('finance.frequency')}>
+            <ChipGroup<RecurringFrequency>
+              options={FREQUENCY_OPTIONS}
+              value={form.frequency}
+              onChange={(value) => form.setFrequency(value)}
+              selectedTint={accentColor}
+            />
+          </SheetSection>
+
+          {form.frequency !== 'manual' ? (
+            <SheetSection topGap={12}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Body style={{ fontWeight: '600' }}>
+                    {t('finance.move_to_next_business_day')}
+                  </Body>
+                  <Caption color="subtext">
+                    {t('finance.move_to_next_business_day_hint')}
+                  </Caption>
+                </View>
+                <Switch
+                  value={form.weekendRule === 'next'}
+                  onValueChange={(v) => form.setWeekendRule(v ? 'next' : 'none')}
+                  disabled={isReadOnly}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={form.weekendRule === 'next' ? colors.primary : colors.text}
+                />
+              </View>
+            </SheetSection>
+          ) : null}
+
+          {needsDayOfWeek ? (
+            <SheetSection label={t('finance.day_of_week')} topGap={12}>
+              <ChipGroup<string>
+                options={DAY_OF_WEEK_OPTIONS}
+                value={form.dayOfWeek}
+                onChange={(value) => form.setDayOfWeek(value)}
+                selectedTint={accentColor}
+              />
+            </SheetSection>
+          ) : null}
+
+          {needsDaysOfMonth ? (
+            <SheetSection label={t('finance.days_of_month')} topGap={12}>
+              <FieldRow>
+                <Input
+                  value={form.daysOfMonth[0]}
+                  onChangeText={(v) => form.setDaysOfMonth([v, form.daysOfMonth[1]])}
+                  placeholder="1-31"
+                  keyboardType="number-pad"
+                  editable={!isReadOnly}
+                />
+                <Input
+                  value={form.daysOfMonth[1]}
+                  onChangeText={(v) => form.setDaysOfMonth([form.daysOfMonth[0], v])}
+                  placeholder="1-31"
+                  keyboardType="number-pad"
+                  editable={!isReadOnly}
+                />
+              </FieldRow>
+            </SheetSection>
+          ) : null}
+
+          {needsDayOfMonth ? (
+            <SheetSection label={t('finance.day_of_month')} topGap={12}>
+              <DayOfMonthPicker
+                value={form.isLastDay ? 0 : Number.parseInt(form.dayOfMonth, 10) || 1}
+                onChange={(value) => {
+                  form.setIsLastDay(value === 0);
+                  form.setDayOfMonth(String(value));
+                }}
+                title={t('finance.day_of_month')}
+                lastDayLabel={t('finance.last_day')}
+                placeholder={t('finance.day_of_month')}
+                cancelLabel={t('common.cancel')}
+                disabled={isReadOnly}
+              />
+            </SheetSection>
+          ) : null}
+
+          {needsInterval ? (
+            <SheetSection label={t('finance.interval')} topGap={12}>
+              <Input
+                value={form.interval}
+                onChangeText={form.setInterval}
+                placeholder="2"
+                keyboardType="number-pad"
+                editable={!isReadOnly}
+              />
+            </SheetSection>
+          ) : null}
+
+          {form.frequency === 'intervalMonths' ? (
+            <SheetSection label={t('finance.interval_anchor_month')} topGap={12}>
+              <ChipGroup<string>
+                options={MONTH_OPTIONS}
+                value={form.monthOfYear}
+                onChange={(value) => form.setMonthOfYear(value)}
+                selectedTint={accentColor}
+              />
+              {!isReadOnly ? <RecurringCadencePreview form={form} frequency="intervalMonths" /> : null}
+            </SheetSection>
+          ) : null}
+
+          {needsMonthOfYear ? (
+            <SheetSection label={t('finance.month_of_year')} topGap={12}>
+              <ChipGroup<string>
+                options={MONTH_OPTIONS}
+                value={form.monthOfYear}
+                onChange={(value) => form.setMonthOfYear(value)}
+                selectedTint={accentColor}
+              />
+              {!isReadOnly && form.frequency === 'intervalYears' ? (
+                <RecurringCadencePreview form={form} frequency="intervalYears" />
+              ) : null}
+            </SheetSection>
+          ) : null}
+        </FormSection>
 
       <PickerSheet<Id<'finance_categories'>>
         visible={showCategoryPicker}

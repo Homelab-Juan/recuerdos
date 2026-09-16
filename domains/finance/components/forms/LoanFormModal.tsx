@@ -15,6 +15,8 @@ import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Switch, View, type ViewStyle } from 'react-native';
 
+import { FormSection } from './FormSection';
+
 import type { CategoryPickerCategory } from '../../types/finance.types';
 
 import { formatFinanceAmount } from '../../utils';
@@ -113,6 +115,23 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   useEffect(() => {
     if (visible) setPreviewTouched(false);
   }, [visible]);
+
+  // FA2 (proposal §7.5): section open state. Narrow viewports start
+  // with only the first section open (progressive disclosure);
+  // desktop / large-font mode show every section as a labeled
+  // group (FormSection ignores `open` there).
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    basico: true,
+    interes: false,
+    fechas: false,
+  });
+  useEffect(() => {
+    if (visible) setOpenSections({ basico: true, interes: false, fechas: false });
+  }, [visible]);
+  const toggleSection = useCallback(
+    (id: string) => setOpenSections((s) => ({ ...s, [id]: !s[id] })),
+    [],
+  );
 
   // Live preview of the engine output (first prorated installment +
   // regular French installment). Updates as the user types.
@@ -365,322 +384,348 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
             : {}),
         }}
       >
-        {/* Starts-next-month toggle: only on create, hidden when
-            hasProrating is on (mutually exclusive). */}
-        {!form.isEditing && !form.hasProrating ? (
-          <SheetSection>
+        {/* FA2 (proposal §7.5): sectioned form — Básico / Interés /
+            Fechas. Narrow viewports: the first section starts
+            open and the rest collapsed (progressive disclosure);
+            desktop / large-font mode show every section as a
+            labeled group. */}
+        <FormSection
+          id="basico"
+          label={t('finance.form_section_basico')}
+          open={openSections.basico}
+          onToggle={toggleSection}
+        >
+          <SheetSection label={t('finance.loan_name')}>
+            <Input
+              value={form.name}
+              onChangeText={form.setName}
+              placeholder={t('finance.loan_name')}
+              editable={!isReadOnly}
+            />
+          </SheetSection>
+
+          <SheetSection label={t('finance.principal')} topGap={12}>
+            <Input
+              value={formatNumberInput(form.principal)}
+              onChangeText={(text) => {
+                const locale = getLocale();
+                const cleaned = text.replace(/[^0-9.,]/g, '');
+                const normalized =
+                  locale === 'es'
+                    ? cleaned.replace(/\./g, '').replace(',', '.')
+                    : cleaned.replace(/,/g, '');
+                form.setPrincipal(normalized);
+                setPreviewTouched(true);
+              }}
+              placeholder="0"
+              keyboardType="decimal-pad"
+              editable={!isReadOnly}
+              rightAddon="€"
+            />
+          </SheetSection>
+
+          {accounts && accounts.length > 0 ? (
+            <SheetSection label={t('finance.account')} topGap={12}>
+              <EntityPickerField
+                selectedLabel={selectedAccountLabel}
+                placeholder={t('finance.select_account')}
+                onPress={() => setShowAccountPicker(true)}
+                onClear={() => form.setAccountId(undefined as any)}
+              />
+            </SheetSection>
+          ) : null}
+
+          <SheetSection label={t('finance.category')} topGap={12}>
+            <EntityPickerField
+              selectedLabel={selectedCategoryLabel}
+              placeholder={t('finance.select_category')}
+              onPress={() => setShowCategoryPicker(true)}
+              onClear={() => form.setCategoryId(undefined as any)}
+            />
+          </SheetSection>
+        </FormSection>
+
+        <FormSection
+          id="interes"
+          label={t('finance.form_section_interest')}
+          open={openSections.interes}
+          onToggle={toggleSection}
+          topGap={16}
+        >
+          <SheetSection label={t('finance.loan_type')}>
+            <ChipGroup<UseLoanFormReturn['rateType']>
+              options={RATE_TYPE_OPTIONS}
+              value={form.rateType}
+              onChange={(value) => form.setRateType(value)}
+              selectedTint={colors.actionEdit}
+            />
+          </SheetSection>
+
+          {showMixedMonths ? (
+            <SheetSection label={t('finance.loan_mixed_fixed_months')} topGap={12}>
+              <Input
+                value={form.mixedFixedMonths}
+                onChangeText={form.setMixedFixedMonths}
+                placeholder="0"
+                keyboardType="number-pad"
+                editable={!isReadOnly}
+              />
+            </SheetSection>
+          ) : null}
+
+          <SheetSection label={t('finance.loan_interest_rate')} topGap={12}>
+            <Input
+              value={form.initialRate}
+              onChangeText={(text) => {
+                form.setInitialRate(text);
+                setPreviewTouched(true);
+              }}
+              placeholder="0"
+              keyboardType="decimal-pad"
+              editable={!isReadOnly}
+              rightAddon="%"
+            />
+          </SheetSection>
+
+          <SheetSection topGap={12}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
                 <Body style={{ fontWeight: '600' }}>
-                  {t('finance.loan_starts_next_month')}
+                  {t('finance.loan_has_prorrating')}
                 </Body>
               </View>
               <Switch
-                value={form.startsNextMonth}
-                onValueChange={(v) => form.setStartsNextMonth(v)}
+                value={form.hasProrating}
+                onValueChange={(v) => {
+                  form.setHasProrating(v);
+                  setPreviewTouched(true);
+                }}
                 disabled={isReadOnly}
                 trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor={form.startsNextMonth ? colors.primary : colors.text}
+                thumbColor={form.hasProrating ? colors.primary : colors.text}
               />
             </View>
-            {preview?.partialDays === 0 ? (
-              <Caption color="subtext">
-                {form.startsNextMonth
-                  ? t('finance.loan_starts_next_month_on', { startDate: form.startDate })
-                  : t('finance.loan_starts_next_month_off', { startDate: form.startDate })}
-              </Caption>
-            ) : null}
           </SheetSection>
-        ) : null}
 
-        <SheetSection>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flex: 1 }}>
-              <Body style={{ fontWeight: '600' }}>
-                {t('finance.loan_has_prorrating')}
-              </Body>
-            </View>
-            <Switch
-              value={form.hasProrating}
-              onValueChange={(v) => {
-                form.setHasProrating(v);
+          {/* Live preview of the engine output. */}
+          <View style={{ gap: 12 }}>
+            {preview && (previewTouched || !form.isEditing) ? (
+              <View className="bg-primary-container border-primary" style={cuotaStyle}>
+                <Body color="primary" style={{ fontWeight: '600' }}>
+                  {t('finance.loan_current_installment')}
+                </Body>
+                <Body style={{ fontWeight: '800', fontSize: 22 }}>
+                  {formatCurrency(preview.regularInstallment)}
+                </Body>
+              </View>
+            ) : null}
+            {form.isEditing && !previewTouched && initialInstallment !== undefined ? (
+              <View className="bg-primary-container border-primary" style={cuotaStyle}>
+                <Body color="primary" style={{ fontWeight: '600' }}>
+                  {t('finance.loan_current_installment')}
+                </Body>
+                <Body style={{ fontWeight: '800', fontSize: 22 }}>
+                  {formatCurrency(initialInstallment)}
+                </Body>
+              </View>
+            ) : null}
+
+            {/* Read-only "Resumen" — only when editing a loan that
+                has payment history. The block surfaces how much
+                has been paid (and how much of that was interest)
+                so the user understands the loan's state before
+                saving. Hidden in create mode and when the caller
+                didn't supply `summary` (e.g. the planning-tab
+                list, which doesn't fetch the breakdown). */}
+            {form.isEditing && summary ? (
+              <SheetSection label={t('finance.loan_edit_summary')}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Body style={{ opacity: 0.85 }}>
+                    {t('finance.loan_total_paid')}
+                  </Body>
+                  <Body style={{ fontWeight: '600' }}>
+                    {formatCurrency(summary.totalPaid)}
+                  </Body>
+                </View>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Body style={{ opacity: 0.85 }}>
+                    {t('finance.loan_interest_paid')}
+                  </Body>
+                  <Body style={{ fontWeight: '600' }}>
+                    {formatCurrency(summary.totalInterest)}
+                  </Body>
+                </View>
+              </SheetSection>
+            ) : null}
+
+            {showProratedPreview && preview ? (
+              <View
+                style={{
+                  gap: 6,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <Body style={{ fontWeight: '600', opacity: 0.9 }}>
+                    {t('finance.loan_first_installment_label')}
+                  </Body>
+                  {showResetButton ? (
+                    <Pressable
+                      onPress={handleOverrideReset}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('finance.loan_first_installment_reset')}
+                      hitSlop={8}
+                    >
+                      <Caption color="primary" style={{ fontWeight: '600' }}>
+                        {t('finance.loan_first_installment_reset')}
+                      </Caption>
+                    </Pressable>
+                  ) : null}
+                </View>
+                <Input
+                  value={formatNumberInput(overrideDisplayValue)}
+                  onChangeText={(text) => {
+                    const locale = getLocale();
+                    const cleaned = text.replace(/[^0-9.,]/g, '');
+                    const normalized =
+                      locale === 'es'
+                        ? cleaned.replace(/\./g, '').replace(',', '.')
+                        : cleaned.replace(/,/g, '');
+                    handleOverrideChange(normalized);
+                  }}
+                  placeholder={String(preview.firstInstallment.toFixed(2))}
+                  keyboardType="decimal-pad"
+                  editable={!isReadOnly}
+                  rightAddon="€"
+                />
+                <Caption color="subtext">
+                  {hasStoredOverride
+                    ? t('finance.loan_first_installment_helper_saved', {
+                        days: preview.partialDays,
+                        engineAmount: formatCurrency(preview.firstInstallment),
+                      })
+                    : t('finance.loan_first_installment_helper', {
+                        days: preview.partialDays,
+                        amount: formatCurrency(preview.firstInstallment),
+                      })}
+                </Caption>
+              </View>
+            ) : null}
+          </View>
+        </FormSection>
+
+        <FormSection
+          id="fechas"
+          label={t('finance.form_section_dates')}
+          open={openSections.fechas}
+          onToggle={toggleSection}
+          topGap={16}
+        >
+          <SheetSection label={t('finance.start_date')}>
+            <DatePickerField
+              value={form.startDate}
+              onChange={(value) => {
+                form.setStartDate(value);
                 setPreviewTouched(true);
               }}
               disabled={isReadOnly}
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor={form.hasProrating ? colors.primary : colors.text}
             />
-          </View>
-        </SheetSection>
+          </SheetSection>
 
-        <SheetSection label={t('finance.loan_type')}>
-          <ChipGroup<UseLoanFormReturn['rateType']>
-            options={RATE_TYPE_OPTIONS}
-            value={form.rateType}
-            onChange={(value) => form.setRateType(value)}
-            selectedTint={colors.actionEdit}
-          />
-        </SheetSection>
-
-        {showMixedMonths ? (
-          <SheetSection label={t('finance.loan_mixed_fixed_months')}>
+          <SheetSection label={t('finance.term_months')} topGap={12}>
             <Input
-              value={form.mixedFixedMonths}
-              onChangeText={form.setMixedFixedMonths}
+              value={form.termMonths}
+              onChangeText={(text) => {
+                form.setTermMonths(text);
+                setPreviewTouched(true);
+              }}
               placeholder="0"
               keyboardType="number-pad"
               editable={!isReadOnly}
             />
           </SheetSection>
-        ) : null}
 
-        <SheetSection label={t('finance.loan_name')}>
-          <Input
-            value={form.name}
-            onChangeText={form.setName}
-            placeholder={t('finance.loan_name')}
-            editable={!isReadOnly}
-          />
-        </SheetSection>
-
-        <SheetSection label={t('finance.principal')}>
-          <Input
-            value={formatNumberInput(form.principal)}
-            onChangeText={(text) => {
-              const locale = getLocale();
-              const cleaned = text.replace(/[^0-9.,]/g, '');
-              const normalized =
-                locale === 'es'
-                  ? cleaned.replace(/\./g, '').replace(',', '.')
-                  : cleaned.replace(/,/g, '');
-              form.setPrincipal(normalized);
-              setPreviewTouched(true);
-            }}
-            placeholder="0"
-            keyboardType="decimal-pad"
-            editable={!isReadOnly}
-            rightAddon="€"
-          />
-        </SheetSection>
-
-        <SheetSection label={t('finance.loan_interest_rate')}>
-          <Input
-            value={form.initialRate}
-            onChangeText={(text) => {
-              form.setInitialRate(text);
-              setPreviewTouched(true);
-            }}
-            placeholder="0"
-            keyboardType="decimal-pad"
-            editable={!isReadOnly}
-            rightAddon="%"
-          />
-        </SheetSection>
-
-        <SheetSection label={t('finance.term_months')}>
-          <Input
-            value={form.termMonths}
-            onChangeText={(text) => {
-              form.setTermMonths(text);
-              setPreviewTouched(true);
-            }}
-            placeholder="0"
-            keyboardType="number-pad"
-            editable={!isReadOnly}
-          />
-        </SheetSection>
-
-        <SheetSection label={t('finance.start_date')}>
-          <DatePickerField
-            value={form.startDate}
-            onChange={(value) => {
-              form.setStartDate(value);
-              setPreviewTouched(true);
-            }}
-            disabled={isReadOnly}
-          />
-        </SheetSection>
-
-        <SheetSection label={t('finance.loan_payment_day')}>
-          <DayOfMonthPicker
-            value={Number.parseInt(form.paymentDay, 10) || 0}
-            onChange={(value) => {
-              form.setPaymentDay(String(value));
-              setPreviewTouched(true);
-            }}
-            title={t('finance.loan_payment_day')}
-            lastDayLabel={t('finance.payment_day_last')}
-            placeholder={t('finance.loan_payment_day_select')}
-            cancelLabel={t('common.cancel')}
-            disabled={isReadOnly}
-          />
-        </SheetSection>
-
-        <SheetSection>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Body style={{ fontWeight: '600' }}>
-                {t('finance.loan_charge_last_business_day')}
-              </Body>
-              <Caption color="subtext">
-                {t('finance.loan_charge_last_business_day_hint')}
-              </Caption>
-            </View>
-            <Switch
-              value={form.weekendRule === 'previous'}
-              onValueChange={(v) => form.setWeekendRule(v ? 'previous' : 'none')}
+          <SheetSection label={t('finance.loan_payment_day')} topGap={12}>
+            <DayOfMonthPicker
+              value={Number.parseInt(form.paymentDay, 10) || 0}
+              onChange={(value) => {
+                form.setPaymentDay(String(value));
+                setPreviewTouched(true);
+              }}
+              title={t('finance.loan_payment_day')}
+              lastDayLabel={t('finance.payment_day_last')}
+              placeholder={t('finance.loan_payment_day_select')}
+              cancelLabel={t('common.cancel')}
               disabled={isReadOnly}
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor={form.weekendRule === 'previous' ? colors.primary : colors.text}
-            />
-          </View>
-        </SheetSection>
-
-        {accounts && accounts.length > 0 ? (
-          <SheetSection label={t('finance.account')}>
-            <EntityPickerField
-              selectedLabel={selectedAccountLabel}
-              placeholder={t('finance.select_account')}
-              onPress={() => setShowAccountPicker(true)}
-              onClear={() => form.setAccountId(undefined as any)}
             />
           </SheetSection>
-        ) : null}
 
-        <SheetSection label={t('finance.category')}>
-          <EntityPickerField
-            selectedLabel={selectedCategoryLabel}
-            placeholder={t('finance.select_category')}
-            onPress={() => setShowCategoryPicker(true)}
-            onClear={() => form.setCategoryId(undefined as any)}
-          />
-        </SheetSection>
-
-      {/* Live preview of the engine output. */}
-        <>
-          {preview && (previewTouched || !form.isEditing) ? (
-            <View className="bg-primary-container border-primary" style={cuotaStyle}>
-              <Body color="primary" style={{ fontWeight: '600' }}>
-                {t('finance.loan_current_installment')}
-              </Body>
-              <Body style={{ fontWeight: '800', fontSize: 22 }}>
-                {formatCurrency(preview.regularInstallment)}
-              </Body>
-            </View>
-          ) : null}
-          {form.isEditing && !previewTouched && initialInstallment !== undefined ? (
-            <View className="bg-primary-container border-primary" style={cuotaStyle}>
-              <Body color="primary" style={{ fontWeight: '600' }}>
-                {t('finance.loan_current_installment')}
-              </Body>
-              <Body style={{ fontWeight: '800', fontSize: 22 }}>
-                {formatCurrency(initialInstallment)}
-              </Body>
-            </View>
-          ) : null}
-        </>
-
-      {/* Read-only "Resumen" — only when editing a loan that has
-          payment history. The block surfaces how much has been
-          paid (and how much of that was interest) so the user
-          understands the loan's state before saving. Hidden in
-          create mode and when the caller didn't supply `summary`
-          (e.g. the planning-tab list, which doesn't fetch the
-          breakdown). */}
-      {form.isEditing && summary ? (
-        <SheetSection label={t('finance.loan_edit_summary')}>
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <Body style={{ opacity: 0.85 }}>
-              {t('finance.loan_total_paid')}
-            </Body>
-            <Body style={{ fontWeight: '600' }}>
-              {formatCurrency(summary.totalPaid)}
-            </Body>
-          </View>
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
-          >
-            <Body style={{ opacity: 0.85 }}>
-              {t('finance.loan_interest_paid')}
-            </Body>
-            <Body style={{ fontWeight: '600' }}>
-              {formatCurrency(summary.totalInterest)}
-            </Body>
-          </View>
-        </SheetSection>
-      ) : null}
-
-      {showProratedPreview && preview ? (
-        <View
-          style={{
-            marginTop: -4,
-            marginBottom: 10,
-            gap: 6,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-            }}
-          >
-            <Body style={{ fontWeight: '600', opacity: 0.9 }}>
-              {t('finance.loan_first_installment_label')}
-            </Body>
-            {showResetButton ? (
-              <Pressable
-                onPress={handleOverrideReset}
-                accessibilityRole="button"
-                accessibilityLabel={t('finance.loan_first_installment_reset')}
-                hitSlop={8}
-              >
-                <Caption color="primary" style={{ fontWeight: '600' }}>
-                  {t('finance.loan_first_installment_reset')}
+          <SheetSection topGap={12}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Body style={{ fontWeight: '600' }}>
+                  {t('finance.loan_charge_last_business_day')}
+                </Body>
+                <Caption color="subtext">
+                  {t('finance.loan_charge_last_business_day_hint')}
                 </Caption>
-              </Pressable>
-            ) : null}
-          </View>
-          <Input
-            value={formatNumberInput(overrideDisplayValue)}
-            onChangeText={(text) => {
-              const locale = getLocale();
-              const cleaned = text.replace(/[^0-9.,]/g, '');
-              const normalized =
-                locale === 'es'
-                  ? cleaned.replace(/\./g, '').replace(',', '.')
-                  : cleaned.replace(/,/g, '');
-              handleOverrideChange(normalized);
-            }}
-            placeholder={String(preview.firstInstallment.toFixed(2))}
-            keyboardType="decimal-pad"
-            editable={!isReadOnly}
-            rightAddon="€"
-          />
-          <Caption color="subtext">
-            {hasStoredOverride
-              ? t('finance.loan_first_installment_helper_saved', {
-                  days: preview.partialDays,
-                  engineAmount: formatCurrency(preview.firstInstallment),
-                })
-              : t('finance.loan_first_installment_helper', {
-                  days: preview.partialDays,
-                  amount: formatCurrency(preview.firstInstallment),
-                })}
-          </Caption>
-        </View>
-      ) : null}
+              </View>
+              <Switch
+                value={form.weekendRule === 'previous'}
+                onValueChange={(v) => form.setWeekendRule(v ? 'previous' : 'none')}
+                disabled={isReadOnly}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={form.weekendRule === 'previous' ? colors.primary : colors.text}
+              />
+            </View>
+          </SheetSection>
+
+          {/* Starts-next-month toggle: only on create, hidden when
+              hasProrating is on (mutually exclusive). */}
+          {!form.isEditing && !form.hasProrating ? (
+            <SheetSection topGap={12}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <Body style={{ fontWeight: '600' }}>
+                    {t('finance.loan_starts_next_month')}
+                  </Body>
+                </View>
+                <Switch
+                  value={form.startsNextMonth}
+                  onValueChange={(v) => form.setStartsNextMonth(v)}
+                  disabled={isReadOnly}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={form.startsNextMonth ? colors.primary : colors.text}
+                />
+              </View>
+              {preview?.partialDays === 0 ? (
+                <Caption color="subtext">
+                  {form.startsNextMonth
+                    ? t('finance.loan_starts_next_month_on', { startDate: form.startDate })
+                    : t('finance.loan_starts_next_month_off', { startDate: form.startDate })}
+                </Caption>
+              ) : null}
+            </SheetSection>
+          ) : null}
+        </FormSection>
 
         <PickerSheet<Id<'finance_categories'>>
           visible={showCategoryPicker}

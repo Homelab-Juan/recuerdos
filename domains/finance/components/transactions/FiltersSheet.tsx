@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
 import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
@@ -51,6 +52,14 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
   const { accounts } = useVisibleAccounts();
   const { categories } = useFinanceCategories();
   const { stores } = useStores();
+
+  // FA1 (proposal §7.2): desktop shows the sheet centered at 560px with a
+  // 2-column body (pickers left, ranges right); mobile keeps the
+  // bottom-anchored stacked sheet. Large-font (singleColumn) keeps the
+  // full stacked layout.
+  const wide = useWideLayout();
+  const { singleColumn } = useResponsiveLayout();
+  const isDesktop = wide && !singleColumn;
 
   // Local state mirrors the parent filter state; flushed on Apply.
   const [local, setLocal] = React.useState<FiltersSheetState>(filters);
@@ -185,16 +194,6 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
     [categories],
   );
 
-  const activeCount = React.useMemo(() => {
-    let count = 0;
-    if (local.categoryIds.length > 0) count += 1;
-    if (local.accountId) count += 1;
-    if (local.storeIds.length > 0) count += 1;
-    if (local.dateFrom || local.dateTo) count += 1;
-    if (local.amountMin || local.amountMax) count += 1;
-    return count;
-  }, [local]);
-
   const applyLabel = React.useMemo(() => {
     if (resultCount === undefined) return t('common.apply');
     if (resultCount === 1) return t('finance.filter_view_results_one');
@@ -214,6 +213,81 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
   if (!open) return null;
 
+  const categorySection = (
+    <SheetSection label={t('finance.filter_category')}>
+      <EntityPickerField
+        selectedLabel={selectedCategoryLabel}
+        placeholder={t('finance.filter_all_categories')}
+        onPress={() => setShowCategoryPicker(true)}
+        onClear={() => setLocal((prev) => ({ ...prev, categoryIds: [] }))}
+      />
+    </SheetSection>
+  );
+
+  const accountSection = (
+    <SheetSection label={t('finance.filter_account')}>
+      <EntityPickerField
+        selectedLabel={selectedAccountLabel}
+        placeholder={t('finance.filter_all_accounts')}
+        onPress={() => setShowAccountPicker(true)}
+        onClear={() => setLocal((prev) => ({ ...prev, accountId: undefined }))}
+      />
+    </SheetSection>
+  );
+
+  const storeSection = (
+    <SheetSection label={t('finance.filter_store')}>
+      <EntityPickerField
+        selectedLabel={selectedStoreLabel}
+        placeholder={t('finance.filter_all_stores')}
+        onPress={() => setShowStorePicker(true)}
+        onClear={() => setLocal((prev) => ({ ...prev, storeIds: [] }))}
+      />
+    </SheetSection>
+  );
+
+  const dateRangeSection = (
+    <SheetSection label={t('finance.filter_date_range')}>
+      <View style={{ flexDirection: 'row', gap: SHEET_FIELD_GAP + 2 }}>
+        <View style={{ flex: 1 }}>
+          <DatePickerField
+            placeholder={t('finance.filter_min')}
+            value={local.dateFrom}
+            onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateFrom: dayKey }))}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <DatePickerField
+            placeholder={t('finance.filter_max')}
+            value={local.dateTo}
+            onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateTo: dayKey }))}
+          />
+        </View>
+      </View>
+    </SheetSection>
+  );
+
+  const amountRangeSection = (
+    <SheetSection label={t('finance.filter_amount_range')}>
+      <FieldRow>
+        <Input
+          label={t('finance.filter_min')}
+          value={local.amountMin ?? ''}
+          onChangeText={(text) => setLocal((prev) => ({ ...prev, amountMin: text }))}
+          placeholder="0"
+          keyboardType="decimal-pad"
+        />
+        <Input
+          label={t('finance.filter_max')}
+          value={local.amountMax ?? ''}
+          onChangeText={(text) => setLocal((prev) => ({ ...prev, amountMax: text }))}
+          placeholder="0"
+          keyboardType="decimal-pad"
+        />
+      </FieldRow>
+    </SheetSection>
+  );
+
   return (
     <>
       <Sheet
@@ -221,10 +295,13 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
         onClose={onClose}
         mode="filter"
         title={t('finance.filter_title')}
-        sheetPosition="bottom"
+        sheetPosition={isDesktop ? 'center' : 'bottom'}
         footerActions={{
           primary: { label: applyLabel, onPress: handleApply, disabled: false },
-          secondary: { label: t('finance.filter_clear_all'), onPress: handleClear, disabled: activeCount === 0 },
+          // Finding 27: keep "Limpiar" always actionable — clearing with
+          // no filters active is a harmless reset, and a disabled button
+          // next to an enabled "Aplicar" read as a broken state.
+          secondary: { label: t('finance.filter_clear_all'), onPress: handleClear, disabled: false },
         }}
       >
         {/*
@@ -234,71 +311,32 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
           is intentionally DIFFERENT from CategoryFormModal's single-select
           parent-picker, which assigns one parent to a category. Don't merge
           these two multi/single decisions.
+
+          FA1 (proposal §7.2): desktop lays the sections out in two
+          columns (pickers left, ranges right); mobile / large-font keep
+          the stacked single column.
         */}
-        <SheetSection label={t('finance.filter_category')}>
-          <EntityPickerField
-            selectedLabel={selectedCategoryLabel}
-            placeholder={t('finance.filter_all_categories')}
-            onPress={() => setShowCategoryPicker(true)}
-            onClear={() => setLocal((prev) => ({ ...prev, categoryIds: [] }))}
-          />
-        </SheetSection>
-
-        <SheetSection label={t('finance.filter_account')}>
-          <EntityPickerField
-            selectedLabel={selectedAccountLabel}
-            placeholder={t('finance.filter_all_accounts')}
-            onPress={() => setShowAccountPicker(true)}
-            onClear={() => setLocal((prev) => ({ ...prev, accountId: undefined }))}
-          />
-        </SheetSection>
-
-        <SheetSection label={t('finance.filter_store')}>
-          <EntityPickerField
-            selectedLabel={selectedStoreLabel}
-            placeholder={t('finance.filter_all_stores')}
-            onPress={() => setShowStorePicker(true)}
-            onClear={() => setLocal((prev) => ({ ...prev, storeIds: [] }))}
-          />
-        </SheetSection>
-
-        <SheetSection label={t('finance.filter_date_range')}>
-          <View style={{ flexDirection: 'row', gap: SHEET_FIELD_GAP + 2 }}>
-            <View style={{ flex: 1 }}>
-              <DatePickerField
-                placeholder={t('finance.filter_min')}
-                value={local.dateFrom}
-                onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateFrom: dayKey }))}
-              />
+        {isDesktop ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, gap: 16, paddingRight: 12 }}>
+              {categorySection}
+              {accountSection}
+              {storeSection}
             </View>
-            <View style={{ flex: 1 }}>
-              <DatePickerField
-                placeholder={t('finance.filter_max')}
-                value={local.dateTo}
-                onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateTo: dayKey }))}
-              />
+            <View style={{ flex: 1, gap: 16, paddingLeft: 12 }}>
+              {dateRangeSection}
+              {amountRangeSection}
             </View>
           </View>
-        </SheetSection>
-
-        <SheetSection label={t('finance.filter_amount_range')}>
-          <FieldRow>
-            <Input
-              label={t('finance.filter_min')}
-              value={local.amountMin ?? ''}
-              onChangeText={(text) => setLocal((prev) => ({ ...prev, amountMin: text }))}
-              placeholder="0"
-              keyboardType="decimal-pad"
-            />
-            <Input
-              label={t('finance.filter_max')}
-              value={local.amountMax ?? ''}
-              onChangeText={(text) => setLocal((prev) => ({ ...prev, amountMax: text }))}
-              placeholder="0"
-              keyboardType="decimal-pad"
-            />
-          </FieldRow>
-        </SheetSection>
+        ) : (
+          <>
+            {categorySection}
+            {accountSection}
+            {storeSection}
+            {dateRangeSection}
+            {amountRangeSection}
+          </>
+        )}
 
         <PickerSheet<Id<'finance_categories'>>
           visible={showCategoryPicker}

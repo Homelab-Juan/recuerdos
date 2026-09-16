@@ -7,7 +7,7 @@ import { useRouter } from 'expo-router';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 import { useSplitItems } from '../../hooks/useSplitTransaction';
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
@@ -21,6 +21,7 @@ import { FundsSourceSelector } from './FundsSourceSelector';
 import { AccountPickerSection } from './AccountPickerSection';
 import { CategoryStorePicker } from './CategoryStorePicker';
 import { TransactionFormFields } from './TransactionFormFields';
+import { FormSection } from '../forms/FormSection';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
@@ -68,6 +69,26 @@ export function FinanceTransactionEditorModal({
   const receipt = useReceiptExtraction()
   const [storeSuggestion, setStoreSuggestion] = React.useState<string | null>(null)
   const [categorySuggestion, setCategorySuggestion] = React.useState<string | null>(null)
+
+  // FA2 (proposal §7.1): section open state — Básico / Cuentas /
+  // Clasificación / Avanzado. Narrow viewports start with only
+  // Básico open; desktop / large-font mode show every section
+  // (FormSection ignores `open` there).
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    basico: true,
+    cuentas: false,
+    clasificacion: false,
+    avanzado: false,
+  });
+  useEffect(() => {
+    if (visible) {
+      setOpenSections({ basico: true, cuentas: false, clasificacion: false, avanzado: false });
+    }
+  }, [visible]);
+  const toggleSection = useCallback(
+    (id: string) => setOpenSections((s) => ({ ...s, [id]: !s[id] })),
+    [],
+  );
 
   const handleReceiptResolved = React.useCallback(
     ({ extraction, receiptPath, resolution }: {
@@ -264,69 +285,109 @@ export function FinanceTransactionEditorModal({
             : {}),
         }}
       >
-        <TransactionFormFields
-          form={form}
-          allowInitialBalance={allowInitialBalance}
-          receiptCapture={!form.editingId && (form.kind === 'expense' || form.kind === 'income') ? <ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)} slot="capture" /> : null}
-          receiptStatus={receipt.state.kind === 'needs_model' || receipt.state.kind === 'error' ? <SheetSection topGap={EDITOR_SECTION_GAP}><ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)} slot="status" /></SheetSection> : null}
-          showSplitBodyButton={showSplitBodyButton}
-          onSplitPress={() => {
-            const snapshot = captureSnapshot();
-            if (form.editingId) {
-              onSplit?.({ kind: 'existing', transactionId: form.editingId, snapshot });
-              onClose();
-            } else {
-              onSplit?.({ kind: 'new', snapshot });
-            }
-          }}
-        />
+        {/* FA2 (proposal §7.1): sectioned editor — Básico / Cuentas /
+            Clasificación / Avanzado. Narrow viewports: only Básico
+            starts open; desktop / large-font mode show every section.
+            The split button stays in the amount row (it is part of
+            that field's design); the allocation sections are the
+            Avanzado content. */}
+        <FormSection
+          id="basico"
+          label={t('finance.form_section_basico')}
+          open={openSections.basico}
+          onToggle={toggleSection}
+        >
+          <TransactionFormFields
+            form={form}
+            allowInitialBalance={allowInitialBalance}
+            receiptCapture={!form.editingId && (form.kind === 'expense' || form.kind === 'income') ? <ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)} slot="capture" /> : null}
+            receiptStatus={receipt.state.kind === 'needs_model' || receipt.state.kind === 'error' ? <SheetSection topGap={EDITOR_SECTION_GAP}><ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)} slot="status" /></SheetSection> : null}
+            showSplitBodyButton={showSplitBodyButton}
+            onSplitPress={() => {
+              const snapshot = captureSnapshot();
+              if (form.editingId) {
+                onSplit?.({ kind: 'existing', transactionId: form.editingId, snapshot });
+                onClose();
+              } else {
+                onSplit?.({ kind: 'new', snapshot });
+              }
+            }}
+          />
+        </FormSection>
 
         <AccountPickerSection form={form} visible={visible}>
           {({ sourceAccount, toAccount }) => (
             <>
-              {sourceAccount}
+              {(sourceAccount || toAccount) ? (
+                <FormSection
+                  id="cuentas"
+                  label={t('finance.form_section_cuentas')}
+                  open={openSections.cuentas}
+                  onToggle={toggleSection}
+                  topGap={16}
+                >
+                  {sourceAccount}
+                  {toAccount}
+                </FormSection>
+              ) : null}
 
-              <CategoryStorePicker
-                form={form}
-                visible={visible}
-                receipt={receipt}
-                categorySuggestion={categorySuggestion}
-                storeSuggestion={storeSuggestion}
-                onCategorySuggestionChange={setCategorySuggestion}
-                onStoreSuggestionChange={setStoreSuggestion}
-                onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)}
-              />
-
-              {toAccount}
+              <FormSection
+                id="clasificacion"
+                label={t('finance.form_section_clasificacion')}
+                open={openSections.clasificacion}
+                onToggle={toggleSection}
+                topGap={16}
+              >
+                <CategoryStorePicker
+                  form={form}
+                  visible={visible}
+                  receipt={receipt}
+                  categorySuggestion={categorySuggestion}
+                  storeSuggestion={storeSuggestion}
+                  onCategorySuggestionChange={setCategorySuggestion}
+                  onStoreSuggestionChange={setStoreSuggestion}
+                  onGoToSettings={() => router.push(USER_SETTINGS_ROUTE)}
+                />
+              </FormSection>
             </>
           )}
         </AccountPickerSection>
 
-        {form.allocationSections.map((section) => {
-          const sectionLines = form.allocations.filter((line) => line.pillar === section.pillar && (section.direction === 'deposit' ? line.amount >= 0 : line.amount < 0))
-          return (
-            <SheetSection key={`${section.direction}:${section.pillar}`} label={t(section.direction === 'deposit' ? 'finance.allocation_title' : 'finance.funds_source_title').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-              {section.direction === 'deposit' ? (
-                <TransferAllocator
-                  pillar={section.pillar}
-                  transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
-                  initialLines={sectionLines}
-                  onChange={(lines) => form.setSectionAllocations({ direction: 'deposit', pillar: section.pillar }, lines)}
-                />
-              ) : (
-                <FundsSourceSelector
-                  pillar={section.pillar}
-                  transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
-                  initialLines={sectionLines}
-                  onChange={(lines) => form.setSectionAllocations({ direction: 'withdrawal', pillar: section.pillar }, lines)}
-                />
-              )}
-              {section.direction === 'withdrawal' && form.insufficientFundsMessage ? (
-                <Body color="danger" style={{ marginTop: 8 }}>{form.insufficientFundsMessage}</Body>
-              ) : null}
-            </SheetSection>
-          )
-        })}
+        {form.allocationSections.length > 0 ? (
+          <FormSection
+            id="avanzado"
+            label={t('finance.form_section_avanzado')}
+            open={openSections.avanzado}
+            onToggle={toggleSection}
+            topGap={16}
+          >
+            {form.allocationSections.map((section) => {
+              const sectionLines = form.allocations.filter((line) => line.pillar === section.pillar && (section.direction === 'deposit' ? line.amount >= 0 : line.amount < 0))
+              return (
+                <SheetSection key={`${section.direction}:${section.pillar}`} label={t(section.direction === 'deposit' ? 'finance.allocation_title' : 'finance.funds_source_title').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+                  {section.direction === 'deposit' ? (
+                    <TransferAllocator
+                      pillar={section.pillar}
+                      transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
+                      initialLines={sectionLines}
+                      onChange={(lines) => form.setSectionAllocations({ direction: 'deposit', pillar: section.pillar }, lines)}
+                    />
+                  ) : (
+                    <FundsSourceSelector
+                      pillar={section.pillar}
+                      transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
+                      initialLines={sectionLines}
+                      onChange={(lines) => form.setSectionAllocations({ direction: 'withdrawal', pillar: section.pillar }, lines)}
+                    />
+                  )}
+                  {section.direction === 'withdrawal' && form.insufficientFundsMessage ? (
+                    <Body color="danger" style={{ marginTop: 8 }}>{form.insufficientFundsMessage}</Body>
+                  ) : null}
+                </SheetSection>
+              )
+            })}
+          </FormSection>
+        ) : null}
 
       </Sheet>
     </>
