@@ -128,6 +128,26 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     [colors],
   );
 
+  // react-native-web renders <Modal> portals into document.body, escaping this
+  // provider's subtree. Tailwind v4 utilities resolve `var(--color-*)` at the
+  // element's scope, so without root-scoped vars every theme-colored border
+  // inside a modal falls back to currentColor (black) and every bg-* to
+  // transparent. Publish the same vars on <html> so all portals inherit them;
+  // the provider View below keeps them for first paint and for native.
+  React.useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    if (typeof document === 'undefined') return;
+    const rootStyle = document.documentElement.style;
+    for (const [key, value] of Object.entries(themeVars)) {
+      rootStyle.setProperty(key, String(value));
+    }
+    return () => {
+      for (const key of Object.keys(themeVars)) {
+        rootStyle.removeProperty(key);
+      }
+    };
+  }, [themeVars]);
+
   const themeFonts: ThemeFonts = useMemo(
     () =>
       themeDef.fonts
