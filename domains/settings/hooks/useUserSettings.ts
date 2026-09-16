@@ -1,43 +1,11 @@
-import { eq } from 'drizzle-orm';
-import { useSignOut } from '@/lib/auth';
-import { convexClient } from '@/lib/convex/client';
-import { api } from '@/lib/convex/queries';
-import { getDb } from '@/lib/db/driver';
-import { syncMeta } from '@/lib/db/schema/sync';
-import { useViewer } from '@/shared/hooks/useViewer';
+import { useSignOut, useViewer } from '@/lib/auth';
+import {
+  ensureExternalIngestionSecret,
+  regenerateExternalIngestionSecret,
+} from '@/lib/sync';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-
-const INGESTION_SECRET_KEY = 'ingestionSecret';
-
-async function getCachedIngestionSecret(): Promise<string | null> {
-  const db = await getDb();
-  const row = await db
-    .select()
-    .from(syncMeta)
-    .where(eq(syncMeta.key, INGESTION_SECRET_KEY))
-    .get();
-  return row?.value ?? null;
-}
-
-async function setCachedIngestionSecret(secret: string): Promise<void> {
-  const db = await getDb();
-  const existing = await db
-    .select()
-    .from(syncMeta)
-    .where(eq(syncMeta.key, INGESTION_SECRET_KEY))
-    .get();
-
-  if (existing) {
-    await db
-      .update(syncMeta)
-      .set({ value: secret })
-      .where(eq(syncMeta.key, INGESTION_SECRET_KEY));
-  } else {
-    await db.insert(syncMeta).values({ key: INGESTION_SECRET_KEY, value: secret });
-  }
-}
 
 export function useUserSettings() {
   const user = useViewer();
@@ -67,17 +35,7 @@ export function useUserSettings() {
 
       setIsGeneratingSecret(true);
       try {
-        const cached = await getCachedIngestionSecret();
-        if (cached !== null) {
-          if (isMounted) setIngestionSecret(cached);
-          return;
-        }
-
-        const { secret } = await convexClient.mutation(
-          api.users.ensureExternalIngestionSecret,
-          {},
-        );
-        await setCachedIngestionSecret(secret);
+        const secret = await ensureExternalIngestionSecret();
         if (isMounted) setIngestionSecret(secret);
       } catch (error) {
         // eslint-disable-next-line no-console
@@ -104,11 +62,7 @@ export function useUserSettings() {
   const regenerateSecret = useCallback(async () => {
     setIsRegeneratingSecret(true);
     try {
-      const { secret } = await convexClient.mutation(
-        api.users.regenerateExternalIngestionSecret,
-        {},
-      );
-      await setCachedIngestionSecret(secret);
+      const secret = await regenerateExternalIngestionSecret();
       setIngestionSecret(secret);
       setRegenerateMessage('secret_regenerated');
       setTimeout(() => setRegenerateMessage(null), 3000);

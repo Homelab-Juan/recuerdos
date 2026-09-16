@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import { useFontScale } from '@/shared/hooks';
-import { useViewer } from '@/shared/hooks/useViewer';
+import { useViewer } from '@/lib/auth';
 import { Badge, Body, Button, Caption, EmptyState, IconButton, ScreenSkeleton, TitleM } from '@/shared/ui/components';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';

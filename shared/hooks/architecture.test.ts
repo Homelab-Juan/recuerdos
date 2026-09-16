@@ -5,8 +5,8 @@ import fs from 'fs';
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 
 describe('Module structure', () => {
-  it('useViewer hook exists', () => {
-    expect(fs.existsSync(path.join(PROJECT_ROOT, 'shared/hooks/useViewer.ts'))).toBe(true);
+  it('useViewer hook lives in lib/auth (auth identity, not a shared hook)', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'lib/auth/useViewer.ts'))).toBe(true);
   });
 
   it('useHomeData hook exists in domain', () => {

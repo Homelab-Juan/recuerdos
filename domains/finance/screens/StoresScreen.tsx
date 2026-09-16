@@ -1,4 +1,4 @@
-import { useViewer } from '@/shared/hooks/useViewer';
+import { useViewer } from '@/lib/auth';
 import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';

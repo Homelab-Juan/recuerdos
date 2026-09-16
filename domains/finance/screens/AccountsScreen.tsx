@@ -1,7 +1,8 @@
 import { t } from '@/i18n';
+import type { Id } from '@/lib/convex/queries';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 import { useFontScale } from '@/shared/hooks';
-import { useViewer } from '@/shared/hooks/useViewer';
+import { useViewer } from '@/lib/auth';
 import { Badge, Body, Caption, EmptyState, IconButton, ScreenSkeleton, TitleM } from '@/shared/ui/components';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
@@ -436,13 +437,15 @@ export function AccountsScreen() {
   );
 
   const openEditAccountModal = useCallback((account: DashboardAccountRow) => {
+    // Boundary: dashboard rows carry branded local ids (the synced convexId
+    // at runtime); the account form layer is Convex-Id-typed.
     accountForm.loadForEditing({
-      accountId: account.accountId,
+      accountId: account.accountId as unknown as Id<'finance_accounts'>,
       name: account.name,
       type: account.type as FinanceAccountType,
       currency: account.currency,
-      userId: account.userId,
-      parentAccountId: account.parentAccountId,
+      userId: account.userId as unknown as Id<'users'>,
+      parentAccountId: account.parentAccountId as unknown as Id<'finance_accounts'> | undefined,
       creditLimit: account.creditLimit,
       paymentDay: account.paymentDay,
       resetDay: account.resetDay,
@@ -593,7 +596,7 @@ export function AccountsScreen() {
         onClose={() => setShowAccountModal(false)}
         form={accountForm}
         availableAccounts={accounts.map((a: DashboardAccountRow) => ({
-          id: a.accountId,
+          id: a.accountId as unknown as Id<'finance_accounts'>,
           name: a.name,
           type: a.type,
         }))}

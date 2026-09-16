@@ -1,4 +1,4 @@
-import { useViewer } from '@/shared/hooks/useViewer';
+import { useViewer } from '@/lib/auth';
 import { RouteTitle } from '@/shared/ui/components/RouteTitle';
 import { useTheme } from '@/shared/ui/theme';
 import { themes } from '@/shared/ui/theme/themes';

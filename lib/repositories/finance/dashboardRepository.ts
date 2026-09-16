@@ -10,7 +10,7 @@ import {
   financeRecurring,
   financeTransactions,
 } from '@/lib/db/schema'
-import type { Id } from '@/lib/convex/queries'
+import type { AccountId, UserId } from '@/lib/types/branded'
 import { getVisibleAccountIds } from './grantRepository'
 import { loanRepository } from '@/lib/repositories/finance/loanRepository'
 import { measurePerformance, recordPerformanceEvent } from '@/lib/performance/diagnostics'
@@ -39,15 +39,15 @@ export type DashboardSummary = {
 }
 
 export type DashboardAccountRow = {
-  accountId: Id<'finance_accounts'>
-  userId: Id<'users'>
+  accountId: AccountId
+  userId: UserId
   name: string
   type: string
   currency: string
   initialBalance: number
   movement: number
   balance: number
-  parentAccountId?: Id<'finance_accounts'>
+  parentAccountId?: AccountId
   creditLimit?: number
   paymentDay?: number
   resetDay?: number
@@ -279,8 +279,8 @@ function groupTotalsByCategory(
 }
 
 function buildAccountRows(
-  accountDocs: { id: Id<'finance_accounts'>; userId: Id<'users'>; name: string; type: string; currency: string; initialBalance: number; parentAccountId?: Id<'finance_accounts'>; creditLimit?: number; paymentDay?: number; resetDay?: number; installmentMonths?: number; interestRate?: number; closingTime?: string; timezone?: string }[],
-  movementByAccount: Map<Id<'finance_accounts'>, number>,
+  accountDocs: { id: AccountId; userId: UserId; name: string; type: string; currency: string; initialBalance: number; parentAccountId?: AccountId; creditLimit?: number; paymentDay?: number; resetDay?: number; installmentMonths?: number; interestRate?: number; closingTime?: string; timezone?: string }[],
+  movementByAccount: Map<AccountId, number>,
 ): DashboardAccountRow[] {
   return accountDocs.map((a) => {
     const movement = movementByAccount.get(a.id) ?? 0
@@ -601,9 +601,9 @@ async function loadEntityRows(userId: string) {
 
 function toAccountDoc(a: typeof financeAccounts.$inferSelect) {
   return {
-    id: getAccountId(a) as Id<'finance_accounts'>, userId: a.userId as Id<'users'>, name: a.name, type: a.type,
+    id: getAccountId(a) as AccountId, userId: a.userId as UserId, name: a.name, type: a.type,
     currency: a.currency, initialBalance: a.initialBalance,
-    parentAccountId: a.parentAccountId ? (a.parentAccountId as Id<'finance_accounts'>) : undefined, creditLimit: a.creditLimit ?? undefined,
+    parentAccountId: a.parentAccountId ? (a.parentAccountId as AccountId) : undefined, creditLimit: a.creditLimit ?? undefined,
     paymentDay: a.paymentDay ?? undefined, resetDay: a.resetDay ?? undefined,
     installmentMonths: a.installmentMonths ?? undefined, interestRate: a.interestRate ?? undefined,
     closingTime: a.closingTime ?? undefined, timezone: a.timezone ?? undefined,
@@ -670,7 +670,7 @@ async function getFullDashboard(
       .get(),
   )
 
-  const movementByAccount = new Map<Id<'finance_accounts'>, number>(balanceRows.map((r) => [r.accountId as Id<'finance_accounts'>, r.movement]))
+  const movementByAccount = new Map<AccountId, number>(balanceRows.map((r) => [r.accountId as AccountId, r.movement]))
 
   const baseTotals = new Map<string, number>()
   if (summaryRow) {
@@ -723,8 +723,8 @@ async function getDashboardAsOf(
   const { accountRows, loanRows, savingRows, recurringRows, categoryRows, balanceRows } = await loadEntityRows(userId)
 
   const accountTypeMap = new Map(accountRows.map((a) => [getAccountId(a), a.type]))
-  const movementByAccount = new Map<Id<'finance_accounts'>, number>(balanceRows.map((r) => [r.accountId as Id<'finance_accounts'>, r.movement]))
-  const activeAccountIds = accountRows.map(getAccountId) as Id<'finance_accounts'>[]
+  const movementByAccount = new Map<AccountId, number>(balanceRows.map((r) => [r.accountId as AccountId, r.movement]))
+  const activeAccountIds = accountRows.map(getAccountId) as AccountId[]
 
   const accountDocs = accountRows.map(toAccountDoc)
   const loanDocs = await withEffectiveLoanBalances(loanRows.map(toLoanDoc), userId)
@@ -816,7 +816,7 @@ async function getDashboardAsOf(
   const postDayKey = incrementDayKey(dayKey)
   const postDayTxs = filteredTxs.filter((tx) => tx.dayKey >= postDayKey)
 
-  const postDayMovements = new Map<Id<'finance_accounts'>, number>()
+  const postDayMovements = new Map<AccountId, number>()
   for (const accountId of activeAccountIds) {
     let sum = 0
     const acctType = accountTypeMap.get(accountId)
@@ -835,7 +835,7 @@ async function getDashboardAsOf(
     if (sum !== 0) postDayMovements.set(accountId, sum)
   }
 
-  const adjustedMovementByAccount = new Map<Id<'finance_accounts'>, number>()
+  const adjustedMovementByAccount = new Map<AccountId, number>()
   for (const accountId of activeAccountIds) {
     adjustedMovementByAccount.set(accountId, (movementByAccount.get(accountId) ?? 0) - (postDayMovements.get(accountId) ?? 0))
   }

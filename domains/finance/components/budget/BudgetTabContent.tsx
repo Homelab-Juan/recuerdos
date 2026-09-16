@@ -34,7 +34,7 @@ import {
   useUpdateBudget,
   type BudgetRow,
 } from '../../hooks';
-import { useViewer } from '@/shared/hooks/useViewer';
+import { useViewer } from '@/lib/auth';
 import { CreateBudgetModal } from '../create/CreateBudgetModal';
 import { ShareEntitySheet } from '../forms/ShareEntitySheet';
 

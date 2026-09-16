@@ -1,6 +1,7 @@
 export { useSignIn } from './useSignIn';
 export { useSignOut } from './useSignOut';
 export { useCurrentUserId } from './useCurrentUserId';
+export { useViewer } from './useViewer';
 export { useAuthState } from './useAuthState';
 export type { AuthState } from './useAuthState';
 export type { AuthResolution } from './useAuthState';

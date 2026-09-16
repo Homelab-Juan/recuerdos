@@ -1,8 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { getDb } from '@/lib/db/driver'
-import { syncQueue, syncMeta } from '@/lib/db/schema'
-import { eq, asc, desc } from 'drizzle-orm'
-import { getSyncEngine } from '@/lib/sync/SyncEngine'
+import { getSyncMetrics, getSyncEngine } from '@/lib/sync'
 
 export interface SyncStatus {
   pendingCount: number
@@ -35,59 +32,7 @@ export function useSyncStatus(): SyncStatus {
 
   const refresh = useCallback(async () => {
     try {
-      const db = await getDb()
-      const now = Date.now()
-
-      const pending = await db
-        .select()
-        .from(syncQueue)
-        .where(eq(syncQueue.status, 'pending'))
-        .all()
-
-      const conflict = await db
-        .select()
-        .from(syncQueue)
-        .where(eq(syncQueue.status, 'conflict'))
-        .all()
-
-      const lastSynced = await db
-        .select()
-        .from(syncQueue)
-        .where(eq(syncQueue.status, 'synced'))
-        .orderBy(desc(syncQueue.createdAt))
-        .limit(1)
-        .all()
-
-      // Read the oldest pending row to compute queue age.
-      let queueAge: number | null = null
-      if (pending.length > 0) {
-        const oldestRows = await db
-          .select()
-          .from(syncQueue)
-          .where(eq(syncQueue.status, 'pending'))
-          .orderBy(asc(syncQueue.clientTimestamp))
-          .limit(1)
-          .all()
-        if (oldestRows.length > 0) {
-          queueAge = Math.max(0, now - oldestRows[0].clientTimestamp)
-        }
-      }
-
-      // Read sync_meta.lastPulledAt.
-      const metaRow = await db
-        .select()
-        .from(syncMeta)
-        .where(eq(syncMeta.key, 'lastPulledAt'))
-        .get()
-      const lastPulledAt = metaRow ? parseInt(metaRow.value, 10) || null : null
-
-      setStatus({
-        pendingCount: pending.length,
-        conflictCount: conflict.length,
-        lastSyncedAt: lastSynced.length > 0 ? lastSynced[0].createdAt : null,
-        queueAge,
-        lastPulledAt,
-      })
+      setStatus(await getSyncMetrics())
     } catch {
       // DB not ready yet — silently ignore (initial mount race)
     }

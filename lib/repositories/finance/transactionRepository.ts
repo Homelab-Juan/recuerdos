@@ -177,6 +177,23 @@ async function getById(id: string): Promise<TransactionRow | null> {
   return row ? toTransactionRow(row, categoryMap) : null
 }
 
+// ── ETag read for split-transaction conflict checks ─────────────────────────
+// `getById` returns a `TransactionRow` that intentionally omits `updatedAt`,
+// so callers needing only the optimistic-lock field use this instead of
+// bypassing the repository with a raw drizzle read.
+async function getUpdatedAtByConvexId(convexId: string): Promise<number> {
+  const db = await getDb()
+  const row = await db
+    .select({ updatedAt: financeTransactions.updatedAt })
+    .from(financeTransactions)
+    .where(eq(financeTransactions.convexId, convexId))
+    .get()
+  if (!row) {
+    throw new Error('Movimiento no encontrado')
+  }
+  return row.updatedAt
+}
+
 async function create(
   data: Omit<Transaction, 'createdAt' | 'updatedAt'>,
   opts?: { deferPush?: boolean },
@@ -496,5 +513,5 @@ async function attachRunningBalances(
 export const transactionRepository = {
   list: (...args: Parameters<typeof list>) => measurePerformance('finance.repository.transactions-list', () => list(...args)),
   listPage: (...args: Parameters<typeof listPage>) => measurePerformance('finance.repository.transactions-page', () => listPage(...args)),
-  getById, create, update, deleteTransaction,
+  getById, getUpdatedAtByConvexId, create, update, deleteTransaction,
 }

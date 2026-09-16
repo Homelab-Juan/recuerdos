@@ -2,7 +2,7 @@ import { t } from '@/i18n';
 import { useResponsiveLayout } from '@/shared/hooks';
 import { Body, Button, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
-import { useViewer } from '@/shared/hooks/useViewer';
+import { useViewer } from '@/lib/auth';
 import { useRouter } from 'expo-router';
 import { Pencil } from 'lucide-react-native';
 import { useMemo, useState } from 'react';

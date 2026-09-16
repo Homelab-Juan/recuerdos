@@ -10,12 +10,12 @@ vi.mock('@/lib/convex/client', () => ({
 
 describe('useViewer', () => {
   it('module loads without error', async () => {
-    const { useViewer } = await import('@/shared/hooks/useViewer');
+    const { useViewer } = await import('@/lib/auth/useViewer');
     expect(typeof useViewer).toBe('function');
   });
 
   it('returns function when called', async () => {
-    const { useViewer } = await import('@/shared/hooks/useViewer');
+    const { useViewer } = await import('@/lib/auth/useViewer');
     // Just checking it exports as function - actual return depends on auth state
     expect(useViewer).toBeDefined();
   });

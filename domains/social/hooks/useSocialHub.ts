@@ -2,7 +2,7 @@ import { getLocale, t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { useViewer } from '@/shared/hooks/useViewer';
+import { useViewer } from '@/lib/auth';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import * as Clipboard from 'expo-clipboard';

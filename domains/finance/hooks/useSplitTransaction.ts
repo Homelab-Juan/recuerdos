@@ -18,9 +18,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import { splitRepository } from "@/lib/repositories/finance/splitRepository";
 import { transactionRepository } from "@/lib/repositories/finance/transactionRepository";
-import { getDb } from "@/lib/db/driver";
-import { financeTransactions } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
 import { useCurrentUserId } from "@/lib/auth";
 import { type Id } from "@/lib/convex/queries";
 
@@ -79,18 +76,12 @@ export class SplitConflictError extends Error {
 
 /**
  * Read the parent transaction's `updatedAt` for ETag conflict checks.
- * Queries the raw drizzle table directly since `transactionRepository.getById`
- * returns a `TransactionRow` that intentionally omits `updatedAt`.
+ * Goes through `transactionRepository.getUpdatedAtByConvexId` because
+ * `transactionRepository.getById` returns a `TransactionRow` that
+ * intentionally omits `updatedAt`.
  */
 async function getParentUpdatedAt(transactionId: string): Promise<number> {
-  const db = await getDb()
-  const row = await db
-    .select({ updatedAt: financeTransactions.updatedAt })
-    .from(financeTransactions)
-    .where(eq(financeTransactions.convexId, transactionId))
-    .get()
-  if (!row) throw new Error("Movimiento no encontrado")
-  return row.updatedAt
+  return transactionRepository.getUpdatedAtByConvexId(transactionId)
 }
 
 async function checkParentUpdatedAt(
