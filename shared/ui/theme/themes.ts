@@ -1,5 +1,8 @@
+import { cupcakeBubble, modernBubble, type BubblePalette } from '@/shared/ui/theme/bubbleTokens';
 import { M } from '@/shared/ui/theme/modernTokens';
 import { V, VAction } from '@/shared/ui/theme/victorianTokens';
+
+export type { BubblePalette };
 
 export type ThemeName = 'cupcake' | 'modern';
 
@@ -22,6 +25,7 @@ export type ThemeColors = {
   successSoft: string;
   danger: string;
   dangerSoft: string;
+  warning: string;
   actionEdit: string;
   actionDelete: string;
   surfaceContainerLowest?: string;
@@ -30,14 +34,14 @@ export type ThemeColors = {
   surfaceContainerHigh?: string;
   surfaceContainerHighest?: string;
   surfaceBright?: string;
-  onPrimary?: string;
+  onPrimary: string;
   onSecondary?: string;
   onSecondaryContainer?: string;
   onSurface?: string;
   outline?: string;
   outlineVariant?: string;
   surface?: string;
-  shadow?: string;
+  shadow: string;
 };
 
 type ThemeFonts = {
@@ -50,6 +54,7 @@ type ThemeDefinition = {
   label: string;
   palette: [string, string, string, string, string, string, string];
   colors: ThemeColors;
+  bubble: BubblePalette;
   useWallpaper: boolean;
   fonts?: ThemeFonts;
 };
@@ -77,9 +82,18 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       successSoft: '#E8F0E8',
       danger: '#7F473B',
       dangerSoft: '#F2E6E3',
+      // Amber dark enough for AA body text on cream card/background
+      // (5.7/5.2:1). Previously the only warning-styled line (the sync
+      // stuck-queue notice) rendered in subtext for lack of this key.
+      warning: '#7A5A00',
       actionEdit: VAction.editTint,
       actionDelete: VAction.deleteTint,
+      // White icon/text ink on the goldDark primary fill — the value every
+      // `colors.onPrimary ?? '#fff'` fallback resolved to on cupcake.
+      onPrimary: '#FFFFFF',
+      shadow: '#000000',
     },
+    bubble: cupcakeBubble,
   },
   modern: {
     name: 'modern',
@@ -105,6 +119,8 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       successSoft: M.successSoft,
       danger: M.danger,
       dangerSoft: M.dangerSoft,
+      // Same AA-verified amber as cupcake (5.8/5.6:1 on modern surfaces).
+      warning: '#7A5A00',
       actionEdit: M.actionEdit,
       actionDelete: M.actionDelete,
       surfaceContainerLowest: M.surfaceContainerLowest,
@@ -119,7 +135,9 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       onSurface: M.onSurface,
       outline: M.outline,
       outlineVariant: M.outlineVariant,
+      shadow: '#0f172a',
     },
+    bubble: modernBubble,
     fonts: {
       display: { fontFamily: 'Manrope_700Bold', fontWeight: '700' },
       body: { fontFamily: 'Inter_400Regular', fontWeight: '400' },

@@ -23,6 +23,7 @@
   --color-success-soft: var(--color-success-soft);
   --color-danger: var(--color-danger);
   --color-danger-soft: var(--color-danger-soft);
+  --color-warning: var(--color-warning);
   --color-action-edit: var(--color-action-edit);
   --color-action-delete: var(--color-action-delete);
   --color-surface-container-low: var(--color-surface-container-low);

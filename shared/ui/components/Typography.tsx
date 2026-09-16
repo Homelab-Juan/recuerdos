@@ -5,7 +5,7 @@ import { Text, type TextProps, type TextStyle } from 'react-native';
 type Variant = 'titleXL' | 'titleL' | 'titleM' | 'body' | 'caption' | 'micro';
 
 type TypographyProps = TextProps & {
-  color?: 'text' | 'subtext' | 'primary' | 'danger' | 'success';
+  color?: 'text' | 'subtext' | 'primary' | 'danger' | 'success' | 'warning';
   align?: TextStyle['textAlign'];
 };
 
@@ -68,6 +68,7 @@ function Typography({
     primary: 'text-primary',
     danger: 'text-danger',
     success: 'text-success',
+    warning: 'text-warning',
   };
 
   return (

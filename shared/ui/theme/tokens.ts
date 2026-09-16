@@ -70,6 +70,17 @@ export const shadows: Record<'sm' | 'md' | 'lg', ViewStyle> = {
   },
 };
 
+export const overlay = {
+  /** Drawer/modal backdrop wash (was an inline Sidebar literal). */
+  backdrop: 'rgba(0,0,0,0.36)',
+  /** Hairline divider on card surfaces (was a SummaryBlock literal). */
+  divider: 'rgba(0,0,0,0.06)',
+  /** Pressed-row fill (was a TransactionsSheet literal). */
+  pressed: '#f5f5f5',
+  /** Input top inner shade (was an Input literal). */
+  topShade: 'rgba(0,0,0,0.04)',
+} as const;
+
 export const tokens = {
   spacing,
   radius,
@@ -77,6 +88,7 @@ export const tokens = {
   lineHeights,
   textWeights,
   shadows,
+  overlay,
 } as const;
 
 export type AppTokens = typeof tokens;

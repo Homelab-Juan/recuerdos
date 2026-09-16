@@ -103,6 +103,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         '--color-success-soft': colors.successSoft,
         '--color-danger': colors.danger,
         '--color-danger-soft': colors.dangerSoft,
+        '--color-warning': colors.warning,
         '--color-action-edit': colors.actionEdit,
         '--color-action-delete': colors.actionDelete,
         '--color-surface-container-low': colors.surfaceContainerLow ?? colors.card,
