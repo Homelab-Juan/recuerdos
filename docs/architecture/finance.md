@@ -150,6 +150,7 @@ Explain the diagram: writes always land in SQLite first via the repository (e.g.
 - Share a store with another user — implemented by `StoresScreen` with `ShareEntitySheet`.
 - Share a budget with another user — implemented by `BudgetScreen` with `ShareEntitySheet` via `BudgetTabContent`.
 - Sync the active budget from recurring charges — implemented by `BudgetTabContent` sync action.
+- Auto-create, activate, and sync a default budget when active recurrings exist but no Budget row does (FULL_UI_AUDIT_FINDINGS #7) — implemented by `BudgetScreen` with `useEnsureDefaultBudget` via `budgetRepository.ensureDefaultBudget`.
 - Switch the active budget — implemented by `BudgetScreen` with `BudgetSwitcher`.
 - Set funding-source preferences for monthly funding — implemented by `MonthlyFundingView` with `FundingSourcePreferencesModal`.
 - Create a savings goal from an existing recurring charge — implemented by `WealthScreen` recurring goal picker.

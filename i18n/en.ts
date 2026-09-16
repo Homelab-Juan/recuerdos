@@ -1026,6 +1026,7 @@ const en = {
     budget_create_hint: "Give your budget a name.",
     budget_create_skip_auto: "Start fresh (don't import existing rules)",
     budget_create_placeholder: "Budget name",
+    budget_default_name: "My budget",
     budget_sync: "Sync budget",
     budget_sync_title: "Budget synced",
     budget_sync_success: "Budget rules have been updated with current recurring amounts.",

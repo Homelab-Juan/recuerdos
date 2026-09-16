@@ -13,6 +13,14 @@
 //
 // The create modal starts with an empty name field and a generic hint
 // placeholder (finding #25) — no pre-filled default budget name.
+//
+// Finding #7 (FULL_UI_AUDIT_FINDINGS §4.7): the "no budgets" empty state
+// only renders for genuinely new accounts. `useEnsureDefaultBudget`
+// auto-creates + activates + syncs a default budget when active
+// recurring-derived planning data exists but no Budget row does, so
+// accounts with a live implicit plan see it as a budget row (with
+// working rename/archive) instead of the empty-state CTA. While the
+// check is still settling we render a loading line, never the CTA.
 
 import { Body, Button, IconButton, Micro, TitleM } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
@@ -29,6 +37,7 @@ import {
   useArchiveBudget,
   useBudgets,
   useDuplicateBudget,
+  useEnsureDefaultBudget,
   useSetActiveBudget,
   useSyncBudgetWithRecurrings,
   useUpdateBudget,
@@ -155,8 +164,9 @@ export function BudgetTabContent() {
   // border; lucide icon `color` props take strings, not vars.
   const { colors } = useTheme();
   const viewer = useViewer();
-  const { budgets } = useBudgets();
+  const { budgets, isLoading } = useBudgets();
   const { active } = useActiveBudgetRow();
+  const { ensured } = useEnsureDefaultBudget();
   const { setActiveBudget } = useSetActiveBudget();
   const syncBudget = useSyncBudgetWithRecurrings();
   const [createOpen, setCreateOpen] = useState(false);
@@ -225,6 +235,10 @@ export function BudgetTabContent() {
 
   const items = budgets ?? [];
   const isEmpty = items.length === 0;
+  // Finding #7: never show the "create your first" CTA while the default
+  // budget check is still settling or the list is still loading — an
+  // account with a live implicit plan must not see it, even transiently.
+  const isResolving = isLoading || !ensured;
 
   return (
     <View style={styles.container}>
@@ -239,7 +253,11 @@ export function BudgetTabContent() {
           fullWidth={false}
         />
       </View>
-      {isEmpty ? (
+      {isResolving ? (
+        <View style={styles.emptyState}>
+          <Micro color="subtext">{t('common.loading')}</Micro>
+        </View>
+      ) : isEmpty ? (
         <View style={styles.emptyState}>
           <Micro color="subtext">{t('finance.no_budgets')}</Micro>
         </View>
