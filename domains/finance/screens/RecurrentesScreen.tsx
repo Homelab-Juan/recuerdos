@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { useFontScale } from '@/shared/hooks';
+import { useFontScale, useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { useViewer } from '@/lib/auth';
 import { Badge, Body, Button, Caption, EmptyState, IconButton, ScreenSkeleton, TitleM } from '@/shared/ui/components';
 import { SortableList } from '@/shared/ui/components/SortableList';
@@ -38,6 +38,7 @@ import { usePersistedOrder } from '../hooks/usePersistedOrder';
 import { drawdownOfferFor, formatFinanceAmount, formatFinanceSignedAmount, nextOccurrenceForLoan, nextOccurrenceForRecurring } from '../utils';
 import { useAnnualProvisioning } from '../hooks/useAnnualProvisioning';
 import { AnnualProvisioningCard } from '../components/AnnualProvisioningCard';
+import { groupRecurringItems, normalizeRecurringToMonthly } from '../utils/recurringGroups';
 
 type UnifiedItem = {
   type: 'recurring' | 'loan';
@@ -46,6 +47,10 @@ type UnifiedItem = {
   loan?: LoanRow;
   isShared: boolean;
 };
+
+function planningItemKey(item: UnifiedItem): string {
+  return item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`;
+}
 
 function buildUnifiedList(
   recurringRows: RecurringRow[],
@@ -190,27 +195,6 @@ function getFrequencyLabel(recurring: RecurringRow): string {
     }
     default:
       return `${t('finance.frequency_monthly')} · ${t('finance.day')} ${recurring.dayOfMonth}`;
-  }
-}
-
-function normalizeToMonthly(recurring: RecurringRow): number {
-  switch (recurring.frequency) {
-    case 'daily':
-      return recurring.amount * 30;
-    case 'weekly':
-      return (recurring.amount * 52) / 12;
-    case 'semiMonthly':
-      return recurring.amount * 2;
-    case 'monthly':
-      return recurring.amount;
-    case 'intervalMonths':
-      return recurring.amount / (recurring.interval ?? 2);
-    case 'yearly':
-      return recurring.amount / 12;
-    case 'intervalYears':
-      return recurring.amount / ((recurring.interval ?? 2) * 12);
-    default:
-      return recurring.amount;
   }
 }
 
@@ -673,7 +657,7 @@ export function RecurrentesScreen() {
     let income = 0;
     let expenses = 0;
     for (const r of recurringRows) {
-      const monthly = normalizeToMonthly(r);
+      const monthly = normalizeRecurringToMonthly(r);
       if (r.kind === 'income') {
         income += monthly;
       } else {
@@ -749,6 +733,84 @@ export function RecurrentesScreen() {
     setShowRecurringModal(true);
   };
 
+  // DA2 (FULL_UI_AUDIT_FINDINGS.md §6.1, proposal §6.5): desktop renders the
+  // full content with the card list in a 52/48 two-column layout; narrow
+  // viewports render the mobile summary (3-number totals, deduped entity
+  // list with ×N badges, top-2 loan cards, Ver todo drill-in). Large-font
+  // mode keeps the full stacked content on either width.
+  const { singleColumn } = useResponsiveLayout();
+  const wide = useWideLayout();
+  const isDesktop = wide && !singleColumn;
+  const isSummary = !wide && !singleColumn;
+  const [showFull, setShowFull] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const recurringItems = useMemo(
+    () => filteredList.filter((item) => item.type === 'recurring'),
+    [filteredList],
+  );
+  const loanItems = useMemo(
+    () => filteredList.filter((item) => item.type === 'loan'),
+    [filteredList],
+  );
+  const groupedEntities = useMemo(
+    () => groupRecurringItems(sortedList.filter((item) => item.type === 'recurring')),
+    [sortedList],
+  );
+  const topLoans = useMemo(
+    () => sortedList.filter((item) => item.type === 'loan').slice(0, 2),
+    [sortedList],
+  );
+
+  const renderRecurringRow = (item: UnifiedItem, isDragging?: boolean) => {
+    const suppressPress = dragGuardRef.current;
+    const recurring = item.recurring as RecurringRow;
+    return (
+      <View style={{ paddingVertical: 6 }}>
+        <RecurringCardRow
+          recurring={recurring}
+          accountName={accountMap.get(recurring.accountId)}
+          isShared={item.isShared}
+          isDragging={isDragging}
+          suppressPress={suppressPress}
+          onEdit={() => openEditRecurringModal(recurring)}
+          drawOffer={drawOfferFor(recurring)}
+        />
+      </View>
+    );
+  };
+
+  const renderLoanRow = (item: UnifiedItem, isDragging?: boolean) => {
+    const suppressPress = dragGuardRef.current;
+    const loan = item.loan as LoanRow;
+    return (
+      <View style={{ paddingVertical: 6 }}>
+        <LoanProgressCard
+          loan={loan}
+          accountName={accountMap.get(loan.accountId)}
+          isShared={item.isShared}
+          isDragging={isDragging}
+          suppressPress={suppressPress}
+          expanded={expandedLoans[loan.loanId] ?? false}
+          onToggleExpanded={() =>
+            setExpandedLoans((current) => ({
+              ...current,
+              [loan.loanId]: !(current[loan.loanId] ?? false),
+            }))
+          }
+          onEdit={() => openEditLoanModal(loan)}
+          onAmortize={() => setAmortizingLoan(loan)}
+        />
+      </View>
+    );
+  };
+
+  const renderFullRow = (item: UnifiedItem, isDragging?: boolean) =>
+    item.type === 'recurring' ? renderRecurringRow(item, isDragging) : renderLoanRow(item, isDragging);
+
+  const recurringItemHeight = () => Math.round(PLANNING_ITEM_HEIGHT * fontScale);
+  const loanItemHeight = (item: UnifiedItem) =>
+    Math.round(((expandedLoans[item.loan!.loanId] ?? false) ? 270 : 165) * fontScale);
+
   const handleReorder = useCallback(
     (orderedKeys: string[]) => {
       dragGuardRef.current = true;
@@ -758,6 +820,24 @@ export function RecurrentesScreen() {
     [setPlanningOrder],
   );
 
+  // Desktop 52/48 split shares the single persisted planning order: a drop
+  // inside one column rewrites that column's keys into the positions they
+  // already occupy in the full order, so cross-type interleaving survives.
+  const handleReorderSubset = useCallback(
+    (subsetKeys: string[]) => {
+      const subset = new Set(subsetKeys);
+      const incoming = subsetKeys.values();
+      const merged = sortedList.map((item) => {
+        const key = planningItemKey(item);
+        if (!subset.has(key)) return key;
+        const next = incoming.next();
+        return next.done ? key : next.value;
+      });
+      handleReorder(merged);
+    },
+    [sortedList, handleReorder],
+  );
+
   const sortPlanning = useCallback(
     (direction: 'high' | 'low') => {
       const sorted = [...baseList].sort((a, b) => {
@@ -765,14 +845,60 @@ export function RecurrentesScreen() {
         const bVal = b.type === 'loan' ? (b.loan?.currentInstallment ?? 0) : (b.recurring?.amount ?? 0);
         return direction === 'high' ? bVal - aVal : aVal - bVal;
       });
-      setPlanningOrder(
-        sorted.map((item) =>
-          item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`,
-        ),
-      );
+      setPlanningOrder(sorted.map(planningItemKey));
     },
     [baseList, setPlanningOrder],
   );
+
+  // Shared by the full list and the DA2 mobile summary (proposal §6.5 ①).
+  const planningTotalsCard =
+    baseList.length > 0 ? (
+      <View style={styles.topSummaryWrapper}>
+        <View
+          className="border-border bg-card"
+          style={[
+            styles.summaryCard,
+            {
+              shadowColor: colors.shadow,
+            },
+          ]}
+        >
+          <View style={styles.summaryCol}>
+            <Caption color="subtext" style={styles.summaryLabel}>
+              {t('finance.total_recurring_income').toUpperCase()}
+            </Caption>
+            <Body className="text-success" style={styles.summaryTotalAmount}>
+              {formatFinanceAmount(planningTotals.income)}
+            </Body>
+          </View>
+
+          <View className="bg-border" style={styles.summaryDivider} />
+
+          <View style={styles.summaryCol}>
+            <Caption color="subtext" style={styles.summaryLabel}>
+              {t('finance.total_recurring_expenses').toUpperCase()}
+            </Caption>
+            <Body className="text-danger" style={styles.summaryTotalAmount}>
+              {formatFinanceAmount(planningTotals.expenses)}
+            </Body>
+          </View>
+
+          <View className="bg-border" style={styles.summaryDivider} />
+
+          <View style={styles.summaryCol}>
+            <Caption color="subtext" style={styles.summaryLabel}>
+              {t('finance.net_recurring').toUpperCase()}
+            </Caption>
+            <Body
+              className={planningTotals.net >= 0 ? 'text-success' : 'text-danger'}
+              style={styles.summaryTotalAmount}
+            >
+              {formatFinanceSignedAmount(planningTotals.net)}
+            </Body>
+          </View>
+        </View>
+      </View>
+    ) : null;
 
   if (isLoading) {
     return <ScreenSkeleton rows={5} />;
@@ -793,56 +919,61 @@ export function RecurrentesScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Top Monthly Recurring Summary Card */}
-          {annualProvisioning.data ? <AnnualProvisioningCard data={annualProvisioning.data} /> : null}
-          <RecurringYearGridView data={recurringYearGrid.recurring} categories={categoryTreeForSelector} year={recurringYearGrid.year} />
-          {baseList.length > 0 ? (
-            <View style={styles.topSummaryWrapper}>
-              <View
-                className="border-border bg-card"
-                style={[
-                  styles.summaryCard,
-                  {
-                    shadowColor: colors.shadow,
-                  },
-                ]}
-              >
-                <View style={styles.summaryCol}>
-                  <Caption color="subtext" style={styles.summaryLabel}>
-                    {t('finance.total_recurring_income').toUpperCase()}
-                  </Caption>
-                  <Body className="text-success" style={styles.summaryTotalAmount}>
-                    {formatFinanceAmount(planningTotals.income)}
-                  </Body>
-                </View>
+          {!isSummary || showFull ? (
+            <>
+              {annualProvisioning.data ? <AnnualProvisioningCard data={annualProvisioning.data} /> : null}
+              <RecurringYearGridView data={recurringYearGrid.recurring} categories={categoryTreeForSelector} year={recurringYearGrid.year} />
+            </>
+          ) : null}
+          {planningTotalsCard}
 
-                <View className="bg-border" style={styles.summaryDivider} />
-
-                <View style={styles.summaryCol}>
-                  <Caption color="subtext" style={styles.summaryLabel}>
-                    {t('finance.total_recurring_expenses').toUpperCase()}
-                  </Caption>
-                  <Body className="text-danger" style={styles.summaryTotalAmount}>
-                    {formatFinanceAmount(planningTotals.expenses)}
-                  </Body>
-                </View>
-
-                <View className="bg-border" style={styles.summaryDivider} />
-
-                <View style={styles.summaryCol}>
-                  <Caption color="subtext" style={styles.summaryLabel}>
-                    {t('finance.net_recurring').toUpperCase()}
-                  </Caption>
-                  <Body
-                    className={planningTotals.net >= 0 ? 'text-success' : 'text-danger'}
-                    style={styles.summaryTotalAmount}
+          {isSummary && !showFull ? (
+            <View style={styles.mobileSummary}>
+              {groupedEntities.map((group) => {
+                const first = group.members[0];
+                const recurring = first?.recurring as RecurringRow | undefined;
+                if (!recurring) return null;
+                return (
+                  <Pressable
+                    key={group.key}
+                    className="border-border bg-card"
+                    style={styles.entitySummaryRow}
+                    onPress={() => setExpandedGroups((current) => ({ ...current, [group.key]: !current[group.key] }))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${group.name}, ${formatFinanceAmount(group.monthlyAmount)} ${t('finance.per_month_suffix')}`}
                   >
-                    {formatFinanceSignedAmount(planningTotals.net)}
-                  </Body>
-                </View>
-              </View>
+                    <View style={{ flex: 1 }}>
+                      <Body>{group.name}</Body>
+                      <Caption color="subtext">
+                        {formatFinanceAmount(group.monthlyAmount)} {t('finance.per_month_suffix')}
+                      </Caption>
+                    </View>
+                    {group.count > 1 ? <Badge label={`×${group.count}`} tone="neutral" /> : null}
+                    <Caption color="subtext">{expandedGroups[group.key] ? '−' : '+'}</Caption>
+                  </Pressable>
+                );
+              })}
+
+              {topLoans.map((item) => {
+                const loan = item.loan as LoanRow;
+                return (
+                  <View key={planningItemKey(item)} style={styles.mobileLoanSummary}>
+                    {renderLoanRow(item)}
+                  </View>
+                );
+              })}
+
+              {baseList.length > 0 ? (
+                <Button
+                  label={showFull ? t('finance.view_less') : t('finance.view_all')}
+                  variant="secondary"
+                  onPress={() => setShowFull((current) => !current)}
+                />
+              ) : null}
             </View>
           ) : null}
 
+          {(isDesktop || !isSummary || showFull) && <View style={styles.fullPlanningContent}>
           {/* Filter Chips & Sort */}
           <View style={styles.filterRow}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -901,63 +1032,30 @@ export function RecurrentesScreen() {
           )}
 
           {filteredList.length > 0 && (
-            <SortableList
-              data={filteredList}
-              itemHeight={(item) =>
-                Math.round(
-                  (item.type === 'loan'
-                    ? expandedLoans[item.loan!.loanId]
-                      ? 270
-                      : 165
-                    : PLANNING_ITEM_HEIGHT) * fontScale,
-                )
-              }
-              keyExtractor={(item) =>
-                item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`
-              }
-              onReorder={handleReorder}
-              renderItem={(item, isDragging) => {
-                const suppressPress = dragGuardRef.current;
-                if (item.type === 'recurring') {
-                  const recurring = item.recurring as RecurringRow;
-                  return (
-                    <View style={{ paddingVertical: 6 }}>
-                      <RecurringCardRow
-                        recurring={recurring}
-                        accountName={accountMap.get(recurring.accountId)}
-                        isShared={item.isShared}
-                        isDragging={isDragging}
-                        suppressPress={suppressPress}
-                        onEdit={() => openEditRecurringModal(recurring)}
-                        drawOffer={drawOfferFor(recurring)}
-                      />
-                    </View>
-                  );
-                }
-                const loan = item.loan as LoanRow;
-                return (
-                  <View style={{ paddingVertical: 6 }}>
-                    <LoanProgressCard
-                      loan={loan}
-                      accountName={accountMap.get(loan.accountId)}
-                      isShared={item.isShared}
-                      isDragging={isDragging}
-                      suppressPress={suppressPress}
-                      expanded={expandedLoans[loan.loanId] ?? false}
-                      onToggleExpanded={() =>
-                        setExpandedLoans((current) => ({
-                          ...current,
-                          [loan.loanId]: !(current[loan.loanId] ?? false),
-                        }))
-                      }
-                      onEdit={() => openEditLoanModal(loan)}
-                      onAmortize={() => setAmortizingLoan(loan)}
-                    />
-                  </View>
-                );
-              }}
-            />
+            <View style={isDesktop ? styles.desktopPlanningColumns : undefined}>
+              <View style={isDesktop ? styles.desktopPlanningMain : undefined}>
+                <SortableList
+                  data={isDesktop ? recurringItems : filteredList}
+                  itemHeight={recurringItemHeight}
+                  keyExtractor={planningItemKey}
+                  onReorder={isDesktop ? handleReorderSubset : handleReorder}
+                  renderItem={isDesktop ? renderRecurringRow : renderFullRow}
+                />
+              </View>
+              {isDesktop ? (
+                <View style={styles.desktopPlanningRail}>
+                  <SortableList
+                    data={loanItems}
+                    itemHeight={loanItemHeight}
+                    keyExtractor={planningItemKey}
+                    onReorder={handleReorderSubset}
+                    renderItem={renderLoanRow}
+                  />
+                </View>
+              ) : null}
+            </View>
           )}
+          </View>}
 
           <View style={{ height: 24 }} />
         </ScrollView>
@@ -1114,6 +1212,39 @@ const styles = StyleSheet.create({
   summaryTotalAmount: {
     fontSize: 18,
     fontWeight: '800',
+  },
+  mobileSummary: {
+    gap: 8,
+    marginBottom: 12,
+  },
+  entitySummaryRow: {
+    minHeight: 58,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  mobileLoanSummary: {
+    marginTop: 2,
+  },
+  fullPlanningContent: {
+    width: '100%',
+  },
+  desktopPlanningColumns: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+  },
+  desktopPlanningMain: {
+    flex: 52,
+    minWidth: 0,
+  },
+  desktopPlanningRail: {
+    flex: 48,
+    minWidth: 0,
   },
   yearGridCard: {
     borderWidth: 1,

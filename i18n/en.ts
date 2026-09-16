@@ -630,6 +630,9 @@ const en = {
     overview_view_recurring: "View planning",
     overview_budget_consumed: "of budget consumed",
     overview_recurring_budget_used: "of budget used",
+    overview_month_burn_line: "Expenses {pct}% of income",
+    view_less: "Show less",
+    per_month_suffix: "/mo",
     loan_singular: "Loan",
     transaction_singular: "Transaction",
     name: "Name",
@@ -1211,6 +1214,7 @@ const en = {
     investment_asset_type_other: "Other",
     total_savings: "Total in savings accounts",
     total_investments: "Total in investment accounts",
+    investment_summary_line: "{count} assets · {amount}",
     // ── Reserves (multi-kind generalization of the emergency fund) ──
     reserve_kind_emergency: "Emergency fund",
     reserve_kind_provisioning: "Annual expenses",

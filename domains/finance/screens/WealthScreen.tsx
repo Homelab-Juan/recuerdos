@@ -9,6 +9,7 @@ import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup'
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet'
 import { Screen } from '@/shared/ui/layout'
 import { useTheme } from '@/shared/ui/theme'
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks'
 import { createTabState } from '@/shared/navigation/tabState'
 import { useUrlTab } from '@/shared/navigation/useUrlTab'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
@@ -49,6 +50,15 @@ export function WealthScreen() {
   // shadowColor uses the theme token (no bridge utility for shadows).
   const { colors } = useTheme()
   const { activeIndex: wealthTabIndex, handleChangeTab: handleWealthTabChange } = useUrlTab(WEALTH_TABS, '/finance/wealth')
+  // DA2 (FULL_UI_AUDIT_FINDINGS.md §6.1, proposal §6.4): desktop renders the
+  // full Resumen in a 55/45 two-column layout; narrow viewports render the
+  // mobile summary (totals, top-2 savings cards, investments line, Ver todo
+  // drill-in). Large-font mode keeps the full stacked content on either width.
+  const { singleColumn } = useResponsiveLayout()
+  const wide = useWideLayout()
+  const isDesktop = wide && !singleColumn
+  const isSummary = !wide && !singleColumn
+  const [showFull, setShowFull] = useState(false)
     const { goals, assets, groups, assetContributions, reserves, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, createReserve, topUpEmergencyFund, drawDownFromReserve, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
     useEffect(() => {
       if (!readyMarked.current && !isLoading) {
@@ -177,6 +187,134 @@ export function WealthScreen() {
 
   const freeSavings = Math.max(0, wealthTotals.savingsAccountsTotal - totalAllocatedToGoals);
 
+  // DA2 summary drill-in: opens the same detail sheets as the full cards.
+  const openSavingsItem = (item: SavingsCardItem) => {
+    if (item.kind === 'reserve') {
+      setSelectedReserve(item.reserve)
+    } else if (item.kind === 'goal') {
+      const { goal, current, remaining, percent, plannedMonthly, monthsLeft } = item.progress
+      if (isGeneralSavingsGoal(goal)) {
+        setGoalContribution({ goal, current, remaining, percent, plannedMonthly, monthsLeft })
+      } else {
+        setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })
+      }
+    }
+  }
+
+  // Shared by the full Resumen and the DA2 mobile summary (proposal §6.4 ①).
+  const savingsTotalsCard = (
+    <>
+      {/* Top Savings Summary Card */}
+      {wealthTotals.savingsAccountsTotal > 0 || orderedSavingsGoals.length > 0 ? (
+        <View style={styles.topSummaryWrapper}>
+          <View
+            className="border-border bg-card"
+            style={[
+              styles.summaryCard,
+              {
+                shadowColor: colors.shadow,
+              },
+            ]}
+          >
+            <View style={styles.summaryCol}>
+              <Caption color="subtext" style={styles.summaryLabel}>
+                {t('wealth.total_savings').toUpperCase()}
+              </Caption>
+              <Body className="text-text" style={styles.summaryTotalAmount}>
+                {formatFinanceAmount(wealthTotals.savingsAccountsTotal)}
+              </Body>
+            </View>
+
+            <View className="bg-border" style={styles.summaryDivider} />
+
+            <View style={styles.summaryCol}>
+              <Caption color="subtext" style={styles.summaryLabel}>
+                {t('finance.allocated_to_goals').toUpperCase()}
+              </Caption>
+              <Body className="text-primary" style={styles.summaryTotalAmount}>
+                {formatFinanceAmount(totalAllocatedToGoals)}
+              </Body>
+            </View>
+
+            <View className="bg-border" style={styles.summaryDivider} />
+
+            <View style={styles.summaryCol}>
+              <Caption color="subtext" style={styles.summaryLabel}>
+                {t('finance.free_savings').toUpperCase()}
+              </Caption>
+              <Body className="text-success" style={styles.summaryTotalAmount}>
+                {formatFinanceAmount(freeSavings)}
+              </Body>
+            </View>
+          </View>
+        </View>
+      ) : null}
+    </>
+  )
+
+  // DA2 mobile summary ②: top-2 savings cards, one progress line each.
+  // Tapping opens the same detail sheet as the full card (openSavingsItem).
+  const summaryTopTwo = orderedSavingsGoals.slice(0, 2)
+  const summaryItemKey = (item: SavingsCardItem): string =>
+    item.kind === 'goal'
+      ? String(item.progress.goal.id)
+      : item.kind === 'reserve'
+        ? `reserve-${String(item.reserve.fund.id)}`
+        : 'reserve-provisioning-plan'
+  const renderSummarySavingsItem = (item: SavingsCardItem) => {
+    if (item.kind === 'provisioningPlan') {
+      return (
+        <View key={summaryItemKey(item)} style={styles.goalCardContainer}>
+          <View
+            className="border-border bg-card"
+            style={[styles.itemCard, { shadowColor: colors.shadow }]}
+          >
+            <Body style={styles.itemTitle}>{t('wealth.reserve_kind_provisioning')}</Body>
+            <Caption color="subtext">
+              {`${formatFinanceAmount(item.target)} · ${t('wealth.annual_provisioning_monthly')}: ${formatFinanceAmount(item.pace)}`}
+            </Caption>
+          </View>
+        </View>
+      )
+    }
+    const title = item.kind === 'goal' ? item.progress.goal.name : item.reserve.fund.name
+    const current = item.kind === 'goal' ? item.progress.current : item.reserve.fund.totalAllocated
+    const target = item.kind === 'goal' ? item.progress.goal.targetAmount : item.reserve.fund.targetAmount
+    const percent =
+      item.kind === 'goal'
+        ? Math.min(100, Math.round(item.progress.percent))
+        : target > 0
+          ? Math.min(100, Math.round((current / target) * 100))
+          : 0
+    const showTarget = item.kind !== 'goal' || (!isGeneralSavingsGoal(item.progress.goal) && target > 0)
+    return (
+      <View key={summaryItemKey(item)} style={styles.goalCardContainer}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => openSavingsItem(item)}
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          className="border-border bg-card"
+          style={[styles.itemCard, { shadowColor: colors.shadow }]}
+        >
+          <Body style={styles.itemTitle}>{title}</Body>
+          <Caption color="subtext">
+            {showTarget
+              ? `${formatFinanceAmount(current)} / ${formatFinanceAmount(target)} · ${percent}%`
+              : formatFinanceAmount(current)}
+          </Caption>
+          {showTarget ? (
+            <View style={styles.progressContainer}>
+              <View className="bg-border" style={styles.track}>
+                <View className="bg-primary" style={[styles.bar, { width: `${percent}%` }]} />
+              </View>
+            </View>
+          ) : null}
+        </TouchableOpacity>
+      </View>
+    )
+  }
+
   if (isLoading) {
     return <ScreenSkeleton rows={4} />;
   }
@@ -187,52 +325,65 @@ export function WealthScreen() {
         {/* ─── Resumen tab: Ahorros + Inversiones ─── */}
         <SwipeableTabs.Screen title={t('wealth.summary')}>
           <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-            {annualProvisioning.data && annualProvisioning.data.obligations.length > 0 ? <AnnualProvisioningCard data={annualProvisioning.data} onTopUp={(amount) => { setTopUpPrefill(amount); if (provisioningReserve) setTopUpReserve(provisioningReserve) }} /> : null}
-            {/* Top Savings Summary Card */}
-            {wealthTotals.savingsAccountsTotal > 0 || orderedSavingsGoals.length > 0 ? (
-              <View style={styles.topSummaryWrapper}>
-                <View
-                  className="border-border bg-card"
-                  style={[
-                    styles.summaryCard,
-                    {
-                      shadowColor: colors.shadow,
-                    },
-                  ]}
-                >
-                  <View style={styles.summaryCol}>
-                    <Caption color="subtext" style={styles.summaryLabel}>
-                      {t('wealth.total_savings').toUpperCase()}
-                    </Caption>
-                    <Body className="text-text" style={styles.summaryTotalAmount}>
-                      {formatFinanceAmount(wealthTotals.savingsAccountsTotal)}
-                    </Body>
+            {isSummary && !showFull ? (
+              <>
+                {savingsTotalsCard}
+                {summaryTopTwo.length > 0 ? (
+                  summaryTopTwo.map(renderSummarySavingsItem)
+                ) : (
+                  <View style={styles.emptyContainer}>
+                    <EmptyState
+                      title={t('wealth.no_goals')}
+                      actionLabel={t('wealth.add_goal')}
+                      onAction={openGoalCreate}
+                    />
                   </View>
-
-                  <View className="bg-border" style={styles.summaryDivider} />
-
-                  <View style={styles.summaryCol}>
-                    <Caption color="subtext" style={styles.summaryLabel}>
-                      {t('finance.allocated_to_goals').toUpperCase()}
+                )}
+                <View style={styles.goalList}>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => setShowFull(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('wealth.investments')}
+                    className="border-border bg-card"
+                    style={[styles.itemCard, { shadowColor: colors.shadow }]}
+                  >
+                    <Body style={styles.itemTitle}>{t('wealth.investments').toUpperCase()}</Body>
+                    <Caption color="subtext">
+                      {t('wealth.investment_summary_line', {
+                        count: assets.length,
+                        amount: formatFinanceAmount(wealthTotals.investmentAccountsTotal),
+                      })}
                     </Caption>
-                    <Body className="text-primary" style={styles.summaryTotalAmount}>
-                      {formatFinanceAmount(totalAllocatedToGoals)}
-                    </Body>
-                  </View>
-
-                  <View className="bg-border" style={styles.summaryDivider} />
-
-                  <View style={styles.summaryCol}>
-                    <Caption color="subtext" style={styles.summaryLabel}>
-                      {t('finance.free_savings').toUpperCase()}
-                    </Caption>
-                    <Body className="text-success" style={styles.summaryTotalAmount}>
-                      {formatFinanceAmount(freeSavings)}
-                    </Body>
-                  </View>
+                  </TouchableOpacity>
                 </View>
-              </View>
-            ) : null}
+                <View style={styles.summaryToggleRow}>
+                  <Button
+                    label={t('finance.view_all')}
+                    variant="primary"
+                    fullWidth
+                    onPress={() => setShowFull(true)}
+                    accessibilityLabel={t('finance.view_all')}
+                  />
+                </View>
+              </>
+            ) : (
+              <>
+                {isSummary ? (
+                  <View style={styles.summaryToggleRow}>
+                    <Button
+                      label={t('finance.view_less')}
+                      variant="secondary"
+                      fullWidth={false}
+                      onPress={() => setShowFull(false)}
+                      accessibilityLabel={t('finance.view_less')}
+                    />
+                  </View>
+                ) : null}
+                <View style={isDesktop ? styles.desktopColumns : undefined}>
+                  <View style={isDesktop ? styles.desktopMain : undefined}>
+            {annualProvisioning.data && annualProvisioning.data.obligations.length > 0 ? <AnnualProvisioningCard data={annualProvisioning.data} onTopUp={(amount) => { setTopUpPrefill(amount); if (provisioningReserve) setTopUpReserve(provisioningReserve) }} /> : null}
+            {savingsTotalsCard}
 
             {/* Savings Goals Section Header */}
             <View style={styles.sectionHeader}>
@@ -699,7 +850,8 @@ export function WealthScreen() {
                 />
               </View>
             )}
-
+                  </View>
+                  <View style={isDesktop ? styles.desktopRail : undefined}>
             {/* Investments Section */}
             {wealthTotals.investmentAccountsTotal > 0 || assets.length > 0 ? (
               <View style={styles.topSummaryWrapper}>
@@ -830,6 +982,10 @@ export function WealthScreen() {
                   </View>
                 ))}
               </View>
+            )}
+                  </View>
+                </View>
+              </>
             )}
           </Screen>
         </SwipeableTabs.Screen>
@@ -1182,6 +1338,22 @@ const styles = StyleSheet.create({
   priorityNumber: {
     width: 24,
     fontWeight: '700',
+  },
+  desktopColumns: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+  },
+  desktopMain: {
+    flex: 55,
+  },
+  desktopRail: {
+    flex: 45,
+  },
+  summaryToggleRow: {
+    paddingHorizontal: 12,
+    marginBottom: 12,
+    marginTop: 4,
   },
   totalRow: {
     flexDirection: 'row',

@@ -1,13 +1,13 @@
 import { useHomeData } from './hooks/useHomeData';
-import { useResponsiveLayout } from '@/shared/hooks';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { ProtectedRoute } from '@/lib/auth/authClient';
-import { Body, DataCard, DataCardSection, StatCard, StatIcon } from '@/shared/ui/components';
+import { Body, Button, DataCard, DataCardSection, StatCard, StatIcon } from '@/shared/ui/components';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View, type ViewStyle } from 'react-native';
 import { t } from '@/i18n';
 import '../../global.css';
 
@@ -33,10 +33,17 @@ function HomeScreenContent() {
   const router = useRouter();
   const { colors } = useTheme();
   const { singleColumn } = useResponsiveLayout();
-  const statCardStyle = [
-    styles.statCard,
-    singleColumn ? { width: '100%' as const } : { width: '48%' as const },
-  ];
+  // DA2 (FULL_UI_AUDIT_FINDINGS.md §6.1): desktop renders the full dashboard
+  // in columns; narrow viewports render the mobile summary with drill-in.
+  // Large-font accessibility mode keeps the full stacked content (nothing is
+  // ever hidden there) on either width.
+  const wide = useWideLayout();
+  const isDesktop = wide && !singleColumn;
+  const isSummary = !wide && !singleColumn;
+  let statCardWidth: '23%' | '48%' | '100%' = '48%';
+  if (singleColumn) statCardWidth = '100%';
+  if (isDesktop) statCardWidth = '23%';
+  const statCardStyle = [styles.statCard, { width: statCardWidth }];
 
   // activityCards is already scope-masked by useHomeData (returns '—' when stale).
   const { financeDashboard, hasFinanceData, formatAmount, activityCards } = useHomeData();
@@ -64,8 +71,46 @@ function HomeScreenContent() {
   const totalDangerColor = colors.danger;
   const totalLabelColor = colors.text;
 
-  return (
-    <Screen scrollable safeAreaEdges={['left', 'right']}>
+  const helpSheet = (
+    <Sheet
+      visible={helpStat !== null}
+      onClose={() => setHelpStat(null)}
+      title={activeHelp?.title ?? ''}
+      mode="single"
+      footerActions={{ action: { label: t('common.close'), onPress: () => setHelpStat(null) } }}
+    >
+      <Body color="subtext">{activeHelp?.body ?? ''}</Body>
+    </Sheet>
+  );
+
+  if (isSummary) {
+    return (
+      <Screen scrollable safeAreaEdges={['left', 'right']}>
+        <MonthSummarySection
+          setHelpStat={setHelpStat}
+          amount={amount}
+          hasFinanceData={hasFinanceData}
+          summary={summary}
+          expenseDangerColor={colors.danger}
+          router={router}
+        />
+        <NetWorthSummaryLine
+          amount={amount}
+          hasFinanceData={hasFinanceData}
+          netWorth={netWorth}
+          totalLabelColor={totalLabelColor}
+          totalDangerColor={totalDangerColor}
+          router={router}
+        />
+        <ActivitySummarySection activityCards={activityCards as readonly ActivityCardModel[]} />
+        <QuickActionsSingleSection router={router} />
+        {helpSheet}
+      </Screen>
+    );
+  }
+
+  const fullContent = (
+    <>
       <TotalSection
         statCardStyle={statCardStyle}
         setHelpStat={setHelpStat}
@@ -85,21 +130,34 @@ function HomeScreenContent() {
         expenseDangerColor={colors.danger}
         creditPrimaryColor={colors.primary}
       />
-      <ActivitySection
-        activityCards={activityCards as readonly ActivityCardModel[]}
-        singleColumn={singleColumn}
-      />
-      <QuickActionsSection router={router} singleColumn={singleColumn} />
+      {isDesktop ? (
+        <View style={styles.desktopRow}>
+          <View style={styles.desktopCol}>
+            <ActivitySection
+              activityCards={activityCards as readonly ActivityCardModel[]}
+              singleColumn
+            />
+          </View>
+          <View style={styles.desktopCol}>
+            <QuickActionsSection router={router} singleColumn />
+          </View>
+        </View>
+      ) : (
+        <>
+          <ActivitySection
+            activityCards={activityCards as readonly ActivityCardModel[]}
+            singleColumn={singleColumn}
+          />
+          <QuickActionsSection router={router} singleColumn={singleColumn} />
+        </>
+      )}
+    </>
+  );
 
-      <Sheet
-        visible={helpStat !== null}
-        onClose={() => setHelpStat(null)}
-        title={activeHelp?.title ?? ''}
-        mode="single"
-        footerActions={{ action: { label: t('common.close'), onPress: () => setHelpStat(null) } }}
-      >
-        <Body color="subtext">{activeHelp?.body ?? ''}</Body>
-      </Sheet>
+  return (
+    <Screen scrollable safeAreaEdges={['left', 'right']}>
+      {isDesktop ? <View style={styles.desktopWrap}>{fullContent}</View> : fullContent}
+      {helpSheet}
     </Screen>
   );
 }
@@ -356,6 +414,166 @@ export function HomeScreen() {
   );
 }
 
+// ─── DA2 mobile summary (UI_DATA_BOUNDARY_AND_RESPONSIVE_PROPOSAL.md §6.1) ───
+// Narrow viewports show only the populated, useful numbers in this order:
+// ① MES (Ingresos + Gastos) + open-finance CTA; ② NET WORTH as a single line
+// (tap → /finance); ③ ACTIVITY as 2 side-by-side tiles with 1 metric each;
+// ④ QUICK ACTIONS as the single add-transaction tile. The `?` help affordances
+// survive on the visible cards; everything else lives one tap away in /finance.
+
+type MonthSummarySectionProps = {
+  setHelpStat: (key: StatCardKey) => void;
+  amount: (n: number) => string;
+  hasFinanceData: boolean;
+  summary: MonthSectionSummary;
+  expenseDangerColor: string;
+  router: ReturnType<typeof useRouter>;
+};
+
+function MonthSummarySection({
+  setHelpStat,
+  amount,
+  hasFinanceData,
+  summary,
+  expenseDangerColor,
+  router,
+}: MonthSummarySectionProps) {
+  const transactionsRoute = '/finance/transactions';
+  const { colors } = useTheme();
+  const fullWidth = [styles.statCard, styles.statCardFull];
+  return (
+    <DataCardSection style={styles.monthCard} density="compact">
+      <View style={styles.sectionHeader}>
+        <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.month').toUpperCase()}</Body>
+      </View>
+      <View style={styles.summaryGrid}>
+        <StatCard
+          density="compact"
+          leading={<StatIcon emoji="📥" />}
+          label={t('finance.income').toUpperCase()}
+          value={hasFinanceData ? amount(summary?.effectiveIncome ?? 0) : '—'}
+          labelNumberOfLines={2}
+          valueNumberOfLines={2}
+          cardStyle={fullWidth}
+          contentAlign="center"
+          infoAction={{ onPress: () => setHelpStat('income'), accessibilityLabel: t('common.more_info_about', { name: t('finance.income') }) }}
+        />
+        <StatCard
+          density="compact"
+          leading={<StatIcon emoji="📤" />}
+          label={t('finance.expense').toUpperCase()}
+          value={hasFinanceData ? amount(summary?.effectiveExpense ?? 0) : '—'}
+          valueColor={expenseDangerColor}
+          labelNumberOfLines={2}
+          valueNumberOfLines={2}
+          cardStyle={fullWidth}
+          contentAlign="center"
+          infoAction={{ onPress: () => setHelpStat('expense'), accessibilityLabel: t('common.more_info_about', { name: t('finance.expense') }) }}
+        />
+      </View>
+      <View style={styles.summaryCta}>
+        <Button
+          label={t('home.quick_actions.open_finance')}
+          variant="primary"
+          fullWidth
+          onPress={() => router.push(transactionsRoute as any)}
+          accessibilityLabel={t('home.quick_actions.open_finance')}
+        />
+      </View>
+    </DataCardSection>
+  );
+}
+
+type NetWorthSummaryLineProps = {
+  amount: (n: number) => string;
+  hasFinanceData: boolean;
+  netWorth: number;
+  totalLabelColor: string;
+  totalDangerColor: string;
+  router: ReturnType<typeof useRouter>;
+};
+
+function NetWorthSummaryLine({
+  amount,
+  hasFinanceData,
+  netWorth,
+  totalLabelColor,
+  totalDangerColor,
+  router,
+}: NetWorthSummaryLineProps) {
+  const { colors } = useTheme();
+  return (
+    <DataCardSection style={styles.monthCard} density="compact">
+      <TouchableOpacity
+        onPress={() => router.push('/finance')}
+        accessibilityRole="button"
+        accessibilityLabel={t('home.quick_actions.open_finance')}
+        style={styles.netWorthLine}
+      >
+        <Body style={[styles.sectionLabel, { color: colors.subtext }]}>
+          {t('home.stats.title').toUpperCase()}
+        </Body>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[styles.totalAmount, { color: netWorth < 0 ? totalDangerColor : totalLabelColor }]}
+        >
+          {hasFinanceData ? amount(netWorth) : '—'}
+        </Text>
+      </TouchableOpacity>
+    </DataCardSection>
+  );
+}
+
+function ActivitySummarySection({ activityCards }: { activityCards: readonly ActivityCardModel[] }) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  return (
+    <DataCardSection style={styles.activitySection} density="compact">
+      <View style={styles.sectionHeader}>
+        <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('home.activity.title').toUpperCase()}</Body>
+      </View>
+      <View style={styles.activityGrid}>
+        {activityCards.map((card) => (
+          <View key={card.id} style={[styles.activityTile, styles.tilePair]}>
+            <DataCard
+              title={card.title}
+              subtitle={card.subtitle}
+              meta={card.metrics.slice(0, 1).map((metric) => ({ label: metric.label, value: metric.value }))}
+              onPress={() => router.push(card.href as any)}
+              accessibilityLabel={card.title}
+              density="compact"
+            />
+          </View>
+        ))}
+      </View>
+    </DataCardSection>
+  );
+}
+
+function QuickActionsSingleSection({ router }: { router: ReturnType<typeof useRouter> }) {
+  const { colors } = useTheme();
+  return (
+    <DataCardSection style={styles.activitySection} density="compact">
+      <View style={styles.sectionHeader}>
+        <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('home.quick_actions.title').toUpperCase()}</Body>
+      </View>
+      <View style={styles.quickActionsGrid}>
+        <View style={[styles.activityTile, styles.tileSingle]}>
+          <DataCard
+            title={t('home.quick_actions.add_transaction')}
+            subtitle={t('home.quick_actions.add_transaction_help')}
+            onPress={() => router.push('/finance')}
+            accessibilityLabel={t('home.quick_actions.add_transaction')}
+            density="compact"
+          />
+        </View>
+      </View>
+    </DataCardSection>
+  );
+}
+
 const styles = StyleSheet.create({
   totalCard: { marginHorizontal: 12, marginBottom: 12, borderRadius: 16 },
   totalHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', rowGap: 4, columnGap: 8, paddingHorizontal: 8, paddingTop: 0, paddingBottom: 6 },
@@ -373,4 +591,11 @@ const styles = StyleSheet.create({
   activityTile: { flexGrow: 1 },
   tilePair: { width: '48%' },
   tileSingle: { width: '100%' },
+  desktopWrap: { width: '100%', maxWidth: 960, alignSelf: 'center' },
+  desktopRow: { flexDirection: 'row', gap: 16 },
+  desktopCol: { flex: 1 },
+  statCardFull: { width: '100%' },
+  summaryGrid: { paddingHorizontal: 4, paddingBottom: 4, gap: 6 },
+  summaryCta: { paddingHorizontal: 4, paddingBottom: 4, paddingTop: 6 },
+  netWorthLine: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', rowGap: 4, columnGap: 8, paddingHorizontal: 8, paddingVertical: 4 },
 });

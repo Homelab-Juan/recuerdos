@@ -71,4 +71,29 @@ describe('HomeScreen dashboard contract', () => {
     expect(hookSource).toContain('metrics: scopeIsCurrent ? card.metrics : card.metrics.map');
     expect(hookSource).toContain('!scopeIsCurrent || financeDashboard === undefined');
   });
+
+  it('renders the DA2 mobile summary (MES pair + net-worth line + compact activity + single quick action)', () => {
+    expect(source).toContain('useWideLayout');
+    expect(source).toContain('isSummary');
+    expect(source).toContain('MonthSummarySection');
+    expect(source).toContain('NetWorthSummaryLine');
+    expect(source).toContain('ActivitySummarySection');
+    expect(source).toContain('QuickActionsSingleSection');
+    expect(source).toContain('metrics.slice(0, 1)');
+  });
+
+  it('drills the summary into /finance (month CTA, net-worth line, compact tiles)', () => {
+    expect(source).toContain("router.push('/finance')");
+    expect(source).toContain('home.quick_actions.open_finance');
+    expect(source).toContain('card.href as any');
+  });
+
+  it('renders the DA2 desktop rendition (4-across stats, centered column, side-by-side sections)', () => {
+    expect(source).toContain('isDesktop');
+    expect(source).toContain('desktopWrap');
+    expect(source).toContain('desktopRow');
+    expect(source).toContain('desktopCol');
+    expect(source).toContain('maxWidth: 960');
+    expect(source).toContain("'23%'");
+  });
 });

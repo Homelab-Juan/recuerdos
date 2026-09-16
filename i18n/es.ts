@@ -632,6 +632,9 @@ const es = {
     overview_view_recurring: "Ver planificación",
     overview_budget_consumed: "del presupuesto consumido",
     overview_recurring_budget_used: "del presupuesto usado",
+    overview_month_burn_line: "Gastos {pct}% de ingresos",
+    view_less: "Ver menos",
+    per_month_suffix: "/mes",
     loan_singular: "Préstamo",
     transaction_singular: "Transacción",
     name: "Nombre",
@@ -1213,6 +1216,7 @@ const es = {
     investment_asset_type_other: "Otro",
     total_savings: "Total en cuentas de ahorro",
     total_investments: "Total en cuentas de inversión",
+    investment_summary_line: "{count} activos · {amount}",
     // ── Reserves (multi-kind generalization of the emergency fund) ──
     reserve_kind_emergency: "Fondo de emergencia",
      reserve_kind_provisioning: "Gastos anuales",

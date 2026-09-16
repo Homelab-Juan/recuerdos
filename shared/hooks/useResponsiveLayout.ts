@@ -1,9 +1,18 @@
 import { useWindowDimensions } from 'react-native';
-import { SCALING_CONSTANTS } from '../utils/scaling';
+import { SCALING_CONSTANTS, isWideLayoutWidth, WIDE_LAYOUT_BREAKPOINT } from '../utils/scaling';
+
+export { isWideLayoutWidth, WIDE_LAYOUT_BREAKPOINT };
 
 /**
- * Returns viewport dimensions and layout flags for adaptive rendering.
+ * True when the viewport deserves the desktop dashboard rendition.
+ * Screens combine it with `useResponsiveLayout().singleColumn` so large-font
+ * accessibility mode keeps the full stacked content instead of the summary:
+ * `isDesktop = wide && !singleColumn`, `isSummary = !wide && !singleColumn`.
  */
+export function useWideLayout(): boolean {
+  const { width } = useWindowDimensions();
+  return isWideLayoutWidth(width);
+}
 export function useResponsiveLayout() {
   const { width, height, fontScale } = useWindowDimensions();
 

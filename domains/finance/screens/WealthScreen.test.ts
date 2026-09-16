@@ -177,4 +177,25 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('setTopUpPrefill(flag.gap)')
     expect(SOURCE).toContain('prefillAmount={topUpPrefill}')
   })
+
+  it('renders the DA2 mobile summary (totals, top-2 savings cards, investments line, Ver todo)', () => {
+    expect(SOURCE).toContain('useWideLayout')
+    expect(SOURCE).toContain('isSummary')
+    expect(SOURCE).toContain('savingsTotalsCard')
+    expect(SOURCE).toContain('summaryTopTwo')
+    expect(SOURCE).toContain('renderSummarySavingsItem')
+    expect(SOURCE).toContain('openSavingsItem')
+    expect(SOURCE).toContain("t('wealth.investment_summary_line'")
+    expect(SOURCE).toContain("t('finance.view_all')")
+    expect(SOURCE).toContain("t('finance.view_less')")
+  })
+
+  it('renders the DA2 desktop rendition (55/45 two-column full detail)', () => {
+    expect(SOURCE).toContain('isDesktop')
+    expect(SOURCE).toContain('desktopColumns')
+    expect(SOURCE).toContain('desktopMain')
+    expect(SOURCE).toContain('desktopRail')
+    expect(SOURCE).toContain('flex: 55')
+    expect(SOURCE).toContain('flex: 45')
+  })
 })

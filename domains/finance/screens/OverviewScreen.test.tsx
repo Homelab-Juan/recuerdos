@@ -26,7 +26,9 @@ describe('Overview screen visual contract', () => {
 
   it('renders the consolidated hero financial health card without redundant top summary bar', () => {
     expect(source).not.toContain('topSummaryWrapper');
-    expect(source).not.toContain('summaryCard');
+    // DA2 mobile summary (proposal §6.2) intentionally introduces a compact
+    // styles.summaryCard for narrow viewports — distinct from the legacy bar.
+    expect(source).toContain('styles.summaryCard');
     expect(source).toContain('finance.total_balance');
     expect(source).toContain('finance.total');
     expect(source).toContain('finance.balance_checking_net');
@@ -82,6 +84,24 @@ describe('Overview screen visual contract', () => {
     expect(source).toMatch(/isLoading\s*&&\s*!hasData[\s\S]*?<ScreenSkeleton\s+rows=\{3\}\s*\/>/);
   });
 
+  it('renders the DA2 mobile summary (SALDO TOTAL + Disponible, burn line, last-3 rows, Ver todo)', () => {
+    expect(source).toContain('useWideLayout');
+    expect(source).toContain('isSummary');
+    expect(source).toContain('OverviewSummary');
+    expect(source).toContain('finance.overview_month_burn_line');
+    expect(source).toContain('recentTransactions.slice(0, 3)');
+    expect(source).toContain("router.push('/finance?tab=movements'");
+    expect(source).toContain("t('finance.view_all')");
+    expect(source).toContain("t('finance.view_less')");
+  });
+
+  it('renders the DA2 desktop rendition (62/38 two-column full detail)', () => {
+    expect(source).toContain('isDesktop');
+    expect(source).toContain('desktopMain');
+    expect(source).toContain('desktopRail');
+    expect(source).toContain('flex: 62');
+    expect(source).toContain('flex: 38');
+  });
   it('reduces the help map to 8 keys (no savings/investments/fijos/recurring_budget entries)', () => {
     const helpBlock = source.match(/activeHelp\s*=\s*helpStat[\s\S]*\}\s+as\s+Record/);
     expect(helpBlock).not.toBeNull();

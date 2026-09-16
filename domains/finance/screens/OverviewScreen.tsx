@@ -1,7 +1,9 @@
 import { t } from '@/i18n';
 import {
   Body,
+  Button,
   Caption,
+  DataCard,
   DataCardSection,
   IconButton,
   Micro,
@@ -11,6 +13,7 @@ import {
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -24,8 +27,9 @@ import {
 } from 'lucide-react-native';
 import { BudgetCalendarView, FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
-import { useFinanceOverview, useMonthlyPlanning, useOpenBillingCycles } from '../hooks';
-import { formatFinanceAmount, formatFinanceMonthLabel, formatFinanceSignedAmount } from '../utils';
+import { useFinanceOverview, useFinanceOverviewData, useMonthlyPlanning, useOpenBillingCycles } from '../hooks';
+import { formatFinanceAmount, formatFinanceMonthLabel, formatFinanceSignedAmount, formatFinanceTransactionAmount } from '../utils';
+import type { FinanceTransactionRowItem } from '../types/finance.types';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 
@@ -66,6 +70,18 @@ export function OverviewScreen() {
   const [helpStat, setHelpStat] = useState<string | null>(null);
   const [calendarVisible, setCalendarVisible] = useState(false);
   const monthlyPlanning = useMonthlyPlanning(overview.monthKey);
+  // DA2 (FULL_UI_AUDIT_FINDINGS.md §6.1, proposal §6.2): desktop renders the
+  // full dashboard in a 62/38 two-column layout; narrow viewports render the
+  // mobile summary (SALDO TOTAL + Disponible, month burn line, last 3
+  // movements, Ver todo drill-in). Large-font mode keeps the full stacked
+  // content on either width.
+  const { singleColumn } = useResponsiveLayout();
+  const wide = useWideLayout();
+  const isDesktop = wide && !singleColumn;
+  const isSummary = !wide && !singleColumn;
+  const [showFull, setShowFull] = useState(false);
+  const { recentTransactions } = useFinanceOverviewData(overview.monthKey);
+  const recentRows = recentTransactions.slice(0, 3);
   const activeHelp = helpStat
     ? ({
         checking: { title: t('finance.balance_checking'), body: t('finance.balance_checking_help') },
@@ -86,20 +102,20 @@ export function OverviewScreen() {
 
   if (isLoading && !hasData) return <ScreenSkeleton rows={3} />;
 
-  return (
-    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-      <View style={styles.monthNavWrapper}>
-        <FinanceDatePicker
-          monthKey={overview.monthKey}
-          onPrevMonth={overview.handlePrevMonth}
-          onNextMonth={overview.handleNextMonth}
-          onPrevYear={overview.handlePrevYear}
-          onNextYear={overview.handleNextYear}
-        />
-      </View>
+  const monthNav = (
+    <View style={styles.monthNavWrapper}>
+      <FinanceDatePicker
+        monthKey={overview.monthKey}
+        onPrevMonth={overview.handlePrevMonth}
+        onNextMonth={overview.handleNextMonth}
+        onPrevYear={overview.handlePrevYear}
+        onNextYear={overview.handleNextYear}
+      />
+    </View>
+  );
 
-      {/* Hero Financial Health / Net Worth card */}
-      <DataCardSection style={styles.sectionCard} density="compact">
+  const heroCard = (
+    <DataCardSection style={styles.sectionCard} density="compact">
         <View style={styles.cardHeader}>
           <View style={styles.headerLeft}>
             <View style={styles.iconBadge} className="bg-input-bg">
@@ -163,8 +179,9 @@ export function OverviewScreen() {
           </View>
         </View>
       </DataCardSection>
+    );
 
-      {/* MES section card */}
+    const monthCard = (
       <DataCardSection style={styles.sectionCard} density="compact">
         <TouchableOpacity
           onPress={() => setCalendarVisible(true)}
@@ -220,8 +237,9 @@ export function OverviewScreen() {
           </View>
         </View>
       </DataCardSection>
+    );
 
-      {/* PRÉSTAMOS section card */}
+    const loansCard = (
       <DataCardSection style={styles.sectionCard} density="compact">
         <View style={styles.cardHeader}>
           <View style={styles.headerLeft}>
@@ -259,8 +277,9 @@ export function OverviewScreen() {
           </View>
         </View>
       </DataCardSection>
+    );
 
-      {/* RECURRENTES section card */}
+    const recurringCard = (
       <DataCardSection style={styles.sectionCard} density="compact">
         <View style={styles.cardHeader}>
           <View style={styles.headerLeft}>
@@ -311,20 +330,196 @@ export function OverviewScreen() {
           </View>
         </View>
       </DataCardSection>
+    );
 
-      <Sheet
-        visible={helpStat !== null}
-        onClose={() => setHelpStat(null)}
-        title={activeHelp?.title ?? ''}
-        mode="single"
-        footerActions={{ action: { label: t('common.close'), onPress: () => setHelpStat(null) } }}
-      >
-        <Body color="subtext">{activeHelp?.body ?? ''}</Body>
-      </Sheet>
-      <Sheet visible={calendarVisible} onClose={() => setCalendarVisible(false)} title={t('finance.monthly_calendar')} subtitle={formatFinanceMonthLabel(overview.monthKey, 'long')} mode="single" scrollable maxHeight={700} footerActions={{ action: { label: t('common.close'), onPress: () => setCalendarVisible(false) } }}>
-        {monthlyPlanning.isLoading && !monthlyPlanning.model ? <ScreenSkeleton rows={5} showHeader={false} /> : monthlyPlanning.error ? <Body color="danger" accessibilityRole="alert">{resolveErrorMessage(monthlyPlanning.error)}</Body> : monthlyPlanning.model ? <BudgetCalendarView model={monthlyPlanning.model} /> : <Body color="subtext">{t('finance.monthly_planning_empty')}</Body>}
-      </Sheet>
+  const helpSheet = (
+    <Sheet
+      visible={helpStat !== null}
+      onClose={() => setHelpStat(null)}
+      title={activeHelp?.title ?? ''}
+      mode="single"
+      footerActions={{ action: { label: t('common.close'), onPress: () => setHelpStat(null) } }}
+    >
+      <Body color="subtext">{activeHelp?.body ?? ''}</Body>
+    </Sheet>
+  );
+  const calendarSheet = (
+    <Sheet visible={calendarVisible} onClose={() => setCalendarVisible(false)} title={t('finance.monthly_calendar')} subtitle={formatFinanceMonthLabel(overview.monthKey, 'long')} mode="single" scrollable maxHeight={700} footerActions={{ action: { label: t('common.close'), onPress: () => setCalendarVisible(false) } }}>
+      {monthlyPlanning.isLoading && !monthlyPlanning.model ? <ScreenSkeleton rows={5} showHeader={false} /> : monthlyPlanning.error ? <Body color="danger" accessibilityRole="alert">{resolveErrorMessage(monthlyPlanning.error)}</Body> : monthlyPlanning.model ? <BudgetCalendarView model={monthlyPlanning.model} /> : <Body color="subtext">{t('finance.monthly_planning_empty')}</Body>}
+    </Sheet>
+  );
+
+  const fullStack = (
+    <>
+      {heroCard}
+      {monthCard}
+      {loansCard}
+      {recurringCard}
+    </>
+  );
+
+  if (isSummary && !showFull) {
+    return (
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        {monthNav}
+        <OverviewSummary
+          netWorth={netWorth}
+          availableAfterObligations={availableAfterObligations}
+          monthBudgetConsumedPct={monthBudgetConsumedPct}
+          monthOverBudget={monthOverBudget}
+          recentRows={recentRows}
+          hasData={hasData}
+          signedAmount={signedAmount}
+          router={router}
+          onShowFull={() => setShowFull(true)}
+        />
+        {helpSheet}
+        {calendarSheet}
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+      {monthNav}
+      {isSummary ? (
+        <>
+          <View style={styles.summaryToggleRow}>
+            <Button
+              label={t('finance.view_less')}
+              variant="secondary"
+              fullWidth={false}
+              onPress={() => setShowFull(false)}
+              accessibilityLabel={t('finance.view_less')}
+            />
+          </View>
+          {fullStack}
+        </>
+      ) : isDesktop ? (
+        <View style={styles.desktopWrap}>
+          <View style={styles.desktopRow}>
+            <View style={styles.desktopMain}>
+              {heroCard}
+              {monthCard}
+            </View>
+            <View style={styles.desktopRail}>
+              {loansCard}
+              {recurringCard}
+            </View>
+          </View>
+        </View>
+      ) : (
+        fullStack
+      )}
+      {helpSheet}
+      {calendarSheet}
     </Screen>
+  );
+}
+
+// ─── DA2 mobile summary (UI_DATA_BOUNDARY_AND_RESPONSIVE_PROPOSAL.md §6.2) ───
+// Narrow viewports show, in order: ① SALDO TOTAL + Disponible; ② the month
+// burn bar as one line; ③ the last 3 Movimientos rows (name + amount only —
+// running balance and badges stay in the full Movimientos tab); ④ Ver todo,
+// which expands the current full Resumen inline. Drill-in: a row opens the
+// Movimientos tab; Ver cuentas / Ver préstamos / Ver planificación arrows
+// stay in the full view.
+
+type OverviewSummaryProps = {
+  netWorth: number;
+  availableAfterObligations: number;
+  monthBudgetConsumedPct: number;
+  monthOverBudget: boolean;
+  recentRows: FinanceTransactionRowItem[];
+  hasData: boolean;
+  signedAmount: (value: number) => string;
+  router: ReturnType<typeof useRouter>;
+  onShowFull: () => void;
+};
+
+function OverviewSummary({
+  netWorth,
+  availableAfterObligations,
+  monthBudgetConsumedPct,
+  monthOverBudget,
+  recentRows,
+  hasData,
+  signedAmount,
+  router,
+  onShowFull,
+}: OverviewSummaryProps) {
+  return (
+    <>
+      <DataCardSection style={styles.summaryCard} density="compact">
+        <View style={styles.summaryMetrics}>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.total_balance').toUpperCase()}
+            </Caption>
+            <Body
+              className={netWorth < 0 ? 'text-danger' : 'text-text'}
+              style={[styles.summaryValue, { fontWeight: '700' }]}
+            >
+              {signedAmount(netWorth)}
+            </Body>
+          </View>
+          <View style={styles.metricCell}>
+            <Caption color="subtext" style={styles.metricLabel}>
+              {t('finance.balance_checking_net').toUpperCase()}
+            </Caption>
+            <Body
+              className={availableAfterObligations < 0 ? 'text-danger' : 'text-text'}
+              style={[styles.summaryValue, { fontWeight: '700' }]}
+            >
+              {signedAmount(availableAfterObligations)}
+            </Body>
+          </View>
+        </View>
+        <View style={styles.progressContainer}>
+          <View className="bg-border" style={styles.track}>
+            <View
+              className={monthOverBudget ? 'bg-danger' : 'bg-primary'}
+              style={[styles.bar, { width: `${monthBudgetConsumedPct}%` }]}
+            />
+          </View>
+          <Caption color="subtext">
+            {t('finance.overview_month_burn_line', { pct: monthBudgetConsumedPct })}
+          </Caption>
+        </View>
+      </DataCardSection>
+      {hasData && recentRows.length > 0 ? (
+        <View style={styles.recentList}>
+          {recentRows.map((row) => {
+            const title = row.tx.name?.trim() ? row.tx.name : row.categoryName;
+            const toneClass =
+              row.tx.kind === 'income' ? 'text-success' : row.tx.kind === 'expense' ? 'text-danger' : 'text-text';
+            return (
+              <DataCard
+                key={`${row.tx.dayKey}-${row.tx.id}`}
+                density="compact"
+                title={title}
+                onPress={() => router.push('/finance?tab=movements' as never)}
+                accessibilityLabel={title}
+                trailing={
+                  <Body className={toneClass} style={{ fontWeight: '700' }}>
+                    {formatFinanceTransactionAmount(row.tx.amount, row.tx.kind as never)}
+                  </Body>
+                }
+              />
+            );
+          })}
+        </View>
+      ) : null}
+      <View style={styles.summaryToggleRow}>
+        <Button
+          label={t('finance.view_all')}
+          variant="primary"
+          fullWidth
+          onPress={onShowFull}
+          accessibilityLabel={t('finance.view_all')}
+        />
+      </View>
+    </>
   );
 }
 
@@ -418,5 +613,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 6,
+  },
+  desktopWrap: {
+    width: '100%',
+    maxWidth: 1200,
+    alignSelf: 'center',
+  },
+  desktopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+  },
+  desktopMain: {
+    flex: 62,
+  },
+  desktopRail: {
+    flex: 38,
+  },
+  summaryCard: {
+    marginHorizontal: 12,
+    marginBottom: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    gap: 12,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  summaryMetrics: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  summaryValue: {
+    fontSize: 20,
+    marginTop: 1,
+  },
+  recentList: {
+    marginHorizontal: 12,
+    marginBottom: 4,
+    gap: 8,
+  },
+  summaryToggleRow: {
+    marginHorizontal: 12,
+    marginBottom: 12,
+    marginTop: 8,
   },
 });

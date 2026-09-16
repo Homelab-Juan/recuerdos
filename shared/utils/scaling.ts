@@ -25,6 +25,26 @@ export const SCALING_CONSTANTS = {
 };
 
 /**
+ * Viewport width at or above which dashboard screens (`/`, `/finance`,
+ * `/finance/wealth`, `/finance/recurrentes`) render their full desktop
+ * rendition (multi-column detail). Below it they render the DA2 mobile
+ * summary with drill-in (FULL_UI_AUDIT_FINDINGS.md §6.1 option DA2,
+ * UI_DATA_BOUNDARY_AND_RESPONSIVE_PROPOSAL.md §6.1–§6.5).
+ *
+ * Distinct from `NARROW_WIDTH` (380): that flag drives single-column
+ * stacking for narrow phones and large fonts, while this one separates the
+ * 390px mobile rendition from the 1280px desktop rendition.
+ */
+export const WIDE_LAYOUT_BREAKPOINT = 768;
+
+/**
+ * Pure predicate behind `useWideLayout` — unit-tested directly.
+ */
+export function isWideLayoutWidth(width: number): boolean {
+  return width >= WIDE_LAYOUT_BREAKPOINT;
+}
+
+/**
  * Calculates a scaled dimension (width/height) based on the current font scale,
  * applying the dampening factor and clamping to a minimum of 1.0 to prevent
  * elements from shrinking below their default sizes.
