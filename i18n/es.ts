@@ -311,6 +311,11 @@ const es = {
     goal_history_column_month: "Mes",
     goal_history_column_goal: "Meta",
     goal_history_column_set: "Establecida",
+
+    dashboard_steps_line: "Pasos hoy: {today} · meta {goal}",
+    dashboard_next_injection_line: "Próxima dosis: en {days} días · {medication}",
+    view_all: "Ver todo",
+    view_less: "Ver menos",
   },
   social: {
     title: "Social",

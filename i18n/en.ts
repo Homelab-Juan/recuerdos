@@ -311,6 +311,11 @@ const en = {
     goal_history_column_month: "Month",
     goal_history_column_goal: "Goal",
     goal_history_column_set: "Set",
+
+    dashboard_steps_line: "Steps today: {today} · goal {goal}",
+    dashboard_next_injection_line: "Next injection: in {days} days · {medication}",
+    view_all: "View all",
+    view_less: "Show less",
   },
   social: {
     title: "Social",

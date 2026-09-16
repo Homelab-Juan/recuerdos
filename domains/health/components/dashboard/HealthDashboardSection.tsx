@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
 import { Badge, Body, Button, Caption, Card, ChartCard, Section, StatCard, ThemedCard, TitleL, TitleM } from '@/shared/ui/components';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { Grid, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/shared/utils/dateUtils';
@@ -63,6 +64,10 @@ type HealthDashboardSectionProps = {
   onPressOpenSettings: () => void;
   showInjectionFeatures?: boolean;
   optionLabel: (domain: 'medication' | 'injection_sites', value: string) => string;
+  /** DA2 (proposal §6.15): mobile summary rendition. */
+  summary?: boolean;
+  /** Daily steps goal (setup value) for the summary steps line. */
+  dailyStepsGoal?: number;
 };
 
 function clamp(value: number, min: number, max: number) {
@@ -219,10 +224,17 @@ export function HealthDashboardSection({
   onPressOpenSettings,
   showInjectionFeatures = true,
   optionLabel,
+  summary = false,
+  dailyStepsGoal,
 }: HealthDashboardSectionProps) {
   // useTheme remainder: lucide icon `color` and StatCard `progressColor`/
   // `progressBackgroundColor` are JS string props.
   const { colors } = useTheme();
+  // DA2 (proposal §6.15): desktop gets the 55/45 two-column rendition;
+  // large-font mode keeps the full stacked content at either width.
+  const wide = useWideLayout();
+  const { singleColumn } = useResponsiveLayout();
+  const isDesktop = wide && !singleColumn;
   const progressPct = clamp(dashboard.progressPct ?? 0, 0, 100);
   const progressPctLabel = `${progressPct.toFixed(1)}%`;
   const startWeightCandidates = [...dashboard.weightHistory.map((point) => point.weight), dashboard.currentWeight]
@@ -275,189 +287,262 @@ export function HealthDashboardSection({
     });
   }, []);
 
-  return (
-    <Stack space={16}>
-      <Card>
+  const weightCard = (
+    <Card>
+      <Stack space={12}>
+        <View className="flex-row flex-wrap items-start justify-between gap-3">
+          <View className="flex-1 gap-1" style={{ minWidth: '60%' }}>
+            <View className="flex-row items-center gap-2">
+              <Caption color="subtext">{t('common.day_today')}</Caption>
+              {weightDeltaLabel ? (
+                <Caption color="success">
+                  {weightDeltaLabel}
+                </Caption>
+              ) : null}
+            </View>
+            <TitleL
+              numberOfLines={1}
+              adjustsFontSizeToFit={true}
+              style={{ width: '100%' }}
+            >
+              {dashboard.currentWeight?.toFixed(1) ?? t('common.value_not_available')}
+              {t('common.unit_kg')}
+            </TitleL>
+          </View>
+          <Stack space={4} className="ml-auto items-end" style={{ marginLeft: 'auto' }}>
+            <Button
+              variant="edit"
+              fullWidth={false}
+              label={t('health.edit_setup')}
+              rightIcon={<Pencil size={14} color={colors.text} />}
+              onPress={onPressOpenSettings}
+            />
+          </Stack>
+        </View>
+
+        <View className="flex-row items-center justify-between">
+          <Body color="subtext">{t('health.progress')}</Body>
+          <Body color="subtext">{progressPctLabel}</Body>
+        </View>
+
+        <View
+          className="bg-success-soft rounded-xl"
+          style={{
+            height: 14,
+            overflow: 'hidden',
+          }}
+        >
+          <View className="bg-success" style={{ height: '100%', width: `${progressPct}%` }} />
+        </View>
+
+        <View className="flex-row items-center justify-between">
+          <Caption color="subtext">
+            {(startWeight !== undefined
+              ? `${startWeight.toFixed(1)} ${t('common.unit_kg')}`
+              : t('common.value_not_available'))}
+          </Caption>
+          <Caption color="subtext">
+            {(dashboard.goalWeight !== undefined
+              ? `${dashboard.goalWeight.toFixed(1)} ${t('common.unit_kg')}`
+              : t('common.value_not_available'))}
+          </Caption>
+        </View>
+      </Stack>
+    </Card>
+  );
+
+  const caloriesCard =
+    dashboard.dailyGoalCalories !== undefined ? (
+      <ThemedCard>
         <Stack space={12}>
-          <View className="flex-row flex-wrap items-start justify-between gap-3">
-            <View className="flex-1 gap-1" style={{ minWidth: '60%' }}>
-              <View className="flex-row items-center gap-2">
-                <Caption color="subtext">{t('common.day_today')}</Caption>
-                {weightDeltaLabel ? (
-                  <Caption color="success">
-                    {weightDeltaLabel}
-                  </Caption>
-                ) : null}
-              </View>
-              <TitleL
+          <View className="flex-row flex-wrap items-center justify-between gap-3">
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, minWidth: '60%', flex: 1 }}>
+              <TitleM
                 numberOfLines={1}
                 adjustsFontSizeToFit={true}
-                style={{ width: '100%' }}
+                style={{ fontSize: 30, lineHeight: 36, maxWidth: 120 }}
               >
-                {dashboard.currentWeight?.toFixed(1) ?? t('common.value_not_available')}
-                {t('common.unit_kg')}
-              </TitleL>
+                {formatInt(dashboard.todayCalories)}
+              </TitleM>
+              <Caption color="subtext" style={{ fontSize: 17, lineHeight: 22 }}>
+                {t('health.calories_unit_label')}
+              </Caption>
             </View>
-            <Stack space={4} className="ml-auto items-end" style={{ marginLeft: 'auto' }}>
-              <Button
-                variant="edit"
-                fullWidth={false}
-                label={t('health.edit_setup')}
-                rightIcon={<Pencil size={14} color={colors.text} />}
-                onPress={onPressOpenSettings}
-              />
-            </Stack>
+            {dashboard.remainingWeekDays !== undefined ? (
+              <View style={{ marginLeft: 'auto' }}>
+                <Badge label={`▽ ${formatInt(dashboard.remainingWeekDays)}`} tone="neutral" />
+              </View>
+            ) : null}
           </View>
 
-          <View className="flex-row items-center justify-between">
-            <Body color="subtext">{t('health.progress')}</Body>
-            <Body color="subtext">{progressPctLabel}</Body>
-          </View>
-
-          <View
-            className="bg-success-soft rounded-xl"
-            style={{
-              height: 14,
-              overflow: 'hidden',
-            }}
-          >
-            <View className="bg-success" style={{ height: '100%', width: `${progressPct}%` }} />
-          </View>
-
-          <View className="flex-row items-center justify-between">
-            <Caption color="subtext">
-              {(startWeight !== undefined
-                ? `${startWeight.toFixed(1)} ${t('common.unit_kg')}`
-                : t('common.value_not_available'))}
-            </Caption>
-            <Caption color="subtext">
-              {(dashboard.goalWeight !== undefined
-                ? `${dashboard.goalWeight.toFixed(1)} ${t('common.unit_kg')}`
-                : t('common.value_not_available'))}
-            </Caption>
-          </View>
-        </Stack>
-      </Card>
-
-      {dashboard.dailyGoalCalories !== undefined ? (
-        <ThemedCard>
-          <Stack space={12}>
-            <View className="flex-row flex-wrap items-center justify-between gap-3">
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, minWidth: '60%', flex: 1 }}>
+          <View className="flex-col gap-2">
+            <Card style={wsStyles.statsCardContent}>
+              <View className="flex-row flex-wrap items-center justify-between gap-2">
+                <Caption color="subtext" style={{ flexShrink: 1, minWidth: '60%' }}>{t('health.remaining_calories_today')}</Caption>
                 <TitleM
                   numberOfLines={1}
                   adjustsFontSizeToFit={true}
-                  style={{ fontSize: 30, lineHeight: 36, maxWidth: 120 }}
+                  style={{ marginLeft: 'auto', maxWidth: 120 }}
                 >
-                  {formatInt(dashboard.todayCalories)}
+                  {formatInt(dashboard.remainingCaloriesToday)}
                 </TitleM>
-                <Caption color="subtext" style={{ fontSize: 17, lineHeight: 22 }}>
-                  {t('health.calories_unit_label')}
-                </Caption>
               </View>
-              {dashboard.remainingWeekDays !== undefined ? (
-                <View style={{ marginLeft: 'auto' }}>
-                  <Badge label={`▽ ${formatInt(dashboard.remainingWeekDays)}`} tone="neutral" />
-                </View>
-              ) : null}
-            </View>
+            </Card>
 
-            <View className="flex-col gap-2">
-              <Card style={wsStyles.statsCardContent}>
-                <View className="flex-row flex-wrap items-center justify-between gap-2">
-                  <Caption color="subtext" style={{ flexShrink: 1, minWidth: '60%' }}>{t('health.remaining_calories_today')}</Caption>
-                  <TitleM
-                    numberOfLines={1}
-                    adjustsFontSizeToFit={true}
-                    style={{ marginLeft: 'auto', maxWidth: 120 }}
-                  >
-                    {formatInt(dashboard.remainingCaloriesToday)}
-                  </TitleM>
-                </View>
-              </Card>
-
-              <Card style={wsStyles.statsCardContent}>
-                <View className="flex-row flex-wrap items-center justify-between gap-2">
-                  <Caption color="subtext" style={{ flexShrink: 1, minWidth: '60%' }}>{t('health.remaining_calories_week')}</Caption>
-                  <TitleM
-                    numberOfLines={1}
-                    adjustsFontSizeToFit={true}
-                    style={{ marginLeft: 'auto', maxWidth: 120 }}
-                  >
-                    {formatInt(dashboard.remainingCaloriesWeek)}
-                  </TitleM>
-                </View>
-              </Card>
-            </View>
-          </Stack>
-        </ThemedCard>
-      ) : null}
-
-      <Section title={t('health.progress_title')}>
-        <Grid>
-          <StatCard
-            label={t('health.goal_weight')}
-            value={`${dashboard.goalWeight?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
-            fixedHeight={progressCardsHeight}
-            onMeasureHeight={handleProgressCardMeasure}
-            contentAlign="center"
-          />
-          <StatCard
-            label={t('health.difference_from_goal')}
-            value={`${dashboard.differenceFromGoal?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
-            progress={progressPct}
-            progressBackgroundColor={colors.accentSoft}
-            progressColor={colors.accent}
-            fixedHeight={progressCardsHeight}
-            onMeasureHeight={handleProgressCardMeasure}
-            contentAlign="center"
-          />
-          {showInjectionFeatures ? (
-            <StatCard
-              label={t('health.next_injection')}
-              value={nextInjectionLabel}
-              hint={optionLabel('medication', dashboard.medication)}
-              fixedHeight={progressCardsHeight}
-              onMeasureHeight={handleProgressCardMeasure}
-              contentAlign="center"
-            />
-          ) : null}
-          <StatCard
-            label={t('health.estimated_goal_date')}
-            value={
-              dashboard.estimatedGoalDayKey
-                ? formatDisplayDate(dashboard.estimatedGoalDayKey)
-                : t('common.value_not_available')
-            }
-            fixedHeight={progressCardsHeight}
-            onMeasureHeight={handleProgressCardMeasure}
-            contentAlign="center"
-          />
-        </Grid>
-      </Section>
-
-      <ChartCard title={t('health.weight_trend')}>
-        <Stack space={8}>
-          <WeightTrendBars points={filteredWeightHistory} maxVisiblePoints={weightTrendRange === 'last_month' ? 31 : 8} />
-          <View className="flex-row items-center justify-center gap-2">
-            <Button
-              label={t('health.range_all')}
-              fullWidth={false}
-              onPress={() => setWeightTrendRange('all')}
-              variant={weightTrendRange === 'all' ? 'edit' : 'secondary'}
-              style={{ paddingHorizontal: 12, paddingVertical: 6 }}
-            />
-            <Button
-              label={t('health.range_last_month')}
-              fullWidth={false}
-              onPress={() => setWeightTrendRange('last_month')}
-              variant={weightTrendRange === 'last_month' ? 'edit' : 'secondary'}
-              style={{ paddingHorizontal: 12, paddingVertical: 6 }}
-            />
+            <Card style={wsStyles.statsCardContent}>
+              <View className="flex-row flex-wrap items-center justify-between gap-2">
+                <Caption color="subtext" style={{ flexShrink: 1, minWidth: '60%' }}>{t('health.remaining_calories_week')}</Caption>
+                <TitleM
+                  numberOfLines={1}
+                  adjustsFontSizeToFit={true}
+                  style={{ marginLeft: 'auto', maxWidth: 120 }}
+                >
+                  {formatInt(dashboard.remainingCaloriesWeek)}
+                </TitleM>
+              </View>
+            </Card>
           </View>
         </Stack>
-      </ChartCard>
+      </ThemedCard>
+    ) : null;
 
+  const progressSection = (
+    <Section title={t('health.progress_title')}>
+      <Grid>
+        <StatCard
+          label={t('health.goal_weight')}
+          value={`${dashboard.goalWeight?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
+          fixedHeight={progressCardsHeight}
+          onMeasureHeight={handleProgressCardMeasure}
+          contentAlign="center"
+        />
+        <StatCard
+          label={t('health.difference_from_goal')}
+          value={`${dashboard.differenceFromGoal?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
+          progress={progressPct}
+          progressBackgroundColor={colors.accentSoft}
+          progressColor={colors.accent}
+          fixedHeight={progressCardsHeight}
+          onMeasureHeight={handleProgressCardMeasure}
+          contentAlign="center"
+        />
+        {showInjectionFeatures ? (
+          <StatCard
+            label={t('health.next_injection')}
+            value={nextInjectionLabel}
+            hint={optionLabel('medication', dashboard.medication)}
+            fixedHeight={progressCardsHeight}
+            onMeasureHeight={handleProgressCardMeasure}
+            contentAlign="center"
+          />
+        ) : null}
+        <StatCard
+          label={t('health.estimated_goal_date')}
+          value={
+            dashboard.estimatedGoalDayKey
+              ? formatDisplayDate(dashboard.estimatedGoalDayKey)
+              : t('common.value_not_available')
+          }
+          fixedHeight={progressCardsHeight}
+          onMeasureHeight={handleProgressCardMeasure}
+          contentAlign="center"
+        />
+      </Grid>
+    </Section>
+  );
+
+  const trendCard = (
+    <ChartCard title={t('health.weight_trend')}>
+      <Stack space={8}>
+        <WeightTrendBars points={filteredWeightHistory} maxVisiblePoints={weightTrendRange === 'last_month' ? 31 : 8} />
+        <View className="flex-row items-center justify-center gap-2">
+          <Button
+            label={t('health.range_all')}
+            fullWidth={false}
+            onPress={() => setWeightTrendRange('all')}
+            variant={weightTrendRange === 'all' ? 'edit' : 'secondary'}
+            style={{ paddingHorizontal: 12, paddingVertical: 6 }}
+          />
+          <Button
+            label={t('health.range_last_month')}
+            fullWidth={false}
+            onPress={() => setWeightTrendRange('last_month')}
+            variant={weightTrendRange === 'last_month' ? 'edit' : 'secondary'}
+            style={{ paddingHorizontal: 12, paddingVertical: 6 }}
+          />
+        </View>
+      </Stack>
+    </ChartCard>
+  );
+
+  // DA2 (proposal §6.15): the mobile summary keeps only the essentials —
+  // weight (value + delta + one trend line), today's steps, next injection.
+  // Calories, the progress grid and the full chart stay behind "Ver todo".
+  if (summary) {
+    return (
+      <Stack space={16}>
+        <Card>
+          <Stack space={8}>
+            <View className="flex-row items-center gap-2">
+              <Caption color="subtext">{t('common.day_today')}</Caption>
+              {weightDeltaLabel ? <Caption color="success">{weightDeltaLabel}</Caption> : null}
+            </View>
+            <TitleL numberOfLines={1} adjustsFontSizeToFit={true}>
+              {dashboard.currentWeight?.toFixed(1) ?? t('common.value_not_available')}
+              {t('common.unit_kg')}
+            </TitleL>
+            <Caption color="subtext">
+              {startWeight !== undefined && dashboard.goalWeight !== undefined
+                ? `${startWeight.toFixed(1)} → ${dashboard.goalWeight.toFixed(1)} ${t('common.unit_kg')} · ${progressPctLabel}`
+                : t('common.value_not_available')}
+            </Caption>
+          </Stack>
+        </Card>
+        {dailyStepsGoal !== undefined || dashboard.todaySteps > 0 ? (
+          <ThemedCard>
+            <Body color="text">
+              {t('health.dashboard_steps_line', {
+                today: new Intl.NumberFormat().format(dashboard.todaySteps),
+                goal:
+                  dailyStepsGoal !== undefined
+                    ? new Intl.NumberFormat().format(dailyStepsGoal)
+                    : t('common.value_not_available'),
+              })}
+            </Body>
+          </ThemedCard>
+        ) : null}
+        {showInjectionFeatures && dashboard.nextInjectionInDays !== undefined ? (
+          <ThemedCard>
+            <Body color="text">
+              {t('health.dashboard_next_injection_line', {
+                days: dashboard.nextInjectionInDays,
+                medication: optionLabel('medication', dashboard.medication),
+              })}
+            </Body>
+          </ThemedCard>
+        ) : null}
+      </Stack>
+    );
+  }
+
+  if (isDesktop) {
+    // DA2 (proposal §6.15): desktop 55/45 two-column split — weight /
+    // calories / progress on the left, the weight-trend chart on the right.
+    return (
+      <View className="flex-row items-stretch gap-4">
+        <View style={{ flex: 11, gap: 16 }}>{weightCard}{caloriesCard}{progressSection}</View>
+        <View style={{ flex: 9, gap: 16 }}>{trendCard}</View>
+      </View>
+    );
+  }
+
+  return (
+    <Stack space={16}>
+      {weightCard}
+      {caloriesCard}
+      {progressSection}
+      {trendCard}
     </Stack>
   );
 }
+

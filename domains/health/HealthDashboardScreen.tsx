@@ -1,5 +1,6 @@
 import { useHealthDashboard } from '@/domains/health/hooks/useHealthDashboard';
 import { t } from '@/i18n';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { Body, Button, EmptyState, ScreenSkeleton, ThemedCard, ThemedFrame } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
@@ -7,7 +8,7 @@ import { useRouter } from 'expo-router';
 import { devHealthLog } from './devLog';
 import { HealthDashboardSection } from './components/dashboard/HealthDashboardSection';
 import { ActivityIndicator, View } from 'react-native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'injection_sites', value: string): string {
   const key = `${domain}.${value}`;
@@ -32,6 +33,14 @@ export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProp
     showDashboardLoading,
     showDashboardEmpty,
   } = useHealthDashboard();
+
+  // DA2 (proposal §6.15): narrow viewports start on the mobile summary
+  // (weight / steps / next injection) with a "Ver todo" escape; desktop
+  // and large-font mode always render the full dashboard.
+  const wide = useWideLayout();
+  const { singleColumn } = useResponsiveLayout();
+  const isSummary = !wide && !singleColumn;
+  const [showFull, setShowFull] = useState(false);
 
   const navigateToSettings = onChangeTab ? () => onChangeTab(2) : () => router.replace('/health');
 
@@ -69,14 +78,34 @@ export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProp
           ) : null}
 
           {!showSetup && dashboard ? (
-            <ThemedFrame>
-              <HealthDashboardSection
-                dashboard={dashboard}
-                onPressOpenSettings={navigateToSettings}
-                showInjectionFeatures={hasMedicationTracking}
-                optionLabel={optionLabel}
-              />
-            </ThemedFrame>
+            <View style={{ gap: 12 }}>
+              {isSummary && showFull ? (
+                <Button
+                  label={t('health.view_less')}
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => setShowFull(false)}
+                />
+              ) : null}
+              <ThemedFrame>
+                <HealthDashboardSection
+                  dashboard={dashboard}
+                  onPressOpenSettings={navigateToSettings}
+                  showInjectionFeatures={hasMedicationTracking}
+                  optionLabel={optionLabel}
+                  summary={isSummary && !showFull}
+                  dailyStepsGoal={setup?.defaultDailyGoalSteps}
+                />
+              </ThemedFrame>
+              {isSummary && !showFull ? (
+                <Button
+                  label={t('health.view_all')}
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => setShowFull(true)}
+                />
+              ) : null}
+            </View>
           ) : null}
 
           {showDashboardLoading ? (
