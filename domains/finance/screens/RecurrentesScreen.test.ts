@@ -60,4 +60,10 @@ describe('Recurrentes screen: LA3 mobile summary finish (audit ยง6.2, proposal ย
     expect(SOURCE).toContain('<AnnualProvisioningCard data={annualProvisioning.data} />')
     expect(SOURCE).toContain("label={t('finance.annual_provisioning')}")
   })
+
+  it('offers a "Ver menos" toggle returning to the summary on the mobile full list', () => {
+    expect(SOURCE).toContain('{isSummary && showFull ? (')
+    expect(SOURCE).toContain("label={t('finance.view_less')}")
+    expect(SOURCE).toContain('onPress={() => setShowFull(false)}')
+  })
 })

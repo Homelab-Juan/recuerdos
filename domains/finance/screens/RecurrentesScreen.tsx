@@ -928,6 +928,17 @@ export function RecurrentesScreen() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, paddingTop: 12 }}
           keyboardShouldPersistTaps="handled"
         >
+          {isSummary && showFull ? (
+            <View style={styles.summaryToggleRow}>
+              <Button
+                label={t('finance.view_less')}
+                variant="secondary"
+                fullWidth={false}
+                onPress={() => setShowFull(false)}
+                accessibilityLabel={t('finance.view_less')}
+              />
+            </View>
+          ) : null}
           {/* Top Monthly Recurring Summary Card */}
           {!isSummary || showFull ? (
             <>
@@ -1288,6 +1299,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginTop: 4,
+  },
+  summaryToggleRow: {
+    marginBottom: 8,
   },
   fullPlanningContent: {
     width: '100%',
