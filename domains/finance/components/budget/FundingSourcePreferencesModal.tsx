@@ -66,7 +66,7 @@ export function FundingSourcePreferencesModal({
 }: FundingSourcePreferencesModalProps) {
   // useTheme remainder: lucide icon `color` props take strings, not vars;
   // `surface ?? inputBg` blends and the shadow token have no single bridge
-  // var; Check keeps its legacy `onPrimary ?? '#fff'` fallback for cupcake.
+  // var.
   const { colors } = useTheme();
   const {
     preferences,
@@ -252,7 +252,7 @@ export function FundingSourcePreferencesModal({
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: !isDisabled }}
                           >
-                            {!isDisabled ? <Check size={12} color={colors.onPrimary ?? '#fff'} /> : null}
+                            {!isDisabled ? <Check size={12} color={colors.onPrimary} /> : null}
                           </TouchableOpacity>
 
                           {/* Account Info */}

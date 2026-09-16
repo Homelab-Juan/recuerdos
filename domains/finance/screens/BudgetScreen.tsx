@@ -39,8 +39,7 @@ function ViewToggleGroup({
   value: ViewMode;
   onChange: (next: ViewMode) => void;
 }) {
-  // useTheme remainder: lucide icon `color` props take strings, not vars
-  // (colors.onPrimary keeps its legacy '#fff' fallback for the cupcake theme).
+  // useTheme remainder: lucide icon `color` props take strings, not vars.
   const { colors } = useTheme();
   const options: { key: ViewMode; icon: typeof List; label: string }[] = [
     { key: 'bubble', icon: LayoutGrid, label: t('finance.budget_view_bubble') },
@@ -69,7 +68,7 @@ function ViewToggleGroup({
           >
             <Icon
               size={18}
-              color={isActive ? (colors.onPrimary ?? '#fff') : colors.text}
+              color={isActive ? colors.onPrimary : colors.text}
             />
           </TouchableOpacity>
         );
@@ -80,8 +79,7 @@ function ViewToggleGroup({
 
 export function BudgetScreen() {
   const readyMarked = useRef(false);
-  // useTheme remainder: lucide icon `color` props take strings, not vars
-  // (colors.onPrimary keeps its legacy '#fff' fallback for the cupcake theme).
+  // useTheme remainder: lucide icon `color` props take strings, not vars.
   const { colors } = useTheme();
   const { showConfirm } = useConfirm();
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
@@ -235,7 +233,7 @@ export function BudgetScreen() {
               ]}
               className={showDeviation ? 'bg-primary border-border' : 'bg-card border-border'}
             >
-              {showDeviation ? <EyeOff size={18} color={colors.onPrimary ?? '#fff'} /> : <Eye size={18} color={colors.text} />}
+              {showDeviation ? <EyeOff size={18} color={colors.onPrimary} /> : <Eye size={18} color={colors.text} />}
             </TouchableOpacity>
           </View>
           {tableGrid.grid ? (

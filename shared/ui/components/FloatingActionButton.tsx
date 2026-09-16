@@ -29,7 +29,7 @@ export function FloatingActionButton({
         },
       ]}
     >
-      <Plus size={24} color={colors.onPrimary ?? '#fff'} />
+      <Plus size={24} color={colors.onPrimary} />
     </Pressable>
   );
 }

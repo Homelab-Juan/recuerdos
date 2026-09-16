@@ -35,9 +35,8 @@ export function SyncStatusIndicator() {
         </Body>
       )}
 
-      {/* TODO: add warning color to Body/Typography component + theme colors.warning */}
       {queueAge !== null && queueAge > STUCK_THRESHOLD_MS && (
-        <Body color="subtext">{t('sync.stuckQueue')}</Body>
+        <Body color="warning">{t('sync.stuckQueue')}</Body>
       )}
 
       {conflictCount > 0 && (

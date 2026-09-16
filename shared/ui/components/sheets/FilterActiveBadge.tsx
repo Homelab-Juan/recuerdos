@@ -12,8 +12,8 @@ type FilterActiveBadgeProps = {
 export function FilterActiveBadge({ count, compact }: FilterActiveBadgeProps) {
   const { colors } = useTheme();
   // REMAINDER (Task 02): `colors` below is kept only for icon `color` props and
-  // the count text (`colors.onPrimary ?? '#fff'` fallback cannot be className;
-  // Typography `color` prop has no on-primary slot).
+  // the count text (`colors.onPrimary` cannot be className; Typography `color`
+  // prop has no on-primary slot).
 
   if (count === 0) {
     return (
@@ -51,7 +51,7 @@ export function FilterActiveBadge({ count, compact }: FilterActiveBadgeProps) {
           justifyContent: 'center',
         }}
       >
-        <Caption style={{ color: colors.onPrimary ?? '#fff', fontWeight: '700', fontSize: 11 }}>{count}</Caption>
+        <Caption style={{ color: colors.onPrimary, fontWeight: '700', fontSize: 11 }}>{count}</Caption>
       </View>
     </View>
   );
