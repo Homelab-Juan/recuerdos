@@ -34,6 +34,7 @@ import {
   type DrillInRows,
   type RowAction,
 } from '../components/budget/pillarListLogic';
+import { cupcakeBubble, type BubblePalette } from '@/shared/ui/theme/bubbleTokens';
 
 export type UseBudgetPillarViewDataResult = {
   /** True while the underlying tree is still loading. */
@@ -50,7 +51,7 @@ export type UseBudgetPillarViewDataResult = {
   incomeLevelPeers: BubbleNode[] | null;
   /**
    * Build the synthetic Ingresos anchor node. The caller provides
-   * the display name (and color is fixed in the helper).
+   * the display name; the color comes from the palette.
    */
   getIncomeAnchorNode: (name: string) => BudgetTreeNode | null;
   /**
@@ -129,9 +130,14 @@ function applyRowOverrides(
  * root/drill-in row sets) so the two views consume the same numbers
  * from the same source. The components still own their rendering and
  * navigation path state.
+ *
+ * `palette` is the theme-keyed bubble chrome palette (cupcake values =
+ * the historically rendered literals). Both callers pass
+ * `themes[themeName].bubble`.
  */
 export function useBudgetPillarViewData(
   monthKey: string,
+  palette: BubblePalette = cupcakeBubble,
 ): UseBudgetPillarViewDataResult {
   const { isLoading, tree } = useBudgetTree(monthKey);
   const userId = useCurrentUserId();
@@ -276,21 +282,21 @@ export function useBudgetPillarViewData(
 
   const bubbleRootPeers = useMemo(() => {
     if (!tree) return null;
-    const base = getRootLevelPeers(tree, leafROverridesByPillar);
+    const base = getRootLevelPeers(tree, leafROverridesByPillar, palette);
     const pinned = (['savings', 'investment'] as const).map((pillar) => {
       const rows = wealthRows[pillar]
       if (rows.length === 0) return null
       const planned = rows.reduce((sum, row) => sum + row.planned, 0)
       const realized = rows.reduce((sum, row) => sum + row.realized, 0)
-      return { id: `__pinned_${pillar}__`, name: pillar === 'savings' ? 'finance.budget_savings' : 'finance.budget_investments', P: planned, R: realized, sizeAmount: Math.max(planned, Math.abs(realized), 1), color: pillar === 'savings' ? '#9b8bc4' : '#d9a441', hasChildren: false, isPinned: true, pinnedSlot: pillar }
+      return { id: `__pinned_${pillar}__`, name: pillar === 'savings' ? 'finance.budget_savings' : 'finance.budget_investments', P: planned, R: realized, sizeAmount: Math.max(planned, Math.abs(realized), 1), color: pillar === 'savings' ? palette.savings : palette.investment, hasChildren: false, isPinned: true, pinnedSlot: pillar }
     }).filter((node): node is NonNullable<typeof node> => node !== null)
     return { pinned: pinned.length > 0 ? pinned : base.pinned, rest: base.rest };
-  }, [tree, leafROverridesByPillar, wealthRows]);
+  }, [tree, leafROverridesByPillar, wealthRows, palette]);
 
   const incomeLevelPeers = useMemo(() => {
     if (!tree) return null;
-    return getIncomeLevelPeers(tree, leafROverridesByPillar);
-  }, [tree, leafROverridesByPillar]);
+    return getIncomeLevelPeers(tree, leafROverridesByPillar, palette);
+  }, [tree, leafROverridesByPillar, palette]);
 
   const getIncomeAnchorNodeFn = useCallback(
     (name: string) => {
@@ -304,9 +310,9 @@ export function useBudgetPillarViewData(
         return sum + (node.byPillar?.income.planned ?? node.planned);
       }, 0);
       const totalRealized = pillarTotals.income;
-      return getIncomeAnchorNode(tree, totalPlanned, totalRealized, name);
+      return getIncomeAnchorNode(tree, totalPlanned, totalRealized, name, palette);
     },
-    [tree, pillarTotals.income],
+    [tree, pillarTotals.income, palette],
   );
 
   const getDrillInRowsFn = useCallback(
@@ -361,7 +367,7 @@ export function useBudgetPillarViewData(
     ): RowAction => {
       if ((listPillar === 'savings' || listPillar === 'investment') && node.categoryId.startsWith(`${listPillar}:`)) {
         const row = wealthRows[listPillar].find((candidate) => candidate.id === node.categoryId)
-        return { kind: 'leaf-popup', state: { categoryId: node.categoryId, categoryName: node.name, color: '#9b8bc4', realized: node.realized, planned: node.planned, aggregate: false, pillar: listPillar, targetTransactionIds: row?.transactionIds } }
+        return { kind: 'leaf-popup', state: { categoryId: node.categoryId, categoryName: node.name, color: palette.savings, realized: node.realized, planned: node.planned, aggregate: false, pillar: listPillar, targetTransactionIds: row?.transactionIds } }
       }
       const overrides = leafROverridesByPillar[listPillar] ?? {};
       // Scope P/R to the list's pillar so the popup header shows the
@@ -369,7 +375,7 @@ export function useBudgetPillarViewData(
       // only the browsed pillar's aggregate).
       return getRowAction(scopedNode(node, listPillar), role, listPillar, overrides);
     },
-    [leafROverridesByPillar, wealthRows],
+    [leafROverridesByPillar, wealthRows, palette],
   );
 
   const transactionsSnapshotKey = `${monthKey}:${transactions}`;

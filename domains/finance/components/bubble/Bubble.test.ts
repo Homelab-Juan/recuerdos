@@ -141,6 +141,14 @@ describe('Bubble — wave-contrast text color (source contract)', () => {
     );
   });
 
+  it('defaults label ink to the cupcake bubble palette (theme-keyed, R2)', () => {
+    expect(src).toMatch(
+      /import \{ cupcakeBubble \} from '@\/shared\/ui\/theme\/bubbleTokens';/,
+    );
+    expect(src).toMatch(/const inkColor = ink \?\? cupcakeBubble\.ink;/);
+    expect(src).toMatch(/const inkInverseColor = inkInverse \?\? cupcakeBubble\.inkInverse;/);
+  });
+
   it('computes waveY as the waterline in SVG coordinates', () => {
     expect(src).toMatch(
       /const waveY = r \* 2 \* \(1 - Math\.min\(Math\.max\(ratio, 0\), 1\)\);/,
@@ -155,19 +163,19 @@ describe('Bubble — wave-contrast text color (source contract)', () => {
 
   it('defines nameColor per-element with waveY threshold', () => {
     expect(src).toMatch(
-      /const nameColor = isFlat \? '#fff' : \(\(showLabels \? r - 12 : r\) >= waveY \? waveContrastFill : textColor\);/,
+      /const nameColor = isFlat \? inkInverseColor : \(\(showLabels \? r - 12 : r\) >= waveY \? waveContrastFill : textColor\);/,
     );
   });
 
   it('defines line1Color per-element with waveY threshold', () => {
     expect(src).toMatch(
-      /const line1Color = isFlat \? '#fff' : \(r \+ 1 >= waveY \? waveContrastFill : textColor\);/,
+      /const line1Color = isFlat \? inkInverseColor : \(r \+ 1 >= waveY \? waveContrastFill : textColor\);/,
     );
   });
 
   it('defines line2Color per-element with waveY threshold (center = r+14, peer = r+13)', () => {
     expect(src).toMatch(
-      /const line2Color = isFlat \? '#fff' : \(\(isCenter \? r \+ 14 : r \+ 13\) >= waveY \? waveContrastFill : textColor\);/,
+      /const line2Color = isFlat \? inkInverseColor : \(\(isCenter \? r \+ 14 : r \+ 13\) >= waveY \? waveContrastFill : textColor\);/,
     );
   });
 

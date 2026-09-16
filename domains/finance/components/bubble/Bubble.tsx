@@ -23,6 +23,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { t } from '@/i18n';
 import { formatFinanceAmount } from '../../utils';
 import { getContrastTextColor } from '@/shared/utils/colorUtils';
+import { cupcakeBubble } from '@/shared/ui/theme/bubbleTokens';
 import type { BubbleNode } from './layout';
 import { WaveFill } from './WaveFill';
 
@@ -73,6 +74,14 @@ export type BubbleProps = {
   /** M4: the new center rect of the tapped bubble (only set when
    *  `transitionRole === 'tapped'`). */
   endRect?: { x: number; y: number; r: number };
+  /**
+   * Label ink on light fills. Defaults to the cupcake bubble palette
+   * (the historically rendered value); the canvas passes the active
+   * theme's palette.
+   */
+  ink?: string;
+  /** Label ink on dark fills / flat bubbles. Same defaulting as `ink`. */
+  inkInverse?: string;
 };
 
 function isColorLight(hex: string): boolean {
@@ -120,6 +129,8 @@ export function Bubble({
   transitionRole,
   startRect,
   endRect,
+  ink,
+  inkInverse,
 }: BubbleProps) {
   const scale = useSharedValue(0);
   const tapScale = useSharedValue(1);
@@ -135,7 +146,9 @@ export function Bubble({
     : lightenColor(baseColor, 0.45);
   const strokeColor = darkenColor(baseColor, 0.2);
   const colorDeep = darkenColor(baseColor, 0.35);
-  const textColor = isColorLight(softFillColor) ? '#3a3631' : '#FFFFFF';
+  const inkColor = ink ?? cupcakeBubble.ink;
+  const inkInverseColor = inkInverse ?? cupcakeBubble.inkInverse;
+  const textColor = isColorLight(softFillColor) ? inkColor : inkInverseColor;
 
   useEffect(() => {
     if (transition) {
@@ -286,9 +299,9 @@ export function Bubble({
   const waveY = r * 2 * (1 - Math.min(Math.max(ratio, 0), 1));
   const dominantBg = ratio >= 1 ? colorDeep : node.color;
   const waveContrastFill = getContrastTextColor(dominantBg);
-  const nameColor = isFlat ? '#fff' : ((showLabels ? r - 12 : r) >= waveY ? waveContrastFill : textColor);
-  const line1Color = isFlat ? '#fff' : (r + 1 >= waveY ? waveContrastFill : textColor);
-  const line2Color = isFlat ? '#fff' : ((isCenter ? r + 14 : r + 13) >= waveY ? waveContrastFill : textColor);
+  const nameColor = isFlat ? inkInverseColor : ((showLabels ? r - 12 : r) >= waveY ? waveContrastFill : textColor);
+  const line1Color = isFlat ? inkInverseColor : (r + 1 >= waveY ? waveContrastFill : textColor);
+  const line2Color = isFlat ? inkInverseColor : ((isCenter ? r + 14 : r + 13) >= waveY ? waveContrastFill : textColor);
 
   // Shared SVG content (outline + labels) used by both the wave
   // branch (rendered as children of `WaveFill`'s `<svg>`) and the

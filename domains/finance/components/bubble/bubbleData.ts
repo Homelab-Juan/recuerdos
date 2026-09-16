@@ -26,10 +26,10 @@ import { applyLeafROverride, hasDescendantInSet } from '../../utils';
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { computeRealizedForCategoryPillar, type RawRecurring, type RawTransaction } from './filteredRealized';
 import { treeNodeToBubble, type BubbleNode } from './layout';
+import { cupcakeBubble, type BubblePalette } from '@/shared/ui/theme/bubbleTokens';
 
 export type PillarKind = 'income' | 'expense' | 'savings' | 'investment';
 
-const ROOT_CENTER_COLOR = '#7c9070';
 const INGRESOS_ANCHOR_ID = '__income_anchor__';
 
 /**
@@ -171,6 +171,7 @@ export function computeLeafROverridesByPillar(
 export function getRootLevelPeers(
   tree: BudgetTree,
   leafROverridesByPillar: Record<PillarKind, Record<string, number>>,
+  palette: BubblePalette = cupcakeBubble,
 ): { pinned: BubbleNode[]; rest: BubbleNode[] } {
   const investmentNodes = dataNodesInPillar(tree, 'investment');
   const savingsNodes = dataNodesInPillar(tree, 'savings');
@@ -188,7 +189,7 @@ export function getRootLevelPeers(
       P: aggP,
       R: aggR,
       sizeAmount: Math.max(aggP, Math.abs(aggR), 1),
-      color: '#d9a441',
+      color: palette.investment,
       hasChildren: false,
       isPinned: true,
       pinnedSlot: 'investment',
@@ -203,7 +204,7 @@ export function getRootLevelPeers(
       P: aggP,
       R: aggR,
       sizeAmount: Math.max(aggP, Math.abs(aggR), 1),
-      color: '#9b8bc4',
+      color: palette.savings,
       hasChildren: false,
       isPinned: true,
       pinnedSlot: 'savings',
@@ -226,7 +227,7 @@ export function getRootLevelPeers(
     // Scope P/R to the expense pillar so a mixed-pillar parent
     // (e.g. "Calderon" with an income subcategory) shows only its
     // expense side — the income stays inside the Ingresos anchor.
-    .map((n) => treeNodeToBubble(n, 'expense'))
+    .map((n) => treeNodeToBubble(n, 'expense', undefined, palette))
     .filter((n): n is BubbleNode => n !== null)
     .map((n) =>
       applyLeafROverride(
@@ -314,12 +315,13 @@ export function getDrillInChildNodes(
 export function getIncomeLevelPeers(
   tree: BudgetTree,
   leafROverridesByPillar: Record<PillarKind, Record<string, number>>,
+  palette: BubblePalette = cupcakeBubble,
 ): BubbleNode[] {
   const incomeNodes = dataNodesInPillar(tree, 'income', tree.incomeCategoryIds);
   return incomeNodes
     // Scope P/R to the income pillar (a mixed-pillar category like
     // "alquiler" shows only its income side here).
-    .map((n) => treeNodeToBubble(n, 'income'))
+    .map((n) => treeNodeToBubble(n, 'income', undefined, palette))
     .filter((n): n is BubbleNode => n !== null)
     .map((n) =>
       applyLeafROverride(
@@ -350,12 +352,13 @@ export function getIncomeAnchorNode(
   totalPlanned: number,
   totalRealized: number,
   name: string,
+  palette: BubblePalette = cupcakeBubble,
 ): BudgetTreeNode {
   return {
     categoryId: INGRESOS_ANCHOR_ID,
     parentId: undefined,
     name,
-    color: ROOT_CENTER_COLOR,
+    color: palette.rootCenter,
     icon: undefined,
     isLeaf: false,
     pillar: 'income',

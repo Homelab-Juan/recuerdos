@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
+import { themes, useTheme } from '@/shared/ui/theme';
 
 import { useBudgetPillarViewData, type BudgetTreeNode } from '../../hooks';
 import { formatFinanceAmount } from '../../utils';
@@ -58,12 +59,14 @@ function pillarLabel(pillar: PillarKind): string {
 
 export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, allRules }: PillarListViewProps) {
   // Single shared data hook for both bubble and pillar-list views.
+  // The wealth leaf-popup colors come from the theme's bubble palette.
+  const { themeName } = useTheme();
   const {
     tree,
     pillarTotals,
     getDrillInRows,
     getRowAction,
-  } = useBudgetPillarViewData(monthKey);
+  } = useBudgetPillarViewData(monthKey, themes[themeName].bubble);
 
   const [mode, setMode] = useState<ListMode>({ kind: 'pillars' });
   const [popup, setPopup] = useState<RowPopupState | null>(null);

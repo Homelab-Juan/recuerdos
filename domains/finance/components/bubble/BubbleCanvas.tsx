@@ -29,6 +29,7 @@ import {
 } from 'react-native-reanimated';
 
 import { t } from '@/i18n';
+import { themes, useTheme } from '@/shared/ui/theme';
 
 import { useBudgetPillarViewData } from '../../hooks';
 import { formatFinanceAmount } from '../../utils';
@@ -43,7 +44,6 @@ import { layoutBubbleLevel, treeNodeToBubble, type BubbleNode, type Layout } fro
 import { TransactionsSheet } from './TransactionsSheet';
 
 const ROOT_CENTER_NAME = 'Ingresos';
-const ROOT_CENTER_COLOR = '#7c9070';
 const TRANSITION_MS = 460;
 
 export type BubbleCanvasProps = {
@@ -102,6 +102,10 @@ type RenderedBubble = {
 };
 
 export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onRestoreForThisMonth, allRules }: BubbleCanvasProps) {
+  // Theme-keyed bubble chrome (R2 §8.1.1). Cupcake values are the exact
+  // pre-tokenization literals, so cupcake rendering is unchanged.
+  const { themeName } = useTheme();
+  const bubble = themes[themeName].bubble;
   const {
     isLoading,
     tree,
@@ -114,7 +118,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
     getListPillar,
      getLeafPopupState,
      wealthRows,
-  } = useBudgetPillarViewData(monthKey);
+  } = useBudgetPillarViewData(monthKey, bubble);
   const [path, setPath] = useState<BudgetTreeNode[]>([]);
   const [overflowExpanded, setOverflowExpanded] = useState<
     BubbleNode[] | null
@@ -201,7 +205,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
           P: row.planned,
           R: row.realized,
           sizeAmount: Math.max(row.planned, Math.abs(row.realized), 1),
-          color: wealthPillar === 'savings' ? '#9b6fc4' : '#d9a441',
+          color: wealthPillar === 'savings' ? bubble.savingsWealth : bubble.investment,
           hasChildren: false,
           pillar: wealthPillar,
         })),
@@ -230,11 +234,11 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       // already filters which children surface, but a filtered-in
       // child may itself be mixed-pillar (income + expense rules)
       // and would otherwise show its income−expense net here.
-      .map((n) => treeNodeToBubble(n, listPillar))
+      .map((n) => treeNodeToBubble(n, listPillar, undefined, bubble))
       .filter((n): n is BubbleNode => n !== null)
       .sort((a, b) => b.P - a.P);
     return { pinned: [], rest };
-  }, [tree, path, bubbleRootPeers, incomeLevelPeers, getDrillInChildNodes, getListPillar, wealthRows]);
+  }, [tree, path, bubbleRootPeers, incomeLevelPeers, getDrillInChildNodes, getListPillar, wealthRows, bubble]);
 
   const layout = useMemo<Layout | null>(() => {
     if (!tree) return null;
@@ -248,15 +252,16 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       pinned,
       rest,
       ...(overflowExpanded ? { overflowExpandedItems: overflowExpanded } : {}),
+      palette: bubble,
     });
     return result;
-  }, [tree, levelPeers, overflowExpanded]);
+  }, [tree, levelPeers, overflowExpanded, bubble]);
 
   // Active node for the center slot.
   const active: ActiveNode = useMemo(() => {
     if (path.length === 0) {
       if (!tree) {
-        return { name: ROOT_CENTER_NAME, color: ROOT_CENTER_COLOR, P: 0, R: 0, childCount: 0 };
+        return { name: ROOT_CENTER_NAME, color: bubble.rootCenter, P: 0, R: 0, childCount: 0 };
       }
       // The Ingresos anchor's R is the sum of every income
       // item in the month (posted txs + pending recurrings),
@@ -273,7 +278,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       }, 0);
       return {
         name: ROOT_CENTER_NAME,
-        color: ROOT_CENTER_COLOR,
+        color: bubble.rootCenter,
         P: incomePlanned,
         R: pillarTotals.income,
         childCount:
@@ -290,7 +295,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
     if (wealthPillar) {
       return {
         name: a.name,
-        color: a.color ?? '#9b6fc4',
+        color: a.color ?? bubble.savingsWealth,
         P: a.planned,
         R: a.realized,
         childCount: wealthRows[wealthPillar].length,
@@ -302,7 +307,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
     if (a.categoryId === INGRESOS_ANCHOR_CATEGORY_ID) {
       return {
         name: a.name,
-        color: a.color ?? ROOT_CENTER_COLOR,
+        color: a.color ?? bubble.rootCenter,
         P: a.planned,
         R: a.realized,
         childCount: a.childIds.length,
@@ -324,7 +329,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       : (scoped?.realized ?? a.realized);
     return {
       name: a.name,
-      color: a.color ?? '#7c9070',
+      color: a.color ?? bubble.rootCenter,
       P: scoped?.planned ?? a.planned,
       R: aR,
       // Use the pillar-filtered child count so the breadcrumb's
@@ -334,7 +339,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         ? getDrillInChildNodes(tree.byCategoryId[a.categoryId] ?? a, listPillar).length
         : 0,
     };
-  }, [tree, path, rootPeers, leafROverridesByPillar, pillarTotals, getDrillInChildNodes, getListPillar, wealthRows]);
+  }, [tree, path, rootPeers, leafROverridesByPillar, pillarTotals, getDrillInChildNodes, getListPillar, wealthRows, bubble]);
 
   const chartA11yLabel = t('finance.bubble_chart_summary', {
     name: active.name.startsWith('finance.') ? t(active.name as any) : active.name,
@@ -426,6 +431,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
             canvasH: 520,
             pinned: [],
             rest: incomeRest,
+            palette: bubble,
           });
           // The Ingresos center stays at the same position; only
           // the peers change. The transition uses
@@ -444,7 +450,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
                 name: ingresosAnchorNode.name,
                 P: ingresosAnchorNode.planned,
                 R: ingresosAnchorNode.realized,
-                color: ingresosAnchorNode.color ?? ROOT_CENTER_COLOR,
+                color: ingresosAnchorNode.color ?? bubble.rootCenter,
                 hasChildren: true,
               },
               x: nextLayout.center.x,
@@ -513,7 +519,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         setPopup({
           categoryId: a.categoryId,
           categoryName: a.name,
-          color: a.color ?? '#7c9070',
+          color: a.color ?? bubble.rootCenter,
           realized: scopedA?.realized ?? a.realized,
           planned: scopedA?.planned ?? a.planned,
           aggregate: true,
@@ -612,7 +618,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
             const listPillar = getListPillar([...path, newChild]);
             const children = getDrillInChildNodes(newChild, listPillar);
             return children
-              .map((n) => treeNodeToBubble(n, listPillar))
+              .map((n) => treeNodeToBubble(n, listPillar, undefined, bubble))
               .filter((n): n is BubbleNode => n !== null)
               .sort((a, b) => b.P - a.P);
           }
@@ -623,6 +629,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
           canvasH: 520,
           pinned: [],
           rest: nextLevelPeers,
+          palette: bubble,
         });
         // Scope the new center's P/R to the level's pillar (same as
         // the settled-level `active` memo) so the transition doesn't
@@ -631,7 +638,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         const scopedNewChild = newChild.byPillar?.[newListPillar];
         const nextActive: ActiveNode = {
           name: newChild.name,
-          color: newChild.color ?? '#7c9070',
+          color: newChild.color ?? bubble.rootCenter,
           P: scopedNewChild?.planned ?? newChild.planned,
           R: scopedNewChild?.realized ?? newChild.realized,
           childCount: nextLevelPeers.length,
@@ -725,7 +732,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       }
       // Leaf case: M5 wires the popup.
     },
-     [layout, tree, transition, path, ingresosAnchorNode, incomeLevelPeers, getDrillInChildNodes, getListPillar, allRules, monthKey, wealthRows],
+     [layout, tree, transition, path, ingresosAnchorNode, incomeLevelPeers, getDrillInChildNodes, getListPillar, allRules, monthKey, wealthRows, bubble],
   );
 
   const handleBack = useCallback(() => {
@@ -789,6 +796,8 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
             onPress={handleBubblePress}
             pLabel={pLabel}
             rLabel={rLabel}
+            ink={bubble.ink}
+            inkInverse={bubble.inkInverse}
             transition={transition}
             transitionRole={b.role}
             startRect={

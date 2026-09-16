@@ -13,6 +13,7 @@
 // axis at y = cy, regardless of their size rank.
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
+import { cupcakeBubble, type BubblePalette } from '@/shared/ui/theme/bubbleTokens';
 
 // ── Tunables ───────────────────────────────────────────────────────────────
 
@@ -147,8 +148,12 @@ export function layoutBubbleLevel(args: {
    *  is the visible peer set (the overflow remainder) and a
    *  collapse-back bubble is added. */
   overflowExpandedItems?: BubbleNode[];
+  /** Theme-keyed chrome palette. Defaults to cupcake (the historically
+   *  rendered values) so unit tests exercise unchanged output. */
+  palette?: BubblePalette;
 }): Layout {
   const { canvasW, canvasH, pinned, rest } = args;
+  const palette = args.palette ?? cupcakeBubble;
 
   if (canvasW < 10 || canvasH < 10) {
     return {
@@ -259,7 +264,7 @@ export function layoutBubbleLevel(args: {
       name: '‹ menos',
       P: 1,
       R: 0,
-      color: '#bdb6a4',
+      color: palette.overflow,
       hasChildren: false,
       isCollapse: true,
     };
@@ -276,7 +281,7 @@ export function layoutBubbleLevel(args: {
     placed.push(collapseBubble);
     occupied.push(collapseBubble);
   } else {
-    const overflowResult = applyOverflowRule(pinned, rest);
+    const overflowResult = applyOverflowRule(pinned, rest, palette);
     visibleNonPinned = overflowResult.visibleNonPinned;
     overflowBubble = overflowResult.overflowBubble;
   }
@@ -601,6 +606,7 @@ function findSpiralPosition(
 function applyOverflowRule(
   pinned: BubbleNode[],
   rest: BubbleNode[],
+  palette: BubblePalette,
 ): { visibleNonPinned: BubbleNode[]; overflowBubble: BubbleNode | null } {
   // Pinned nodes do not count against the visible-peer budget.
   const room = MAX_VISIBLE_PEERS - pinned.length;
@@ -624,7 +630,7 @@ function applyOverflowRule(
     P: hidden.reduce((s, n) => s + n.P, 0), // raw sum, can be 0
     R: 0,
     sizeAmount: hiddenP || 1,
-    color: '#bdb6a4',
+    color: palette.overflow,
     hasChildren: false,
     isOverflow: true,
     overflowItems: hidden,
@@ -655,6 +661,7 @@ export function treeNodeToBubble(
   node: BudgetTreeNode,
   pillar?: 'income' | 'expense' | 'savings' | 'investment',
   isPinned?: { slot: 'investment' | 'savings' },
+  palette: BubblePalette = cupcakeBubble,
 ): BubbleNode | null {
   const scoped = pillar ? node.byPillar?.[pillar] : undefined;
   const planned = scoped ? scoped.planned : node.planned;
@@ -682,7 +689,7 @@ export function treeNodeToBubble(
     // at 1) so a budget-less category with expenses still has a
     // visible bubble.
     sizeAmount: Math.max(planned, Math.abs(realized), 1),
-    color: node.color ?? '#a89c89',
+    color: node.color ?? palette.fallback,
     hasChildren: node.childIds.length > 0,
     pillar: node.pillar,
     ...(isPinned ? { isPinned: true, pinnedSlot: isPinned.slot } : {}),
