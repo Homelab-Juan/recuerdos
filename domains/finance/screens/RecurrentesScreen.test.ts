@@ -34,3 +34,30 @@ describe('Recurrentes screen contract', () => {
     expect(SOURCE).toContain('finance.recurring_draw_down_partial_remainder')
   })
 })
+
+describe('Recurrentes screen: LA3 mobile summary finish (audit §6.2, proposal §6.5)', () => {
+  it('hides the CategoriesStoresBar on the mobile summary (full content and desktop keep it)', () => {
+    expect(SOURCE).toContain('{(!isSummary || showFull) ? (')
+    expect(SOURCE).toContain('<CategoriesStoresBar />')
+  })
+
+  it('taps an entity row to open the full list (no dead +/− toggle)', () => {
+    expect(SOURCE).not.toContain('expandedGroups')
+    expect(SOURCE).not.toContain("expandedGroups[group.key]")
+    expect(SOURCE).toContain('onPress={() => setShowFull(true)}')
+    expect(SOURCE).toContain('{group.count > 1 ? <Badge label={`×${group.count}`} tone="neutral" /> : null}')
+  })
+
+  it('offers the "Ver año" link opening the PREVISIÓN ANUAL grid on mobile', () => {
+    expect(SOURCE).toContain("t('finance.view_year')")
+    expect(SOURCE).toContain('setShowYearGrid')
+    expect(SOURCE).toContain('{showYearGrid ? <RecurringYearGridView')
+  })
+
+  it('collapses the AnnualProvisioningCard to a chip that opens the card in a sheet on mobile', () => {
+    expect(SOURCE).toContain('showProvisioningSheet')
+    expect(SOURCE).toContain('<Sheet')
+    expect(SOURCE).toContain('<AnnualProvisioningCard data={annualProvisioning.data} />')
+    expect(SOURCE).toContain("label={t('finance.annual_provisioning')}")
+  })
+})

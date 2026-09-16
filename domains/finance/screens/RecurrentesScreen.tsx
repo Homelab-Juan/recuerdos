@@ -3,6 +3,7 @@ import { useFontScale, useResponsiveLayout, useWideLayout } from '@/shared/hooks
 import { useViewer } from '@/lib/auth';
 import { Badge, Body, Button, Caption, EmptyState, IconButton, ScreenSkeleton, TitleM } from '@/shared/ui/components';
 import { SortableList } from '@/shared/ui/components/SortableList';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
@@ -10,6 +11,7 @@ import { useRouter } from 'expo-router';
 import {
   ArrowDownLeft,
   ArrowDownWideNarrow,
+  ArrowRight,
   ArrowUpRight,
   ArrowUpWideNarrow,
   ChevronDown,
@@ -743,7 +745,11 @@ export function RecurrentesScreen() {
   const isDesktop = wide && !singleColumn;
   const isSummary = !wide && !singleColumn;
   const [showFull, setShowFull] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  // LA3 (proposal §6.5, mobile summary): the PREVISIÓN ANUAL year grid is
+  // desktop-only content — on mobile it opens from the "Ver año" link; the
+  // AnnualProvisioningCard collapses to a chip that opens the card in a sheet.
+  const [showYearGrid, setShowYearGrid] = useState(false);
+  const [showProvisioningSheet, setShowProvisioningSheet] = useState(false);
   const recurringItems = useMemo(
     () => filteredList.filter((item) => item.type === 'recurring'),
     [filteredList],
@@ -909,9 +915,13 @@ export function RecurrentesScreen() {
   return (
     <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']}>
       <View style={{ flex: 1, position: 'relative' }}>
-        <View style={{ paddingHorizontal: 16 }}>
-          <CategoriesStoresBar />
-        </View>
+        {/* LA3: the CategoriesStoresBar is full-content chrome — hidden on
+            the mobile summary, visible on desktop and the full mobile list. */}
+        {(!isSummary || showFull) ? (
+          <View style={{ paddingHorizontal: 16 }}>
+            <CategoriesStoresBar />
+          </View>
+        ) : null}
 
         <ScrollView
           style={{ flex: 1 }}
@@ -929,6 +939,8 @@ export function RecurrentesScreen() {
 
           {isSummary && !showFull ? (
             <View style={styles.mobileSummary}>
+              {/* LA3 ②: deduped entity rows — a tap opens the full list
+                  (the row's members are the full monthly-expanded rows). */}
               {groupedEntities.map((group) => {
                 const first = group.members[0];
                 const recurring = first?.recurring as RecurringRow | undefined;
@@ -938,9 +950,9 @@ export function RecurrentesScreen() {
                     key={group.key}
                     className="border-border bg-card"
                     style={styles.entitySummaryRow}
-                    onPress={() => setExpandedGroups((current) => ({ ...current, [group.key]: !current[group.key] }))}
+                    onPress={() => setShowFull(true)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${group.name}, ${formatFinanceAmount(group.monthlyAmount)} ${t('finance.per_month_suffix')}`}
+                    accessibilityLabel={`${group.name}, ${formatFinanceAmount(group.monthlyAmount)} ${t('finance.per_month_suffix')}, ${t('finance.view_all')}`}
                   >
                     <View style={{ flex: 1 }}>
                       <Body>{group.name}</Body>
@@ -949,7 +961,7 @@ export function RecurrentesScreen() {
                       </Caption>
                     </View>
                     {group.count > 1 ? <Badge label={`×${group.count}`} tone="neutral" /> : null}
-                    <Caption color="subtext">{expandedGroups[group.key] ? '−' : '+'}</Caption>
+                    <ArrowRight size={16} color={colors.subtext} />
                   </Pressable>
                 );
               })}
@@ -962,6 +974,31 @@ export function RecurrentesScreen() {
                   </View>
                 );
               })}
+
+              {/* LA3: desktop-only content collapses to a chip (card in a
+                  sheet) and a "Ver año" link (PREVISIÓN ANUAL grid). */}
+              {(annualProvisioning.data || recurringYearGrid.recurring) ? (
+                <View style={styles.mobileSummaryActions}>
+                  {annualProvisioning.data ? (
+                    <Button
+                      label={t('finance.annual_provisioning')}
+                      variant="secondary"
+                      fullWidth={false}
+                      onPress={() => setShowProvisioningSheet(true)}
+                      accessibilityLabel={t('finance.annual_provisioning')}
+                    />
+                  ) : null}
+                  <Button
+                    label={t('finance.view_year')}
+                    variant="secondary"
+                    fullWidth={false}
+                    onPress={() => setShowYearGrid((current) => !current)}
+                    accessibilityState={{ expanded: showYearGrid }}
+                    {...({ 'aria-expanded': showYearGrid } as const)}
+                  />
+                </View>
+              ) : null}
+              {showYearGrid ? <RecurringYearGridView data={recurringYearGrid.recurring} categories={categoryTreeForSelector} year={recurringYearGrid.year} /> : null}
 
               {baseList.length > 0 ? (
                 <Button
@@ -1108,6 +1145,21 @@ export function RecurrentesScreen() {
           }))}
         />
 
+        {/* LA3 (mobile): the AnnualProvisioningCard collapses to a chip that
+            opens the full card in a sheet; desktop renders it inline above. */}
+        <Sheet
+          visible={showProvisioningSheet}
+          onClose={() => setShowProvisioningSheet(false)}
+          title={t('finance.annual_provisioning')}
+          mode="single"
+        >
+          {annualProvisioning.data ? (
+            <AnnualProvisioningCard data={annualProvisioning.data} />
+          ) : (
+            <Body color="subtext">{t('finance.annual_provisioning_empty')}</Body>
+          )}
+        </Sheet>
+
         <RecurringsScreenFab onAddRecurring={openRecurringModal} onAddLoan={openLoanModal} />
       </View>
     </Screen>
@@ -1229,6 +1281,13 @@ const styles = StyleSheet.create({
   },
   mobileLoanSummary: {
     marginTop: 2,
+  },
+  mobileSummaryActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
   },
   fullPlanningContent: {
     width: '100%',

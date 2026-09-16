@@ -651,6 +651,7 @@ const en = {
     today_expenses: "Today",
     recent: "Recent",
     view_all: "View all",
+    view_year: "View year",
     filter_all: "All",
     filter_expense: "Expenses",
     filter_income: "Income",

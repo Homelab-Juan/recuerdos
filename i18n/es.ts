@@ -653,6 +653,7 @@ const es = {
     today_expenses: "Hoy",
     recent: "Recientes",
     view_all: "Ver todos",
+    view_year: "Ver año",
     filter_all: "Todos",
     filter_expense: "Gastos",
     filter_income: "Ingresos",
