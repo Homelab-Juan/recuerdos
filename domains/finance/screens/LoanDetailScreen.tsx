@@ -1,5 +1,5 @@
 import { getLocale, t } from '@/i18n';
-import { Body, Caption, DataCard, DataCardSection, EmptyState, StatCard, StatIcon } from '@/shared/ui/components';
+import { Body, Button, Caption, Card, DataCard, DataCardSection, Micro, StatCard, StatIcon, TitleM } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
@@ -28,7 +28,7 @@ import { LoanAmortizationEventsList } from '../components/loan/LoanAmortizationE
 import { LoanInterestByYearChart } from '../components/loan/LoanInterestByYearChart';
 import { LoanRatePeriodsList } from '../components/loan/LoanRatePeriodsList';
 import { LoanReviewBanner } from '../components/loan/LoanReviewBanner';
-import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks/useResponsiveLayout';
 import { flattenCategoryTree } from '../utils';
 import type { FinanceCategory } from '../types/finance.types';
 
@@ -80,6 +80,13 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   const { colors } = useTheme();
   const router = useRouter();
   const { singleColumn } = useResponsiveLayout();
+  // XA2 (FULL_UI_AUDIT_FINDINGS.md §6.11, proposal §6.11): desktop renders a
+  // 55/45 two-column layout; narrow viewports render the mobile summary
+  // (3 stats + progress + "Editar" + "Ver detalle completo"); large-font
+  // mode keeps the single-column full stack.
+  const wide = useWideLayout();
+  const isDesktop = wide && !singleColumn;
+  const isMobile = !wide && !singleColumn;
   const { accounts } = useVisibleAccounts();
   const setNextReviewDate = useSetNextReviewDate();
   const detail = useLoanDetail(loanId);
@@ -101,6 +108,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   const [amortizationOpen, setAmortizationOpen] = useState(false);
   const [rateReviewOpen, setRateReviewOpen] = useState(false);
   const [balanceAdjustmentOpen, setBalanceAdjustmentOpen] = useState(false);
+  const [showFull, setShowFull] = useState(false);
 
   if (detail.isLoading) {
     return (
@@ -112,17 +120,23 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
     );
   }
 
+  // EA2 (proposal §6.11 not-found): a Card with the headline + a
+  // primary "Volver a Recurrentes" button (no generic empty state).
   if (!detail.loan) {
     return (
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={{ padding: 16 }}>
-          <EmptyState
-            title={t('finance.loan_not_found_title')}
-            description={t('finance.loan_not_found_description')}
-            actionLabel={t('finance.loan_not_found_back')}
-            onAction={() => router.replace('/finance/recurrentes')}
+        <Card style={{ marginTop: 16, gap: 12, alignItems: 'center' }}>
+          <TitleM style={{ textAlign: 'center' }}>{t('finance.loan_not_found_title')}</TitleM>
+          <Caption color="subtext" style={{ textAlign: 'center' }}>
+            {t('finance.loan_not_found_description')}
+          </Caption>
+          <Button
+            label={t('finance.loan_not_found_back')}
+            variant="primary"
+            fullWidth={false}
+            onPress={() => router.replace('/finance/recurrentes')}
           />
-        </View>
+        </Card>
       </Screen>
     );
   }
@@ -187,6 +201,238 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
     setEditOpen(true);
   };
 
+  // XA2 §6.11: each block is composed once and placed per
+  // rendition (desktop 55/45, mobile summary, full single
+  // column) so the data is identical everywhere.
+  const topCard = (
+    // Top card: NOT wrapped in DataCardSection — the DataCard
+    // is itself a Card, and nesting it inside a DataCardSection
+    // (also a Card) produced a Card-in-a-Card visual.
+    <DataCard
+      title={loan.name}
+      shared={false}
+      badge={
+        completed
+          ? { label: t('finance.loan_completed'), tone: 'success' }
+          : loan.isImport
+            ? { label: t('finance.loan_import_badge'), tone: 'primary' }
+            : { label: rateTypeLabel(loan.rateType), tone: 'neutral' }
+      }
+      actions={
+        completed
+          ? undefined
+          : [
+              {
+                icon: <Pencil size={18} />,
+                tone: 'edit',
+                onPress: openEdit,
+                accessibilityLabel: t('finance.edit_loan'),
+              },
+              {
+                icon: <RefreshCw size={18} />,
+                tone: 'neutral',
+                onPress: () => setBalanceAdjustmentOpen(true),
+                accessibilityLabel: t('finance.loan_balance_adjustment_title'),
+              },
+            ]
+      }
+      progress={{
+        ratio: progress,
+        color: colors.primary,
+        overColor: colors.success,
+        // The "X %" label rendered to the right of the bar makes
+        // the precise share unambiguous (e.g. "11 %" for the
+        // canonical 14-month walk).
+        showPercent: true,
+      }}
+      // The `amount` slot is the "useful information" row
+      // rendered directly under the progress bar: `Capital
+      // pendiente` (what the user still owes), with the `hint`
+      // slot adding the original disbursement so both numbers
+      // are in one glance.
+      amount={{
+        label: t('finance.loan_remaining_principal'),
+        value: formatCurrency(effectiveRemaining),
+      }}
+      hint={`${t('finance.loan_original_principal')}: ${formatCurrency(detail.originalPrincipal)}`}
+      accessibilityLabel={loan.name}
+    />
+  );
+
+  const summaryGrid = (
+    // Lower stat grid: 6 cards, NOT wrapped in DataCardSection
+    // (each StatCard is itself a Card). The user wanted: cuota
+    // actual, interés, cuotas restantes, total pagado, total
+    // pagado sin intereses, intereses pagados.
+    <SummaryGrid
+      loan={loan}
+      effectiveRemaining={effectiveRemaining}
+      totalPaid={totalPaid}
+      totalPrincipal={detail.interestBreakdown?.totalPrincipal ?? 0}
+      totalInterest={detail.interestBreakdown?.totalInterest ?? 0}
+      installmentsRemaining={detail.installmentsRemaining}
+      statCardStyle={statCardStyle}
+      onOpenAmortization={() => setAmortizationOpen(true)}
+      onOpenRateReview={() => setRateReviewOpen(true)}
+      showRateReviewButton={isVariable(loan)}
+    />
+  );
+
+  const reviewBanner = (
+    <ReviewBannerSection
+      loan={loan}
+      notifications={detail.notifications}
+      onSetNextReview={(dayKey) => setNextReviewDate(loanId, dayKey)}
+      inset={!isDesktop}
+    />
+  );
+
+  const balanceAdjustment = detail.balanceAdjustments[0] ? (
+    <View
+      className="bg-card-alt"
+      style={{
+        marginTop: 16,
+        padding: 12,
+        borderRadius: 12,
+        gap: 4,
+      }}
+    >
+      <Caption color="subtext">{t('finance.loan_balance_adjustment_title')}</Caption>
+      <Body style={{ fontWeight: '600' }}>
+        {formatCurrency(detail.balanceAdjustments[0].bankBalance)} · {detail.balanceAdjustments[0].dayKey}
+      </Body>
+      {detail.interestBreakdown ? (
+        <Caption color="subtext">
+          {t('finance.loan_balance_adjustment_difference', {
+            amount: formatCurrency(
+              detail.balanceAdjustments[0].bankBalance - detail.interestBreakdown.remainingPrincipal,
+            ),
+          })}
+        </Caption>
+      ) : null}
+    </View>
+  ) : null;
+
+  // Rate periods: only meaningful for variable or mixed loans.
+  // For a `fixed` loan the rate never changes, so the section is
+  // omitted (it would just show a single row duplicating the
+  // loan's initial rate).
+  const ratePeriods =
+    loan.rateType !== 'fixed' ? (
+      <DataCardSection
+        title={t('finance.loan_rate_periods')}
+        style={{ marginTop: 16 }}
+        density="compact"
+      >
+        <LoanRatePeriodsList tranches={trancheList} />
+      </DataCardSection>
+    ) : null;
+
+  const amortizationEvents = (
+    <DataCardSection
+      title={t('finance.loan_amortization_events')}
+      style={{ marginTop: 16 }}
+      density="compact"
+    >
+      <LoanAmortizationEventsList events={amortList} />
+    </DataCardSection>
+  );
+
+  const interestByYear = detail.interestBreakdown ? (
+    <DataCardSection
+      title={t('finance.loan_interest_by_year')}
+      style={{ marginTop: 16 }}
+      density="compact"
+    >
+      <LoanInterestByYearChart
+        interestByYear={detail.interestBreakdown.byYear}
+        feeTotal={detail.feeTotal}
+        events={amortList}
+      />
+    </DataCardSection>
+  ) : null;
+
+  // Imported loan disclaimer: past interest data is not
+  // available since the pre-import period was never recorded.
+  const importDisclaimer = loan.isImport ? (
+    <View style={{ gap: 8, marginTop: 16 }}>
+      {loan.installmentsAlreadyPaid !== undefined ? (
+        <View
+          className="bg-card-alt"
+          style={{
+            borderRadius: 12,
+            padding: 12,
+          }}
+        >
+          <Caption color="subtext">
+            {t('finance.loan_installments_paid_display', {
+              paid: loan.installmentsAlreadyPaid,
+              total: loan.termMonths,
+            })}
+          </Caption>
+        </View>
+      ) : null}
+      <View
+        className="bg-card-alt"
+        style={{
+          borderRadius: 12,
+          padding: 12,
+        }}
+      >
+        <Caption color="subtext">
+          {t('finance.loan_import_past_interest_disclaimer')}
+        </Caption>
+      </View>
+    </View>
+  ) : null;
+
+  let screenContent: React.ReactNode;
+
+  if (isMobile && !showFull) {
+    screenContent = (
+      <LoanMobileSummary
+        loan={loan}
+        completed={completed}
+        originalPrincipal={detail.originalPrincipal}
+        effectiveRemaining={effectiveRemaining}
+        progress={progress}
+        installmentsRemaining={detail.installmentsRemaining}
+        onEdit={openEdit}
+        onViewFull={() => setShowFull(true)}
+      />
+    );
+  } else if (isDesktop) {
+    screenContent = (
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 16 }}>
+        <View style={{ width: '55%' }}>
+          {topCard}
+          {summaryGrid}
+          {balanceAdjustment}
+        </View>
+        <View style={{ width: '45%' }}>
+          {reviewBanner}
+          {ratePeriods}
+          {amortizationEvents}
+          {interestByYear}
+          {importDisclaimer}
+        </View>
+      </View>
+    );
+  } else {
+    screenContent = (
+      <>
+        {topCard}
+        {summaryGrid}
+        {reviewBanner}
+        {balanceAdjustment}
+        {ratePeriods}
+        {amortizationEvents}
+        {interestByYear}
+        {importDisclaimer}
+      </>
+    );
+  }
+
   return (
     <>
       <Screen
@@ -195,186 +441,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
         bottomOffset={79}
         safeAreaEdges={['left', 'right']}
       >
-        {/* Top card: NOT wrapped in DataCardSection — the
-            DataCard is itself a Card, and nesting it inside
-            DataCardSection (also a Card) produced a Card-in-a-
-            Card visual. */}
-        <DataCard
-          title={loan.name}
-          shared={false}
-          badge={
-            completed
-              ? { label: t('finance.loan_completed'), tone: 'success' }
-              : loan.isImport
-                ? { label: t('finance.loan_import_badge'), tone: 'primary' }
-                : { label: rateTypeLabel(loan.rateType), tone: 'neutral' }
-          }
-          actions={
-            completed
-              ? undefined
-              : [
-                  {
-                    icon: <Pencil size={18} />,
-                    tone: 'edit',
-                    onPress: openEdit,
-                    accessibilityLabel: t('finance.edit_loan'),
-                  },
-                  {
-                    icon: <RefreshCw size={18} />,
-                    tone: 'neutral',
-                    onPress: () => setBalanceAdjustmentOpen(true),
-                    accessibilityLabel: t('finance.loan_balance_adjustment_title'),
-                  },
-                ]
-          }
-          progress={{
-            ratio: progress,
-            color: colors.primary,
-            overColor: colors.success,
-            // The "X %" label rendered to the right of the bar
-            // makes the precise share unambiguous (e.g. "11 %"
-            // for the canonical 14-month walk).
-            showPercent: true,
-          }}
-          // The `amount` slot is the "useful information" row
-          // rendered directly under the progress bar. The most
-          // useful single number for a loan is the current
-          // outstanding — what the user still owes — so we
-          // surface `Capital pendiente` (15 998,78 € for the
-          // canonical 14-month walk) here, with the
-          // `loan_remaining_principal` label. The
-          // `hint` slot adds the original disbursement as a
-          // secondary line so the user can see both numbers in
-          // one glance.
-          amount={{
-            label: t('finance.loan_remaining_principal'),
-            value: formatCurrency(effectiveRemaining),
-          }}
-          hint={`${t('finance.loan_original_principal')}: ${formatCurrency(detail.originalPrincipal)}`}
-          accessibilityLabel={loan.name}
-        />
-
-        {/* Lower stat grid: 6 cards, NOT wrapped in
-            DataCardSection (each StatCard is itself a Card).
-            The user wanted: cuota actual, interés, cuotas
-            restantes, total pagado, total pagado sin
-            intereses, intereses pagados. */}
-        <SummaryGrid
-          loan={loan}
-          effectiveRemaining={effectiveRemaining}
-          totalPaid={totalPaid}
-          totalPrincipal={detail.interestBreakdown?.totalPrincipal ?? 0}
-          totalInterest={detail.interestBreakdown?.totalInterest ?? 0}
-          installmentsRemaining={detail.installmentsRemaining}
-          statCardStyle={statCardStyle}
-          onOpenAmortization={() => setAmortizationOpen(true)}
-          onOpenRateReview={() => setRateReviewOpen(true)}
-          showRateReviewButton={isVariable(loan)}
-        />
-
-        <ReviewBannerSection
-          loan={loan}
-          notifications={detail.notifications}
-          onSetNextReview={(dayKey) => setNextReviewDate(loanId, dayKey)}
-        />
-
-        {detail.balanceAdjustments[0] ? (
-          <View
-            className="bg-card-alt"
-            style={{
-              marginTop: 16,
-              padding: 12,
-              borderRadius: 12,
-              gap: 4,
-            }}
-          >
-            <Caption color="subtext">{t('finance.loan_balance_adjustment_title')}</Caption>
-            <Body style={{ fontWeight: '600' }}>
-              {formatCurrency(detail.balanceAdjustments[0].bankBalance)} · {detail.balanceAdjustments[0].dayKey}
-            </Body>
-            {detail.interestBreakdown ? (
-              <Caption color="subtext">
-                {t('finance.loan_balance_adjustment_difference', {
-                  amount: formatCurrency(
-                    detail.balanceAdjustments[0].bankBalance - detail.interestBreakdown.remainingPrincipal,
-                  ),
-                })}
-              </Caption>
-            ) : null}
-          </View>
-        ) : null}
-
-        {/* Rate periods: only meaningful for variable or mixed
-            loans. For a `fixed` loan the rate never changes, so
-            the section is omitted (it would just show a single
-            row duplicating the loan's initial rate). */}
-        {loan.rateType !== 'fixed' ? (
-          <DataCardSection
-            title={t('finance.loan_rate_periods')}
-            style={{ marginTop: 16 }}
-            density="compact"
-          >
-            <LoanRatePeriodsList tranches={trancheList} />
-          </DataCardSection>
-        ) : null}
-
-        <DataCardSection
-          title={t('finance.loan_amortization_events')}
-          style={{ marginTop: 16 }}
-          density="compact"
-        >
-          <LoanAmortizationEventsList events={amortList} />
-        </DataCardSection>
-
-        {detail.interestBreakdown ? (
-          <DataCardSection
-            title={t('finance.loan_interest_by_year')}
-            style={{ marginTop: 16 }}
-            density="compact"
-          >
-            <LoanInterestByYearChart
-              interestByYear={detail.interestBreakdown.byYear}
-              feeTotal={detail.feeTotal}
-              events={amortList}
-            />
-          </DataCardSection>
-        ) : null}
-
-        {/* Imported loan disclaimer: past interest data is not
-            available since the pre-import period was never
-            recorded. */}
-        {loan.isImport ? (
-          <View style={{ gap: 8, marginTop: 16 }}>
-            {loan.installmentsAlreadyPaid !== undefined ? (
-              <View
-                className="bg-card-alt"
-                style={{
-                  borderRadius: 12,
-                  padding: 12,
-                }}
-              >
-                <Caption color="subtext">
-                  {t('finance.loan_installments_paid_display', {
-                    paid: loan.installmentsAlreadyPaid,
-                    total: loan.termMonths,
-                  })}
-                </Caption>
-              </View>
-            ) : null}
-            <View
-              className="bg-card-alt"
-              style={{
-                borderRadius: 12,
-                padding: 12,
-              }}
-            >
-              <Caption color="subtext">
-                {t('finance.loan_import_past_interest_disclaimer')}
-              </Caption>
-            </View>
-          </View>
-        ) : null}
-
+        {screenContent}
         <View style={{ height: 24 }} />
       </Screen>
 
@@ -631,17 +698,141 @@ function ActionButton({
   );
 }
 
+type LoanMobileSummaryProps = {
+  loan: LoanDetail;
+  completed: boolean;
+  originalPrincipal: number;
+  effectiveRemaining: number;
+  progress: number;
+  installmentsRemaining: number;
+  onEdit: () => void;
+  onViewFull: () => void;
+};
+
+/**
+ * XA2 §6.11 mobile summary: ① 3 numbers in one row (Cant. prestada /
+ * Restante / Cuota actual); ② progress bar + "N cuotas restantes";
+ * ③ one action ("Editar"); ④ "Ver detalle completo" expands to the
+ * full single-column stack.
+ */
+function LoanMobileSummary({
+  loan,
+  completed,
+  originalPrincipal,
+  effectiveRemaining,
+  progress,
+  installmentsRemaining,
+  onEdit,
+  onViewFull,
+}: LoanMobileSummaryProps) {
+  // useTheme remainder: progress fill `colors.primary` is a string prop.
+  const { colors } = useTheme();
+  const clamped = Math.max(0, Math.min(1, progress));
+  const pct = Math.round(clamped * 100);
+  const badgeLabel = completed
+    ? t('finance.loan_completed')
+    : loan.isImport
+      ? t('finance.loan_import_badge')
+      : rateTypeLabel(loan.rateType);
+  return (
+    <Card style={{ marginTop: 16, gap: 12 }}>
+      <View className="flex-row items-center gap-2" style={{ flexWrap: 'wrap' }}>
+        <TitleM>{loan.name}</TitleM>
+        <View
+          className={
+            completed
+              ? 'bg-success-soft border-border'
+              : loan.isImport
+                ? 'bg-primary-soft border-border'
+                : 'bg-card border-border'
+          }
+          style={{ borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}
+        >
+          <Caption style={{ fontWeight: '700' }}>{badgeLabel}</Caption>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <MobileSummaryStat
+          label={t('finance.loan_original_principal')}
+          value={formatCurrency(originalPrincipal)}
+        />
+        <MobileSummaryStat
+          label={t('finance.loan_remaining_principal')}
+          value={formatCurrency(effectiveRemaining)}
+        />
+        <MobileSummaryStat
+          label={t('finance.loan_current_installment')}
+          value={formatCurrency(loan.currentInstallment)}
+        />
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View className="bg-border" style={{ flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' }}>
+          <View
+            style={{
+              height: '100%',
+              width: `${pct}%`,
+              borderRadius: 3,
+              backgroundColor: clamped > 1 ? colors.success : colors.primary,
+            }}
+          />
+        </View>
+        <Caption
+          color="primary"
+          style={{ fontWeight: '700', minWidth: 36, textAlign: 'right' }}
+          accessibilityLabel={`${pct} percent`}
+        >
+          {`${pct} %`}
+        </Caption>
+      </View>
+
+      <Caption color="subtext">
+        {t('finance.loan_remaining_count', { months: formatYearsMonths(installmentsRemaining) })}
+      </Caption>
+
+      <ActionButton icon={<Pencil size={18} />} label={t('finance.edit_loan')} onPress={onEdit} />
+
+      <Button label={t('finance.loan_view_full_detail')} variant="secondary" onPress={onViewFull} />
+    </Card>
+  );
+}
+
+function MobileSummaryStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1, minWidth: 0, gap: 2, alignItems: 'center' }}>
+      <Micro color="subtext" style={{ letterSpacing: 0.4 }} numberOfLines={2}>
+        {label}
+      </Micro>
+      <Body
+        color="text"
+        style={{ fontWeight: '600', fontSize: 14, textAlign: 'center' }}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {value}
+      </Body>
+    </View>
+  );
+}
+
 type ReviewBannerSectionProps = {
   loan: LoanDetail;
   notifications: { _id: string; kind: 'loan_rate_review' | 'loan_rate_overdue'; dayKey: string }[];
   onSetNextReview: (dayKey: string | null) => Promise<void>;
+  /**
+   * When false the banner is not inset 16px from the screen edge
+   * (desktop two-column rendition where the column already
+   * provides the layout).
+   */
+  inset?: boolean;
 };
 
-function ReviewBannerSection({ loan, notifications, onSetNextReview }: ReviewBannerSectionProps) {
+function ReviewBannerSection({ loan, notifications, onSetNextReview, inset = true }: ReviewBannerSectionProps) {
   if (notifications.length === 0) return null;
   const active = notifications[0];
   return (
-    <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
+    <View style={{ paddingHorizontal: inset ? 16 : 0, marginTop: 12 }}>
       <LoanReviewBanner
         kind={active.kind}
         dayKey={active.dayKey}

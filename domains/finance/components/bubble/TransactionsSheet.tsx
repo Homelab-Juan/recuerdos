@@ -20,15 +20,18 @@ import { t } from '@/i18n';
 import { type Id } from '@/lib/convex/queries';
 import {
     Body,
+    Button,
+    Caption,
     EmptyState,
     Micro,
 } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks/useResponsiveLayout';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useTheme } from '@/shared/ui/theme';
 import { ChevronRight, Pencil, RotateCcw, Trash2 } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 
 import {
@@ -141,6 +144,22 @@ export function TransactionsSheet({
   // '#8a3a34' is intentionally identical across themes; the pending-row
   // pressed overlay is transient interaction feedback kept as-is.
   const { colors } = useTheme();
+
+  // XA2 (proposal §7.6): desktop is a 640px list card; narrow viewports
+  // render the compact planned/realized summary with
+  // "Ver detalle completo" to expand the full list. Large-font mode
+  // keeps the full list.
+  const { singleColumn } = useResponsiveLayout();
+  const wide = useWideLayout();
+  const isDesktop = wide && !singleColumn;
+  const isMobile = !wide && !singleColumn;
+  const [showFull, setShowFull] = useState(false);
+  const compactMobile = isMobile && !showFull;
+  useEffect(() => {
+    // Reset the expansion each time the sheet opens.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!visible) setShowFull(false);
+  }, [visible]);
 
   const { transactions, isLoading: txLoading } = useTransactions({ monthKey });
   const { accounts } = useVisibleAccounts();
@@ -454,12 +473,17 @@ export function TransactionsSheet({
     ? '#8a3a34'
     : colors.success;
 
+  const totalRows =
+    pendingRecurring.length +
+    groupedTransactions.reduce((n, g) => n + g.items.length, 0);
+
   return (
     <>
       <Sheet
         visible={visible}
         onClose={onClose}
         mode="list"
+        width={isDesktop ? 640 : undefined}
         title={categoryName}
         subtitle={`${t('finance.budget_view_realized')} / ${t('finance.budget_view_planned')}`}
         headerRight={
@@ -533,6 +557,21 @@ export function TransactionsSheet({
               // caps it from above.
               <View style={styles.emptyState}>
                 <EmptyState title={t('finance.no_transactions')} />
+              </View>
+            ) : compactMobile ? (
+              // XA2 mobile: compact "category — planned/realized"
+              // summary (the progress bar + amount line above are
+              // the card) with a count and "Ver detalle completo"
+              // to expand the full list.
+              <View style={styles.mobileSummary}>
+                <Caption color="subtext">
+                  {t('finance.transactions_count', { count: totalRows })}
+                </Caption>
+                <Button
+                  label={t('finance.view_full_detail')}
+                  variant="secondary"
+                  onPress={() => setShowFull(true)}
+                />
               </View>
             ) : (
               // The SectionList needs a definite height to render
@@ -748,6 +787,10 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 12,
+  },
+  mobileSummary: {
+    gap: 12,
+    paddingTop: 4,
   },
   pendingCard: {},
   chevron: {

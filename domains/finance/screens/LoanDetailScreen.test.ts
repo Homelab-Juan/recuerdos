@@ -88,6 +88,47 @@ describe("LoanDetailScreen UI contract (Stage 4 redesign)", () => {
   });
 });
 
+describe("LoanDetailScreen XA2 renditions (FULL_UI_AUDIT_FINDINGS.md §6.11)", () => {
+  it("desktop (wide && !singleColumn) uses a 55/45 two-column layout", () => {
+    const content = fs.readFileSync(LOAN_DETAIL, "utf-8");
+    expect(content).toContain("const isDesktop = wide && !singleColumn;");
+    expect(content).toContain("width: '55%'");
+    expect(content).toContain("width: '45%'");
+  });
+
+  it("mobile summary shows 3 stats in one row, progress, Editar and Ver detalle completo", () => {
+    const content = fs.readFileSync(LOAN_DETAIL, "utf-8");
+    expect(content).toMatch(/const isMobile = !wide && !singleColumn;/);
+    expect(content).toContain("function LoanMobileSummary(");
+    // ① 3 numbers in one row (Cant. prestada / Restante / Cuota actual)
+    const statUsages = (content.match(/<MobileSummaryStat\b/g) ?? []).length;
+    expect(statUsages).toBe(3);
+    // ② progress + "N cuotas restantes" ③ Editar ④ Ver detalle completo
+    expect(content).toContain("loan_remaining_count");
+    expect(content).toContain("loan_view_full_detail");
+    expect(content).toMatch(/<ActionButton\s+icon=\{<Pencil[\s\S]*?onPress=\{onEdit\}/);
+  });
+
+  it("not-found renders a Card with a primary Volver a Recurrentes button (EA2)", () => {
+    const content = fs.readFileSync(LOAN_DETAIL, "utf-8");
+    expect(content).toMatch(
+      /loan_not_found_title[\s\S]*?variant="primary"/,
+    );
+    expect(content).toContain("loan_not_found_back");
+    // The generic EmptyState is no longer used on this screen.
+    expect(content).not.toContain("EmptyState");
+  });
+
+  it("i18n exposes loan_view_full_detail + loan_remaining_count in es + en", () => {
+    const es = fs.readFileSync(ES_I18N, "utf-8");
+    const en = fs.readFileSync(EN_I18N, "utf-8");
+    for (const key of ["loan_view_full_detail", "loan_remaining_count"]) {
+      expect(es).toContain(`${key}:`);
+      expect(en).toContain(`${key}:`);
+    }
+  });
+});
+
 describe("LoanDetailScreen i18n keys (es + en)", () => {
   const requiredKeys = [
     "loan_installments_remaining",
