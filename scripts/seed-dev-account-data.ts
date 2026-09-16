@@ -60,6 +60,7 @@ import type {
 } from '@/lib/types/branded'
 import type { TransactionKind } from '@/lib/types/finance'
 import type { HealthEvent, TrackerType } from '@/lib/types/health'
+import { planHealDuplicateNamedEntities } from './seedHeal'
 
 const TAG = '[seed-dev-account]'
 const NS = 'DevSeed · '
@@ -244,11 +245,37 @@ async function readBalances(): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.accountId, r.movement]))
 }
 
+// Serialize concurrent invocations in this JS context: a remount / userId
+// flicker can otherwise run two seeds whose find-by-name checks both pass
+// before either inserts, piling up same-name rows (audit findings #3/#4).
+let seedInFlight: Promise<DevSeedResult> | null = null
+
 export async function seedDevAccount(userId: string): Promise<DevSeedResult> {
   if (!userId) throw new Error(`${TAG} requires an authenticated user`)
+  if (seedInFlight) return seedInFlight
+  seedInFlight = runSeedDevAccount(userId)
+  try {
+    return await seedInFlight
+  } finally {
+    seedInFlight = null
+  }
+}
+
+async function runSeedDevAccount(userId: string): Promise<DevSeedResult> {
   const uid = userId as UserId
   const checks: string[] = []
   const created = { finance: false, fitness: false, health: false, workouts: false }
+
+  // Converge with the server BEFORE any find-by-name check: a fresh profile
+  // (or a stale local DB) otherwise misses server-side rows and inserts
+  // same-name duplicates the server keeps forever (no by-name unique index;
+  // unconditional insert in convex/sync/applyChanges.ts). Best-effort — the
+  // seed remains valid on local state alone.
+  try {
+    await getSyncEngine()?.sync('manual')
+  } catch (err) {
+    console.warn(TAG, 'pre-seed sync failed (continuing with local state)', String(err))
+  }
 
   // ── Finance: accounts / categories / stores / recurrings ───────────────
   const accounts = await accountRepository.list(userId)
@@ -298,47 +325,111 @@ export async function seedDevAccount(userId: string): Promise<DevSeedResult> {
   await ensureCategory(`${NS}Salud`, undefined, '#f2a35e')
   await ensureCategory(`${NS}Nómina`, undefined, '#b48cf2')
 
-  const existingStores = await storeRepository.list(userId)
-  const storeIds = new Map<string, StoreId>()
-  for (const s of existingStores) storeIds.set(s.name, s.id)
-  async function ensureStore(name: string): Promise<StoreId> {
-    const hit = storeIds.get(name)
-    if (hit) return hit
-    const res = await storeRepository.create({ userId: uid, name })
-    storeIds.set(name, res.data.id)
-    created.finance = true
-    return res.data.id
-  }
-  await ensureStore(`${NS}Mercadona`)
-  await ensureStore(`${NS}Farmacia Centro`)
+  // Heal-then-ensure for the DevSeed finance namespace (audit findings #3/#4:
+  // recurrings ×7, stores ×4). Repeat, fresh-profile, or overlapping runs used
+  // to pile up same-name rows that the server keeps forever; the finance list
+  // queries are single-table SELECTs and render every physical row. Keep
+  // exactly one row per name — prefer the one transactions reference so no tx
+  // is orphaned — re-point the doomed rows' transactions onto the survivor,
+  // and delete the rest through the repositories (deletes enqueue sync
+  // tombstones, so the server converges too on the push at the end).
+  const allTxRefs = await transactionRepository.list(userId, undefined, 1000)
+  const storeRefs = allTxRefs.flatMap((t) =>
+    t.storeId ? [{ txId: String(t.id), entityId: String(t.storeId) }] : [],
+  )
+  const recurringRefs = allTxRefs.flatMap((t) =>
+    t.recurringId ? [{ txId: String(t.id), entityId: String(t.recurringId) }] : [],
+  )
 
-  const existingRec = await recurringRepository.list(userId)
-  let rentRec = existingRec.find((r) => r.name === `${NS}Alquiler mensual`)
-  const salaryRec = existingRec.find((r) => r.name === `${NS}Nómina mensual`)
-  if (!rentRec) {
-    const res = await recurringRepository.create({
-      userId: uid,
-      accountId: accountIds.checking as AccountId,
-      categoryId: catIds.get(`${NS}Alquiler`)!,
-      name: `${NS}Alquiler mensual`,
-      amount: 950, kind: 'expense', frequency: 'monthly',
-      dayOfMonth: 1, hour: 9, isActive: true,
-    })
-    rentRec = (await recurringRepository.list(userId)).find((r) => r.name === `${NS}Alquiler mensual`)
-    if (!rentRec) throw new Error(`${TAG} rent recurring missing after create: ${res.id}`)
-    created.finance = true
+  const storeIds = new Map<string, StoreId>()
+  {
+    const existingStores = await storeRepository.list(userId)
+    const plan = planHealDuplicateNamedEntities(
+      existingStores.map((s) => ({ id: String(s.id), name: s.name, createdAt: s.createdAt })),
+      [`${NS}Mercadona`, `${NS}Farmacia Centro`],
+      storeRefs,
+    )
+    for (const [name, entry] of plan) {
+      if (entry.action === 'missing') {
+        const res = await storeRepository.create({ userId: uid, name })
+        storeIds.set(name, res.data.id)
+        created.finance = true
+        continue
+      }
+      if (entry.action === 'heal') {
+        for (const rp of entry.repoints) {
+          await transactionRepository.update(rp.txId, { storeId: entry.keep.id as StoreId })
+        }
+        for (const doomed of entry.removeIds) {
+          await storeRepository.deleteStore(doomed)
+        }
+        console.info(TAG, 'healed duplicate stores', {
+          name, kept: entry.keep.id, removed: entry.removeIds.length, repointed: entry.repoints.length,
+        })
+      }
+      storeIds.set(name, entry.keep.id as StoreId)
+    }
   }
-  if (!salaryRec) {
+
+  async function ensureSeedRecurring(
+    name: string,
+    spec: {
+      accountId: AccountId
+      categoryId: CategoryId
+      amount: number
+      kind: 'income' | 'expense'
+      frequency: 'monthly'
+      dayOfMonth: number
+      hour: number
+    },
+  ) {
+    const existingRec = await recurringRepository.list(userId)
+    const entry = planHealDuplicateNamedEntities(
+      existingRec.map((r) => ({ id: String(r.id), name: r.name, createdAt: r.createdAt })),
+      [name],
+      recurringRefs,
+    ).get(name)
+    if (entry && entry.action !== 'missing') {
+      if (entry.action === 'heal') {
+        for (const rp of entry.repoints) {
+          await transactionRepository.update(rp.txId, { recurringId: entry.keep.id as RecurringId })
+        }
+        for (const doomed of entry.removeIds) {
+          await recurringRepository.deleteRecurring(doomed as RecurringId)
+        }
+        console.info(TAG, 'healed duplicate recurrings', {
+          name, kept: entry.keep.id, removed: entry.removeIds.length, repointed: entry.repoints.length,
+        })
+      }
+      const kept = (await recurringRepository.list(userId)).find((r) => r.name === name)
+      if (!kept) throw new Error(`${TAG} recurring survivor missing after heal: ${name}`)
+      return kept
+    }
     await recurringRepository.create({
       userId: uid,
-      accountId: accountIds.checking as AccountId,
-      categoryId: catIds.get(`${NS}Nómina`)!,
-      name: `${NS}Nómina mensual`,
-      amount: 3100, kind: 'income', frequency: 'monthly',
-      dayOfMonth: 28, hour: 8, isActive: true,
+      accountId: spec.accountId,
+      categoryId: spec.categoryId,
+      name,
+      amount: spec.amount, kind: spec.kind, frequency: spec.frequency,
+      dayOfMonth: spec.dayOfMonth, hour: spec.hour, isActive: true,
     })
     created.finance = true
+    const fresh = (await recurringRepository.list(userId)).find((r) => r.name === name)
+    if (!fresh) throw new Error(`${TAG} recurring missing after create: ${name}`)
+    return fresh
   }
+  const rentRec = await ensureSeedRecurring(`${NS}Alquiler mensual`, {
+    accountId: accountIds.checking as AccountId,
+    categoryId: catIds.get(`${NS}Alquiler`)!,
+    amount: 950, kind: 'expense', frequency: 'monthly',
+    dayOfMonth: 1, hour: 9,
+  })
+  await ensureSeedRecurring(`${NS}Nómina mensual`, {
+    accountId: accountIds.checking as AccountId,
+    categoryId: catIds.get(`${NS}Nómina`)!,
+    amount: 3100, kind: 'income', frequency: 'monthly',
+    dayOfMonth: 28, hour: 8,
+  })
   const rentRecurringId = rentRec.id as RecurringId
 
   // ── Finance: transactions (snapshot derived state around the writes) ───
