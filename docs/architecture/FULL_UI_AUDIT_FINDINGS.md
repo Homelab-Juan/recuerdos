@@ -234,8 +234,8 @@ are short names in `docs/tasks/full-visual-audit-2026-09-16/screenshots/`.
     OAuth.** "Entrar como cuenta de prueba" (a `__DEV__`-only button) is
     styled identically to the GitHub/Google buttons — no "dev" marker
     (`auth-signin-desktop.png`).
-18. **[decision] The workout day strip cannot reach August on web —
-    platform limitation.** The window is fixed at 1–22 sep; prepending
+18. **[recorded] The workout day strip cannot reach August on web —
+    accepted as a known platform limitation.** The window is fixed at 1–22 sep; prepending
     older dates requires `userScrolledRef`, set only by
     `onScrollBeginDrag` — which react-native-web **never fires** (no call
     site in `dist`) — while the "Día anterior / Día siguiente" arrows only
