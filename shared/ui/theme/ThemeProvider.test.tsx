@@ -1,10 +1,18 @@
 import { act, create } from 'react-test-renderer';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider, themes, tokens, useTheme } from '@/shared/ui/theme';
 import { View } from 'react-native';
 
 // nativewind's dist is not loadable by the test env's module pipeline, so mock
 // `vars` with its real contract: an identity over `--`-prefixed keys, stringified.
+// `VariableContextProvider` is mocked as a transparent wrapper that just
+// forwards `value` and `children` (the real one is a context-only wrapper on
+// native, no DOM).
+function MockVariableContextProvider(props: { value?: Record<string, unknown>; children?: React.ReactNode }) {
+  return props.children ?? null;
+}
+MockVariableContextProvider.displayName = 'VariableContextProvider';
+
 vi.mock('nativewind', () => ({
   vars: (variables: Record<string, string | number>) =>
     Object.fromEntries(
@@ -13,12 +21,21 @@ vi.mock('nativewind', () => ({
         String(value),
       ]),
     ),
+  VariableContextProvider: MockVariableContextProvider,
+}));
+
+// ThemeProvider reads/writes the stored theme via kvStore on native; the test
+// env has no storage backend, so mock both accessors.
+vi.mock('@/lib/kvStore', () => ({
+  getStringItem: () => null,
+  setStringItem: () => {},
 }));
 
 // The real react-native (react-native-web) cannot be parsed by the test env's
 // vite SSR transform, so mock it the way `themes.contrast.test.ts` does. The
-// mock keeps `Platform.OS === 'web'` (matching react-native-web) so the
-// provider takes its web code path, and a renderable `View`.
+// mock defaults to `Platform.OS === 'web'` (matching react-native-web) so the
+// provider takes its web code path; tests can switch it to a native platform
+// via `globalThis.__TEST_RN_OS`. A renderable `View` is provided.
 vi.mock('react-native', () => {
   // Renders children (the provider's subtree must stay alive) but no DOM of
   // its own, so react-test-renderer can still inspect style props.
@@ -26,10 +43,14 @@ vi.mock('react-native', () => {
     return props.children ?? null;
   }
   MockView.displayName = 'View';
+  const currentOs = () => ((globalThis as Record<string, unknown>).__TEST_RN_OS as string | undefined) ?? 'web';
   return {
     Platform: {
-      OS: 'web',
-      select: (options: Record<string, unknown>) => options.web ?? options.default ?? options.ios,
+      get OS() {
+        return currentOs();
+      },
+      select: (options: Record<string, unknown>) =>
+        options[currentOs()] ?? options.default ?? options.ios,
     },
     View: MockView,
   };
@@ -158,5 +179,83 @@ describe('ThemeProvider CSS-var scope', () => {
       root?.unmount();
     });
     expect(ROOT().getPropertyValue('--color-border')).toBe('');
+  });
+});
+
+// NativeWind v5 resolves `var(--color-*)` inside className styles on native
+// from the `VariableContext` (the inline `vars()` style on a plain View does
+// NOT propagate to children on native — that is the web-only mechanism). The
+// provider must therefore wrap the app tree in `VariableContextProvider` on
+// native or every theme-colored border falls back to black.
+describe('ThemeProvider native var context', () => {
+  const setOs = (os: string | undefined) => {
+    if (os === undefined) delete (globalThis as Record<string, unknown>).__TEST_RN_OS;
+    else (globalThis as Record<string, unknown>).__TEST_RN_OS = os;
+  };
+
+  afterEach(() => setOs(undefined));
+
+  it('exposes the theme vars through VariableContextProvider on native', () => {
+    setOs('ios');
+    let root: ReturnType<typeof create> | undefined;
+    act(() => {
+      root = create(
+        <ThemeProvider>
+          <View />
+        </ThemeProvider>,
+      );
+    });
+
+    const providers = root!.root.findAllByType(MockVariableContextProvider as unknown as React.ComponentType);
+    expect(providers).toHaveLength(1);
+    const value = providers[0].props.value as Record<string, string>;
+    expect(value['--color-border']).toBe(themes.cupcake.colors.border);
+    expect(value['--color-card']).toBe(themes.cupcake.colors.card);
+    expect(value['--color-primary']).toBe(themes.cupcake.colors.primary);
+    root?.unmount();
+  });
+
+  it('re-exposes the vars when the theme switches on native', () => {
+    setOs('ios');
+    let setThemeFn: (name: 'cupcake' | 'modern') => void = () => {};
+    let root: ReturnType<typeof create> | undefined;
+
+    function Harness() {
+      const { setTheme } = useTheme();
+      setThemeFn = setTheme;
+      return <View />;
+    }
+
+    act(() => {
+      root = create(
+        <ThemeProvider>
+          <Harness />
+        </ThemeProvider>,
+      );
+    });
+
+    act(() => {
+      setThemeFn('modern');
+    });
+
+    const providers = root!.root.findAllByType(MockVariableContextProvider as unknown as React.ComponentType);
+    expect(providers).toHaveLength(1);
+    const value = providers[0].props.value as Record<string, string>;
+    expect(value['--color-border']).toBe(themes.modern.colors.border);
+    expect(value['--color-card']).toBe(themes.modern.colors.card);
+    root?.unmount();
+  });
+
+  it('does not render VariableContextProvider on web (web path unchanged)', () => {
+    let root: ReturnType<typeof create> | undefined;
+    act(() => {
+      root = create(
+        <ThemeProvider>
+          <View />
+        </ThemeProvider>,
+      );
+    });
+    expect(root!.root.findAllByType(MockVariableContextProvider as unknown as React.ComponentType)).toHaveLength(0);
+    root?.unmount();
   });
 });

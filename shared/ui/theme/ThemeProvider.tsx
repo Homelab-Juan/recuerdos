@@ -2,7 +2,7 @@ import { getStringItem, setStringItem } from '@/lib/kvStore';
 import { DEFAULT_THEME, themes, type ThemeColors, type ThemeName } from '@/shared/ui/theme/themes';
 import { tokens } from '@/shared/ui/theme/tokens';
 import { VFont } from '@/shared/ui/theme/victorianTokens';
-import { vars } from 'nativewind';
+import { VariableContextProvider, vars } from 'nativewind';
 import React, { createContext, useCallback, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useEffect } from 'react';
@@ -177,9 +177,19 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     [themeName, colors, themeFonts, setTheme, toggleTheme, useWallpaper],
   );
 
+  const appView = <View style={[{ flex: 1 }, themeVars]}>{children}</View>;
+
+  // react-native-css resolves `var(--color-*)` in className styles on native
+  // from the VariableContext, not from an inline vars() style (that only
+  // reaches descendants on web). Without the provider every theme-colored
+  // border on native falls back to the platform default (black).
+  if (Platform.OS === 'web') {
+    return <ThemeContext.Provider value={value}>{appView}</ThemeContext.Provider>;
+  }
+
   return (
     <ThemeContext.Provider value={value}>
-      <View style={[{ flex: 1 }, themeVars]}>{children}</View>
+      <VariableContextProvider value={themeVars}>{appView}</VariableContextProvider>
     </ThemeContext.Provider>
   );
 }
