@@ -1448,6 +1448,8 @@ const en = {
     sync_logs_last_7d: "7d",
     sync_logs_all: "All",
     sync_logs_error_count: "{count} errors",
+    sync_logs_view_all: "View all",
+    sync_logs_view_less: "Show less",
     ai_model_title: "Local AI Models",
     ai_model_installed: "Installed",
     ai_model_available: "Available",

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
 import { t } from '@/i18n'
 import { listRecentSyncCycles, type RecentCycle } from '@/lib/sync/exportLogs'
 import { Body, Button, Caption, Chip, Input } from '@/shared/ui/components'
 import { Stack } from '@/shared/ui/layout'
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks'
 import { useTheme } from '@/shared/ui/theme'
 import { useSyncLogsExport } from '../hooks/useSyncLogsExport'
 
@@ -46,6 +47,15 @@ export function SyncLogsCard() {
   const [errorsOnly, setErrorsOnly] = useState(false)
   const [range, setRange] = useState<RangeFilter>('24h')
   const [cycleId, setCycleId] = useState('')
+  // §6.20: desktop caps the cycle list in a max-height scroll region with
+  // zebra rows (card / cardAlt tokens); narrow viewports show the 3 latest
+  // cycles + a Ver todo toggle. Large-font mode keeps the full stacked list.
+  const { singleColumn } = useResponsiveLayout()
+  const wide = useWideLayout()
+  const isDesktop = wide && !singleColumn
+  const isSummary = !wide && !singleColumn
+  const [showAllCycles, setShowAllCycles] = useState(false)
+  const visibleCycles = isSummary && !showAllCycles ? cycles.slice(0, 3) : cycles
 
   const loadCycles = useCallback(async () => {
     const data = await listRecentSyncCycles(undefined, {
@@ -100,9 +110,18 @@ export function SyncLogsCard() {
       {cycles.length === 0 ? (
         <Caption color="subtext">{t('settings.sync_logs_empty')}</Caption>
       ) : (
-        cycles.map((cycle) => {
-          const selected = cycleId.trim() === cycle.cycleId
-          return (
+        <ScrollView
+          style={isDesktop ? { maxHeight: 360 } : undefined}
+          contentContainerStyle={{ gap: 12 }}
+        >
+          {visibleCycles.map((cycle, index) => {
+            const selected = cycleId.trim() === cycle.cycleId
+            // §6.20 zebra rows: alternate the card / cardAlt tokens; the
+            // selected row keeps the edit-tint highlight.
+            const zebraBackground = index % 2 === 0
+              ? (colors.cardAlt ?? colors.card)
+              : (colors.card ?? colors.cardAlt)
+            return (
             <Pressable
               key={cycle.cycleId}
               onPress={() =>
@@ -115,7 +134,7 @@ export function SyncLogsCard() {
                 borderRadius: tokens.radius.sm,
                 backgroundColor: selected
                   ? (colors.actionEdit ?? colors.cardAlt ?? colors.card)
-                  : (colors.cardAlt ?? colors.card),
+                  : zebraBackground,
                 paddingHorizontal: 12,
                 paddingVertical: 8,
                 gap: 2,
@@ -137,9 +156,19 @@ export function SyncLogsCard() {
                   : ''}
               </Caption>
             </Pressable>
-          )
-        })
+            )
+          })}
+        </ScrollView>
       )}
+
+      {isSummary && cycles.length > 3 ? (
+        <Button
+          label={showAllCycles ? t('settings.sync_logs_view_less') : t('settings.sync_logs_view_all')}
+          variant="secondary"
+          onPress={() => setShowAllCycles((current) => !current)}
+          accessibilityLabel={showAllCycles ? t('settings.sync_logs_view_less') : t('settings.sync_logs_view_all')}
+        />
+      ) : null}
 
       <Button
         label={label}

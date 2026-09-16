@@ -1452,6 +1452,8 @@ const es = {
     sync_logs_last_7d: "7 días",
     sync_logs_all: "Todo",
     sync_logs_error_count: "{count} errores",
+    sync_logs_view_all: "Ver todo",
+    sync_logs_view_less: "Ver menos",
     ai_model_title: "Modelos de IA locales",
     ai_model_installed: "Instalados",
     ai_model_available: "Disponibles",
