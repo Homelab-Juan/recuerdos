@@ -3,7 +3,6 @@ export const FINANCE_PERSISTENT_TAB_PATHS = [
   '/finance/budget',
   '/finance/wealth',
   '/finance/recurrentes',
-  '/finance/configuration',
 ] as const;
 
 export type FinancePersistentTabPath = (typeof FINANCE_PERSISTENT_TAB_PATHS)[number];

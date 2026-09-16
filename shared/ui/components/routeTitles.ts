@@ -5,7 +5,9 @@ const ROUTE_TITLE_KEYS: ReadonlyArray<readonly [prefix: string, key: string]> = 
   ['/finance/recurrentes', 'finance.recurring_title'],
   ['/finance/budget', 'finance.budget_title'],
   ['/finance/wealth', 'wealth.title'],
-  ['/finance/configuration', 'configuration.title'],
+  // Retired alias (finding #6): redirects to /finance/accounts, so it
+  // shares the survivor's title instead of "Configuración".
+  ['/finance/configuration', 'finance.accounts'],
   ['/finance/loans', 'finance.loan_singular'],
   ['/finance/summary', 'finance.monthly_summary_title'],
   ['/finance/spending-by-hour-store', 'finance.spending_by_hour_store_title'],

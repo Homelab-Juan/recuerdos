@@ -23,12 +23,12 @@ describe('FinanceShell persistent routing contract', () => {
     expect(SOURCE).toContain('BudgetScreen');
     expect(SOURCE).toContain('WealthScreen');
     expect(SOURCE).toContain('RecurrentesScreen');
-    expect(SOURCE).toContain('ConfigurationScreen');
+    expect(SOURCE).not.toContain('ConfigurationScreen');
     expect(SOURCE).toContain('contextLabel: \'finance.dashboard\'');
     expect(SOURCE).toContain('contextLabel: \'finance.budget_title\'');
     expect(SOURCE).toContain('contextLabel: \'wealth.title\'');
     expect(SOURCE).toContain('contextLabel: \'finance.recurring\'');
-    expect(SOURCE).toContain('contextLabel: \'finance.configuration\'');
+    expect(SOURCE).not.toContain('finance.configuration');
     expect(SOURCE).toContain('<RouteErrorBoundary contextLabel={t(contextLabel)}>');
   });
 

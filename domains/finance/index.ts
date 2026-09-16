@@ -5,7 +5,6 @@ export { devFinanceLog } from './devLog';
 export { FinanceShell } from './FinanceShell';
 export * from './hooks';
 export { CategoriesScreen } from './screens/CategoriesScreen';
-export { ConfigurationScreen } from './screens/ConfigurationScreen';
 export { AccountsScreen } from './screens/AccountsScreen';
 export { LoanDetailScreen } from './screens/LoanDetailScreen';
 export { TransactionsScreen } from './screens/TransactionsScreen';

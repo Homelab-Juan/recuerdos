@@ -12,7 +12,6 @@ import {
 } from './constants/tabRoutes';
 import { usePathname } from 'expo-router';
 import { BudgetScreen } from './screens/BudgetScreen';
-import { ConfigurationScreen } from './screens/ConfigurationScreen';
 import { RecurrentesScreen } from './screens/RecurrentesScreen';
 import { ResumenMovimientosScreen } from './screens/ResumenMovimientosScreen';
 import { WealthScreen } from './screens/WealthScreen';
@@ -46,7 +45,6 @@ const persistentTabs = [
   { path: '/finance/budget', Screen: BudgetScreen, contextLabel: 'finance.budget_title' },
   { path: '/finance/wealth', Screen: WealthScreen, contextLabel: 'wealth.title' },
   { path: '/finance/recurrentes', Screen: RecurrentesScreen, contextLabel: 'finance.recurring' },
-  { path: '/finance/configuration', Screen: ConfigurationScreen, contextLabel: 'finance.configuration' },
 ] as const;
 
 function PersistentFinanceTabs({ pathname }: { pathname: string }) {

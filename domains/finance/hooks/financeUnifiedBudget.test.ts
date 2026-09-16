@@ -120,20 +120,22 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).not.toContain('PlanningTabContent');
   });
 
-  it('finance nav items dropped /finance/planificacion and /finance/accounts', () => {
+  it('finance nav items dropped /finance/planificacion; Cuentas chip points at /finance/accounts', () => {
     const src = read('domains/finance/constants/navItems.ts');
     expect(src).not.toContain("/finance/planificacion");
-    expect(src).not.toContain("/finance/accounts");
+    // Finding #6: /finance/configuration retired in favor of /finance/accounts.
+    expect(src).not.toContain("/finance/configuration");
+    expect(src).toContain("/finance/accounts");
     expect(src).toContain("/finance/budget");
   });
 
-  it('app/finance/ no longer has the standalone planificacion route (cuentas stays for Configuracion menu)', () => {
+  it('app/finance/ no longer has the standalone planificacion route (configuration is a redirect)', () => {
     expect(existsSync(resolve(ROOT, 'app/finance/planificacion.tsx'))).toBe(false);
-    // app/finance/accounts.tsx remains: it is the destination of the
-    // "Cuentas" card inside ConfigurationScreen, not a standalone navbar
-    // entry. The navbar exposes /finance/configuration which links to it.
+    // app/finance/accounts.tsx is the surviving "Cuentas" destination;
+    // app/finance/configuration.tsx remains only as a Redirect to it.
     expect(existsSync(resolve(ROOT, 'app/finance/accounts.tsx'))).toBe(true);
     expect(existsSync(resolve(ROOT, 'app/finance/configuration.tsx'))).toBe(true);
+    expect(read('app/finance/configuration.tsx')).toContain('Redirect');
     expect(existsSync(resolve(ROOT, 'app/finance/stores.tsx'))).toBe(true);
   });
 

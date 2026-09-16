@@ -4,10 +4,13 @@ Produced by route-discovery subagent (research only, no Playwright), 2026-09-15,
 from `app/` file structure + nav-surface constants. 24 route files total.
 
 Architecture note: `app/finance/_layout.tsx` wraps the finance group in
-`FinanceShell` + `ProtectedRoute`; the 5 "persistent tab" routes (`/finance`,
-`budget`, `wealth`, `recurrentes`, `configuration`) have route files that render
+`FinanceShell` + `ProtectedRoute`; the 4 "persistent tab" routes (`/finance`,
+`budget`, `wealth`, `recurrentes`) have route files that render
 `null` — the shell mounts their screens (`persistentTabs`, `tabRoutes.ts`). The
-6 secondary finance routes render inside the shell's `<Slot />`.
+secondary finance routes render inside the shell's `<Slot />`, including
+`/finance/accounts` (the surviving "Cuentas" destination) and
+`/finance/configuration` (retired alias — `<Redirect>` to `/finance/accounts`,
+finding #6 closed).
 
 ## Visitable routes (screenshots + observations)
 
@@ -18,8 +21,8 @@ Architecture note: `app/finance/_layout.tsx` wraps the finance group in
 | 3 | `/finance/budget` | Monthly budget: Presupuesto/Config tabs + 4 view modes | Data (~34% consumed) | `finance-budget` |
 | 4 | `/finance/wealth` | Net-worth / wealth management | Mostly empty (balances 0) | `finance-wealth` |
 | 5 | `/finance/recurrentes` | Recurring payments + loan list | Data (2 recurrings, 14 scheduled) | `finance-recurrentes` |
-| 6 | `/finance/configuration` | "Cuentas" — alias of accounts screen (duplicate URL) | Data (5 accounts) | `finance-configuration` |
-| 7 | `/finance/accounts` | Accounts list | Data (5 accounts) | `finance-accounts` |
+| 6 | `/finance/configuration` | Retired alias — redirects to `/finance/accounts` (finding #6 closed) | — (redirect) | n/a |
+| 7 | `/finance/accounts` | Accounts list ("Cuentas" chip + "Ver cuentas") | Data (5 accounts) | `finance-accounts` |
 | 8 | `/finance/categories` | Category management | Data | `finance-categories` |
 | 9 | `/finance/stores` | Store management | Data (2 stores) | `finance-stores` |
 | 10 | `/finance/summary` | Monthly summary view | **Empty state** | `finance-summary` |
@@ -45,13 +48,14 @@ Screenshot naming: `<route>-<desktop|mobile>.png`, flat in
 `docs/tasks/full-visual-audit-2026-09-16/screenshots/` (route names as
 "Screenshot name" column; `desktop` = 1280x800, `mobile` = 390x844).
 
-Expected total: 22 screens × 2 viewports = 44 PNGs.
+Expected total: 21 screens × 2 viewports = 42 PNGs (`/finance/configuration`
+is a redirect, not a screen).
 
 ## Inbound link map (route ← sources)
 
 Nav surfaces (current code):
 - `GLOBAL_TAB_ITEMS` (GlobalTabBar, `router.replace`): `/`, `/finance`, `/workouts`, `/health`, `/hogar`
-- `FINANCE_NAV_ITEMS` (FinanceSectionChips, 7 chips): `/finance`, `/finance/budget`, `/finance/wealth`, `/finance/recurrentes`, `/finance/configuration`, `/finance/summary`, `/finance/spending-by-hour-store`
+- `FINANCE_NAV_ITEMS` (FinanceSectionChips, 7 chips): `/finance`, `/finance/budget`, `/finance/wealth`, `/finance/recurrentes`, `/finance/accounts`, `/finance/summary`, `/finance/spending-by-hour-store`
 - `WORKOUT_NAV_ITEMS` (3): `/workouts`, `/workouts/timeseries`, `/workouts/plan-vs-actual`
 - `HEALTH_NAV_ITEMS` (3): `/health`, `/health/trends`, `/health/goal-history`
 - `Header.tsx`: avatar → `/settings/user`; social button → `/social`; `HeaderHomeTitle` → `/`
@@ -63,8 +67,8 @@ Nav surfaces (current code):
 - `/finance/budget` ← finance chip; `useBudgetViewMode` (tab/view query push)
 - `/finance/wealth` ← finance chip
 - `/finance/recurrentes` ← finance chip; OverviewScreen "Ver préstamos" ×2
-- `/finance/configuration` ← finance chip (sole entry)
-- `/finance/accounts` ← OverviewScreen "Ver cuentas"
+- `/finance/configuration` ← **NONE — retired alias**, `<Redirect>` to `/finance/accounts` (no chip, no UI entry)
+- `/finance/accounts` ← finance chip "Cuentas"; OverviewScreen "Ver cuentas"
 - `/finance/categories` ← CategoriesStoresBar
 - `/finance/stores` ← CategoriesStoresBar
 - `/finance/summary` ← finance chip (added by `44312537`)
@@ -182,8 +186,8 @@ Modal-free routes confirmed: `/health/trends`, `/health/goal-history`, `/workout
 
 ## Screenshot pass plan
 
-- **Pass A** — routes: `root`, `finance`, `finance-budget`, `finance-wealth`, `finance-recurrentes`, `finance-configuration`, `finance-accounts`, `finance-categories`, `finance-stores` (+ `root-help-stat` modal). Modals: `finance-transaction-editor`, `finance-filters`, `finance-split-transaction`, `finance-accounts-account-form`, `finance-categories-category-form`, `finance-stores-store-form`, `finance-recurrentes-recurring-form`, `finance-recurrentes-loan-form`. → 10 screens + 8 modals = 36 PNG.
+- **Pass A** — routes: `root`, `finance`, `finance-budget`, `finance-wealth`, `finance-recurrentes`, `finance-accounts`, `finance-categories`, `finance-stores` (+ `root-help-stat` modal). Modals: `finance-transaction-editor`, `finance-filters`, `finance-split-transaction`, `finance-accounts-account-form`, `finance-categories-category-form`, `finance-stores-store-form`, `finance-recurrentes-recurring-form`, `finance-recurrentes-loan-form`. → 8 screens + 8 modals = 32 PNG.
 - **Pass B** — routes: `finance-summary`, `finance-spending-by-hour-store`, `finance-loans-sample`. Modals: `finance-budget-create-budget`, `finance-budget-settings`, `finance-budget-create-pillar`, `finance-budget-create-type`, `finance-budget-rule-form`, `finance-budget-goal-form`, `finance-budget-funding-sources`, `finance-budget-bubble-transactions`, `finance-wealth-goal-create`, `finance-wealth-add-asset`, `finance-wealth-add-group`, `finance-wealth-emergency-topup`. → 3 screens + 12 modals = 30 PNG.
 - **Pass C** — routes: `workouts`, `workouts-timeseries`, `workouts-plan-vs-actual`, `health`, `health-trends`, `health-goal-history`, `hogar`, `social`, `settings-user`, then sign out via `/auth/signout` and screenshot `auth-signin` LAST. Modals: `workouts-day-planner`, `workouts-workout-detail`, `workouts-create-routine`, `workouts-edit-exercise`, `health-action-picker`, `health-log-weight`, `health-log-measurements`, `health-log-injection`, `health-injection-day`. → 10 screens + 9 modals = 38 PNG.
 
-Total expected: 44 screen PNG + 60 modal PNG = 104 PNG.
+Total expected: 42 screen PNG + 60 modal PNG = 102 PNG.
