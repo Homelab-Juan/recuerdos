@@ -748,6 +748,8 @@ const es = {
     delete_transaction_action: "Eliminar",
     subcategory_singular: "subcategoría",
     subcategories: "subcategorías",
+    store_count: "{count} tiendas",
+    category_count: "{count} categorías",
     category_leaf: "Sin subcategorías",
     add_plan: "Añadir",
     add_loan: "Añadir",

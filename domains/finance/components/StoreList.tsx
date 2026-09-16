@@ -1,9 +1,11 @@
 import { t } from '@/i18n';
-import { Button, EmptyState, Micro } from '@/shared/ui/components';
+import { Button, Caption, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { useTheme } from '@/shared/ui/theme';
 import { Share2 } from 'lucide-react-native';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 export type StoreListRow = {
   id: string;
@@ -24,11 +26,13 @@ function StoreRowItem({
   isOwned,
   onEdit,
   onShare,
+  style,
 }: {
   store: StoreListRow;
   isOwned: boolean;
   onEdit: () => void;
   onShare?: () => void;
+  style?: StyleProp<ViewStyle>;
 }) {
   // useTheme remainder: DataCard leadingColor takes a string prop
   // (not a className), so the theme token is passed through as a string.
@@ -40,6 +44,7 @@ function StoreRowItem({
       leadingColor={colors.primary}
       onPress={onEdit}
       accessibilityLabel={store.name}
+      style={style}
       actions={
         isOwned && onShare
           ? [
@@ -63,10 +68,26 @@ export function StoreList({
   onShare,
   onAddStore,
 }: StoreListProps) {
+  // LA3 (FULL_UI_AUDIT_FINDINGS.md §6.2, proposal §6.8): desktop renders a
+  // two-column row grid; narrow viewports render the mobile summary
+  // (header + count, first 3 rows, Ver todo → full list). "+ Añadir" stays
+  // visible in both. Large-font mode keeps the single-column full list.
+  const { singleColumn } = useResponsiveLayout();
+  const wide = useWideLayout();
+  const isDesktop = wide && !singleColumn;
+  const isSummary = !wide && !singleColumn;
+  const [showFull, setShowFull] = useState(false);
+  const visibleStores = isSummary && !showFull ? stores.slice(0, 3) : stores;
+
   return (
     <>
       <View style={styles.sectionHeader}>
-        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.stores').toUpperCase()}</Micro>
+        <View style={{ gap: 2 }}>
+          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.stores').toUpperCase()}</Micro>
+          {isSummary ? (
+            <Caption color="subtext">{t('finance.store_count', { count: stores.length })}</Caption>
+          ) : null}
+        </View>
         <Button label={`+ ${t('finance.add_store')}`} variant="secondary" fullWidth={false} onPress={onAddStore} />
       </View>
 
@@ -77,7 +98,7 @@ export function StoreList({
       )}
 
       <View style={styles.storeGrid}>
-        {stores.map((store) => {
+        {visibleStores.map((store) => {
           const isOwned = !store.userId || store.userId === currentUserId;
           return (
             <StoreRowItem
@@ -86,10 +107,22 @@ export function StoreList({
               isOwned={isOwned}
               onEdit={() => onEdit(store)}
               {...(onShare ? { onShare: () => onShare(store) } : {})}
+              style={isDesktop ? { width: '48.5%' } : undefined}
             />
           );
         })}
       </View>
+
+      {isSummary && stores.length > 3 ? (
+        <View style={styles.toggleRow}>
+          <Button
+            label={showFull ? t('finance.view_less') : t('finance.view_all')}
+            variant="secondary"
+            onPress={() => setShowFull((current) => !current)}
+            accessibilityLabel={showFull ? t('finance.view_less') : t('finance.view_all')}
+          />
+        </View>
+      ) : null}
     </>
   );
 }
@@ -114,5 +147,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     paddingHorizontal: 12,
     gap: 8,
+  },
+  toggleRow: {
+    paddingHorizontal: 20,
+    marginTop: 10,
   },
 });

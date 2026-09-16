@@ -746,6 +746,8 @@ const en = {
     delete_transaction_action: "Delete",
     subcategory_singular: "subcategory",
     subcategories: "subcategories",
+    store_count: "{count} stores",
+    category_count: "{count} categories",
     category_leaf: "No subcategories",
     add_plan: "Add plan",
     add_loan: "Add",
