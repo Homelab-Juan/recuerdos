@@ -141,6 +141,7 @@ import {
   financeBudgets,
   financeRecurring,
   financeBudgetRules,
+  userPreferences,
 } from '@/lib/db/schema';
 
 const USER = 'user-1';
@@ -412,5 +413,91 @@ describe('budgetRepository.syncWithRecurrings (doc 21, Component 5)', () => {
       'Presupuesto no encontrado',
     );
     expect(state.enqueued).toEqual([]);
+  });
+});
+
+describe('budgetRepository.ensureDefaultBudget (FULL_UI_AUDIT_FINDINGS #7)', () => {
+  beforeEach(() => {
+    clearState();
+  });
+
+  it('creates, activates and syncs a default budget when none exists but active recurrings do', async () => {
+    state.tables.set(financeBudgets, []);
+    state.tables.set(financeRecurring, [
+      baseRecurringRow({
+        convexId: 'rec-1',
+        amount: 25,
+        frequency: 'monthly',
+        kind: 'expense',
+        categoryId: 'cat-2',
+        budgetRuleId: null,
+      }),
+    ]);
+    state.tables.set(financeBudgetRules, []);
+    state.tables.set(userPreferences, []);
+
+    const result = await budgetRepository.ensureDefaultBudget(USER, 'Mi presupuesto');
+
+    expect(result.created).toBe(true);
+    expect(result.budget?.name).toBe('Mi presupuesto');
+
+    // The new budget is active.
+    const active = await budgetRepository.getActive(USER);
+    expect(active?.id).toBe(result.budget?.id);
+
+    // syncWithRecurrings ran against it: a rule was created and linked.
+    const ruleInserts = state.enqueued.filter(
+      (e) => e.tableName === 'finance_budget_rules' && e.operation === 'insert',
+    );
+    expect(ruleInserts).toHaveLength(1);
+    expect(ruleInserts[0].payload).toMatchObject({ budgetId: result.budget?.id });
+    const recurringUpdates = state.enqueued.filter(
+      (e) => e.tableName === 'finance_recurring' && e.operation === 'update',
+    );
+    expect(recurringUpdates).toHaveLength(1);
+  });
+
+  it('returns null with zero writes when no budgets and no active recurrings exist', async () => {
+    state.tables.set(financeBudgets, []);
+    state.tables.set(financeRecurring, [
+      baseRecurringRow({ convexId: 'rec-inactive', isActive: false, budgetRuleId: null }),
+    ]);
+    state.tables.set(financeBudgetRules, []);
+    state.tables.set(userPreferences, []);
+
+    const result = await budgetRepository.ensureDefaultBudget(USER, 'Mi presupuesto');
+
+    expect(result).toEqual({ created: false, budget: null });
+    expect(state.enqueued).toEqual([]);
+  });
+
+  it('is a no-op when a budget already exists (never duplicates the implicit plan)', async () => {
+    state.tables.set(financeBudgets, [baseBudgetRow()]);
+    state.tables.set(financeRecurring, [
+      baseRecurringRow({ convexId: 'rec-1', budgetRuleId: null }),
+    ]);
+    state.tables.set(financeBudgetRules, []);
+    state.tables.set(userPreferences, []);
+
+    const result = await budgetRepository.ensureDefaultBudget(USER, 'Mi presupuesto');
+
+    expect(result.created).toBe(false);
+    expect(state.enqueued).toEqual([]);
+    expect(state.tables.get(financeBudgets)).toHaveLength(1);
+  });
+
+  it('concurrent calls create at most one budget', async () => {
+    state.tables.set(financeBudgets, []);
+    state.tables.set(financeRecurring, [baseRecurringRow({ convexId: 'rec-1' })]);
+    state.tables.set(financeBudgetRules, []);
+    state.tables.set(userPreferences, []);
+
+    const [first, second] = await Promise.all([
+      budgetRepository.ensureDefaultBudget(USER, 'Mi presupuesto'),
+      budgetRepository.ensureDefaultBudget(USER, 'Mi presupuesto'),
+    ]);
+
+    expect(state.tables.get(financeBudgets)).toHaveLength(1);
+    expect(first.budget?.id).toBe(second.budget?.id);
   });
 });
