@@ -1,7 +1,9 @@
 import { t } from '@/i18n';
 import { usePlanVsActualHeatmap } from '@/domains/workouts/hooks';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { Screen } from '@/shared/ui/layout';
-import { formatDisplayDate } from '@/shared/utils/dateUtils';
+import { formatDisplayDate, getTodayKey } from '@/shared/utils/dateUtils';
+import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { PlanVsActualHeatmap } from './PlanVsActualHeatmap';
@@ -52,6 +54,22 @@ export function PlanVsActualView() {
   const result = usePlanVsActualHeatmap();
   const data = result.data;
 
+  // GA2 (audit §6.5, proposal §6.14): the year strip (one row per populated
+  // month) is the desktop rendition; the mobile summary shows the current
+  // month plus the dataset totals. If the current month has no data yet the
+  // most recent populated month stands in, so the summary is never a blank
+  // grid. Large-font mode keeps the full stacked content at either width.
+  const { singleColumn } = useResponsiveLayout();
+  const wide = useWideLayout();
+  const isSummary = !wide && !singleColumn;
+
+  const monthsToRender = useMemo(() => {
+    if (!isSummary || !data?.hasData) return data?.months ?? [];
+    const currentMonthKey = getTodayKey().substring(0, 7);
+    const current = data.months.find((month) => month.monthKey === currentMonthKey);
+    return [current ?? data.months[data.months.length - 1]];
+  }, [isSummary, data]);
+
   if (!data?.hasData) {
     return (
       <Screen scrollable contentClassName="gap-6">
@@ -70,7 +88,7 @@ export function PlanVsActualView() {
     );
   }
 
-  const { months, plannedDays, actualDays, bothDays, actualByDay } = data;
+  const { plannedDays, actualDays, bothDays, actualByDay } = data;
 
   return (
     <Screen scrollable contentClassName="gap-6">
@@ -88,7 +106,7 @@ export function PlanVsActualView() {
         </Text>
         <Card>
           <CardContent className="gap-3">
-            <PlanVsActualHeatmap months={months} />
+            <PlanVsActualHeatmap months={monthsToRender} />
             <Separator />
             <Text variant="muted">
               {t('workouts.plan_vs_actual_stats', {
