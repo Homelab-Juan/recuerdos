@@ -6,8 +6,8 @@ import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import React, { type ReactNode } from 'react';
 import { Pressable, View, type ViewStyle } from 'react-native';
 
-import { SHEET_FIELD_GAP, SHEET_LABEL_LETTER_SPACING } from '@/shared/ui/components/sheets/tokens';
-import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { SHEET_FIELD_GAP, SHEET_LABEL_LETTER_SPACING } from './tokens';
+import { SheetSection } from './SheetSection';
 
 type FormSectionProps = {
   id: string;
@@ -24,7 +24,7 @@ type FormSectionProps = {
 };
 
 /**
- * FA2 (proposal §7.5): sectioned form block.
+ * FA2 (proposal §7.5, reused by health §7.10): sectioned form block.
  *
  * - Desktop (wide) and large-font mode: a plain labeled group, always
  *   visible (no collapse affordance).

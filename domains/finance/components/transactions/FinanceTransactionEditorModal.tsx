@@ -21,7 +21,7 @@ import { FundsSourceSelector } from './FundsSourceSelector';
 import { AccountPickerSection } from './AccountPickerSection';
 import { CategoryStorePicker } from './CategoryStorePicker';
 import { TransactionFormFields } from './TransactionFormFields';
-import { FormSection } from '../forms/FormSection';
+import { FormSection } from '@/shared/ui/components/sheets/FormSection';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';

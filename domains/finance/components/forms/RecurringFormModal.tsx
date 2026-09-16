@@ -19,7 +19,7 @@ import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
-import { FormSection } from './FormSection';
+import { FormSection } from '@/shared/ui/components/sheets/FormSection';
 
 type RecurringFormModalProps = {
   visible: boolean;

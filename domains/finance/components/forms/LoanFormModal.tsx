@@ -15,7 +15,7 @@ import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Switch, View, type ViewStyle } from 'react-native';
 
-import { FormSection } from './FormSection';
+import { FormSection } from '@/shared/ui/components/sheets/FormSection';
 
 import type { CategoryPickerCategory } from '../../types/finance.types';
 
