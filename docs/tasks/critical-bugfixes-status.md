@@ -38,7 +38,7 @@ Verified at write time: `git status` clean, 9 fix commits ahead of `origin/maste
 `npm test` on `master` before any navigation/accessibility change: **16 failed / 1748 passed (1764)**, 11 files. These are the pre-existing failures the plan's regression gate refers to; all still fail after the implemented batches with no new failures:
 
 1. `convex/tests/transactionTime.test.ts` — closePendingCycle does NOT set transactionTime on the auto-generated payment
-2. `domains/home/HomeScreen.test.ts` — uses router.push to deep-link to the right routes
+2. `domains/home/HomeScreen.test.ts` — uses router.push to deep-link to the right routes (superseded: rewritten in a later phase — 11/11 passing as of 2026-09-17, so the current pre-existing failure count is 15 / 10 files, not 16 / 11)
 3. `lib/sync/syncIdMap.test.ts` — assignRoutine and logSet/upsertNote resolve their parent FKs once the parent round-tripped
 4. `domains/finance/screens/LoanDetailScreen.test.ts` — the lower grid has exactly 6 stat cards
 5–6. `domains/finance/hooks/postWriteReloads.test.ts` (2 tests)
