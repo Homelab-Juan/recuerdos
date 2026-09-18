@@ -7,7 +7,7 @@
 //   node scripts/axe-check.mjs <route> [theme] [options]
 //
 //   <route>   App path to audit, e.g. /finance or /finance/budget
-//   [theme]   cupcake (default) | modern
+//   [theme]   modern (default) | modern-dark | cupcake (back-compat, not gated)
 //
 // Options:
 //   --theme <name>   Same as the positional theme.
@@ -46,7 +46,9 @@ const BASE_URL = process.env.AXE_BASE_URL ?? 'http://localhost:8081';
 const AUTH_FILE = process.env.AXE_AUTH_FILE ?? 'playwright/.auth/user.json';
 const THEME_KEY = 'recuerdos.ui.theme.name';
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
-const THEMES = new Set(['cupcake', 'modern']);
+// 'cupcake' stays accepted for back-compat (stored users) but is not part of
+// any gate (auth Q4: reference-only, never axe-gated).
+const THEMES = new Set(['cupcake', 'modern', 'modern-dark']);
 const SERVER_TIMEOUT_MS = 180 * 1000;
 // How long the DOM must sit without mutations before it counts as settled.
 // Long enough to span chunked local-first paints, short enough to keep the
@@ -92,7 +94,7 @@ function usage(message) {
 }
 
 function parseArgs(argv) {
-  const options = { route: null, theme: 'cupcake', headed: false, keepServer: false, json: false, settle: 15000 };
+  const options = { route: null, theme: 'modern', headed: false, keepServer: false, json: false, settle: 15000 };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -360,7 +362,7 @@ async function main() {
     process.exit(2);
   }
   if (!THEMES.has(options.theme)) {
-    usage(`Unknown theme "${options.theme}" (expected: cupcake | modern).`);
+    usage(`Unknown theme "${options.theme}" (expected: modern | modern-dark | cupcake).`);
     process.exit(2);
   }
   if (!Number.isFinite(options.settle) || options.settle <= 0) {

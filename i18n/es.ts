@@ -1434,6 +1434,7 @@ const es = {
     theme_title: "Tema",
     theme_cupcake: "Cupcake",
     theme_modern: "Serene Pulse",
+    "theme_modern-dark": "Serene Pulse oscuro",
     current_theme: "Actual",
     apply_theme: "Aplicar",
     theme_active: "Activo",

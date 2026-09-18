@@ -38,11 +38,14 @@ export function ThemeSelector({ currentTheme, availableThemes, onThemeChange }: 
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <Body style={{ fontWeight: '700', color: colors.text }}>
+              {/* The card previews `theme`, so its ink uses that theme's own
+                  text/primary — the current theme's ink fails contrast on the
+                  cross-theme card (e.g. modern text on the modern-dark card). */}
+              <Body style={{ fontWeight: '700', color: theme.colors.text }}>
                 {t(`settings.theme_${name}` as never)}
               </Body>
               {isActive ? (
-                <Caption color="primary" style={{ fontWeight: '600' }}>{t('settings.theme_active')}</Caption>
+                <Caption style={{ color: theme.colors.primary, fontWeight: '600' }}>{t('settings.theme_active')}</Caption>
               ) : null}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>

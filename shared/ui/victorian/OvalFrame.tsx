@@ -1,3 +1,4 @@
+import { useTheme } from '@/shared/ui/theme';
 import { V, VDepth } from '@/shared/ui/theme/victorianTokens';
 import React from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
@@ -7,6 +8,7 @@ type OvalFrameProps = ViewProps & {
 };
 
 export function OvalFrame({ size = 72, children, style, ...props }: OvalFrameProps) {
+  const { colors, themeName } = useTheme();
   const width = size;
   const height = size * 1.3;
 
@@ -18,6 +20,10 @@ export function OvalFrame({ size = 72, children, style, ...props }: OvalFramePro
           width,
           height,
           borderRadius: size,
+          // The frame interior is the backdrop text renders on; the Victorian
+          // cream fails AA under modern-dark primary, so non-cupcake themes
+          // use the token card surface (cupcake pixels unchanged).
+          backgroundColor: themeName !== 'cupcake' ? colors.card : V.creamDark,
         },
         style,
       ]}

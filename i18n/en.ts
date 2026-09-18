@@ -1430,6 +1430,7 @@ const en = {
     theme_title: "Theme",
     theme_cupcake: "Cupcake",
     theme_modern: "Serene Pulse",
+    "theme_modern-dark": "Serene Pulse dark",
     current_theme: "Current",
     apply_theme: "Apply",
     theme_active: "Active",

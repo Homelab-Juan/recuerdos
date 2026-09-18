@@ -36,7 +36,7 @@ function contrastRatio(foreground: string, background: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-const { cupcake, modern } = themes;
+const { cupcake, modern, 'modern-dark': modernDark } = themes;
 
 type ContrastCase = {
   name: string;
@@ -152,6 +152,84 @@ const cases: ContrastCase[] = [
     name: 'cupcake primary active theme bar on accentSoft',
     foreground: cupcake.colors.primary,
     background: cupcake.colors.accentSoft,
+    minimumRatio: AA_LARGE_TEXT_AND_GRAPHICS,
+  },
+  {
+    name: 'modern-dark subtext on card',
+    foreground: modernDark.colors.subtext,
+    background: modernDark.colors.card,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark subtext on background',
+    foreground: modernDark.colors.subtext,
+    background: modernDark.colors.background,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark subtext on cardAlt',
+    foreground: modernDark.colors.subtext,
+    background: modernDark.colors.cardAlt,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark text on card',
+    foreground: modernDark.colors.text,
+    background: modernDark.colors.card,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark text on background',
+    foreground: modernDark.colors.text,
+    background: modernDark.colors.background,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark warning on card',
+    foreground: modernDark.colors.warning,
+    background: modernDark.colors.card,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark warning on background',
+    foreground: modernDark.colors.warning,
+    background: modernDark.colors.background,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark success on card',
+    foreground: modernDark.colors.success,
+    background: modernDark.colors.card,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark danger on card',
+    foreground: modernDark.colors.danger,
+    background: modernDark.colors.card,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark onPrimary on primary',
+    foreground: modernDark.colors.onPrimary,
+    background: modernDark.colors.primary,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark onPrimaryContainer on primaryContainer',
+    foreground: modernDark.colors.onPrimaryContainer,
+    background: modernDark.colors.primaryContainer,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark onSecondaryContainer on accentSoft',
+    foreground: modernDark.colors.onSecondaryContainer,
+    background: modernDark.colors.accentSoft,
+    minimumRatio: AA_NORMAL_TEXT,
+  },
+  {
+    name: 'modern-dark primary active theme bar on accentSoft',
+    foreground: modernDark.colors.primary,
+    background: modernDark.colors.accentSoft,
     minimumRatio: AA_LARGE_TEXT_AND_GRAPHICS,
   },
 ];

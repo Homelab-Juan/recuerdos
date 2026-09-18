@@ -1,6 +1,7 @@
 import { act, create } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { ThemeProvider, themes, tokens, useTheme } from '@/shared/ui/theme';
+import { DEFAULT_THEME, ThemeProvider, themes, tokens, useTheme } from '@/shared/ui/theme';
+import type { ThemeName } from '@/shared/ui/theme/themes';
 import { View } from 'react-native';
 
 // nativewind's dist is not loadable by the test env's module pipeline, so mock
@@ -25,9 +26,11 @@ vi.mock('nativewind', () => ({
 }));
 
 // ThemeProvider reads/writes the stored theme via kvStore on native; the test
-// env has no storage backend, so mock both accessors.
+// env has no storage backend, so mock both accessors. The getter is backed by a
+// mutable holder so tests can simulate a stored theme (e.g. a legacy 'cupcake').
+const kvStoreMock = { stored: null as string | null };
 vi.mock('@/lib/kvStore', () => ({
-  getStringItem: () => null,
+  getStringItem: () => kvStoreMock.stored,
   setStringItem: () => {},
 }));
 
@@ -101,7 +104,7 @@ function flattenVars(style: unknown): Record<string, string> {
 }
 
 describe('ThemeProvider CSS-var scope', () => {
-  it('publishes the theme vars on document.documentElement on web', () => {
+  it('defaults to modern and publishes its vars on document.documentElement on web', () => {
     let root: ReturnType<typeof create> | undefined;
     act(() => {
       root = create(
@@ -111,15 +114,15 @@ describe('ThemeProvider CSS-var scope', () => {
       );
     });
 
-    expect(ROOT().getPropertyValue('--color-border')).toBe(themes.cupcake.colors.border);
-    expect(ROOT().getPropertyValue('--color-card')).toBe(themes.cupcake.colors.card);
-    expect(ROOT().getPropertyValue('--color-primary')).toBe(themes.cupcake.colors.primary);
+    expect(ROOT().getPropertyValue('--color-border')).toBe(themes.modern.colors.border);
+    expect(ROOT().getPropertyValue('--color-card')).toBe(themes.modern.colors.card);
+    expect(ROOT().getPropertyValue('--color-primary')).toBe(themes.modern.colors.primary);
     expect(ROOT().getPropertyValue('--radius-lg')).toBe(`${tokens.radius.lg}px`);
     root?.unmount();
   });
 
-  it('republishes the vars when the theme switches', () => {
-    let setThemeFn: (name: 'cupcake' | 'modern') => void = () => {};
+  it('republishes the vars when the theme switches to modern-dark', () => {
+    let setThemeFn: (name: ThemeName) => void = () => {};
     let root: ReturnType<typeof create> | undefined;
 
     function Harness() {
@@ -137,11 +140,11 @@ describe('ThemeProvider CSS-var scope', () => {
     });
 
     act(() => {
-      setThemeFn('modern');
+      setThemeFn('modern-dark');
     });
 
-    expect(ROOT().getPropertyValue('--color-border')).toBe(themes.modern.colors.border);
-    expect(ROOT().getPropertyValue('--color-card')).toBe(themes.modern.colors.card);
+    expect(ROOT().getPropertyValue('--color-border')).toBe(themes['modern-dark'].colors.border);
+    expect(ROOT().getPropertyValue('--color-card')).toBe(themes['modern-dark'].colors.card);
     root?.unmount();
   });
 
@@ -160,9 +163,44 @@ describe('ThemeProvider CSS-var scope', () => {
       .map((instance) => flattenVars(instance.props.style))
       .find((vars) => vars['--color-border'] !== undefined);
 
-    expect(withVars?.['--color-border']).toBe(themes.cupcake.colors.border);
-    expect(withVars?.['--color-card']).toBe(themes.cupcake.colors.card);
+    expect(withVars?.['--color-border']).toBe(themes.modern.colors.border);
+    expect(withVars?.['--color-card']).toBe(themes.modern.colors.card);
     root?.unmount();
+  });
+
+  it('resolves a stored cupcake theme without crashing, and toggling from it lands on modern', () => {
+    kvStoreMock.stored = 'cupcake';
+    let toggleFn: () => void = () => {};
+    let currentName: ThemeName | undefined;
+    let root: ReturnType<typeof create> | undefined;
+
+    function Harness() {
+      const { themeName, toggleTheme } = useTheme();
+      toggleFn = toggleTheme;
+      currentName = themeName;
+      return <View />;
+    }
+
+    try {
+      act(() => {
+        root = create(
+          <ThemeProvider>
+            <Harness />
+          </ThemeProvider>,
+        );
+      });
+      // The post-mount web effect reads the stored 'cupcake' (isThemeName passes).
+      expect(currentName).toBe('cupcake');
+
+      // 'cupcake' is not in the active sequence, so the toggle wraps to its first entry.
+      act(() => {
+        toggleFn();
+      });
+      expect(currentName).toBe('modern');
+    } finally {
+      root?.unmount();
+      kvStoreMock.stored = null;
+    }
   });
 
   it('removes the root vars on unmount', () => {
@@ -209,15 +247,15 @@ describe('ThemeProvider native var context', () => {
     const providers = root!.root.findAllByType(MockVariableContextProvider as unknown as React.ComponentType);
     expect(providers).toHaveLength(1);
     const value = providers[0].props.value as Record<string, string>;
-    expect(value['--color-border']).toBe(themes.cupcake.colors.border);
-    expect(value['--color-card']).toBe(themes.cupcake.colors.card);
-    expect(value['--color-primary']).toBe(themes.cupcake.colors.primary);
+    expect(value['--color-border']).toBe(themes.modern.colors.border);
+    expect(value['--color-card']).toBe(themes.modern.colors.card);
+    expect(value['--color-primary']).toBe(themes.modern.colors.primary);
     root?.unmount();
   });
 
   it('re-exposes the vars when the theme switches on native', () => {
     setOs('ios');
-    let setThemeFn: (name: 'cupcake' | 'modern') => void = () => {};
+    let setThemeFn: (name: ThemeName) => void = () => {};
     let root: ReturnType<typeof create> | undefined;
 
     function Harness() {
@@ -235,14 +273,40 @@ describe('ThemeProvider native var context', () => {
     });
 
     act(() => {
-      setThemeFn('modern');
+      setThemeFn('modern-dark');
     });
 
     const providers = root!.root.findAllByType(MockVariableContextProvider as unknown as React.ComponentType);
     expect(providers).toHaveLength(1);
     const value = providers[0].props.value as Record<string, string>;
-    expect(value['--color-border']).toBe(themes.modern.colors.border);
-    expect(value['--color-card']).toBe(themes.modern.colors.card);
+    expect(value['--color-border']).toBe(themes['modern-dark'].colors.border);
+    expect(value['--color-card']).toBe(themes['modern-dark'].colors.card);
+    root?.unmount();
+  });
+
+  it('exposes the Q4 active theme list and modern default', () => {
+    let available: ThemeName[] | undefined;
+    let current: ThemeName | undefined;
+    let root: ReturnType<typeof create> | undefined;
+
+    function Harness() {
+      const { availableThemes, themeName } = useTheme();
+      available = availableThemes;
+      current = themeName;
+      return <View />;
+    }
+
+    act(() => {
+      root = create(
+        <ThemeProvider>
+          <Harness />
+        </ThemeProvider>,
+      );
+    });
+
+    expect(available).toEqual(['modern', 'modern-dark']);
+    expect(current).toBe('modern');
+    expect(DEFAULT_THEME).toBe('modern');
     root?.unmount();
   });
 
