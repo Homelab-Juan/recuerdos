@@ -90,30 +90,51 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
   `useTransactions` now pass), axe 14/14 runs 0 violations. Final hook surface:
   `useFinanceDashboard`, `useFinanceAccountsData`, `useFinancePlanningData`,
   `useTransactionLedger`, `useMonthDetail` + kept `useTransactions` /
-  `usePaginatedTransactions` / `useMonthlyPlanning` / `useTransactionForm`.
-  Deviations recorded in `finance/01-finance-core.md` §Deviations.
+   `usePaginatedTransactions` / `useMonthlyPlanning` / `useTransactionForm`.
+   Deviations recorded in `finance/01-finance-core.md` §Deviations.
+   Slice 02 finance-entities IN PROGRESS on `frontend-rebuild-fitness`:
+   - `37ef91aa` A — accounts `useAccountsView()` (composes
+     `useFinanceDashboard` + `useOpenBillingCycles` + `useBillingCycleRepair`;
+     `AccountsScreen` thin consumer; `OverviewScreen` credit stat →
+     `summary.creditExpense`)
+   - `c1e1a469` B — recurrings `useRecurringsView(year?)` (composes
+     `useRecurringStatus` + `useSyncBudgetWithRecurrings` + year-grid /
+     goal-recurring / loan-projection reads; deleted `useRecurringYearGrid` /
+     `useSavingsGoalRecurrings` / `useFinanceLoansSummary`)
+   - `f8e2c95a` C — budget `useBudgetView(budgetId, monthKey, year?)` (composes
+     tree + year-grid + rules/categories + planning + ensure-default side
+     effect; `BudgetScreen` thin consumer) + merged rule form (one
+     `useBudgetRuleForm(pillar, options?)` for create + edit; deleted
+     `useEditBudgetRuleForm`; `usePillarBubbleView` retired from the barrel —
+     dead read, file kept for shared types + test pin)
+   Gate green at each sub-batch: tsc 0, lint clean (2 pre-existing warnings),
+   vitest 12 failed / 1972 passed (1984) — 8 failing files = baseline, 0 new,
+   axe 14/14 runs 0 violations. Deviations recorded in
+   `finance/02-finance-entities.md` §Deviations.
 - [ ] Home/Activity — not started
 - [ ] Social/Settings — not started
 - [ ] Hogar shell + final nav/axe sweep — not started
 
 ## In progress
 
-Nothing in progress — Finance slice 01 (finance-core) is DONE (commits
-`8d3272a5`, `804fe583`, `45c4c779`; gates green, 0 new failures).
+Finance slice 02 (finance-entities) sub-batches A/B/C DONE (commits
+`37ef91aa`, `c1e1a469`, `f8e2c95a`; gates green, 0 new failures). Slice 01
+(finance-core) DONE (`8d3272a5`, `804fe583`, `45c4c779`).
 
-Next: Finance slice 02 — `finance/02-finance-entities.md`, on branch
-`frontend-rebuild-fitness` (cumulative rebuild line; never merged, never
-pushed). Single next action for a cold session:
+Next: Finance slice 02 sub-batch D — categories `useFinanceCategories()` +
+stores `useStores()` (+ drop `spending-by-hour-store` route per Q3: delete the
+route + view + `spendingByHourStore.test.ts` + `routeTitles.ts` entry, record
+under Deviations). Single next action for a cold session:
 1. Read `finance/00-index.md` (binding conditions 1–3),
-   `finance/02-finance-entities.md`, and this STATE file.
-2. Baseline is already captured (`finance/baseline.txt`, 15 failed / 10 files
-   pre-slice-01; after slice 01 the live failing set is 8 files — the gate
-   diffs against baseline.txt, so no re-capture needed).
-3. Implement slice-02 sub-batches per the task doc, each followed by
-   `node scripts/rebuild-gate.mjs finance --axe` (tsc + lint + vitest-diff +
-   7 gate routes × modern/modern-dark, 0 violations). Honor the two binding
-   Finance conditions: pure domain modules are adapters-only; per-entity
-   write-counter invalidation preserved.
+   `finance/02-finance-entities.md` (§sub-batch D + §Deviations), and this
+   STATE file.
+2. Baseline is already captured (`finance/baseline.txt`; the live failing set is
+   8 files — the gate diffs against baseline.txt, so no re-capture needed).
+3. Implement sub-batch D per the task doc, then the final finance sweep, each
+   followed by `node scripts/rebuild-gate.mjs finance --axe` (tsc + lint +
+   vitest-diff + 7 gate routes × modern/modern-dark, 0 violations). Honor the
+   two binding Finance conditions: pure domain modules are adapters-only;
+   per-entity write-counter invalidation preserved.
 
 Foundation review gate (before Fitness work starts): an independent review
 note must be recorded here — review the Foundation diff on
