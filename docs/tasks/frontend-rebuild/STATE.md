@@ -115,51 +115,64 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
       `spending-by-hour-store` route + view + `useSpendingByHourStore` dropped;
       pure `spendingByHourStore.ts` builder kept + reused; `spendingByHourStore.test.ts`
       kept — deviation)
-    Gate green at each sub-batch: tsc 0, lint clean (2 pre-existing warnings),
-    vitest 12 failed / 1972 passed (1984) — 8 failing files = baseline, 0 new,
-    axe 14/14 runs 0 violations. Final finance sweep after D: full gate green
-    (same numbers; dropped route absent from gate set, no gate route 404s);
-    per-entity invalidation hand-verified for all 8 collapsed hooks — table in
-    `finance/02-finance-entities.md` §Final finance sweep. Deviations recorded
-    in `finance/02-finance-entities.md` §Deviations.
+     Gate green at each sub-batch: tsc 0, lint clean (2 pre-existing warnings),
+     vitest 12 failed / 1972 passed (1984) — 8 failing files = baseline, 0 new,
+     axe 14/14 runs 0 violations. Final finance sweep after D: full gate green
+     (same numbers; dropped route absent from gate set, no gate route 404s);
+     per-entity invalidation hand-verified for all 8 collapsed hooks — table in
+     `finance/02-finance-entities.md` §Final finance sweep. Deviations recorded
+     in `finance/02-finance-entities.md` §Deviations.
+    Slice 03 finance-loans-wealth-config DONE on `frontend-rebuild-fitness`:
+    - `155ed23f` A — loans list (`LoansScreen` + `/finance/loans` route +
+      nav chip) + `LoanDetailScreen` redesign (status hero + 3 tabs mobile /
+      side-by-side ledger desktop, computed `LoanScheduleList`) over one
+      `useLoanDetail(loanId)` (schedule + `setNextReviewDate` folded in;
+      deleted `useLoanNotifications`)
+    - `2113b31f` B — wealth: `useWealthManagement` + `useFinanceGoals`
+      deleted → per-entity reads `useWealthGoals` / `useWealthFunds` /
+      `useWealthInvestments` / `useWealthSavings` (narrow scopes, own
+      query-runtime keys) + `useWealthOverview` composition (general-savings
+      goal, totals, all mutations, 4 prewarm jobs) + `wealthGoalShared`
+    - `3b4f6bf9` C — configuration: 4 `useShare*Modal` hooks deleted →
+      ONE `useShareEntityModal({resourceType, entityId, visible})`
+      (`ShareEntitySheet` single unconditional call); `useFinanceSetupStatus`
+      slimmed to query-runtime
+    Gate green at each sub-batch + final sweep: tsc 0; lint clean (2
+    pre-existing warnings); vitest 9 failed / 1976 passed (1985) = 6 baseline
+    files, 0 new (baseline tightening available: `postWriteReloads`,
+    `useFinanceScreenData`, `useTransactions`, `LoanDetailScreen` now pass);
+    axe 14/14 runs 0 violations. Per-entity invalidation hand-verified for
+    all slice-03 hooks — table in `finance/03-finance-loans-wealth-config.md`
+    §Final slice-03 sweep. Deviations recorded in the slice file
+    §Deviations. Finance domain COMPLETE (slices 01–03).
 - [ ] Home/Activity — not started
 - [ ] Social/Settings — not started
 - [ ] Hogar shell + final nav/axe sweep — not started
 
 ## In progress
 
-Finance slice 02 (finance-entities) DONE — all sub-batches A–D:
-`37ef91aa`, `c1e1a469`, `f8e2c95a`, `3db0b851`. Slice 01 (finance-core) DONE
-(`8d3272a5`, `804fe583`, `45c4c779`). Final finance sweep complete: full gate
-green (tsc 0; lint clean, 2 pre-existing warnings; vitest 12 failed / 1972
-passed (1984) = 8 baseline files, 0 new; axe 14/14 runs 0 violations) +
-per-entity invalidation hand-verified for all collapsed hooks (summary table
-in `finance/02-finance-entities.md` §Final finance sweep: each collapsed hook
-keeps narrow per-table `useWriteCount`/`useSwipeableTab` scopes — e.g.
-`useStoresView`: store list `finance_stores+share_grants`, spend projection
-`finance_transactions+finance_stores+share_grants`; a single store write
-refetches only the list + projection, a single tx write only the projection).
+FINANCE DOMAIN COMPLETE — slices 01 (`8d3272a5`, `804fe583`, `45c4c779`),
+02 (`37ef91aa`, `c1e1a469`, `f8e2c95a`, `3db0b851`), 03 (`155ed23f`,
+`2113b31f`, `3b4f6bf9`) all done and gated. Final state: full gate green
+(tsc 0; lint clean, 2 pre-existing warnings; vitest 9 failed / 1976 passed
+(1985) = 6 baseline files, 0 new; axe 14/14 runs 0 violations). Per-entity
+invalidation hand-verified per slice — tables in the slice files
+(§Final finance sweep / §Final slice-03 sweep).
 
-Next: Finance slice 03 (finance-loans-wealth-config) —
-`finance/03-finance-loans-wealth-config.md`. Single next action for a cold
-session:
-1. Read `finance/00-index.md` (binding conditions 1–3),
-   `finance/03-finance-loans-wealth-config.md` (sub-batches + hook verdicts +
-   §Deviations), and this STATE file.
-2. Baseline is already captured (`finance/baseline.txt`; live failing set is 8
-   files — the gate diffs against it, no re-capture needed).
-3. Implement the slice-03 sub-batches in the task doc's order (loans list +
-   detail → wealth → configuration), running
-   `node scripts/rebuild-gate.mjs finance --axe` after EACH sub-batch (tsc 0;
-   lint 0 errors; vitest no new failure vs baseline; axe 7 routes ×
-   modern/modern-dark = 14 runs, 0 violations). Honor the binding Finance
-   conditions: pure domain modules (`wealthAccounting.ts`,
-   `wealthAllocationPriority.ts`, `annualProvisioning.ts`, `reserveLedger.ts`,
-   `installmentGroups.ts`, …) are adapters-only, never rewrite the math;
-   per-entity write-counter invalidation preserved (narrow scopes; a
-   full-screen refetch on a single-entity write fails review); NO new derived
-   tables/triggers/columns/migrations, no Convex changes. Record deviations +
-   sub-batch commit hashes in the slice file, then update this STATE file.
+Next: Home/Activity — `home-activity/01-home-activity.md`. Single next
+action for a cold session:
+1. Read `home-activity/01-home-activity.md` (+ this STATE file) for the
+   sub-batches and hook verdicts.
+2. Capture the Home/Activity baseline first: `node
+   scripts/rebuild-gate.mjs home-activity --capture` (new batch = new
+   baseline file), then implement its sub-batches in order, running
+   `node scripts/rebuild-gate.mjs home-activity --axe` after EACH (tsc 0;
+   lint 0 errors; vitest no new failure vs the captured baseline; axe 14
+   runs, 0 violations). Same binding rules as Finance: pure domain modules
+   adapters-only; per-entity write-counter invalidation preserved (narrow
+   scopes); NO new derived tables/triggers/columns/migrations, no Convex
+   changes. Record deviations + sub-batch commit hashes in the task file,
+   then update this STATE file.
 
 Foundation review gate (before Fitness work starts): an independent review
 note must be recorded here — review the Foundation diff on
