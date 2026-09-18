@@ -63,7 +63,7 @@ hook. Plan §5.1 "Health 7 → 4" is the rough target.
 
 ## Sub-batches (each independently shippable, gate after each)
 
-### A — health-home `useHealthHome()` collapse
+### A — health-home `useHealthHome()` collapse  ✅ ab9da09e
 1. `useHealthHome()`: enabled trackers (sortOrder) + recent events + quick-add
    context; keep the narrow `useSwipeableTab` scopes per entity — never a
    full-screen refetch on a single entry write.
@@ -72,7 +72,7 @@ hook. Plan §5.1 "Health 7 → 4" is the rough target.
    to the `health/hooks/index.ts` barrel.
 3. `HealthDashboardScreen` becomes a thin consumer.
 
-### B — history `useHealthTimeline(trackerId, range)` + cycle editor
+### B — history `useHealthTimeline(trackerId, range)` + cycle editor  ✅ 94ec5034
 1. REWRITE `useHealthTimeline` as the history query-hook: weight / measurement
    / health-measurement / injection-cycles over the selected tracker + range;
    `useHealthHistorySetup` / `useHealthHistoryMutations` fold into the home +
@@ -83,12 +83,12 @@ hook. Plan §5.1 "Health 7 → 4" is the rough target.
    home (resolves the 2 confirmed orphans, NAVIGATION_IA_FINDINGS §2; the
    final sweep re-audits).
 
-### C — tracker-form hooks
+### C — tracker-form hooks  ✅ 491a37e9
 `useHealthSettings` → per-tracker form hooks: tracker config mutations
 (medications, measurement fields, cycle params) over `trackerRepository` +
 `eventRepository`; `HealthSettingsScreen` becomes a thin consumer.
 
-### D — desktop/mobile renditions + final axe
+### D — desktop/mobile renditions + final axe  ✅ dd802ca0
 Per §2.4 table: Home — desktop trackers sidebar + timeline / mobile tracker
 chips + timeline; Trends — desktop multi-chart grid / mobile one tracker at a
 time; Goal history — same both; Settings — same both. All color via
@@ -104,4 +104,35 @@ violations.
 
 ## Deviations from plan (recorded here as they arise)
 
-(none yet)
+- **A — home hook shape.** Plan named a single `handleSaveEntry`; the folded
+  quick-actions context instead exposes per-entity saves
+  (`handleLogWeight` / `handleLogInjection` / `handleLogEffects` /
+  `handleLogMeasurements` / `handleCreateHealthMeasurement`), each closing the
+  picker via `withClose`. Home data additionally exposes a `trackers` list
+  (sortOrder) and a `recentEntries` projection (label key + value/unit) used
+  by the D renditions. `useHealthDashboard.test.ts` renamed to
+  `useHealthHome.test.ts` (same assertions, retargeted to the new hook).
+- **B — timeline signature.** Plan wrote `useHealthTimeline(trackerId, range)`;
+  the cycle editor folded in from `useInjectionCycle` is carried as a third
+  arg, `useHealthTimeline(trackerId, range, editingCycle)`, so the screen
+  consumes exactly one hook.
+- **B.3 — trends/goal-history reachability.** Already resolved by the
+  nav-audit chip bar (`HealthSectionChips` + `constants/navItems.ts`, commit
+  44312537): both routes reachable from health home. Verified, no new wiring.
+- **C — one hook, not one per tracker.** Plan said "per-tracker form hooks";
+  shipped as a single `useHealthSettings` with per-tracker mutation methods
+  (`saveWeightConfig` / `saveStepsConfig` / `saveCaloriesConfig` /
+  `saveMedicationConfig` / `saveMeasurementConfig`, each owning its
+  ensure-exists + unique-violation re-read) composed by `handleSaveSetup`,
+  plus the measurement quick-save `persistMeasurementFields`. Keeps the 6
+  `isUniqueViolation` handlers the test contract pins.
+- **D — renditions + test retarget.** Removed the pre-existing GA1/GA2
+  summary machinery (`showFull` / `summaryOnly` / `collapsedLine`, goal-history
+  desktop 60/40 branch). Deleted `HealthDashboardSection` (+ its test, 6
+  passing tests — suite total 1991→1985; the 10-file baseline is unchanged).
+  `HealthTrendsView.test.ts` and `StepsGoalHistoryView.test.ts` retargeted
+  from the old GA1/GA2 assertions to the plan §2.4 contracts. New i18n strings:
+  `health.home_trackers_title`, `health.trends_tracker_selector` (es + en).
+- **Gate flake (informational).** The first D-gate vitest run reported
+  16 failed / 11 files (a transient pre-existing flake); the re-run was
+  15 failed / 10 files, exactly on baseline. Not a new failure.

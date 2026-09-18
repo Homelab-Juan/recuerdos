@@ -1,7 +1,8 @@
 # Frontend Rebuild — STATE
 
-Branch discipline: one branch per batch (`frontend-rebuild-foundation`, …),
-never merged, never pushed by an agent. One commit per concern.
+Branch discipline: the rebuild line is `frontend-rebuild-fitness`
+(cumulative — Foundation + Fitness + subsequent batches all land there in
+sequence); never merged, never pushed by an agent. One commit per concern.
 
 Authorizations (binding, from kickoff): Q1 hogar shell-only; Q3 drop
 `spending-by-hour-store` route; Q4 modern-only + single token contract
@@ -52,31 +53,49 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
   `useRoutineLibrary`, `useExerciseProgress`, `usePlanVsActualHeatmap` + shared
   `useWorkoutList` + composable `useActivityDay`. Dropped: `useWorkoutDetail`,
   `useWorkoutTimeSeries`.
-- [ ] Health — in progress (see "In progress")
-- [ ] Finance (sliced per plan §6) — not started
+- [x] Health — task: `health/01-health.md` — done 2026-09-18 on
+  `frontend-rebuild-fitness` (cumulative rebuild line; batches no longer branch
+  off Foundation separately):
+  - `ab9da09e` A — home collapse `useHealthHome()` (dashboard + quick-actions
+    folded; `HealthQuickActionsFab` + `HealthDashboardScreen` thin consumers)
+  - `94ec5034` B — `useHealthTimeline(trackerId, range, editingCycle)` collapse
+    (history setup/mutations + `useInjectionCycle` folded; `HealthHistoryScreen`
+    + cross-domain `useActivityOverview` retargeted)
+  - `491a37e9` C — `useHealthSettings` per-tracker form mutations
+    (weight/steps/calories/medication/measurement config + quick-save)
+  - `dd802ca0` D — renditions: home desktop tracker sidebar / mobile chips +
+    timeline; trends desktop 3-card row / mobile chip-selector one-at-a-time;
+    goal history one stacked layout; `HealthDashboardSection` deleted
+  Gates green at `dd802ca0`: tsc 0, lint clean (2 pre-existing warnings),
+  vitest 15 failed / 1970 passed (1985) — same 10 files as baseline (suite
+  total 1991→1985 from the deleted section test), axe 14/14 runs 0 violations.
+  Final hook surface: `useHealthHome`, `useHealthTimeline`, `useHealthTrends`,
+  `useStepsGoalHistory`, `useHealthSettings`. Dropped: `useHealthDashboard`,
+  `useHealthQuickActions`, `useHealthHistorySetup`, `useHealthHistoryMutations`,
+  `useInjectionCycle`. Deviations recorded in the task file.
+- [ ] Finance (sliced per plan §6) — slice 01 finance-core in progress (see
+  "In progress"); `finance/00-index.md` + `01`–`03` task docs in d72e62aa
 - [ ] Home/Activity — not started
 - [ ] Social/Settings — not started
 - [ ] Hogar shell + final nav/axe sweep — not started
 
 ## In progress
 
-Health batch, branch `frontend-rebuild-health` (create from
-`frontend-rebuild-foundation`; Foundation never merged/pushed; the Fitness
-branch stays unmerged — each batch branches from Foundation).
+Finance slice 01 (`finance/01-finance-core.md`), branch
+`frontend-rebuild-fitness` (cumulative rebuild line — Foundation and Fitness
+are already on it; never merged, never pushed).
 Single next action for a cold session:
-1. Read `docs/architecture/FRONTEND_REBUILD_PLAN.md` §2.4 (Health slice),
-   `docs/architecture/health.md`, and this STATE file; create
-   `docs/tasks/frontend-rebuild/health/01-health.md` from the plan's Health
-   scope (same shape as `fitness/01-fitness.md`: hook verdicts, sub-batches,
-   gates, deviations).
-2. Create `frontend-rebuild-health` from `frontend-rebuild-foundation`;
-   capture the pre-change baseline:
-   `node scripts/rebuild-gate.mjs health --capture` (writes
-   `docs/tasks/frontend-rebuild/health/baseline.txt` — must equal the
-   Foundation baseline: 15 failed / same 10 files).
-3. Implement the first Health sub-batch per the task doc, then verify with
-   `node scripts/rebuild-gate.mjs health --axe` (tsc + lint + vitest-diff +
-   the 7 gate routes × modern/modern-dark, 0 violations).
+1. Read `docs/architecture/FRONTEND_REBUILD_PLAN.md` §6 (Finance slices),
+   `finance/00-index.md`, `finance/01-finance-core.md`, and this STATE file.
+2. Capture the pre-change baseline:
+   `node scripts/rebuild-gate.mjs finance --capture` (writes
+   `docs/tasks/frontend-rebuild/finance/baseline.txt` — must equal the current
+   15-failed / 10-file baseline; the suite total is now 1985).
+3. Implement the first Finance-core sub-batch per the task doc, then verify
+   with `node scripts/rebuild-gate.mjs finance --axe` (tsc + lint +
+   vitest-diff + the 7 gate routes × modern/modern-dark, 0 violations).
+   Honor the two binding Finance conditions: pure domain modules are
+   adapters-only; per-entity write-counter invalidation preserved.
 
 Foundation review gate (before Fitness work starts): an independent review
 note must be recorded here — review the Foundation diff on
