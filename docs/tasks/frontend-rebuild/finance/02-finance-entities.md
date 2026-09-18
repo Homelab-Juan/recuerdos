@@ -124,3 +124,30 @@ after this slice).
 - **`useMonthlyPlanning` shared across slices 01/02**: kept as the shared
   planning read primitive with its prewarm jobs (`createPlanningPrewarmJobs`)
   verbatim; NOT collapsed into any single view hook.
+- **C — shared budget read hooks stay; `useBudgetView` composes them**:
+  `useBudgetTree`, `useBudgets`/`useActiveBudgetRow`, `useBudgetScreenData`,
+  `useBudgetYearGrid`, `useMonthlyPlanning`, `useEnsureDefaultBudget`,
+  `useSetBudgetForMonth`, `useFundingSourcePreferences`, `useCycleBoundaries`,
+  `useLeafROverrides`, `useYearGridCreate`, `useBudgetPillarViewData` are all
+  kept as shared primitives (each has consumers beyond `BudgetScreen` — e.g.
+  `YearGrid`, `EditableBudgetCell`, `BubbleCanvas`, `PillarListView`,
+  `BudgetSwitcher`, `FinanceShell`). `useBudgetView(budgetId, monthKey, year?)`
+  composes the screen-level reads (tree + year grid + rules/categories +
+  planning + ensure-default side effect) so `BudgetScreen` stays a thin
+  consumer; it does NOT inline their logic.
+- **C — `usePillarBubbleView` retired, not folded**: it is a dead read
+  (superseded by `useBudgetPillarViewData`; its component consumers
+  `PillarBubbleView`/`BudgetDetailModal` are rendered by no screen). Removed
+  from the barrel's public API. The file is kept for its shared types
+  (`PillarView`/`PillarViewRow`/`PillarTotals`, imported via direct path) and
+  its `transactionInvalidationScopes` source-contract pin. Its engine query was
+  NOT folded into `useBudgetView` (would add a redundant read per render).
+- **C — rule form hooks merged**: `useBudgetRuleForm` + `useEditBudgetRuleForm`
+  → one `useBudgetRuleForm(pillar, options?)` (create mode + edit mode with
+  `handleArchive`; edit loads the rule and resolves the pillar from it).
+  `useEditBudgetRuleForm.ts` deleted. `BudgetRuleFormModal` now takes the single
+  `UseBudgetRuleFormReturn` (the `isEditForm` type guard + `form as …` casts are
+  gone). Create-mode call sites pass `{ preselectedCategoryId }`.
+- **C — test-contract retarget**: `useEnsureDefaultBudget.test.ts` — the
+  "BudgetScreen runs the ensure" pin now reads `useBudgetView.ts` (the
+  ensure-default-budget side effect moved into the view hook).

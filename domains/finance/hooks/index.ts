@@ -2,15 +2,18 @@ export { useAccountForm } from './useAccountForm';
 export { useAccounts } from './useAccounts';
 export { useBillingCycleRepair } from './useBillingCycleRepair';
 export { useBudgetRuleForm } from './useBudgetRuleForm';
-export type { BudgetRuleFormKind } from './useBudgetRuleForm';
+export type {
+  BudgetRuleFormKind,
+  BudgetRuleFormOptions,
+  EditableRule,
+  UseBudgetRuleFormReturn,
+} from './useBudgetRuleForm';
 export { createBudgetTreePrewarmJob, useBudgetTree } from './useBudgetTree';
 export type { BudgetTree, BudgetTreeNode, UseBudgetTreeResult } from './useBudgetTree';
 export { useBudgetYearGrid } from './useBudgetYearGrid';
 export type { BudgetYearGrid, UseBudgetYearGridResult } from './useBudgetYearGrid';
 export { useRecurringsView } from './useRecurringsView';
 export type { EligibleGoalRecurring, RecurringYearGrid, YearlyLoansSummary } from './useRecurringsView';
-export { useEditBudgetRuleForm } from './useEditBudgetRuleForm';
-export type { EditableRule, UseEditBudgetRuleFormReturn } from './useEditBudgetRuleForm';
 export { useCategoryForm } from './useCategoryForm';
 export { defaultMonthKey, toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
 export type { UseFinanceDashboardReturn } from './useFinanceDashboard';
@@ -45,18 +48,7 @@ export { useMonthDetail } from './useMonthDetail';
 export type { UseMonthDetailOptions } from './useMonthDetail';
 export { useSpendingByHourStore } from './useSpendingByHourStore';
 export { usePaginatedTransactions } from './usePaginatedTransactions';
-export {
-  PILLARS,
-  groupRowsByPillar,
-  usePillarBubbleView,
-} from './usePillarBubbleView';
-export type {
-  Pillar,
-  PillarTotals,
-  PillarView,
-  PillarViewRow,
-  UsePillarBubbleViewResult,
-} from './usePillarBubbleView';
+export { useBudgetView } from './useBudgetView';
 export { useBudgetActiveTab } from './useBudgetActiveTab';
 export type { PresupuestoActiveTab } from './useBudgetActiveTab';
 export {

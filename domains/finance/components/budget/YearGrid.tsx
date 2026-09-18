@@ -164,10 +164,10 @@ export function YearGrid({
     [categories],
   );
 
-  const incomeForm = useBudgetRuleForm('income', firstLeafId);
-  const expenseForm = useBudgetRuleForm('expense', firstLeafId);
-  const savingsForm = useBudgetRuleForm('savings', firstLeafId);
-  const investmentForm = useBudgetRuleForm('investment', firstLeafId);
+  const incomeForm = useBudgetRuleForm('income', { preselectedCategoryId: firstLeafId });
+  const expenseForm = useBudgetRuleForm('expense', { preselectedCategoryId: firstLeafId });
+  const savingsForm = useBudgetRuleForm('savings', { preselectedCategoryId: firstLeafId });
+  const investmentForm = useBudgetRuleForm('investment', { preselectedCategoryId: firstLeafId });
   const goalSavingsForm = useGoalForm('savings');
 
   const activeBudgetForm =

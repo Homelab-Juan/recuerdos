@@ -18,7 +18,6 @@ import type {
   BudgetRuleFormKind,
   UseBudgetRuleFormReturn,
 } from "../../hooks/useBudgetRuleForm";
-import type { UseEditBudgetRuleFormReturn } from "../../hooks/useEditBudgetRuleForm";
 import type { RecurringFrequency } from "../../hooks/useRecurringForm";
 import type { CategoryPickerCategory } from "../../types/finance.types";
 import { CategoryFormModal } from "../forms/CategoryFormModal";
@@ -27,7 +26,7 @@ export type BudgetRuleFormModalProps = {
   visible: boolean;
   onClose: () => void;
   onSuccess?: () => void;
-  form: UseBudgetRuleFormReturn | UseEditBudgetRuleFormReturn;
+  form: UseBudgetRuleFormReturn;
   /**
    * Flattened category tree (depth-first). Each row may carry an
    * optional `depth` (0 = root) so the picker can indent
@@ -53,12 +52,6 @@ const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
   { value: "yearly", label: t("finance.frequency_yearly") },
 ];
 
-function isEditForm(
-  form: UseBudgetRuleFormReturn | UseEditBudgetRuleFormReturn,
-): form is UseEditBudgetRuleFormReturn {
-  return "handleArchive" in form;
-}
-
 export function BudgetRuleFormModal({
   visible,
   onClose,
@@ -72,7 +65,6 @@ export function BudgetRuleFormModal({
   // useTheme remainder: ChipGroup selectedTint takes a plain color string, not a className.
   const { colors } = useTheme();
   const isEdit = mode === "edit";
-  const editForm = isEditForm(form) ? form : null;
 
   const categoryOptions = React.useMemo(
     () => categories.map((c) => ({ value: c.id, label: c.name, depth: c.depth ?? 0, leadingDotColor: c.color })),
@@ -95,8 +87,7 @@ export function BudgetRuleFormModal({
     [categories],
   );
 
-  const currentCategoryId =
-    "categoryId" in form && form.categoryId ? form.categoryId : undefined;
+  const currentCategoryId = form.categoryId ?? undefined;
   const selectedCategoryLabel = React.useMemo(() => {
     if (!currentCategoryId) return null;
     const found = mergedCategoryOptions.find((o) => o.value === currentCategoryId);
@@ -124,7 +115,7 @@ export function BudgetRuleFormModal({
     (item: { id: string; name: string }) => {
       categoryJustSavedRef.current = true;
       setCategoryExtraOptions((prev) => [...prev, { value: item.id as Id<'finance_categories'>, label: item.name, depth: 0 }]);
-      (form as UseBudgetRuleFormReturn).setCategoryId(item.id as Id<'finance_categories'>);
+      form.setCategoryId(item.id as Id<'finance_categories'>);
       setShowCategoryForm(false);
     },
     [form],
@@ -139,7 +130,7 @@ export function BudgetRuleFormModal({
   );
 
   const currentKind: BudgetRuleFormKind = form.kind;
-  const pillar = "pillar" in form ? form.pillar : undefined;
+  const pillar = form.pillar;
 
   // FA1 (proposal §7.6): desktop lays the rule form in two columns
   // (category + amount left, schedule fields right); mobile / large-font
@@ -160,7 +151,7 @@ export function BudgetRuleFormModal({
         selectedLabel={selectedCategoryLabel}
         placeholder={t("finance.budget_rules_choose_category")}
         onPress={() => setShowCategoryPicker(true)}
-        onClear={() => (form as UseBudgetRuleFormReturn).setCategoryId(undefined)}
+        onClear={() => form.setCategoryId(undefined)}
       />
     </SheetSection>
   );
@@ -199,7 +190,7 @@ export function BudgetRuleFormModal({
   ) : null;
 
   const monthOfYearSection =
-    currentKind === "fixed" && form.frequency === "yearly" && "monthOfYearDayKey" in form ? (
+    currentKind === "fixed" && form.frequency === "yearly" ? (
       <SheetSection label={t("finance.month_of_year")}>
         <DatePickerField
           value={form.monthOfYearDayKey}
@@ -229,7 +220,7 @@ export function BudgetRuleFormModal({
             label: isEdit ? t("common.save") : t("common.create"),
             disabled: form.isSubmitting,
           },
-          ...(isEdit && onArchive && editForm
+          ...(isEdit && onArchive
             ? {
                 destructive: {
                   onPress: () => {
@@ -279,7 +270,7 @@ export function BudgetRuleFormModal({
             options={mergedCategoryOptions}
             value={currentCategoryId}
             onChange={(value) => {
-              (form as UseBudgetRuleFormReturn).setCategoryId(value as Id<"finance_categories"> | undefined);
+              form.setCategoryId(value as Id<"finance_categories"> | undefined);
               setShowCategoryPicker(false);
             }}
             addLabel={`+ ${t("finance.add_category")}`}

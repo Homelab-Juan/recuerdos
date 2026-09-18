@@ -16,14 +16,11 @@ import { BudgetTabContent } from '../components/budget/BudgetTabContent';
 import { BudgetSwitcher } from '../components/budget/BudgetSwitcher';
 import { YearGrid } from '../components/budget/YearGrid';
 import {
-  useBudgetTree,
-  useBudgetYearGrid,
-  useEditBudgetRuleForm,
   useBudgetActiveTab,
   useBudgetViewMode,
-  useBudgetScreenData,
-  useEnsureDefaultBudget,
-  useMonthlyPlanning,
+  useActiveBudgetRow,
+  useBudgetView,
+  useBudgetRuleForm,
   type PresupuestoViewMode,
 } from '../hooks';
 import { toMonthKey } from '../hooks/useFinanceDashboard';
@@ -85,7 +82,24 @@ export function BudgetScreen() {
   const { showConfirm } = useConfirm();
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const [tableYear, setTableYear] = useState<number>(new Date().getFullYear());
-  const { tree, isLoading: treeLoading } = useBudgetTree(selectedMonthKey);
+  const { active: activeBudget } = useActiveBudgetRow();
+  // One view hook composes every budget read for this screen (rebuild
+  // finance 02-C): month tree + year grid + rules/categories + monthly
+  // planning + pillar bubble view, plus the ensure-default-budget side
+  // effect (Finding #7, FULL_UI_AUDIT_FINDINGS §4.7). Writes refresh the
+  // shared reads on their own via the write-count runtime.
+  const budget = useBudgetView(activeBudget?._id ?? null, selectedMonthKey, tableYear);
+  const {
+    tree,
+    treeLoading,
+    yearGrid,
+    rules: allRules,
+    categories,
+    screenDataLoading,
+    archiveFromMonth,
+    restoreFromMonth,
+    planning: monthlyPlanning,
+  } = budget;
   // Keep the bubble canvas mounted while a new runtime key is warming
   // (for example when the active budget resolves after the first render).
   // Unmounting it here causes a visible blank frame and loses its stable
@@ -94,23 +108,14 @@ export function BudgetScreen() {
   if (tree) lastTreeRef.current = tree;
   const visibleTree = tree ?? lastTreeRef.current;
   const { viewMode, setViewMode } = useBudgetViewMode();
-  const tableGrid = useBudgetYearGrid(tableYear);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
-
-  const { rules: allRules, categories, isLoading: screenDataLoading, archiveFromMonth, restoreFromMonth } = useBudgetScreenData();
-  const monthlyPlanning = useMonthlyPlanning(selectedMonthKey);
-  // Finding #7 (FULL_UI_AUDIT_FINDINGS §4.7): link the implicit
-  // recurring-derived plan to an explicit Budget row so Configuración
-  // shows the plan instead of a fake empty state. The writes refresh all
-  // budget hooks on their own via the write-count runtime.
-  useEnsureDefaultBudget();
   useEffect(() => {
     if (!readyMarked.current && !treeLoading && !screenDataLoading) {
       readyMarked.current = true;
       markPerformanceOnce('finance.budget-ready');
     }
   }, [screenDataLoading, treeLoading]);
-  const editForm = useEditBudgetRuleForm(editingRuleId);
+  const editForm = useBudgetRuleForm('expense', { ruleId: editingRuleId });
 
   const { tab, setTab, activeIndex, onChangeTab } = useBudgetActiveTab();
 
@@ -242,10 +247,10 @@ export function BudgetScreen() {
               {showDeviation ? <EyeOff size={18} color={colors.onPrimary} /> : <Eye size={18} color={colors.text} />}
             </TouchableOpacity>
           </View>
-          {tableGrid.grid ? (
+          {yearGrid ? (
             <YearGrid
               year={tableYear}
-              grid={tableGrid.grid}
+              grid={yearGrid}
               showDeviation={showDeviation}
               categories={(categories ?? []) as unknown as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[]}
             />

@@ -26,8 +26,8 @@ describe('useEnsureDefaultBudget (FULL_UI_AUDIT_FINDINGS #7)', () => {
     expect(barrel).toContain("export { useEnsureDefaultBudget } from './useEnsureDefaultBudget'");
   });
 
-  it('BudgetScreen runs the ensure so both tabs converge on the explicit budget', () => {
-    const src = read('../screens/BudgetScreen.tsx');
+  it('useBudgetView runs the ensure (folded in by the 02-C view hook) so BudgetScreen converges on the explicit budget', () => {
+    const src = read('useBudgetView.ts');
     expect(src).toContain('useEnsureDefaultBudget');
   });
 
