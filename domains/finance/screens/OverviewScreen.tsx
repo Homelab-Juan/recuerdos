@@ -27,7 +27,7 @@ import {
 } from 'lucide-react-native';
 import { BudgetCalendarView, FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
-import { toMonthKey, useFinanceDashboard, useMonthlyPlanning, useOpenBillingCycles } from '../hooks';
+import { toMonthKey, useFinanceDashboard, useMonthlyPlanning } from '../hooks';
 import { formatFinanceAmount, formatFinanceMonthLabel, formatFinanceRelativeDay, formatFinanceSignedAmount, formatFinanceTransactionAmount } from '../utils';
 import type { FinanceTransactionRowItem } from '../types/finance.types';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
@@ -49,14 +49,6 @@ export function OverviewScreen() {
     return () => devFinanceLog('route_finance_unmount');
   }, [hasData, isLoading]);
 
-  // Sum of all open credit-card cycles' running totals in the active
-  // scope. Each cycle's `amount` is the denormalized counter maintained
-  // by applyTransactionToCreditCardCycle
-  // (convex/finance/cycleAccumulation.ts). Replaces the legacy
-  // `summary.creditExpense` field (which summed transactions in the
-  // current calendar month and pre-dated the billing-cycle feature).
-  const { cycles: openCycles, isResolved: areCyclesResolved } = useOpenBillingCycles();
-  const creditCycleAccrued = openCycles.reduce((sum, c) => sum + c.amount, 0);
   const placeholder = '—';
   const amount = (value: number) => hasData ? formatFinanceAmount(value) : placeholder;
   const signedAmount = (value: number) => hasData ? formatFinanceSignedAmount(value) : placeholder;
@@ -218,7 +210,7 @@ export function OverviewScreen() {
               {t('finance.credit_expense').toUpperCase()}
             </Caption>
             <Body className="text-primary" style={[styles.metricValue, { fontWeight: '700' }]}>
-              {areCyclesResolved ? formatFinanceAmount(creditCycleAccrued) : placeholder}
+              {hasData ? formatFinanceAmount(summary?.creditExpense ?? 0) : placeholder}
             </Body>
           </View>
         </View>

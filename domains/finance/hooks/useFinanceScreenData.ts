@@ -3,11 +3,11 @@ import { queryRuntime, useQueryRuntime, type QueryPrewarmJob } from '@/lib/query
 import { categoryRepository, loanRepository, recurringRepository } from '@/lib/repositories';
 import type { LoanStatusRow } from '@/lib/repositories/finance/loanRepository';
 import { useWriteCount } from '@/lib/repositories/writeCounter';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import type { FinanceCategory } from '../types/finance.types';
 import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
-import { toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
+import { useFinanceDashboard } from './useFinanceDashboard';
 import { useVisibleAccounts } from './useFinanceSharing';
 
 type RecurringRow = {
@@ -62,63 +62,6 @@ export function createPlanningPrewarmJobs(userId: string): [
       options: { userId, scopes: PLANNING_RECURRING_SCOPES },
     },
   ];
-}
-
-export function useFinanceAccountsData() {
-  const userId = useCurrentUserId();
-  const writeCount = useWriteCount(['finance_categories', 'finance_accounts', 'share_grants']);
-  const { accounts: accountsPayload, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard(toMonthKey(new Date()));
-  const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
-  const [categoriesRefreshing, setCategoriesRefreshing] = useState(false);
-  const [categoriesError, setCategoriesError] = useState<unknown>();
-  const categoriesLoaded = useRef(false);
-
-  useEffect(() => {
-    if (!userId) {
-      setCategories(undefined);
-      return;
-    }
-    let cancelled = false;
-    setCategoriesRefreshing(categoriesLoaded.current);
-    setCategoriesError(undefined);
-    categoryRepository.list(userId).then((rows) => {
-      if (cancelled) return;
-      setCategories(rows as unknown as FinanceCategory[]);
-      categoriesLoaded.current = true;
-      setCategoriesRefreshing(false);
-    }).catch((e) => {
-      if (!cancelled) { setCategoriesError(e); setCategoriesRefreshing(false); }
-    });
-    return () => { cancelled = true; };
-  }, [userId, writeCount]);
-
-  const isLoading = dashboardLoading || categories === undefined;
-
-  // A category is a "root" if it has no parents, OR its first
-  // parent is not in the visible list (the orphan case — the
-  // account-sharing scenario where the owner sees a grantee's
-  // category whose parent belongs to the grantee's private
-  // account). Mirrors the CategoryList and flattenCategoryTree
-  // logic.
-  const rootCategories = useMemo(() => {
-    const knownIds = new Set((categories ?? []).map((c) => c.id));
-    return (categories ?? []).filter((category) => {
-      if (!category.isLeaf) return false;
-      const parents = category.parentIds ?? [];
-      if (parents.length === 0) return true;
-      return !knownIds.has(parents[0]);
-    });
-  }, [categories]);
-
-  return {
-    isLoading,
-    isRefreshing: Boolean(dashboardRefreshing || categoriesRefreshing),
-    error: dashboardError ?? categoriesError,
-    accounts: accountsPayload?.accounts ?? [],
-    categories: categories ?? [],
-    leafCategories: (categories ?? []).filter((category) => category.isLeaf),
-    rootCategories,
-  };
 }
 
 export function useFinancePlanningData() {

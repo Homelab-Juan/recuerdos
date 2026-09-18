@@ -33,9 +33,9 @@ describe('finance transaction invalidation scopes', () => {
     expect(source('useBudgetScreenData.ts')).toContain(
       "useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_categories', 'share_grants'])",
     );
-    expect(screenDataSource).toContain(
-      "const writeCount = useWriteCount(['finance_categories', 'finance_accounts', 'share_grants']);",
-    );
+    // The accounts surface reads through the shared dashboard composite,
+    // whose grant-aware scope is pinned in 'refreshes grant-aware
+    // transaction, recurring, loan, and dashboard data'.
     expect(source('useLoanDetail.ts')).toContain(
       "'finance_loan_balance_adjustments', 'finance_categories', 'share_grants'",
     );

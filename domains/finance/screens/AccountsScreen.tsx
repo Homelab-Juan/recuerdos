@@ -3,7 +3,7 @@ import type { Id } from '@/lib/convex/queries';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 import { useFontScale } from '@/shared/hooks';
 import { useViewer } from '@/lib/auth';
-import { Badge, Body, Caption, EmptyState, IconButton, ScreenSkeleton, TitleM } from '@/shared/ui/components';
+import { Badge, Body, Caption, EmptyState, IconButton, Micro, ScreenSkeleton, TitleM } from '@/shared/ui/components';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
@@ -23,17 +23,17 @@ import {
   Users,
   Wallet,
 } from 'lucide-react-native';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { AccountFormModal, AccountScreenFab, ShareAccountModal } from '../components';
-import { useAccountForm, useBillingCycleRepair, useFinanceAccountsData } from '../hooks';
+import { useAccountForm, useAccountsView } from '../hooks';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
 import type { FinanceAccountType } from '../types/finance.types';
 import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
-type DashboardAccountRow = ReturnType<typeof useFinanceAccountsData>['accounts'][number];
+type DashboardAccountRow = ReturnType<typeof useAccountsView>['accounts'][number];
 
 function getAccountTypeLabel(type?: string): string {
   switch (type) {
@@ -345,7 +345,14 @@ export function AccountsScreen() {
   const readyMarked = useRef(false);
   // useTheme remainder: shadowColor uses the theme token (no bridge utility for shadows).
   const { colors } = useTheme();
-  const { isLoading, accounts } = useFinanceAccountsData();
+  const {
+    isLoading,
+    accounts,
+    totals,
+    creditCycleAccrued,
+    needsRepair,
+    repair: repairBillingCycle,
+  } = useAccountsView();
 
   useEffect(() => {
     if (!readyMarked.current && !isLoading && accounts !== undefined) {
@@ -368,19 +375,6 @@ export function AccountsScreen() {
     (a) => a.accountId,
   );
 
-  const totals = useMemo(() => {
-    let totalLiquid = 0;
-    let totalCredit = 0;
-    for (const acc of accounts) {
-      if (acc.type === 'credit') {
-        totalCredit += Math.abs(acc.balance ?? 0);
-      } else {
-        totalLiquid += acc.balance ?? 0;
-      }
-    }
-    return { totalLiquid, totalCredit };
-  }, [accounts]);
-
   const openAccountModal = useCallback(() => {
     accountForm.resetForm();
     setShowAccountModal(true);
@@ -393,8 +387,6 @@ export function AccountsScreen() {
   const closeShareModal = useCallback(() => {
     setShareTarget(null);
   }, []);
-
-  const { needsRepair, repair: repairBillingCycle } = useBillingCycleRepair();
 
   const runRepair = useCallback(
     async (account: DashboardAccountRow) => {
@@ -516,6 +508,11 @@ export function AccountsScreen() {
                 >
                   {formatFinanceAmount(totals.totalCredit)}
                 </Body>
+                {creditCycleAccrued > 0 ? (
+                  <Micro color="subtext">
+                    {`${t('finance.accounts_open_cycle')} ${formatFinanceAmount(creditCycleAccrued)}`}
+                  </Micro>
+                ) : null}
               </View>
 
               <View style={styles.summarySortActions}>

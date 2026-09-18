@@ -570,6 +570,7 @@ const es = {
     available_after_credit: "Disponible tras pagar crédito",
     total_accounts_balance: "Saldo total",
     total_credit_debt: "Deuda en crédito",
+    accounts_open_cycle: "Ciclo abierto",
     total_recurring_income: "Ingresos recurrentes",
     total_recurring_expenses: "Gastos y préstamos",
     net_recurring: "Balance neto",

@@ -26,7 +26,8 @@ export type {
   YearGridCreateStep,
 } from './useYearGridCreate';
 export { useFinanceScope } from './useFinanceScope';
-export { createPlanningPrewarmJobs, useFinanceAccountsData, useFinancePlanningData } from './useFinanceScreenData';
+export { createPlanningPrewarmJobs, useFinancePlanningData } from './useFinanceScreenData';
+export { useAccountsView } from './useAccountsView';
 export type { PlanningPrewarmJobs } from './useFinanceScreenData';
 export { useBudgetScreenData } from './useBudgetScreenData';
 export { useTransactionLedger } from './useTransactionLedger';
