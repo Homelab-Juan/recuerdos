@@ -24,7 +24,10 @@ describe('post-write reload contract', () => {
     );
     expect(fs.readFileSync(path.resolve(__dirname, '../../routines/hooks/useRoutineLibrary.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_routines', 'fitness_exercises'])");
     expect(fs.readFileSync(path.resolve(__dirname, '../../workouts/hooks/useWorkoutDay.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_workouts', 'fitness_workout_logs'])");
-    for (const file of ['useTransactions.ts', 'useWealthManagement.ts']) expect(source(file)).toContain('requestId');
+    // useTransactions is snapshot-guarded through the shared query runtime
+    // (no manual load(), so no requestId guard); useWealthManagement keeps its.
+    expect(source('useTransactions.ts')).toContain('useQueryRuntime<TransactionRow[]>');
+    expect(source('useWealthManagement.ts')).toContain('requestId');
   });
 
   it('keeps initial loading separate from background refreshing for wealth data', () => {

@@ -15,7 +15,7 @@ import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import {
   ArrowRight,
@@ -27,8 +27,8 @@ import {
 } from 'lucide-react-native';
 import { BudgetCalendarView, FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
-import { useFinanceOverview, useFinanceOverviewData, useMonthlyPlanning, useOpenBillingCycles } from '../hooks';
-import { formatFinanceAmount, formatFinanceMonthLabel, formatFinanceSignedAmount, formatFinanceTransactionAmount } from '../utils';
+import { toMonthKey, useFinanceDashboard, useMonthlyPlanning, useOpenBillingCycles } from '../hooks';
+import { formatFinanceAmount, formatFinanceMonthLabel, formatFinanceRelativeDay, formatFinanceSignedAmount, formatFinanceTransactionAmount } from '../utils';
 import type { FinanceTransactionRowItem } from '../types/finance.types';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
@@ -39,8 +39,8 @@ export function OverviewScreen() {
   const { colors } = useTheme();
   const router = useRouter();
 
-  const overview = useFinanceOverview();
-  const { hasData, isLoading, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations } = overview;
+  const overview = useOverviewMonth();
+  const { hasData, isLoading, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations, recentTransactions, upcomingRecurrings, unreadLoanNotifications, loans } = useFinanceDashboard(overview.monthKey);
 
   useEffect(() => {
     if (!readyMarked.current && hasData && !isLoading) { readyMarked.current = true; markPerformanceOnce('finance.overview-ready') }
@@ -80,7 +80,6 @@ export function OverviewScreen() {
   const isDesktop = wide && !singleColumn;
   const isSummary = !wide && !singleColumn;
   const [showFull, setShowFull] = useState(false);
-  const { recentTransactions } = useFinanceOverviewData(overview.monthKey);
   const recentRows = recentTransactions.slice(0, 3);
   const activeHelp = helpStat
     ? ({
@@ -276,6 +275,23 @@ export function OverviewScreen() {
             </Body>
           </View>
         </View>
+        {unreadLoanNotifications.length > 0 ? (
+          <View style={styles.alertList}>
+            <Caption color="subtext" style={styles.listCaption}>
+              {t('finance.dashboard_loan_notifications').toUpperCase()}
+            </Caption>
+            {unreadLoanNotifications.slice(0, 3).map((notification) => (
+              <View key={notification.id} style={styles.alertRow}>
+                <Body style={styles.alertText} numberOfLines={1}>
+                  {t('finance.dashboard_notification_text', {
+                    loan: loans?.loans.find((loan) => loan.loanId === notification.loanId)?.name ?? t('finance.loan_singular'),
+                  })}
+                </Body>
+                <Caption color="subtext">{formatFinanceRelativeDay(notification.dayKey)}</Caption>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </DataCardSection>
     );
 
@@ -329,6 +345,24 @@ export function OverviewScreen() {
             </Caption>
           </View>
         </View>
+        {upcomingRecurrings.length > 0 ? (
+          <View style={styles.upcomingList}>
+            <Caption color="subtext" style={styles.listCaption}>
+              {t('finance.dashboard_upcoming').toUpperCase()}
+            </Caption>
+            {upcomingRecurrings.slice(0, 3).map((entry) => (
+              <View key={entry.recurringId} style={styles.upcomingRow}>
+                <Body style={styles.upcomingText} numberOfLines={1}>
+                  {entry.name}
+                </Body>
+                <Caption color="subtext">{formatFinanceRelativeDay(entry.nextDayKey)}</Caption>
+                <Body className="text-text" style={styles.upcomingAmount}>
+                  {formatFinanceAmount(entry.amount)}
+                </Body>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </DataCardSection>
     );
 
@@ -523,6 +557,50 @@ function OverviewSummary({
   );
 }
 
+// Month-selection state for the dashboard (monthKey + prev/next month/year
+// navigation). Kept in the screen because only the overview owns the
+// month cursor; the dashboard read itself is `useFinanceDashboard`.
+function useOverviewMonth() {
+  const [selectedMonthDate, setSelectedMonthDate] = useState(new Date());
+
+  const monthKey = useMemo(() => toMonthKey(selectedMonthDate), [selectedMonthDate]);
+
+  const handlePrevMonth = useCallback(() => {
+    setSelectedMonthDate((prev) => {
+      const d = new Date(prev);
+      d.setDate(1);
+      d.setMonth(d.getMonth() - 1);
+      return d;
+    });
+  }, []);
+
+  const handleNextMonth = useCallback(() => {
+    setSelectedMonthDate((prev) => {
+      const d = new Date(prev);
+      d.setDate(1);
+      d.setMonth(d.getMonth() + 1);
+      return d;
+    });
+  }, []);
+
+  const handlePrevYear = useCallback(() => {
+    setSelectedMonthDate((prev) => new Date(prev.getFullYear() - 1, prev.getMonth(), 1));
+  }, []);
+
+  const handleNextYear = useCallback(() => {
+    setSelectedMonthDate((prev) => new Date(prev.getFullYear() + 1, prev.getMonth(), 1));
+  }, []);
+
+  return {
+    monthKey,
+    monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
+    handlePrevMonth,
+    handleNextMonth,
+    handlePrevYear,
+    handleNextYear,
+  };
+}
+
 const styles = StyleSheet.create({
   monthNavWrapper: {
     marginHorizontal: 12,
@@ -661,5 +739,44 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 12,
     marginTop: 8,
+  },
+  alertList: {
+    gap: 6,
+    marginTop: 2,
+  },
+  listCaption: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  alertRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  alertText: {
+    fontSize: 13,
+    flex: 1,
+  },
+  upcomingList: {
+    gap: 6,
+    marginTop: 2,
+  },
+  upcomingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  upcomingText: {
+    fontSize: 13,
+    flex: 1,
+  },
+  upcomingAmount: {
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

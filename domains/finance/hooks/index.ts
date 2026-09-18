@@ -12,9 +12,9 @@ export type { RecurringYearGrid, UseRecurringYearGridResult } from './useRecurri
 export { useEditBudgetRuleForm } from './useEditBudgetRuleForm';
 export type { EditableRule, UseEditBudgetRuleFormReturn } from './useEditBudgetRuleForm';
 export { useCategoryForm } from './useCategoryForm';
-export { useFinanceDashboard } from './useFinanceDashboard';
+export { defaultMonthKey, toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
+export type { UseFinanceDashboardReturn } from './useFinanceDashboard';
 export { useFinanceGoals, useFinanceGoalsProgress } from './useFinanceGoals';
-export { useFinanceOverview } from './useFinanceOverview';
 export { useFinanceLoansSummary } from './useFinanceLoansSummary';
 export type { UseFinanceLoansSummaryResult, YearlyLoansSummary } from './useFinanceLoansSummary';
 export { useYearGridCreate } from './useYearGridCreate';
@@ -26,8 +26,8 @@ export type {
   YearGridCreateStep,
 } from './useYearGridCreate';
 export { useFinanceScope } from './useFinanceScope';
-export { useFinanceScreen } from './useFinanceScreen';
-export { useFinanceAccountsData, useFinanceOverviewData, useFinancePlanningData, usePaginatedTransactionsData } from './useFinanceScreenData';
+export { createPlanningPrewarmJobs, useFinanceAccountsData, useFinancePlanningData, usePaginatedTransactionsData } from './useFinanceScreenData';
+export type { PlanningPrewarmJobs } from './useFinanceScreenData';
 export { useBudgetScreenData } from './useBudgetScreenData';
 export type { FinanceTransactionFilter } from './useFinanceScreenData';
 export { useFinanceSetupStatus } from './useFinanceSetupStatus';

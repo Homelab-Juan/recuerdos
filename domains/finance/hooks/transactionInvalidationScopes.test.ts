@@ -87,7 +87,7 @@ describe('finance transaction invalidation scopes', () => {
     expect(source('useFinanceDashboard.ts')).toContain(
       "useWriteCount(['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants'])",
     );
-    expect(source('useFinanceDashboardAsOf.ts')).toContain(
+    expect(source('useFinanceDashboard.ts')).toContain(
       "useSwipeableTab(['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants'])",
     );
   });
