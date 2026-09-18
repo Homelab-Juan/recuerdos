@@ -92,7 +92,7 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
   `useTransactionLedger`, `useMonthDetail` + kept `useTransactions` /
    `usePaginatedTransactions` / `useMonthlyPlanning` / `useTransactionForm`.
    Deviations recorded in `finance/01-finance-core.md` §Deviations.
-   Slice 02 finance-entities IN PROGRESS on `frontend-rebuild-fitness`:
+   Slice 02 finance-entities DONE on `frontend-rebuild-fitness`:
    - `37ef91aa` A — accounts `useAccountsView()` (composes
      `useFinanceDashboard` + `useOpenBillingCycles` + `useBillingCycleRepair`;
      `AccountsScreen` thin consumer; `OverviewScreen` credit stat →
@@ -101,40 +101,65 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
      `useRecurringStatus` + `useSyncBudgetWithRecurrings` + year-grid /
      goal-recurring / loan-projection reads; deleted `useRecurringYearGrid` /
      `useSavingsGoalRecurrings` / `useFinanceLoansSummary`)
-   - `f8e2c95a` C — budget `useBudgetView(budgetId, monthKey, year?)` (composes
-     tree + year-grid + rules/categories + planning + ensure-default side
-     effect; `BudgetScreen` thin consumer) + merged rule form (one
-     `useBudgetRuleForm(pillar, options?)` for create + edit; deleted
-     `useEditBudgetRuleForm`; `usePillarBubbleView` retired from the barrel —
-     dead read, file kept for shared types + test pin)
-   Gate green at each sub-batch: tsc 0, lint clean (2 pre-existing warnings),
-   vitest 12 failed / 1972 passed (1984) — 8 failing files = baseline, 0 new,
-   axe 14/14 runs 0 violations. Deviations recorded in
-   `finance/02-finance-entities.md` §Deviations.
+    - `f8e2c95a` C — budget `useBudgetView(budgetId, monthKey, year?)` (composes
+      tree + year-grid + rules/categories + planning + ensure-default side
+      effect; `BudgetScreen` thin consumer) + merged rule form (one
+      `useBudgetRuleForm(pillar, options?)` for create + edit; deleted
+      `useEditBudgetRuleForm`; `usePillarBubbleView` retired from the barrel —
+      dead read, file kept for shared types + test pin)
+    - `3db0b851` D — categories `useCategoriesView()` (composes
+      `useFinancePlanningData` + `useBudgetScreenData` + `useMonthDetail` →
+      tree w/ budget-vs-actual; `CategoriesScreen` thin consumer + mobile
+      search) + stores `useStoresView()` (list w/ spend per store +
+      store-detail hour-analysis section `StoreDetailSection`; the Q3
+      `spending-by-hour-store` route + view + `useSpendingByHourStore` dropped;
+      pure `spendingByHourStore.ts` builder kept + reused; `spendingByHourStore.test.ts`
+      kept — deviation)
+    Gate green at each sub-batch: tsc 0, lint clean (2 pre-existing warnings),
+    vitest 12 failed / 1972 passed (1984) — 8 failing files = baseline, 0 new,
+    axe 14/14 runs 0 violations. Final finance sweep after D: full gate green
+    (same numbers; dropped route absent from gate set, no gate route 404s);
+    per-entity invalidation hand-verified for all 8 collapsed hooks — table in
+    `finance/02-finance-entities.md` §Final finance sweep. Deviations recorded
+    in `finance/02-finance-entities.md` §Deviations.
 - [ ] Home/Activity — not started
 - [ ] Social/Settings — not started
 - [ ] Hogar shell + final nav/axe sweep — not started
 
 ## In progress
 
-Finance slice 02 (finance-entities) sub-batches A/B/C DONE (commits
-`37ef91aa`, `c1e1a469`, `f8e2c95a`; gates green, 0 new failures). Slice 01
-(finance-core) DONE (`8d3272a5`, `804fe583`, `45c4c779`).
+Finance slice 02 (finance-entities) DONE — all sub-batches A–D:
+`37ef91aa`, `c1e1a469`, `f8e2c95a`, `3db0b851`. Slice 01 (finance-core) DONE
+(`8d3272a5`, `804fe583`, `45c4c779`). Final finance sweep complete: full gate
+green (tsc 0; lint clean, 2 pre-existing warnings; vitest 12 failed / 1972
+passed (1984) = 8 baseline files, 0 new; axe 14/14 runs 0 violations) +
+per-entity invalidation hand-verified for all collapsed hooks (summary table
+in `finance/02-finance-entities.md` §Final finance sweep: each collapsed hook
+keeps narrow per-table `useWriteCount`/`useSwipeableTab` scopes — e.g.
+`useStoresView`: store list `finance_stores+share_grants`, spend projection
+`finance_transactions+finance_stores+share_grants`; a single store write
+refetches only the list + projection, a single tx write only the projection).
 
-Next: Finance slice 02 sub-batch D — categories `useFinanceCategories()` +
-stores `useStores()` (+ drop `spending-by-hour-store` route per Q3: delete the
-route + view + `spendingByHourStore.test.ts` + `routeTitles.ts` entry, record
-under Deviations). Single next action for a cold session:
+Next: Finance slice 03 (finance-loans-wealth-config) —
+`finance/03-finance-loans-wealth-config.md`. Single next action for a cold
+session:
 1. Read `finance/00-index.md` (binding conditions 1–3),
-   `finance/02-finance-entities.md` (§sub-batch D + §Deviations), and this
-   STATE file.
-2. Baseline is already captured (`finance/baseline.txt`; the live failing set is
-   8 files — the gate diffs against baseline.txt, so no re-capture needed).
-3. Implement sub-batch D per the task doc, then the final finance sweep, each
-   followed by `node scripts/rebuild-gate.mjs finance --axe` (tsc + lint +
-   vitest-diff + 7 gate routes × modern/modern-dark, 0 violations). Honor the
-   two binding Finance conditions: pure domain modules are adapters-only;
-   per-entity write-counter invalidation preserved.
+   `finance/03-finance-loans-wealth-config.md` (sub-batches + hook verdicts +
+   §Deviations), and this STATE file.
+2. Baseline is already captured (`finance/baseline.txt`; live failing set is 8
+   files — the gate diffs against it, no re-capture needed).
+3. Implement the slice-03 sub-batches in the task doc's order (loans list +
+   detail → wealth → configuration), running
+   `node scripts/rebuild-gate.mjs finance --axe` after EACH sub-batch (tsc 0;
+   lint 0 errors; vitest no new failure vs baseline; axe 7 routes ×
+   modern/modern-dark = 14 runs, 0 violations). Honor the binding Finance
+   conditions: pure domain modules (`wealthAccounting.ts`,
+   `wealthAllocationPriority.ts`, `annualProvisioning.ts`, `reserveLedger.ts`,
+   `installmentGroups.ts`, …) are adapters-only, never rewrite the math;
+   per-entity write-counter invalidation preserved (narrow scopes; a
+   full-screen refetch on a single-entity write fails review); NO new derived
+   tables/triggers/columns/migrations, no Convex changes. Record deviations +
+   sub-batch commit hashes in the slice file, then update this STATE file.
 
 Foundation review gate (before Fitness work starts): an independent review
 note must be recorded here — review the Foundation diff on
