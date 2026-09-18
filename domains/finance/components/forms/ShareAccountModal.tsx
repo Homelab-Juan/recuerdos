@@ -4,7 +4,6 @@ import { DataCard } from '@/shared/ui/components/DataCard';
 import { Circle, CircleCheck, Share2, Trash2, User } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { useShareAccountModal } from '../../hooks/useShareAccountModal';
 import { ShareEntitySheet } from './ShareEntitySheet';
 
 type ShareAccountTarget = {

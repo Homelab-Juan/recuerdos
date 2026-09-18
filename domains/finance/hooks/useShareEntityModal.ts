@@ -10,10 +10,7 @@ import { useFriends, useUserPublicProfiles } from '@/domains/social/hooks/useFri
 
 import { useEntityVisibility, type FinanceGrantListItem, type FriendVisibilityInfo } from './useFinanceSharing'
 
-type UseShareAccountModalArgs = {
-  accountId: Id<'finance_accounts'>
-  visible: boolean
-}
+export type ShareEntityResourceType = 'account' | 'budget' | 'category' | 'store'
 
 export type FriendRow = {
   friendUserId: Id<'users'>
@@ -22,7 +19,7 @@ export type FriendRow = {
   image: string | null
 }
 
-export type UseShareAccountModalReturn = {
+export type UseShareEntityModalReturn = {
   selectedFriendId: Id<'users'> | null
   setSelectedFriendId: (id: Id<'users'> | null) => void
   friends: FriendRow[]
@@ -48,7 +45,21 @@ function extractErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
-export function useShareAccountModal({ accountId, visible }: UseShareAccountModalArgs): UseShareAccountModalReturn {
+/**
+ * useShareEntityModal — the ONE share modal hook for every finance shareable
+ * entity (accounts, budgets, categories, stores). Grants are read/written
+ * through the local grant repository; the friend picker stays on the
+ * social-owned facade (no local social tables).
+ */
+export function useShareEntityModal({
+  resourceType,
+  entityId,
+  visible,
+}: {
+  resourceType: ShareEntityResourceType
+  entityId: string
+  visible: boolean
+}): UseShareEntityModalReturn {
   const userId = useCurrentUserId()
   const writeCount = useWriteCount(['share_grants'])
   const [selectedFriendId, setSelectedFriendId] = useState<Id<'users'> | null>(null)
@@ -71,20 +82,20 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
       return
     }
     setIsGrantsLoading(true)
-    grantRepository.listGrantsForEntity('account', accountId).then((data) => {
+    grantRepository.listGrantsForEntity(resourceType, entityId).then((data) => {
       setActiveGrants(data as unknown as FinanceGrantListItem[])
       setIsGrantsLoading(false)
     }).catch(() => {
       setActiveGrants([])
       setIsGrantsLoading(false)
     })
-  }, [accountId, visible, writeCount])
+  }, [resourceType, entityId, visible, writeCount])
 
   const {
     entityVisibility,
     friendVisibilityMap,
     isLoading: isVisibilityLoading,
-  } = useEntityVisibility('account', accountId, visible)
+  } = useEntityVisibility(resourceType, entityId, visible)
 
   const granteeIds = useMemo(
     () => activeGrants.map((g) => g.granteeId),
@@ -127,7 +138,7 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
     if (visible) {
       reset()
     }
-  }, [accountId, reset, visible])
+  }, [entityId, reset, visible])
 
   const submitGrant = useCallback(async () => {
     if (!selectedFriendId || !userId) {
@@ -140,17 +151,16 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
     setActionError(null)
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await grantRepository.createGrant({
-        ownerId: userId as any,
-        granteeId: selectedFriendId as any,
+        ownerId: userId,
+        granteeId: selectedFriendId,
         domain: 'finance',
-        resourceType: 'account',
-        resourceId: accountId as any,
+        resourceType,
+        resourceId: entityId,
       })
       setSelectedFriendId(null)
       // Refresh grants list
-      const data = await grantRepository.listGrantsForEntity('account', accountId)
+      const data = await grantRepository.listGrantsForEntity(resourceType, entityId)
       setActiveGrants(data as unknown as FinanceGrantListItem[])
       return true
     } catch (error) {
@@ -159,7 +169,7 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
     } finally {
       setIsSubmitting(false)
     }
-  }, [accountId, selectedFriendId, userId])
+  }, [resourceType, entityId, selectedFriendId, userId])
 
   const revokeGrant = useCallback(
     async (grantId: Id<'share_grants'>) => {
@@ -169,7 +179,7 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
       try {
         await grantRepository.revokeGrant(grantId as string)
         // Refresh grants list
-        const data = await grantRepository.listGrantsForEntity('account', accountId)
+        const data = await grantRepository.listGrantsForEntity(resourceType, entityId)
         setActiveGrants(data as unknown as FinanceGrantListItem[])
       } catch (error) {
         setActionError(extractErrorMessage(error, t('finance.share_revoke_failed')))
@@ -177,7 +187,7 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
         setRevokingGrantId(null)
       }
     },
-    [accountId],
+    [resourceType, entityId],
   )
 
   return {

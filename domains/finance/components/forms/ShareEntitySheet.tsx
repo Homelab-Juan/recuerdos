@@ -7,13 +7,8 @@ import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
-import type { CascadeSourceInfo, FriendVisibilityInfo } from '../../hooks/useFinanceSharing';
-import { useShareAccountModal, type FriendRow, type UseShareAccountModalReturn } from '../../hooks/useShareAccountModal';
-import { useShareBudgetModal, type UseShareBudgetModalReturn } from '../../hooks/useShareBudgetModal';
-import { useShareCategoryModal, type UseShareCategoryModalReturn } from '../../hooks/useShareCategoryModal';
-import { useShareStoreModal, type UseShareStoreModalReturn } from '../../hooks/useShareStoreModal';
-
-type Id<T extends string> = string & { __tableName: T };
+import type { CascadeSourceInfo } from '../../hooks/useFinanceSharing';
+import { useShareEntityModal, type FriendRow, type UseShareEntityModalReturn } from '../../hooks/useShareEntityModal';
 
 type ShareEntityTarget = {
   id: string;
@@ -22,10 +17,7 @@ type ShareEntityTarget = {
 
 type ShareEntityType = 'account' | 'budget' | 'category' | 'store';
 
-type ShareEntityState = (UseShareAccountModalReturn | UseShareBudgetModalReturn | UseShareCategoryModalReturn | UseShareStoreModalReturn) & {
-  entityVisibility: FriendVisibilityInfo[];
-  friendVisibilityMap: Record<string, FriendVisibilityInfo>;
-};
+type ShareEntityState = UseShareEntityModalReturn;
 
 type FriendSelectorVisibility = 'none' | 'direct' | 'cascade';
 
@@ -186,7 +178,7 @@ function GrantRow({
   isRevoking,
   onRevoke,
 }: {
-  grant: UseShareAccountModalReturn['activeGrants'][number];
+  grant: UseShareEntityModalReturn['activeGrants'][number];
   granteeNames: Record<string, string | null>;
   isRevoking: boolean;
   onRevoke: () => void;
@@ -211,29 +203,13 @@ function GrantRow({
 }
 
 export function ShareEntitySheet({ visible, onClose, entity, entityType }: ShareEntitySheetProps) {
-  // Use the appropriate hook based on entity type. The hooks accept
-  // slightly different args but expose the same return shape, so we
-  // route through a small wrapper to keep the body type-uniform.
-  const shareState: ShareEntityState =
-    entityType === 'account'
-      ? useShareAccountModal({
-          accountId: (entity?.id ?? '0') as Id<'finance_accounts'>,
-          visible: visible && entity !== null,
-        })
-      : entityType === 'budget'
-        ? useShareBudgetModal({
-            budgetId: (entity?.id ?? '0') as Id<'finance_budgets'>,
-            visible: visible && entity !== null,
-          })
-      : entityType === 'category'
-        ? useShareCategoryModal({
-            categoryId: (entity?.id ?? '0') as Id<'finance_categories'>,
-            visible: visible && entity !== null,
-          })
-        : useShareStoreModal({
-            storeId: (entity?.id ?? '0') as Id<'finance_stores'>,
-            visible: visible && entity !== null,
-          });
+  // One consolidated share hook for every shareable entity type; the body
+  // stays type-uniform through UseShareEntityModalReturn.
+  const shareState: ShareEntityState = useShareEntityModal({
+    resourceType: entityType,
+    entityId: entity?.id ?? '',
+    visible: visible && entity !== null,
+  });
 
   const handleClose = () => {
     shareState.reset();

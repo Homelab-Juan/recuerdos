@@ -114,8 +114,8 @@ export {
     useSharedAccounts,
     useVisibleAccounts,
 } from './useFinanceSharing';
-export { useShareBudgetModal } from './useShareBudgetModal';
-export type { UseShareBudgetModalReturn } from './useShareBudgetModal';
+export { useShareEntityModal } from './useShareEntityModal';
+export type { FriendRow, ShareEntityResourceType, UseShareEntityModalReturn } from './useShareEntityModal';
 export { useStores } from './useStores';
 export { useStoreForm } from './useStoreForm';
 export { useSetBudgetForMonth } from './useSetBudgetForMonth';

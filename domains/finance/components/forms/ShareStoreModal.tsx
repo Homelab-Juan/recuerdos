@@ -1,7 +1,6 @@
 import { t } from '@/i18n';
 import { SharedEditorModal } from '@/shared/ui/components';
 
-import { useShareStoreModal } from '../../hooks/useShareStoreModal';
 import { ShareEntitySheet } from './ShareEntitySheet';
 
 type ShareStoreTarget = {
@@ -35,4 +34,3 @@ export function ShareStoreModal({ visible, onClose, store }: ShareStoreModalProp
 // `ShareEntitySheet` directly.
 void SharedEditorModal;
 void t;
-void useShareStoreModal;
