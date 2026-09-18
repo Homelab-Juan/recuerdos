@@ -1,0 +1,10 @@
+convex/tests/transactionTime.test.ts
+domains/finance/hooks/postWriteReloads.test.ts
+domains/finance/hooks/transactionInvalidationScopes.test.ts
+domains/finance/hooks/useFinanceScreenData.test.ts
+domains/finance/hooks/useTransactions.test.ts
+domains/finance/screens/LoanDetailScreen.test.ts
+domains/workouts/components/DayStripDatePicker.test.ts
+lib/db/schema/syncLogs.schema.test.ts
+lib/sync/syncIdMap.test.ts
+shared/ui/components/Skeleton.test.tsx

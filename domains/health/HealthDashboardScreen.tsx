@@ -1,4 +1,4 @@
-import { useHealthDashboard } from '@/domains/health/hooks/useHealthDashboard';
+import { useHealthHome } from '@/domains/health/hooks/useHealthHome';
 import { t } from '@/i18n';
 import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { Body, Button, EmptyState, ScreenSkeleton, ThemedCard, ThemedFrame } from '@/shared/ui/components';
@@ -32,7 +32,7 @@ export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProp
     showSetup,
     showDashboardLoading,
     showDashboardEmpty,
-  } = useHealthDashboard();
+  } = useHealthHome();
 
   // DA2 (proposal §6.15): narrow viewports start on the mobile summary
   // (weight / steps / next injection) with a "Ver todo" escape; desktop

@@ -7,7 +7,7 @@ import { t } from '@/i18n';
 import { useCallback, useState } from 'react';
 import { DEFAULT_MEDICATIONS, DEFAULT_SIDE_EFFECTS, INJECTION_SITES } from '../constants';
 import { optionLabel } from '../healthFormatting';
-import { useHealthQuickActions } from '../hooks/useHealthQuickActions';
+import { useHealthHome } from '../hooks/useHealthHome';
 import { EntryEditModal } from './editors/EntryEditModal';
 import { HealthActionPickerModal } from './HealthActionPickerModal';
 
@@ -16,7 +16,7 @@ export function HealthQuickActionsFab() {
   const [showInjectionActions, setShowInjectionActions] = useState(false);
   const [measurementFields, setMeasurementFields] = useState<string[]>([]);
   const [showPicker, setShowPicker] = useState(false);
-  const quickActions = useHealthQuickActions();
+  const quickActions = useHealthHome();
   const { loadPickerContext } = quickActions;
 
   const handleOpen = useCallback(() => {
