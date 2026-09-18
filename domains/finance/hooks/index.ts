@@ -7,16 +7,14 @@ export { createBudgetTreePrewarmJob, useBudgetTree } from './useBudgetTree';
 export type { BudgetTree, BudgetTreeNode, UseBudgetTreeResult } from './useBudgetTree';
 export { useBudgetYearGrid } from './useBudgetYearGrid';
 export type { BudgetYearGrid, UseBudgetYearGridResult } from './useBudgetYearGrid';
-export { useRecurringYearGrid } from './useRecurringYearGrid';
-export type { RecurringYearGrid, UseRecurringYearGridResult } from './useRecurringYearGrid';
+export { useRecurringsView } from './useRecurringsView';
+export type { EligibleGoalRecurring, RecurringYearGrid, YearlyLoansSummary } from './useRecurringsView';
 export { useEditBudgetRuleForm } from './useEditBudgetRuleForm';
 export type { EditableRule, UseEditBudgetRuleFormReturn } from './useEditBudgetRuleForm';
 export { useCategoryForm } from './useCategoryForm';
 export { defaultMonthKey, toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
 export type { UseFinanceDashboardReturn } from './useFinanceDashboard';
 export { useFinanceGoals, useFinanceGoalsProgress } from './useFinanceGoals';
-export { useFinanceLoansSummary } from './useFinanceLoansSummary';
-export type { UseFinanceLoansSummaryResult, YearlyLoansSummary } from './useFinanceLoansSummary';
 export { useYearGridCreate } from './useYearGridCreate';
 export type {
   UseYearGridCreateReturn,
@@ -144,8 +142,6 @@ export type { OpenBillingCycleRow } from './useOpenBillingCycles';
 export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries';
 export { GENERAL_SAVINGS_GOAL_ID, createWealthManagementPrewarmJob, isGeneralSavingsGoal, useWealthManagement } from './useWealthManagement';
 export type { GoalProgress } from './useWealthManagement';
-export { useSavingsGoalRecurrings } from './useSavingsGoalRecurrings';
-export type { EligibleGoalRecurring } from './useSavingsGoalRecurrings';
 export { useAnnualProvisioning } from './useAnnualProvisioning';
 export type { AnnualProvisioning } from './useAnnualProvisioning';
 export { useEmergencyWithdrawal } from './useEmergencyWithdrawal';

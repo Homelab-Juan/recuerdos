@@ -16,7 +16,7 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive, CalendarClock, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, EmergencyWithdrawalSheet, GoalContributionSheet } from '@/domains/finance/components'
-import { useAccounts, useGoalForm, usePersistedOrder, useWealthAllocationPriority, useSavingsGoalRecurrings, useTransactions } from '@/domains/finance/hooks'
+import { useAccounts, useGoalForm, usePersistedOrder, useWealthAllocationPriority, useRecurringsView, useTransactions } from '@/domains/finance/hooks'
 import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose, TransactionRow } from '@/lib/types/finance'
 import { reservePaceForTarget } from '@/lib/finance/annualProvisioning'
@@ -95,7 +95,7 @@ export function WealthScreen() {
   ]
   const assetTypes: { value: InvestmentAssetType; label: string }[] = assetTypeValues.map((value) => ({ value, label: t(`wealth.investment_asset_type_${value}` as never) }))
   const goalForm = useGoalForm('savings', editingGoal)
-  const { recurrings } = useSavingsGoalRecurrings()
+  const { goalRecurrings: recurrings } = useRecurringsView()
   const annualProvisioning = useAnnualProvisioning()
   // Posted installments gate the draw-down offer: a reserve can only be drawn
   // against a due the user has already paid (decision #7 — never auto-post).

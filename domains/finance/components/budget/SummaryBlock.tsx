@@ -26,7 +26,7 @@ import { tokens } from '@/shared/ui/theme/tokens';
 import type {
   BudgetYearGrid,
 } from '../../hooks/useBudgetYearGrid';
-import type { YearlyLoansSummary } from '../../hooks/useFinanceLoansSummary';
+import type { YearlyLoansSummary } from '../../hooks/useRecurringsView';
 import { formatFinanceAmount } from '../../utils';
 import { computePillarYearTotals } from './yearGridSummary';
 

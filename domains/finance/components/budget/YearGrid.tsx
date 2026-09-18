@@ -15,7 +15,7 @@ import { type Id } from '@/lib/convex/queries';
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import type { BudgetYearGrid } from '../../hooks/useBudgetYearGrid';
 
-import type { YearlyLoansSummary } from '../../hooks/useFinanceLoansSummary';
+import type { YearlyLoansSummary } from '../../hooks/useRecurringsView';
 import { useBudgetRuleForm } from '../../hooks/useBudgetRuleForm';
 import { useGoalForm } from '../../hooks/useGoalForm';
 import { useYearGridCreate } from '../../hooks/useYearGridCreate';

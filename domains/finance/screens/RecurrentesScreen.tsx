@@ -33,7 +33,7 @@ import {
   RecurringFormModal,
   RecurringsScreenFab,
 } from '../components';
-import { useFinancePlanningData, useRecurringForm, useRecurringYearGrid, useWealthManagement, useTransactions } from '../hooks';
+import { useFinancePlanningData, useRecurringForm, useRecurringsView, useWealthManagement, useTransactions, type RecurringYearGrid } from '../hooks';
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
@@ -566,7 +566,7 @@ export function RecurrentesScreen() {
   const recurringForm = useRecurringForm();
   const annualProvisioning = useAnnualProvisioning();
   const { showConfirm } = useConfirm();
-  const recurringYearGrid = useRecurringYearGrid();
+  const recurringYearGrid = useRecurringsView();
   const dragGuardRef = useRef(false);
   // Draw-down offer (Scope 2, Open Q1b): a provisioning recurring whose
   // installment the user has already paid can be drawn from the reserve.
@@ -943,7 +943,7 @@ export function RecurrentesScreen() {
           {!isSummary || showFull ? (
             <>
               {annualProvisioning.data ? <AnnualProvisioningCard data={annualProvisioning.data} /> : null}
-              <RecurringYearGridView data={recurringYearGrid.recurring} categories={categoryTreeForSelector} year={recurringYearGrid.year} />
+              <RecurringYearGridView data={recurringYearGrid.yearGrid} categories={categoryTreeForSelector} year={recurringYearGrid.year} />
             </>
           ) : null}
           {planningTotalsCard}
@@ -988,7 +988,7 @@ export function RecurrentesScreen() {
 
               {/* LA3: desktop-only content collapses to a chip (card in a
                   sheet) and a "Ver año" link (PREVISIÓN ANUAL grid). */}
-              {(annualProvisioning.data || recurringYearGrid.recurring) ? (
+              {(annualProvisioning.data || recurringYearGrid.yearGrid) ? (
                 <View style={styles.mobileSummaryActions}>
                   {annualProvisioning.data ? (
                     <Button
@@ -1009,7 +1009,7 @@ export function RecurrentesScreen() {
                   />
                 </View>
               ) : null}
-              {showYearGrid ? <RecurringYearGridView data={recurringYearGrid.recurring} categories={categoryTreeForSelector} year={recurringYearGrid.year} /> : null}
+              {showYearGrid ? <RecurringYearGridView data={recurringYearGrid.yearGrid} categories={categoryTreeForSelector} year={recurringYearGrid.year} /> : null}
 
               {baseList.length > 0 ? (
                 <Button
@@ -1182,7 +1182,7 @@ function RecurringYearGridView({
   categories,
   year,
 }: {
-  data: ReturnType<typeof useRecurringYearGrid>['recurring'];
+  data: RecurringYearGrid | undefined;
   categories: Array<{ id: string; name: string }>;
   year: number;
 }) {

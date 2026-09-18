@@ -80,11 +80,13 @@ describe('finance transaction invalidation scopes', () => {
     expect(source('usePaginatedTransactions.ts')).toContain(
       "useSwipeableTab(['finance_transactions', 'finance_split_items', 'share_grants'])",
     );
-    expect(source('useRecurringYearGrid.ts')).toContain(
-      "useSwipeableTab(['finance_recurring', 'share_grants'])",
+    // Year-grid + loans-summary reads folded into useRecurringsView
+    // (rebuild finance 02-entities B); scopes pinned on the view hook.
+    expect(source('useRecurringsView.ts')).toContain(
+      "const RECURRING_SCOPES = ['finance_recurring', 'share_grants'] as const;",
     );
-    expect(source('useFinanceLoansSummary.ts')).toContain(
-      "useWriteCount(['finance_loans', 'finance_loan_rate_periods', 'finance_loan_amortization_events', 'share_grants'])",
+    expect(source('useRecurringsView.ts')).toContain(
+      "const LOAN_PROJECTION_SCOPES = ['finance_loans', 'finance_loan_rate_periods', 'finance_loan_amortization_events', 'share_grants'] as const;",
     );
     expect(source('useFinanceDashboard.ts')).toContain(
       "useWriteCount(['finance_accounts', 'finance_transactions', 'finance_monthly_summaries', 'share_grants'])",
