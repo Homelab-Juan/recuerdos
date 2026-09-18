@@ -21,10 +21,10 @@ export function FloatingActionButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? t('common.create')}
       onPress={onPress}
-      className="bg-primary"
       style={({ pressed }) => [
         styles.fab,
         {
+          backgroundColor: colors.primary,
           shadowColor: colors.shadow,
           opacity: pressed ? 0.85 : 1,
         },
