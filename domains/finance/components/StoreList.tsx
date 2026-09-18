@@ -1,9 +1,10 @@
 import { t } from '@/i18n';
+import { formatFinanceAmount } from '../utils';
 import { Button, Caption, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { useTheme } from '@/shared/ui/theme';
-import { Share2 } from 'lucide-react-native';
+import { Pencil, Share2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -11,11 +12,13 @@ export type StoreListRow = {
   id: string;
   name: string;
   userId?: string;
+  spend?: number;
 };
 
 type StoreListProps = {
   stores: StoreListRow[];
   currentUserId: string | null;
+  onSelect: (store: StoreListRow) => void;
   onEdit: (store: StoreListRow) => void;
   onShare?: (store: StoreListRow) => void;
   onAddStore: () => void;
@@ -24,12 +27,14 @@ type StoreListProps = {
 function StoreRowItem({
   store,
   isOwned,
+  onSelect,
   onEdit,
   onShare,
   style,
 }: {
   store: StoreListRow;
   isOwned: boolean;
+  onSelect: () => void;
   onEdit: () => void;
   onShare?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -41,22 +46,29 @@ function StoreRowItem({
   return (
     <DataCard
       title={store.name}
+      subtitle={store.spend !== undefined ? formatFinanceAmount(store.spend) : undefined}
       leadingColor={colors.primary}
-      onPress={onEdit}
+      onPress={onSelect}
       accessibilityLabel={store.name}
       style={style}
-      actions={
-        isOwned && onShare
+      actions={[
+        {
+          icon: <Pencil size={16} />,
+          tone: 'neutral' as const,
+          onPress: onEdit,
+          accessibilityLabel: t('finance.edit_store'),
+        },
+        ...(isOwned && onShare
           ? [
               {
                 icon: <Share2 size={16} />,
-                tone: 'neutral',
+                tone: 'neutral' as const,
                 onPress: onShare,
                 accessibilityLabel: t('finance.share_store'),
               },
             ]
-          : undefined
-      }
+          : []),
+      ]}
     />
   );
 }
@@ -64,6 +76,7 @@ function StoreRowItem({
 export function StoreList({
   stores,
   currentUserId,
+  onSelect,
   onEdit,
   onShare,
   onAddStore,
@@ -105,6 +118,7 @@ export function StoreList({
               key={store.id}
               store={store}
               isOwned={isOwned}
+              onSelect={() => onSelect(store)}
               onEdit={() => onEdit(store)}
               {...(onShare ? { onShare: () => onShare(store) } : {})}
               style={isDesktop ? { width: '48.5%' } : undefined}

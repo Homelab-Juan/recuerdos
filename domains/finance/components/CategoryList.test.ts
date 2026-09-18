@@ -24,7 +24,7 @@ describe('CategoryList: LA3 list renditions (audit §6.2, proposal §6.7)', () =
     expect(source).toContain("EmptyState title={t('finance.no_categories')}");
   });
 
-  it('only offers the Ver todo toggle when more than 4 root categories exist', () => {
-    expect(source).toContain('isSummary && rootCategories.length > 4');
+  it('only offers the Ver todo toggle when more than 4 root categories exist (and no search is active)', () => {
+    expect(source).toContain('isSummary && !isSearching && rootCategories.length > 4');
   });
 });

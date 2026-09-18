@@ -1,4 +1,5 @@
 import { t } from '@/i18n';
+import { formatFinanceAmount } from '../utils';
 import { Button, Caption, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
@@ -15,6 +16,8 @@ export type CategoryListRow = {
   icon?: string;
   isLeaf: boolean;
   userId?: string;
+  budget?: number;
+  actual?: number;
 };
 
 type CategoryListProps = {
@@ -23,6 +26,7 @@ type CategoryListProps = {
   onEdit: (category: CategoryListRow) => void;
   onShare: (category: CategoryListRow) => void;
   onAddCategory: () => void;
+  query?: string;
 };
 
 function CategoryRowItem({
@@ -45,9 +49,17 @@ function CategoryRowItem({
   // which takes a string prop (not a className).
   const { colors } = useTheme();
   const categoryTint = category.color?.trim() || colors.primary;
-  const subtitle = childCount > 0
-    ? `${childCount} ${t('finance.subcategories')}`
-    : undefined;
+  const subtitleParts: string[] = [];
+  if (childCount > 0) subtitleParts.push(`${childCount} ${t('finance.subcategories')}`);
+  if (category.budget !== undefined || category.actual !== undefined) {
+    subtitleParts.push(
+      t('finance.budget_breadcrumb_total_summary', {
+        spent: formatFinanceAmount(category.actual ?? 0),
+        planned: formatFinanceAmount(category.budget ?? 0),
+      }),
+    );
+  }
+  const subtitle = subtitleParts.length > 0 ? subtitleParts.join(' · ') : undefined;
 
   return (
     <DataCard
@@ -75,6 +87,7 @@ export function CategoryList({
   onEdit,
   onShare,
   onAddCategory,
+  query,
 }: CategoryListProps) {
   // Categories whose parentIds point to a parent that IS in the
   // list are children of that parent. Categories with no parents
@@ -103,7 +116,14 @@ export function CategoryList({
   const isDesktop = wide && !singleColumn;
   const isSummary = !wide && !singleColumn;
   const [showFull, setShowFull] = useState(false);
-  const visibleCategories = isSummary && !showFull ? rootCategories.slice(0, 4) : rootCategories;
+  const queryText = (query ?? '').trim().toLowerCase();
+  let visibleCategories: CategoryListRow[];
+  if (queryText.length > 0) {
+    visibleCategories = categories.filter((cat) => cat.name.toLowerCase().includes(queryText));
+  } else {
+    visibleCategories = isSummary && !showFull ? rootCategories.slice(0, 4) : rootCategories;
+  }
+  const isSearching = queryText.length > 0;
 
   return (
     <>
@@ -117,11 +137,17 @@ export function CategoryList({
         <Button label={`+ ${t('finance.add_category')}`} variant="secondary" fullWidth={false} onPress={onAddCategory} />
       </View>
 
-      {categories.length === 0 && (
+      {categories.length === 0 && !isSearching && (
         <View style={styles.emptyContainer}>
           <EmptyState title={t('finance.no_categories')} actionLabel={t('finance.add_category')} onAction={onAddCategory} />
         </View>
       )}
+
+      {isSearching && visibleCategories.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Caption color="subtext">{t('finance.category_search_no_results')}</Caption>
+        </View>
+      ) : null}
 
       <View style={styles.categoryGrid}>
         {visibleCategories.map((cat) => {
@@ -141,7 +167,7 @@ export function CategoryList({
         })}
       </View>
 
-      {isSummary && rootCategories.length > 4 ? (
+      {isSummary && !isSearching && rootCategories.length > 4 ? (
         <View style={styles.toggleRow}>
           <Button
             label={showFull ? t('finance.view_less') : t('finance.view_all')}

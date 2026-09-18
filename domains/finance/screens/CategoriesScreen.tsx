@@ -1,32 +1,36 @@
 import { useViewer } from '@/lib/auth';
 import { t } from '@/i18n';
-import { Body } from '@/shared/ui/components';
+import { Body, Input } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
+import { useWideLayout } from '@/shared/hooks';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import type { CategoryId, UserId } from '@/lib/types/branded';
+import type { CategoryId } from '@/lib/types/branded';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
-import { useCategoryForm, useFinancePlanningData } from '../hooks';
+import { useCategoryForm, useCategoriesView } from '../hooks';
 import { flattenCategoryTree } from '../utils/categoryTree';
 
 export function CategoriesScreen() {
-  const { isLoading, categories } = useFinancePlanningData();
+  const view = useCategoriesView();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
+  const wide = useWideLayout();
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
+  const [query, setQuery] = useState('');
   const categoryForm = useCategoryForm();
 
-  const categoryRows: CategoryListRow[] = (categories ?? []).map((cat: any) => ({
+  const categoryRows: CategoryListRow[] = view.rows.map((cat) => ({
     id: cat.id,
     name: cat.name,
     parentIds: cat.parentIds,
     color: cat.color,
     icon: cat.icon,
     isLeaf: cat.isLeaf,
-    userId: cat.userId,
+    budget: cat.budget,
+    actual: cat.actual,
   }));
 
   const openCategoryModal = () => {
@@ -40,7 +44,6 @@ export function CategoriesScreen() {
       name: category.name,
       color: category.color,
       parentIds: category.parentIds as CategoryId[] | undefined,
-      userId: category.userId as UserId | undefined,
     });
     setShowCategoryModal(true);
   };
@@ -57,21 +60,20 @@ export function CategoriesScreen() {
   };
 
   const parentOptions = useMemo(() => {
-    if (!categories) return [];
-    const raw = categories.map((cat: any) => ({
+    const raw = view.rows.map((cat) => ({
       id: cat.id as CategoryId,
       name: cat.name,
       parentIds: cat.parentIds as CategoryId[] | undefined,
       color: cat.color as string | undefined,
     }));
     return flattenCategoryTree(raw);
-  }, [categories]);
+  }, [view.rows]);
 
   const openShareCategoryModal = (category: CategoryListRow) => {
     setShareCategoryTarget(category);
   };
 
-  if (isLoading) {
+  if (view.isLoading) {
     return (
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -84,12 +86,24 @@ export function CategoriesScreen() {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        {!wide ? (
+          <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
+            <Input
+              label={t('finance.category_search')}
+              placeholder={t('finance.category_search')}
+              value={query}
+              onChangeText={setQuery}
+            />
+          </View>
+        ) : null}
+
         <CategoryList
           categories={categoryRows}
           currentUserId={currentUserId}
           onEdit={openEditCategoryModal}
           onShare={openShareCategoryModal}
           onAddCategory={openCategoryModal}
+          query={query}
         />
 
         <View style={{ height: 24 }} />
