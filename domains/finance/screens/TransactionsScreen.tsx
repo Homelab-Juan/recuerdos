@@ -20,8 +20,12 @@ import {
   type UpcomingRecurringEntry,
   type ManualRecurringEntry,
 } from '../components';
-import type { FinanceTransactionFilter } from '../hooks';
-import { useFinanceScope, useFinanceTransactions, useTransactionsScreenData } from '../hooks';
+import {
+  useFinanceScope,
+  useTransactionLedger,
+  type FinanceTransactionFilter,
+  type TransactionLedgerFilters,
+} from '../hooks';
 import type { FinanceTransactionRowItem } from '../types/finance.types';
 import { markPerformanceOnce } from '@/lib/performance/diagnostics';
 
@@ -91,11 +95,29 @@ export type TransactionsScreenHandle = {
 
 export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function TransactionsScreen(_props, ref) {
   const readyMarked = useRef(false);
+  const [filter, setFilter] = useState<FinanceTransactionFilter>('all');
+  const { scope, setScope } = useFinanceScope();
+  const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+  const [isFiltersSheetOpen, setIsFiltersSheetOpen] = useState(false);
+  const [filtersState, setFiltersState] = useState<FiltersSheetState>(EMPTY_FILTERS);
+
+  const ledgerFilters = useMemo<TransactionLedgerFilters>(
+    () => ({
+      kind: filter,
+      categoryIds: filtersState.categoryIds,
+      accountId: filtersState.accountId,
+      storeIds: filtersState.storeIds,
+      dateFrom: filtersState.dateFrom,
+      dateTo: filtersState.dateTo,
+      amountMin: filtersState.amountMin,
+      amountMax: filtersState.amountMax,
+    }),
+    [filter, filtersState],
+  );
+
   const {
     isLoading,
     isLoadingMore,
-    filter,
-    setFilter,
     groupedTransactions,
     loadMore,
     hasMore,
@@ -105,9 +127,10 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
     categoryTreeForSelector,
     cycleEndDayMap,
     shiftCycleBoundary,
-  } = useFinanceTransactions();
-  const { scope, setScope } = useFinanceScope();
-  const { hasTransactions, upcomingRecurring, manualRecurring } = useTransactionsScreenData();
+    hasTransactions,
+    upcomingRecurring,
+    manualRecurring,
+  } = useTransactionLedger(ledgerFilters);
   // LA2 (FULL_UI_AUDIT_FINDINGS.md §6.2, proposal §6.2): narrow viewports render
   // the mobile summary — scope + filter chips, the 10 latest rows as compact
   // rows (name, category, account, amount; the running-balance caption and the
@@ -130,10 +153,6 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
       markPerformanceOnce('finance.transactions-ready');
     }
   }, [hasTransactions, isLoading, upcomingRecurring, manualRecurring]);
-  const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
-  const [isFiltersSheetOpen, setIsFiltersSheetOpen] = useState(false);
-  const [filtersState, setFiltersState] = useState<FiltersSheetState>(EMPTY_FILTERS);
-
   // The split editor's parent snapshot. Non-null while the split
   // sheet is open. The editor's onSplit callback builds this from
   // the form values and the freshly-saved (or existing) transaction
@@ -262,37 +281,9 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
 
   const sections = useMemo<FinanceTransactionSection[]>(
     () => {
-      const { categoryIds, accountId, storeIds, dateFrom, dateTo, amountMin, amountMax } = filtersState;
-      const hasCategory = categoryIds.length > 0;
-      const hasAccount = !!accountId;
-      const hasStore = storeIds.length > 0;
-      const hasDate = !!dateFrom || !!dateTo;
-      const hasAmount = !!amountMin || !!amountMax;
-
-      const passesFilters = (item: FinanceTransactionRowItem) => {
-        const tx = item.tx;
-        if (hasCategory && !categoryIds.includes(tx.categoryId ?? '' as any)) return false;
-        if (hasAccount && tx.accountId !== accountId && tx.toAccountId !== accountId) return false;
-        if (hasStore && !(tx.storeId && storeIds.includes(tx.storeId))) return false;
-        if (hasDate) {
-          if (dateFrom && tx.dayKey < dateFrom) return false;
-          if (dateTo && tx.dayKey > dateTo) return false;
-        }
-        if (hasAmount) {
-          if (amountMin && tx.amount < Number(amountMin)) return false;
-          if (amountMax && tx.amount > Number(amountMax)) return false;
-        }
-        return true;
-      };
-
-      const filteredGroups = groupedTransactions
-        .map((group) => ({
-          ...group,
-          items: group.items.filter(passesFilters),
-        }))
-        .filter((group) => group.items.length > 0);
-
-      const transactionSections = filteredGroups.map((group) => ({
+      // `groupedTransactions` is already filtered by the ledger hook
+      // (kind + sheet filters); here it only maps groups to sections.
+      const transactionSections = groupedTransactions.map((group) => ({
         title: group.label,
         dayKey: group.dayKey,
         data: group.items.map((item) => ({ ...item, dayKey: group.dayKey, label: group.label })),

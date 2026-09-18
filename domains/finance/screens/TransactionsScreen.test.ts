@@ -20,9 +20,9 @@ describe('TransactionsScreen: shift cycle boundary write (doc 19, Component 3)',
     expect(source).not.toContain('useConvexMutation');
   });
 
-  it('receives shiftCycleBoundary from the local useFinanceTransactions hook', () => {
+  it('receives shiftCycleBoundary from the local useTransactionLedger hook', () => {
     expect(source).toContain('shiftCycleBoundary,');
-    expect(source).toContain('} = useFinanceTransactions();');
+    expect(source).toContain('} = useTransactionLedger(ledgerFilters);');
   });
 
   it('renders boundary dates as standalone timeline sections without transactions', () => {

@@ -10,8 +10,8 @@ const screenDataSource = fs.readFileSync(
   path.resolve(__dirname, 'useFinanceScreenData.ts'),
   'utf8',
 );
-const transactionsScreenSource = fs.readFileSync(
-  path.resolve(__dirname, 'useTransactionsScreenData.ts'),
+const ledgerSource = fs.readFileSync(
+  path.resolve(__dirname, 'useTransactionLedger.ts'),
   'utf8',
 );
 const source = (file: string) => fs.readFileSync(path.resolve(__dirname, file), 'utf8');
@@ -25,8 +25,8 @@ describe('finance transaction invalidation scopes', () => {
   });
 
   it('keeps category loading independently subscribed to category writes', () => {
-    expect(screenDataSource).toContain("const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);");
-    expect(screenDataSource).toMatch(/categoryRepository\.list\(userId\)[\s\S]*?\}, \[userId, categoryWriteCount\]\)/);
+    expect(ledgerSource).toContain("const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);");
+    expect(ledgerSource).toMatch(/categoryRepository\.list\(userId\)[\s\S]*?\}, \[userId, categoryWriteCount\]\)/);
   });
 
   it('refreshes grant-aware category scopes', () => {
@@ -42,9 +42,11 @@ describe('finance transaction invalidation scopes', () => {
   });
 
   it('scopes the transaction screen to transactions and recurring data', () => {
-    expect(transactionsScreenSource).toContain("useSwipeableTab(['finance_transactions', 'finance_recurring', 'share_grants'])");
-    expect(transactionsScreenSource).not.toContain('finance_accounts');
-    expect(transactionsScreenSource).not.toContain('finance_stores');
+    expect(ledgerSource).toContain("useSwipeableTab(['finance_transactions', 'finance_recurring', 'share_grants'])");
+    // Accounts and stores are grant-aware per-entity reads owned by their
+    // shared hooks (useVisibleAccounts / useStores), not by the ledger scope.
+    expect(ledgerSource).not.toMatch(/useSwipeableTab\(\[[^\]]*finance_accounts[^\]]*\]/);
+    expect(ledgerSource).not.toMatch(/useSwipeableTab\(\[[^\]]*finance_stores[^\]]*\]/);
   });
 
   it('separates planning category, loan, and recurring reloads', () => {
