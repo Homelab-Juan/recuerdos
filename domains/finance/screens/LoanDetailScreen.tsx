@@ -1,13 +1,11 @@
 import { getLocale, t } from '@/i18n';
-import { Body, Button, Caption, Card, DataCard, DataCardSection, Micro, StatCard, StatIcon, TitleM } from '@/shared/ui/components';
+import { Body, Button, Caption, Card, DataCard, DataCardSection, Micro, StatCard, StatIcon, SwipeableTabs, TitleM } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
 import { Pencil, RefreshCw } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-
-import { toDayKey } from '@/shared/utils/dateUtils';
 
 import { LoanFormModal } from '../components/forms/LoanFormModal';
 import { AmortizationFormModal } from '../components/forms/AmortizationFormModal';
@@ -19,7 +17,6 @@ import { useRateReviewForm } from '../hooks/useRateReviewForm';
 import { useVisibleAccounts } from '../hooks/useFinanceSharing';
 import {
   useLoanDetail,
-  useSetNextReviewDate,
   type AmortizationEvent,
   type LoanDetail,
   type LoanTranche,
@@ -28,6 +25,7 @@ import { LoanAmortizationEventsList } from '../components/loan/LoanAmortizationE
 import { LoanInterestByYearChart } from '../components/loan/LoanInterestByYearChart';
 import { LoanRatePeriodsList } from '../components/loan/LoanRatePeriodsList';
 import { LoanReviewBanner } from '../components/loan/LoanReviewBanner';
+import { LoanScheduleList } from '../components/loan/LoanScheduleList';
 import { useResponsiveLayout, useWideLayout } from '@/shared/hooks/useResponsiveLayout';
 import { flattenCategoryTree } from '../utils';
 import type { FinanceCategory } from '../types/finance.types';
@@ -80,16 +78,17 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   const { colors } = useTheme();
   const router = useRouter();
   const { singleColumn } = useResponsiveLayout();
-  // XA2 (FULL_UI_AUDIT_FINDINGS.md §6.11, proposal §6.11): desktop renders a
-  // 55/45 two-column layout; narrow viewports render the mobile summary
-  // (3 stats + progress + "Editar" + "Ver detalle completo"); large-font
-  // mode keeps the single-column full stack.
+  // Desktop renders a 55/45 two-column full ledger (status + stats on the
+  // left, schedule + events + adjustments on the right); narrow viewports
+  // render the mobile status hero + tabs (summary / schedule / adjustments);
+  // large-font mode keeps the single-column full stack.
   const wide = useWideLayout();
   const isDesktop = wide && !singleColumn;
   const isMobile = !wide && !singleColumn;
   const { accounts } = useVisibleAccounts();
-  const setNextReviewDate = useSetNextReviewDate();
   const detail = useLoanDetail(loanId);
+  const setNextReviewDate = detail.setNextReviewDate;
+  const [activeTab, setActiveTab] = useState(0);
   // Fetch the full category tree for the loan's edit modal. We use
   // the flattened-with-depth form so the picker indents
   // subcategories (same UX as Movimientos).
@@ -108,7 +107,6 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   const [amortizationOpen, setAmortizationOpen] = useState(false);
   const [rateReviewOpen, setRateReviewOpen] = useState(false);
   const [balanceAdjustmentOpen, setBalanceAdjustmentOpen] = useState(false);
-  const [showFull, setShowFull] = useState(false);
 
   if (detail.isLoading) {
     return (
@@ -134,7 +132,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
             label={t('finance.loan_not_found_back')}
             variant="primary"
             fullWidth={false}
-            onPress={() => router.replace('/finance/recurrentes')}
+            onPress={() => router.replace('/finance/loans')}
           />
         </Card>
       </Screen>
@@ -282,7 +280,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
     <ReviewBannerSection
       loan={loan}
       notifications={detail.notifications}
-      onSetNextReview={(dayKey) => setNextReviewDate(loanId, dayKey)}
+      onSetNextReview={(dayKey) => setNextReviewDate(dayKey)}
       inset={!isDesktop}
     />
   );
@@ -312,6 +310,16 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
       ) : null}
     </View>
   ) : null;
+
+  const schedule = (
+    <DataCardSection
+      title={t('finance.loan_schedule')}
+      style={{ marginTop: 16 }}
+      density="compact"
+    >
+      <LoanScheduleList rows={detail.schedule} />
+    </DataCardSection>
+  );
 
   // Rate periods: only meaningful for variable or mixed loans.
   // For a `fixed` loan the rate never changes, so the section is
@@ -388,31 +396,53 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
 
   let screenContent: React.ReactNode;
 
-  if (isMobile && !showFull) {
+  if (isMobile) {
+    // Mobile: status hero + tabs (summary / schedule / adjustments) —
+    // the whole ledger is reachable without a "ver detalle completo" gate.
     screenContent = (
-      <LoanMobileSummary
-        loan={loan}
-        completed={completed}
-        originalPrincipal={detail.originalPrincipal}
-        effectiveRemaining={effectiveRemaining}
-        progress={progress}
-        installmentsRemaining={detail.installmentsRemaining}
-        onEdit={openEdit}
-        onViewFull={() => setShowFull(true)}
-      />
+      <>
+        <LoanMobileSummary
+          loan={loan}
+          completed={completed}
+          originalPrincipal={detail.originalPrincipal}
+          effectiveRemaining={effectiveRemaining}
+          progress={progress}
+          installmentsRemaining={detail.installmentsRemaining}
+          onEdit={openEdit}
+        />
+        <SwipeableTabs activeIndex={activeTab} onChangeTab={setActiveTab}>
+          <SwipeableTabs.Screen title={t('finance.loan_tab_summary')}>
+            {summaryGrid}
+            {reviewBanner}
+            {balanceAdjustment}
+          </SwipeableTabs.Screen>
+          <SwipeableTabs.Screen title={t('finance.loan_tab_schedule')}>
+            {schedule}
+          </SwipeableTabs.Screen>
+          <SwipeableTabs.Screen title={t('finance.loan_tab_adjustments')}>
+            {ratePeriods}
+            {amortizationEvents}
+            {interestByYear}
+            {importDisclaimer}
+          </SwipeableTabs.Screen>
+        </SwipeableTabs>
+      </>
     );
   } else if (isDesktop) {
+    // Desktop: full ledger — status + stats on the left, schedule +
+    // events + adjustments side by side on the right.
     screenContent = (
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 16 }}>
         <View style={{ width: '55%' }}>
           {topCard}
           {summaryGrid}
-          {balanceAdjustment}
         </View>
         <View style={{ width: '45%' }}>
           {reviewBanner}
+          {schedule}
           {ratePeriods}
           {amortizationEvents}
+          {balanceAdjustment}
           {interestByYear}
           {importDisclaimer}
         </View>
@@ -424,9 +454,10 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
         {topCard}
         {summaryGrid}
         {reviewBanner}
-        {balanceAdjustment}
+        {schedule}
         {ratePeriods}
         {amortizationEvents}
+        {balanceAdjustment}
         {interestByYear}
         {importDisclaimer}
       </>
@@ -573,18 +604,6 @@ function SummaryGrid({
           cardStyle={statCardStyle as any}
           contentAlign="center"
         />
-        {loan.firstInstallment !== loan.currentInstallment ? (
-          <StatCard
-            density="compact"
-            leading={<StatIcon emoji="1️⃣" />}
-            label={t('finance.loan_first_installment_label').toUpperCase()}
-            value={formatCurrency(loan.firstInstallment)}
-            labelNumberOfLines={2}
-            valueNumberOfLines={2}
-            cardStyle={statCardStyle as any}
-            contentAlign="center"
-          />
-        ) : null}
         <StatCard
           density="compact"
           leading={<StatIcon emoji="📊" />}
@@ -706,14 +725,13 @@ type LoanMobileSummaryProps = {
   progress: number;
   installmentsRemaining: number;
   onEdit: () => void;
-  onViewFull: () => void;
 };
 
 /**
- * XA2 §6.11 mobile summary: ① 3 numbers in one row (Cant. prestada /
+ * Mobile status hero: ① 3 numbers in one row (Cant. prestada /
  * Restante / Cuota actual); ② progress bar + "N cuotas restantes";
- * ③ one action ("Editar"); ④ "Ver detalle completo" expands to the
- * full single-column stack.
+ * ③ one action ("Editar"). Below it, the SwipeableTabs carry the
+ * full ledger (summary / schedule / adjustments).
  */
 function LoanMobileSummary({
   loan,
@@ -723,7 +741,6 @@ function LoanMobileSummary({
   progress,
   installmentsRemaining,
   onEdit,
-  onViewFull,
 }: LoanMobileSummaryProps) {
   // useTheme remainder: progress fill `colors.primary` is a string prop.
   const { colors } = useTheme();
@@ -792,8 +809,6 @@ function LoanMobileSummary({
       </Caption>
 
       <ActionButton icon={<Pencil size={18} />} label={t('finance.edit_loan')} onPress={onEdit} />
-
-      <Button label={t('finance.loan_view_full_detail')} variant="secondary" onPress={onViewFull} />
     </Card>
   );
 }

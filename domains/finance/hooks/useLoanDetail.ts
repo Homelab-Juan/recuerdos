@@ -1,9 +1,10 @@
 import { useWriteCount } from '@/lib/repositories/writeCounter';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
-import { loanRepository, loanNotificationRepository, categoryRepository } from '@/lib/repositories';
-import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification, LoanBalanceAdjustment, Category } from '@/lib/types/finance';
+import { loanRepository, categoryRepository } from '@/lib/repositories';
+import { nthInstallmentDayKey } from '@/lib/repositories/finance/loanMath';
+import type { Loan, LoanAmortizationEvent, LoanBalanceAdjustment, Category } from '@/lib/types/finance';
 
 export type LoanRateType = 'fixed' | 'variable' | 'mixed';
 export type AmortizationType = 'partial' | 'full';
@@ -46,6 +47,44 @@ export type ReconciliationWarningLite = {
   actual: number;
 };
 
+export type LoanScheduleRow = {
+  k: number;
+  dayKey: string;
+  amount: number;
+  status: 'imported' | 'paid' | 'upcoming';
+};
+
+/**
+ * Full installment schedule for the detail view. Adapts the pure
+ * `nthInstallmentDayKey` schedule generator (loanMath) — same
+ * semantics as `expectedPaymentsUpToNow` (prorated first cuota at
+ * position 1 when `firstInstallmentDayKey !== startDate`), extended
+ * beyond today so the whole ledger is visible. Import loans mark the
+ * pre-import rows as `imported` (they were never recorded locally).
+ */
+function buildLoanSchedule(loan: Loan, today: string): LoanScheduleRow[] {
+  const hasProrated = loan.firstInstallmentDayKey !== loan.startDate;
+  const cap = Math.max(loan.termMonths, 0);
+  const rows: LoanScheduleRow[] = [];
+  for (let k = 1; k <= cap; k++) {
+    const dayKey = nthInstallmentDayKey(
+      loan.firstInstallmentDayKey,
+      k,
+      loan.paymentDay,
+      loan.weekendRule,
+    );
+    const amount = hasProrated && k === 1 ? loan.firstInstallment : loan.currentInstallment;
+    let status: LoanScheduleRow['status'] = 'upcoming';
+    if (loan.isImport && loan.importedAsOfDayKey && dayKey <= loan.importedAsOfDayKey) {
+      status = 'imported';
+    } else if (dayKey <= today) {
+      status = 'paid';
+    }
+    rows.push({ k, dayKey, amount, status });
+  }
+  return rows;
+}
+
 export type UseLoanDetailResult = {
   isLoading: boolean;
   loan: LoanDetail | null;
@@ -62,65 +101,73 @@ export type UseLoanDetailResult = {
   reconciliationWarnings: ReconciliationWarningLite[];
   notifications: LoanNotificationLite[];
   balanceAdjustments: LoanBalanceAdjustment[];
+  schedule: LoanScheduleRow[];
   categories: Category[];
+  setNextReviewDate: (nextReviewDate: string | null) => Promise<void>;
 };
 
+function emptyDetailResult(categories: Category[]): UseLoanDetailResult {
+  return {
+    isLoading: false,
+    loan: null,
+    categoryId: undefined,
+    tranches: [],
+    amortizationEvents: [],
+    interestBreakdown: null,
+    currentTranche: null,
+    feeTotal: 0,
+    totalPaid: 0,
+    originalPrincipal: 0,
+    effectiveRemainingPrincipal: 0,
+    installmentsRemaining: 0,
+    reconciliationWarnings: [],
+    notifications: [],
+    balanceAdjustments: [],
+    schedule: [],
+    categories,
+    setNextReviewDate: async () => undefined,
+  };
+}
+
+/**
+ * useLoanDetail(loanId) — the full loan ledger over the six loan reads
+ * (loan, rate periods, amortization events, balance adjustments,
+ * notifications, linked recurring) plus the computed schedule and the
+ * bound `setNextReviewDate` write. The write scope is the loan's own
+ * tables (a write to any of them re-reads only this loan's detail).
+ */
 export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
   const userId = useCurrentUserId();
   const writeCount = useWriteCount(['finance_loans', 'finance_loan_rate_periods', 'finance_loan_amortization_events', 'finance_notifications', 'finance_recurring', 'finance_loan_balance_adjustments', 'finance_categories', 'share_grants']);
   const [result, setResult] = useState<UseLoanDetailResult | null>(null);
 
+  const setNextReviewDate = useCallback(
+    async (nextReviewDate: string | null) => {
+      if (!loanId) return;
+      await loanRepository.update(loanId, {
+        nextReviewDate: nextReviewDate ?? undefined,
+      } as Partial<Loan>);
+    },
+    [loanId],
+  );
+
   const load = useCallback(async () => {
     if (!loanId || !userId) {
-      setResult({
-        isLoading: false,
-        loan: null,
-        categoryId: undefined,
-        tranches: [],
-        amortizationEvents: [],
-        interestBreakdown: null,
-        currentTranche: null,
-        feeTotal: 0,
-        totalPaid: 0,
-        originalPrincipal: 0,
-        effectiveRemainingPrincipal: 0,
-        installmentsRemaining: 0,
-        reconciliationWarnings: [],
-        notifications: [],
-        balanceAdjustments: [],
-        categories: [],
-      });
+      setResult(emptyDetailResult([]));
       return;
     }
 
-    let cancelled = false;
     const [detail, categories] = await Promise.all([
       loanRepository.getDetail(loanId),
       categoryRepository.list(userId),
     ]);
-    if (cancelled) return;
 
     if (!detail.loan) {
-      setResult({
-        isLoading: false,
-        loan: null,
-        categoryId: undefined,
-        tranches: [],
-        amortizationEvents: [],
-        interestBreakdown: null,
-        currentTranche: null,
-        feeTotal: 0,
-        totalPaid: 0,
-        originalPrincipal: 0,
-        effectiveRemainingPrincipal: 0,
-        installmentsRemaining: 0,
-        reconciliationWarnings: [],
-        notifications: [],
-        balanceAdjustments: [],
-        categories: categories ?? [],
-      });
+      setResult(emptyDetailResult(categories ?? []));
       return;
     }
+
+    const today = new Date().toISOString().slice(0, 10);
 
     setResult({
       isLoading: false,
@@ -154,11 +201,11 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
         ...(n.dismissedAt != null ? { dismissedAt: n.dismissedAt } : {}),
       })),
       balanceAdjustments: detail.balanceAdjustments,
+      schedule: buildLoanSchedule(detail.loan, today),
       categories: categories ?? [],
+      setNextReviewDate,
     });
-
-    return () => { cancelled = true; };
-  }, [loanId, userId]);
+  }, [loanId, userId, setNextReviewDate]);
 
   useEffect(() => {
     setResult(null);
@@ -166,22 +213,8 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
   }, [load, writeCount]);
 
   return result ?? {
+    ...emptyDetailResult([]),
     isLoading: true,
-    loan: null,
-    categoryId: undefined,
-    tranches: [],
-    amortizationEvents: [],
-    interestBreakdown: null,
-    currentTranche: null,
-    feeTotal: 0,
-    totalPaid: 0,
-    originalPrincipal: 0,
-    effectiveRemainingPrincipal: 0,
-    installmentsRemaining: 0,
-    reconciliationWarnings: [],
-    notifications: [],
-    balanceAdjustments: [],
-    categories: [],
   };
 }
 
@@ -271,13 +304,3 @@ export function useYearlyLoansProjection(year: number): UseYearlyLoansProjection
   };
 }
 
-export function useSetNextReviewDate() {
-  return useCallback(
-    async (loanId: string, nextReviewDate: string | null) => {
-      await loanRepository.update(loanId, {
-        nextReviewDate: nextReviewDate ?? undefined,
-      } as Partial<Loan>);
-    },
-    [],
-  );
-}

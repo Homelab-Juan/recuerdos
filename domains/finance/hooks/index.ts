@@ -73,11 +73,11 @@ export { useLoanForm } from './useLoanForm';
 export {
   useLoanDetail,
   useLoanList,
-  useSetNextReviewDate,
   useYearlyLoansProjection,
 } from './useLoanDetail';
 export type {
   LoanDetail,
+  LoanScheduleRow,
   LoanTranche,
   AmortizationEvent,
   InterestBreakdown,
@@ -89,13 +89,6 @@ export type {
   UseLoanListResult,
   UseYearlyLoansProjectionResult,
 } from './useLoanDetail';
-export {
-  useLoanNotifications,
-  useDismissLoanNotification,
-} from './useLoanNotifications';
-export type {
-  UseLoanNotificationsResult,
-} from './useLoanNotifications';
 export { useFinanceCategories } from './useFinanceCategories';
 export { useLoanBalanceAdjustment } from './useLoanBalanceAdjustment';
 export { useSplitChildren } from './useSplitChildren';
