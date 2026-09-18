@@ -160,7 +160,14 @@ interface DashboardData {
   latestSideEffects: HealthEvent | null;
   weightHistory: { dayKey: string; weight: number }[];
   stepsHistory: { dayKey: string; steps: number }[];
-  latestEntries: { label: string; dayKey: string }[];
+  recentEntries: {
+    eventId: string;
+    dayKey: string;
+    occurredAt: number;
+    labelKey: string;
+    value?: number;
+    unitKey?: string;
+  }[];
 }
 
 function buildDashboard(
@@ -273,31 +280,38 @@ function buildDashboard(
       ? Math.max(0, intervalDays - dayDiff(injectionEvent.dayKey, todayKey))
       : undefined;
 
-  const latestEntries = todayEvents
+  const recentEntries = todayEvents
     .filter((e) => {
       if (hasMedicationTracking) return true;
       return e.trackerType !== 'medication';
     })
     .sort((a, b) => b.occurredAt - a.occurredAt)
-    .slice(0, 5)
+    .slice(0, 10)
     .map((e) => {
       const data = dataAsRecord(e.data);
-      if (e.trackerType === 'weight' && data.entryType === 'weight') {
-        return { label: 'dashboard.entry_weight_logged', dayKey: e.dayKey };
+      const payload = (data.payload as Record<string, unknown>) ?? {};
+      if (e.trackerType === 'weight' && data.entryType === 'weight' && typeof data.weight === 'number') {
+        return { eventId: e.id, dayKey: e.dayKey, occurredAt: e.occurredAt, labelKey: 'dashboard.entry_weight_logged', value: data.weight, unitKey: 'common.unit_kg' };
       }
-      if (e.trackerType === 'steps' && data.entryType === 'steps') {
-        return { label: 'dashboard.entry_logged', dayKey: e.dayKey };
+      if (e.trackerType === 'steps' && data.entryType === 'steps' && typeof data.steps === 'number') {
+        return { eventId: e.id, dayKey: e.dayKey, occurredAt: e.occurredAt, labelKey: 'dashboard.entry_logged', value: Math.round(data.steps), unitKey: 'health.steps_unit_label' };
       }
       if (e.trackerType === 'medication' && data.entryType === 'health' && data.subType === 'injection') {
-        return { label: 'dashboard.entry_injection_logged', dayKey: e.dayKey };
+        return {
+          eventId: e.id, dayKey: e.dayKey, occurredAt: e.occurredAt, labelKey: 'dashboard.entry_injection_logged',
+          value: typeof payload.doseMg === 'number' ? payload.doseMg : undefined,
+          unitKey: 'common.unit_mg',
+        };
       }
       if (e.trackerType === 'medication' && data.entryType === 'health' && data.subType === 'injection_day_effects') {
-        return { label: 'dashboard.entry_side_effects', dayKey: e.dayKey };
+        const sideEffects = Array.isArray(payload.sideEffects) ? (payload.sideEffects as unknown[]).length : 0;
+        return { eventId: e.id, dayKey: e.dayKey, occurredAt: e.occurredAt, labelKey: 'dashboard.entry_side_effects', value: sideEffects, unitKey: 'health.side_effects' };
       }
       if (e.trackerType === 'measurement' && data.entryType === 'measurements') {
-        return { label: 'dashboard.entry_measurements_logged', dayKey: e.dayKey };
+        const fieldCount = Object.keys(data).filter((key) => key !== 'entryType' && key !== 'note').length;
+        return { eventId: e.id, dayKey: e.dayKey, occurredAt: e.occurredAt, labelKey: 'dashboard.entry_measurements_logged', value: fieldCount, unitKey: 'health.history_tab_measurements' };
       }
-      return { label: 'dashboard.entry_logged', dayKey: e.dayKey };
+      return { eventId: e.id, dayKey: e.dayKey, occurredAt: e.occurredAt, labelKey: 'dashboard.entry_logged' };
     });
 
   return {
@@ -331,13 +345,15 @@ function buildDashboard(
     latestSideEffects: effectsEvent ?? null,
     weightHistory,
     stepsHistory: [],
-    latestEntries,
+    recentEntries,
   };
 }
 
 export interface HealthHomeData {
   setup: SetupState;
   dashboard: DashboardData;
+  /** Enabled trackers, sortOrder — the home sidebar/chips (plan §2.4). */
+  trackers: import('@/lib/types/health').HealthTracker[];
 }
 
 /**
@@ -374,7 +390,8 @@ export function useHealthHome() {
       if (allWeightEvents.length > 0) latestWeightEvent = allWeightEvents[0];
     }
     const setupState = deriveSetupState(trackers, latestWeightEvent);
-    return { setup: setupState, dashboard: buildDashboard(setupState, trackers, dashboardData.todayEvents, todayKey, weightHistory) };
+    const homeTrackers = [...dashboardData.trackers].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    return { setup: setupState, dashboard: buildDashboard(setupState, trackers, dashboardData.todayEvents, todayKey, weightHistory), trackers: homeTrackers };
   }, [userId, todayKey]);
   const runtimeKey = userId
     ? `user:${userId}:health.dashboard:v1:day=${todayKey}`
@@ -400,6 +417,7 @@ export function useHealthHome() {
 
   const setup = snapshot?.data?.setup;
   const dashboard = snapshot?.data?.dashboard;
+  const trackers = snapshot?.data?.trackers ?? [];
 
   const hasMedicationTracking = setup?.medication !== 'none';
 
@@ -663,6 +681,7 @@ export function useHealthHome() {
     refetch,
     setup,
     dashboard,
+    trackers,
     hasMedicationTracking,
     showSetup,
     showDashboardLoading,

@@ -174,6 +174,8 @@ const es = {
     no_active_cycle: "No hay un ciclo de inyección activo. Registra primero una inyección.",
     active_cycle_context: "Inyección: {medication} · Día del ciclo: D{day}",
     activity_title: "Actividad",
+    home_trackers_title: "Tus trackers",
+    trends_tracker_selector: "Selecciona un tracker",
     activity_empty: "Aún no hay registros para mostrar.",
     activity_entry_generic: "Registro",
     activity_label_weight: "Peso",

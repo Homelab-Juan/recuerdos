@@ -1,5 +1,6 @@
 export * from './dashboard/HealthActivityTimelineCard';
-export * from './dashboard/HealthDashboardSection';
+export * from './dashboard/HealthTrackerChips';
+export * from './dashboard/HealthTrackerList';
 export * from './dashboard/HealthQuickActionsCard';
 export * from './history/HealthHistoryTabs';
 export * from './history/HistoryList';

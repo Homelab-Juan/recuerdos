@@ -1,7 +1,6 @@
 import { t } from '@/i18n';
 import { useStepsGoalHistory } from '@/domains/health/hooks';
 import type { GoalChange } from '@/domains/health/stepsGoalHistory';
-import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { Screen } from '@/shared/ui/layout';
 import { formatDisplayDate, toDayKey } from '@/shared/utils/dateUtils';
 import { View } from 'react-native';
@@ -62,14 +61,9 @@ export function StepsGoalHistoryView() {
   const result = useStepsGoalHistory();
   const data = result.data;
 
-  // GA1 (proposal §6.17): desktop 60/40 two columns (chart left, taller;
-  // goal changes right); mobile stays the compact stacked view — parity,
-  // nothing hidden. Hooks stay above the no-tracker early return so the
-  // hook order is stable when the tracker appears after load.
-  const wide = useWideLayout();
-  const { singleColumn } = useResponsiveLayout();
-  const isDesktop = wide && !singleColumn;
-
+  // Plan 01-health.md §2.4: one compact stacked layout on both viewports.
+  // Hooks stay above the no-tracker early return so the hook order is
+  // stable when the tracker appears after load.
   if (!data?.hasTracker) {
     return (
       <Screen scrollable contentClassName="gap-6">
@@ -99,7 +93,7 @@ export function StepsGoalHistoryView() {
             steps={steps}
             goalChanges={goalChanges}
             defaultDailyGoal={defaultDailyGoal}
-            height={isDesktop ? 260 : 150}
+            height={150}
           />
         ) : (
           <Text variant="muted">{t('health.goal_history_no_data')}</Text>
@@ -125,38 +119,6 @@ export function StepsGoalHistoryView() {
       </CardContent>
     </Card>
   );
-
-  if (isDesktop) {
-    return (
-      <Screen scrollable contentClassName="gap-6">
-        <View className="gap-1">
-          <Text variant="h1" className="text-left">
-            {t('health.goal_history_title')}
-          </Text>
-          <Text variant="muted">{t('health.goal_history_subtitle')}</Text>
-          <Text variant="muted">{t('health.goal_history_caveat')}</Text>
-        </View>
-        <View className="flex-row items-stretch gap-6">
-          <View style={{ flex: 6 }}>
-            <View className="gap-3">
-              <Text variant="h2" className="text-left">
-                {t('health.goal_history_section_chart')}
-              </Text>
-              {chartCard}
-            </View>
-          </View>
-          <View style={{ flex: 4 }}>
-            <View className="gap-3">
-              <Text variant="h2" className="text-left">
-                {t('health.goal_history_section_goals')}
-              </Text>
-              {goalsCard}
-            </View>
-          </View>
-        </View>
-      </Screen>
-    );
-  }
 
   return (
     <Screen scrollable contentClassName="gap-6">

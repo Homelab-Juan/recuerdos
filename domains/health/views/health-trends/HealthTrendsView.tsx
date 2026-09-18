@@ -3,8 +3,8 @@ import type { TrackerType } from '@/lib/types/health';
 import { useHealthTrends } from '@/domains/health/hooks';
 import { optionLabel } from '@/domains/health/healthFormatting';
 import type { InjectionEntry, MeasurementSeries, TrendPoint } from '@/domains/health/trends';
-import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
-import { Button } from '@/shared/ui/components';
+import { useWideLayout } from '@/shared/hooks';
+import { Chip } from '@/shared/ui/components/Chip';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { formatDisplayDate } from '@/shared/utils/dateUtils';
@@ -196,16 +196,11 @@ export function HealthTrendsView() {
   const trends = result.data?.trends;
   const configured = new Set<TrackerType>(result.data?.trackerTypes ?? []);
 
-  // GA2 (proposal §6.16): the mobile summary shows the two main charts
-  // (steps, weight) plus a one-line calories summary and the 3 latest
-  // injections; the full set (calories chart, measurements grid, every
-  // injection row) sits behind "Ver todo". Desktop renders the 3 chart
-  // cards in a row; large-font mode keeps the full stacked content.
+  // Plan 01-health.md §2.4: mobile shows one tracker chart at a time
+  // behind the chip selector; desktop renders the 3 chart cards in a row.
+  // Measurements and injections render in full below on both.
   const wide = useWideLayout();
-  const { singleColumn } = useResponsiveLayout();
-  const isSummary = !wide && !singleColumn;
-  const [showFull, setShowFull] = useState(false);
-  const summaryOnly = isSummary && !showFull;
+  const [activeNumeric, setActiveNumeric] = useState<TrackerType>('steps');
 
   const numericSections: NumericSectionProps[] = [
     {
@@ -237,22 +232,7 @@ export function HealthTrendsView() {
   const measurements = trends?.measurements ?? [];
   const injections = trends?.injections ?? [];
 
-  const numericToRender = summaryOnly ? numericSections.slice(0, 2) : numericSections;
-  const collapsedSections = summaryOnly ? numericSections.slice(2) : [];
-  const injectionsToRender = summaryOnly ? injections.slice(0, 3) : injections;
-
-  const collapsedLine = (section: NumericSectionProps) => {
-    const values = section.points.map((point) => point.value);
-    return section.points.length > 0
-      ? t('health.trends_points_line', {
-          name: section.title,
-          count: section.points.length,
-          min: formatMetric(Math.min(...values)),
-          max: formatMetric(Math.max(...values)),
-          unit: section.unit,
-        })
-      : t('health.trends_empty_named', { name: section.title });
-  };
+  const activeSection = numericSections.find((section) => section.type === activeNumeric) ?? numericSections[0];
 
   return (
     <Screen scrollable contentClassName="gap-6">
@@ -264,67 +244,54 @@ export function HealthTrendsView() {
         <Text variant="muted">{t('health.trends_caveat')}</Text>
       </View>
 
-      {isSummary && showFull ? (
-        <Button
-          label={t('health.view_less')}
-          variant="secondary"
-          fullWidth={false}
-          onPress={() => setShowFull(false)}
-        />
-      ) : null}
-
-      {/* Charts: 3 cards in a row on desktop (min-w 320), stacked on
-          mobile; the mobile summary keeps only the first two. */}
-      <View className="flex-row flex-wrap gap-4">
-        {numericToRender.map((section) => (
-          <View key={section.type} className="min-w-[320px] flex-1">
-            <NumericSection {...section} />
-          </View>
-        ))}
-      </View>
-
-      {collapsedSections.map((section) => (
-        <Card key={section.type}>
-          <CardContent>
-            <Text variant="muted">{collapsedLine(section)}</Text>
-          </CardContent>
-        </Card>
-      ))}
-
-      {summaryOnly ? (
-        <Button
-          label={t('health.view_all')}
-          variant="secondary"
-          fullWidth={false}
-          onPress={() => setShowFull(true)}
-        />
-      ) : null}
-
-      {!summaryOnly ? (
-        <View className="gap-3">
-          <Text variant="h2" className="text-left">
-            {t('health.trends_tracker_measurements')}
-          </Text>
-          {measurements.length > 0 ? (
-            <View className="flex-row flex-wrap gap-4">
-              {measurements.map((series) => (
-                <View key={series.field} className="min-w-[320px] flex-1">
-                  <MeasurementCard series={series} />
-                </View>
-              ))}
+      {wide ? (
+        <View className="flex-row flex-wrap gap-4">
+          {numericSections.map((section) => (
+            <View key={section.type} className="min-w-[320px] flex-1">
+              <NumericSection {...section} />
             </View>
-          ) : (
-            <Card>
-              <CardContent>
-                <EmptyState
-                  name={t('health.trends_tracker_measurements')}
-                  configured={configured.has('measurement')}
-                />
-              </CardContent>
-            </Card>
-          )}
+          ))}
         </View>
-      ) : null}
+      ) : (
+        <View className="gap-3">
+          <View role="group" aria-label={t('health.trends_tracker_selector')} className="flex-row flex-wrap gap-2">
+            {numericSections.map((section) => (
+              <Chip
+                key={section.type}
+                selected={activeNumeric === section.type}
+                onPress={() => setActiveNumeric(section.type)}
+              >
+                {section.title}
+              </Chip>
+            ))}
+          </View>
+          <NumericSection {...activeSection} />
+        </View>
+      )}
+
+      <View className="gap-3">
+        <Text variant="h2" className="text-left">
+          {t('health.trends_tracker_measurements')}
+        </Text>
+        {measurements.length > 0 ? (
+          <View className="flex-row flex-wrap gap-4">
+            {measurements.map((series) => (
+              <View key={series.field} className="min-w-[320px] flex-1">
+                <MeasurementCard series={series} />
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Card>
+            <CardContent>
+              <EmptyState
+                name={t('health.trends_tracker_measurements')}
+                configured={configured.has('measurement')}
+              />
+            </CardContent>
+          </Card>
+        )}
+      </View>
 
       <View className="gap-3">
         <Text variant="h2" className="text-left">
@@ -332,8 +299,8 @@ export function HealthTrendsView() {
         </Text>
         <Card>
           <CardContent>
-            {injectionsToRender.length > 0 ? (
-              <InjectionsTable injections={injectionsToRender} />
+            {injections.length > 0 ? (
+              <InjectionsTable injections={injections} />
             ) : (
               <EmptyState
                 name={t('health.trends_tracker_medication')}

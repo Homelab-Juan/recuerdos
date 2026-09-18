@@ -174,6 +174,8 @@ const en = {
     no_active_cycle: "No active injection cycle found. Log an injection first.",
     active_cycle_context: "Injection: {medication} · Cycle Day: D{day}",
     activity_title: "Activity History",
+    home_trackers_title: "Your trackers",
+    trends_tracker_selector: "Pick a tracker",
     activity_empty: "No entries to show yet.",
     activity_entry_generic: "Entry",
     activity_label_weight: "Weight",
