@@ -15,7 +15,7 @@ import { ExerciseRow } from './components/ExerciseRow';
 import { CreateRoutineModal } from './components/CreateRoutineModal';
 import { EditExerciseModal } from './components/EditExerciseModal';
 import { SortableList } from '@/shared/ui/components/SortableList';
-import { useRoutines } from './hooks';
+import { useRoutineLibrary } from './hooks';
 
 const EXERCISE_HEIGHT = 76;
 
@@ -35,7 +35,7 @@ export function RoutinesScreen() {
     handleDeleteExercise,
     handleReorder,
     commitRename,
-  } = useRoutines();
+  } = useRoutineLibrary();
   const [editingId, setEditingId] = useState<ExerciseId | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const { showConfirm } = useConfirm();

@@ -20,7 +20,7 @@ function exerciseRefToDomain(ref: ExerciseRef, routineId: RoutineId): Exercise {
   };
 }
 
-export function useRoutines() {
+export function useRoutineLibrary() {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['fitness_routines', 'fitness_exercises']);
   const [selectedId, setSelectedId] = useState<RoutineId | null>(null);

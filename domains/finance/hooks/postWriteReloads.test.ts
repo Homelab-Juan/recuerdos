@@ -7,7 +7,7 @@ const source = (file: string) => fs.readFileSync(path.resolve(__dirname, file), 
 describe('post-write reload contract', () => {
   it('does not explicitly reload after audited mutations', () => {
     const transactions = source('useTransactions.ts');
-    const routines = fs.readFileSync(path.resolve(__dirname, '../../routines/hooks/useRoutines.ts'), 'utf8');
+    const routines = fs.readFileSync(path.resolve(__dirname, '../../routines/hooks/useRoutineLibrary.ts'), 'utf8');
     const workouts = fs.readFileSync(path.resolve(__dirname, '../../workouts/hooks/useWorkoutDay.ts'), 'utf8');
     const wealth = source('useWealthManagement.ts');
 
@@ -22,7 +22,7 @@ describe('post-write reload contract', () => {
     expect(source('useWealthManagement.ts')).toMatch(
       /useWriteCount\(\[\s*'finance_wealth_allocations',\s*'finance_investment_groups',\s*'finance_investment_assets',\s*'finance_goals',\s*'finance_transactions',\s*'share_grants',\s*'finance_emergency_funds',\s*'finance_emergency_fund_allocations',\s*\]\)/,
     );
-    expect(fs.readFileSync(path.resolve(__dirname, '../../routines/hooks/useRoutines.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_routines', 'fitness_exercises'])");
+    expect(fs.readFileSync(path.resolve(__dirname, '../../routines/hooks/useRoutineLibrary.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_routines', 'fitness_exercises'])");
     expect(fs.readFileSync(path.resolve(__dirname, '../../workouts/hooks/useWorkoutDay.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_workouts', 'fitness_workout_logs'])");
     for (const file of ['useTransactions.ts', 'useWealthManagement.ts']) expect(source(file)).toContain('requestId');
   });
