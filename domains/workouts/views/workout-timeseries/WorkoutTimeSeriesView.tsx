@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { useWorkoutTimeSeries } from '@/domains/workouts/hooks';
+import { useExerciseProgress } from '@/domains/workouts/hooks';
 import type { WorkoutSeries, WorkoutSeriesPoint } from '@/domains/workouts/series';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
@@ -175,8 +175,7 @@ function WorkoutCard({ series }: { series: WorkoutSeries }) {
 }
 
 export function WorkoutTimeSeriesView() {
-  const result = useWorkoutTimeSeries();
-  const series = result.data ?? [];
+  const { series } = useExerciseProgress();
   const renditionOrder = [...series].sort((a, b) => b.startedAt - a.startedAt);
 
   return (
