@@ -109,4 +109,33 @@ pre-existing warnings OK); vitest — no new failure vs `finance/baseline.txt`
 
 ## Deviations from plan (recorded here as they arise)
 
-(none yet)
+- `useFinanceScreen.ts` (shell orchestration hook, plan §2.2 verdict
+  DELETE) was deleted in sub-batch A, not C: `FinanceShell` composes
+  `useFinanceScope` directly and screens own their data hooks, so the
+  shell-level hook had no remaining consumer.
+- Pinned source-string test contracts for the deleted hooks were retargeted,
+  not deleted, to the consolidated hooks that now carry the same
+  invalidation guarantees (per test file):
+  - `TransactionsScreen.test.ts` test 4: `useFinanceTransactions` →
+    `useTransactionLedger(ledgerFilters)` (B).
+  - `transactionInvalidationScopes.test.ts` test 2 (category write scope)
+    retargeted `useFinanceScreenData.ts` → `useTransactionLedger.ts`; test 4
+    retargeted the deleted `useTransactionsScreenData.ts` file →
+    `useTransactionLedger.ts`, with the accounts/stores pin now asserting the
+    scope arrays instead of the file-wide string (the ledger references the
+    branded `Id<'finance_accounts'>` type in its filter type, while the
+    accounts/stores reads stay owned by `useVisibleAccounts` / `useStores`) (B).
+  - `postWriteReloads.test.ts` test 2 (transactions): `requestId` pin →
+    `useQueryRuntime<TransactionRow[]>` in `useTransactions.ts` (A).
+  - `useFinanceScreenData.test.ts` + `useTransactions.test.ts` (baseline
+    failures) now pass; the file is green and out of the failing set.
+- `useFinanceScreenData.ts` is now a 3-survivor file (planning prewarm jobs
+  + accounts + planning data); `useFinanceAccountsData` reads its accounts
+  payload from `useFinanceDashboard`, not a second full-dashboard call (A).
+
+## Completion
+
+- A — `8d3272a5` (gate PASS: 12 failed / 1972 passed, 8 failing files =
+  baseline, 0 new; axe 14/14 PASS).
+- B — `804fe583` (same gate, 0 new).
+- C — `45c4c779` (same gate, 0 new).

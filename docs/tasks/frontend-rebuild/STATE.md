@@ -73,29 +73,47 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
   `useStepsGoalHistory`, `useHealthSettings`. Dropped: `useHealthDashboard`,
   `useHealthQuickActions`, `useHealthHistorySetup`, `useHealthHistoryMutations`,
   `useInjectionCycle`. Deviations recorded in the task file.
-- [ ] Finance (sliced per plan §6) — slice 01 finance-core in progress (see
-  "In progress"); `finance/00-index.md` + `01`–`03` task docs in d72e62aa
+- [ ] Finance (sliced per plan §6) — `finance/00-index.md` + `01`–`03` task
+  docs in d72e62aa. Slice 01 finance-core DONE on `frontend-rebuild-fitness`:
+  - `8d3272a5` A — dashboard `useFinanceDashboard(monthKey)` (4 reads → one
+    month-keyed query-hook; `OverviewScreen` thin consumer; deleted
+    `useDashboardData` / `useFinanceDashboardAsOf` / `useFinanceOverview` /
+    `useFinanceScreen`)
+  - `804fe583` B — ledger `useTransactionLedger(filters)` + editor mutations
+    (deleted `useFinanceTransactions` / `useTransactionsScreenData`;
+    `TransactionsScreen` thin consumer)
+  - `45c4c779` C — month-detail `useMonthDetail(monthKey)` + `/finance/summary`
+    (deleted `useMonthlySummary` / `useMonthlySummaries`)
+  Gate green at each sub-batch: tsc 0, lint clean (2 pre-existing warnings),
+  vitest 12 failed / 1972 passed (1984) — 8 failing files = baseline, 0 new
+  (slice-01 removed 2 baseline-failing files: `useFinanceScreenData` +
+  `useTransactions` now pass), axe 14/14 runs 0 violations. Final hook surface:
+  `useFinanceDashboard`, `useFinanceAccountsData`, `useFinancePlanningData`,
+  `useTransactionLedger`, `useMonthDetail` + kept `useTransactions` /
+  `usePaginatedTransactions` / `useMonthlyPlanning` / `useTransactionForm`.
+  Deviations recorded in `finance/01-finance-core.md` §Deviations.
 - [ ] Home/Activity — not started
 - [ ] Social/Settings — not started
 - [ ] Hogar shell + final nav/axe sweep — not started
 
 ## In progress
 
-Finance slice 01 (`finance/01-finance-core.md`), branch
-`frontend-rebuild-fitness` (cumulative rebuild line — Foundation and Fitness
-are already on it; never merged, never pushed).
-Single next action for a cold session:
-1. Read `docs/architecture/FRONTEND_REBUILD_PLAN.md` §6 (Finance slices),
-   `finance/00-index.md`, `finance/01-finance-core.md`, and this STATE file.
-2. Capture the pre-change baseline:
-   `node scripts/rebuild-gate.mjs finance --capture` (writes
-   `docs/tasks/frontend-rebuild/finance/baseline.txt` — must equal the current
-   15-failed / 10-file baseline; the suite total is now 1985).
-3. Implement the first Finance-core sub-batch per the task doc, then verify
-   with `node scripts/rebuild-gate.mjs finance --axe` (tsc + lint +
-   vitest-diff + the 7 gate routes × modern/modern-dark, 0 violations).
-   Honor the two binding Finance conditions: pure domain modules are
-   adapters-only; per-entity write-counter invalidation preserved.
+Nothing in progress — Finance slice 01 (finance-core) is DONE (commits
+`8d3272a5`, `804fe583`, `45c4c779`; gates green, 0 new failures).
+
+Next: Finance slice 02 — `finance/02-finance-entities.md`, on branch
+`frontend-rebuild-fitness` (cumulative rebuild line; never merged, never
+pushed). Single next action for a cold session:
+1. Read `finance/00-index.md` (binding conditions 1–3),
+   `finance/02-finance-entities.md`, and this STATE file.
+2. Baseline is already captured (`finance/baseline.txt`, 15 failed / 10 files
+   pre-slice-01; after slice 01 the live failing set is 8 files — the gate
+   diffs against baseline.txt, so no re-capture needed).
+3. Implement slice-02 sub-batches per the task doc, each followed by
+   `node scripts/rebuild-gate.mjs finance --axe` (tsc + lint + vitest-diff +
+   7 gate routes × modern/modern-dark, 0 violations). Honor the two binding
+   Finance conditions: pure domain modules are adapters-only; per-entity
+   write-counter invalidation preserved.
 
 Foundation review gate (before Fitness work starts): an independent review
 note must be recorded here — review the Foundation diff on
