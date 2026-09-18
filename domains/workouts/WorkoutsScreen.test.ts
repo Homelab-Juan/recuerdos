@@ -14,15 +14,15 @@ describe('WorkoutsScreen: WorkoutDetailModal wiring', () => {
   it('passes onWorkoutPress to WorkoutsCard', () => {
     const content = fs.readFileSync(SCREEN, 'utf-8');
 
-    expect(content).toMatch(/<WorkoutsCard[\s\S]*?onWorkoutPress=\{setSelectedWorkoutId\}/);
+    expect(content).toMatch(/<WorkoutsCard[\s\S]*?onWorkoutPress=\{\(workout\) => setSelectedWorkoutId\(workout\.id\)\}/);
   });
 
-  it('renders WorkoutDetailModal with visible, workoutId, and onClose', () => {
+  it('renders WorkoutDetailModal with visible, workout, and onClose', () => {
     const content = fs.readFileSync(SCREEN, 'utf-8');
 
     expect(content).toContain('<WorkoutDetailModal');
-    expect(content).toMatch(/visible=\{selectedWorkoutId !== null\}/);
-    expect(content).toMatch(/workoutId=\{selectedWorkoutId \?\? ''\}/);
+    expect(content).toMatch(/visible=\{selectedWorkout !== null\}/);
+    expect(content).toMatch(/workout=\{selectedWorkout\}/);
     expect(content).toMatch(/onClose=\{\(\) => setSelectedWorkoutId\(null\)\}/);
   });
 });

@@ -12,6 +12,7 @@ const repositories = vi.hoisted(() => ({
     getAssignmentForDay: vi.fn(), getLogsForDay: vi.fn(), getNotesForDay: vi.fn(),
     getPreviousLogsForExercises: vi.fn(), getPreviousNotesForExercises: vi.fn(), getVolumeForRange: vi.fn(),
     logSet: vi.fn(), upsertNote: vi.fn(),
+    listWorkouts: vi.fn().mockResolvedValue([]),
   },
   routineRepository: { getById: vi.fn(), listExercises: vi.fn(), list: vi.fn() },
   trackerRepository: { update: vi.fn(), create: vi.fn() },

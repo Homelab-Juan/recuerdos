@@ -4,12 +4,13 @@ import { ActivityIndicator, FlatList, View } from 'react-native';
 import { Body, EmptyState, ThemedCard, TitleM, useSwipeableTab } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useTheme } from '@/shared/ui/theme';
+import type { Workout } from '@/lib/types/fitness';
 import { useWorkoutList } from '../hooks/useWorkoutList';
 
 type WorkoutsCardProps = {
   dayKey?: string;
   hideWhenEmpty?: boolean;
-  onWorkoutPress?: (workoutId: string) => void;
+  onWorkoutPress?: (workout: Workout) => void;
 };
 
 export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: WorkoutsCardProps) {
@@ -69,7 +70,7 @@ export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: 
               },
             ]}
             subtitle={new Date(item.startedAt).toLocaleDateString()}
-            onPress={() => onWorkoutPress?.(item.id)}
+            onPress={() => onWorkoutPress?.(item)}
             accessibilityLabel={item.name}
           />
         )}

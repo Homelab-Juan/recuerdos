@@ -20,7 +20,9 @@ describe('WorkoutDetailModal: local-first read contract', () => {
     expect(content()).not.toContain('useConvexMutation');
   });
 
-  it('uses useWorkoutDetail', () => {
-    expect(content()).toContain('useWorkoutDetail');
+  it('is driven by the workout: WorkoutDetail prop, not a hook read', () => {
+    expect(content()).not.toContain('useWorkoutDetail');
+    expect(content()).toContain('workout: WorkoutDetail');
+    expect(content()).toContain('onSaveMetadata');
   });
 });

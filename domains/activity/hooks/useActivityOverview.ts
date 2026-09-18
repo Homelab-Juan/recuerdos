@@ -8,7 +8,7 @@ import { t } from '@/i18n';
 import type { ActivityCard, SummaryMetric } from '../types/activity.types';
 
 export function useActivityOverview(selectedDayKey: string): readonly ActivityCard[] {
-  const workoutDay = useWorkoutDay(selectedDayKey, false, 0);
+  const workoutDay = useWorkoutDay(selectedDayKey, false);
   const healthTimeline = useHealthTimeline(true, selectedDayKey, 60, true);
 
   const latestHealthDayKey = useMemo(() => {

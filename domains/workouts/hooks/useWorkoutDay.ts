@@ -6,8 +6,10 @@ import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { useActivityDay } from './useActivityDay';
+import { useWorkoutList } from './useWorkoutList';
+import { workoutToDetail } from '../workoutDetail';
 import type { ExerciseId, RoutineId } from '@/lib/types/branded';
-import type { ExerciseNote, WorkoutLog } from '@/lib/types/fitness';
+import type { ExerciseNote, WorkoutDetail, WorkoutLog } from '@/lib/types/fitness';
 import { useStaleWhileRevalidate } from '@/shared/hooks';
 
 function devLog(event: string, data?: Record<string, unknown>) {
@@ -26,13 +28,14 @@ function noteFromRepo(r: ExerciseNote): NoteDoc {
   return { exerciseId: r.exerciseId, notes: r.notes };
 }
 
-export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _weekOffset = 0, pastDays = 14) {
+export function useWorkoutDay(selectedDayKey: string, plannerVisible = false, pastDays = 14) {
   const userId = useCurrentUserId();
   const { refreshKey: calendarRefreshKey, writeCount: calendarWriteCount } = useSwipeableTab(['fitness_calendar_assignments', 'fitness_routines']);
   const { refreshKey: exerciseRefreshKey, writeCount: exerciseWriteCount } = useSwipeableTab(['fitness_routines', 'fitness_exercises']);
   const { refreshKey: logRefreshKey, writeCount: logWriteCount } = useSwipeableTab(['fitness_workout_logs', 'fitness_exercise_notes']);
   const { refreshKey: routineRefreshKey, writeCount: routineWriteCount } = useSwipeableTab(['fitness_routines']);
   const { refreshKey: workoutRefreshKey, writeCount: workoutWriteCount } = useSwipeableTab(['fitness_workouts', 'fitness_workout_logs']);
+  const { refreshKey: workoutListRefreshKey, writeCount: workoutListWriteCount } = useSwipeableTab(['fitness_workouts']);
   const [initialDayOpenTime] = useState(() => Date.now());
   const dayOpenTimeRef = useRef<number | null>(initialDayOpenTime);
   const prevSessionRequestTimeRef = useRef<number | null>(null);
@@ -115,6 +118,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const prevNotesResult = useStaleWhileRevalidate(useCallback(() => userId && assignment && exerciseIds.length ? workoutRepository.getPreviousNotesForExercises(userId, exerciseIds, selectedDayKey) : Promise.resolve([]), [userId, assignment, exerciseIds, selectedDayKey]), { enabled: Boolean(userId && assignment && exerciseIds.length), userId: userId ?? undefined, queryKey: 'fitness.notes.previous', resourceKey: `${selectedDayKey}:${exerciseIds.join(',')}`, refreshKey: `${logRefreshKey}:${logWriteCount}` });
   const plannerResult = useStaleWhileRevalidate(useCallback(() => userId ? routineRepository.list(userId).then((data) => data.map((r) => ({ id: r.id, name: r.name }))) : Promise.resolve([]), [userId]), { enabled: Boolean(userId && plannerVisible), userId: userId ?? undefined, queryKey: 'fitness.routines.planner', resourceKey: 'all', refreshKey: `${routineRefreshKey}:${routineWriteCount}` });
   const volumeResult = useStaleWhileRevalidate(useCallback(() => userId ? workoutRepository.getVolumeForRange(userId, stripStartKey, stripEndKey) : Promise.resolve([]), [userId, stripStartKey, stripEndKey]), { enabled: Boolean(userId), userId: userId ?? undefined, queryKey: 'fitness.volume.range', resourceKey: `${stripStartKey}:${stripEndKey}`, refreshKey: `${workoutRefreshKey}:${workoutWriteCount}` });
+  const dayWorkoutsResult = useWorkoutList(90, `${workoutListRefreshKey}:${workoutListWriteCount}`, selectedDayKey);
   const assignmentRoutineName = routineNameResult.data;
   const rawLogs = logsResult.data ?? [];
   const rawNotes = notesResult.data ?? [];
@@ -246,6 +250,22 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     [userId, selectedDayKey],
   );
 
+  const handleSaveWorkoutMetadata = useCallback(
+    (workoutId: string, data: { url?: string; lugar?: string }) => {
+      if (!userId) return Promise.resolve(null);
+      return workoutRepository.updateUserMetadata(userId, workoutId, data);
+    },
+    [userId],
+  );
+
+  const handleDeleteWorkout = useCallback(
+    (workoutId: string) => {
+      if (!userId) return Promise.resolve(null);
+      return workoutRepository.deleteWorkout(userId, workoutId);
+    },
+    [userId],
+  );
+
   const handleSaveStepsGoal = useCallback(
     async (value: string) => {
       if (!userId) return;
@@ -266,6 +286,8 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   }, []);
 
   // ── Derived display values ───────────────────────────────────────────
+  const dayWorkouts = useMemo(() => (dayWorkoutsResult.data ?? []).map(workoutToDetail), [dayWorkoutsResult.data]);
+
   const displayContext = assignment && assignmentRoutineName
     ? { routine: { id: assignment.routineId, name: assignmentRoutineName } }
     : assignment === null
@@ -280,11 +302,11 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
 
   const isLoading = assignmentResult.isLoading || routineNameResult.isLoading || exercisesResult.isLoading ||
     logsResult.isLoading || notesResult.isLoading || prevLogsResult.isLoading || prevNotesResult.isLoading ||
-    volumeResult.isLoading || (plannerVisible && plannerResult.isLoading) || activityDay.isLoading;
+    volumeResult.isLoading || dayWorkoutsResult.isLoading || (plannerVisible && plannerResult.isLoading) || activityDay.isLoading;
   const isRefreshing = [assignmentResult, routineNameResult, exercisesResult, logsResult, notesResult,
-    prevLogsResult, prevNotesResult, plannerResult, volumeResult].some((result) => result.isRefreshing) || activityDay.isRefreshing;
+    prevLogsResult, prevNotesResult, plannerResult, volumeResult, dayWorkoutsResult].some((result) => result.isRefreshing) || activityDay.isRefreshing;
   const error = [assignmentResult, routineNameResult, exercisesResult, logsResult, notesResult,
-    prevLogsResult, prevNotesResult, plannerResult, volumeResult].find((result) => result.error)?.error ?? activityDay.error;
+    prevLogsResult, prevNotesResult, plannerResult, volumeResult, dayWorkoutsResult].find((result) => result.error)?.error ?? activityDay.error;
 
   const goalForMonth = healthSetup?.goalForMonth;
   const defaultDailyGoalSteps = healthSetup?.defaultDailyGoalSteps;
@@ -435,10 +457,13 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     routineId,
     plannerLoading: plannerVisible && plannerResult.isLoading,
     plannerRoutines,
+    dayWorkouts,
     handleLog,
     handleSaveNote,
     handleAssignRoutine,
     handleUnassignDay,
+    handleSaveWorkoutMetadata,
+    handleDeleteWorkout,
     resetDayOpenProbe: () => { dayOpenTimeRef.current = Date.now(); },
   };
 }

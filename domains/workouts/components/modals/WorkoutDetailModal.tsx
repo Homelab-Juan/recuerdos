@@ -7,12 +7,14 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { useTheme } from '@/shared/ui/theme';
-import { useWorkoutDetail } from '@/domains/workouts/hooks';
+import type { WorkoutDetail } from '@/lib/types/fitness';
 
 interface WorkoutDetailModalProps {
   visible: boolean;
-  workoutId: string;
+  workout: WorkoutDetail | null;
   onClose: () => void;
+  onSaveMetadata?: (data: { url?: string; lugar?: string }) => Promise<unknown>;
+  onDelete?: () => Promise<unknown>;
 }
 
 function formatHeaderDate(timestamp: number): string {
@@ -51,8 +53,10 @@ function extractYouTubeVideoId(url: string): string | null {
 
 export function WorkoutDetailModal({
   visible,
-  workoutId,
+  workout,
   onClose,
+  onSaveMetadata,
+  onDelete,
 }: WorkoutDetailModalProps) {
   const { showConfirm } = useConfirm();
   // useTheme remainder: ActivityIndicator `color` takes a JS string.
@@ -68,8 +72,6 @@ export function WorkoutDetailModal({
   const verticalPadding = 12;
   const sheetWidth = Math.min(560, Math.max(280, windowWidth - horizontalPadding * 2));
   const maxAvailableHeight = Math.max(240, windowHeight - 24);
-
-  const { workout, saveUserMetadata, removeWorkout } = useWorkoutDetail(workoutId);
 
   useEffect(() => {
     if (workout && visible) {
@@ -127,10 +129,10 @@ export function WorkoutDetailModal({
   };
 
   const handleSave = async () => {
-    if (!workout) return;
+    if (!workout || !onSaveMetadata) return;
     setIsSaving(true);
     try {
-      await saveUserMetadata({
+      await onSaveMetadata({
         url: editingUrl || undefined,
         lugar: editingLugar || undefined,
       });
@@ -148,7 +150,7 @@ export function WorkoutDetailModal({
       confirmLabel: t('healthWorkouts.delete_workout'),
       destructive: true,
       onConfirm: async () => {
-        await removeWorkout();
+        await onDelete?.();
         onClose();
       },
     });

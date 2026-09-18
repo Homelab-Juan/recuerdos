@@ -7,25 +7,12 @@ import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
 import { Badge, Body, Button, Caption, Card, IconButton, Input, ThemedCard, TitleM } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
-import { dayKeyToDate, getTodayKey } from '@/shared/utils/dateUtils';
+import { getTodayKey } from '@/shared/utils/dateUtils';
 import { formatNumber } from '@/shared/utils/numberUtils';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { Pencil, X } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-
-function getWeekOffsetFromDayKey(dayKey: string): number {
-  const selected = dayKeyToDate(dayKey);
-  const today = new Date();
-  const getMonday = (d: Date) => {
-    const monday = new Date(d);
-    monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-    monday.setHours(0, 0, 0, 0);
-    return monday;
-  };
-  const diffMs = getMonday(selected).getTime() - getMonday(today).getTime();
-  return Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
-}
 
 export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: React.RefObject<unknown> }) {
   const { showConfirm } = useConfirm();
@@ -36,7 +23,6 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
   const [stepsGoalEditValue, setStepsGoalEditValue] = useState('');
   const [pastDays, setPastDays] = useState(14);
 
-  const weekOffset = useMemo(() => getWeekOffsetFromDayKey(selectedDayKey), [selectedDayKey]);
   const extendPast = useCallback(() => setPastDays((prev) => prev + 14), []);
 
   const {
@@ -66,8 +52,13 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
     handleSaveNote,
     handleAssignRoutine,
     handleUnassignDay,
+    dayWorkouts,
+    handleSaveWorkoutMetadata,
+    handleDeleteWorkout,
     resetDayOpenProbe,
-  } = useWorkoutDay(selectedDayKey, plannerVisible, weekOffset, pastDays);
+  } = useWorkoutDay(selectedDayKey, plannerVisible, pastDays);
+
+  const selectedWorkout = selectedWorkoutId ? dayWorkouts.find((w) => w.id === selectedWorkoutId) ?? null : null;
 
   useEffect(() => {
     const syncCurrentDay = () => {
@@ -242,7 +233,7 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
             </ThemedCard>
           ) : null}
 
-          <WorkoutsCard dayKey={selectedDayKey} hideWhenEmpty onWorkoutPress={setSelectedWorkoutId} />
+          <WorkoutsCard dayKey={selectedDayKey} hideWhenEmpty onWorkoutPress={(workout) => setSelectedWorkoutId(workout.id)} />
 
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}
 
@@ -311,9 +302,11 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
       />
 
       <WorkoutDetailModal
-        visible={selectedWorkoutId !== null}
-        workoutId={selectedWorkoutId ?? ''}
+        visible={selectedWorkout !== null}
+        workout={selectedWorkout}
         onClose={() => setSelectedWorkoutId(null)}
+        onSaveMetadata={selectedWorkout ? (data) => handleSaveWorkoutMetadata(selectedWorkout.id, data) : undefined}
+        onDelete={selectedWorkout ? () => handleDeleteWorkout(selectedWorkout.id) : undefined}
       />
     </>
   );
