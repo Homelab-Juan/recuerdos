@@ -19,8 +19,7 @@ import { InjectionCycleCard } from './components/history/InjectionCycleCard';
 import { devHealthLog } from './devLog';
 import { EntryEditModal } from './components/editors/EntryEditModal';
 import { InjectionDayEditor } from './components/editors/InjectionDayEditor';
-import { useHealthTimeline, useHealthHistorySetup, useHealthHistoryMutations } from './hooks/useHealthTimeline';
-import { useInjectionCycle } from './hooks/useInjectionCycle';
+import { useHealthTimeline } from './hooks/useHealthTimeline';
 import type { HealthHistoryTab } from './types/health.types';
 import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants/healthDefaults';
 import { measurementCountLabel } from './healthFormatting';
@@ -34,34 +33,34 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const router = useRouter();
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-  // Setup + timeline reads and all persistence live in hooks (S-A §3.2);
-  // writes refresh via the hooks' useSwipeableTab subscriptions, so the
-  // screen keeps no manual refresh counter.
-  const { setup, isLoading: isSetupLoading } = useHealthHistorySetup();
-  const {
-    deleteHistoryEvent,
-    deleteInjectionCycle,
-    updateHistoryEvent,
-    getHistoryEvent,
-    createCycleDayEvent,
-    deleteCycleDayEvent,
-  } = useHealthHistoryMutations();
-
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
   const [editingWeight, setEditingWeight] = React.useState<null | { id: HealthEventId; dayKey: string; weight: string; note: string }>(null);
   const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: HealthEventId; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
   const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: HealthEventId; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
   const [editingInjection, setEditingInjection] = React.useState<null | { id: HealthEventId; dayKey: string; medication: string; doseMg: string; site: string }>(null);
   const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: HealthEventId; cycleDay: number } | null>(null);
-  const hasMedicationTracking = setup?.medication !== 'none';
 
-  const { weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles, isLoading: isTimelineLoading, isRefreshing: isTimelineRefreshing } = useHealthTimeline(
-    Boolean(setup?.isConfigured),
-    todayKey,
-    140,
-    hasMedicationTracking,
-  );
-  const { selectedCycleDay, selectedCycle } = useInjectionCycle(editingCycle);
+  // Setup + timeline reads, the cycle-day editor and all persistence live in
+  // the one timeline hook; writes refresh via the hook's useSwipeableTab +
+  // write-counter subscriptions, so the screen keeps no manual refresh counter.
+  const {
+    setup,
+    weightHistory,
+    measurementHistory,
+    healthMeasurementHistory,
+    injectionCycles,
+    selectedCycleDay,
+    selectedCycle,
+    isLoading: isTimelineLoading,
+    isRefreshing: isTimelineRefreshing,
+    deleteHistoryEvent,
+    deleteInjectionCycle,
+    updateHistoryEvent,
+    getHistoryEvent,
+    createCycleDayEvent,
+    deleteCycleDayEvent,
+  } = useHealthTimeline(null, { days: 365 }, editingCycle);
+  const hasMedicationTracking = setup?.medication !== 'none';
 
   const sideEffectOptions = DEFAULT_SIDE_EFFECTS as readonly string[];
   const medicationOptions = DEFAULT_MEDICATIONS as readonly string[];
@@ -94,14 +93,14 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   React.useEffect(() => {
     if (!__DEV__) return;
     devHealthLog('history_query_state', {
-      setupState: isSetupLoading ? 'loading' : setup === null ? 'null' : 'ready',
+      setupState: setup === undefined ? 'loading' : 'ready',
       isConfigured: setup?.isConfigured,
       refDataState: 'ready',
       timelineState: isTimelineLoading ? 'loading' : 'ready',
       isRefreshing: isTimelineRefreshing,
       activeTab,
     });
-  }, [setup, isSetupLoading, isTimelineLoading, isTimelineRefreshing, activeTab]);
+  }, [setup, isTimelineLoading, isTimelineRefreshing, activeTab]);
 
   const onConfirmDelete = React.useCallback((onConfirm: () => void) => {
     showConfirm({
@@ -134,7 +133,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     setEditingHealthMeasurement({ id: item.eventId as HealthEventId, type: item.type, occurredAt: item.occurredAt, values, note: item.note ?? '' });
   };
 
-  if (isSetupLoading) {
+  if (setup === undefined) {
     return <ScreenSkeleton rows={4} />;
   }
 

@@ -17,12 +17,12 @@ describe('useHealthTimeline — local-first tab reactivity regression', () => {
     expect(src).not.toContain("from '@/lib/convex/queries'");
   });
 
-  it('keys snapshots by enabled state and all timeline parameters', () => {
+  it('keys snapshots by tracker selection and range (the new (trackerId, range) contract)', () => {
     const src = fs.readFileSync(USE_HEALTH_TIMELINE_FILE, 'utf-8');
     expect(src).toContain("useQueryRuntime");
-    expect(src).toContain('health.timeline:v1:enabled=${enabled}&day=${todayKey}&limit=${limit}&injections=${includeInjectionCycles}');
+    expect(src).toContain('health.timeline:v1:tracker=${trackerId ?? \'all\'}&days=${rangeDays}&day=${todayKey}');
     expect(src).toContain('data !== undefined && snapshot?.isRefreshing === true');
-    expect(src).toContain('isLoading: enabled && (snapshot === undefined');
+    expect(src).toContain('isLoading: snapshot === undefined || (data === undefined && snapshot.isRefreshing)');
     expect(src).toContain("queryRuntime.invalidate({ key: runtimeKey })");
   });
 });

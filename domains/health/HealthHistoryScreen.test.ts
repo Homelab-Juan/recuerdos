@@ -17,10 +17,10 @@ describe('HealthHistoryScreen persistence behind the timeline hook (S-A §3.2)',
     expect(screen).not.toMatch(/useHealthTimeline\([\s\S]*?,\s*localRefresh/);
   });
 
-  it('consumes setup and mutations from the timeline hook module', () => {
-    expect(screen).toContain('useHealthHistorySetup()');
-    expect(screen).toContain('useHealthHistoryMutations()');
-    expect(hook).toContain('export function useHealthHistorySetup()');
-    expect(hook).toContain('export function useHealthHistoryMutations()');
+  it('consumes setup, cycle-day editor and mutations from the collapsed timeline hook', () => {
+    expect(screen).toContain('useHealthTimeline(');
+    expect(hook).toContain('export function useHealthTimeline(');
+    expect(hook).toContain('deleteCycleDayEvent');
+    expect(hook).toContain('selectedCycleDay');
   });
 });
