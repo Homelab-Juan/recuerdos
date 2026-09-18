@@ -75,7 +75,7 @@ renamed `useRoutines`), `useExerciseProgress` (timeseries),
 
 ## Sub-batches (each independently shippable, gate after each)
 
-### A — workout-day hook collapse + screen
+### A — workout-day hook collapse + screen — DONE `c926ef48`
 1. `useWorkoutDay(selectedDayKey, plannerVisible = false, pastDays = 14)` —
    drop dead `_weekOffset` (fitness.md §6 Q8: confirmed unused); keep the five
    narrow `useSwipeableTab` per-entity scopes and the `./useActivityDay`
@@ -90,7 +90,7 @@ renamed `useRoutines`), `useExerciseProgress` (timeseries),
 5. Update `WorkoutsScreen` (drop `weekOffset`) and `useActivityOverview`
    (`useWorkoutDay(selectedDayKey, false)`).
 
-### B — routine-library management hook
+### B — routine-library management hook — DONE `d2f803bc`
 REWRITE `useRoutines` → `useRoutineLibrary`: routine list + selected-routine
 exercises read (narrow `useSwipeableTab(['fitness_routines','fitness_exercises'])`)
 + form/mutation callbacks (create/rename/delete routine; add/save-edit/
@@ -99,13 +99,13 @@ one management hook; public return shape preserved so the screen is a thin
 consumer. (Renames the export; keep a `useRoutines` alias only if a test
 references the old name — check first.)
 
-### C — timeseries `useExerciseProgress` + KEEP plan-vs-actual
+### C — timeseries `useExerciseProgress` + KEEP plan-vs-actual — DONE `401d993c`
 `useWorkoutTimeSeries` → `useExerciseProgress(exerciseId?)`: reads
 `useWorkoutList` shared snapshot → `toWorkoutSeries` (pure, unchanged).
 `WorkoutTimeSeriesView` consumes it. `usePlanVsActualHeatmap` untouched (KEEP).
 Delete `useWorkoutTimeSeries.ts`; update `workouts/hooks/index.ts`.
 
-### D — desktop/mobile renditions + final axe
+### D — desktop/mobile renditions + final axe — DONE `9c8a77de`
 Per §2.3 table: Day — desktop day column + routine-library side panel /
 mobile day-first inline; Plan-vs-actual — desktop full heatmap / mobile
 week-strip + summary (verify existing `useWideLayout` split); Timeseries —
@@ -120,4 +120,38 @@ pre-existing warnings OK); vitest — no new failure vs `fitness/baseline.txt`
 modern/modern-dark = 14 runs, 0 violations.
 
 ## Deviations from plan (recorded here as they arise)
-(none yet)
+
+- **A — test-contract updates (4 files)**: `useWorkoutDay.runtime.test.ts`
+  gains a `listWorkouts` repository mock (the hook now reads the day's
+  ingested workouts); `WorkoutsScreen.test.ts` assertions re-pointed at the
+  new wiring (`dayWorkouts`, `selectedWorkout` prop, mutation callbacks);
+  `WorkoutDetailModal.test.ts` re-written against the props contract
+  (`workout` object + `onSaveMetadata`/`onDelete`); `postWriteReloads.test.ts`
+  source-reads re-pointed from `useWorkoutDetail.ts`/`useWorkoutTimeSeries.ts`
+  to `useWorkoutDay.ts`/`useRoutineLibrary.ts` and its scope assertion now
+  names the 2-table volume scope. All 15 pre-existing failures unchanged.
+- **B — rename executed as file + export rename**: `git mv`
+  `useRoutines.ts` → `useRoutineLibrary.ts` + export rename + barrel +
+  `RoutinesScreen` call sites + the 2 test source-read paths. No `useRoutines`
+  alias left behind — no test referenced the old name (checked first, per the
+  sub-batch note).
+- **D — plan-vs-actual: verified, no change**: the existing `useWideLayout`
+  split already renders the full heatmap on desktop and the week-strip +
+  summary on mobile; sub-batch D confirmed it against the §2.3 table and
+  changed nothing.
+- **D — a11y floor fixes forced by the side panel**: the desktop two-column
+  layout (`WorkoutsRoutinesScreen`) puts `RoutinesScreen` in a visible side
+  panel; its inline `ExerciseForm` was previously hidden inside an inert
+  `SwipeableTabs` pane, so its unlabeled fields became axe-visible
+  (`label` × 3 on `/workouts`). Fixes: (1) shared `Input` now maps its
+  `label` prop to `accessibilityLabel` (→ `aria-label`) — the `label` was
+  always rendered as plain text, never a DOM label; (2) `ExerciseForm` adds
+  explicit `accessibilityLabel` to the name input, the notes input, and the
+  `Switch` (RNW renders `Switch` as a hidden checkbox). No new i18n strings
+  needed (reuses `exercise_form.*`); one new string for the timeseries mobile
+  selector: `workouts.timeseries_select_workout` (es "Elegir entreno" /
+  en "Choose workout").
+- **D — known latent issue (flagged, not fixed)**: `CreateRoutineModal`'s
+  name `Input` has no `label` prop; when the sheet is opened it would fail
+  axe `label`. Not in any axe-gated state (modals closed) and outside D's
+  scope — candidate for the final nav/axe sweep batch.

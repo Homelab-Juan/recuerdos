@@ -39,8 +39,20 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
   Gates green: tsc 0, lint clean (2 pre-existing warnings), vitest 15 failed /
   1976 passed (1991) — same 10 files as pre-change baseline, axe 14/14 runs
   0 violations.
-- [ ] Fitness — in progress (see "In progress")
-- [ ] Health — not started
+- [x] Fitness — done 2026-09-18 on `frontend-rebuild-fitness`:
+  - `c926ef48` A — workout-day hook collapse + props-driven detail modal
+  - `d2f803bc` B — `useRoutines` → `useRoutineLibrary` management hook
+  - `401d993c` C — `useWorkoutTimeSeries` → `useExerciseProgress` on shared
+    `useWorkoutList` snapshot; `usePlanVsActualHeatmap` kept
+  - `9c8a77de` D — desktop two-column day+library, timeseries mobile selector,
+    a11y labels (shared `Input` `label`→`accessibilityLabel`, `ExerciseForm`)
+  Gates green at `9c8a77de`: tsc 0, lint clean (2 pre-existing warnings),
+  vitest 15 failed / 1976 passed (1991) — same 10 files as baseline, axe
+  14/14 runs 0 violations. Final hook surface: `useWorkoutDay`,
+  `useRoutineLibrary`, `useExerciseProgress`, `usePlanVsActualHeatmap` + shared
+  `useWorkoutList` + composable `useActivityDay`. Dropped: `useWorkoutDetail`,
+  `useWorkoutTimeSeries`.
+- [ ] Health — in progress (see "In progress")
 - [ ] Finance (sliced per plan §6) — not started
 - [ ] Home/Activity — not started
 - [ ] Social/Settings — not started
@@ -48,18 +60,22 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
 
 ## In progress
 
-Fitness batch, branch `frontend-rebuild-fitness` (create from
-`frontend-rebuild-foundation`; Foundation never merged/pushed).
+Health batch, branch `frontend-rebuild-health` (create from
+`frontend-rebuild-foundation`; Foundation never merged/pushed; the Fitness
+branch stays unmerged — each batch branches from Foundation).
 Single next action for a cold session:
-1. Read `docs/architecture/FRONTEND_REBUILD_PLAN.md` §6 (Fitness slice) and
-   this STATE file; create `docs/tasks/frontend-rebuild/fitness/01-fitness.md`
-   from the plan's Fitness scope.
-2. Capture the pre-change baselines on the fresh branch: `npx tsc --noEmit`,
-   `npm run lint`, and `node scripts/rebuild-gate.mjs fitness --capture`
-   (writes `docs/tasks/frontend-rebuild/fitness/baseline.txt` from the live
-   vitest run — must equal the Foundation baseline: 15 failed / same 10 files).
-3. Implement the first Fitness sub-batch per the task doc, then verify with
-   `node scripts/rebuild-gate.mjs fitness --axe` (tsc + lint + vitest-diff +
+1. Read `docs/architecture/FRONTEND_REBUILD_PLAN.md` §2.4 (Health slice),
+   `docs/architecture/health.md`, and this STATE file; create
+   `docs/tasks/frontend-rebuild/health/01-health.md` from the plan's Health
+   scope (same shape as `fitness/01-fitness.md`: hook verdicts, sub-batches,
+   gates, deviations).
+2. Create `frontend-rebuild-health` from `frontend-rebuild-foundation`;
+   capture the pre-change baseline:
+   `node scripts/rebuild-gate.mjs health --capture` (writes
+   `docs/tasks/frontend-rebuild/health/baseline.txt` — must equal the
+   Foundation baseline: 15 failed / same 10 files).
+3. Implement the first Health sub-batch per the task doc, then verify with
+   `node scripts/rebuild-gate.mjs health --axe` (tsc + lint + vitest-diff +
    the 7 gate routes × modern/modern-dark, 0 violations).
 
 Foundation review gate (before Fitness work starts): an independent review

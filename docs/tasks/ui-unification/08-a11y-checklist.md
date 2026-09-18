@@ -81,7 +81,7 @@ data; see task 14 doc).
   was needed. Axe contrast checks pass in both themes.
 - [x] i18n: all strings added to `i18n/es.ts` + `i18n/en.ts` (`workouts.timeseries_*`); no
   hardcoded user-facing copy.
-- [x] Local-first: reads go `route → WorkoutTimeSeriesView → useWorkoutTimeSeries →
+- [x] Local-first: reads go `route → WorkoutTimeSeriesView → useExerciseProgress →
   workoutRepository.listWorkouts → SQLite`; repositories import no `convex/`; the view renders its
   empty/loaded state without waiting for auth/network/sync.
 
