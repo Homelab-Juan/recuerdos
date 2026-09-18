@@ -11,7 +11,7 @@ describe('Recurrentes screen contract', () => {
     // already exists; confirming delegates to drawDownFromReserve (never an
     // automatic post).
     expect(SOURCE).toContain('drawDownFromReserve')
-    expect(SOURCE).toContain('useWealthManagement')
+    expect(SOURCE).toContain('useWealthOverview')
     expect(SOURCE).toContain('useTransactions')
     expect(SOURCE).toContain('drawOfferFor')
     expect(SOURCE).toContain('finance.recurring_draw_down')

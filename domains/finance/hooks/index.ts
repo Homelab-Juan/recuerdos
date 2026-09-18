@@ -17,7 +17,6 @@ export type { EligibleGoalRecurring, RecurringYearGrid, YearlyLoansSummary } fro
 export { useCategoryForm } from './useCategoryForm';
 export { defaultMonthKey, toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
 export type { UseFinanceDashboardReturn } from './useFinanceDashboard';
-export { useFinanceGoals, useFinanceGoalsProgress } from './useFinanceGoals';
 export { useYearGridCreate } from './useYearGridCreate';
 export type {
   UseYearGridCreateReturn,
@@ -128,8 +127,17 @@ export type { ReceiptExtractionState, UseReceiptExtractionReturn } from './useRe
 export { useOpenBillingCycles } from './useOpenBillingCycles';
 export type { OpenBillingCycleRow } from './useOpenBillingCycles';
 export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries';
-export { GENERAL_SAVINGS_GOAL_ID, createWealthManagementPrewarmJob, isGeneralSavingsGoal, useWealthManagement } from './useWealthManagement';
-export type { GoalProgress } from './useWealthManagement';
+export { createWealthPrewarmJobs, useWealthOverview } from './useWealthOverview';
+export { GENERAL_SAVINGS_GOAL_ID, isGeneralSavingsGoal } from './wealthGoalShared';
+export type { GoalProgress } from './wealthGoalShared';
+export { useWealthGoals, createWealthGoalsPrewarmJob, WEALTH_GOALS_SCOPES } from './useWealthGoals';
+export type { WealthGoalsRead } from './useWealthGoals';
+export { useWealthFunds, createWealthFundsPrewarmJob, WEALTH_FUNDS_SCOPES } from './useWealthFunds';
+export type { WealthFundsRead } from './useWealthFunds';
+export { useWealthInvestments, createWealthInvestmentsPrewarmJob, WEALTH_INVESTMENTS_SCOPES } from './useWealthInvestments';
+export type { WealthInvestmentsRead } from './useWealthInvestments';
+export { useWealthSavings, createWealthSavingsPrewarmJob, WEALTH_SAVINGS_SCOPES } from './useWealthSavings';
+export type { WealthSavingsRead } from './useWealthSavings';
 export { useAnnualProvisioning } from './useAnnualProvisioning';
 export type { AnnualProvisioning } from './useAnnualProvisioning';
 export { useEmergencyWithdrawal } from './useEmergencyWithdrawal';

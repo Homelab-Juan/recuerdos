@@ -17,7 +17,7 @@ import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive, CalendarClock, GripVertical, PiggyBank, TrendingUp } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal, EmergencyFundDetailSheet, EmergencyFundTopUpSheet, EmergencyWithdrawalSheet, GoalContributionSheet } from '@/domains/finance/components'
 import { useAccounts, useGoalForm, usePersistedOrder, useWealthAllocationPriority, useRecurringsView, useTransactions } from '@/domains/finance/hooks'
-import { isGeneralSavingsGoal, useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
+import { isGeneralSavingsGoal, useWealthOverview, type GoalProgress } from '@/domains/finance/hooks'
 import type { EmergencyFundAccountSelection, ReserveSummary, GoalPurpose, TransactionRow } from '@/lib/types/finance'
 import { reservePaceForTarget } from '@/lib/finance/annualProvisioning'
 import { drawdownOfferFor, formatFinanceAmount, provisioningFlagFor } from '@/domains/finance/utils'
@@ -59,7 +59,7 @@ export function WealthScreen() {
   const isDesktop = wide && !singleColumn
   const isSummary = !wide && !singleColumn
   const [showFull, setShowFull] = useState(false)
-    const { goals, assets, groups, assetContributions, reserves, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, createReserve, topUpEmergencyFund, drawDownFromReserve, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthManagement()
+    const { goals, assets, groups, assetContributions, reserves, savingsAccounts, availableSavingsAccounts, wealthTotals, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal, createReserve, topUpEmergencyFund, drawDownFromReserve, updateEmergencyFund, deactivateEmergencyFund, contributeToGoal } = useWealthOverview()
     useEffect(() => {
       if (!readyMarked.current && !isLoading) {
         readyMarked.current = true

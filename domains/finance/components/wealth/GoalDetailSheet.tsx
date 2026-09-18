@@ -4,7 +4,7 @@ import { DataCard } from '@/shared/ui/components/DataCard'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import { formatFinanceAmount } from '../../utils'
-import type { GoalProgress } from '../../hooks/useWealthManagement'
+import type { GoalProgress } from '../../hooks/wealthGoalShared'
 
 type GoalDetailSheetProps = {
   visible: boolean

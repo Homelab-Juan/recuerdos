@@ -9,7 +9,7 @@ describe('post-write reload contract', () => {
     const transactions = source('useTransactions.ts');
     const routines = fs.readFileSync(path.resolve(__dirname, '../../routines/hooks/useRoutineLibrary.ts'), 'utf8');
     const workouts = fs.readFileSync(path.resolve(__dirname, '../../workouts/hooks/useWorkoutDay.ts'), 'utf8');
-    const wealth = source('useWealthManagement.ts');
+    const wealth = source('useWealthOverview.ts');
 
     expect(transactions).not.toMatch(/repository\.(create|update|deleteTransaction)[\s\S]{0,180}?await load\(\)/);
     expect(routines).not.toMatch(/await load\(\)|refreshExercises|exerciseRefreshKey/);
@@ -19,26 +19,32 @@ describe('post-write reload contract', () => {
 
   it('retains scoped invalidation and guards snapshots', () => {
     expect(source('useTransactions.ts')).toContain("useSwipeableTab(['finance_transactions', 'finance_split_items', 'share_grants'])");
-    expect(source('useWealthManagement.ts')).toMatch(
-      /useWriteCount\(\[\s*'finance_wealth_allocations',\s*'finance_investment_groups',\s*'finance_investment_assets',\s*'finance_goals',\s*'finance_transactions',\s*'share_grants',\s*'finance_emergency_funds',\s*'finance_emergency_fund_allocations',\s*\]\)/,
-    );
+    // Wealth is now FOUR per-entity reads, each with its own NARROW write
+    // scope: a single-entity write re-reads only that entity.
+    expect(source('useWealthGoals.ts')).toContain("useWriteCount([...WEALTH_GOALS_SCOPES])");
+    expect(source('useWealthGoals.ts')).toContain("['finance_goals', 'finance_wealth_allocations', 'share_grants']");
+    expect(source('useWealthFunds.ts')).toContain("useWriteCount([...WEALTH_FUNDS_SCOPES])");
+    expect(source('useWealthFunds.ts')).toContain("['finance_emergency_funds', 'finance_emergency_fund_allocations', 'share_grants']");
+    expect(source('useWealthInvestments.ts')).toContain("useWriteCount([...WEALTH_INVESTMENTS_SCOPES])");
+    expect(source('useWealthInvestments.ts')).toContain("['finance_investment_groups', 'finance_investment_assets', 'finance_wealth_allocations', 'finance_accounts', 'share_grants']");
+    expect(source('useWealthSavings.ts')).toContain("useWriteCount([...WEALTH_SAVINGS_SCOPES])");
+    expect(source('useWealthSavings.ts')).toContain("'finance_emergency_fund_allocations'");
     expect(fs.readFileSync(path.resolve(__dirname, '../../routines/hooks/useRoutineLibrary.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_routines', 'fitness_exercises'])");
     expect(fs.readFileSync(path.resolve(__dirname, '../../workouts/hooks/useWorkoutDay.ts'), 'utf8')).toContain("useSwipeableTab(['fitness_workouts', 'fitness_workout_logs'])");
-    // useTransactions is snapshot-guarded through the shared query runtime
-    // (no manual load(), so no requestId guard); useWealthManagement keeps its.
+    // Every wealth read is snapshot-guarded through the shared query runtime.
     expect(source('useTransactions.ts')).toContain('useQueryRuntime<TransactionRow[]>');
-    expect(source('useWealthManagement.ts')).toContain('requestId');
+    expect(source('useWealthGoals.ts')).toContain('useQueryRuntime<WealthGoalsRead>');
   });
 
   it('keeps initial loading separate from background refreshing for wealth data', () => {
-    const wealth = source('useWealthManagement.ts');
-
-    expect(wealth).toContain('const [isLoading, setIsLoading] = useState(true)');
-    expect(wealth).toContain('const [isRefreshing, setIsRefreshing] = useState(false)');
-    expect(wealth).toContain('setIsRefreshing(true)');
-    expect(wealth).toContain('setIsRefreshing(false)');
-    expect(wealth).not.toContain('setIsLoading(true)');
-    expect(wealth).toContain('isLoading, isRefreshing, reload: load');
-    expect(wealth).toMatch(/if \(currentRequest === requestId\.current\) \{\s*setIsLoading\(false\)\s*setIsRefreshing\(false\)/);
+    // Per-entity: isLoading only until the first read lands; isRefreshing
+    // for every background refetch; the overview composes both surfaces.
+    for (const file of ['useWealthGoals.ts', 'useWealthFunds.ts', 'useWealthInvestments.ts', 'useWealthSavings.ts']) {
+      const entity = source(file);
+      expect(entity).toContain('isLoading: snapshot?.data === undefined');
+      expect(entity).toContain('isRefreshing: Boolean(snapshot?.isRefreshing)');
+    }
+    expect(source('useWealthOverview.ts')).toContain('isLoading:');
+    expect(source('useWealthOverview.ts')).toContain('isRefreshing:');
   });
 });

@@ -11,7 +11,7 @@ describe('FinanceShell persistent routing contract', () => {
     expect(SOURCE).toContain('createNextRouteWarmJobs');
     expect(SOURCE).toContain('queryRuntime.prewarm(jobs, { concurrency: 1 })');
     expect(SOURCE).toContain('createBudgetTreePrewarmJob');
-    expect(SOURCE).toContain('createWealthManagementPrewarmJob');
+    expect(SOURCE).toContain('createWealthPrewarmJobs');
     expect(SOURCE).toContain('createPlanningPrewarmJobs');
     expect(SOURCE).toContain('createVisibleAccountsPrewarmJob');
     expect(SOURCE).toContain('Do not mount an invisible route');

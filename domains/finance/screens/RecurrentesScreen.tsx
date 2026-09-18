@@ -33,7 +33,7 @@ import {
   RecurringFormModal,
   RecurringsScreenFab,
 } from '../components';
-import { useFinancePlanningData, useRecurringForm, useRecurringsView, useWealthManagement, useTransactions, type RecurringYearGrid } from '../hooks';
+import { useFinancePlanningData, useRecurringForm, useRecurringsView, useWealthOverview, useTransactions, type RecurringYearGrid } from '../hooks';
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
@@ -570,7 +570,7 @@ export function RecurrentesScreen() {
   const dragGuardRef = useRef(false);
   // Draw-down offer (Scope 2, Open Q1b): a provisioning recurring whose
   // installment the user has already paid can be drawn from the reserve.
-  const { reserves, drawDownFromReserve } = useWealthManagement();
+  const { reserves, drawDownFromReserve } = useWealthOverview();
   const { transactions: planningTransactions } = useTransactions({});
   const provisioningReserve = reserves.find((reserve) => reserve.fund.kind === 'provisioning')?.fund ?? null;
   const provisioningIds = useMemo(() => {

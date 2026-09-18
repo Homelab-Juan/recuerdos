@@ -21,7 +21,7 @@ import { useCurrentUserId } from '@/lib/auth';
 import { defaultMonthKey } from './hooks/useFinanceDashboard';
 import { createBudgetTreePrewarmJob } from './hooks/useBudgetTree';
 import { createPlanningPrewarmJobs } from './hooks/useFinanceScreenData';
-import { createWealthManagementPrewarmJob } from './hooks/useWealthManagement';
+import { createWealthPrewarmJobs } from './hooks/useWealthOverview';
 import { createVisibleAccountsPrewarmJob } from './hooks/useFinanceSharing';
 import { useActiveBudgetRow } from './hooks/useBudgets';
 
@@ -30,7 +30,7 @@ function createNextRouteWarmJobs(pathname: string, userId: string, activeBudgetI
     case '/finance':
       return activeBudgetId ? [createBudgetTreePrewarmJob(userId, defaultMonthKey(), activeBudgetId)] : [];
     case '/finance/budget':
-      return [createWealthManagementPrewarmJob(userId)];
+      return createWealthPrewarmJobs(userId);
     case '/finance/wealth':
       return createPlanningPrewarmJobs(userId);
     case '/finance/recurrentes':

@@ -6,7 +6,7 @@ const SOURCE = fs.readFileSync(path.resolve(__dirname, 'WealthScreen.tsx'), 'utf
 
 describe('Wealth screen contract', () => {
   it('uses domain hooks and dedicated management sections', () => {
-    expect(SOURCE).toContain('useWealthManagement')
+    expect(SOURCE).toContain('useWealthOverview')
     expect(SOURCE).toContain('GoalFormModal')
     expect(SOURCE).toContain('GoalDetailSheet')
     expect(SOURCE).toContain('setEditingGoal')
