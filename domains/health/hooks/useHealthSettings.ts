@@ -182,6 +182,204 @@ export function useHealthSettings() {
     setMeasurementFields(nextMeasurementFields);
   }, [setup]);
 
+  // Per-tracker form mutations (plan 01-health.md sub-batch C): each tracker
+  // type owns its ensure-exists (unique-violation re-read of the race winner)
+  // plus its config write over trackerRepository; handleSaveSetup composes
+  // them. Cycle params live in the medication tracker config (intervalDays).
+
+  const saveWeightConfig = useCallback(async (params: {
+    weight: number;
+    goalWeight: number;
+    lossRate: number;
+    startDayKey: string;
+    now: number;
+  }) => {
+    if (!userId) return;
+    let tracker = (await trackerRepository.list(userId, { type: 'weight' }))[0];
+    let fresh = false;
+    if (!tracker) {
+      try {
+        tracker = (await trackerRepository.create({
+          userId, type: 'weight', name: 'Weight', enabled: true, sortOrder: 0,
+          config: { unit: 'kg' },
+        })).data;
+        fresh = true;
+      } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+        tracker = (await trackerRepository.list(userId, { type: 'weight' }))[0];
+        if (!tracker) throw err;
+      }
+    }
+    if (!fresh) {
+      await trackerRepository.update(tracker.id, {
+        enabled: true,
+        config: { ...(tracker.config as Record<string, unknown> ?? {}), unit: 'kg' },
+      });
+    }
+
+    const weightEvents = await eventRepository.listByTracker(userId, tracker.id, { limit: 1 });
+    const latestWeightEvent = weightEvents.find((e) => {
+      const data = (e.data ?? {}) as unknown as Record<string, unknown>;
+      return data.entryType === 'weight' && typeof data.weight === 'number';
+    });
+    const lwv = latestWeightEvent
+      ? ((latestWeightEvent.data ?? {}) as unknown as Record<string, unknown>).weight as number | undefined
+      : undefined;
+    const shouldInsertWeight = lwv === undefined || Math.abs(lwv - params.weight) > 0.0001;
+
+    if (shouldInsertWeight) {
+      await eventRepository.create({
+        userId,
+        trackerId: tracker.id,
+        trackerType: 'weight',
+        occurredAt: params.now,
+        dayKey: params.startDayKey,
+        data: { entryType: 'weight' as const, weight: params.weight } as import('@/lib/types/health').HealthEventData,
+        source: 'setup',
+      });
+    }
+
+    const weightConfig = {
+      ...(tracker.config as Record<string, unknown> ?? {}),
+      unit: 'kg',
+      goalWeight: params.goalWeight > 0 ? params.goalWeight : undefined,
+      desiredLossRate: params.lossRate > 0 ? params.lossRate : undefined,
+    };
+    await trackerRepository.update(tracker.id, {
+      enabled: true,
+      config: weightConfig,
+    });
+  }, [userId]);
+
+  const saveStepsConfig = useCallback(async () => {
+    if (!userId) return;
+    let tracker = (await trackerRepository.list(userId, { type: 'steps' }))[0];
+    let fresh = false;
+    if (!tracker) {
+      try {
+        tracker = (await trackerRepository.create({
+          userId, type: 'steps', name: 'Steps', enabled: true, sortOrder: 1,
+          config: { defaultDailyGoalSteps: 10000 },
+        })).data;
+        fresh = true;
+      } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+        tracker = (await trackerRepository.list(userId, { type: 'steps' }))[0];
+        if (!tracker) throw err;
+      }
+    }
+    if (!fresh) {
+      const rawStepsConfig = (tracker.config ?? {}) as Record<string, unknown>;
+      const existingDefault = typeof rawStepsConfig.defaultDailyGoalSteps === 'number'
+        ? rawStepsConfig.defaultDailyGoalSteps : 10000;
+      await trackerRepository.update(tracker.id, {
+        enabled: true,
+        config: { ...rawStepsConfig, defaultDailyGoalSteps: existingDefault },
+      });
+    }
+  }, [userId]);
+
+  const saveCaloriesConfig = useCallback(async (parsedDailyCaloriesGoal: number | null) => {
+    if (!userId) return;
+    let tracker = (await trackerRepository.list(userId, { type: 'calories' }))[0];
+    let fresh = false;
+    if (!tracker) {
+      try {
+        tracker = (await trackerRepository.create({
+          userId, type: 'calories', name: 'Calories',
+          enabled: parsedDailyCaloriesGoal !== null, sortOrder: 2,
+          config: parsedDailyCaloriesGoal !== null
+            ? { goalDaily: parsedDailyCaloriesGoal, goalDailyCalories: parsedDailyCaloriesGoal }
+            : {},
+        })).data;
+        fresh = true;
+      } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+        tracker = (await trackerRepository.list(userId, { type: 'calories' }))[0];
+        if (!tracker) throw err;
+      }
+    }
+    if (fresh) {
+      const existingCaloriesConfig = (tracker.config ?? {}) as Record<string, unknown>;
+      const existingDailyGoalCaloriesRaw =
+        typeof existingCaloriesConfig.goalDailyCalories === 'number'
+          ? existingCaloriesConfig.goalDailyCalories
+          : typeof existingCaloriesConfig.goalDaily === 'number'
+            ? existingCaloriesConfig.goalDaily : undefined;
+      const normalizedDailyGoalCalories =
+        parsedDailyCaloriesGoal === null ? undefined
+          : parsedDailyCaloriesGoal !== undefined ? Math.round(parsedDailyCaloriesGoal)
+          : typeof existingDailyGoalCaloriesRaw === 'number' && existingDailyGoalCaloriesRaw > 0
+            ? Math.round(existingDailyGoalCaloriesRaw) : undefined;
+
+      if (normalizedDailyGoalCalories !== undefined) {
+        await trackerRepository.update(tracker.id, {
+          enabled: true,
+          config: { ...existingCaloriesConfig, goalDaily: normalizedDailyGoalCalories, goalDailyCalories: normalizedDailyGoalCalories },
+        });
+      } else if (parsedDailyCaloriesGoal === null) {
+        const cleaned = { ...existingCaloriesConfig };
+        delete cleaned.goalDaily;
+        delete cleaned.goalDailyCalories;
+        await trackerRepository.update(tracker.id, { enabled: false, config: cleaned });
+      }
+    }
+  }, [userId]);
+
+  const saveMedicationConfig = useCallback(async (medicationValue: string) => {
+    if (!userId) return;
+    const medicationEnabled = medicationValue !== 'none';
+    let tracker = (await trackerRepository.list(userId, { type: 'medication' }))[0];
+    let fresh = false;
+    if (!tracker) {
+      try {
+        tracker = (await trackerRepository.create({
+          userId, type: 'medication', name: 'Medication', enabled: medicationEnabled, sortOrder: 3,
+          config: { selectedMedication: medicationValue, intervalDays: 7 },
+        })).data;
+        fresh = true;
+      } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+        tracker = (await trackerRepository.list(userId, { type: 'medication' }))[0];
+        if (!tracker) throw err;
+      }
+    }
+    if (!fresh) {
+      await trackerRepository.update(tracker.id, {
+        enabled: medicationEnabled,
+        config: { ...((tracker.config as Record<string, unknown>) ?? {}), selectedMedication: medicationValue, intervalDays: 7 },
+      });
+    }
+  }, [userId]);
+
+  const saveMeasurementConfig = useCallback(async (fields: readonly string[]) => {
+    if (!userId) return;
+    const selectedFields = fields.filter((field) =>
+      (DEFAULT_MEASUREMENT_FIELDS as readonly string[]).includes(field),
+    );
+    const measurementEnabled = selectedFields.length > 0;
+    let tracker = (await trackerRepository.list(userId, { type: 'measurement' }))[0];
+    let fresh = false;
+    if (!tracker) {
+      try {
+        tracker = (await trackerRepository.create({
+          userId, type: 'measurement', name: 'Measurements', enabled: measurementEnabled, sortOrder: 4,
+          config: { fields: selectedFields },
+        })).data;
+        fresh = true;
+      } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+        tracker = (await trackerRepository.list(userId, { type: 'measurement' }))[0];
+        if (!tracker) throw err;
+      }
+    }
+    if (!fresh) {
+      await trackerRepository.update(tracker.id, {
+        enabled: measurementEnabled, config: { fields: selectedFields },
+      });
+    }
+  }, [userId]);
+
   const handleSaveSetup = useCallback(async () => {
     if (!userId) return;
 
@@ -201,194 +399,17 @@ export function useHealthSettings() {
       const now = Date.now();
       const startDayKey = todayKey;
 
-      const allTrackers = await trackerRepository.list(userId);
-
-      const findTracker = (type: import('@/lib/types/health').TrackerType) =>
-        allTrackers.find((t) => t.type === type);
-
-      const hasValidWeight = !Number.isNaN(cw);
-      let weightTracker: import('@/lib/types/health').HealthTracker | undefined;
-      let weightFresh = false;
-      if (hasValidWeight) {
-        weightTracker = findTracker('weight');
-        if (!weightTracker) {
-          try {
-            const result = await trackerRepository.create({
-              userId, type: 'weight', name: 'Weight', enabled: true, sortOrder: 0,
-              config: { unit: 'kg' },
-            });
-            weightTracker = result.data;
-            weightFresh = true;
-          } catch (err) {
-            if (!isUniqueViolation(err)) throw err;
-            weightTracker = (await trackerRepository.list(userId, { type: 'weight' }))[0];
-            if (!weightTracker) throw err;
-          }
-        }
-        if (!weightFresh) {
-          await trackerRepository.update(weightTracker.id, {
-            enabled: true,
-            config: { ...(weightTracker.config as Record<string, unknown> ?? {}), unit: 'kg' },
-          });
-        }
+      if (!Number.isNaN(cw)) {
+        await saveWeightConfig({ weight: cw, goalWeight: gw, lossRate: rate, startDayKey, now });
       }
-
-      let stepsTracker = findTracker('steps');
-      let stepsFresh = false;
-      if (!stepsTracker) {
-        try {
-          stepsTracker = (await trackerRepository.create({
-            userId, type: 'steps', name: 'Steps', enabled: true, sortOrder: 1,
-            config: { defaultDailyGoalSteps: 10000 },
-          })).data;
-          stepsFresh = true;
-        } catch (err) {
-          if (!isUniqueViolation(err)) throw err;
-          stepsTracker = (await trackerRepository.list(userId, { type: 'steps' }))[0];
-          if (!stepsTracker) throw err;
-        }
-      }
-      if (!stepsFresh) {
-        const rawStepsConfig = (stepsTracker.config ?? {}) as Record<string, unknown>;
-        const existingDefault = typeof rawStepsConfig.defaultDailyGoalSteps === 'number'
-          ? rawStepsConfig.defaultDailyGoalSteps : 10000;
-        await trackerRepository.update(stepsTracker.id, {
-          enabled: true,
-          config: { ...rawStepsConfig, defaultDailyGoalSteps: existingDefault },
-        });
-      }
-
-      let caloriesTracker = findTracker('calories');
-      let caloriesFresh = false;
-      if (!caloriesTracker) {
-        try {
-          caloriesTracker = (await trackerRepository.create({
-            userId, type: 'calories', name: 'Calories',
-            enabled: parsedDailyCaloriesGoal !== null, sortOrder: 2,
-            config: parsedDailyCaloriesGoal !== null
-              ? { goalDaily: parsedDailyCaloriesGoal, goalDailyCalories: parsedDailyCaloriesGoal }
-              : {},
-          })).data;
-          caloriesFresh = true;
-        } catch (err) {
-          if (!isUniqueViolation(err)) throw err;
-          caloriesTracker = (await trackerRepository.list(userId, { type: 'calories' }))[0];
-          if (!caloriesTracker) throw err;
-        }
-      }
-      if (!caloriesFresh) {
-      } else {
-        const existingCaloriesConfig = (caloriesTracker.config ?? {}) as Record<string, unknown>;
-        const existingDailyGoalCaloriesRaw =
-          typeof existingCaloriesConfig.goalDailyCalories === 'number'
-            ? existingCaloriesConfig.goalDailyCalories
-            : typeof existingCaloriesConfig.goalDaily === 'number'
-              ? existingCaloriesConfig.goalDaily : undefined;
-        const normalizedDailyGoalCalories =
-          parsedDailyCaloriesGoal === null ? undefined
-            : parsedDailyCaloriesGoal !== undefined ? Math.round(parsedDailyCaloriesGoal)
-            : typeof existingDailyGoalCaloriesRaw === 'number' && existingDailyGoalCaloriesRaw > 0
-              ? Math.round(existingDailyGoalCaloriesRaw) : undefined;
-
-        if (normalizedDailyGoalCalories !== undefined) {
-          await trackerRepository.update(caloriesTracker.id, {
-            enabled: true,
-            config: { ...existingCaloriesConfig, goalDaily: normalizedDailyGoalCalories, goalDailyCalories: normalizedDailyGoalCalories },
-          });
-        } else if (parsedDailyCaloriesGoal === null) {
-          const cleaned = { ...existingCaloriesConfig };
-          delete cleaned.goalDaily;
-          delete cleaned.goalDailyCalories;
-          await trackerRepository.update(caloriesTracker.id, { enabled: false, config: cleaned });
-        }
-      }
-
-      const medicationEnabled = medicationRef.current !== 'none';
-      let medicationTracker = findTracker('medication');
-      let medicationFresh = false;
-      if (!medicationTracker) {
-        try {
-          medicationTracker = (await trackerRepository.create({
-            userId, type: 'medication', name: 'Medication', enabled: medicationEnabled, sortOrder: 3,
-            config: { selectedMedication: medicationRef.current, intervalDays: 7 },
-          })).data;
-          medicationFresh = true;
-        } catch (err) {
-          if (!isUniqueViolation(err)) throw err;
-          medicationTracker = (await trackerRepository.list(userId, { type: 'medication' }))[0];
-          if (!medicationTracker) throw err;
-        }
-      }
-      if (!medicationFresh) {
-        await trackerRepository.update(medicationTracker.id, {
-          enabled: medicationEnabled,
-          config: { ...((medicationTracker.config as Record<string, unknown>) ?? {}), selectedMedication: medicationRef.current, intervalDays: 7 },
-        });
-      }
-
-      const selectedFields = measurementFieldsRef.current.filter((field) =>
-        (DEFAULT_MEASUREMENT_FIELDS as readonly string[]).includes(field),
-      );
-      const measurementEnabled = selectedFields.length > 0;
-      let measurementTracker = findTracker('measurement');
-      let measurementFresh = false;
-      if (!measurementTracker) {
-        try {
-          measurementTracker = (await trackerRepository.create({
-            userId, type: 'measurement', name: 'Measurements', enabled: measurementEnabled, sortOrder: 4,
-            config: { fields: selectedFields },
-          })).data;
-          measurementFresh = true;
-        } catch (err) {
-          if (!isUniqueViolation(err)) throw err;
-          measurementTracker = (await trackerRepository.list(userId, { type: 'measurement' }))[0];
-          if (!measurementTracker) throw err;
-        }
-      }
-      if (!measurementFresh) {
-        await trackerRepository.update(measurementTracker.id, {
-          enabled: measurementEnabled, config: { fields: selectedFields },
-        });
-      }
-
-      if (weightTracker) {
-        const weightEvents = await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1 });
-        const latestWeightEvent = weightEvents.find((e) => {
-          const data = (e.data ?? {}) as unknown as Record<string, unknown>;
-          return data.entryType === 'weight' && typeof data.weight === 'number';
-        });
-        const lwv = latestWeightEvent
-          ? ((latestWeightEvent.data ?? {}) as unknown as Record<string, unknown>).weight as number | undefined
-          : undefined;
-        const shouldInsertWeight = lwv === undefined || Math.abs(lwv - cw) > 0.0001;
-
-        if (shouldInsertWeight) {
-          await eventRepository.create({
-            userId,
-            trackerId: weightTracker.id,
-            trackerType: 'weight',
-            occurredAt: now,
-            dayKey: startDayKey,
-            data: { entryType: 'weight' as const, weight: cw } as import('@/lib/types/health').HealthEventData,
-            source: 'setup',
-          });
-        }
-
-        const weightConfig = {
-          ...(weightTracker.config as Record<string, unknown> ?? {}),
-          unit: 'kg',
-          goalWeight: gw > 0 ? gw : undefined,
-          desiredLossRate: rate > 0 ? rate : undefined,
-        };
-        await trackerRepository.update(weightTracker.id, {
-          enabled: true,
-          config: weightConfig,
-        });
-      }
+      await saveStepsConfig();
+      await saveCaloriesConfig(parsedDailyCaloriesGoal);
+      await saveMedicationConfig(medicationRef.current);
+      await saveMeasurementConfig(measurementFieldsRef.current);
     } finally {
       setSavingSetup(false);
     }
-  }, [userId, currentWeight, goalWeight, lossRate, dailyCaloriesGoal, todayKey]);
+  }, [userId, currentWeight, goalWeight, lossRate, dailyCaloriesGoal, todayKey, saveWeightConfig, saveStepsConfig, saveCaloriesConfig, saveMedicationConfig, saveMeasurementConfig]);
 
   const persistMeasurementFields = useCallback(async (fields: readonly string[]) => {
     if (!userId) return;
