@@ -67,6 +67,7 @@ export function ExerciseForm({
         value={name}
         onChangeText={setName}
         placeholder={t('exercise_form.exercise_name_placeholder')}
+        accessibilityLabel={t('exercise_form.exercise_name_placeholder')}
         returnKeyType="done"
         onSubmitEditing={submit}
         autoFocus={autoFocusName}
@@ -103,6 +104,7 @@ export function ExerciseForm({
         </View>
         <View style={{ marginLeft: 'auto' }}>
           <Switch
+            accessibilityLabel={t('exercise_form.track_sides')}
             value={trackSides}
             onValueChange={setTrackSides}
             trackColor={{ false: colors.surfaceContainer ?? colors.card, true: colors.primarySoft }}
@@ -115,6 +117,7 @@ export function ExerciseForm({
         value={notes}
         onChangeText={setNotes}
         placeholder={t('exercise_form.notes_optional')}
+        accessibilityLabel={t('exercise_form.notes_optional')}
         multiline
         numberOfLines={3}
         className="border-border bg-card"

@@ -1,10 +1,14 @@
 import { t } from '@/i18n';
 import { useExerciseProgress } from '@/domains/workouts/hooks';
 import type { WorkoutSeries, WorkoutSeriesPoint } from '@/domains/workouts/series';
+import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
+import { Chip } from '@/shared/ui/components/Chip';
+import { ScrollableNav } from '@/shared/ui/components/ScrollableNav';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { formatDisplayDate } from '@/shared/utils/dateUtils';
-import { View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { SeriesChart } from './SeriesChart';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
@@ -175,7 +179,15 @@ function WorkoutCard({ series }: { series: WorkoutSeries }) {
 }
 
 export function WorkoutTimeSeriesView() {
-  const { series } = useExerciseProgress();
+  const { singleColumn } = useResponsiveLayout();
+  const wide = useWideLayout();
+  const isMobile = !wide || singleColumn;
+  const { colors } = useTheme();
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
+  const { series: allSeries } = useExerciseProgress();
+  const latestId = useMemo(() => [...allSeries].sort((a, b) => b.startedAt - a.startedAt)[0]?.id, [allSeries]);
+  const effectiveId = selectedExerciseId ?? latestId;
+  const { series } = useExerciseProgress(100, effectiveId);
   const renditionOrder = [...series].sort((a, b) => b.startedAt - a.startedAt);
 
   return (
@@ -191,21 +203,59 @@ export function WorkoutTimeSeriesView() {
       {series.length === 0 ? <Text variant="muted">{t('workouts.timeseries_empty')}</Text> : null}
 
       {series.length > 0 ? (
-        <>
-          <View className="gap-2">
-            <Text variant="h2">{t('workouts.timeseries_comparison_title')}</Text>
-            <ComparisonTable series={series} />
-          </View>
-
-          <View className="flex-row flex-wrap gap-4">
-            {renditionOrder.map((workout) => (
-              <View key={workout.id} className="min-w-[360px] flex-1">
-                <WorkoutCard series={workout} />
+        isMobile ? (
+          <>
+            {allSeries.length > 0 ? (
+              <View className="gap-2">
+                <Text variant="h2">{t('workouts.timeseries_select_workout')}</Text>
+                <ScrollableNav contentStyle={selectorStyles.contentRow} fadeColor={colors.background}>
+                  {allSeries.map((workout) => (
+                    <Chip
+                      key={workout.id}
+                      selected={workout.id === effectiveId}
+                      onPress={() => setSelectedExerciseId(workout.id)}
+                      accessibilityLabel={workout.name}
+                    >
+                      {workout.name}
+                    </Chip>
+                  ))}
+                </ScrollableNav>
               </View>
-            ))}
-          </View>
-        </>
+            ) : null}
+
+            <View className="gap-4">
+              {renditionOrder.map((workout) => (
+                <WorkoutCard key={workout.id} series={workout} />
+              ))}
+            </View>
+          </>
+        ) : (
+          <>
+            <View className="gap-2">
+              <Text variant="h2">{t('workouts.timeseries_comparison_title')}</Text>
+              <ComparisonTable series={series} />
+            </View>
+
+            <View className="flex-row flex-wrap gap-4">
+              {renditionOrder.map((workout) => (
+                <View key={workout.id} className="min-w-[360px] flex-1">
+                  <WorkoutCard series={workout} />
+                </View>
+              ))}
+            </View>
+          </>
+        )
       ) : null}
     </Screen>
   );
 }
+
+const selectorStyles = StyleSheet.create({
+  contentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+});

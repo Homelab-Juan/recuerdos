@@ -1339,6 +1339,7 @@ const en = {
     timeseries_subtitle: "Heart rate and active energy from your imported Apple Watch workouts.",
     timeseries_caveat: "Personal history of your workouts; not a representative statistic.",
     timeseries_empty: "No workouts with time-series data yet.",
+    timeseries_select_workout: "Choose workout",
     timeseries_comparison_title: "Comparison by activity type",
     timeseries_table_label: "Workout comparison by activity type",
     timeseries_column_type: "Type",

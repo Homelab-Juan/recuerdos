@@ -1344,6 +1344,7 @@ const es = {
     timeseries_subtitle: "Frecuencia cardiaca y energía activa de tus entrenamientos importados del Apple Watch.",
     timeseries_caveat: "Historial personal de tus entrenamientos; no es una estadística representativa.",
     timeseries_empty: "Todavía no hay entrenamientos con datos de series.",
+    timeseries_select_workout: "Elegir entreno",
     timeseries_comparison_title: "Comparativa por tipo de actividad",
     timeseries_table_label: "Comparativa de entrenamientos por tipo de actividad",
     timeseries_column_type: "Tipo",

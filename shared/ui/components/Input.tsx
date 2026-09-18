@@ -43,6 +43,7 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
         {/* Remainder: TextInput `color` style + `placeholderTextColor` are
             string props, genuinely non-expressible as className — keep useTheme. */}
         <TextInput
+          {...(label ? { accessibilityLabel: label } : {})}
           className={isAmount ? `flex-1 ${className ?? ''}` : `min-h-11 flex-1 px-3 ${className ?? ''}`}
           style={[
             {
