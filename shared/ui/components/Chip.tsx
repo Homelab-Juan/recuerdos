@@ -14,7 +14,7 @@ export function Chip({ children, selected = false, selectedBackgroundColor, styl
   // useTheme remainder: themeName branch + radius tokens are structural, not
   // colors; selectedBackgroundColor is an arbitrary caller string prop, not a var.
   const { tokens, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
 
   const baseStyle: ViewStyle = {
     borderWidth: isModern ? 1 : 2,

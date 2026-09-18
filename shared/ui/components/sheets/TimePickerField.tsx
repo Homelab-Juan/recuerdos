@@ -52,7 +52,7 @@ export function TimePickerField({
   // REMAINDER (Task 02): `colors` below is kept only for the icon `color` prop
   // and `DateTimePicker` `accentColor`, which take plain color values and
   // cannot be className.
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const [internalOpen, setInternalOpen] = React.useState(false);
 
   const isControlled = controlledOpen !== undefined;

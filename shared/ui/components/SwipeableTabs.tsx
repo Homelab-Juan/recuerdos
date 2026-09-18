@@ -118,7 +118,7 @@ function SwipeableTabsMain({
   // useTheme remainder: themeName structural branch only; victorian V.* tokens
   // are a structural variant, not vars. All modern colors route through the bridge.
   const { themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
 
   const childrenArray = Children.toArray(children);
   const screens = childrenArray.filter(

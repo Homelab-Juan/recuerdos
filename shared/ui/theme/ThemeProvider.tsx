@@ -29,7 +29,9 @@ type ThemeProviderProps = {
   children: React.ReactNode;
 };
 
-const THEME_SEQUENCE: ThemeName[] = ['cupcake', 'modern'];
+// Active list (auth Q4): modern-only. `cupcake` stays defined in `themes` so
+// stored values resolve without a crash, but it is never in this sequence.
+const THEME_SEQUENCE: ThemeName[] = ['modern', 'modern-dark'];
 const THEME_STORAGE_KEY = 'ui.theme.name';
 
 function isThemeName(value: string | null): value is ThemeName {

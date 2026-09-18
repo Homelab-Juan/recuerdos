@@ -51,7 +51,7 @@ export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
   // className); V.* victorian tokens are a structural variant, not vars.
   const { colors, themeName } = useTheme();
   const insets = useSafeAreaInsets();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const safeBottom = Math.max(insets.bottom, 12);
   const fadeColor = isModern ? colors.navbar : V.creamLight;
   const scrollable = items.length > 2;

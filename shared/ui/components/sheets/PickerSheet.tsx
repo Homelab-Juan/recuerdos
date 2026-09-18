@@ -61,7 +61,7 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
   const { colors, tokens, themeName } = useTheme();
   // REMAINDER (Task 02): `colors` below is kept only for icon `color` props,
   // `placeholderTextColor`, and data colors (`leadingDotColor` user content).
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const isMulti = (props as PickerSheetMultiProps<T>).multiValue !== undefined;
 
   const [query, setQuery] = React.useState('');

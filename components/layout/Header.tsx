@@ -41,7 +41,7 @@ function HeaderUserButton() {
 function HeaderSocialButton() {
   const router = useRouter();
   const { colors, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
 
   return (
     <TouchableOpacity
@@ -100,7 +100,7 @@ export function HeaderMenuButton({ onPress }: { onPress: () => void }) {
 export function HeaderHomeTitle() {
   const router = useRouter();
   const { themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const titleColor = isModern ? (themes[themeName].colors.onSurface ?? themes[themeName].colors.text) : V.text;
 
   return (

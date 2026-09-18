@@ -17,7 +17,7 @@ export function GlobalTabBar() {
   const router = useRouter();
   const { colors, themeName } = useTheme();
   const insets = useSafeAreaInsets();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const safeBottom = Math.max(insets.bottom, 0);
 
   const handlePress = (href: string, active: boolean) => {

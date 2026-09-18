@@ -10,7 +10,7 @@ type ThemedFrameProps = ViewProps & {
 export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedFrameProps) {
   // useTheme remainder: themeName branch + radius tokens are structural, not colors.
   const { themeName, tokens } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
 
   if (isModern) {
     return (

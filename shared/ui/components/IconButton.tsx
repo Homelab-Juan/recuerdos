@@ -13,7 +13,7 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
   // tint is an arbitrary caller string override; themeName branch + radius
   // tokens are structural, not colors.
   const { tokens, colors, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const resolvedIconColor =
     tone === 'primary' ? colors.primary : tone === 'danger' ? colors.danger : tone === 'edit' ? colors.primary : undefined;
   const resolvedIcon = React.isValidElement(icon) && resolvedIconColor

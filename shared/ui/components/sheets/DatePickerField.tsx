@@ -34,7 +34,7 @@ export function DatePickerField({
   monthLabel,
 }: DatePickerFieldProps) {
   const { colors, tokens, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const [internalOpen, setInternalOpen] = React.useState(false);
 
   const isControlled = controlledOpen !== undefined;

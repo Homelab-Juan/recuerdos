@@ -44,7 +44,7 @@ export const DayCard = React.memo(function DayCard({
 }: DayCardProps) {
   const { themeName } = useTheme();
   const { accessibilityMode } = useResponsiveLayout();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const dayKey = toDayKey(date);
   const tier = getAchievementTier(stepsReached, workoutDone);
   const cardHeight = accessibilityMode ? CARD_HEIGHT_ACCESSIBILITY : CARD_HEIGHT_DEFAULT;

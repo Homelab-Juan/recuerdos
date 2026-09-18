@@ -30,7 +30,7 @@ const DRAWER_WIDTH = Math.min(320, SCREEN_WIDTH * 0.82);
 
 export function Sidebar({ isOpen, onClose, items }: SidebarProps) {
   const { colors, tokens, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const translateX = useMemo(() => new Animated.Value(-DRAWER_WIDTH), []);
   const backdropOpacity = useMemo(() => new Animated.Value(0), []);
 

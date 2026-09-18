@@ -108,7 +108,7 @@ export function SplitTransactionSheet({
   // useTheme remainder: Trash2 icon color + TextInput placeholderTextColor
   // take string values, not vars; radius tokens are structural, not colors.
   const { colors, tokens, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const isCreate = parent.mode === 'create';
 
   // ── Inline category creation ──────────────────────────────────────

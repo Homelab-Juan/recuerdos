@@ -19,7 +19,7 @@ export function HealthSectionChips() {
   // the fade matches); fadeColor is a string prop for ScrollableNav's edge
   // fade, not a className-able element.
   const { colors, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const fadeColor = isModern ? colors.background : colors.card;
 
   return (

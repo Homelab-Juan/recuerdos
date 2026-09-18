@@ -36,7 +36,7 @@ export function Button({
   // alpha ring derives a string color, and radius/borderWidth tokens plus the
   // isModern structural branches are not colors.
   const { tokens, colors, fonts, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const scale = useSharedValue(1);
 
   const editOrange = colors.actionEdit;

@@ -10,7 +10,7 @@ type ThemedCardProps = ViewProps & {
 export function ThemedCard({ children, style, contentStyle, ...props }: ThemedCardProps) {
   // useTheme remainder: themeName branch selects structural inner padding only, not colors.
   const { themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
 
   return (
     <ThemedFrame style={style} contentStyle={isModern ? modernFrameInner : victorianFrameInner} {...props}>

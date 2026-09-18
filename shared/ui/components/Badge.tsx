@@ -24,7 +24,7 @@ export function Badge({ label, tone = 'neutral', dotColor, icon, plain = false, 
   // useTheme remainder: radius/font tokens + the isModern border-width branch
   // are structural, not colors; dotColor is an arbitrary caller string prop, not a var.
   const { tokens, fonts, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
 
   if (plain) {
     return (

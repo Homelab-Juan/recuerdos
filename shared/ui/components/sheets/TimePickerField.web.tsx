@@ -28,7 +28,7 @@ export function TimePickerField({
   const { colors, tokens, themeName } = useTheme();
   // REMAINDER (Task 02): `colors` below is kept only for the icon `color` prop,
   // which takes a plain color value and cannot be className.
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleWebChange = (e: React.ChangeEvent<HTMLInputElement>) => {

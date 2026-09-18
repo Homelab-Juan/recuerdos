@@ -18,7 +18,7 @@ type InputProps = TextInputProps & {
 
 export function Input({ label, hint, error, rightAddon, size = 'default', className, style, onFocus, onBlur, ...props }: InputProps) {
   const { colors, tokens, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const [focused, setFocused] = useState(false);
   const isAmount = size === 'amount';
   // Dynamic border tone (error/focused/default) expressed via conditional

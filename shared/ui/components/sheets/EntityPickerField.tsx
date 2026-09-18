@@ -20,7 +20,7 @@ export function EntityPickerField({
   const { colors, tokens, themeName } = useTheme();
   // REMAINDER (Task 02): `colors` below is kept only for icon `color` props,
   // which take plain color values and cannot be className.
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const showValue = selectedLabel !== null;
 
   return (

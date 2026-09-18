@@ -31,7 +31,7 @@ function GlobalTabNavigation() {
 
 function StackNavigator() {
   const { themeName, colors } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const headerTintColor = isModern ? (themes[themeName].colors.onSurface ?? themes[themeName].colors.text) : V.text;
   const headerFont = isModern ? {} : VFont.heading;
   const sharedHeaderOptions = {

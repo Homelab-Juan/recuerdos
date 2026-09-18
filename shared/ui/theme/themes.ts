@@ -4,18 +4,39 @@ import { V, VAction } from '@/shared/ui/theme/victorianTokens';
 
 export type { BubblePalette };
 
-export type ThemeName = 'cupcake' | 'modern';
+export type ThemeName = 'cupcake' | 'modern' | 'modern-dark';
+
+/**
+ * The single token contract for the frontend rebuild (plan §4.1, auth Q4).
+ *
+ * Every key is required: a theme is a pure value-set implementing this
+ * contract, and no component may read a theme file directly — only these
+ * slots via `useTheme()`. `chart` carries the data-series palette (pillar /
+ * budget-status / health-trend colors) so dark mode and future skins inherit
+ * correctness (plan §4.4); the per-component migration to it happens in the
+ * domain batches, not here.
+ */
+export type ThemeChartColors = {
+  income: string;
+  expense: string;
+  savings: string;
+  investment: string;
+  /** Generic series color (non-pillar charts). */
+  neutral: string;
+  /** Axis/gridline color on card surfaces. */
+  grid: string;
+};
 
 export type ThemeColors = {
   primary: string;
   primarySoft: string;
-  primaryContainer?: string;
-  onPrimaryContainer?: string;
+  primaryContainer: string;
+  onPrimaryContainer: string;
   accent: string;
   accentSoft: string;
   background: string;
   card: string;
-  cardAlt?: string;
+  cardAlt: string;
   inputBg: string;
   border: string;
   navbar: string;
@@ -28,20 +49,21 @@ export type ThemeColors = {
   warning: string;
   actionEdit: string;
   actionDelete: string;
-  surfaceContainerLowest?: string;
-  surfaceContainerLow?: string;
-  surfaceContainer?: string;
-  surfaceContainerHigh?: string;
-  surfaceContainerHighest?: string;
-  surfaceBright?: string;
+  surfaceContainerLowest: string;
+  surfaceContainerLow: string;
+  surfaceContainer: string;
+  surfaceContainerHigh: string;
+  surfaceContainerHighest: string;
+  surfaceBright: string;
   onPrimary: string;
-  onSecondary?: string;
-  onSecondaryContainer?: string;
-  onSurface?: string;
-  outline?: string;
-  outlineVariant?: string;
-  surface?: string;
+  onSecondary: string;
+  onSecondaryContainer: string;
+  onSurface: string;
+  outline: string;
+  outlineVariant: string;
+  surface: string;
   shadow: string;
+  chart: ThemeChartColors;
 };
 
 type ThemeFonts = {
@@ -60,6 +82,13 @@ type ThemeDefinition = {
 };
 
 export const themes: Record<ThemeName, ThemeDefinition> = {
+  /**
+   * @deprecated Reference-only Victorian skin (auth Q4): kept so a stored
+   * `cupcake` value resolves without a crash — it is NOT in the active list,
+   * NOT the default, and NOT axe-gated. Every newly-required contract key
+   * below is filled with the value the pre-contract fallback chain resolved
+   * to, so stored-cupcake pixels do not move.
+   */
   cupcake: {
     name: 'cupcake',
     label: 'Cupcake',
@@ -68,6 +97,8 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
     colors: {
       primary: V.goldDark,
       primarySoft: V.creamLight,
+      primaryContainer: V.creamLight,
+      onPrimaryContainer: V.text,
       accent: V.gold,
       accentSoft: V.cream,
       background: V.cream,
@@ -91,7 +122,27 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       // White icon/text ink on the goldDark primary fill — the value every
       // `colors.onPrimary ?? '#fff'` fallback resolved to on cupcake.
       onPrimary: '#FFFFFF',
+      onSecondary: V.text,
+      onSecondaryContainer: V.text,
+      onSurface: V.text,
+      outline: V.gold,
+      outlineVariant: V.gold,
+      surface: V.cream,
+      surfaceContainerLowest: V.creamLight,
+      surfaceContainerLow: V.creamLight,
+      surfaceContainer: V.creamLight,
+      surfaceContainerHigh: V.creamLight,
+      surfaceContainerHighest: V.creamLight,
+      surfaceBright: V.creamLight,
       shadow: '#000000',
+      chart: {
+        income: '#22C55E',
+        expense: '#EF4444',
+        savings: '#3B82F6',
+        investment: '#F59E0B',
+        neutral: V.textMuted,
+        grid: V.gold,
+      },
     },
     bubble: cupcakeBubble,
   },
@@ -135,7 +186,93 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       onSurface: M.onSurface,
       outline: M.outline,
       outlineVariant: M.outlineVariant,
+      surface: M.surface,
       shadow: '#0f172a',
+      // Data-series palette: byte-identical to PILLAR_COLORS (income/
+      // expense/savings/investment) with the modern outline tones for
+      // neutral/grid — no pixel change until components migrate to the slot
+      // (Finance/Health batches, plan §4.4).
+      chart: {
+        income: '#22C55E',
+        expense: '#EF4444',
+        savings: '#3B82F6',
+        investment: '#F59E0B',
+        neutral: M.outline,
+        grid: M.outlineVariant,
+      },
+    },
+    bubble: modernBubble,
+    fonts: {
+      display: { fontFamily: 'Manrope_700Bold', fontWeight: '700' },
+      body: { fontFamily: 'Inter_400Regular', fontWeight: '400' },
+    },
+  },
+  /**
+   * Serene Pulse dark (auth Q4). Dark surfaces in the #161814 family, light
+   * text, warmed primary; AA-targeted (verified by `themes.contrast.test.ts`
+   * dark cases). `bubble` reuses `modernBubble` (documented; bubble visuals
+   * revisited in domain batches if needed).
+   */
+  'modern-dark': {
+    name: 'modern-dark',
+    label: 'Serene Pulse oscuro',
+    useWallpaper: false,
+    palette: [
+      '#161814',
+      '#1C1F1A',
+      '#4A3A26',
+      '#C89B5A',
+      '#1E3A37',
+      '#6FB5AE',
+      '#E8ECE5',
+    ],
+    colors: {
+      primary: '#C89B5A',
+      primarySoft: '#4A3A26',
+      primaryContainer: '#4A3A26',
+      onPrimaryContainer: '#E8C9A0',
+      accent: '#6FB5AE',
+      accentSoft: '#1E3A37',
+      background: '#161814',
+      card: '#1C1F1A',
+      cardAlt: '#21241E',
+      inputBg: '#21241E',
+      border: '#3E4A43',
+      navbar: '#1A1D18',
+      text: '#E8ECE5',
+      subtext: '#9AA89F',
+      success: '#6FB5AE',
+      successSoft: '#1E3A37',
+      danger: '#E08A6F',
+      dangerSoft: '#3A231C',
+      // Dark-mode amber, AA on all dark surfaces (≥7:1).
+      warning: '#D4A72C',
+      actionEdit: '#4A3A26',
+      actionDelete: '#3A231C',
+      surfaceContainerLowest: '#10120E',
+      surfaceContainerLow: '#1C1F1A',
+      surfaceContainer: '#21241E',
+      surfaceContainerHigh: '#282B25',
+      surfaceContainerHighest: '#30332C',
+      surfaceBright: '#1A1D18',
+      onPrimary: '#241C10',
+      onSecondary: '#10201E',
+      onSecondaryContainer: '#B8E1DD',
+      onSurface: '#E8ECE5',
+      outline: '#9AA89F',
+      outlineVariant: '#3E4A43',
+      surface: '#161814',
+      shadow: '#000000',
+      // Dark-safe series colors: lightened variants of the modern light
+      // series so they read on the #161814 family.
+      chart: {
+        income: '#4ADE80',
+        expense: '#F87171',
+        savings: '#60A5FA',
+        investment: '#FBBF24',
+        neutral: '#9AA89F',
+        grid: '#3E4A43',
+      },
     },
     bubble: modernBubble,
     fonts: {
@@ -145,4 +282,4 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
   },
 };
 
-export const DEFAULT_THEME: ThemeName = 'cupcake';
+export const DEFAULT_THEME: ThemeName = 'modern';

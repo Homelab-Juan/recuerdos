@@ -22,7 +22,7 @@ type CardComposition = React.FC<CardProps> & {
 const BaseCard: React.FC<CardProps> = ({ children, className, style, density = 'normal', ...props }) => {
   // useTheme remainder: themeName branch + radius tokens + shadows are structural, not colors.
   const { tokens, themeName } = useTheme();
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const padClass = density === 'compact' ? 'p-3' : 'p-4';
 
   if (isModern) {

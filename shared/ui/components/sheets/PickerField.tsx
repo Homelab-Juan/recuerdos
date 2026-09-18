@@ -73,7 +73,7 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
   // REMAINDER (Task 02): `colors` below is kept only for icon `color` props and
   // `placeholderTextColor`, which take plain color values and cannot be className.
   // `themeName`/`tokens` remain for border-width geometry and radius tokens.
-  const isModern = themeName === 'modern';
+  const isModern = themeName !== 'cupcake';
   const isMulti = (props as PickerFieldMultiProps<T>).multiValue !== undefined;
 
   const maxListHeight =
