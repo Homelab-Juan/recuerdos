@@ -1,13 +1,29 @@
-import { useMonthlySummaries } from '@/domains/finance/hooks';
-import { formatFinanceAmount, formatFinanceMonthLabel, formatFinanceSignedAmount } from '@/domains/finance/utils';
+import { useMonthDetail, defaultMonthKey } from '@/domains/finance/hooks';
+import {
+  formatFinanceAmount,
+  formatFinanceMonthLabel,
+  formatFinanceRelativeDay,
+  formatFinanceSignedAmount,
+  formatFinanceTransactionAmount,
+} from '@/domains/finance/utils';
 import { t } from '@/i18n';
+import { Button } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
-import { View } from 'react-native';
+import { TouchableOpacity, View } from 'react-native';
+import { useState } from 'react';
 import type { MonthlySummaryRecord } from '@/lib/repositories/finance/dashboardRepository';
+import type { TransactionKind, TransactionRow } from '@/lib/types/finance';
 
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Separator } from './ui/separator';
 import { Text } from './ui/text';
+
+const KIND_LABELS: Record<TransactionKind, string> = {
+  income: 'finance.kind_income',
+  expense: 'finance.kind_expense',
+  transfer: 'finance.kind_transfer',
+  initial_balance: 'finance.kind_initial_balance',
+};
 
 type SummaryEntry = { id: string; name: string; amount: number };
 
@@ -41,6 +57,23 @@ function EntrySection({
       ) : (
         entries.map((entry) => <AmountRow key={entry.id} name={entry.name} amount={entry.amount} />)
       )}
+    </View>
+  );
+}
+
+function MovementRow({ tx }: { tx: TransactionRow }) {
+  const name = tx.name?.trim() || t(KIND_LABELS[tx.kind] ?? 'finance.name');
+  return (
+    <View className="flex-row items-center justify-between gap-4 py-1">
+      <Text variant="small" className="flex-1" numberOfLines={1}>
+        {name}
+      </Text>
+      <Text variant="small" className="text-subtext">
+        {formatFinanceRelativeDay(tx.dayKey)}
+      </Text>
+      <Text variant="small" className={tx.kind === 'income' ? 'text-success' : 'text-danger'}>
+        {formatFinanceTransactionAmount(tx.amount, tx.kind)}
+      </Text>
     </View>
   );
 }
@@ -94,7 +127,15 @@ const COLUMNS = [
   { key: 'netBalance', labelKey: 'finance.monthly_summary_net', header: false },
 ] as const;
 
-function SummaryTable({ summaries }: { summaries: MonthlySummaryRecord[] }) {
+function SummaryTable({
+  summaries,
+  selectedMonthKey,
+  onSelect,
+}: {
+  summaries: MonthlySummaryRecord[];
+  selectedMonthKey: string;
+  onSelect: (monthKey: string) => void;
+}) {
   return (
     <View
       role="table"
@@ -115,36 +156,48 @@ function SummaryTable({ summaries }: { summaries: MonthlySummaryRecord[] }) {
         </View>
       </View>
       <View role="rowgroup">
-        {summaries.map((summary) => (
-          <View
-            key={summary.monthKey}
-            role="row"
-            className="border-border border-t flex-row"
-          >
-            <View role="rowheader" className="min-w-[120px] flex-[1.4] px-3 py-2">
-              <Text variant="small">{formatFinanceMonthLabel(summary.monthKey)}</Text>
-            </View>
-            <View role="cell" className="flex-1 px-3 py-2">
-              <Text variant="small">{formatFinanceAmount(summary.income)}</Text>
-            </View>
-            <View role="cell" className="flex-1 px-3 py-2">
-              <Text variant="small">{formatFinanceAmount(summary.expense)}</Text>
-            </View>
-            <View role="cell" className="flex-1 px-3 py-2">
-              <Text variant="small">{formatFinanceAmount(summary.creditExpense)}</Text>
-            </View>
-            <View role="cell" className="flex-1 px-3 py-2">
-              <Text variant="small">{formatFinanceSignedAmount(summary.netBalance)}</Text>
-            </View>
-          </View>
-        ))}
+        {summaries.map((summary) => {
+          const selected = summary.monthKey === selectedMonthKey;
+          return (
+            <TouchableOpacity
+              key={summary.monthKey}
+              role="button"
+              accessibilityState={{ selected }}
+              accessibilityLabel={t('finance.monthly_summary_select_month', { month: formatFinanceMonthLabel(summary.monthKey) })}
+              onPress={() => onSelect(summary.monthKey)}
+              className={`border-border border-t flex-row ${selected ? 'bg-surface-container' : ''}`}
+            >
+              <View role="rowheader" className={`min-w-[120px] flex-[1.4] px-3 py-2 ${selected ? 'border-border border-l-2 border-l-primary' : ''}`}>
+                <Text variant="small">{formatFinanceMonthLabel(summary.monthKey)}</Text>
+              </View>
+              <View role="cell" className="flex-1 px-3 py-2">
+                <Text variant="small">{formatFinanceAmount(summary.income)}</Text>
+              </View>
+              <View role="cell" className="flex-1 px-3 py-2">
+                <Text variant="small">{formatFinanceAmount(summary.expense)}</Text>
+              </View>
+              <View role="cell" className="flex-1 px-3 py-2">
+                <Text variant="small">{formatFinanceAmount(summary.creditExpense)}</Text>
+              </View>
+              <View role="cell" className="flex-1 px-3 py-2">
+                <Text variant="small">{formatFinanceSignedAmount(summary.netBalance)}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
 }
 
 export function MonthlySummaryView() {
-  const summaries = useMonthlySummaries();
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string | undefined>(undefined);
+  const [expanded, setExpanded] = useState(false);
+
+  const monthKey = selectedMonthKey ?? defaultMonthKey();
+  const { summaries, summary, transactions, isLoading, isRefreshing, hasData, error } = useMonthDetail(monthKey, {
+    withTransactions: expanded,
+  });
 
   return (
     <Screen scrollable contentClassName="gap-6">
@@ -155,22 +208,52 @@ export function MonthlySummaryView() {
         <Text variant="muted">{t('finance.monthly_summary_subtitle')}</Text>
       </View>
 
-      {summaries && summaries.length === 0 ? (
-        <Text variant="muted">{t('finance.monthly_summary_empty')}</Text>
-      ) : null}
+      {error ? <Text variant="muted">{t('finance.monthly_summary_empty')}</Text> : null}
 
-      {summaries && summaries.length > 0 ? (
+      {isLoading && !hasData ? (
+        <Text variant="muted">{t('finance.monthly_summary_empty')}</Text>
+      ) : summaries.length === 0 ? (
+        <Text variant="muted">{t('finance.monthly_summary_empty')}</Text>
+      ) : (
         <>
-          <SummaryTable summaries={summaries} />
-          <View className="flex-row flex-wrap gap-4">
-            {summaries.map((summary) => (
-              <View key={summary.monthKey} className="min-w-[300px] flex-1">
-                <MonthCard summary={summary} />
+          <SummaryTable
+            summaries={summaries}
+            selectedMonthKey={monthKey}
+            onSelect={(next) => {
+              setSelectedMonthKey(next);
+              setExpanded(false);
+            }}
+          />
+          {summary ? (
+            <>
+              <MonthCard summary={summary} />
+              <View className="gap-2">
+                <Button
+                  label={t('finance.monthly_summary_view_movements')}
+                  variant="secondary"
+                  onPress={() => setExpanded((value) => !value)}
+                  accessibilityLabel={t('finance.monthly_summary_view_movements')}
+                />
+                {expanded ? (
+                  <Card>
+                    <CardContent className="gap-1">
+                      {isRefreshing && transactions.length === 0 ? (
+                        <Text variant="muted">{t('finance.monthly_summary_no_movements')}</Text>
+                      ) : transactions.length === 0 ? (
+                        <Text variant="muted">{t('finance.monthly_summary_no_movements')}</Text>
+                      ) : (
+                        transactions.map((tx) => <MovementRow key={tx.id} tx={tx} />)
+                      )}
+                    </CardContent>
+                  </Card>
+                ) : null}
               </View>
-            ))}
-          </View>
+            </>
+          ) : (
+            <Text variant="muted">{t('finance.monthly_summary_select_month')}</Text>
+          )}
         </>
-      ) : null}
+      )}
     </Screen>
   );
 }

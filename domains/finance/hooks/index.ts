@@ -42,8 +42,8 @@ export type {
 export { useGoalForm } from './useGoalForm';
 export { usePersistedOrder } from './usePersistedOrder';
 export { useWealthAllocationPriority } from './useWealthAllocationPriority';
-export { useMonthlySummary } from './useMonthlySummary';
-export { useMonthlySummaries } from './useMonthlySummaries';
+export { useMonthDetail } from './useMonthDetail';
+export type { UseMonthDetailOptions } from './useMonthDetail';
 export { useSpendingByHourStore } from './useSpendingByHourStore';
 export { usePaginatedTransactions } from './usePaginatedTransactions';
 export {
