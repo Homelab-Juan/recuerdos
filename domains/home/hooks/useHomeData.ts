@@ -1,15 +1,15 @@
-import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useActivityOverview } from '@/domains/activity';
+import { useFinanceDashboard } from '@/domains/finance';
+import { useHealthHome } from '@/domains/health';
 import { useCurrentUserId } from '@/lib/auth';
-import { dashboardRepository, type FinanceDashboard } from '@/lib/repositories/finance/dashboardRepository';
 import { getTodayKey } from '@/shared/utils/dateUtils';
 import { useEffect, useState } from 'react';
 
 /**
  * Kept for backward compatibility with the architecture contract
- * (see shared/hooks/architecture.test.ts). The new HomeScreen reads
- * the typed finance payload + activity aggregator directly instead of
- * shaping launcher cards. The type is preserved verbatim.
+ * (see shared/hooks/architecture.test.ts). The HomeScreen reads the
+ * composed domain payloads directly instead of shaping launcher cards.
+ * The type is preserved verbatim.
  */
 export type DomainCard = {
   id: string;
@@ -28,45 +28,37 @@ function formatAmount(amount: number): string {
   return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(amount);
 }
 
+/**
+ * Home aggregation (plan §2.1/§1.5 — derived-only domain): a thin
+ * aggregator OVER the per-domain screen queries. Finance position +
+ * pending loan notifications come from `useFinanceDashboard` (current
+ * month), today's routine + workout status from `useActivityOverview`,
+ * and the health home projection from `useHealthHome`. No independent
+ * fetching logic: no repository calls, no write counters — the
+ * per-domain query-hooks own their reads and invalidation scopes.
+ */
 export function useHomeData() {
   const userId = useCurrentUserId();
   const todayKey = getTodayKey();
-  const writeCount = useWriteCount([
-    'finance_accounts', 'finance_transactions', 'finance_categories', 'finance_stores',
-    'health_trackers', 'health_events', 'fitness_workouts', 'finance_monthly_summaries',
-  ]);
 
   const activityCards = useActivityOverview(todayKey);
-  const [financeDashboard, setFinanceDashboard] = useState<FinanceDashboard | null | undefined>(undefined);
-  const [activeScopeUserId, setActiveScopeUserId] = useState(userId);
+  const finance = useFinanceDashboard();
+  const health = useHealthHome();
 
+  // Protected routes intentionally stay mounted during auth changes. The
+  // per-domain query-hooks key their reads by user, so no previous user's
+  // data can surface for a new scope; the stale-scope flag below pre-masks
+  // the derived values for the render(s) in between.
+  const [activeScopeUserId, setActiveScopeUserId] = useState(userId);
   useEffect(() => {
-    // Invalidate the complete dashboard scope before loading another user's
-    // data. Protected routes intentionally stay mounted during auth changes.
     setActiveScopeUserId(userId);
-    setFinanceDashboard(undefined);
-    if (!userId) return;
-    let isMounted = true;
-    dashboardRepository
-      .getDashboardAsOf(userId, todayKey)
-      .then((data) => {
-        if (isMounted) setFinanceDashboard(data);
-      })
-      .catch((error) => {
-        // eslint-disable-next-line no-console
-        console.error('Failed to load home finance dashboard:', error);
-        if (isMounted) setFinanceDashboard(null);
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [userId, todayKey, writeCount]);
+  }, [userId]);
 
   // Scope-isolation: never expose data from a previous user/session while
   // a logout or identity switch is being reconciled.
   const scopeIsCurrent = userId !== null && activeScopeUserId === userId;
-  const isFinanceLoading = !scopeIsCurrent || financeDashboard === undefined;
-  const hasFinanceData = scopeIsCurrent && financeDashboard !== undefined && financeDashboard !== null;
+  const isFinanceLoading = !scopeIsCurrent || finance.isLoading;
+  const hasFinanceData = scopeIsCurrent && finance.hasData;
 
   // Pre-mask activity metrics while the user scope is stale so the screen
   // can consume the result directly without re-deriving the placeholder.
@@ -76,7 +68,8 @@ export function useHomeData() {
   }));
 
   return {
-    financeDashboard,
+    finance,
+    health,
     hasFinanceData,
     isFinanceLoading,
     scopeIsCurrent,

@@ -46,7 +46,7 @@ function HomeScreenContent() {
   const statCardStyle = [styles.statCard, { width: statCardWidth }];
 
   // activityCards is already scope-masked by useHomeData (returns '—' when stale).
-  const { financeDashboard, hasFinanceData, formatAmount, activityCards } = useHomeData();
+  const { finance, hasFinanceData, formatAmount, activityCards } = useHomeData();
 
   const placeholder = '—';
   const amount = (value: number) => (hasFinanceData ? formatAmount(value) : placeholder);
@@ -65,9 +65,9 @@ function HomeScreenContent() {
       } as Record<StatCardKey, { title: string; body: string }>)[helpStat]
     : null;
 
-  const accounts = financeDashboard?.accounts;
-  const summary = financeDashboard?.summary;
-  const netWorth = accounts?.netWorth ?? 0;
+  const accounts = finance.accounts;
+  const summary = finance.summary;
+  const netWorth = finance.netWorth;
   const totalDangerColor = colors.danger;
   const totalLabelColor = colors.text;
 

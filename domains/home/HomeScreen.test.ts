@@ -64,12 +64,15 @@ describe('HomeScreen dashboard contract', () => {
     expect(source).not.toContain('"ACCIONES RÁPIDAS"');
   });
 
-  it('keeps the 5 useHomeData scope-isolation substrings (continuity check)', () => {
+  it('keeps the useHomeData thin-aggregator + scope-isolation substrings (continuity check)', () => {
+    expect(hookSource).toContain('useFinanceDashboard()');
+    expect(hookSource).toContain('useHealthHome()');
     expect(hookSource).toContain('setActiveScopeUserId(userId)');
-    expect(hookSource).toContain('setFinanceDashboard(undefined)');
     expect(hookSource).toContain('const scopeIsCurrent = userId !== null && activeScopeUserId === userId');
     expect(hookSource).toContain('metrics: scopeIsCurrent ? card.metrics : card.metrics.map');
-    expect(hookSource).toContain('!scopeIsCurrent || financeDashboard === undefined');
+    expect(hookSource).toContain('!scopeIsCurrent || finance.isLoading');
+    expect(hookSource).not.toContain('dashboardRepository');
+    expect(hookSource).not.toContain('useWriteCount');
   });
 
   it('renders the DA2 mobile summary (MES pair + net-worth line + compact activity + single quick action)', () => {
