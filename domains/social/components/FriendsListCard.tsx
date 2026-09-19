@@ -1,10 +1,11 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
+import { Body, Button, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { Trash2, User } from 'lucide-react-native';
+import { useState } from 'react';
 import { Image, View } from 'react-native';
 
 type FriendRow = {
@@ -20,7 +21,11 @@ type FriendsListCardProps = {
   isLoading: boolean;
   onRemoveFriend: (friendUserId: Id<'users'>) => void;
   activeActionId: string | null;
+  /** Narrow viewports render a summarized list (first rows + Ver todo toggle). */
+  isSummary?: boolean;
 };
+
+const SUMMARY_VISIBLE_COUNT = 3;
 
 function getFriendDisplayName(friend: FriendRow): string {
   if (friend.name) return friend.name;
@@ -57,7 +62,9 @@ function FriendAvatar({ friend }: { friend: FriendRow }) {
   );
 }
 
-export function FriendsListCard({ friendRows, isLoading, onRemoveFriend, activeActionId }: FriendsListCardProps) {
+export function FriendsListCard({ friendRows, isLoading, onRemoveFriend, activeActionId, isSummary = false }: FriendsListCardProps) {
+  const [showAll, setShowAll] = useState(false);
+  const visibleRows = isSummary && !showAll ? friendRows.slice(0, SUMMARY_VISIBLE_COUNT) : friendRows;
   return (
     <ThemedCard>
       <Stack space={12}>
@@ -72,7 +79,7 @@ export function FriendsListCard({ friendRows, isLoading, onRemoveFriend, activeA
           />
         ) : null}
 
-        {friendRows.map((friend) => {
+        {visibleRows.map((friend) => {
           const isRemoving = activeActionId === friend.friendUserId;
           const displayName = getFriendDisplayName(friend);
 
@@ -95,6 +102,16 @@ export function FriendsListCard({ friendRows, isLoading, onRemoveFriend, activeA
             />
           );
         })}
+
+        {isSummary && !isLoading && friendRows.length > SUMMARY_VISIBLE_COUNT ? (
+          <Button
+            label={showAll ? t('social.friends_view_less') : t('social.friends_view_all')}
+            variant="secondary"
+            fullWidth={false}
+            onPress={() => setShowAll((current) => !current)}
+            accessibilityLabel={showAll ? t('social.friends_view_less') : t('social.friends_view_all')}
+          />
+        ) : null}
       </Stack>
     </ThemedCard>
   );

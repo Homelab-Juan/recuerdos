@@ -365,6 +365,8 @@ const es = {
     remove_friend_confirm: "Esta accion no se puede deshacer.",
     remove_friend_action: "Eliminar",
     remove_friend_short: "Eliminar",
+    friends_view_all: "Ver todos",
+    friends_view_less: "Ver menos",
   },
   finance: {
     title: "Finanzas",

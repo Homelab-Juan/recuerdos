@@ -365,6 +365,8 @@ const en = {
     remove_friend_confirm: "This action cannot be undone.",
     remove_friend_action: "Remove",
     remove_friend_short: "Remove",
+    friends_view_all: "View all",
+    friends_view_less: "Show less",
   },
   finance: {
     title: "Finance",
