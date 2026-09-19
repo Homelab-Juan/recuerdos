@@ -250,5 +250,40 @@ redirects/aliases.
   navItems.ts` (1), `health/constants/navItems.ts` (1), `Header.tsx` (social +
   avatar), `app/finance/configuration.tsx` (renders `null`),
   `ConfigurationScreen` (one-line `AccountsScreen` alias),
-  `WorkoutTimeSeriesView.tsx` (heart-rate/energy rendering). **No
-  discrepancies found** between AUDIT_NOTES.md and current code.
+   `WorkoutTimeSeriesView.tsx` (heart-rate/energy rendering). **No
+   discrepancies found** between AUDIT_NOTES.md and current code.
+
+## 8. Rebuilt-map re-derivation (frontend rebuild, hogar-shell batch B)
+
+Re-derived 2026-09-19 on `frontend-rebuild-fitness` after all rebuild
+batches (Foundation, Fitness, Health, Finance slices 01–03,
+Home/Activity, Social/Settings). Method: route files under `app/` +
+nav constants + rendered chip rows + in-screen `router.push` targets.
+Result: **zero orphan routes**. All 6 §2 orphans resolved:
+
+| # | Route | Outcome | Reachable via |
+|---|---|---|---|
+| 1 | `/finance/summary` | WIRED (finance slice 1) | finance chip (`FINANCE_NAV_ITEMS`, rendered by `FinanceSectionChips` in `FinanceShell`) |
+| 2 | `/finance/spending-by-hour-store` | RETIRED per Q3 (finance slice 2 D) | route file deleted; zero references incl. `routeTitles.ts`; spend-per-store folded into `useStoresView` + `StoreDetailSection` |
+| 3 | `/workouts/timeseries` | WIRED (fitness batch) | chip (`WORKOUT_NAV_ITEMS`, rendered by `WorkoutSectionChips` in `app/workouts/_layout.tsx`) |
+| 4 | `/workouts/plan-vs-actual` | WIRED (fitness batch) | same chip row |
+| 5 | `/health/trends` | WIRED (health batch) | chip (`HEALTH_NAV_ITEMS`, rendered by `HealthSectionChips` in `app/health/_layout.tsx`) |
+| 6 | `/health/goal-history` | WIRED (health batch) | same chip row |
+
+Further resolutions found while re-deriving:
+
+- IA problem 2 (duplicate `/finance/configuration` ≡ `/finance/accounts`)
+  is retired: `app/finance/configuration.tsx` is now a `Redirect` alias
+  to canonical `/finance/accounts`; `FINANCE_NAV_ITEMS` lists
+  `/finance/accounts` only.
+- IA problem 3 (`/finance/loans/[id]` no not-found state) is fixed:
+  `LoanDetailScreen` renders a not-found state (`finance.loan_not_found_title`);
+  the route is reachable via loan rows (`RecurrentesScreen`,
+  `LoansScreen`, `PlanningTabContent`) and via the new `/finance/loans`
+  list route (slice 03, own finance chip).
+- `/finance/categories` + `/finance/stores` remain reachable via
+  `CategoriesStoresBar` on Recurrentes; `/finance/accounts` additionally
+  via the TOTAL card on `OverviewScreen`.
+
+`docs/architecture/cross-cutting/navigation.md` already describes this
+rebuilt map — no change needed there.
