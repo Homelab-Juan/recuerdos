@@ -44,6 +44,7 @@ export function CreateRoutineModal({ visible, onCreate, onClose }: CreateRoutine
         <Input
           value={name}
           onChangeText={setName}
+          label={t('routines.new_routine')}
           placeholder={t('routines.new_routine_placeholder')}
           autoFocus
           returnKeyType="done"

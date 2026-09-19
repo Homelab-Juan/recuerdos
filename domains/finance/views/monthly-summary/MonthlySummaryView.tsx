@@ -159,16 +159,20 @@ function SummaryTable({
         {summaries.map((summary) => {
           const selected = summary.monthKey === selectedMonthKey;
           return (
-            <TouchableOpacity
+            <View
               key={summary.monthKey}
-              role="button"
-              accessibilityState={{ selected }}
-              accessibilityLabel={t('finance.monthly_summary_select_month', { month: formatFinanceMonthLabel(summary.monthKey) })}
-              onPress={() => onSelect(summary.monthKey)}
+              role="row"
               className={`border-border border-t flex-row ${selected ? 'bg-surface-container' : ''}`}
             >
               <View role="rowheader" className={`min-w-[120px] flex-[1.4] px-3 py-2 ${selected ? 'border-border border-l-2 border-l-primary' : ''}`}>
-                <Text variant="small">{formatFinanceMonthLabel(summary.monthKey)}</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={t('finance.monthly_summary_select_month', { month: formatFinanceMonthLabel(summary.monthKey) })}
+                  onPress={() => onSelect(summary.monthKey)}
+                >
+                  <Text variant="small">{formatFinanceMonthLabel(summary.monthKey)}</Text>
+                </TouchableOpacity>
               </View>
               <View role="cell" className="flex-1 px-3 py-2">
                 <Text variant="small">{formatFinanceAmount(summary.income)}</Text>
@@ -182,7 +186,7 @@ function SummaryTable({
               <View role="cell" className="flex-1 px-3 py-2">
                 <Text variant="small">{formatFinanceSignedAmount(summary.netBalance)}</Text>
               </View>
-            </TouchableOpacity>
+            </View>
           );
         })}
       </View>
