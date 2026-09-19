@@ -76,4 +76,27 @@ failure vs `social-settings/baseline.txt`; axe 7 routes × modern/modern-dark =
 
 ## Deviations from plan (recorded here as they arise)
 
-(none yet)
+1. **Baseline is 9 failed / 6 files, not 15 / 10.** `rebuild-gate
+   --capture` on this branch records 9 failed / 1982 passed across the
+   6 files in `social-settings/baseline.txt` (pre-existing set shrank
+   since this file was written). Gates evaluated vs the captured
+   baseline: 0 new failures throughout.
+2. **`/social` axe is blocked by the dev-only LogBox overlay (C5 does
+   NOT clear on the current dev deploy).** `/social` is not one of the
+   7 `rebuild-gate.mjs` gate routes; manual `axe-check.mjs /social`
+   (modern + modern-dark) FAILs with `button-name` (critical) +
+   `nested-interactive` (serious) on `#error-toast` — the dev-only Expo
+   LogBox overlay (`NAVIGATION_ACCESSIBILITY_PLAN.md` §2.3: do not
+   patch `node_modules`) surfacing the known stale
+   `social/friendships:listFriends` backend error. Per this batch's
+   spec (§8: no Convex backend change) the query was not touched. The
+   app-owned error UI (inline `role="alert"` in `AddFriendCard` /
+   `PendingRequestsCard`) is intact. Fix belongs to the backend/dev
+   deployment, out of scope here.
+3. **Settings shell already matched the rebuilt tabbed-screen pattern.**
+   `SettingsScreen`'s `SwipeableTabs` root mirrors gated `HealthScreen`
+   (not a gap vs `Screen`/`Header`, which only single screens use), so
+   sub-batch B's delta is the general-tab desktop two-column
+   (profile/theme/secret | export/sync-logs/sign-out) + a tokens/i18n
+   audit (all cards token-only, both locales, sync internals and all 7
+   hooks untouched).

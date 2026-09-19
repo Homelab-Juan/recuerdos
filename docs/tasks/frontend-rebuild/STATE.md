@@ -168,36 +168,56 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
   today-cards with `href`s). Derived-only verified: no repository/Convex/
   `enqueueWrite` reads in `domains/home` (only negative test assertions).
   Deviations recorded in the task file.
-- [ ] Social/Settings — not started
+- [x] Social/Settings — done (`1854cf80` A, `04cbcc29` B; docs: next commit)
+  - `1854cf80` A — social hub responsive renditions (`SocialHubScreen`
+    desktop two-column friends | pending via `useWideLayout` +
+    `useResponsiveLayout`, `FriendsListCard` mobile summary first-3 +
+    Ver-todo toggle, `social.friends_view_all/_less` in `i18n/es.ts` +
+    `i18n/en.ts`; `useSocialHub`/`useFriends` untouched)
+  - `04cbcc29` B — settings general-tab desktop two-column
+    (profile/theme/secret | export/sync-logs/sign-out) in
+    `SettingsScreen`; all 5 settings hooks + `useSocialHub` untouched,
+    sync internals untouched, tokens/i18n audit clean
+  Gate green at `04cbcc29`: tsc 0, lint clean (2 pre-existing warnings),
+  vitest 9 failed / 1982 passed (1991) — same 6 files as captured
+  `social-settings/baseline.txt`, 0 new, axe 14/14 runs 0 violations
+  (incl. `/settings/user` both themes). Server-authoritative integrity
+  verified: no new SQLite tables/repositories/`enqueueWrite`/`TABLE_MAP`
+  entries, zero diff in `domains/social/hooks/`,
+  `domains/settings/hooks/`, `convex/`. Open: `/social` axe blocked by
+  the dev-only LogBox overlay surfacing the known stale
+  `social/friendships:listFriends` backend error (C5 does NOT clear on
+  current dev deploy — backend/dev-deployment fix, out of scope; see
+  task-file Deviations §2). Baseline deviation: captured 9 failed / 6
+  files, not the 15 / 10 the task file anticipated (§1).
 - [ ] Hogar shell + final nav/axe sweep — not started
 
 ## In progress
 
-HOME/ACTIVITY COMPLETE — sub-batches A (`a30619fb`) + B (`a6a8d151`) done
-and gated. Final state: full gate green (tsc 0; lint clean, 2 pre-existing
-warnings; vitest 9 failed / 1982 passed (1991) = 6 baseline files, 0 new;
-axe 14/14 runs 0 violations). Derived-only composition verified (no
-repository/Convex reads in `domains/home`).
+SOCIAL/SETTINGS COMPLETE — sub-batches A (`1854cf80`) + B (`04cbcc29`)
+done and gated. Final state: full gate green (tsc 0; lint clean, 2
+pre-existing warnings; vitest 9 failed / 1982 passed (1991) = captured
+6-file baseline, 0 new; axe 14/14 runs 0 violations).
+Server-authoritative integrity verified (no SQLite tables/repositories/
+`enqueueWrite`/`TABLE_MAP` entries; hooks + `convex/` untouched). One open
+item: `/social` axe is blocked by the dev-only LogBox overlay surfacing
+the stale `social/friendships:listFriends` backend error (C5 does NOT
+clear on the current dev deploy — backend/dev-deployment fix, out of
+scope; task-file Deviations §2).
 
-Next: Social/Settings — implement
-`docs/tasks/frontend-rebuild/social-settings/01-social-settings.md`.
-Social is server-authoritative by design: no SQLite tables/repositories/
-`enqueueWrite`/`TABLE_MAP` entries — do NOT pull it into the local-first
-path. Visual rebuild over kept queries + settings user/theme. Single next
-action for a cold session:
-1. Read `social-settings/01-social-settings.md` (+ this STATE file) for the
-   sub-batches and hook verdicts.
-2. Capture the Social/Settings baseline first: `node
-   scripts/rebuild-gate.mjs social-settings --capture` (new batch = new
-   baseline file), then implement its sub-batches in order, running
-   `node scripts/rebuild-gate.mjs social-settings --axe` after EACH (tsc 0;
-   lint 0 errors; vitest no new failure vs the captured baseline; axe 14
-   runs, 0 violations). Same binding rules as Home/Activity: pure domain
-   modules adapters-only; per-entity write-counter invalidation preserved
-   (narrow scopes); NO new derived tables/triggers/columns/migrations, no
-   Convex changes except where the task file explicitly authorizes them.
-   Record deviations + sub-batch commit hashes in the task file, then update
-   this STATE file.
+Next: Hogar shell + final nav/axe sweep — implement
+`docs/tasks/frontend-rebuild/hogar-shell/01-hogar-shell.md`. Hogar SHELL
+ONLY per Q1: standard screen shell, nav/header/empty-state, zero tables,
+no product design, no schema; PLUS the final sweep: nav orphan audit from
+`docs/architecture/NAVIGATION_IA_FINDINGS.md` + retire/confirm orphan
+routes + final axe sweep across ALL routes; depends on all other batches
+being done. Single next action for a cold session:
+1. Read `hogar-shell/01-hogar-shell.md` (+ this STATE file) for the
+   sub-batches.
+2. Gate `node scripts/rebuild-gate.mjs hogar-shell --capture` first, then
+   `--axe` after each sub-batch. Same binding rules as Social/Settings:
+   visual rebuild only; record deviations + sub-batch commit hashes in
+   the task file, then update this STATE file.
 
 Foundation review gate (before Fitness work starts): an independent review
 note must be recorded here — review the Foundation diff on
