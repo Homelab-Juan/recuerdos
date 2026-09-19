@@ -190,34 +190,70 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
   current dev deploy — backend/dev-deployment fix, out of scope; see
   task-file Deviations §2). Baseline deviation: captured 9 failed / 6
   files, not the 15 / 10 the task file anticipated (§1).
-- [ ] Hogar shell + final nav/axe sweep — not started
+- [x] Hogar shell + final nav/axe sweep — task:
+  `hogar-shell/01-hogar-shell.md` — done 2026-09-19 on
+  `frontend-rebuild-fitness`:
+  - `815d7566` A — hogar standard shell (`ScreenHeader` title +
+    `EmptyState` in `Stack`, tokens only; inline-margin wrapper removed)
+  - `e998b4fe` B — nav orphan audit re-derived on the rebuilt map
+    (`NAVIGATION_IA_FINDINGS.md` §8): all 6 orphans resolved — 5 wired
+    via chip rows (`/finance/summary`, `/workouts/timeseries`,
+    `/workouts/plan-vs-actual`, `/health/trends`,
+    `/health/goal-history`), `/finance/spending-by-hour-store` retired
+    per Q3 (file deleted, zero references); bonus: `/finance/configuration`
+    duplicate retired (Redirect alias), `/finance/loans/[id]` not-found
+    state added. `cross-cutting/navigation.md` already current, untouched
+  - `634dd755` C — final axe sweep fixes: `/finance/summary`
+    `SummaryTable` selectable rows restructured (static `role="row"` +
+    select button in `rowheader`, matching the codebase's other tables);
+    `CreateRoutineModal` name `Input` labeled (fitness D latent flag
+    closed, no new strings)
+  Gate green at `634dd755`: tsc 0, lint clean (2 pre-existing warnings),
+  vitest 9 failed / 1982 passed (1991) — same 6 files as captured
+  `hogar-shell/baseline.txt`, 0 new, axe 14/14 gate runs 0 violations.
+  Full sweep: 21 routes × modern/modern-dark = 42 `axe-check.mjs` runs —
+  40 PASS; `/social` × 2 FAILs on the dev-only LogBox overlay only (see
+  open items). Hogar constraints honored: shell only, zero tables, no
+  Convex changes. Baseline deviation: captured 9 failed / 6 files, not
+  the 15 / 10 the task file anticipated. Deviations in the task file.
+
+## REBUILD COMPLETE (2026-09-19, branch `frontend-rebuild-fitness`)
+
+All batches done, each gated green at its final commit. Never merged,
+never pushed. Final verification state at `634dd755`: `npx tsc --noEmit`
+exit 0; lint 0 errors (2 pre-existing warnings); `npx vitest run` 9
+failed / 1982 passed (1991) = 6 pre-existing failing files, 0 new vs
+`hogar-shell/baseline.txt`; axe 14/14 gate runs 0 violations; full sweep
+42 runs — 40 PASS, `/social` × 2 overlay-only FAIL (open item 1).
+
+Batch → commits:
+
+- Foundation — `71a3b562`, `1abaf0c5` (+ `6c9acea3` harness/docs)
+- Fitness — `c926ef48` A, `d2f803bc` B, `401d993c` C, `9c8a77de` D
+- Health — `ab9da09e` A, `94ec5034` B, `491a37e9` C, `dd802ca0` D
+- Finance 01-core — `8d3272a5` A, `804fe583` B, `45c4c779` C
+- Finance 02-entities — `37ef91aa` A, `c1e1a469` B, `f8e2c95a` C,
+  `3db0b851` D (Q3 `spending-by-hour-store` drop)
+- Finance 03-loans-wealth-config — `155ed23f` A, `2113b31f` B,
+  `3b4f6bf9` C
+- Home/Activity — `a30619fb` A, `a6a8d151` B
+- Social/Settings — `1854cf80` A, `04cbcc29` B
+- Hogar shell + final sweep — `815d7566` A, `e998b4fe` B, `634dd755` C
+  (+ this docs close-out commit)
+
+Open items (all recorded, none blocking the rebuild gates):
+
+1. `/social` axe blocked by the dev-only Expo LogBox overlay (`#error-toast`
+   `button-name` + `nested-interactive`, zero hits in our source) surfacing
+   the known stale `social/friendships:listFriends` backend error —
+   backend/dev-deployment fix, out of scope (verified in hogar-shell C).
+2. `CreateRoutineModal` Input-label flag from fitness D — CLOSED in
+   hogar-shell C (`634dd755`).
 
 ## In progress
 
-SOCIAL/SETTINGS COMPLETE — sub-batches A (`1854cf80`) + B (`04cbcc29`)
-done and gated. Final state: full gate green (tsc 0; lint clean, 2
-pre-existing warnings; vitest 9 failed / 1982 passed (1991) = captured
-6-file baseline, 0 new; axe 14/14 runs 0 violations).
-Server-authoritative integrity verified (no SQLite tables/repositories/
-`enqueueWrite`/`TABLE_MAP` entries; hooks + `convex/` untouched). One open
-item: `/social` axe is blocked by the dev-only LogBox overlay surfacing
-the stale `social/friendships:listFriends` backend error (C5 does NOT
-clear on the current dev deploy — backend/dev-deployment fix, out of
-scope; task-file Deviations §2).
-
-Next: Hogar shell + final nav/axe sweep — implement
-`docs/tasks/frontend-rebuild/hogar-shell/01-hogar-shell.md`. Hogar SHELL
-ONLY per Q1: standard screen shell, nav/header/empty-state, zero tables,
-no product design, no schema; PLUS the final sweep: nav orphan audit from
-`docs/architecture/NAVIGATION_IA_FINDINGS.md` + retire/confirm orphan
-routes + final axe sweep across ALL routes; depends on all other batches
-being done. Single next action for a cold session:
-1. Read `hogar-shell/01-hogar-shell.md` (+ this STATE file) for the
-   sub-batches.
-2. Gate `node scripts/rebuild-gate.mjs hogar-shell --capture` first, then
-   `--axe` after each sub-batch. Same binding rules as Social/Settings:
-   visual rebuild only; record deviations + sub-batch commit hashes in
-   the task file, then update this STATE file.
+NONE — rebuild complete. No next action; branch `frontend-rebuild-fitness`
+awaits human review/merge decision.
 
 Foundation review gate (before Fitness work starts): an independent review
 note must be recorded here — review the Foundation diff on

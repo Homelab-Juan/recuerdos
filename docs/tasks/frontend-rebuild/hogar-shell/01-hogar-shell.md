@@ -84,4 +84,41 @@ violations (sub-batch C additionally runs the full-route sweep via
 
 ## Deviations from plan (recorded here as they arise)
 
-(none yet)
+1. **Baseline is 9 failed / 6 files, not 15 / 10.** `rebuild-gate
+   --capture` records 9 failed / 1982 passed (1991) across the 6 files
+   in `hogar-shell/baseline.txt` (pre-existing set shrank since this
+   file was written — same as the social-settings batch). All gates
+   evaluated vs the captured baseline: 0 new failures throughout.
+2. **`/finance/summary` axe found real violations (fixed in C).** The
+   full-route sweep (beyond the 7 gate routes) FAILed on
+   `/finance/summary` both themes: `aria-required-children` (critical)
+   + `aria-required-parent` (critical) — `SummaryTable` rendered each
+   data row as a `TouchableOpacity role="button"` owning
+   `rowheader`/`cell` children. Fix (structure only, no new strings):
+   static `View role="row"` per data row (matching the codebase's other
+   tables: timeseries, plan-vs-actual, health trends, goal history,
+   store detail) with the month-select pressable moved inside the
+   `rowheader` (`accessibilityRole="button"`, reuses
+   `finance.monthly_summary_select_month`). Sweep green after the fix.
+3. **`CreateRoutineModal` latent flag (fitness D) resolved in C.** Added
+   `label={t('routines.new_routine')}` to the name `Input` — shared
+   `Input` maps `label` to visible text + `accessibilityLabel`, so the
+   open sheet now passes axe `label`. No new i18n strings.
+4. **`/social` caveat VERIFIED as dev-overlay noise (open, out of
+   scope).** `/social` FAILs both themes with `button-name` (critical)
+   + `nested-interactive` (serious) on `#error-toast` (`.ACiIqa_*`
+   classes) — that selector hits zero source files, confirming the
+   dev-only Expo LogBox overlay surfacing the known stale
+   `social/friendships:listFriends` backend error. No app-code
+   violation on the route. Fix belongs to backend/dev-deployment, not
+   touched per this batch's no-Convex rule. Carried to STATE.md as open.
+5. **`cross-cutting/navigation.md` needed no update** — it already
+   describes the rebuilt map (retired `/finance/configuration` alias,
+   `/finance/loans/[id]`, chip rows). Only `NAVIGATION_IA_FINDINGS.md`
+   changed (+§8 rebuilt-map re-derivation, zero orphans).
+6. **Full-sweep scope.** 21 routes × modern/modern-dark = 42
+   `axe-check.mjs` runs: all 20 content routes + the
+   `/finance/loans/<fake-id>` not-found state PASS both themes (40
+   runs); `/social` × 2 FAILs on the §4 overlay only. Auth/action
+   routes (`/auth/*`, `/oauth/callback`) excluded — programmatic, no
+   content.
