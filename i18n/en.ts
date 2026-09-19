@@ -1604,6 +1604,16 @@ const en = {
     subtitle: "Quick summary of your active domains.",
     stats: { title: "Summary" },
     activity: { title: "Activity" },
+    health: {
+      title: "Health",
+      injection_logged: "Injection logged today",
+      next_injection: "Injection in {days} days",
+      no_entry_today: "No entry today",
+    },
+    loan_notifications: {
+      title: "Loan alerts",
+      pending: "{count} pending",
+    },
     quick_actions: {
       title: "Quick actions",
       add_transaction: "Add transaction",

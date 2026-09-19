@@ -1608,6 +1608,16 @@ const es = {
     subtitle: "Resumen rápido de tus dominios activos.",
     stats: { title: "Resumen" },
     activity: { title: "Actividad" },
+    health: {
+      title: "Salud",
+      injection_logged: "Inyección de hoy",
+      next_injection: "Inyección en {days} días",
+      no_entry_today: "Sin registro hoy",
+    },
+    loan_notifications: {
+      title: "Avisos de préstamos",
+      pending: "{count} pendientes",
+    },
     quick_actions: {
       title: "Acciones rápidas",
       add_transaction: "Añadir transacción",

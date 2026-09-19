@@ -3,6 +3,7 @@ import { useFinanceDashboard } from '@/domains/finance';
 import { useHealthHome } from '@/domains/health';
 import { useCurrentUserId } from '@/lib/auth';
 import { getTodayKey } from '@/shared/utils/dateUtils';
+import { t } from '@/i18n';
 import { useEffect, useState } from 'react';
 
 /**
@@ -26,6 +27,37 @@ export type DomainCard = {
  */
 function formatAmount(amount: number): string {
   return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(amount);
+}
+
+type HomeHealthEntry = {
+  labelKey: string;
+  value?: number;
+  unitKey?: string;
+};
+
+type HomeHealthDashboard = {
+  nextInjectionInDays: number | undefined;
+  recentEntries: HomeHealthEntry[];
+};
+
+/**
+ * Latest health signal for the home line, derived from the health home
+ * projection: today's injection first, then the next-injection countdown,
+ * then the latest weight/steps entry, then "no entry today". Masked to
+ * '—' while the user scope is stale (scope isolation).
+ */
+function deriveHealthSignal(scopeIsCurrent: boolean, dashboard: HomeHealthDashboard | null | undefined): string {
+  if (!scopeIsCurrent || dashboard === undefined || dashboard === null) return '—';
+  const latest = dashboard.recentEntries[0];
+  if (latest?.labelKey === 'dashboard.entry_injection_logged') return t('home.health.injection_logged');
+  if (dashboard.nextInjectionInDays !== undefined) {
+    return t('home.health.next_injection', { days: dashboard.nextInjectionInDays });
+  }
+  const weightEntry = dashboard.recentEntries.find((entry) => entry.unitKey === 'common.unit_kg');
+  if (weightEntry?.value !== undefined) return `${weightEntry.value.toFixed(1)} ${t('common.unit_kg')}`;
+  const stepsEntry = dashboard.recentEntries.find((entry) => entry.unitKey === 'health.steps_unit_label');
+  if (stepsEntry?.value !== undefined) return `${stepsEntry.value} ${t('health.steps_unit_label')}`;
+  return t('home.health.no_entry_today');
 }
 
 /**
@@ -74,6 +106,7 @@ export function useHomeData() {
     isFinanceLoading,
     scopeIsCurrent,
     activityCards: scopedActivityCards,
+    healthSignal: deriveHealthSignal(scopeIsCurrent, health.dashboard),
     formatAmount,
   };
 }

@@ -91,6 +91,16 @@ describe('HomeScreen dashboard contract', () => {
     expect(source).toContain('card.href as any');
   });
 
+  it('composes the cross-domain home renditions (health signal, loan alerts, month net)', () => {
+    expect(source).toContain('HealthSignalLine');
+    expect(source).toContain('LoanNotificationsLine');
+    expect(source).toContain("t('home.health.title')");
+    expect(source).toContain("t('home.loan_notifications.title')");
+    expect(source).toContain("router.push('/finance/loans')");
+    expect(source).toContain('netMonthly');
+    expect(source).toContain('healthSignal');
+  });
+
   it('renders the DA2 desktop rendition (4-across stats, centered column, side-by-side sections)', () => {
     expect(source).toContain('isDesktop');
     expect(source).toContain('desktopWrap');

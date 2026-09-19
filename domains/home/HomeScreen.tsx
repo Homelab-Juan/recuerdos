@@ -45,8 +45,11 @@ function HomeScreenContent() {
   if (isDesktop) statCardWidth = '23%';
   const statCardStyle = [styles.statCard, { width: statCardWidth }];
 
-  // activityCards is already scope-masked by useHomeData (returns '—' when stale).
-  const { finance, hasFinanceData, formatAmount, activityCards } = useHomeData();
+  // activityCards + healthSignal are already scope-masked by useHomeData
+  // (return '—' when the user scope is stale).
+  const { finance, hasFinanceData, formatAmount, activityCards, healthSignal } = useHomeData();
+
+  const loanAlertCount = finance.unreadLoanNotifications.length;
 
   const placeholder = '—';
   const amount = (value: number) => (hasFinanceData ? formatAmount(value) : placeholder);
@@ -102,6 +105,8 @@ function HomeScreenContent() {
           totalDangerColor={totalDangerColor}
           router={router}
         />
+        <HealthSignalLine signal={healthSignal} router={router} />
+        {hasFinanceData && loanAlertCount > 0 ? <LoanNotificationsLine count={loanAlertCount} router={router} /> : null}
         <ActivitySummarySection activityCards={activityCards as readonly ActivityCardModel[]} />
         <QuickActionsSingleSection router={router} />
         {helpSheet}
@@ -127,9 +132,12 @@ function HomeScreenContent() {
         amount={amount}
         hasFinanceData={hasFinanceData}
         summary={summary}
+        netMonthly={finance.netMonthly}
         expenseDangerColor={colors.danger}
         creditPrimaryColor={colors.primary}
       />
+      <HealthSignalLine signal={healthSignal} router={router} />
+      {hasFinanceData && loanAlertCount > 0 ? <LoanNotificationsLine count={loanAlertCount} router={router} /> : null}
       {isDesktop ? (
         <View style={styles.desktopRow}>
           <View style={styles.desktopCol}>
@@ -267,6 +275,7 @@ type MonthSectionProps = {
   amount: (n: number) => string;
   hasFinanceData: boolean;
   summary: MonthSectionSummary;
+  netMonthly: number;
   expenseDangerColor: string;
   creditPrimaryColor: string;
 };
@@ -277,6 +286,7 @@ function MonthSection({
   amount,
   hasFinanceData,
   summary,
+  netMonthly,
   expenseDangerColor,
   creditPrimaryColor,
 }: MonthSectionProps) {
@@ -284,8 +294,16 @@ function MonthSection({
   const placeholder = hasFinanceData ? '' : '—';
   return (
     <DataCardSection style={styles.monthCard} density="compact">
-      <View style={styles.sectionHeader}>
+      <View style={styles.totalHeader}>
         <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.month').toUpperCase()}</Body>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[styles.totalAmount, { color: netMonthly < 0 ? colors.danger : colors.text }]}
+        >
+          {hasFinanceData ? amount(netMonthly) : placeholder}
+        </Text>
       </View>
       <View style={styles.statGrid}>
         <StatCard
@@ -520,6 +538,58 @@ function NetWorthSummaryLine({
           style={[styles.totalAmount, { color: netWorth < 0 ? totalDangerColor : totalLabelColor }]}
         >
           {hasFinanceData ? amount(netWorth) : '—'}
+        </Text>
+      </TouchableOpacity>
+    </DataCardSection>
+  );
+}
+
+function HealthSignalLine({ signal, router }: { signal: string; router: ReturnType<typeof useRouter> }) {
+  const { colors } = useTheme();
+  return (
+    <DataCardSection style={styles.activitySection} density="compact">
+      <TouchableOpacity
+        onPress={() => router.push('/health')}
+        accessibilityRole="button"
+        accessibilityLabel={t('home.health.title')}
+        style={styles.netWorthLine}
+      >
+        <Body style={[styles.sectionLabel, { color: colors.subtext }]}>
+          {t('home.health.title').toUpperCase()}
+        </Body>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[styles.totalAmount, { color: colors.text }]}
+        >
+          {signal}
+        </Text>
+      </TouchableOpacity>
+    </DataCardSection>
+  );
+}
+
+function LoanNotificationsLine({ count, router }: { count: number; router: ReturnType<typeof useRouter> }) {
+  const { colors } = useTheme();
+  return (
+    <DataCardSection style={styles.activitySection} density="compact">
+      <TouchableOpacity
+        onPress={() => router.push('/finance/loans')}
+        accessibilityRole="button"
+        accessibilityLabel={t('home.loan_notifications.title')}
+        style={styles.netWorthLine}
+      >
+        <Body style={[styles.sectionLabel, { color: colors.subtext }]}>
+          {t('home.loan_notifications.title').toUpperCase()}
+        </Body>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[styles.totalAmount, { color: colors.danger }]}
+        >
+          {t('home.loan_notifications.pending', { count })}
         </Text>
       </TouchableOpacity>
     </DataCardSection>
