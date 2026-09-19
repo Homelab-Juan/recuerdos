@@ -145,34 +145,59 @@ Home/Activity → Social/Settings → Hogar shell + final nav/axe sweep.
     all slice-03 hooks — table in `finance/03-finance-loans-wealth-config.md`
     §Final slice-03 sweep. Deviations recorded in the slice file
     §Deviations. Finance domain COMPLETE (slices 01–03).
-- [ ] Home/Activity — not started
+- [x] Home/Activity — task: `home-activity/01-home-activity.md` — done
+  2026-09-19 on `frontend-rebuild-fitness`:
+  - `a30619fb` A — `useHomeData` thin aggregator (composes
+    `useActivityOverview` + `useFinanceDashboard` + `useHealthHome`; direct
+    `dashboardRepository` call + 8-table `useWriteCount` deleted;
+    scope-isolation masking + `formatAmount`/`DomainCard` contract kept)
+  - `a6a8d151` B — `healthSignal` derivation in `useHomeData` + `HomeScreen`
+    cross-domain renditions (`HealthSignalLine` → `/health`,
+    `LoanNotificationsLine` → `/finance/loans`, month-net total in
+    `MonthSection`) + `home.health` / `home.loan_notifications` strings in
+    `i18n/es.ts` + `i18n/en.ts` (`home-activity/baseline.txt` captured in
+    this commit)
+  Gate green at `a6a8d151`: tsc 0, lint clean (2 pre-existing warnings),
+  vitest 9 failed / 1982 passed (1991) — same 6 files as captured baseline,
+  0 new, axe 14/14 runs 0 violations. Final hook surface: `useHomeData`
+  (thin aggregator: `finance` incl. `netMonthly` + `unreadLoanNotifications`,
+  `health`, `activityCards` scope-masked, `healthSignal`, `hasFinanceData`,
+  `scopeIsCurrent`, `formatAmount`; `DomainCard` type verbatim) +
+  `useActivityOverview` (unchanged — already aligned to `useWorkoutDay(dayKey,
+  false)` + `useHealthTimeline(null, { days: 60 })`; exercise + health
+  today-cards with `href`s). Derived-only verified: no repository/Convex/
+  `enqueueWrite` reads in `domains/home` (only negative test assertions).
+  Deviations recorded in the task file.
 - [ ] Social/Settings — not started
 - [ ] Hogar shell + final nav/axe sweep — not started
 
 ## In progress
 
-FINANCE DOMAIN COMPLETE — slices 01 (`8d3272a5`, `804fe583`, `45c4c779`),
-02 (`37ef91aa`, `c1e1a469`, `f8e2c95a`, `3db0b851`), 03 (`155ed23f`,
-`2113b31f`, `3b4f6bf9`) all done and gated. Final state: full gate green
-(tsc 0; lint clean, 2 pre-existing warnings; vitest 9 failed / 1976 passed
-(1985) = 6 baseline files, 0 new; axe 14/14 runs 0 violations). Per-entity
-invalidation hand-verified per slice — tables in the slice files
-(§Final finance sweep / §Final slice-03 sweep).
+HOME/ACTIVITY COMPLETE — sub-batches A (`a30619fb`) + B (`a6a8d151`) done
+and gated. Final state: full gate green (tsc 0; lint clean, 2 pre-existing
+warnings; vitest 9 failed / 1982 passed (1991) = 6 baseline files, 0 new;
+axe 14/14 runs 0 violations). Derived-only composition verified (no
+repository/Convex reads in `domains/home`).
 
-Next: Home/Activity — `home-activity/01-home-activity.md`. Single next
+Next: Social/Settings — implement
+`docs/tasks/frontend-rebuild/social-settings/01-social-settings.md`.
+Social is server-authoritative by design: no SQLite tables/repositories/
+`enqueueWrite`/`TABLE_MAP` entries — do NOT pull it into the local-first
+path. Visual rebuild over kept queries + settings user/theme. Single next
 action for a cold session:
-1. Read `home-activity/01-home-activity.md` (+ this STATE file) for the
+1. Read `social-settings/01-social-settings.md` (+ this STATE file) for the
    sub-batches and hook verdicts.
-2. Capture the Home/Activity baseline first: `node
-   scripts/rebuild-gate.mjs home-activity --capture` (new batch = new
+2. Capture the Social/Settings baseline first: `node
+   scripts/rebuild-gate.mjs social-settings --capture` (new batch = new
    baseline file), then implement its sub-batches in order, running
-   `node scripts/rebuild-gate.mjs home-activity --axe` after EACH (tsc 0;
+   `node scripts/rebuild-gate.mjs social-settings --axe` after EACH (tsc 0;
    lint 0 errors; vitest no new failure vs the captured baseline; axe 14
-   runs, 0 violations). Same binding rules as Finance: pure domain modules
-   adapters-only; per-entity write-counter invalidation preserved (narrow
-   scopes); NO new derived tables/triggers/columns/migrations, no Convex
-   changes. Record deviations + sub-batch commit hashes in the task file,
-   then update this STATE file.
+   runs, 0 violations). Same binding rules as Home/Activity: pure domain
+   modules adapters-only; per-entity write-counter invalidation preserved
+   (narrow scopes); NO new derived tables/triggers/columns/migrations, no
+   Convex changes except where the task file explicitly authorizes them.
+   Record deviations + sub-batch commit hashes in the task file, then update
+   this STATE file.
 
 Foundation review gate (before Fitness work starts): an independent review
 note must be recorded here — review the Foundation diff on

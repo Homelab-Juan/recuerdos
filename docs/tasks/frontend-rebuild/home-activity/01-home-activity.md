@@ -55,17 +55,25 @@ deep-linking to its domain (`href` preserved from the current cards).
 
 ## Sub-batches (each independently shippable, gate after each)
 
-### A — `useHomeData` thin aggregator
+### A — `useHomeData` thin aggregator ✅ done (`a30619fb`)
 Compose over `useActivityOverview` + `useFinanceDashboard(monthKey)` + health
 home + loan notifications; delete the direct `dashboardRepository` import +
 the 8-table `useWriteCount`; keep the scope-isolation masking + the
 `formatAmount`/`DomainCard` contract.
 
-### B — `useActivityOverview` signature alignment + renditions + final axe
+### B — `useActivityOverview` signature alignment + renditions + final axe ✅ done (`a6a8d151`)
 Align to the new `useWorkoutDay` / `useHealthTimeline` signatures; keep the
 two today-cards (exercise + health) with their `href` deep links. Desktop
 multi-column summary dashboard / mobile stacked today-cards. All color via
 `useTheme()` tokens; new user strings in `i18n/es.ts` + `i18n/en.ts`.
+Shipped: `useHomeData` exposes `healthSignal` (derived from the health home
+projection: today's injection → next-injection countdown → latest
+weight/steps entry → "no entry today", scope-masked to '—'); `HomeScreen`
+renders `HealthSignalLine` (→ `/health`) + `LoanNotificationsLine`
+(→ `/finance/loans`, only when unread alerts exist) in both renditions, and
+the month-net total in `MonthSection`. Final gate green: tsc 0; lint 0
+errors (2 pre-existing warnings); vitest 9 failed / 1982 passed (1991) = 6
+baseline files, 0 new; axe 14/14 runs, 0 violations.
 
 ## Gates (after EACH sub-batch)
 First, once: `node scripts/rebuild-gate.mjs home-activity --capture` —
@@ -82,3 +90,19 @@ failure vs `home-activity/baseline.txt`; axe 7 routes × modern/modern-dark =
   fitness two-column shell (fitness batch sub-batch D) and is NOT part of
   home/activity's product surface — excluded from this batch's scope except
   signature adjustments forced by the health timeline rewrite.
+- **Forced test-contract update (`HomeScreen.test.ts`, sub-batch B)**: added a
+  source-contract assertion pinning the new cross-domain renditions
+  (`HealthSignalLine`, `LoanNotificationsLine`, `netMonthly`, `healthSignal`,
+  `router.push('/finance/loans')`). Reason: B adds health/loan/month-net
+  lines to `HomeScreen`, and the screen-wiring test pins composition via
+  source assertions, so it must cover the new lines.
+- **`useActivityOverview` needed no code change (sub-batch B)**: its existing
+  calls `useWorkoutDay(selectedDayKey, false)` and `useHealthTimeline(null,
+  { days: 60 })` already match the post-fitness/post-health contracts, so B
+  touched only the consumer side (`useHomeData` `healthSignal` derivation +
+  `HomeScreen` renditions + `i18n` keys).
+- **Stale baseline prose**: the "15 failed / 10 files" figure in this file's
+  Tests/Gates sections predates the finance tightening. The captured
+  `home-activity/baseline.txt` holds 6 failing files (gate reports 9 failed
+  tests in them); the gate's file-level comparison against that file is
+  authoritative — 0 new at the final gate.
