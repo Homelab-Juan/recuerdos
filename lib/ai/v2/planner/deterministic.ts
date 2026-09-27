@@ -17,6 +17,7 @@
 import type { Block, Series, ViewSpec } from '../viewSpec';
 import { parseViewSpec } from '../viewSpec';
 import type { QueryResultRow } from '../sql/execute';
+import { EXTRA_INTENTS } from './intents';
 import { parseRangeIntent, previousRange, resolveRange, type DateRange } from './timeWindow';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -35,7 +36,20 @@ export type IntentKind =
   | 'recurringCommitments'
   | 'budgetUsage'
   | 'healthSummary'
-  | 'tablePreview';
+  | 'tablePreview'
+  // Added by planner/intents.ts — see EXTRA_INTENTS.
+  | 'spendComparison'
+  | 'spendCumulative'
+  | 'spendByStore'
+  | 'spendByHour'
+  | 'averageDailySpend'
+  | 'loanStatus'
+  | 'healthMeasurementTrend'
+  | 'workoutPersonalBests'
+  | 'plannedVsActualWorkouts'
+  | 'categoryMonthOverMonth'
+  | 'subscriptionLoad'
+  | 'goalProgress';
 
 export type PlannedQuery = {
   /** Stable id so a refinement can re-run the same query. */
@@ -157,7 +171,8 @@ function spendByCategorySql(ctx: { userId: string }, range: DateRange): string {
        COALESCE(SUM(ABS(t.amount)), 0) AS total,
        COUNT(*) AS count
 FROM finance_transactions t
-LEFT JOIN finance_categories c ON c.id = t.category_id AND c.user_id = t.user_id
+LEFT JOIN finance_categories c
+  ON COALESCE(c.convex_id, CAST(c.id AS TEXT)) = t.category_id AND c.user_id = t.user_id
 WHERE t.user_id = '${ctx.userId}' AND t.kind = 'expense'
   AND t.day_key >= ${q(range.from, range.to)}
 GROUP BY category
@@ -193,7 +208,8 @@ function largestExpensesSql(ctx: { userId: string }, range: DateRange): string {
        ABS(t.amount) AS amount,
        t.id AS id
 FROM finance_transactions t
-LEFT JOIN finance_categories c ON c.id = t.category_id AND c.user_id = t.user_id
+LEFT JOIN finance_categories c
+  ON COALESCE(c.convex_id, CAST(c.id AS TEXT)) = t.category_id AND c.user_id = t.user_id
 WHERE t.user_id = '${ctx.userId}' AND t.kind = 'expense'
   AND t.day_key >= ${q(range.from, range.to)}
 ORDER BY amount DESC`;
@@ -418,7 +434,8 @@ type IntentDefinition = {
   buildSpec: (rows: QueryResultRow[], ctx: PlanContext, range: DateRange) => ViewSpec;
 };
 
-const INTENTS: IntentDefinition[] = [
+/** Widened intent table; the concrete entries live in intents.ts. */
+const BASE_INTENTS: IntentDefinition[] = [
   {
     kind: 'spendByCategory',
     weight: 10,
@@ -964,6 +981,13 @@ const INTENTS: IntentDefinition[] = [
     },
   },
 ];
+
+/**
+ * All intents. `EXTRA_INTENTS` holds the wider set from `./intents`; they are
+ * appended so a base intent wins a score tie on definition order, which keeps
+ * the original routing stable as the catalogue grows.
+ */
+const INTENTS: IntentDefinition[] = [...BASE_INTENTS, ...EXTRA_INTENTS] as IntentDefinition[];
 
 // ── Planning ──────────────────────────────────────────────────────────────────
 

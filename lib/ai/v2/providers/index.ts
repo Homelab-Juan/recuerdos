@@ -7,6 +7,10 @@
  *  - native  → `llama.rn` (already a dependency; the existing driver loads a
  *              local GGUF). This is the real on-device path.
  *  - web     → `wllama` (WASM). Same local-model story, no native module.
+ *  - cloud   → a user-configured endpoint (`./cloud`): Gemini's
+ *              `generateContent` or any OpenAI-compatible `/chat/completions`,
+ *              which also covers a server on the user's own network. Opt-in and
+ *              never the default; local models stay the emphasis.
  *  - none    → `rulesOnly`, which is the deterministic planner. This is not a
  *              degraded mode: it answers the common questions with no model at
  *              all, which is what makes the app usable offline and makes the
@@ -15,8 +19,26 @@
  * The contract is deliberately small: produce SQL for a question the rules did
  * not recognise. Everything else in the pipeline is model-independent.
  */
+import { t } from '@/i18n';
 import type { ChatMessage } from '@/lib/ai/types';
 import type { PlanContext } from '../planner/deterministic';
+import type { CloudEndpointConfig, CloudProvider } from './cloud';
+import { CloudProviderError, createCloudProvider } from './cloud';
+
+export {
+  type CloudCallOptions,
+  type CloudEndpointConfig,
+  type CloudErrorCode,
+  type CloudFormat,
+  type CloudProvider,
+  type CloudProviderOptions,
+  type CloudViewRequest,
+  CloudProviderError,
+  buildRequestUrl,
+  createCloudProvider,
+  isCloudProviderError,
+} from './cloud';
+export type { CloudEndpointInput, CloudEndpointSummary } from './endpointStore';
 
 export type GeneratedQuery = {
   sql: string;
@@ -217,6 +239,64 @@ const webProviderRegistry = new Map<string, () => Promise<WebEngine | null>>();
  */
 export function registerWebProvider(name: string, factory: () => Promise<WebEngine | null>): void {
   webProviderRegistry.set(name, factory);
+}
+
+// ── External endpoints ────────────────────────────────────────────────────────
+
+type CloudFactory = (config: CloudEndpointConfig) => CloudProvider | null;
+
+const cloudProviderRegistry = new Map<string, CloudFactory>();
+
+/**
+ * Register a factory for external endpoints, mirroring `registerWebProvider`.
+ *
+ * The seam exists so this file never hard-imports the store or a wire format:
+ * the settings screen owns endpoints, and a host app that supplies its own
+ * (managed fleet, MDM policy, a test double) can register a factory instead.
+ */
+export function registerCloudProvider(name: string, factory: CloudFactory): void {
+  cloudProviderRegistry.set(name, factory);
+}
+
+export function unregisterCloudProvider(name: string): boolean {
+  return cloudProviderRegistry.delete(name);
+}
+
+/**
+ * Build a provider from the default endpoint the user configured.
+ *
+ * Returns null when no endpoint is configured, so callers fall back to the
+ * deterministic planner rather than reporting a failure the user cannot act on.
+ * The store is imported lazily: reading `kvStore` is a side effect this seam
+ * must not pay for every app start.
+ */
+export async function createCloudProviderFromStore(): Promise<CloudProvider | null> {
+  const { getDefaultEndpoint } = await import('./endpointStore');
+  const config = getDefaultEndpoint();
+  if (!config) return null;
+
+  for (const factory of cloudProviderRegistry.values()) {
+    const provider = factory(config);
+    if (provider) return provider;
+  }
+  return createCloudProvider(config);
+}
+
+/**
+ * Stand-in for "an external endpoint is configured but not usable". It stays
+ * visible in the UI with a reason instead of vanishing, so a mis-typed URL is
+ * diagnosable rather than silent.
+ */
+export function unconfiguredCloudProvider(): InferenceProvider {
+  return {
+    id: 'cloud:none',
+    label: t('ai_cloud_label'),
+    available: false,
+    unavailableReason: t('ai_cloud_not_configured'),
+    async generateQuery() {
+      throw new CloudProviderError('not_configured');
+    },
+  };
 }
 
 /** Drive a v1 driver's `chat()`. Kept in one place so the shape is auditable. */
