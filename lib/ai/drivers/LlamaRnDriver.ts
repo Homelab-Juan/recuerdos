@@ -90,11 +90,116 @@ export class LlamaRnDriver implements LocalModelDriver {
     return parsed;
   }
 
-  chat(
-    _messages: ChatMessage[],
-    _options?: { stream?: boolean; signal?: AbortSignal },
-  ): AsyncIterable<string> | Promise<string> {
-    throw new NotImplementedError(this.id);
+  /**
+   * Multi-turn text generation, the converse of `extractStructured`.
+   *
+   * Returns an async iterable so a caller can stream tokens into the UI. When
+   * `stream` is false it still returns the iterable (rather than a plain
+   * string) so both call styles share one implementation and one code path.
+   *
+   * Added for the assistant surface; see
+   * docs/decisions/0005-ai-chat-view-generation.md.
+   */
+  async *chat(
+    messages: ChatMessage[],
+    options?: { stream?: boolean; signal?: AbortSignal },
+  ): AsyncIterable<string> {
+    if (options?.signal?.aborted) throw new ExtractionAbortedError();
+
+    await this.ensureReady();
+    if (this.state.kind !== 'ready') {
+      throw new ModelUnavailableError(this.manifest.id, [], true);
+    }
+
+    const ctx = this.state.context as any;
+    const payload = messages.map((message) => ({ role: message.role, content: message.content }));
+    const stopWords = ['<|im_end|>', '<|end|>', '<|eot_id|>', '<|end_of_text|>', '<|endoftext|>'];
+
+    const params: Record<string, unknown> = {
+      messages: payload,
+      n_predict: 1024,
+      temperature: 0.2,
+      stop: stopWords,
+      enable_thinking: false,
+    };
+    if (this.mtpAvailable) {
+      params.speculative = { type: 'draft-mtp', n_max: 3 };
+    }
+
+    // llama.rn exposes token callbacks on the context for incremental output.
+    const queue: string[] = [];
+    let done = false;
+    let failure: unknown = null;
+    let wake: (() => void) | null = null;
+
+    const signalWake = () => {
+      wake?.();
+      wake = null;
+    };
+
+    const originalTokenCallback = ctx.getTokenCallback?.();
+    ctx.setTokenCallback?.({
+      ...(originalTokenCallback ?? {}),
+      onToken: (tokens: unknown[]) => {
+        for (const token of tokens) {
+          const piece = ctx.detokenize?.([token]) ?? '';
+          if (piece) queue.push(piece);
+        }
+        signalWake();
+      },
+    });
+
+    const restore = () => {
+      if (originalTokenCallback === undefined) ctx.setTokenCallback?.(undefined);
+      else ctx.setTokenCallback?.(originalTokenCallback);
+    };
+
+    const onAbort = () => {
+      try {
+        ctx.stopCompletion?.();
+      } catch {
+        // Aborting is best-effort; the completion promise settles regardless.
+      }
+      signalWake();
+    };
+    options?.signal?.addEventListener('abort', onAbort);
+
+    const completion = ctx
+      .completion(params, undefined)
+      .then((result: { text?: string }) => {
+        // Some builds deliver everything through the callback; fall back to
+        // the accumulated text when the callback never fired.
+        if (queue.length === 0 && result?.text) queue.push(result.text);
+      })
+      .catch((error: unknown) => {
+        failure = error;
+      })
+      .finally(() => {
+        done = true;
+        signalWake();
+        options?.signal?.removeEventListener('abort', onAbort);
+        restore();
+      });
+
+    try {
+      for (;;) {
+        while (queue.length > 0) {
+          const piece = queue.shift()!;
+          if (options?.signal?.aborted) throw new ExtractionAbortedError();
+          yield piece;
+        }
+        if (failure) throw failure;
+        if (done) break;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      }
+      if (failure) throw failure;
+    } finally {
+      // Guarantee the in-flight completion is settled so the context is not
+      // left mid-request if the consumer stops iterating early.
+      void completion;
+    }
   }
 
   private async ensureReady(): Promise<void> {

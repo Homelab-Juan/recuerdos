@@ -75,3 +75,6 @@ lib/db/migrations/
 !docs/tasks/full-visual-audit-2026-09-16/screenshots/*.png
 *.log
 *.playwright-mcp/*.yml
+
+# Local Playwright-MCP verification screenshots (ad-hoc, not committed)
+/ai-*.png

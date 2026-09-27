@@ -4,6 +4,7 @@ import { useTheme } from '@/shared/ui/theme';
 import { themes } from '@/shared/ui/theme/themes';
 import { V } from '@/shared/ui/theme/victorianTokens';
 import { useRouter } from 'expo-router';
+import { Sparkles } from 'lucide-react-native';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { t } from '@/i18n';
 
@@ -68,10 +69,42 @@ function HeaderSocialButton() {
   );
 }
 
+function HeaderAskButton() {
+  const router = useRouter();
+  const { colors, themeName } = useTheme();
+  const isModern = themeName !== 'cupcake';
+
+  return (
+    <TouchableOpacity
+      className="px-2 py-1"
+      onPress={() => router.push('/ai')}
+      accessibilityRole="button"
+      accessibilityLabel={t('accessibility.open_ai')}
+      testID="header-ask-button"
+    >
+      <View
+        style={{
+          minWidth: 32,
+          height: 32,
+          borderRadius: 16,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: isModern ? 1 : 2,
+          borderColor: colors.border,
+          backgroundColor: colors.card,
+        }}
+      >
+        <Sparkles size={16} color={colors.text} />
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 export function HeaderRightActions() {
   return (
     <View role="banner" style={{ flexDirection: 'row', alignItems: 'center' }}>
       <RouteTitle />
+      <HeaderAskButton />
       <HeaderSocialButton />
       <HeaderUserButton />
     </View>

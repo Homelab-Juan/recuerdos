@@ -72,6 +72,7 @@ function StackNavigator() {
         <Stack.Screen name="index" options={sharedHeaderOptions} />
         <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
         <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
+        <Stack.Screen name="ai" options={sharedHeaderOptions} />
         <Stack.Screen name="workouts" options={sharedHeaderOptions} />
         <Stack.Screen name="health" options={sharedHeaderOptions} />
         <Stack.Screen name="finance" options={sharedHeaderOptions} />
