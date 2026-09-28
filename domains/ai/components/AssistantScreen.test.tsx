@@ -23,6 +23,8 @@ vi.mock('lucide-react-native', () => {
     ChevronRight: Icon, Sparkles: Icon, SendHorizontal: Icon, Eraser: Icon,
     MessageCircle: Icon, Copy: Icon, Check: Icon, Wand: Icon, ChevronDown: Icon,
     ChevronUp: Icon, Database: Icon, Cpu: Icon, Cloud: Icon, ServerOff: Icon, ArrowRight: Icon,
+    // The receipt attachment's own icons.
+    Paperclip: Icon, Pencil: Icon, ScanLine: Icon, X: Icon,
   };
 });
 vi.mock('react-native-svg', () => {
@@ -42,6 +44,7 @@ vi.mock('react-native', () => {
     Text: host('Text'),
     Pressable: host('Pressable'),
     TextInput: host('TextInput'),
+    Image: host('Image'),
     ActivityIndicator: host('ActivityIndicator'),
     ScrollView: host('ScrollView'),
     KeyboardAvoidingView: host('KeyboardAvoidingView'),
@@ -62,6 +65,9 @@ vi.mock('nativewind', () => ({
 const setStringAsyncMock = vi.fn(async (_text: string) => true);
 vi.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => setStringAsyncMock(text) }));
 
+const pushMock = vi.fn();
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: pushMock }) }));
+
 const askMock = vi.fn();
 const refineMock = vi.fn();
 const resetMock = vi.fn();
@@ -75,6 +81,31 @@ vi.mock('../hooks/useAssistant', () => ({
     reset: resetMock,
     busy: conversation.busy,
     engine: { id: 'rules', kind: 'rules', label: 'On-device rules', scope: 'none', available: true },
+  }),
+}));
+
+/**
+ * The receipt flow is doubled here for the same reason the hook above is: this
+ * file is about how the screen *renders* the three kinds of turn, and the flow's
+ * own capture → extract → confirm → write behaviour is asserted in
+ * `domains/ai/vision/*.test.ts`. Without this the screen test would pull the
+ * repositories and the driver layer in through a composer control.
+ */
+const receiptConfirmMock = vi.fn(async () => undefined);
+const receiptAttachMock = vi.fn(async () => undefined);
+const receiptCancelMock = vi.fn();
+vi.mock('../vision/useReceiptCapture', () => ({
+  useReceiptCapture: () => ({
+    state: { kind: 'idle' },
+    availability: { kind: 'unavailable', engine: { kind: 'unavailable', id: 'unavailable', label: '' }, reasonKey: 'ai.receipt_no_api_key' },
+    accountName: null,
+    attach: receiptAttachMock,
+    confirm: receiptConfirmMock,
+    cancel: receiptCancelMock,
+    dismiss: receiptCancelMock,
+    beginEdit: vi.fn(),
+    endEdit: vi.fn(),
+    busy: false,
   }),
 }));
 

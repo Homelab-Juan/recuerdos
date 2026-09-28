@@ -37,6 +37,7 @@ import {
 import { CoachReply } from './CoachReply';
 import { EngineBadge } from './EngineBadge';
 import { FollowUpChips } from './FollowUpChips';
+import { ReceiptAttachment } from './ReceiptAttachment';
 import { TurnActions } from './TurnActions';
 import { useAssistant } from '../hooks/useAssistant';
 import { usePrefersReducedMotion } from '../hooks/useStreamingText';
@@ -267,6 +268,11 @@ export function AssistantScreen() {
               </Pressable>
             </View>
           ) : null}
+
+          {/* The receipt attachment, in the composer where an attachment belongs.
+              It is the only surface here that can write, and it never does so
+              without an explicit confirm of the proposal it shows. */}
+          <ReceiptAttachment />
 
           <View className="flex-row items-end gap-2">
             <View style={{ flex: 1 }}>

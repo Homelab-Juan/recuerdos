@@ -1,6 +1,7 @@
 import type { ZodSchema } from 'zod';
 import { z } from 'zod';
 import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 import { getGeminiApiKey } from '../apiKeyStore';
 import { parseAndValidate } from '../parseAndValidate';
@@ -133,18 +134,38 @@ function buildExtractionPrompt(input: ExtractInput): string {
 
 // ── Image handling ─────────────────────────────────────────────────────────
 
+/**
+ * Read an image URI into base64.
+ *
+ * `new File(uri).bytes()` is the native path. On web the `expo-file-system`
+ * stub has no real filesystem, so `File.bytes()` throws and the image never
+ * reached the model — the request failed before it was sent. There the URI is
+ * a data/blob URL, which `fetch` reads directly.
+ */
+async function imageUriToBase64(imageUri: string): Promise<string> {
+  if (Platform.OS === 'web') {
+    const response = await fetch(imageUri);
+    if (!response.ok) {
+      throw new Error(`Could not read image (${response.status}).`);
+    }
+    return uint8ArrayToBase64(new Uint8Array(await response.arrayBuffer()));
+  }
+  const file = new File(imageUri);
+  return uint8ArrayToBase64(await file.bytes());
+}
+
 async function buildParts(input: ExtractInput): Promise<Record<string, unknown>[]> {
   if (!input.imageUri) return [];
-  const file = new File(input.imageUri);
-  const bytes = await file.bytes();
-  const base64 = uint8ArrayToBase64(bytes);
+  const base64 = await imageUriToBase64(input.imageUri);
   return [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }];
 }
 
+/** Chunked so a large receipt does not blow the argument limit of `apply`. */
 function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000;
   let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
   }
   return btoa(binary);
 }

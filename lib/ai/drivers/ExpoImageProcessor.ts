@@ -1,5 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 import type {
   ImageProcessor,
@@ -54,6 +55,19 @@ export class ExpoImageProcessor implements ImageProcessor {
         compress: config.jpegQuality / 100,
         format: SaveFormat.JPEG,
       });
+
+      // On web there is no filesystem to copy into: `Paths.document` and
+      // `File.copy` are native-only, and the manipulator already hands back a
+      // usable data/blob URI from the canvas. Copying there threw, which made
+      // every web receipt fail at this step before the model was ever reached.
+      if (Platform.OS === 'web') {
+        return {
+          processedUri: result.uri,
+          width: result.width,
+          height: result.height,
+          sizeBytes: 0,
+        };
+      }
 
       const tempFile = new File(result.uri);
       const stableFile = new File(Paths.document, `receipt_${Date.now()}.jpg`);
