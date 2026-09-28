@@ -17,6 +17,7 @@
  */
 import type { PlanContext } from '../../planner/deterministic';
 import { getStringItem, removeItem, setStringItem } from '@/lib/kvStore';
+import { LoggerWithoutDebug, Wllama } from '@wllama/wllama/esm/index.js';
 
 // ── Model manifest ───────────────────────────────────────────────────────────
 
@@ -118,7 +119,6 @@ async function getWllama(): Promise<WllamaLike | null> {
 
   instancePromise = (async () => {
     try {
-      const { Wllama, LoggerWithoutDebug } = await import('@wllama/wllama');
       const instance = new Wllama(
         { default: '/wllama/wllama.wasm' },
         { logger: LoggerWithoutDebug, suppressNativeLog: true },

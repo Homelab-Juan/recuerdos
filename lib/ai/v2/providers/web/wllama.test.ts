@@ -50,7 +50,7 @@ function makeWllamaMock(options?: {
   };
 }
 
-vi.mock('@wllama/wllama', () => ({
+vi.mock('@wllama/wllama/esm/index.js', () => ({
   Wllama: class {
     isModelLoaded: () => boolean;
     loadModelFromHF: (...args: unknown[]) => Promise<void>;
