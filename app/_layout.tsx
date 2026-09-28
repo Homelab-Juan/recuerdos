@@ -8,6 +8,7 @@ import { ThemeProvider } from '@/shared/ui/theme';
 import { ConfirmDialogProvider } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { Platform } from 'react-native';
 import { LogBox } from 'react-native-web';
+import { registerWebProvider } from '@/lib/ai/v2/providers';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -48,6 +49,18 @@ if (__DEV__ && Platform.OS === 'web') {
     'props.pointerEvents is deprecated',
     '"shadow*" style props are deprecated',
   ])
+}
+
+// Register web local inference (wllama) at app start, web only. The factory
+// returns null until a model is downloaded, so the assistant degrades to the
+// deterministic planner until then — no broken promise ships.
+if (Platform.OS === 'web') {
+  void import('@/lib/ai/v2/providers/web')
+    .then(({ createWllamaProviderFactory }) => createWllamaProviderFactory())
+    .then((factory) => {
+      registerWebProvider('wllama', factory);
+    })
+    .catch((err) => console.warn('[wllama] registration failed:', err))
 }
 
 function AppContent() {

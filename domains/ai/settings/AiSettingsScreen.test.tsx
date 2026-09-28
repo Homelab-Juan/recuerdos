@@ -119,7 +119,8 @@ vi.mock('lucide-react-native', () => {
   const Icon = () => null;
   return {
     Check: Icon, CheckCircle2: Icon, ChevronRight: Icon, Cloud: Icon, Copy: Icon, Cpu: Icon,
-    Eraser: Icon, EyeOff: Icon, Pencil: Icon, Plane: Icon, Play: Icon, Plus: Icon,
+    Download: Icon, Eraser: Icon, EyeOff: Icon, HardDrive: Icon, Loader2: Icon,
+    Pencil: Icon, Plane: Icon, Play: Icon, Plus: Icon,
     RotateCcw: Icon, SendHorizontal: Icon, ServerOff: Icon, ShieldCheck: Icon, Sparkles: Icon,
     Star: Icon, Trash2: Icon, Upload: Icon, X: Icon, XCircle: Icon,
   };

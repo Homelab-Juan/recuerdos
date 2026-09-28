@@ -40,6 +40,7 @@ import { EngineSelector } from './EngineSelector';
 import { EndpointCard } from './EndpointCard';
 import { EndpointForm } from './EndpointForm';
 import { PrivacyNote } from './PrivacyNote';
+import { WebModelSection } from './WebModelSection';
 import {
   DEFAULT_TEST_TIMEOUT_MS,
   testEndpointConnection,
@@ -453,6 +454,9 @@ export function AiSettingsScreen() {
               </Pressable>
             )}
           </View>
+
+          {/* ── Web local model ─────────────────────────────────────────────── */}
+          <WebModelSection />
 
           {/* ── Privacy ──────────────────────────────────────────────────────── */}
           <View style={{ gap: 12 }} testID='ai-settings-privacy'>
