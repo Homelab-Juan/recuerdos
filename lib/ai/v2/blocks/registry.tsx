@@ -70,12 +70,22 @@ function BarChart({ series, format, height }: { series: Series; format: 'number'
   const [width, setWidth] = React.useState(0);
 
   const values = series.values;
-  const max = niceCeiling(Math.max(...values, 0));
+  const dataMax = Math.max(...values, 0);
+  const max = niceCeiling(dataMax);
   const labelHeight = 18;
   const plotHeight = Math.max(1, height - labelHeight);
   const slot = values.length > 0 ? width / values.length : 0;
   // Leave room for the value label on the tallest bar without clipping it.
   const barWidth = Math.max(2, Math.min(28, slot * 0.62));
+  // A single series is the common case and should read as the accent, not as
+  // the muted colour the multi-series palette reserves for "other".
+  const barColor = colors.primary;
+  const peakIndex = dataMax > 0 ? values.indexOf(dataMax) : -1;
+  // Per-bar value labels only when the slot can hold one. Past that density the
+  // labels overlap into an unreadable band, so only the peak keeps its label and
+  // the scale moves to the axis instead.
+  const labelEvery = slot >= 44 ? 1 : 0;
+  const showAxisScale = slot < 44;
 
   return (
     <View
@@ -94,10 +104,23 @@ function BarChart({ series, format, height }: { series: Series; format: 'number'
             stroke={colors.chart.grid}
             strokeWidth={1}
           />
+          {showAxisScale && dataMax > 0 ? (
+            <SvgText
+              x={0}
+              y={11}
+              fontSize={AXIS_FONT}
+              fill={colors.subtext}
+              textAnchor="start"
+            >
+              {`max ${formatValue(dataMax, format)}`}
+            </SvgText>
+          ) : null}
           {values.map((value, index) => {
             const barHeight = max > 0 ? (Math.max(0, value) / max) * (plotHeight - 14) : 0;
             const x = slot * index + (slot - barWidth) / 2;
             const y = plotHeight - barHeight;
+            const isLabelled =
+              value > 0 && (labelEvery === 1 || index === peakIndex);
             return (
               <G key={`bar-${index}`}>
                 <Rect
@@ -106,12 +129,13 @@ function BarChart({ series, format, height }: { series: Series; format: 'number'
                   width={barWidth}
                   height={Math.max(1, barHeight)}
                   rx={Math.min(4, barWidth / 2)}
-                  fill={colors.chart.neutral}
+                  fill={barColor}
+                  opacity={index === peakIndex && labelEvery === 0 ? 1 : 0.92}
                 />
-                {value > 0 ? (
+                {isLabelled ? (
                   <SvgText
                     x={x + barWidth / 2}
-                    y={Math.max(9, y - 4)}
+                    y={Math.max(showAxisScale ? 26 : 9, y - 4)}
                     fontSize={AXIS_FONT}
                     fill={colors.subtext}
                     textAnchor="middle"
@@ -188,14 +212,14 @@ function LineChart({ series, format, height }: { series: Series; format: 'number
             stroke={colors.chart.grid}
             strokeWidth={1}
           />
-          <Path d={path} stroke={colors.chart.neutral} strokeWidth={2} fill="none" />
+          <Path d={path} stroke={colors.primary} strokeWidth={2} fill="none" />
           {values.map((value, index) => (
             <Circle
               key={`pt-${index}`}
               cx={xFor(index)}
               cy={yFor(value)}
               r={3}
-              fill={colors.chart.neutral}
+              fill={colors.primary}
             />
           ))}
           {series.categories && values.length <= 8

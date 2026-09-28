@@ -20,11 +20,11 @@ void startLocalBootstrap().catch(err => {
   console.error('[db] initialize failed', err)
 })
 
-// Belt-and-braces against overlapping `?seed=dev-account` runs in one page
-// session (remount/userId-flicker double-scheduling used to pass two
-// find-by-name checks before either seed inserted — audit findings #3/#4).
-// The seed itself also serializes concurrent calls and heals duplicates, so a
-// repeat run stays a no-op; this just avoids scheduling one pointlessly.
+// Belt-and-braces against overlapping seed runs in one page session (a
+// remount/userId-flicker double-schedule used to pass two find-by-name checks
+// before either seed inserted — audit findings #3/#4). The seeds themselves
+// also serialize concurrent calls and heal duplicates, so a repeat run stays a
+// no-op; this just avoids scheduling one pointlessly.
 // Module-level on purpose: a full page reload resets it, so revisiting the
 // URL still re-seeds intentionally.
 let seedStartedFor: string | null = null
@@ -35,8 +35,17 @@ function AppContent() {
 
   useEffect(() => {
     if (!__DEV__ || typeof window === 'undefined' || !userId) return
-    const seed = new URLSearchParams(window.location.search).get('seed')
-    if (seed !== 'phase-c' && seed !== 'dev-account') return
+    const params = new URLSearchParams(window.location.search)
+    const seed = params.get('seed')
+    if (seed !== 'phase-c' && seed !== 'dev-account' && seed !== 'realistic' && seed !== 'clear') return
+    // `?seed=clear` is a DELETE. It stays OFF unless the caller also passes
+    // `?confirm=1` — two opt-ins, because the blast radius is real data. A bare
+    // `?seed=clear` only says so, so nobody deletes by muscle memory.
+    const clearing = seed === 'clear' && params.get('confirm') === '1'
+    if (seed === 'clear' && !clearing) {
+      console.info('[seed-clear] skipped: re-run with ?seed=clear&confirm=1 to delete the generated rows')
+      return
+    }
     // Restore can still apply remote rows after identity becomes available.
     // Seed after that pass so the fixture is the final local state in this
     // deliberate dev-only verification session.
@@ -44,10 +53,20 @@ function AppContent() {
       const runKey = `${seed}:${userId}`
       if (seedStartedFor === runKey) return
       seedStartedFor = runKey
+      if (clearing) {
+        void import('@/scripts/generate-realistic-data')
+          .then(({ clearRealisticData }) => clearRealisticData(userId, { confirm: true }))
+          .catch((error) => console.error('[seed-clear] failed', error))
+        return
+      }
       if (seed === 'phase-c') {
         void import('@/scripts/seed-phase-c-dev-data')
           .then(({ seedPhaseCData }) => seedPhaseCData(userId))
           .catch((error) => console.error('[seed-phase-c] failed', error))
+      } else if (seed === 'realistic') {
+        void import('@/scripts/generate-realistic-data')
+          .then(({ generateRealisticData }) => generateRealisticData(userId))
+          .catch((error) => console.error('[seed-realistic] failed', error))
       } else {
         void import('@/scripts/seed-dev-account-data')
           .then(({ seedDevAccount }) => seedDevAccount(userId))

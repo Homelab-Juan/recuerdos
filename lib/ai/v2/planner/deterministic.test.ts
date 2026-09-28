@@ -188,6 +188,30 @@ describe('planner — generated SQL is always guard-acceptable', () => {
     expect(result.plan.query.sql).toContain("'2026-09-28'");
     expect(result.plan.query.sql).toContain("'2026-10-05'");
   });
+
+  // Regression: health_events.data is a typed union keyed by tracker type, not
+  // a single `value` field. Reading only `$.value` made every step and weight
+  // view silently return zero while the data was right there.
+  it('reads the health value through the union of keys the app actually writes', () => {
+    for (const question of ['how many steps this week', 'how has my weight changed this month']) {
+      const result = plan(question);
+      expect(result.kind).toBe('matched');
+      if (result.kind !== 'matched') return;
+      const sql = result.plan.query.sql;
+      expect(sql).toContain("$.steps");
+      expect(sql).toContain("$.weight");
+    }
+  });
+
+  it('joins budget rules on the Convex-or-rowid key, not the raw integer', () => {
+    const result = plan('am I over budget this month');
+    expect(result.kind).toBe('matched');
+    if (result.kind !== 'matched') return;
+    const sql = result.plan.query.sql;
+    expect(sql).toContain('r.user_id');
+    expect(sql).toContain('COALESCE(c.convex_id');
+    expect(sql).not.toMatch(/\br\.userId\b/);
+  });
 });
 
 describe('planner — spec building', () => {

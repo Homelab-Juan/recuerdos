@@ -215,9 +215,16 @@ WHERE t.user_id = '${ctx.userId}' AND t.kind = 'expense'
 ORDER BY amount DESC`;
 }
 
+// `health_events.data` is a typed union keyed by tracker type, not a single
+// `value` field — see HealthEventData. The COALESCE chain covers every key the
+// app actually writes, so one expression serves all tracker types.
+const HEALTH_VALUE_EXPR =
+  "COALESCE(json_extract(e.data, '$.value'), json_extract(e.data, '$.steps'), " +
+  "json_extract(e.data, '$.weight'), json_extract(e.data, '$.calories'))";
+
 function stepTrendSql(ctx: { userId: string }, range: DateRange): string {
   return `SELECT e.day_key AS bucket,
-       COALESCE(SUM(CAST(json_extract(e.data, '$.value') AS REAL)), 0) AS total
+       COALESCE(SUM(CAST(${HEALTH_VALUE_EXPR} AS REAL)), 0) AS total
 FROM health_events e
 JOIN health_trackers t ON t.id = e.tracker_id AND t.user_id = e.user_id
 WHERE e.user_id = '${ctx.userId}' AND t.type = 'steps'
@@ -228,14 +235,28 @@ ORDER BY bucket`;
 
 function weightTrendSql(ctx: { userId: string }, range: DateRange): string {
   return `SELECT e.day_key AS bucket,
-       CAST(json_extract(e.data, '$.value') AS REAL) AS value
+       CAST(${HEALTH_VALUE_EXPR} AS REAL) AS value
 FROM health_events e
 JOIN health_trackers t ON t.id = e.tracker_id AND t.user_id = e.user_id
 WHERE e.user_id = '${ctx.userId}' AND t.type = 'weight'
   AND e.day_key >= ${q(range.from, range.to)}
-  AND json_extract(e.data, '$.value') IS NOT NULL
+  AND ${HEALTH_VALUE_EXPR} IS NOT NULL
 GROUP BY bucket
 ORDER BY bucket`;
+}
+
+function budgetUsageSql(ctx: { userId: string }, range: DateRange): string {
+  return `SELECT COALESCE(c.name, 'Uncategorised') AS category,
+       COALESCE(SUM(r.amount), 0) AS budget,
+       COALESCE((SELECT SUM(ABS(t.amount)) FROM finance_transactions t
+                 WHERE t.user_id = r.user_id AND t.category_id = r.category_id
+                   AND t.kind = 'expense' AND t.day_key >= '${range.from}' AND t.day_key < '${range.to}'), 0) AS spent
+FROM finance_budget_rules r
+LEFT JOIN finance_categories c
+  ON COALESCE(c.convex_id, CAST(c.id AS TEXT)) = r.category_id AND c.user_id = r.user_id
+WHERE r.user_id = '${ctx.userId}' AND r.is_active = 1
+GROUP BY category
+ORDER BY budget DESC`;
 }
 
 function workoutFrequencySql(ctx: { userId: string }, range: DateRange): string {
@@ -275,18 +296,6 @@ WHERE user_id = '${ctx.userId}' AND is_active = 1
 ORDER BY amount DESC`;
 }
 
-function budgetUsageSql(ctx: { userId: string }, range: DateRange): string {
-  return `SELECT COALESCE(c.name, 'Uncategorised') AS category,
-       COALESCE(SUM(r.amount), 0) AS budget,
-       COALESCE((SELECT SUM(ABS(t.amount)) FROM finance_transactions t
-                 WHERE t.user_id = r.userId AND t.category_id = r.category_id
-                   AND t.kind = 'expense' AND t.day_key >= '${range.from}' AND t.day_key < '${range.to}'), 0) AS spent
-FROM finance_budget_rules r
-LEFT JOIN finance_categories c ON c.id = r.category_id AND c.user_id = r.userId
-WHERE r.userId = '${ctx.userId}' AND r.is_active = 1
-GROUP BY category
-ORDER BY budget DESC`;
-}
 
 function healthSummarySql(ctx: { userId: string }, range: DateRange): string {
   return `SELECT t.type AS type,
