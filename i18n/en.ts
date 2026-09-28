@@ -1675,6 +1675,68 @@ const en = {
     ai_cloud_invalid_json: "The model did not return valid JSON.",
     ai_cloud_invalid_spec: "The view the model returned is not valid.",
     ai_cloud_sql_missing: "The model did not return a query.",
+    coach: {
+      greeting_cold: "Hi. Tell me what you are up to and I'll look it up in your data.",
+      greeting_active: "Hi. That is {count} sessions in the last 30 days — shall we start?",
+      greeting_active_one: "Hi. That is one session in the last 30 days — shall we start another?",
+      greeting_gap: "Hi. It has been {days} days since your last session. Today could be the one.",
+      greeting_gap_one: "Hi. It has been one day since your last session. Today could be the one.",
+      how_are_you: "Good, and your data is right here. What are we looking at?",
+      how_are_you_with_sessions:
+        "Good. That is {count} sessions in the last 30 days, so I know where you stand.",
+      how_are_you_with_sessions_one:
+        "Good. That is one session in the last 30 days, so I know where you stand.",
+      capabilities:
+        "Ask me about spending, workouts, steps, weight or health and I'll build a view from your numbers. I can also set you a plan or review your day.",
+      affirmation: "Anytime. Tell me the next step.",
+      small_talk:
+        "I'm with you, but only on what's in the app: money, workouts and health. Try “how am I doing this month”.",
+      no_data:
+        "Nothing is logged in those areas yet, and I won't make up numbers. Tell me what you did and we'll record it.",
+      plan_fitness: "I'd start with {minutes} minutes of {activity}.",
+      plan_weekend: "You did {weekend} of your {total} sessions at the weekend.",
+      plan_strength_gap: "Your last strength session was {days} days ago.",
+      plan_strength_gap_one: "Your last strength session was yesterday.",
+      plan_with_note: "You mentioned “{note}” — I'm keeping that in mind.",
+      plan_finance: "{category} is your biggest line at {share} of what you spend.",
+      plan_finance_cold:
+        "Give me a period and I'll show you the breakdown of what you spent.",
+      plan_health_steps: "You average {steps} steps a day.",
+      plan_health_weight: "You are at {weight} kg, {delta} kg over the last 3 months.",
+      plan_health_cold: "Tell me what to look at: steps, weight or sleep.",
+      plan_generic: "Tell me which number matters and I'll pull it from your data.",
+      motivation_with_note: "Noted: “{note}”. Let's keep today gentle.",
+      motivation_rest:
+        "It has been {days} days since you trained, so a little today still counts.",
+      motivation_sessions:
+        "That is {count} sessions in the last 30 days — you're doing fine. One more today and it's a good day.",
+      motivation_sessions_one:
+        "That is one session in the last 30 days — a good start. One more today and it's a good day.",
+      motivation_generic: "Little breaks the loop. Half an hour?",
+      reflection_lead: "Here's where today landed: {summary}.",
+      reflection_workouts_today: "{count} sessions",
+      reflection_workouts_today_one: "1 session",
+      reflection_steps_today: "{steps} steps",
+      reflection_spend_today: "{spend} spent",
+      reflection_empty: "Nothing logged today that I can see.",
+      reflection_encouragement:
+        "Nothing logged today, though that is {count} sessions this month. Shall we add it?",
+      reflection_encouragement_one:
+        "Nothing logged today, though that is one session this month. Shall we add it?",
+      follow_up_ack: "Got it — I'll take “{question}” as a refinement of what you just asked.",
+      follow_up: "Got it — I'll take that as a refinement of what you just asked.",
+      activity_run: "a run",
+      activity_walk: "a walk",
+      activity_gym: "the gym",
+      activity_strength: "strength work",
+      activity_bike: "a ride",
+      activity_swim: "a swim",
+      activity_yoga: "yoga",
+      activity_hiit: "HIIT",
+      activity_stretch: "stretching",
+      activity_sport: "sport",
+      activity_other: "movement",
+    },
   },
   accessibility: {
     open_ai: "Open the assistant",

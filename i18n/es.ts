@@ -1680,6 +1680,68 @@ const es = {
     ai_cloud_invalid_json: "El modelo no devolvió JSON válido.",
     ai_cloud_invalid_spec: "La vista que devolvió el modelo no es válida.",
     ai_cloud_sql_missing: "El modelo no devolvió una consulta.",
+    coach: {
+      greeting_cold: "Hola. Dime en qué andas y lo miro con tus datos.",
+      greeting_active: "Hola. Son {count} sesiones en los últimos 30 días, ¿arrancamos?",
+      greeting_active_one: "Hola. Es una sesión en los últimos 30 días, ¿arrancamos con otra?",
+      greeting_gap: "Hola. Hacen {days} días desde tu última sesión, ¿hoy lo recuperamos?",
+      greeting_gap_one: "Hola. Hacen un día desde tu última sesión, ¿hoy lo recuperamos?",
+      how_are_you: "Bien y con los datos a mano. ¿De qué hablamos?",
+      how_are_you_with_sessions:
+        "Bien. Son {count} sesiones en los últimos 30 días, así que sé cómo vas.",
+      how_are_you_with_sessions_one:
+        "Bien. Es una sesión en los últimos 30 días, así que sé cómo vas.",
+      capabilities:
+        "Pregúntame por gastos, entrenamiento, pasos, peso o salud, y te monto la vista con tus números. También puedo echarte un plan o un resumen del día.",
+      affirmation: "Cuando quieras. Dime el siguiente paso.",
+      small_talk:
+        "Te sigo, pero solo con lo que hay en la app: dinero, entrenamiento y salud. Prueba con «cómo voy este mes».",
+      no_data:
+        "Todavía no hay nada registrado en esas áreas, y no quiero inventarte cifras. Cuéntame qué hiciste y lo apuntamos.",
+      plan_fitness: "Empezaría con {minutes} minutos de {activity}.",
+      plan_weekend: "Hiciste {weekend} de tus {total} sesiones en fin de semana.",
+      plan_strength_gap: "Tu última sesión de fuerza fue hace {days} días.",
+      plan_strength_gap_one: "Tu última sesión de fuerza fue ayer.",
+      plan_with_note: "Me dijiste «{note}», lo tengo en cuenta.",
+      plan_finance: "Tu partida grande es {category}, el {share} de lo que gastas.",
+      plan_finance_cold:
+        "Cuéntame el periodo y te enseño el desglose de lo que gastaste.",
+      plan_health_steps: "Sueles hacer {steps} pasos de media al día.",
+      plan_health_weight: "Ahora pesas {weight} kg, {delta} kg en los últimos 3 meses.",
+      plan_health_cold: "Dime qué quieres mirar: pasos, peso o sueño.",
+      plan_generic: "Dime qué número te importa y lo saco de tus datos.",
+      motivation_with_note: "Lo tengo en cuenta: «{note}». Hágamos algo suave hoy.",
+      motivation_rest:
+        "Llevas {days} días sin entrenar, así que hoy con poco ya cuenta.",
+      motivation_sessions:
+        "Son {count} sesiones en los últimos 30 días, vas bien. Hoy una más y está.",
+      motivation_sessions_one:
+        "Es una sesión en los últimos 30 días, buen comienzo. Hoy una más y está.",
+      motivation_generic: "Con poco se rompe el ciclo. ¿Media hora te vale?",
+      reflection_lead: "Así ha quedado el día: {summary}.",
+      reflection_workouts_today: "{count} sesiones",
+      reflection_workouts_today_one: "1 sesión",
+      reflection_steps_today: "{steps} pasos",
+      reflection_spend_today: "{spend} gastados",
+      reflection_empty: "Hoy no veo nada registrado todavía.",
+      reflection_encouragement:
+        "Hoy nada registrado, aunque son {count} sesiones en el mes. ¿Lo apuntamos?",
+      reflection_encouragement_one:
+        "Hoy nada registrado, aunque es una sesión en el mes. ¿Lo apuntamos?",
+      follow_up_ack: "Vale, tomo «{question}» como refinamiento de lo anterior.",
+      follow_up: "Vale, lo tomo como refinamiento de lo anterior.",
+      activity_run: "carrera",
+      activity_walk: "caminata",
+      activity_gym: "gimnasio",
+      activity_strength: "fuerza",
+      activity_bike: "bici",
+      activity_swim: "nadar",
+      activity_yoga: "yoga",
+      activity_hiit: "HIIT",
+      activity_stretch: "estiramientos",
+      activity_sport: "deporte",
+      activity_other: "movimiento",
+    },
   },
   accessibility: {
     open_ai: "Abrir el asistente",
