@@ -3,6 +3,7 @@ import { Plus } from "lucide-react-native";
 
 import { t } from "@/i18n";
 import { useTheme } from "@/shared/ui/theme";
+import { shadowWithColor } from "@/shared/ui/theme/shadow";
 
 export type FloatingActionButtonProps = {
   onPress: () => void;
@@ -23,9 +24,9 @@ export function FloatingActionButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.fab,
+        shadowWithColor(FAB_SHADOW, colors.shadow),
         {
           backgroundColor: colors.primary,
-          shadowColor: colors.shadow,
           opacity: pressed ? 0.85 : 1,
         },
       ]}
@@ -34,6 +35,8 @@ export function FloatingActionButton({
     </Pressable>
   );
 }
+
+const FAB_SHADOW = { offsetY: 3, radius: 6, elevation: 6, opacity: 0.18 } as const;
 
 const styles = StyleSheet.create({
   fab: {
@@ -45,9 +48,5 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     alignItems: "center",
     justifyContent: "center",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    elevation: 6,
   },
 });

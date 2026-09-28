@@ -7,6 +7,7 @@ import { Badge, Body, Caption, EmptyState, IconButton, Micro, ScreenSkeleton, Ti
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { shadow } from '@/shared/ui/theme/shadow';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import {
   ArrowDownWideNarrow,
@@ -145,7 +146,7 @@ function AccountCardRow({
         style={[
           styles.accountCard,
           {
-            shadowColor: colors.shadow,
+            ...shadow({ color: colors.shadow, opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
           },
         ]}
       >
@@ -483,7 +484,7 @@ export function AccountsScreen() {
               style={[
                 styles.summaryCard,
                 {
-                  shadowColor: colors.shadow,
+                  ...shadow({ color: colors.shadow, opacity: 0.05, offsetY: 2, radius: 6, elevation: 2 }),
                 },
               ]}
             >
@@ -621,10 +622,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
   },
   summaryCol: {
     flex: 1,
@@ -658,10 +655,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
     gap: 12,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
   },
   cardHeader: {
     flexDirection: 'row',

@@ -1,4 +1,5 @@
 import { useTheme } from '@/shared/ui/theme';
+import { shadow } from '@/shared/ui/theme/shadow';
 import { VDepth } from '@/shared/ui/theme/victorianTokens';
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
@@ -36,7 +37,7 @@ export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedF
     <View className="bg-card border-border" style={[victorianStyles.outer, style]} {...props}>
       <View className="bg-background border-border" style={[victorianStyles.midToneReveal, { flex: style ? undefined : 1 }]}>
         <View className="bg-card border-outline-variant" style={[victorianStyles.inner, contentStyle]}>
-          <View pointerEvents="none" className="border-border" style={[victorianStyles.innerInsetGlow]} />
+          <View className="border-border" style={[victorianStyles.innerInsetGlow, { pointerEvents: 'none' }]} />
           <View style={victorianStyles.content}>{children}</View>
         </View>
       </View>
@@ -64,11 +65,7 @@ const victorianStyles = StyleSheet.create({
   outer: {
     borderWidth: VDepth.outerBorder,
     borderRadius: VDepth.radiusMd,
-    elevation: 8,
-    shadowColor: VDepth.shadowColor,
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 2, height: 3 },
+    ...shadow({ color: VDepth.shadowColor, opacity: 0.2, offsetX: 2, offsetY: 3, radius: 6, elevation: 8 }),
     position: 'relative',
   },
   midToneReveal: {

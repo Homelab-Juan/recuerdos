@@ -4,6 +4,7 @@ import { ChevronDown, RefreshCw } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { Body, Button, Micro } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
+import { shadowWithColor } from '@/shared/ui/theme/shadow';
 import {
   useActiveBudgetRow,
   useBudgets,
@@ -100,7 +101,7 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
           {showPicker ? (
             <View
               className="border-border bg-card"
-              style={[styles.pickerDropdown, { shadowColor: colors.shadow }]}
+              style={[styles.pickerDropdown, shadowWithColor(PICKER_DROPDOWN_SHADOW, colors.shadow)]}
             >
               {items.length === 0 ? (
                 <View style={styles.emptyItem}>
@@ -139,6 +140,11 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
     </View>
   );
 }
+
+// Geometry lives here; the theme's shadow colour is applied at the call site,
+// because the web style collapses to a single `boxShadow` string that cannot
+// take a partial colour override.
+const PICKER_DROPDOWN_SHADOW = { offsetY: 4, radius: 8, elevation: 8, opacity: 0.15 } as const;
 
 const styles = StyleSheet.create({
   container: {
@@ -179,10 +185,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     zIndex: 200,
-    elevation: 8,
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
   },
   pickerItem: {
     flexDirection: 'row',

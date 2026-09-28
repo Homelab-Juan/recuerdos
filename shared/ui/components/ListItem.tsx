@@ -10,9 +10,20 @@ type ListItemProps = {
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
   onPress?: () => void;
+  testID?: string;
+  /** Overrides the announced name; defaults to title + subtitle. */
+  accessibilityLabel?: string;
 };
 
-export function ListItem({ title, subtitle, leading, trailing, onPress }: ListItemProps) {
+export function ListItem({
+  title,
+  subtitle,
+  leading,
+  trailing,
+  onPress,
+  testID,
+  accessibilityLabel,
+}: ListItemProps) {
   const content = (
     <View className="flex-row items-center gap-3">
       {leading ? <View>{leading}</View> : null}
@@ -30,7 +41,13 @@ export function ListItem({ title, subtitle, leading, trailing, onPress }: ListIt
 
   return (
     <Card>
-      <Pressable onPress={onPress} className="min-h-11 justify-center">
+      <Pressable
+        onPress={onPress}
+        className="min-h-11 justify-center"
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? (subtitle ? `${title}. ${subtitle}` : title)}
+        testID={testID}
+      >
         {content}
       </Pressable>
     </Card>

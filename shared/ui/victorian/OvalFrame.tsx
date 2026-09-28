@@ -1,4 +1,5 @@
 import { useTheme } from '@/shared/ui/theme';
+import { shadow } from '@/shared/ui/theme/shadow';
 import { V, VDepth } from '@/shared/ui/theme/victorianTokens';
 import React from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
@@ -43,11 +44,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: VDepth.shadowColor,
-    shadowOpacity: 0.16,
-    shadowRadius: 7,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    ...shadow({ color: VDepth.shadowColor, opacity: 0.16, offsetY: 3, radius: 7, elevation: 4 }),
   },
   ring: {
     position: 'absolute',

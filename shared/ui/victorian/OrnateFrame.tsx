@@ -1,3 +1,4 @@
+import { shadow } from '@/shared/ui/theme/shadow';
 import { V, VDepth } from '@/shared/ui/theme/victorianTokens';
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
@@ -11,7 +12,7 @@ export function OrnateFrame({ children, style, contentStyle, ...props }: OrnateF
     <View style={[styles.outer, style]} {...props}>
       <View style={styles.midToneReveal}>
         <View style={[styles.inner, contentStyle]}>
-          <View pointerEvents="none" style={styles.innerInsetGlow} />
+          <View style={[styles.innerInsetGlow, { pointerEvents: 'none' }]} />
           <View style={styles.content}>{children}</View>
         </View>
       </View>
@@ -29,11 +30,7 @@ const styles = StyleSheet.create({
     borderColor: V.goldDark,
     borderRadius: VDepth.radiusMd,
     backgroundColor: V.creamLight,
-    elevation: 8,
-    shadowColor: VDepth.shadowColor,
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    shadowOffset: { width: 2, height: 3 },
+    ...shadow({ color: VDepth.shadowColor, opacity: 0.2, offsetX: 2, offsetY: 3, radius: 6, elevation: 8 }),
     position: 'relative',
   },
   midToneReveal: {

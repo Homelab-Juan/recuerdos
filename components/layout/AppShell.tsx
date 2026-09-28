@@ -90,6 +90,7 @@ function StackNavigator() {
             ...sharedHeaderOptions,
           }}
         />
+        <Stack.Screen name="settings/ai" options={sharedHeaderOptions} />
       </Stack>
     </NavThemeProvider>
   );

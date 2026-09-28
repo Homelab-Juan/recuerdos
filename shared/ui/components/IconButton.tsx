@@ -48,9 +48,9 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
       {!isModern ? (
         <>
           <View
-            pointerEvents="none"
             className="border-border"
             style={{
+              pointerEvents: 'none',
               position: 'absolute',
               top: 2,
               right: 2,
@@ -61,9 +61,9 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
             }}
           />
           <View
-            pointerEvents="none"
             className="border-outline-variant"
             style={{
+              pointerEvents: 'none',
               position: 'absolute',
               top: 4,
               right: 4,

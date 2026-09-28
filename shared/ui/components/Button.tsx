@@ -136,9 +136,9 @@ export function Button({
       {!isModern && (
         <>
           <View
-            pointerEvents="none"
             className="border-border"
             style={{
+              pointerEvents: 'none',
               position: 'absolute',
               top: 2,
               right: 2,
@@ -167,8 +167,8 @@ export function Button({
           `themes.contrast.test.ts`). */}
       {focused ? (
         <View
-          pointerEvents="none"
           style={{
+            pointerEvents: 'none',
             position: 'absolute',
             top: -tokens.ring.offset,
             right: -tokens.ring.offset,

@@ -25,8 +25,7 @@ export function AnnualProvisioningCard({ data, onTopUp }: { data: AnnualProvisio
           accessibilityRole={undefined}
           aria-hidden
           tabIndex={-1}
-          pointerEvents="none"
-          style={styles.expandButton}
+          style={[styles.expandButton, { pointerEvents: 'none' }]}
         />
       </Pressable>
 

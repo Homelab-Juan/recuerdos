@@ -95,8 +95,7 @@ export function ScrollableNav({
             colors={[`${fadeColor}CC`, `${fadeColor}66`, `${fadeColor}00`]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
-            style={styles.arrowFadeGradient}
-            pointerEvents="none"
+            style={[styles.arrowFadeGradient, { pointerEvents: 'none' }]}
           />
           <TouchableOpacity style={[styles.arrowButton, { height: arrowSize }]} onPress={scrollLeft}>
             <Text style={[styles.arrowText, { opacity: arrowOpacity }]}>‹</Text>
@@ -127,8 +126,7 @@ export function ScrollableNav({
             colors={[`${fadeColor}00`, `${fadeColor}66`, `${fadeColor}CC`]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
-            style={styles.arrowFadeGradient}
-            pointerEvents="none"
+            style={[styles.arrowFadeGradient, { pointerEvents: 'none' }]}
           />
           <TouchableOpacity style={[styles.arrowButton, { height: arrowSize }]} onPress={scrollRight}>
             <Text style={[styles.arrowText, { opacity: arrowOpacity }]}>›</Text>

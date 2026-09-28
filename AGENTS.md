@@ -51,9 +51,9 @@ doc already states.
    domain-or-concern-sized batches, each with its own regression gate.
    Never one undifferentiated rewrite.
 7. Accessibility floor: WCAG 2.1 AA, zero axe violations on `/`,
-   `/finance`, `/workouts`, `/health`, `/settings/user`,
-   `/finance/budget`, `/finance/recurrentes`. Check before and after any
-   UI-touching change — never regress this.
+   `/ai`, `/diary`, `/finance`, `/workouts`, `/health`, `/settings/user`,
+   `/settings/ai`, `/finance/budget`, `/finance/recurrentes`. Check before and
+   after any UI-touching change — never regress this.
 8. Playwright MCP is one shared authenticated session. Never clear its
    storage/profile. If it reports "already in use," kill the stale
    process and remove `.playwright-mcp/profile/SingletonLock` only.

@@ -113,8 +113,8 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
             left without the ring. */}
         {!isAmount && focused ? (
           <View
-            pointerEvents="none"
             style={{
+              pointerEvents: 'none',
               position: 'absolute',
               top: 0,
               left: 0,

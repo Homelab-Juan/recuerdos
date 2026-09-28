@@ -274,8 +274,7 @@ export function DataCard({
             ) : null}
             {actions && actions.length > 0 ? (
               <View
-                pointerEvents="auto"
-                style={{ flexDirection: actionsDirection, gap: 4, flexShrink: 0, alignItems: 'center' }}
+                style={{ pointerEvents: 'auto', flexDirection: actionsDirection, gap: 4, flexShrink: 0, alignItems: 'center' }}
               >
                 {actions.map((action, idx) => (
                   <IconButton
@@ -427,7 +426,7 @@ export function DataCard({
             accessibilityRole="button"
             style={StyleSheet.absoluteFill}
           />
-          <View pointerEvents="none" style={{ position: 'relative', zIndex: 1 }}>
+          <View style={{ pointerEvents: 'none', position: 'relative', zIndex: 1 }}>
             {content}
           </View>
         </>

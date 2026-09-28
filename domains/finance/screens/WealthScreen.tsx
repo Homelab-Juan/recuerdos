@@ -9,6 +9,7 @@ import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup'
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet'
 import { Screen } from '@/shared/ui/layout'
 import { useTheme } from '@/shared/ui/theme'
+import { shadow, shadowWithColor } from '@/shared/ui/theme/shadow'
 import { useResponsiveLayout, useWideLayout } from '@/shared/hooks'
 import { createTabState } from '@/shared/navigation/tabState'
 import { useUrlTab } from '@/shared/navigation/useUrlTab'
@@ -212,7 +213,7 @@ export function WealthScreen() {
             style={[
               styles.summaryCard,
               {
-                shadowColor: colors.shadow,
+                ...shadow({ color: colors.shadow, opacity: 0.05, offsetY: 2, radius: 6, elevation: 2 }),
               },
             ]}
           >
@@ -267,7 +268,7 @@ export function WealthScreen() {
         <View key={summaryItemKey(item)} style={styles.goalCardContainer}>
           <View
             className="border-border bg-card"
-            style={[styles.itemCard, { shadowColor: colors.shadow }]}
+            style={[styles.itemCard, { ...shadowWithColor({ offsetY: 1, radius: 4, opacity: 0.04, elevation: 1 }, colors.shadow) }]}
           >
             <Body style={styles.itemTitle}>{t('wealth.reserve_kind_provisioning')}</Body>
             <Caption color="subtext">
@@ -295,7 +296,7 @@ export function WealthScreen() {
           accessibilityRole="button"
           accessibilityLabel={title}
           className="border-border bg-card"
-          style={[styles.itemCard, { shadowColor: colors.shadow }]}
+          style={[styles.itemCard, { ...shadowWithColor({ offsetY: 1, radius: 4, opacity: 0.04, elevation: 1 }, colors.shadow) }]}
         >
           <Body style={styles.itemTitle}>{title}</Body>
           <Caption color="subtext">
@@ -346,7 +347,7 @@ export function WealthScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={t('wealth.investments')}
                     className="border-border bg-card"
-                    style={[styles.itemCard, { shadowColor: colors.shadow }]}
+                    style={[styles.itemCard, { ...shadowWithColor({ offsetY: 1, radius: 4, opacity: 0.04, elevation: 1 }, colors.shadow) }]}
                   >
                     <Body style={styles.itemTitle}>{t('wealth.investments').toUpperCase()}</Body>
                     <Caption color="subtext">
@@ -447,7 +448,7 @@ export function WealthScreen() {
                               style={[
                                 styles.itemCard,
                                 {
-                                  shadowColor: colors.shadow,
+                                  ...shadow({ color: colors.shadow, opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
                                 },
                               ]}
                             >
@@ -642,7 +643,7 @@ export function WealthScreen() {
                             style={[
                               styles.itemCard,
                               {
-                                shadowColor: colors.shadow,
+                                ...shadow({ color: colors.shadow, opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
                               },
                             ]}
                           >
@@ -738,7 +739,7 @@ export function WealthScreen() {
                           style={[
                             styles.itemCard,
                             {
-                              shadowColor: colors.shadow,
+                              ...shadow({ color: colors.shadow, opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
                             },
                           ]}
                         >
@@ -860,7 +861,7 @@ export function WealthScreen() {
                   style={[
                     styles.summaryCard,
                     {
-                      shadowColor: colors.shadow,
+                      ...shadow({ color: colors.shadow, opacity: 0.05, offsetY: 2, radius: 6, elevation: 2 }),
                     },
                   ]}
                 >
@@ -916,7 +917,7 @@ export function WealthScreen() {
                       style={[
                         styles.itemCard,
                         {
-                          shadowColor: colors.shadow,
+                          ...shadow({ color: colors.shadow, opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
                           width: '100%',
                         },
                       ]}
@@ -1150,10 +1151,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
   },
   summaryCol: {
     flex: 1,
@@ -1178,10 +1175,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
     gap: 12,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
   },
   cardHeader: {
     flexDirection: 'row',

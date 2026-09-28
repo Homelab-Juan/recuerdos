@@ -67,7 +67,7 @@ export function Sidebar({ isOpen, onClose, items }: SidebarProps) {
   );
 
   return (
-    <View pointerEvents={isOpen ? 'auto' : 'none'} style={StyleSheet.absoluteFill}>
+    <View style={[StyleSheet.absoluteFill, { pointerEvents: isOpen ? 'auto' : 'none' }]}>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdropOpacity }]}>
         <Pressable
           accessibilityRole="button"

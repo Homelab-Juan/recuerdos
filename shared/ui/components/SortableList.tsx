@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useTheme } from '@/shared/ui/theme';
+import { shadow } from '@/shared/ui/theme/shadow';
 import Animated, {
     useAnimatedStyle,
     useSharedValue,
@@ -135,10 +136,14 @@ function SortableItem<T>({
       height: h,
       transform: [{ translateY: y }],
       zIndex: isActive.value ? 99 : 1,
-      shadowColor: colors.shadow,
-      shadowOpacity: isActive.value ? 0.2 : 0,
-      shadowRadius: isActive.value ? 10 : 0,
-      elevation: isActive.value ? 6 : 0,
+      // Recomputed per frame: `shadow()` picks boxShadow on web and the
+      // shadow* quartet on native, so the lifted row reads the same on both.
+      ...shadow({
+        color: colors.shadow,
+        opacity: isActive.value ? 0.2 : 0,
+        radius: isActive.value ? 10 : 0,
+        elevation: isActive.value ? 6 : 0,
+      }),
     };
   });
 

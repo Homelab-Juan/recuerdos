@@ -49,7 +49,7 @@ export function ScrollableNavContainer({ children, scrollable = false, itemWidth
       <View style={styles.scrollContainer} onLayout={handleLayout}>
         {showLeftArrow && (
           <>
-            <View style={styles.arrowGradientLeft} pointerEvents="none" />
+            <View style={[styles.arrowGradientLeft, { pointerEvents: 'none' }]} />
             <TouchableOpacity style={[styles.arrowButton, styles.arrowButtonLeft]} onPress={scrollLeft}>
               <Text style={styles.arrowText}>‹</Text>
             </TouchableOpacity>
@@ -77,7 +77,7 @@ export function ScrollableNavContainer({ children, scrollable = false, itemWidth
 
         {showRightArrow && (
           <>
-            <View style={styles.arrowGradientRight} pointerEvents="none" />
+            <View style={[styles.arrowGradientRight, { pointerEvents: 'none' }]} />
             <TouchableOpacity style={[styles.arrowButton, styles.arrowButtonRight]} onPress={scrollRight}>
               <Text style={styles.arrowText}>›</Text>
             </TouchableOpacity>

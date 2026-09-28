@@ -166,9 +166,6 @@ export function FundingSourcePreferencesModal({
                 className="border-border bg-card"
                 style={[
                   styles.categorySection,
-                  {
-                    shadowColor: colors.shadow,
-                  },
                 ]}
               >
                 {/* Category Header with Priority # and Reorder arrows */}

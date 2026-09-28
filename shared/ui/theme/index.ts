@@ -5,4 +5,6 @@ export { cupcakeBubble, modernBubble } from '@/shared/ui/theme/bubbleTokens';
 export type { BubblePalette } from '@/shared/ui/theme/bubbleTokens';
 export { tokens } from '@/shared/ui/theme/tokens';
 export type { AppTokens } from '@/shared/ui/theme/tokens';
+export { shadow, shadowWithColor } from '@/shared/ui/theme/shadow';
+export type { ShadowSpec } from '@/shared/ui/theme/shadow';
 export { useTheme } from '@/shared/ui/theme/useTheme';

@@ -20,7 +20,7 @@ export function WallpaperBackground() {
   }, [height, width]);
 
   return (
-    <View pointerEvents="none" style={styles.root}>
+    <View style={[styles.root, { pointerEvents: 'none' }]}>
       <View style={[styles.patternLayer, { opacity: 0.6 }]}>
         <View style={styles.grid}>
           {cells.map((cell) => (

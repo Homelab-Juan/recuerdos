@@ -145,6 +145,7 @@ export function ChipGroup<T>(props: ChipGroupProps<T>) {
                 {selected && !hasSelectedTint ? (
                   <View
                     style={{
+                      pointerEvents: 'none',
                       position: 'absolute',
                       top: 0,
                       left: 0,
@@ -153,12 +154,12 @@ export function ChipGroup<T>(props: ChipGroupProps<T>) {
                       backgroundColor: colors.primary,
                       opacity: 0.12,
                     }}
-                    pointerEvents="none"
                   />
                 ) : null}
                 {selected && hasSelectedTint ? (
                   <View
                     style={{
+                      pointerEvents: 'none',
                       position: 'absolute',
                       top: 0,
                       left: 0,
@@ -166,7 +167,6 @@ export function ChipGroup<T>(props: ChipGroupProps<T>) {
                       bottom: 0,
                       backgroundColor: baseSelectedTint,
                     }}
-                    pointerEvents="none"
                   />
                 ) : null}
                 {option.leadingDotColor ? (

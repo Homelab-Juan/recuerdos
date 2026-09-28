@@ -13,6 +13,7 @@ import {
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { shadow } from '@/shared/ui/theme/shadow';
 import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -605,10 +606,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     gap: 12,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
+    ...shadow({ color: 'black', opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
   },
   cardHeader: {
     flexDirection: 'row',
@@ -707,10 +705,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     gap: 12,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
+    ...shadow({ color: 'black', opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
   },
   summaryMetrics: {
     flexDirection: 'row',

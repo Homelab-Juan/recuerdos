@@ -20,6 +20,7 @@ const ROUTE_TITLE_KEYS: ReadonlyArray<readonly [prefix: string, key: string]> = 
   ['/hogar', 'hogar.title'],
   ['/social', 'social.title'],
   ['/settings/user', 'settings.user_title'],
+  ['/settings/ai', 'ai_settings.title'],
   ['/auth/signin', 'auth.sign_in_title'],
   ['/auth/signout', 'auth.sign_out'],
   ['/', 'tabs.nav_home'],

@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { Badge, Body, Caption } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
+import { shadow, shadowWithColor } from '@/shared/ui/theme/shadow';
 import {
   ArrowRight,
   ArrowRightLeft,
@@ -113,7 +114,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
         style={[
           styles.summaryCard,
           {
-            shadowColor: colors.shadow,
+            ...shadow({ color: colors.shadow, opacity: 0.05, offsetY: 2, radius: 6, elevation: 2 }),
           },
         ]}
       >
@@ -163,7 +164,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
           style={[
             styles.suggestedCard,
             {
-              shadowColor: colors.shadow,
+              ...shadow({ color: colors.shadow, opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
             },
           ]}
         >
@@ -220,7 +221,7 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                 style={[
                   styles.accountCard,
                   {
-                    shadowColor: colors.shadow,
+                    ...shadow({ color: colors.shadow, opacity: 0.04, offsetY: 1, radius: 4, elevation: 1 }),
                   },
                   children.length > 0 ? styles.parentCardWithChildren : null,
                 ]}
@@ -358,7 +359,10 @@ export function MonthlyFundingView({ model }: { model: MonthlyPlanningModel }) {
                       styles.childCreditCard,
                       {
                         backgroundColor: colors.surface ?? colors.card,
-                        shadowColor: colors.shadow,
+                        ...shadowWithColor(
+                          { offsetY: 1, radius: 3, opacity: 0.03, elevation: 1 },
+                          colors.shadow,
+                        ),
                       },
                     ]}
                   >
@@ -452,10 +456,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
   },
   summaryCol: {
     flex: 1,
@@ -496,10 +496,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     gap: 10,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
   },
   suggestedHeader: {
     flexDirection: 'row',
@@ -556,10 +552,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
     gap: 12,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
   },
   parentCardWithChildren: {
     borderBottomLeftRadius: 6,
@@ -572,10 +564,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 10,
     borderLeftWidth: 3,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 3,
-    elevation: 1,
+    ...shadow({ color: 'black', opacity: 0.03, offsetY: 1, radius: 3, elevation: 1 }),
   },
   cardHeader: {
     flexDirection: 'row',

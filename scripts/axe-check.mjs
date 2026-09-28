@@ -34,6 +34,14 @@
 //
 // Server: reuses an already-running Expo web server on :8081, otherwise starts
 // one and stops it again on exit (per AGENTS.md: reuse over restart).
+//
+// Gated routes (AGENTS.md rule 7 — the a11y floor, WCAG 2.1 A/AA, zero
+// violations, every theme). A new route is not done until its name is here and
+// this script reports PASS for it:
+//   /, /finance, /workouts, /health, /settings/user, /settings/ai,
+//   /finance/budget, /finance/recurrentes
+// Each is audited per-invocation, not as a batch:
+//   node scripts/axe-check.mjs /settings/ai
 
 import { AxeBuilder } from '@axe-core/playwright';
 import { spawn } from 'node:child_process';

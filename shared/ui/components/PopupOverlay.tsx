@@ -81,10 +81,10 @@ export function PopupOverlay({
       
       {/* Keep the sheet above the backdrop on web, where sibling stacking is not
           guaranteed by the native Modal implementation. */}
-      <View style={[contentWrapperStyle, { zIndex: 1 }]} pointerEvents="auto">
-        <View style={{ width: '100%', alignItems: isBottomSheet ? 'stretch' : 'center' }}>
+      <View style={[contentWrapperStyle, { zIndex: 1, pointerEvents: 'auto' }]}>
+        <View style={{ pointerEvents: 'none', width: '100%', alignItems: isBottomSheet ? 'stretch' : 'center' }}>
           {isBottomSheet ? (
-            <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }} pointerEvents="none">
+            <View style={{ pointerEvents: 'none', alignItems: 'center', paddingTop: 8, paddingBottom: 6 }}>
               <View
                 className="bg-subtext"
                 style={{

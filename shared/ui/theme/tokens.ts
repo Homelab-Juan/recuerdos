@@ -1,4 +1,5 @@
 import type { TextStyle, ViewStyle } from 'react-native';
+import { shadow } from '@/shared/ui/theme/shadow';
 
 /**
  * Theme-independent design tokens.
@@ -135,41 +136,11 @@ export const opacity = {
  */
 export const shadows: Record<'none' | 'xs' | 'sm' | 'md' | 'lg' | 'xl', ViewStyle> = {
   none: {},
-  xs: {
-    shadowColor: '#0b1220',
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  sm: {
-    shadowColor: '#0b1220',
-    shadowOpacity: 0.06,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  md: {
-    shadowColor: '#0b1220',
-    shadowOpacity: 0.08,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  lg: {
-    shadowColor: '#0b1220',
-    shadowOpacity: 0.1,
-    shadowOffset: { width: 0, height: 10 },
-    shadowRadius: 20,
-    elevation: 6,
-  },
-  xl: {
-    shadowColor: '#0b1220',
-    shadowOpacity: 0.14,
-    shadowOffset: { width: 0, height: 20 },
-    shadowRadius: 32,
-    elevation: 10,
-  },
+  xs: shadow({ color: '#0b1220', opacity: 0.05, offsetY: 1, radius: 2, elevation: 1 }),
+  sm: shadow({ color: '#0b1220', opacity: 0.06, offsetY: 1, radius: 3, elevation: 1 }),
+  md: shadow({ color: '#0b1220', opacity: 0.08, offsetY: 4, radius: 10, elevation: 3 }),
+  lg: shadow({ color: '#0b1220', opacity: 0.1, offsetY: 10, radius: 20, elevation: 6 }),
+  xl: shadow({ color: '#0b1220', opacity: 0.14, offsetY: 20, radius: 32, elevation: 10 }),
 };
 
 /**

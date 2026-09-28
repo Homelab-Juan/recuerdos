@@ -1,5 +1,7 @@
 import { t } from '@/i18n';
-import { Body, Button, ScreenSkeleton, Section, SwipeableTabs, ThemedCard, ThemedFrame } from '@/shared/ui/components';
+import { Body, Button, ListItem, ScreenSkeleton, Section, SwipeableTabs, ThemedCard, ThemedFrame } from '@/shared/ui/components';
+import { useRouter } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useResponsiveLayout, useWideLayout } from '@/shared/hooks';
@@ -22,6 +24,7 @@ const SETTINGS_TABS = createTabState({
 });
 
 export function SettingsScreen() {
+  const router = useRouter();
   const { showConfirm } = useConfirm();
   const { colors, themeName, setTheme, availableThemes } = useTheme();
   const { user, initials, isSigningOut, handleSignOut, ingestionSecret, isGeneratingSecret, isRegeneratingSecret, copySecret, regenerateSecret } = useUserSettings();
@@ -46,6 +49,17 @@ export function SettingsScreen() {
       <Section title={t('settings.theme_title')}>
         <ThemedCard>
           <ThemeSelector currentTheme={themeName} availableThemes={availableThemes} onThemeChange={(theme) => setTheme(theme as any)} />
+        </ThemedCard>
+      </Section>
+      <Section title={t('ai_settings.title')} subtitle={t('ai_settings.subtitle')}>
+        <ThemedCard>
+          <ListItem
+            title={t('ai_settings.engine_title')}
+            subtitle={t('ai_settings.privacy_now_label')}
+            trailing={<ChevronRight size={18} color={colors.subtext} />}
+            onPress={() => router.push('/settings/ai')}
+            testID="settings-ai-link"
+          />
         </ThemedCard>
       </Section>
       <Section title={t('settings.external_secret_title')}>

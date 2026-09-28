@@ -160,12 +160,10 @@ export function DiaryScreen({ now, days }: DiaryScreenProps = {}) {
         ) : null}
 
         {entries.length > 0 ? (
-          <View
-            role="list"
-            accessible={false}
-            accessibilityLabel={tDiary('diary.screen.timeline_label', { count: entries.length })}
-            style={{ gap: 12 }}
-          >
+          <View style={{ gap: 12 }}>
+            {/* The heading is a sibling of the list, not a child: `role="list"`
+                only permits `listitem` children, and a heading inside it is an
+                aria-required-children violation. */}
             <View className="flex-row items-center justify-between gap-2">
               <Caption accessibilityRole="header">{tDiary('diary.screen.timeline_title')}</Caption>
               <Micro color="subtext">
@@ -174,9 +172,18 @@ export function DiaryScreen({ now, days }: DiaryScreenProps = {}) {
                   : tDiary('diary.screen.entry_count_other', { count: entries.length })}
               </Micro>
             </View>
-            {entries.map((entry) => (
-              <DiaryEntryCard key={entry.dayKey} entry={entry} />
-            ))}
+            <View
+              role="list"
+              accessible={false}
+              accessibilityLabel={tDiary('diary.screen.timeline_label', { count: entries.length })}
+              style={{ gap: 12 }}
+            >
+              {entries.map((entry) => (
+                <View key={entry.dayKey} role="listitem">
+                  <DiaryEntryCard entry={entry} />
+                </View>
+              ))}
+            </View>
           </View>
         ) : null}
 

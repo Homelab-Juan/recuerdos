@@ -32,7 +32,6 @@ function SkipLink({ targetRef }: { targetRef: React.RefObject<View | null> }) {
     <Pressable
       accessibilityRole="link"
       tabIndex={0}
-      pointerEvents={focused ? 'auto' : 'none'}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onPress={() => {
@@ -41,6 +40,7 @@ function SkipLink({ targetRef }: { targetRef: React.RefObject<View | null> }) {
       }}
       className="bg-card"
       style={{
+        pointerEvents: focused ? 'auto' : 'none',
         position: 'absolute',
         left: 8,
         top: 8,

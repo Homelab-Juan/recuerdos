@@ -10,6 +10,7 @@ import {
 import { t } from '@/i18n';
 import { Body, Caption, Micro } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
+import { shadow } from '@/shared/ui/theme/shadow';
 import { type Id } from '@/lib/convex/queries';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
@@ -248,11 +249,13 @@ export function YearGrid({
             style={
               scrollX > 8
                 ? {
-                    shadowColor: colors.shadow,
-                    shadowOpacity: 0.12,
-                    shadowRadius: 4,
-                    shadowOffset: { width: 2, height: 0 },
-                    elevation: 2,
+                    ...shadow({
+                      color: colors.shadow,
+                      opacity: 0.12,
+                      offsetX: 2,
+                      radius: 4,
+                      elevation: 2,
+                    }),
                     zIndex: 1,
                   }
                 : undefined

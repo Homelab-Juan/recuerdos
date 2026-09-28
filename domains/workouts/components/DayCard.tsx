@@ -60,9 +60,9 @@ export const DayCard = React.memo(function DayCard({
 
   const victorianRings = tier === 'none' ? null : tier === 'partial' ? (
     <View
-      pointerEvents="none"
       className={borderClass}
       style={{
+        pointerEvents: 'none',
         ...StyleSheet.absoluteFill,
         borderWidth: 1,
         borderRadius: BORDER_RADIUS - 2,
@@ -72,9 +72,9 @@ export const DayCard = React.memo(function DayCard({
   ) : (
     <>
       <View
-        pointerEvents="none"
         className={borderClass}
         style={{
+          pointerEvents: 'none',
           ...StyleSheet.absoluteFill,
           borderWidth: 1,
           borderRadius: BORDER_RADIUS - 2,
@@ -82,9 +82,9 @@ export const DayCard = React.memo(function DayCard({
         }}
       />
       <View
-        pointerEvents="none"
         className={borderClass}
         style={{
+          pointerEvents: 'none',
           ...StyleSheet.absoluteFill,
           borderWidth: 1,
           borderRadius: BORDER_RADIUS - 4,
@@ -94,8 +94,8 @@ export const DayCard = React.memo(function DayCard({
       {(['topLeft', 'topRight', 'bottomLeft', 'bottomRight'] as const).map((pos) => (
         <View
           key={pos}
-          pointerEvents="none"
           style={{
+            pointerEvents: 'none',
             position: 'absolute',
             width: 5,
             height: 5,
@@ -116,9 +116,9 @@ export const DayCard = React.memo(function DayCard({
 
   const modernRings = workoutDone ? (
     <View
-      pointerEvents="none"
       className="border-primary-container"
       style={{
+        pointerEvents: 'none',
         ...StyleSheet.absoluteFill,
         borderWidth: 1,
         borderRadius: BORDER_RADIUS - 2,
@@ -151,7 +151,7 @@ export const DayCard = React.memo(function DayCard({
       }}
     >
       {rings ? (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity }]}>
+        <View style={[StyleSheet.absoluteFill, { opacity, pointerEvents: 'none' }]}>
           {rings}
         </View>
       ) : null}

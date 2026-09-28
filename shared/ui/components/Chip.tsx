@@ -41,9 +41,9 @@ export function Chip({ children, selected = false, selectedBackgroundColor, styl
       {!isModern && (
         <>
           <View
-            pointerEvents="none"
             className="border-border"
             style={{
+              pointerEvents: 'none',
               position: 'absolute',
               top: 2,
               right: 2,
@@ -54,9 +54,9 @@ export function Chip({ children, selected = false, selectedBackgroundColor, styl
             }}
           />
           <View
-            pointerEvents="none"
             className="border-outline-variant"
             style={{
+              pointerEvents: 'none',
               position: 'absolute',
               top: 4,
               right: 4,

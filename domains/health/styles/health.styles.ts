@@ -1,4 +1,5 @@
 import type { ThemeColors } from '@/shared/ui/theme/themes';
+import { shadow } from '@/shared/ui/theme/shadow';
 import { StyleSheet } from 'react-native';
 
 export function makeHealthSharedStyles(colors: ThemeColors) {
@@ -9,11 +10,7 @@ export function makeHealthSharedStyles(colors: ThemeColors) {
       padding: 14,
       borderWidth: 1.5,
       borderColor: colors.border,
-      shadowColor: colors.shadow,
-      shadowOpacity: 0.06,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 2,
+      ...shadow({ color: colors.shadow, opacity: 0.06, offsetY: 4, radius: 10, elevation: 2 }),
     },
     cardTitle: {
       fontSize: 17,

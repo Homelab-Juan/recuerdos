@@ -64,9 +64,9 @@ const BaseCard: React.FC<CardProps> = ({ children, className, style, density = '
       {...props}
     >
       <View
-        pointerEvents="none"
         className="border-outline-variant"
         style={{
+          pointerEvents: 'none',
           position: 'absolute',
           top: 3,
           right: 3,
