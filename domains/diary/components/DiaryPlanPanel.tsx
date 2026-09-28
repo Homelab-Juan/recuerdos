@@ -74,9 +74,10 @@ function PatternCard({ pattern }: { pattern: DiaryPattern }) {
   const { colors } = useTheme();
   const accent = toneColor(colors, pattern.tone);
   const prefixKey = TONE_PREFIX[pattern.tone];
-  const figures = Object.entries(pattern.figures)
-    .map(([name, value]) => `${tDiary('diary.plan.figure', { name, value })}`)
-    .join(tDiary('diary.plan.figure_join'));
+  // `pattern.figures` is deliberately NOT rendered. It is the declared-figure
+  // map the no-invention test checks the claim prose against — a machine
+  // contract, not copy. Printing its camelCase keys leaked `sharePct: 64` into
+  // the UI, and the claim already states every number it contains.
 
   return (
     <Card
@@ -100,7 +101,6 @@ function PatternCard({ pattern }: { pattern: DiaryPattern }) {
       >
         {prefixKey ? <Caption style={{ color: accent }}>{tDiary(prefixKey)}</Caption> : null}
         <Body>{pattern.claim}</Body>
-        {figures ? <Micro color="subtext">{figures}</Micro> : null}
       </View>
 
       <EvidenceList evidence={pattern.evidence} testID={`diary-evidence-${pattern.id}`} />
