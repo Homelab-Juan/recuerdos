@@ -5,20 +5,25 @@
  * generation logic — it renders `ChatTurn`s and forwards intents to the hook,
  * which is what keeps the a11y and test gates meaningful.
  *
+ * A turn is one of three visibly different things, and treating them the same is
+ * what makes an assistant screen hard to read: a **coach reply** is prose in a
+ * tinted panel, a **data answer** is a sentence over a chart, an **error** is an
+ * alert in the danger surface. A mixed turn shows the reply and the view, in that
+ * order, because the reply is the answer and the view is the evidence.
+ *
  * Layout follows the app's responsive conventions: a single centred measure on
  * desktop so generated views stay readable, full-bleed on a phone. Charts and
  * tables are the content, so the measure is wider than a prose screen.
  */
-import { Badge } from '@/shared/ui/components/Badge';
 import { Body, Caption, Micro, TitleM } from '@/shared/ui/components/Typography';
-import { Card } from '@/shared/ui/components/Card';
 import { Input } from '@/shared/ui/components/Input';
 import { useTheme } from '@/shared/ui/theme';
 import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
 import { t } from '@/i18n';
 import { ViewSpecRenderer } from '@/lib/ai/v2/blocks/registry';
+import { listConversationalIntents } from '@/lib/ai/v2/conversation/intents';
 import { listSupportedIntents } from '@/lib/ai/v2/planner/deterministic';
-import { Sparkles, SendHorizontal, Eraser } from 'lucide-react-native';
+import { Eraser, SendHorizontal, Sparkles } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,9 +34,20 @@ import {
   View,
 } from 'react-native';
 
+import { CoachReply } from './CoachReply';
+import { EngineBadge } from './EngineBadge';
+import { FollowUpChips } from './FollowUpChips';
+import { TurnActions } from './TurnActions';
 import { useAssistant } from '../hooks/useAssistant';
+import { usePrefersReducedMotion } from '../hooks/useStreamingText';
 
-const SUGGESTIONS = listSupportedIntents().slice(0, 8);
+/** Both layers' own examples, so the empty state cannot advertise a dead end. */
+const STARTERS = [
+  ...listSupportedIntents().slice(0, 5).map((intent) => ({ kind: intent.kind, example: intent.example })),
+  ...listConversationalIntents()
+    .filter((intent) => ['planRequest', 'motivation', 'reflection'].includes(intent.kind))
+    .map((intent) => ({ kind: intent.kind, example: intent.example })),
+];
 
 /** Desktop reads badly at full width; generated views get their own measure. */
 const MAX_MEASURE = 860;
@@ -41,8 +57,9 @@ export function AssistantScreen() {
   const { singleColumn } = useResponsiveLayout();
   const [draft, setDraft] = useState('');
   const [refineFor, setRefineFor] = useState<string | null>(null);
+  const reduceMotion = usePrefersReducedMotion();
 
-  const { conversation, ask, refine, busy, reset } = useAssistant();
+  const { conversation, ask, refine, busy, reset, engine } = useAssistant();
 
   const measure = singleColumn ? '100%' : MAX_MEASURE;
 
@@ -94,21 +111,28 @@ export function AssistantScreen() {
               <View className="gap-2">
                 <View className="flex-row items-center gap-2">
                   <Sparkles size={20} color={colors.primary} />
-                  <TitleM>{t('ai.empty_title')}</TitleM>
+                  <TitleM accessibilityRole="header">{t('ai.empty_title')}</TitleM>
                 </View>
                 <Body className="text-subtext">{t('ai.empty_body')}</Body>
+                {engine ? (
+                  <Micro color="subtext" testID="ai-engine-hint">
+                    {engine.substitutedFor
+                      ? t('ai.engine_substituted_detail')
+                      : t('ai.engine_hint', { engine: engine.label })}
+                  </Micro>
+                ) : null}
               </View>
 
               <View className="gap-2">
                 <Micro className="text-subtext">{t('ai.try')}</Micro>
                 <View className="flex-row flex-wrap" style={{ gap: tokens.radius.sm }}>
-                  {SUGGESTIONS.map((suggestion) => (
+                  {STARTERS.map((starter) => (
                     <Pressable
-                      key={suggestion.kind}
-                      onPress={() => submit(suggestion.example)}
+                      key={starter.kind}
+                      onPress={() => submit(starter.example)}
                       accessibilityRole="button"
-                      accessibilityLabel={suggestion.example}
-                      testID={`ai-suggestion-${suggestion.kind}`}
+                      accessibilityLabel={starter.example}
+                      testID={`ai-suggestion-${starter.kind}`}
                       style={({ pressed }) => ({
                         borderRadius: 999,
                         borderWidth: 1,
@@ -116,9 +140,11 @@ export function AssistantScreen() {
                         backgroundColor: pressed ? colors.cardAlt : colors.card,
                         paddingVertical: 8,
                         paddingHorizontal: 14,
+                        minHeight: 44,
+                        justifyContent: 'center',
                       })}
                     >
-                      <Caption>{suggestion.example}</Caption>
+                      <Caption>{starter.example}</Caption>
                     </Pressable>
                   ))}
                 </View>
@@ -157,6 +183,9 @@ export function AssistantScreen() {
                   </View>
                 ) : null}
 
+                {/* The coach's answer, when there is one. Ahead of the view. */}
+                {turn.reply ? <CoachReply turn={turn} reduceMotion={reduceMotion} /> : null}
+
                 {turn.status === 'error' && turn.error ? (
                   <View
                     accessibilityRole="alert"
@@ -169,11 +198,12 @@ export function AssistantScreen() {
                       padding: 12,
                     }}
                   >
-                    <Body>{turn.error}</Body>
+                    <Body color="danger">{turn.error}</Body>
                   </View>
                 ) : null}
 
-                {turn.answer ? (
+                {/* The data answer: one sentence over the view it produced. */}
+                {turn.kind !== 'coaching' && turn.answer && !turn.reply ? (
                   <Body testID={`ai-answer-${turn.id}`}>{turn.answer}</Body>
                 ) : null}
 
@@ -183,39 +213,23 @@ export function AssistantScreen() {
                   </View>
                 ) : null}
 
+                {turn.engine ? <EngineBadge engine={turn.engine} turnId={turn.id} /> : null}
+
                 {turn.spec ? (
-                  <View className="flex-row flex-wrap items-center gap-2">
-                    <Badge
-                      label={turn.source === 'rules' ? t('ai.source_rules') : turn.source === 'refined' ? t('ai.source_refined') : t('ai.source_model')}
-                      tone={turn.source === 'rules' ? 'neutral' : 'accent'}
-                    />
-                    {turn.durationMs !== undefined ? (
-                      <Micro className="text-subtext">{`${turn.durationMs} ms`}</Micro>
-                    ) : null}
-                    {turn.id === lastViewId ? (
-                      <Pressable
-                        onPress={() => setRefineFor(turn.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('ai.refine')}
-                        testID={`ai-refine-${turn.id}`}
-                        style={({ pressed }) => ({
-                          borderRadius: 999,
-                          paddingVertical: 4,
-                          paddingHorizontal: 10,
-                          backgroundColor: pressed ? colors.accentSoft : 'transparent',
-                        })}
-                      >
-                        <Caption className="text-primary">{t('ai.refine')}</Caption>
-                      </Pressable>
-                    ) : null}
-                  </View>
+                  <TurnActions
+                    turn={turn}
+                    canRefine={turn.id === lastViewId}
+                    onRefine={setRefineFor}
+                  />
                 ) : null}
 
                 {turn.refinements.length > 0 ? (
-                  <Micro className="text-subtext" testID={`ai-refinements-${turn.id}`}>
+                  <Micro color="subtext" testID={`ai-refinements-${turn.id}`}>
                     {turn.refinements.join(' · ')}
                   </Micro>
                 ) : null}
+
+                <FollowUpChips turn={turn} onAsk={submit} busy={busy} />
               </View>
             </View>
           ))}
@@ -234,7 +248,7 @@ export function AssistantScreen() {
         >
           {refineFor ? (
             <View className="flex-row items-center justify-between gap-2 pb-1.5">
-              <Caption className="text-subtext" testID="ai-refining-hint">
+              <Caption color="subtext" testID="ai-refining-hint">
                 {t('ai.refining')}
               </Caption>
               <Pressable
@@ -242,8 +256,14 @@ export function AssistantScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('ai.cancel_refine')}
                 testID="ai-cancel-refine"
+                style={({ pressed }) => ({
+                  minHeight: 44,
+                  minWidth: 44,
+                  justifyContent: 'center',
+                  opacity: pressed ? tokens.opacity.pressed : 1,
+                })}
               >
-                <Caption className="text-subtext">{t('ai.cancel_refine')}</Caption>
+                <Caption color="subtext">{t('ai.cancel_refine')}</Caption>
               </Pressable>
             </View>
           ) : null}

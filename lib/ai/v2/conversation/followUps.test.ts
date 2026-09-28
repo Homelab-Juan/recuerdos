@@ -68,6 +68,15 @@ describe('followUps — shape detection', () => {
     expect(looksLikeFollowUp(text, TREND_HISTORY)).toBe(true);
   });
 
+  it('reads a bare regrouping as a continuation', () => {
+    // People drop the connective: after a spending trend, "by category" can only
+    // mean "regroup that".
+    expect(looksLikeFollowUp('by category', TREND_HISTORY)).toBe(true);
+    expect(looksLikeFollowUp('por mes', TREND_HISTORY)).toBe(true);
+    // …but not when the turn names its own subject.
+    expect(looksLikeFollowUp('show my spending by category', TREND_HISTORY)).toBe(false);
+  });
+
   it('does not read a fresh subject as a continuation', () => {
     expect(looksLikeFollowUp('why did my spending go up?', TREND_HISTORY)).toBe(false);
     expect(looksLikeFollowUp('how much did I spend in August', TREND_HISTORY)).toBe(false);
@@ -123,6 +132,34 @@ describe('followUps — resolved question', () => {
     expect(result.resolvedQuestion).toBe('spending trend last month');
     expect(result.reusedSql).toBeUndefined();
     expect(result.sourceTurnIndex).toBe(-1);
+  });
+
+  it('does not leave an orphaned question mark in a composed question', () => {
+    // The resolved question is quoted back to the user in the follow-up ack, so a
+    // stray "?" from the clause that was stripped out would be read out loud.
+    const history: ConversationTurn[] = [
+      { question: 'How much did I spend this week?', sql: SPEND_TREND_SQL },
+    ];
+    expect(resolve('and by category?', history).resolvedQuestion).toBe(
+      'How much did I spend by category',
+    );
+    expect(resolve('what about last month?', history).resolvedQuestion).toBe(
+      'How much did I spend last month',
+    );
+  });
+
+  it('reports what the turn asked for even when the SQL could not be rewritten', () => {
+    // The trend query has no categories join, so the regrouping cannot be applied
+    // to it — but the turn did ask for one, and the re-plan is driven by it.
+    const result = resolve('and by category?');
+    expect(result.requestedTransforms).toContain('byCategory');
+    expect(result.appliedTransforms).toEqual([]);
+    expect(result.reusedSql).toBeUndefined();
+  });
+
+  it('reports no transforms for a fresh question', () => {
+    const result = resolve('how much did I spend in August');
+    expect(result.requestedTransforms).toEqual([]);
   });
 
   it('is a no-op with no history at all', () => {

@@ -31,8 +31,15 @@ export type FollowUpResolution = {
   resolvedQuestion: string;
   /** The previous SQL, transformed. Absent when no safe reuse exists. */
   reusedSql?: string;
-  /** Names of the transforms that were actually applied, in order. */
+  /** Names of the transforms that were actually applied to SQL, in order. */
   appliedTransforms: string[];
+  /**
+   * Names of the changes the turn asked for, whether or not they could be
+   * expressed in the previous SQL. Empty for a fresh question. Kept apart from
+   * `appliedTransforms` because "and by category?" on a query with no categories
+   * join *is* a regrouping — it just has to be re-planned rather than rewritten.
+   */
+  requestedTransforms: string[];
   /** False when the turn is a fresh question that happens to sit in a conversation. */
   isFollowUp: boolean;
   /** Index into `history` of the turn the SQL came from, or -1. */
@@ -148,6 +155,15 @@ const DIMENSION_RULES: DimensionRule[] = [
 ];
 
 /**
+ * A bare regrouping is a continuation on its own. After a spending trend,
+ * "by category" or "por mes" can only mean "regroup that", and dropping the
+ * connective is how people actually type it. The subject-word veto in
+ * `looksLikeFollowUp` still refuses a turn that names new subject matter
+ * ("show my spending by category"), so this only fires on its own.
+ */
+const DIMENSION_OPENERS: RegExp[] = DIMENSION_RULES.map((rule) => rule.match);
+
+/**
  * Every range phrase the planner understands, as a removable span. Mirrors
  * `parseRangeIntent` so a resolved question is never left with two windows.
  */
@@ -165,6 +181,22 @@ const CLAUSE_NOISE =
 
 function clean(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Drop the punctuation a removed clause leaves orphaned.
+ *
+ * Stripping "this week" out of "how much did I spend this week?" leaves the
+ * question mark behind, so the composed question reads "how much did I spend ?
+ * by category" — and it is quoted back to the user in the follow-up ack. A real
+ * question mark is never followed by whitespace, so only orphaned ones go.
+ */
+function tidyQuestion(text: string): string {
+  return clean(
+    text
+      .replace(/\s+([?!,;:])(?=\s|$)/g, '')
+      .replace(/[?!,;:\s]+$/, ''),
+  );
 }
 
 /** The planner's range for a text, or `null` when it carries no window. */
@@ -293,7 +325,9 @@ export function looksLikeFollowUp(text: string, history: ConversationTurn[]): bo
   // A long turn is a new question, whatever else it contains.
   if (normalized.split(' ').length > FOLLOW_UP_MAX_WORDS) return false;
 
-  const opener = FOLLOW_UP_OPENERS.some((pattern) => pattern.test(normalized));
+  const opener =
+    FOLLOW_UP_OPENERS.some((pattern) => pattern.test(normalized)) ||
+    DIMENSION_OPENERS.some((pattern) => pattern.test(normalized));
   const anaphor = ANAPHORA.some((pattern) => pattern.test(normalized));
   if (!opener && !anaphor) return false;
 
@@ -332,6 +366,7 @@ export function resolveFollowUp(
       isFollowUp: false,
       sourceTurnIndex: -1,
       appliedTransforms: [],
+      requestedTransforms: [],
     };
   }
 
@@ -355,28 +390,33 @@ export function resolveFollowUp(
       isFollowUp: false,
       sourceTurnIndex: -1,
       appliedTransforms: [],
+      requestedTransforms: [],
     };
   }
 
   let base = stripRangePhrase(previousQuestion);
   const appliedTransforms: string[] = [];
+  const requested: string[] = [];
 
   if (rangeIntent) {
     base = clean(`${stripRangePhrase(base)} ${resolveRange(rangeIntent, now).label}`);
     appliedTransforms.push('timeframe');
+    requested.push('timeframe');
   }
   if (dimension) {
     base = clean(`${base} ${dimension.phrase}`);
     appliedTransforms.push(dimension.name);
+    requested.push(dimension.name);
   }
   if (topN !== null) {
     base = clean(`${base} top ${topN}`);
     appliedTransforms.push('topN');
+    requested.push('topN');
   }
 
   // What the turn adds beyond the transforms is the only part worth keeping.
   const leftover = leftoverClause(withoutDimension);
-  const resolvedQuestion = clean(
+  const resolvedQuestion = tidyQuestion(
     leftover.length === 0 || base.toLowerCase().includes(leftover.toLowerCase())
       ? base
       : `${base} ${leftover}`,
@@ -412,6 +452,7 @@ export function resolveFollowUp(
         resolvedQuestion,
         reusedSql: sql,
         appliedTransforms: appliedTransforms.length > 0 ? appliedTransforms : ['reuseQuery'],
+        requestedTransforms: requested.length > 0 ? requested : ['reuseQuery'],
         isFollowUp,
         sourceTurnIndex: sourceIndex,
       };
@@ -423,5 +464,6 @@ export function resolveFollowUp(
     isFollowUp,
     sourceTurnIndex: -1,
     appliedTransforms: [],
+    requestedTransforms: requested,
   };
 }
