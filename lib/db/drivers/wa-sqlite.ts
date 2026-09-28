@@ -304,31 +304,47 @@ async function ensureOpen() {
   return { sqlite: _sqlite, db: _db! }
 }
 
-export async function getWaSqliteDb() {
-  const { sqlite, db } = await ensureOpen()
-  if (!_migrated && !_migrationPromise) {
-    _migrationPromise = runMigrations(sqlite).catch((err) => {
-      _migrationPromise = null
-      _migrated = false
-      throw err
-    })
-  }
-  if (_migrationPromise) {
-    try {
-      await _migrationPromise
-      _migrated = true
-    } catch (err) {
-      if (isVfsError(err)) {
-        console.warn('[db] VFS error during migrations; resetting web DB connection')
-        await resetDbConnection()
+/**
+ * Shared migration gate.
+ *
+ * `getWaSqliteDb()` awaits migrations before handing out a drizzle handle, so
+ * every repository is safe. The raw handle previously did not, which meant a
+ * consumer using it could run SQL against an unmigrated database and surface
+ * SQLite's own "no such table" text to the user. Both entry points now wait on
+ * the same promise.
+ */
+async function awaitMigrations(sqlite: ExpoSQLite.SQLiteDatabase): Promise<void> {
+  if (_migrated || !_migrationPromise) {
+    if (!_migrated && !_migrationPromise) {
+      _migrationPromise = runMigrations(sqlite).catch((err) => {
+        _migrationPromise = null
+        _migrated = false
+        throw err
+      })
+    }
+    if (_migrationPromise) {
+      try {
+        await _migrationPromise
+        _migrated = true
+      } catch (err) {
+        if (isVfsError(err)) {
+          console.warn('[db] VFS error during migrations; resetting web DB connection')
+          await resetDbConnection()
+        }
         throw err
       }
-      throw err
     }
   }
+}
+
+export async function getWaSqliteDb() {
+  const { sqlite, db } = await ensureOpen()
+  await awaitMigrations(sqlite)
   return db
 }
 
 export async function getWaSqliteNative() {
-  return (await ensureOpen()).sqlite
+  const { sqlite } = await ensureOpen()
+  await awaitMigrations(sqlite)
+  return sqlite
 }

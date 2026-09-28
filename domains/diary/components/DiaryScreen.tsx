@@ -51,6 +51,11 @@ export function DiaryScreen({ now, days }: DiaryScreenProps = {}) {
   const { colors, tokens } = useTheme();
   const { entries, todayKey, isLoading, isRefreshing, scopeIsCurrent, scopeKey, hasGaps, refresh } = useDiary({
     days,
+    // Re-synthesise days already in the store on arrival. Without this, a visit
+    // that lands before the restore has written leaves permanently-frozen
+    // empty days, and refresh is a no-op once the window is full — so the
+    // diary would report "nothing recorded" for a day with a salary in it.
+    includeExisting: true,
   });
   const { plan, isEnriching } = useDiaryPlanning(entries, now ? { now } : {});
 
@@ -77,6 +82,10 @@ export function DiaryScreen({ now, days }: DiaryScreenProps = {}) {
         testID="diary-timeline"
         accessible={false}
         accessibilityLabel={tDiary('diary.screen.region_label')}
+        // WCAG 2.1.1: an overflowing read-only scrollable region must be
+        // keyboard-reachable (axe scrollable-region-focusable). Same treatment
+        // as shared/ui/layout/Screen.tsx; inert when the page does not overflow.
+        tabIndex={0}
         contentContainerStyle={{
           padding: 16,
           gap: 16,
@@ -129,7 +138,9 @@ export function DiaryScreen({ now, days }: DiaryScreenProps = {}) {
             accessibilityRole="progressbar"
             accessibilityLabel={tDiary('diary.screen.refreshing')}
           >
-            <ActivityIndicator size="small" color={colors.primary} />
+            {/* The label lives on the parent node; the spinner itself renders
+                as an unnamed progressbar on web, so it is decorative here. */}
+            <ActivityIndicator size="small" color={colors.primary} aria-hidden />
             <Caption color="subtext">{tDiary('diary.screen.refreshing')}</Caption>
           </View>
         ) : null}
@@ -142,7 +153,9 @@ export function DiaryScreen({ now, days }: DiaryScreenProps = {}) {
             accessibilityRole="progressbar"
             accessibilityLabel={tDiary('diary.screen.loading')}
           >
-            <ActivityIndicator size="small" color={colors.primary} />
+            {/* The label lives on the parent node; the spinner itself renders
+                as an unnamed progressbar on web, so it is decorative here. */}
+            <ActivityIndicator size="small" color={colors.primary} aria-hidden />
             <Caption color="subtext">{tDiary('diary.screen.loading')}</Caption>
           </View>
         ) : null}

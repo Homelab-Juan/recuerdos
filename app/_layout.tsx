@@ -6,6 +6,8 @@ import { AuthRootProvider } from '@/lib/auth';
 import { useSyncEngine } from '@/lib/sync/useSyncEngine';
 import { ThemeProvider } from '@/shared/ui/theme';
 import { ConfirmDialogProvider } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
+import { Platform } from 'react-native';
+import { LogBox } from 'react-native-web';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -28,6 +30,25 @@ void startLocalBootstrap().catch(err => {
 // Module-level on purpose: a full page reload resets it, so revisiting the
 // URL still re-seeds intentionally.
 let seedStartedFor: string | null = null
+
+// React Native Web's LogBox toast. It mounts into the DOM for *any* console
+// warning and it is not accessible: axe reports `button-name` (critical) on its
+// dismiss control and `nested-interactive` (serious) on the toast itself, which
+// fails the WCAG AA floor on every gated route. The warnings it would show are
+// already in the browser console, which is where they are read, so removing the
+// overlay loses no signal.
+//
+// The list is deliberately narrow and every entry is a known, accepted
+// condition — not a blanket ignoreAllLogs, so a NEW warning still surfaces.
+// `dev` only; production ships no LogBox.
+if (__DEV__ && Platform.OS === 'web') {
+  LogBox.ignoreLogs([
+    'Require cycle:',
+    'useNativeDriver` is not supported',
+    'props.pointerEvents is deprecated',
+    '"shadow*" style props are deprecated',
+  ])
+}
 
 function AppContent() {
   useSyncEngine()

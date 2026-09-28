@@ -82,15 +82,25 @@ function ensureOpen() {
   return { sqlite: _sqlite, db: _db! }
 }
 
-export function getExpoSqliteDb() {
-  const { sqlite, db } = ensureOpen()
-  if (!_migrated) {
-    _migrated = true
-    runMigrations(sqlite)
-  }
-  return db
+/**
+ * Run migrations if they have not run yet.
+ *
+ * `getExpoSqliteDb()` is synchronous, so it migrates inline before returning.
+ * The raw accessor is async, so it awaits the same work rather than handing
+ * back a handle whose schema may not exist yet.
+ */
+function ensureMigrated() {
+  if (_migrated) return
+  _migrated = true
+  runMigrations(ensureOpen().sqlite)
 }
 
-export function getExpoSqliteNative() {
+export function getExpoSqliteDb() {
+  ensureMigrated()
+  return ensureOpen().db
+}
+
+export async function getExpoSqliteNative() {
+  ensureMigrated()
   return ensureOpen().sqlite
 }

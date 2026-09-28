@@ -609,6 +609,9 @@ export function useAssistant() {
             kind: 'coaching',
           },
         });
+        // `ask` sets busy; the composer stays disabled without this. The shell
+        // renders local-first, so an early turn can land before auth resolves.
+        dispatch({ type: 'busy', busy: false });
         return;
       }
       abortInFlight();

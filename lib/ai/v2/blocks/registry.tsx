@@ -290,7 +290,10 @@ function DonutChart({ series, format, height }: { series: Series; format: 'numbe
       {width > 0 && hasData ? (
         <View style={{ alignItems: 'center' }}>
           <Svg width={size} height={size}>
-            <G rotation={-90} origin={`${radius}, ${radius}`}>
+            {/* `origin` is not a react-native-svg prop: it reaches react-dom on
+                web as a kebab-cased `transform-origin` attribute, which React
+                rejects. The rotation pivot is set with `originX`/`originY`. */}
+            <G rotation={-90} originX={radius} originY={radius}>
               <Circle
                 cx={radius}
                 cy={radius}

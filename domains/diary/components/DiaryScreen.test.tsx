@@ -92,10 +92,10 @@ let diary: DiaryState = {
   refresh: vi.fn(async () => undefined),
 };
 let planState: PlanState = { plan: null, isEnriching: false };
-let useDiaryArgs: unknown = null;
+let useDiaryArgs: { days?: number; includeExisting?: boolean } | null = null;
 
 vi.mock('../hooks', () => ({
-  useDiary: (options: unknown) => {
+  useDiary: (options: { days?: number; includeExisting?: boolean }) => {
     useDiaryArgs = options;
     return diary;
   },
@@ -384,7 +384,14 @@ describe('DiaryScreen — refresh', () => {
 
   it('passes the requested window through to the hook', () => {
     render().unmount();
-    expect(useDiaryArgs).toEqual({ days: undefined });
+    // includeExisting is asserted separately below: re-synthesising stored days
+    // on arrival is what stops a pre-restore visit from freezing empty days.
+    expect(useDiaryArgs).toEqual({ days: undefined, includeExisting: true });
+  });
+
+  it('re-synthesises days already in the store so a pre-restore visit is not frozen', () => {
+    render().unmount();
+    expect(useDiaryArgs?.includeExisting).toBe(true);
   });
 });
 

@@ -76,11 +76,12 @@ function StackNavigator() {
         <Stack.Screen name="diary" options={sharedHeaderOptions} />
         <Stack.Screen name="workouts" options={sharedHeaderOptions} />
         <Stack.Screen name="health" options={sharedHeaderOptions} />
+        {/* `finance/accounts`, `finance/categories`, `finance/stores` and
+            `finance/loans/[id]` are children of the nested `finance` layout, so
+            registering them here emitted a "[Layout children]: No route named"
+            warning on every finance mount. They are resolved by
+            `app/finance/_layout.tsx`, not by this navigator. */}
         <Stack.Screen name="finance" options={sharedHeaderOptions} />
-        <Stack.Screen name="finance/accounts" options={sharedHeaderOptions} />
-        <Stack.Screen name="finance/categories" options={sharedHeaderOptions} />
-        <Stack.Screen name="finance/stores" options={sharedHeaderOptions} />
-        <Stack.Screen name="finance/loans/[id]" options={sharedHeaderOptions} />
         <Stack.Screen name="oauth/callback" options={sharedHeaderOptions} />
         <Stack.Screen name="hogar" options={sharedHeaderOptions} />
         <Stack.Screen name="social" options={sharedHeaderOptions} />
