@@ -71,7 +71,7 @@
     "expo-symbols": "~57.0.1",
     "expo-system-ui": "~57.0.1",
     "expo-web-browser": "~57.0.2",
-    "llama.rn": "^0.12.7",
+    "llama.rn": "0.13.0-rc.6",
     "lucide-react-native": "^0.577.0",
     "nativewind": "^5.0.0-preview.4",
     "react": "19.2.3",

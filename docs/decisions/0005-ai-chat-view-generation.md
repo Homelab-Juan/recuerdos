@@ -52,9 +52,11 @@ Two observations make a generative surface worth building here:
    model being downloaded, warm, or correct. The model handles what rules can't:
    novel phrasings, follow-ups, and refinements.
 5. **Inference is a swappable provider**, because the platforms differ
-   materially: `llama.rn` on native (already a working driver), `wllama`
-   (WASM) on web, and a deterministic provider for tests and for when no model
-   is installed. The UI never branches on which is active.
+   materially: `llama.rn` on native (already a working driver, pinned to
+   `0.13.0-rc.6`), a WASM slot on web, any OpenAI-compatible or Gemini
+   endpoint for cloud, and a deterministic provider for tests and for when no
+   model is installed. The UI never branches on which is active, and the
+   engine that actually answered is always shown.
 6. **A11y floor is unchanged and non-negotiable.** Blocks render inside the
    existing shell; `/ai` joins the axe-check route list. Generated views are
    held to the same WCAG 2.1 AA bar as hand-built ones — which the
@@ -90,3 +92,41 @@ Two observations make a generative surface worth building here:
   without one, which is what makes the a11y and Playwright gates meaningful.
 - Generated views are first-class persisted objects, so refinement is a
   data operation (`tweak` → new spec) rather than a re-prompt from scratch.
+
+## Addendum (2026-09-28) — SDK 58 held, llama.rn taken
+
+Expo SDK 58 was trialled on this branch and **reverted**; `llama.rn` was
+**kept** at `0.13.0-rc.6`. Recorded here because the reasoning is a decision,
+not an oversight.
+
+Taking SDK 58 (which pulls `react-native` 0.88.0-rc.1) costs three things
+this codebase is not currently able to pay:
+
+1. **149 `tsc` errors across 40 files** from RN 0.88's stricter API. 134 are
+   `ViewStyle` narrowing (`position` no longer takes `fixed`/`sticky`), which
+   is a genuine type-contract conflict between RN and the
+   `react-native-css`/NativeWind styling layer — a decision about the styling
+   layer, not a mechanical sweep. The documented `react-native-legacy-deep-imports`
+   opt-out does not cover it; none of these are deep imports.
+2. **`InteractionManager` is a runtime removal, not just a type.** It is a
+   throwing getter under `__DEV__` in 0.88, and `domains/finance/FinanceShell.tsx`
+   calls it in two `useEffect`s on every finance mount. Web survives only
+   because `react-native-web` supplies its own; native `/finance` would
+   crash. Replacing it is blocked by
+   `domains/finance/FinanceShell.test.ts:19`, which deliberately pins the
+   "prewarm routes after interactions" contract — so the fix requires an
+   explicit decision, not an edit.
+3. **The install is not reproducible.** No stable `react-native-reanimated`
+   declares support for the `0.88.0-rc.1` prerelease, so every fresh
+   `npm ci` needs `--legacy-peer-deps` until RN 0.88 ships stable.
+
+`llama.rn` 0.13.0-rc.6 was a free upgrade: `app.plugin.js` is byte-identical
+to 0.12.7 and the only breaking change is a TTS signature the repo does not
+use. `initLlama`, `completion`, `stopCompletion`, `detokenize` and
+`initMultimodal` are unchanged, so the assistant's `chat()` needed no edit.
+Pinned exactly rather than with `^`, because a caret on a release candidate
+silently admits 0.13.0 final.
+
+Revisit when RN 0.88 is stable and reanimated widens its peer range. The
+Strict-TS migration should then be its own initiative with its own decision
+record, per the repo's rule about architecture changes.
