@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { t } from '@/i18n';
 
 import { suggestionsForTurn } from './suggestions';
 
@@ -23,7 +24,7 @@ describe('suggestionsForTurn', () => {
 
     // The categories join is present, so "by store" is not (no stores join) but
     // "by day" and "by month" are (day_key), and "by category" already is.
-    expect(chips[0]).toEqual({ id: 'byDay', kind: 'byDay', label: 'And by day?', origin: 'data' });
+    expect(chips[0]).toEqual({ id: 'byDay', kind: 'byDay', label: t('ai.followup_regroup_day'), origin: 'data' });
     const ids = chips.map((chip) => chip.id);
     expect(ids).not.toContain('byCategory');
     expect(ids).not.toContain('byStore');

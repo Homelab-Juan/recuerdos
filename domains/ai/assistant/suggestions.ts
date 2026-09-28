@@ -10,6 +10,7 @@
  * Pure and clock-injected so the chips are assertable.
  */
 import { listConversationalIntents } from '@/lib/ai/v2/conversation/intents';
+import { t } from '@/i18n';
 import { listSupportedIntents } from '@/lib/ai/v2/planner/deterministic';
 
 export type Suggestion = {
@@ -41,11 +42,17 @@ const MAX_CHIPS = 4;
 
 /** Regroupings the current query can actually absorb. */
 const REGROUPINGS = [
-  { id: 'byCategory', table: 'finance_categories', already: /GROUP\s+BY\s+category/i, label: 'And by category?' },
-  { id: 'byStore', table: 'finance_stores', already: /GROUP\s+BY\s+store/i, label: 'And by store?' },
-  { id: 'byDay', column: 'day_key', already: /GROUP\s+BY\s+day_key/i, label: 'And by day?' },
-  { id: 'byMonth', column: 'day_key', already: /GROUP\s+BY\s+substr\(\s*day_key/i, label: 'And by month?' },
+  { id: 'byCategory', table: 'finance_categories', already: /GROUP\s+BY\s+category/i, labelKey: 'ai.followup_regroup_category' },
+  { id: 'byStore', table: 'finance_stores', already: /GROUP\s+BY\s+store/i, labelKey: 'ai.followup_regroup_store' },
+  { id: 'byDay', column: 'day_key', already: /GROUP\s+BY\s+day_key/i, labelKey: 'ai.followup_regroup_day' },
+  { id: 'byMonth', column: 'day_key', already: /GROUP\s+BY\s+substr\(\s*day_key/i, labelKey: 'ai.followup_regroup_month' },
 ];
+
+/** Read at call time so the chip follows the active locale. */
+function regroupingLabel(id: (typeof REGROUPINGS)[number]['id']): string {
+  const entry = REGROUPINGS.find((candidate) => candidate.id === id);
+  return entry ? t(entry.labelKey) : id;
+}
 
 function isRegroupable(spec: { table?: string; column?: string; already: RegExp }, sql: string): boolean {
   if (spec.already.test(sql)) return false;
@@ -80,7 +87,7 @@ export function suggestionsForTurn(input: SuggestionInput): Suggestion[] {
     for (const regrouping of REGROUPINGS) {
       if (chips.length >= MAX_CHIPS) break;
       if (!isRegroupable(regrouping, input.sql)) continue;
-      chips.push({ id: regrouping.id, kind: regrouping.id, label: regrouping.label, origin: 'data' });
+      chips.push({ id: regrouping.id, kind: regrouping.id, label: regroupingLabel(regrouping.id), origin: 'data' });
     }
   }
 
