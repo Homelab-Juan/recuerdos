@@ -7,14 +7,20 @@
  * previous window so a delta can be computed.
  *
  * Pure and clock-injected so it is testable without mocking Date globally.
+ *
+ * `DateRange.label` is deliberately *not* display copy. `resolveFollowUp`
+ * composes it back into a question the planner re-parses, so it has to stay a
+ * stable English match token. `rangeText()` is the display projection of that
+ * same token, and it is what every title, summary and insight should use.
  */
+import { t } from '@/i18n';
 
 export type DateRange = {
   /** Inclusive, `YYYY-MM-DD`. */
   from: string;
   /** Exclusive, `YYYY-MM-DD`. */
   to: string;
-  /** Short label for UI, e.g. "this week". */
+  /** Short label for UI, e.g. "this week". A match token — see `rangeText`. */
   label: string;
   /** Coarse grain, used to pick a chart shape and SQL grouping. */
   grain: 'day' | 'week' | 'month';
@@ -227,4 +233,38 @@ export function previousRange(range: DateRange): DateRange | null {
     label: 'previous period',
     grain: range.grain,
   };
+}
+
+// ── Display projection ────────────────────────────────────────────────────────
+
+const RANGE_LABEL_KEYS: Record<string, string> = {
+  today: 'ai_gen.range.today',
+  yesterday: 'ai_gen.range.yesterday',
+  'this week': 'ai_gen.range.this_week',
+  'last week': 'ai_gen.range.last_week',
+  'this month': 'ai_gen.range.this_month',
+  'last month': 'ai_gen.range.last_month',
+  'this quarter': 'ai_gen.range.this_quarter',
+  'last quarter': 'ai_gen.range.last_quarter',
+  'this year': 'ai_gen.range.this_year',
+  'last year': 'ai_gen.range.last_year',
+  'all time': 'ai_gen.range.all_time',
+  'previous period': 'ai_gen.range.previous_period',
+};
+
+const LAST_N_DAYS_LABEL = /^last (\d+) days$/;
+
+/**
+ * The localized form of `DateRange.label`, for anything the user reads.
+ *
+ * An unrecognised token is returned verbatim rather than swallowed: a new
+ * window kind shows up in the UI as itself instead of vanishing into a key
+ * path, and the caller still sees a non-empty string.
+ */
+export function rangeText(range: DateRange): string {
+  const key = RANGE_LABEL_KEYS[range.label];
+  if (key) return t(key);
+  const days = LAST_N_DAYS_LABEL.exec(range.label);
+  if (days) return t('ai_gen.range.last_n_days', { days: days[1] });
+  return range.label;
 }

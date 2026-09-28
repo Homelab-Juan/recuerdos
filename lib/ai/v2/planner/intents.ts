@@ -11,12 +11,17 @@
  * Every `build` returns SQL that satisfies `guardReadQuery` (allowlisted tables,
  * a `user_id` predicate, no comments) and every `buildSpec` is total: normal
  * rows, no rows and null-heavy rows all produce a schema-valid ViewSpec.
+ *
+ * User-facing prose goes through `t('ai_gen.…')`, same as the built-in table.
+ * Formatted figures stay formatted at the call site — `fmtCurrency` and friends
+ * read the locale off `PlanContext` and are passed in as `{var}`.
  */
+import { t } from '@/i18n';
 import type { Block, ViewSpec } from '../viewSpec';
 import { parseViewSpec } from '../viewSpec';
 import type { QueryResultRow } from '../sql/execute';
 import type { PlanContext } from './deterministic';
-import { previousRange, type DateRange } from './timeWindow';
+import { previousRange, rangeText, type DateRange } from './timeWindow';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -78,6 +83,42 @@ function toText(value: unknown): string {
   return String(value);
 }
 
+/** Lower-cases only the first letter: prose after a label reads mid-sentence. */
+function sentenceCase(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/**
+ * The SQL emits these sentinels and the JS compares against them, so they are
+ * match tokens rather than display copy: only the presentation is localized.
+ */
+const NO_STORE = 'No store';
+const UNCATEGORISED = 'Uncategorised';
+
+function storeLabel(value: unknown): string {
+  const text = toText(value);
+  return !text || text === NO_STORE ? t('ai_gen.common.no_store') : text;
+}
+
+function categoryLabel(value: unknown): string {
+  const text = toText(value);
+  return !text || text === UNCATEGORISED ? t('ai_gen.common.uncategorised') : text;
+}
+
+/**
+ * `t()` has no plural support and the two locales disagree on the singular in
+ * every language that inflects, so a `key_one` sibling is the whole mechanism.
+ * The count arrives pre-formatted so a `_one` sibling can still interpolate it.
+ */
+function tCount(
+  key: string,
+  count: number,
+  vars: Record<string, string | number>,
+  locale?: string,
+): string {
+  return t(count === 1 ? `${key}_one` : key, { ...vars, count: fmtNumber(count, locale) });
+}
+
 /** Percentage change, or `undefined` when the baseline is unusable. */
 function deltaPct(current: number, previous: number | null): number | undefined {
   if (previous === null) return undefined;
@@ -134,7 +175,7 @@ function spec(title: string, blocks: Block[], extra?: Partial<ViewSpec>): ViewSp
 
 function emptySpec(title: string, text: string, partial = false): ViewSpec {
   return spec(title, [{ id: blockId('empty'), type: 'text', text }], {
-    summary: 'Nothing to show for this period yet.',
+    summary: t('ai_gen.common.nothing_yet'),
     partial,
   });
 }
@@ -165,7 +206,21 @@ function spanDays(range: DateRange): number {
   return Math.max(0, Math.round((to - from) / 86_400_000));
 }
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** Day indexes, in the order `Date.getUTCDay()` numbers them. */
+const WEEKDAY_KEYS = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+] as const;
+
+function weekdayName(index: number): string {
+  const key = WEEKDAY_KEYS[index];
+  return key ? t(`ai_gen.weekday.${key}`) : '';
+}
 
 function weekdayOf(key: string): number {
   const date = new Date(`${key}T00:00:00Z`);
@@ -217,7 +272,11 @@ type MeasurementField = {
   key: string;
   /** Full SQL expression; only code-controlled paths ever reach a query. */
   expr: string;
-  label: string;
+  /**
+   * Key under `ai_gen.measurement`, not the label itself: the table is built at
+   * module load, so resolving `t()` here would freeze the locale.
+   */
+  labelKey: string;
   unit: string;
   lowerIsBetter: boolean;
   patterns: RegExp[];
@@ -225,7 +284,7 @@ type MeasurementField = {
 
 function flatField(
   field: string,
-  label: string,
+  labelKey: string,
   unit: string,
   lowerIsBetter: boolean,
   patterns: RegExp[],
@@ -233,7 +292,7 @@ function flatField(
   return {
     key: field,
     expr: `json_extract(e.data, '$.${field}')`,
-    label,
+    labelKey,
     unit,
     lowerIsBetter,
     patterns,
@@ -243,7 +302,7 @@ function flatField(
 function nestedField(
   key: string,
   payloadPath: string,
-  label: string,
+  labelKey: string,
   unit: string,
   lowerIsBetter: boolean,
   patterns: RegExp[],
@@ -251,11 +310,15 @@ function nestedField(
   return {
     key,
     expr: `COALESCE(json_extract(e.data, '$.payload.values.${payloadPath}'), json_extract(e.data, '$.payload.${payloadPath}'))`,
-    label,
+    labelKey,
     unit,
     lowerIsBetter,
     patterns,
   };
+}
+
+function measurementLabel(field: MeasurementField): string {
+  return t(`ai_gen.measurement.${field.labelKey}`);
 }
 
 /**
@@ -264,29 +327,29 @@ function nestedField(
  * `payload.values`.
  */
 const MEASUREMENT_FIELDS: MeasurementField[] = [
-  nestedField('blood_pressure.systolic', 'systolic', 'Systolic', 'mmHg', true, [
+  nestedField('blood_pressure.systolic', 'systolic', 'systolic', 'mmHg', true, [
     /\bsist[oó]lic\b/i,
     /\bblood pressure\b/i,
     /\bpresi[oó]n arterial\b/i,
     /\btensi[oó]n\b/i,
   ]),
-  nestedField('blood_pressure.diastolic', 'diastolic', 'Diastolic', 'mmHg', true, [
+  nestedField('blood_pressure.diastolic', 'diastolic', 'diastolic', 'mmHg', true, [
     /\bdiast[oó]lic\b/i,
   ]),
-  nestedField('glucose', 'value', 'Glucose', 'mg/dL', true, [
+  nestedField('glucose', 'value', 'glucose', 'mg/dL', true, [
     /\bglucose\b/i,
     /\bglucosa\b/i,
     /\bblood sugar\b/i,
     /\baz[uú]car\b/i,
   ]),
-  flatField('body_fat', 'Body fat', '%', true, [/\bbody ?fat\b/i, /\bgrasa corporal\b/i, /\bpanera\b/i]),
-  flatField('waist', 'Waist', 'cm', true, [/\bwaist\b/i, /\bcintura\b/i]),
-  flatField('hips', 'Hips', 'cm', true, [/\bhips?\b/i, /\bcadera\b/i]),
-  flatField('chest', 'Chest', 'cm', false, [/\bchest\b/i, /\bpecho\b/i]),
-  flatField('arms', 'Arms', 'cm', false, [/\barms?\b/i, /\bbrazos?\b/i]),
-  flatField('thighs', 'Thighs', 'cm', false, [/\bthighs?\b/i, /\bmuslos?\b/i]),
-  flatField('calves', 'Calves', 'cm', false, [/\bcalves?\b/i, /\bpantorrillas?\b/i]),
-  flatField('neck', 'Neck', 'cm', false, [/\bneck\b/i, /\bcuello\b/i]),
+  flatField('body_fat', 'body_fat', '%', true, [/\bbody ?fat\b/i, /\bgrasa corporal\b/i, /\bpanera\b/i]),
+  flatField('waist', 'waist', 'cm', true, [/\bwaist\b/i, /\bcintura\b/i]),
+  flatField('hips', 'hips', 'cm', true, [/\bhips?\b/i, /\bcadera\b/i]),
+  flatField('chest', 'chest', 'cm', false, [/\bchest\b/i, /\bpecho\b/i]),
+  flatField('arms', 'arms', 'cm', false, [/\barms?\b/i, /\bbrazos?\b/i]),
+  flatField('thighs', 'thighs', 'cm', false, [/\bthighs?\b/i, /\bmuslos?\b/i]),
+  flatField('calves', 'calves', 'cm', false, [/\bcalves?\b/i, /\bpantorrillas?\b/i]),
+  flatField('neck', 'neck', 'cm', false, [/\bneck\b/i, /\bcuello\b/i]),
 ];
 
 const DEFAULT_MEASUREMENT = MEASUREMENT_FIELDS[0];
@@ -301,7 +364,8 @@ function resolveMeasurementField(question: string): MeasurementField {
 
 // ── 1 · Spending against the previous period ──────────────────────────────────
 
-const spendComparisonTitle = (range: DateRange): string => `Spending vs previous period · ${range.label}`;
+const spendComparisonTitle = (range: DateRange): string =>
+  t('ai_gen.spendComparison.title', { range: rangeText(range) });
 
 function spendComparisonSql(ctx: PlanContext, range: DateRange): string {
   const previous = previousRange(range);
@@ -325,8 +389,9 @@ ORDER BY bucket`;
 
 function spendComparisonSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateRange): ViewSpec {
   const title = spendComparisonTitle(range);
+  const label = rangeText(range);
   if (rows.length === 0) {
-    return emptySpec(title, `No spending recorded ${range.label}, so there is nothing to compare.`, true);
+    return emptySpec(title, t('ai_gen.spendComparison.empty', { range: label }), true);
   }
 
   const current = sum(rows.map((row) => toNumber(row.currentValue)));
@@ -336,26 +401,29 @@ function spendComparisonSpec(rows: QueryResultRow[], ctx: PlanContext, range: Da
   const difference = current - previous;
   const size = bucketSize(range);
   const labels = rows.map((row) => addDaysToKey(range.from, toNumber(row.bucket) * size));
+  const previousLabel = t('ai_gen.common.stat_previous');
 
   const blocks: Block[] = [
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: `Spent ${range.label}`,
+      label: t('ai_gen.spendComparison.kpi_label', { range: label }),
       value: current,
       display: fmtCurrency(current, ctx.locale),
       delta: hasPrevious ? deltaPct(current, previous) : undefined,
       deltaPositiveIsGood: false,
-      hint: count > 0 ? `${fmtNumber(count, ctx.locale)} transactions` : undefined,
+      hint: count > 0
+        ? tCount('ai_gen.common.transactions', count, { count: fmtNumber(count, ctx.locale) }, ctx.locale)
+        : undefined,
     },
     {
       id: blockId('stats'),
       type: 'statGroup',
       stats: [
-        { label: range.label, value: current, display: fmtCurrency(current, ctx.locale) },
-        { label: 'Previous', value: previous, display: fmtCurrency(previous, ctx.locale) },
+        { label: label, value: current, display: fmtCurrency(current, ctx.locale) },
+        { label: previousLabel, value: previous, display: fmtCurrency(previous, ctx.locale) },
         {
-          label: 'Difference',
+          label: t('ai_gen.spendComparison.stat_difference'),
           value: difference,
           display: `${difference > 0 ? '+' : ''}${fmtCurrency(difference, ctx.locale)}`,
         },
@@ -367,16 +435,16 @@ function spendComparisonSpec(rows: QueryResultRow[], ctx: PlanContext, range: Da
     blocks.push({
       id: blockId('chart'),
       type: 'bar',
-      title: size === 1 ? 'Day by day vs the previous period' : 'Week by week vs the previous period',
+      title: t(size === 1 ? 'ai_gen.spendComparison.chart_title_day' : 'ai_gen.spendComparison.chart_title_week'),
       series: [
         {
-          label: range.label,
+          label: label,
           values: rows.map((row) => toNumber(row.currentValue)),
           categories: labels.map(shortDay),
           unit: 'EUR',
         },
         {
-          label: 'Previous',
+          label: previousLabel,
           values: rows.map((row) => toNumber(row.previousValue)),
           categories: labels.map(shortDay),
           unit: 'EUR',
@@ -404,19 +472,41 @@ function spendComparisonSpec(rows: QueryResultRow[], ctx: PlanContext, range: Da
           tone: difference > 0 ? 'warning' : difference < 0 ? 'positive' : 'neutral',
           text:
             difference === 0
-              ? `Spending is unchanged against the previous period at ${fmtCurrency(current, ctx.locale)}.`
-              : `Spending is ${difference > 0 ? 'up' : 'down'} ${fmtCurrency(Math.abs(difference), ctx.locale)} against the previous period, and the ${difference > 0 ? 'increase' : 'decrease'} lands mostly on ${WEEKDAYS[top[0]]}s (${fmtCurrency(top[1], ctx.locale)}).`,
+              ? t('ai_gen.spendComparison.insight_unchanged', { amount: fmtCurrency(current, ctx.locale) })
+              : t('ai_gen.spendComparison.insight_change', {
+                  direction: t(
+                    difference > 0 ? 'ai_gen.spendComparison.direction_up' : 'ai_gen.spendComparison.direction_down',
+                  ),
+                  amount: fmtCurrency(Math.abs(difference), ctx.locale),
+                  movement: t(
+                    difference > 0
+                      ? 'ai_gen.spendComparison.movement_increase'
+                      : 'ai_gen.spendComparison.movement_decrease',
+                  ),
+                  weekday: weekdayName(top[0]),
+                  weekdayAmount: fmtCurrency(top[1], ctx.locale),
+                }),
         }
       : {
           tone: 'neutral',
-          text: 'There is no earlier period of the same length to compare against — ask about a specific week, month or year.',
+          text: t('ai_gen.spendComparison.insight_no_previous'),
         },
   });
 
   return spec(title, blocks, {
     summary: hasPrevious
-      ? `${fmtCurrency(current, ctx.locale)} ${range.label}, ${difference > 0 ? 'up' : 'down'} ${fmtCurrency(Math.abs(difference), ctx.locale)} on the previous period.`
-      : `${fmtCurrency(current, ctx.locale)} ${range.label}.`,
+      ? t('ai_gen.spendComparison.summary', {
+          total: fmtCurrency(current, ctx.locale),
+          range: label,
+          direction: t(
+            difference > 0 ? 'ai_gen.spendComparison.direction_up' : 'ai_gen.spendComparison.direction_down',
+          ),
+          amount: fmtCurrency(Math.abs(difference), ctx.locale),
+        })
+      : t('ai_gen.spendComparison.summary_plain', {
+          total: fmtCurrency(current, ctx.locale),
+          range: label,
+        }),
   });
 }
 
@@ -435,7 +525,8 @@ const spendComparison: ExtraIntent = {
 
 // ── 2 · Cumulative spending ───────────────────────────────────────────────────
 
-const spendCumulativeTitle = (range: DateRange): string => `Cumulative spending · ${range.label}`;
+const spendCumulativeTitle = (range: DateRange): string =>
+  t('ai_gen.spendCumulative.title', { range: rangeText(range) });
 
 function spendCumulativeSql(ctx: PlanContext, range: DateRange): string {
   const bucket = dayOrMonthBucket(range);
@@ -451,8 +542,9 @@ ORDER BY bucket`;
 
 function spendCumulativeSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateRange): ViewSpec {
   const title = spendCumulativeTitle(range);
+  const label = rangeText(range);
   if (rows.length === 0) {
-    return emptySpec(title, `No spending recorded ${range.label}.`, true);
+    return emptySpec(title, t('ai_gen.spendCumulative.empty', { range: label }), true);
   }
 
   const totals = rows.map((row) => toNumber(row.total));
@@ -480,18 +572,20 @@ function spendCumulativeSpec(rows: QueryResultRow[], ctx: PlanContext, range: Da
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: `Total spent ${range.label}`,
+      label: t('ai_gen.spendCumulative.kpi_label', { range: label }),
       value: total,
       display: fmtCurrency(total, ctx.locale),
-      hint: `${rows.length} ${monthly ? 'months' : 'days'} with spending`,
+      hint: t(monthly ? 'ai_gen.spendCumulative.hint_months' : 'ai_gen.spendCumulative.hint_days', {
+        count: fmtNumber(rows.length, ctx.locale),
+      }),
     },
     {
       id: blockId('chart'),
       type: 'line',
-      title: monthly ? 'Running total by month' : 'Running total by day',
+      title: t(monthly ? 'ai_gen.spendCumulative.chart_title_month' : 'ai_gen.spendCumulative.chart_title_day'),
       series: [
         {
-          label: 'Cumulative',
+          label: t('ai_gen.spendCumulative.series'),
           values: cumulative.slice(-MAX_CHART_POINTS),
           categories: labels.slice(-MAX_CHART_POINTS),
           unit: 'EUR',
@@ -504,14 +598,14 @@ function spendCumulativeSpec(rows: QueryResultRow[], ctx: PlanContext, range: Da
       id: blockId('stats'),
       type: 'statGroup',
       stats: [
-        { label: 'Total', value: total, display: fmtCurrency(total, ctx.locale) },
+        { label: t('ai_gen.common.stat_total'), value: total, display: fmtCurrency(total, ctx.locale) },
         {
-          label: monthly ? 'Average per active month' : 'Average per active day',
+          label: t(monthly ? 'ai_gen.spendCumulative.stat_avg_month' : 'ai_gen.spendCumulative.stat_avg_day'),
           value: perPeriod,
           display: fmtCurrency(perPeriod, ctx.locale),
         },
-        { label: 'First entry', value: 0, display: labels[0] ?? range.from },
-        { label: 'Last entry', value: 0, display: labels[labels.length - 1] ?? range.to },
+        { label: t('ai_gen.spendCumulative.stat_first'), value: 0, display: labels[0] ?? range.from },
+        { label: t('ai_gen.spendCumulative.stat_last'), value: 0, display: labels[labels.length - 1] ?? range.to },
       ],
     },
     {
@@ -519,10 +613,19 @@ function spendCumulativeSpec(rows: QueryResultRow[], ctx: PlanContext, range: Da
       type: 'insight',
       insight: {
         tone: 'neutral',
-        text: `Half of everything spent ${range.label} — ${fmtCurrency(total / 2, ctx.locale)} — was already spent by ${halfwayLabel}.`,
+        text: t('ai_gen.spendCumulative.insight', {
+          range: label,
+          half: fmtCurrency(total / 2, ctx.locale),
+          when: halfwayLabel,
+        }),
       },
     },
-  ], { summary: `${fmtCurrency(total, ctx.locale)} in total ${range.label}.` });
+  ], {
+    summary: t('ai_gen.spendCumulative.summary', {
+      total: fmtCurrency(total, ctx.locale),
+      range: label,
+    }),
+  });
 }
 
 const spendCumulative: ExtraIntent = {
@@ -539,7 +642,8 @@ const spendCumulative: ExtraIntent = {
 
 // ── 3 · Spending by store ─────────────────────────────────────────────────────
 
-const spendByStoreTitle = (range: DateRange): string => `Spending by store · ${range.label}`;
+const spendByStoreTitle = (range: DateRange): string =>
+  t('ai_gen.spendByStore.title', { range: rangeText(range) });
 
 function spendByStoreSql(ctx: PlanContext, range: DateRange): string {
   // `store_id` is text but `finance_stores.id` is an integer rowid, and the app
@@ -561,23 +665,24 @@ ORDER BY total DESC`;
 
 function spendByStoreSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateRange): ViewSpec {
   const title = spendByStoreTitle(range);
+  const label = rangeText(range);
   if (rows.length === 0) {
-    return emptySpec(title, `No expenses recorded ${range.label}.`);
+    return emptySpec(title, t('ai_gen.spendByStore.empty', { range: label }));
   }
 
   const values = rows.map((row) => toNumber(row.total));
   const total = sum(values);
   const unattributed = sum(
-    rows.filter((row) => toText(row.store) === 'No store').map((row) => toNumber(row.total)),
+    rows.filter((row) => toText(row.store) === NO_STORE).map((row) => toNumber(row.total)),
   );
   const blocks: Block[] = [
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: `Spent ${range.label}`,
+      label: t('ai_gen.spendByStore.kpi_label', { range: label }),
       value: total,
       display: fmtCurrency(total, ctx.locale),
-      hint: `${rows.length} stores`,
+      hint: t('ai_gen.spendByStore.hint_stores', { count: fmtNumber(rows.length, ctx.locale) }),
     },
   ];
 
@@ -585,12 +690,12 @@ function spendByStoreSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateR
     blocks.push({
       id: blockId('donut'),
       type: 'donut',
-      title: 'Where it went',
+      title: t('ai_gen.common.where_it_went'),
       series: [
         {
-          label: 'By store',
+          label: t('ai_gen.spendByStore.series'),
           values,
-          categories: rows.map((row) => toText(row.store).slice(0, 40)),
+          categories: rows.map((row) => storeLabel(row.store).slice(0, 40)),
           unit: 'EUR',
         },
       ],
@@ -602,19 +707,19 @@ function spendByStoreSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateR
   blocks.push({
     id: blockId('table'),
     type: 'table',
-    title: 'Breakdown',
+    title: t('ai_gen.common.breakdown'),
     columns: [
-      { key: 'store', header: 'Store' },
-      { key: 'total', header: 'Spent', numeric: true },
-      { key: 'share', header: 'Share', numeric: true },
-      { key: 'visits', header: 'Visits', numeric: true },
-      { key: 'average', header: 'Per visit', numeric: true },
+      { key: 'store', header: t('ai_gen.spendByStore.header_store') },
+      { key: 'total', header: t('ai_gen.common.header_spent'), numeric: true },
+      { key: 'share', header: t('ai_gen.common.header_share'), numeric: true },
+      { key: 'visits', header: t('ai_gen.spendByStore.header_visits'), numeric: true },
+      { key: 'average', header: t('ai_gen.spendByStore.header_per_visit'), numeric: true },
     ],
     rows: rows.slice(0, MAX_TABLE_ROWS).map((row) => {
       const spent = toNumber(row.total);
       const count = toNumber(row.count);
       return {
-        store: toText(row.store) || 'No store',
+        store: storeLabel(row.store),
         total: fmtCurrency(spent, ctx.locale),
         share: shareOrDash(spent, total, ctx.locale),
         visits: fmtNumber(count, ctx.locale),
@@ -630,12 +735,21 @@ function spendByStoreSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateR
       tone: unattributed > 0 ? 'warning' : 'positive',
       text:
         unattributed > 0
-          ? `${fmtCurrency(unattributed, ctx.locale)} ${range.label} (${shareOrDash(unattributed, total, ctx.locale)}) has no store attached, so this split is incomplete.`
-          : `Every expense ${range.label} is tied to a store.`,
+          ? t('ai_gen.spendByStore.insight_unattributed', {
+              amount: fmtCurrency(unattributed, ctx.locale),
+              range: label,
+              share: shareOrDash(unattributed, total, ctx.locale),
+            })
+          : t('ai_gen.spendByStore.insight_attributed', { range: label }),
     },
   });
 
-  return spec(title, blocks, { summary: `${rows.length} stores, ${fmtCurrency(total, ctx.locale)} total.` });
+  return spec(title, blocks, {
+    summary: t('ai_gen.spendByStore.summary', {
+      count: fmtNumber(rows.length, ctx.locale),
+      total: fmtCurrency(total, ctx.locale),
+    }),
+  });
 }
 
 const spendByStore: ExtraIntent = {
@@ -652,7 +766,8 @@ const spendByStore: ExtraIntent = {
 
 // ── 4 · Spending by hour of day ───────────────────────────────────────────────
 
-const spendByHourTitle = (range: DateRange): string => `Spending by hour · ${range.label}`;
+const spendByHourTitle = (range: DateRange): string =>
+  t('ai_gen.spendByHour.title', { range: rangeText(range) });
 
 function spendByHourSql(ctx: PlanContext, range: DateRange): string {
   // `transaction_time` is `HH:mm` text. GLOB keeps malformed values out instead
@@ -672,8 +787,9 @@ ORDER BY hour`;
 }
 function spendByHourSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateRange): ViewSpec {
   const title = spendByHourTitle(range);
+  const label = rangeText(range);
   if (rows.length === 0) {
-    return emptySpec(title, `No expense ${range.label} carries a time of day.`, true);
+    return emptySpec(title, t('ai_gen.spendByHour.empty', { range: label }), true);
   }
 
   const values = rows.map((row) => toNumber(row.total));
@@ -690,18 +806,18 @@ function spendByHourSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateRa
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: `Spent ${range.label} on timed purchases`,
+      label: t('ai_gen.spendByHour.kpi_label', { range: label }),
       value: total,
       display: fmtCurrency(total, ctx.locale),
-      hint: `${shareOrDash(timedCount, allCount, ctx.locale)} of expenses have a time`,
+      hint: t('ai_gen.spendByHour.kpi_hint', { share: shareOrDash(timedCount, allCount, ctx.locale) }),
     },
     {
       id: blockId('chart'),
       type: 'bar',
-      title: 'When the money moves',
+      title: t('ai_gen.spendByHour.chart_title'),
       series: [
         {
-          label: 'Spent',
+          label: t('ai_gen.spendByHour.series'),
           values,
           categories: hours.map(hourLabel),
           unit: 'EUR',
@@ -713,12 +829,12 @@ function spendByHourSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateRa
     {
       id: blockId('table'),
       type: 'table',
-      title: 'By hour',
+      title: t('ai_gen.spendByHour.table_title'),
       columns: [
-        { key: 'hour', header: 'Hour' },
-        { key: 'total', header: 'Spent', numeric: true },
-        { key: 'count', header: 'Purchases', numeric: true },
-        { key: 'average', header: 'Average', numeric: true },
+        { key: 'hour', header: t('ai_gen.spendByHour.header_hour') },
+        { key: 'total', header: t('ai_gen.common.header_spent'), numeric: true },
+        { key: 'count', header: t('ai_gen.spendByHour.header_purchases'), numeric: true },
+        { key: 'average', header: t('ai_gen.spendByHour.header_average'), numeric: true },
       ],
       rows: rows.slice(0, MAX_TABLE_ROWS).map((row, index) => {
         const spent = toNumber(row.total);
@@ -738,11 +854,24 @@ function spendByHourSpec(rows: QueryResultRow[], ctx: PlanContext, range: DateRa
         tone: untimed > 0 ? 'neutral' : 'positive',
         text:
           untimed > 0
-            ? `Your heaviest hour is ${hourLabel(peakHour)} at ${fmtCurrency(peakValue, ctx.locale)}; ${fmtNumber(untimed, ctx.locale)} expenses ${range.label} have no time recorded.`
-            : `Your heaviest hour is ${hourLabel(peakHour)} at ${fmtCurrency(peakValue, ctx.locale)}, and every expense is timed.`,
+            ? t('ai_gen.spendByHour.insight_untimed', {
+                hour: hourLabel(peakHour),
+                amount: fmtCurrency(peakValue, ctx.locale),
+                untimed: fmtNumber(untimed, ctx.locale),
+                range: label,
+              })
+            : t('ai_gen.spendByHour.insight_all_timed', {
+                hour: hourLabel(peakHour),
+                amount: fmtCurrency(peakValue, ctx.locale),
+              }),
       },
     },
-  ], { summary: `Peak hour ${hourLabel(peakHour)}, ${fmtCurrency(total, ctx.locale)} timed.` });
+  ], {
+    summary: t('ai_gen.spendByHour.summary', {
+      hour: hourLabel(peakHour),
+      total: fmtCurrency(total, ctx.locale),
+    }),
+  });
 }
 
 const spendByHour: ExtraIntent = {
@@ -759,7 +888,8 @@ const spendByHour: ExtraIntent = {
 
 // ── 5 · Average daily spend ───────────────────────────────────────────────────
 
-const averageDailyTitle = (range: DateRange): string => `Average daily spend · ${range.label}`;
+const averageDailyTitle = (range: DateRange): string =>
+  t('ai_gen.averageDailySpend.title', { range: rangeText(range) });
 
 function averageDailySql(ctx: PlanContext, range: DateRange): string {
   return `SELECT COALESCE(SUM(ABS(t.amount)), 0) AS total,
@@ -773,6 +903,7 @@ WHERE t.user_id = ${uid(ctx)} AND t.kind = 'expense'
 
 function averageDailySpec(rows: QueryResultRow[], ctx: PlanContext, range: DateRange): ViewSpec {
   const title = averageDailyTitle(range);
+  const label = rangeText(range);
   const row = rows[0] ?? {};
   const total = toNumber(row.total);
   const count = toNumber(row.count);
@@ -780,7 +911,7 @@ function averageDailySpec(rows: QueryResultRow[], ctx: PlanContext, range: DateR
   const span = Math.max(0, Math.round(toNumber(row.spanDays)));
 
   if (count === 0) {
-    return emptySpec(title, `No expenses recorded ${range.label}.`);
+    return emptySpec(title, t('ai_gen.averageDailySpend.empty', { range: label }));
   }
 
   const perActiveDay = activeDays > 0 ? total / activeDays : 0;
@@ -791,19 +922,22 @@ function averageDailySpec(rows: QueryResultRow[], ctx: PlanContext, range: DateR
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: `Average per day you actually spend ${range.label}`,
+      label: t('ai_gen.averageDailySpend.kpi_label', { range: label }),
       value: perActiveDay,
       display: fmtCurrency(perActiveDay, ctx.locale),
-      hint: `${fmtNumber(activeDays, ctx.locale)} of ${fmtNumber(span, ctx.locale)} days`,
+      hint: t('ai_gen.averageDailySpend.kpi_hint', {
+        active: fmtNumber(activeDays, ctx.locale),
+        span: fmtNumber(span, ctx.locale),
+      }),
     },
     {
       id: blockId('stats'),
       type: 'statGroup',
       stats: [
-        { label: 'Per active day', value: perActiveDay, display: fmtCurrency(perActiveDay, ctx.locale) },
-        { label: 'Per calendar day', value: perCalendarDay, display: fmtCurrency(perCalendarDay, ctx.locale) },
-        { label: 'Active days', value: activeDays, display: fmtNumber(activeDays, ctx.locale) },
-        { label: 'Total', value: total, display: fmtCurrency(total, ctx.locale) },
+        { label: t('ai_gen.averageDailySpend.stat_per_active'), value: perActiveDay, display: fmtCurrency(perActiveDay, ctx.locale) },
+        { label: t('ai_gen.averageDailySpend.stat_per_calendar'), value: perCalendarDay, display: fmtCurrency(perCalendarDay, ctx.locale) },
+        { label: t('ai_gen.common.stat_active_days'), value: activeDays, display: fmtNumber(activeDays, ctx.locale) },
+        { label: t('ai_gen.common.stat_total'), value: total, display: fmtCurrency(total, ctx.locale) },
       ],
     },
     {
@@ -813,11 +947,21 @@ function averageDailySpec(rows: QueryResultRow[], ctx: PlanContext, range: DateR
         tone: span > 0 && idleDays > span / 2 ? 'warning' : 'neutral',
         text:
           idleDays > 0
-            ? `Spending is concentrated: ${fmtNumber(idleDays, ctx.locale)} of ${fmtNumber(span, ctx.locale)} days have no expense at all, so the ${fmtCurrency(perCalendarDay, ctx.locale)} daily average understates the ${fmtCurrency(perActiveDay, ctx.locale)} a spending day really costs.`
-            : `Spending is spread evenly at ${fmtCurrency(perCalendarDay, ctx.locale)} per day.`,
+            ? t('ai_gen.averageDailySpend.insight_concentrated', {
+                idle: fmtNumber(idleDays, ctx.locale),
+                span: fmtNumber(span, ctx.locale),
+                calendar: fmtCurrency(perCalendarDay, ctx.locale),
+                active: fmtCurrency(perActiveDay, ctx.locale),
+              })
+            : t('ai_gen.averageDailySpend.insight_even', { amount: fmtCurrency(perCalendarDay, ctx.locale) }),
       },
     },
-  ], { summary: `${fmtCurrency(perActiveDay, ctx.locale)} per active day ${range.label}.` });
+  ], {
+    summary: t('ai_gen.averageDailySpend.summary', {
+      amount: fmtCurrency(perActiveDay, ctx.locale),
+      range: label,
+    }),
+  });
 }
 
 const averageDailySpend: ExtraIntent = {
@@ -863,8 +1007,9 @@ ORDER BY remainingPrincipal DESC`;
 }
 
 function loanStatusSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
+  const title = t('ai_gen.loanStatus.title');
   if (rows.length === 0) {
-    return emptySpec('Loans', 'No loans registered.');
+    return emptySpec(title, t('ai_gen.loanStatus.empty'));
   }
 
   const open = rows.filter((row) => row.completedAt === null || row.completedAt === undefined);
@@ -873,31 +1018,31 @@ function loanStatusSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
   const monthlyInstallment = sum(open.map((row) => toNumber(row.installment)));
   const variable = rows.filter((row) => toText(row.rateType).toLowerCase().includes('variable'));
   const monthsLeft = monthlyInstallment > 0 ? totalRemaining / monthlyInstallment : 0;
-  const plural = rows.length === 1 ? '' : 's';
+  const count = fmtNumber(rows.length, ctx.locale);
 
-  return spec('Loans', [
+  return spec(title, [
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: 'Outstanding principal',
+      label: t('ai_gen.loanStatus.kpi_label'),
       value: totalRemaining,
       display: fmtCurrency(totalRemaining, ctx.locale),
-      hint: `${rows.length} loan${plural}`,
+      hint: tCount('ai_gen.loanStatus.kpi_hint', rows.length, { count }, ctx.locale),
     },
     {
       id: blockId('stats'),
       type: 'statGroup',
       stats: [
-        { label: 'Remaining', value: totalRemaining, display: fmtCurrency(totalRemaining, ctx.locale) },
-        { label: 'Paid so far', value: totalPaid, display: fmtCurrency(totalPaid, ctx.locale) },
-        { label: 'Monthly payment', value: monthlyInstallment, display: fmtCurrency(monthlyInstallment, ctx.locale) },
-        { label: 'Months of payments left', value: monthsLeft, display: fmtNumber(monthsLeft, ctx.locale) },
+        { label: t('ai_gen.loanStatus.stat_remaining'), value: totalRemaining, display: fmtCurrency(totalRemaining, ctx.locale) },
+        { label: t('ai_gen.loanStatus.stat_paid'), value: totalPaid, display: fmtCurrency(totalPaid, ctx.locale) },
+        { label: t('ai_gen.loanStatus.stat_monthly'), value: monthlyInstallment, display: fmtCurrency(monthlyInstallment, ctx.locale) },
+        { label: t('ai_gen.loanStatus.stat_months_left'), value: monthsLeft, display: fmtNumber(monthsLeft, ctx.locale) },
       ],
     },
     {
       id: blockId('list'),
       type: 'list',
-      title: 'Loans',
+      title: t('ai_gen.loanStatus.list_title'),
       items: rows.slice(0, MAX_LIST_ITEMS).map((row) => {
         const remaining = toNumber(row.remainingPrincipal);
         const rate = toNumber(row.currentRate);
@@ -906,15 +1051,20 @@ function loanStatusSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
           toNumber(row.originalPrincipal),
         );
         const subtitle = [
-          toText(row.rateType) || 'loan',
-          rate > 0 ? `${fmtNumber(rate, ctx.locale)}%` : null,
-          paidShare === undefined ? null : `${fmtPercent(paidShare, ctx.locale)} paid`,
-          `next ${fmtCurrency(toNumber(row.installment), ctx.locale)} on day ${fmtNumber(toNumber(row.paymentDay), ctx.locale)}`,
+          toText(row.rateType) || t('ai_gen.loanStatus.rate_fallback'),
+          rate > 0 ? t('ai_gen.loanStatus.subtitle_rate', { rate: fmtNumber(rate, ctx.locale) }) : null,
+          paidShare === undefined
+            ? null
+            : t('ai_gen.loanStatus.subtitle_paid', { share: fmtPercent(paidShare, ctx.locale) }),
+          t('ai_gen.loanStatus.subtitle_next', {
+            amount: fmtCurrency(toNumber(row.installment), ctx.locale),
+            day: fmtNumber(toNumber(row.paymentDay), ctx.locale),
+          }),
         ]
           .filter((part): part is string => Boolean(part))
           .join(' · ');
         return {
-          title: toText(row.name) || 'Loan',
+          title: toText(row.name) || t('ai_gen.common.loan_name'),
           subtitle,
           value: fmtCurrency(remaining, ctx.locale),
           tone: remaining > 0 ? ('danger' as const) : ('positive' as const),
@@ -928,11 +1078,26 @@ function loanStatusSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
         tone: totalRemaining > 0 ? 'warning' : 'positive',
         text:
           monthlyInstallment > 0
-            ? `At ${fmtCurrency(monthlyInstallment, ctx.locale)} a month the current installments clear ${fmtCurrency(totalRemaining, ctx.locale)} in ${fmtNumber(monthsLeft, ctx.locale)} months.${variable.length > 0 ? ` ${fmtNumber(variable.length, ctx.locale)} of them sit on a variable rate, so that horizon can move.` : ''}`
-            : `${rows.length} loan${plural} on record with no monthly installment to project from.`,
+            ? t('ai_gen.loanStatus.insight_with_installment', {
+                monthly: fmtCurrency(monthlyInstallment, ctx.locale),
+                remaining: fmtCurrency(totalRemaining, ctx.locale),
+                months: fmtNumber(monthsLeft, ctx.locale),
+                note:
+                  variable.length > 0
+                    ? t('ai_gen.loanStatus.note_variable', {
+                        count: fmtNumber(variable.length, ctx.locale),
+                      })
+                    : '',
+              })
+            : tCount('ai_gen.loanStatus.insight_no_installment', rows.length, { count }, ctx.locale),
       },
     },
-  ], { summary: `${fmtCurrency(totalRemaining, ctx.locale)} outstanding across ${rows.length} loans.` });
+  ], {
+    summary: t('ai_gen.loanStatus.summary', {
+      remaining: fmtCurrency(totalRemaining, ctx.locale),
+      count,
+    }),
+  });
 }
 
 const loanStatus: ExtraIntent = {
@@ -942,7 +1107,7 @@ const loanStatus: ExtraIntent = {
   weight: 10,
   match: /\b(loans?|mortgages?|hipotecas?|pr[eé]stamos?|cuotas?|installments?|amortization|amortizaci[oó]n|remaining principal|deuda)\b/i,
   needsRange: false,
-  build: (ctx) => ({ sql: loanStatusSql(ctx), title: 'Loans' }),
+  build: (ctx) => ({ sql: loanStatusSql(ctx), title: t('ai_gen.loanStatus.title') }),
   buildSpec: loanStatusSpec,
 };
 
@@ -971,9 +1136,15 @@ function healthMeasurementTrendSpec(
   range: DateRange,
 ): ViewSpec {
   const field = MEASUREMENT_BY_KEY.get(toText(rows[0]?.field)) ?? DEFAULT_MEASUREMENT;
-  const title = `${field.label} · ${range.label}`;
+  const label = measurementLabel(field);
+  const title = `${label} · ${rangeText(range)}`;
+  const window = rangeText(range);
   if (rows.length === 0) {
-    return emptySpec(title, `No ${field.label.toLowerCase()} entries ${range.label}.`, true);
+    return emptySpec(
+      title,
+      t('ai_gen.measurement.empty', { field: sentenceCase(label), range: window }),
+      true,
+    );
   }
 
   const values = rows.map((row) => toNumber(row.value));
@@ -989,20 +1160,20 @@ function healthMeasurementTrendSpec(
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: `Latest ${field.label.toLowerCase()}`,
+      label: t('ai_gen.measurement.kpi_label', { field: sentenceCase(label) }),
       value: last,
       display: `${fmtNumber(last, ctx.locale)} ${unit}`.trim(),
       delta: first !== last ? deltaPct(last, first) : undefined,
       deltaPositiveIsGood: !field.lowerIsBetter,
-      hint: `${rows.length} entries`,
+      hint: t('ai_gen.measurement.kpi_hint', { count: fmtNumber(rows.length, ctx.locale) }),
     },
     {
       id: blockId('chart'),
       type: 'line',
-      title: `${field.label} over ${range.label}`,
+      title: t('ai_gen.measurement.chart_title', { field: label, range: window }),
       series: [
         {
-          label: field.label,
+          label,
           values: values.slice(-MAX_CHART_POINTS),
           categories: rows.map((row) => shortDay(toText(row.bucket))).slice(-MAX_CHART_POINTS),
           unit,
@@ -1017,11 +1188,34 @@ function healthMeasurementTrendSpec(
       insight: {
         tone: steady ? 'neutral' : change < 0 ? 'positive' : 'warning',
         text: steady
-          ? `${field.label} held steady at ${fmtNumber(last, ctx.locale)} ${unit} ${range.label}, ranging ${fmtNumber(low, ctx.locale)}–${fmtNumber(high, ctx.locale)}.`
-          : `${field.label} moved ${change < 0 ? 'down' : 'up'} ${fmtNumber(Math.abs(change), ctx.locale)} ${unit} ${range.label}, from ${fmtNumber(first, ctx.locale)} to ${fmtNumber(last, ctx.locale)} (range ${fmtNumber(low, ctx.locale)}–${fmtNumber(high, ctx.locale)}).`,
+          ? t('ai_gen.measurement.insight_steady', {
+              field: label,
+              last: fmtNumber(last, ctx.locale),
+              unit,
+              range: window,
+              low: fmtNumber(low, ctx.locale),
+              high: fmtNumber(high, ctx.locale),
+            })
+          : t('ai_gen.measurement.insight_change', {
+              field: label,
+              direction: t(change < 0 ? 'ai_gen.measurement.direction_down' : 'ai_gen.measurement.direction_up'),
+              amount: fmtNumber(Math.abs(change), ctx.locale),
+              unit,
+              range: window,
+              first: fmtNumber(first, ctx.locale),
+              last: fmtNumber(last, ctx.locale),
+              low: fmtNumber(low, ctx.locale),
+              high: fmtNumber(high, ctx.locale),
+            }),
       },
     },
-  ], { summary: `${field.label}: ${fmtNumber(last, ctx.locale)} ${unit} at the latest entry.` });
+  ], {
+    summary: t('ai_gen.measurement.summary', {
+      field: label,
+      last: fmtNumber(last, ctx.locale),
+      unit,
+    }),
+  });
 }
 
 const healthMeasurementTrend: ExtraIntent = {
@@ -1036,7 +1230,7 @@ const healthMeasurementTrend: ExtraIntent = {
     const field = resolveMeasurementField(ctx.question);
     return {
       sql: healthMeasurementTrendSql(ctx, range, field),
-      title: `${field.label} · ${range.label}`,
+      title: `${measurementLabel(field)} · ${rangeText(range)}`,
     };
   },
   buildSpec: healthMeasurementTrendSpec,
@@ -1075,11 +1269,12 @@ function workoutPersonalBestsSpec(
   ctx: PlanContext,
   range: DateRange,
 ): ViewSpec {
-  const title = `Workout records · ${range.label}`;
+  const label = rangeText(range);
+  const title = t('ai_gen.workoutPersonalBests.title', { range: label });
   const row = rows[0] ?? {};
   const sessions = toNumber(row.sessions);
   if (sessions === 0) {
-    return emptySpec(title, `No workouts logged ${range.label}.`, true);
+    return emptySpec(title, t('ai_gen.workoutPersonalBests.empty', { range: label }), true);
   }
 
   const activeDays = toNumber(row.activeDays);
@@ -1090,13 +1285,13 @@ function workoutPersonalBestsSpec(
   const busiestDay = toText(row.busiestDay);
   const busiestSessions = toNumber(row.busiestDaySessions);
   const bestWeekLabel = toText(row.bestWeek);
-  const sessionWord = busiestSessions === 1 ? 'session' : 'sessions';
+  const unit = t(busiestSessions === 1 ? 'ai_gen.common.session' : 'ai_gen.common.sessions');
 
   return spec(title, [
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: `Longest session ${range.label}`,
+      label: t('ai_gen.workoutPersonalBests.kpi_label', { range: label }),
       value: longest / 60,
       display: fmtMinutes(longest, ctx.locale),
       hint: longestName ? `${longestName} · ${longestDay}` : undefined,
@@ -1105,10 +1300,23 @@ function workoutPersonalBestsSpec(
       id: blockId('stats'),
       type: 'statGroup',
       stats: [
-        { label: 'Sessions', value: sessions, display: fmtNumber(sessions, ctx.locale) },
-        { label: 'Active days', value: activeDays, display: fmtNumber(activeDays, ctx.locale) },
-        { label: 'Best week', value: bestWeek, display: `${fmtNumber(bestWeek, ctx.locale)} sessions` },
-        { label: 'Busiest day', value: busiestSessions, display: `${fmtNumber(busiestSessions, ctx.locale)} ${sessionWord}` },
+        { label: t('ai_gen.common.stat_sessions'), value: sessions, display: fmtNumber(sessions, ctx.locale) },
+        { label: t('ai_gen.common.stat_active_days'), value: activeDays, display: fmtNumber(activeDays, ctx.locale) },
+        {
+          label: t('ai_gen.workoutPersonalBests.stat_best_week'),
+          value: bestWeek,
+          display: t('ai_gen.workoutPersonalBests.stat_best_week_value', {
+            count: fmtNumber(bestWeek, ctx.locale),
+          }),
+        },
+        {
+          label: t('ai_gen.workoutPersonalBests.stat_busiest_day'),
+          value: busiestSessions,
+          display: t('ai_gen.workoutPersonalBests.stat_busiest_value', {
+            count: fmtNumber(busiestSessions, ctx.locale),
+            unit,
+          }),
+        },
       ],
     },
     {
@@ -1117,16 +1325,36 @@ function workoutPersonalBestsSpec(
       insight: {
         tone: 'neutral',
         text: longestName
-          ? `The record session is ${longestName} on ${longestDay} at ${fmtMinutes(longest, ctx.locale)}; the busiest day is ${busiestDay} with ${fmtNumber(busiestSessions, ctx.locale)} ${sessionWord}${bestWeekLabel ? `, and the best week ${bestWeekLabel} held ${fmtNumber(bestWeek, ctx.locale)}` : ''}.`
-          : `The busiest day ${range.label} is ${busiestDay} with ${fmtNumber(busiestSessions, ctx.locale)} ${sessionWord}.`,
+          ? t('ai_gen.workoutPersonalBests.insight_record', {
+              name: longestName,
+              day: longestDay,
+              duration: fmtMinutes(longest, ctx.locale),
+              busiestDay,
+              busiest: fmtNumber(busiestSessions, ctx.locale),
+              unit,
+              note: bestWeekLabel
+                ? t('ai_gen.workoutPersonalBests.note_best_week', {
+                    week: bestWeekLabel,
+                    count: fmtNumber(bestWeek, ctx.locale),
+                  })
+                : '',
+            })
+          : t('ai_gen.workoutPersonalBests.insight_busiest', {
+              range: label,
+              busiestDay,
+              busiest: fmtNumber(busiestSessions, ctx.locale),
+              unit,
+            }),
       },
     },
     {
       id: blockId('drill'),
       type: 'text',
-      text: 'Ask for the sessions per day to see the shape of the period.',
+      text: t('ai_gen.workoutPersonalBests.drill'),
     },
-  ], { summary: `Longest session ${fmtMinutes(longest, ctx.locale)} ${range.label}.` });
+  ], {
+    summary: t('ai_gen.workoutPersonalBests.summary', { duration: fmtMinutes(longest, ctx.locale), range: label }),
+  });
 }
 
 const workoutPersonalBests: ExtraIntent = {
@@ -1138,7 +1366,7 @@ const workoutPersonalBests: ExtraIntent = {
   needsRange: true,
   build: (ctx, range) => ({
     sql: workoutPersonalBestsSql(ctx, range),
-    title: `Workout records · ${range.label}`,
+    title: t('ai_gen.workoutPersonalBests.title', { range: rangeText(range) }),
   }),
   buildSpec: workoutPersonalBestsSpec,
 };
@@ -1166,9 +1394,10 @@ function plannedVsActualSpec(
   ctx: PlanContext,
   range: DateRange,
 ): ViewSpec {
-  const title = `Planned vs done · ${range.label}`;
+  const label = rangeText(range);
+  const title = t('ai_gen.plannedVsActual.title', { range: label });
   if (rows.length === 0) {
-    return emptySpec(title, `Nothing planned and nothing logged ${range.label}.`, true);
+    return emptySpec(title, t('ai_gen.plannedVsActual.empty', { range: label }), true);
   }
 
   const planned = sum(rows.map((row) => toNumber(row.planned)));
@@ -1185,19 +1414,19 @@ function plannedVsActualSpec(
       id: blockId('stats'),
       type: 'statGroup',
       stats: [
-        { label: 'Planned', value: planned, display: fmtNumber(planned, ctx.locale) },
-        { label: 'Done', value: actual, display: fmtNumber(actual, ctx.locale) },
-        { label: 'Adherence', value: adherence ?? 0, display: adherence === undefined ? '—' : fmtPercent(adherence, ctx.locale) },
-        { label: 'Weeks covered', value: rows.length, display: fmtNumber(rows.length, ctx.locale) },
+        { label: t('ai_gen.plannedVsActual.stat_planned'), value: planned, display: fmtNumber(planned, ctx.locale) },
+        { label: t('ai_gen.plannedVsActual.stat_done'), value: actual, display: fmtNumber(actual, ctx.locale) },
+        { label: t('ai_gen.plannedVsActual.stat_adherence'), value: adherence ?? 0, display: adherence === undefined ? '—' : fmtPercent(adherence, ctx.locale) },
+        { label: t('ai_gen.plannedVsActual.stat_weeks'), value: rows.length, display: fmtNumber(rows.length, ctx.locale) },
       ],
     },
     {
       id: blockId('chart'),
       type: 'bar',
-      title: `Planned vs logged, week by week · ${range.label}`,
+      title: t('ai_gen.plannedVsActual.chart_title', { range: label }),
       series: [
-        { label: 'Planned', values: rows.map((row) => toNumber(row.planned)), categories: weeks, unit: 'sessions' },
-        { label: 'Done', values: rows.map((row) => toNumber(row.actual)), categories: weeks, unit: 'sessions' },
+        { label: t('ai_gen.plannedVsActual.series_planned'), values: rows.map((row) => toNumber(row.planned)), categories: weeks, unit: 'sessions' },
+        { label: t('ai_gen.plannedVsActual.series_done'), values: rows.map((row) => toNumber(row.actual)), categories: weeks, unit: 'sessions' },
       ],
       format: 'number',
       height: 200,
@@ -1209,11 +1438,30 @@ function plannedVsActualSpec(
         tone: planned > 0 && actual >= planned ? 'positive' : planned > 0 && actual < planned ? 'warning' : 'neutral',
         text:
           planned === 0
-            ? `${fmtNumber(actual, ctx.locale)} session${actual === 1 ? '' : 's'} logged ${range.label} with nothing on the calendar — the plan is empty, not missed.`
-            : `You completed ${fmtNumber(actual, ctx.locale)} of ${fmtNumber(planned, ctx.locale)} planned session${planned === 1 ? '' : 's'} ${range.label}${biggestGap ? `; week ${biggestGap.week} is the biggest gap at ${fmtNumber(biggestGap.gap, ctx.locale)} short` : ''}.`,
+            ? tCount('ai_gen.plannedVsActual.insight_unplanned', actual, {
+                count: fmtNumber(actual, ctx.locale),
+                range: label,
+              }, ctx.locale)
+            : tCount('ai_gen.plannedVsActual.insight_completed', planned, {
+                actual: fmtNumber(actual, ctx.locale),
+                planned: fmtNumber(planned, ctx.locale),
+                range: label,
+                note: biggestGap
+                  ? t('ai_gen.plannedVsActual.note_gap', {
+                      week: biggestGap.week,
+                      count: fmtNumber(biggestGap.gap, ctx.locale),
+                    })
+                  : '',
+              }, ctx.locale),
       },
     },
-  ], { summary: `${fmtNumber(actual, ctx.locale)} of ${fmtNumber(planned, ctx.locale)} planned sessions done ${range.label}.` });
+  ], {
+    summary: t('ai_gen.plannedVsActual.summary', {
+      actual: fmtNumber(actual, ctx.locale),
+      planned: fmtNumber(planned, ctx.locale),
+      range: label,
+    }),
+  });
 }
 
 const plannedVsActual: ExtraIntent = {
@@ -1225,14 +1473,15 @@ const plannedVsActual: ExtraIntent = {
   needsRange: true,
   build: (ctx, range) => ({
     sql: plannedVsActualSql(ctx, range),
-    title: `Planned vs done · ${range.label}`,
+    title: t('ai_gen.plannedVsActual.title', { range: rangeText(range) }),
   }),
   buildSpec: plannedVsActualSpec,
 };
 
 // ── 10 · Category movement between two periods ────────────────────────────────
 
-const categoryMovementTitle = (range: DateRange): string => `Category movement · ${range.label}`;
+const categoryMovementTitle = (range: DateRange): string =>
+  t('ai_gen.categoryMovement.title', { range: rangeText(range) });
 
 function categoryMovementSql(ctx: PlanContext, range: DateRange): string {
   const previous = previousRange(range);
@@ -1259,13 +1508,14 @@ function categoryMovementSpec(
   range: DateRange,
 ): ViewSpec {
   const title = categoryMovementTitle(range);
+  const label = rangeText(range);
   if (rows.length === 0) {
-    return emptySpec(title, `No expenses recorded ${range.label}.`);
+    return emptySpec(title, t('ai_gen.categoryMovement.empty', { range: label }));
   }
 
   const hasPrevious = rows.some((row) => toNumber(row.hasPrevious) === 1);
   const movers = rows.map((row) => ({
-    category: toText(row.category) || 'Uncategorised',
+    category: categoryLabel(row.category),
     current: toNumber(row.currentValue),
     previous: toNumber(row.previousValue),
     change: toNumber(row.currentValue) - toNumber(row.previousValue),
@@ -1274,27 +1524,28 @@ function categoryMovementSpec(
   const top = sorted.slice(0, 10);
   const biggestUp = sorted[sorted.length - 1];
   const biggestDown = sorted[0];
+  const previousLabel = t('ai_gen.common.stat_previous');
 
   const blocks: Block[] = [
     {
       id: blockId('stats'),
       type: 'statGroup',
       stats: [
-        { label: range.label, value: sum(movers.map((m) => m.current)), display: fmtCurrency(sum(movers.map((m) => m.current)), ctx.locale) },
-        { label: 'Previous', value: sum(movers.map((m) => m.previous)), display: fmtCurrency(sum(movers.map((m) => m.previous)), ctx.locale) },
-        { label: 'Categories', value: movers.length, display: fmtNumber(movers.length, ctx.locale) },
-        { label: 'Moved', value: movers.filter((m) => m.change !== 0).length, display: fmtNumber(movers.filter((m) => m.change !== 0).length, ctx.locale) },
+        { label: label, value: sum(movers.map((m) => m.current)), display: fmtCurrency(sum(movers.map((m) => m.current)), ctx.locale) },
+        { label: previousLabel, value: sum(movers.map((m) => m.previous)), display: fmtCurrency(sum(movers.map((m) => m.previous)), ctx.locale) },
+        { label: t('ai_gen.categoryMovement.stat_categories'), value: movers.length, display: fmtNumber(movers.length, ctx.locale) },
+        { label: t('ai_gen.categoryMovement.stat_moved'), value: movers.filter((m) => m.change !== 0).length, display: fmtNumber(movers.filter((m) => m.change !== 0).length, ctx.locale) },
       ],
     },
     {
       id: blockId('table'),
       type: 'table',
-      title: 'Biggest movers first',
+      title: t('ai_gen.categoryMovement.table_title'),
       columns: [
-        { key: 'category', header: 'Category' },
-        { key: 'current', header: range.label, numeric: true },
-        { key: 'previous', header: 'Previous', numeric: true },
-        { key: 'change', header: 'Change', numeric: true },
+        { key: 'category', header: t('ai_gen.common.header_category') },
+        { key: 'current', header: label, numeric: true },
+        { key: 'previous', header: previousLabel, numeric: true },
+        { key: 'change', header: t('ai_gen.common.header_change'), numeric: true },
       ],
       rows: sorted.slice(0, MAX_TABLE_ROWS).map((mover) => ({
         category: mover.category,
@@ -1311,16 +1562,16 @@ function categoryMovementSpec(
     blocks.push({
       id: blockId('chart'),
       type: 'bar',
-      title: 'Largest absolute moves',
+      title: t('ai_gen.categoryMovement.chart_title'),
       series: [
         {
-          label: range.label,
+          label: label,
           values: top.map((mover) => mover.current),
           categories: top.map((mover) => mover.category.slice(0, 24)),
           unit: 'EUR',
         },
         {
-          label: 'Previous',
+          label: previousLabel,
           values: top.map((mover) => mover.previous),
           categories: top.map((mover) => mover.category.slice(0, 24)),
           unit: 'EUR',
@@ -1335,14 +1586,21 @@ function categoryMovementSpec(
     id: blockId('insight'),
     type: 'insight',
     insight: !hasPrevious
-      ? { tone: 'neutral', text: 'There is no earlier period of the same length to compare against — ask about a specific week, month or year.' }
+      ? { tone: 'neutral', text: t('ai_gen.categoryMovement.insight_no_previous') }
       : {
           tone: (biggestUp?.change ?? 0) > 0 ? 'warning' : 'positive',
-          text: `${biggestUp?.category ?? '—'} grew most (${fmtCurrency(biggestUp?.change ?? 0, ctx.locale)}) and ${biggestDown?.category ?? '—'} fell most (${fmtCurrency(biggestDown?.change ?? 0, ctx.locale)}) against the previous period.`,
+          text: t('ai_gen.categoryMovement.insight_movers', {
+            up: biggestUp?.category ?? '—',
+            upAmount: fmtCurrency(biggestUp?.change ?? 0, ctx.locale),
+            down: biggestDown?.category ?? '—',
+            downAmount: fmtCurrency(biggestDown?.change ?? 0, ctx.locale),
+          }),
         },
   });
 
-  return spec(title, blocks, { summary: `${movers.length} categories compared against the previous period.` });
+  return spec(title, blocks, {
+    summary: t('ai_gen.categoryMovement.summary', { count: fmtNumber(movers.length, ctx.locale) }),
+  });
 }
 
 const categoryMovement: ExtraIntent = {
@@ -1396,8 +1654,9 @@ ORDER BY monthlyEquivalent DESC`;
 }
 
 function commitmentLoadSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
+  const title = t('ai_gen.commitmentLoad.title');
   if (rows.length === 0) {
-    return emptySpec('Commitment load', 'No active recurring items.');
+    return emptySpec(title, t('ai_gen.commitmentLoad.empty'));
   }
 
   const expenses = rows.filter((row) => toText(row.kind) !== 'income');
@@ -1414,30 +1673,36 @@ function commitmentLoadSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec 
     expenses[0],
   );
   const tone = share === undefined ? 'neutral' : share > 60 ? 'critical' : share > 40 ? 'warning' : 'positive';
+  const unnormalisedNote =
+    unnormalised > 0
+      ? t('ai_gen.commitmentLoad.note_unnormalised', { count: fmtNumber(unnormalised, ctx.locale) })
+      : '';
 
-  return spec('Commitment load', [
+  return spec(title, [
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: 'Committed every month',
+      label: t('ai_gen.commitmentLoad.kpi_label'),
       value: committed,
       display: fmtCurrency(committed, ctx.locale),
-      hint: `${fmtNumber(sharePct(monthlyValues.length, expenses.length) ?? 0, ctx.locale)} of items have a normalisable cadence`,
+      hint: t('ai_gen.commitmentLoad.kpi_hint', {
+        share: fmtPercent(sharePct(monthlyValues.length, expenses.length) ?? 0, ctx.locale),
+      }),
     },
     {
       id: blockId('stats'),
       type: 'statGroup',
       stats: [
-        { label: 'Committed', value: committed, display: fmtCurrency(committed, ctx.locale) },
-        { label: 'Typical month', value: baseline, display: fmtCurrency(baseline, ctx.locale) },
-        { label: 'Share of spend', value: share ?? 0, display: share === undefined ? '—' : fmtPercent(share, ctx.locale) },
-        { label: 'Still flexible', value: flexible, display: fmtCurrency(flexible, ctx.locale) },
+        { label: t('ai_gen.commitmentLoad.stat_committed'), value: committed, display: fmtCurrency(committed, ctx.locale) },
+        { label: t('ai_gen.commitmentLoad.stat_typical'), value: baseline, display: fmtCurrency(baseline, ctx.locale) },
+        { label: t('ai_gen.commitmentLoad.stat_share'), value: share ?? 0, display: share === undefined ? '—' : fmtPercent(share, ctx.locale) },
+        { label: t('ai_gen.commitmentLoad.stat_flexible'), value: flexible, display: fmtCurrency(flexible, ctx.locale) },
       ],
     },
     {
       id: blockId('list'),
       type: 'list',
-      title: 'Largest commitments',
+      title: t('ai_gen.commitmentLoad.list_title'),
       items: expenses
         .slice()
         .sort((a, b) => toNumber(b.monthlyEquivalent) - toNumber(a.monthlyEquivalent))
@@ -1446,9 +1711,11 @@ function commitmentLoadSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec 
           const monthly = toNumber(row.monthlyEquivalent);
           const rowShare = sharePct(monthly, baseline);
           return {
-            title: toText(row.name) || 'Recurring item',
-            subtitle: `${toText(row.frequency) || 'unknown cadence'} · ${rowShare === undefined ? 'no typical month' : `${fmtPercent(rowShare, ctx.locale)} of your spend`}`,
-            value: monthly > 0 ? `${fmtCurrency(monthly, ctx.locale)}/mo` : '—',
+            title: toText(row.name) || t('ai_gen.common.recurring_item'),
+            subtitle: `${toText(row.frequency) || t('ai_gen.commitmentLoad.subtitle_unknown')} · ${rowShare === undefined ? t('ai_gen.commitmentLoad.subtitle_no_baseline') : t('ai_gen.commitmentLoad.subtitle_share', { share: fmtPercent(rowShare, ctx.locale) })}`,
+            value: monthly > 0
+              ? t('ai_gen.commitmentLoad.value_per_month', { amount: fmtCurrency(monthly, ctx.locale) })
+              : '—',
             tone: (rowShare ?? 0) > 15 ? ('danger' as const) : ('neutral' as const),
           };
         }),
@@ -1460,11 +1727,26 @@ function commitmentLoadSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec 
         tone,
         text:
           share === undefined
-            ? `No spending in the last 12 months to measure the ${fmtCurrency(committed, ctx.locale)} of commitments against.${unnormalised > 0 ? ` ${fmtNumber(unnormalised, ctx.locale)} items have no fixed cadence and are excluded.` : ''}`
-            : `Fixed commitments eat ${fmtPercent(share, ctx.locale)} of a typical month, leaving ${fmtCurrency(flexible, ctx.locale)} you can still decide on.${toText(largest?.name) ? ` The largest is ${toText(largest?.name)} at ${fmtCurrency(toNumber(largest?.monthlyEquivalent), ctx.locale)} a month.` : ''}${unnormalised > 0 ? ` ${fmtNumber(unnormalised, ctx.locale)} items have no fixed cadence and are excluded.` : ''}`,
+            ? t('ai_gen.commitmentLoad.insight_no_baseline', {
+                amount: fmtCurrency(committed, ctx.locale),
+                note: unnormalisedNote,
+              })
+            : t('ai_gen.commitmentLoad.insight_share', {
+                share: fmtPercent(share, ctx.locale),
+                flexible: fmtCurrency(flexible, ctx.locale),
+                note_largest: toText(largest?.name)
+                  ? t('ai_gen.commitmentLoad.note_largest', {
+                      name: toText(largest?.name),
+                      amount: fmtCurrency(toNumber(largest?.monthlyEquivalent), ctx.locale),
+                    })
+                  : '',
+                note_unnormalised: unnormalisedNote,
+              }),
       },
     },
-  ], { summary: `${fmtCurrency(committed, ctx.locale)} a month committed.` });
+  ], {
+    summary: t('ai_gen.commitmentLoad.summary', { amount: fmtCurrency(committed, ctx.locale) }),
+  });
 }
 
 const commitmentLoad: ExtraIntent = {
@@ -1476,7 +1758,7 @@ const commitmentLoad: ExtraIntent = {
   weight: 10,
   match: /\b(share of (?:my |the )?(?:spending|expenses|budget)|proportion of (?:my |the )?(?:spending|expenses)|percentage of (?:my |the )?(?:spending|expenses)|obligations?|committed monthly|commitment load|fixed cost (?:share|load)|gastos fijos|porcentaje de (?:mis |los )?gastos|cu[aá]nto (?:de )?(?:mi |mis )?(?:gasto|presupuesto|gastos) (?:es|son) (?:suscrit|recurrente|fijos)|cu[aá]nto (?:comprometen|comprometer))\b/i,
   needsRange: false,
-  build: (ctx) => ({ sql: commitmentLoadSql(ctx), title: 'Commitment load' }),
+  build: (ctx) => ({ sql: commitmentLoadSql(ctx), title: t('ai_gen.commitmentLoad.title') }),
   buildSpec: commitmentLoadSpec,
 };
 
@@ -1498,9 +1780,15 @@ WHERE g.user_id = ${uid(ctx)} AND g.is_active = 1
 ORDER BY targetAmount DESC`;
 }
 
+/** The planner's own pace verdict, rendered in the user's language. */
+function goalStatusLabel(status: string): string {
+  return t(`ai_gen.goalProgress.status_${status}`);
+}
+
 function goalProgressSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
+  const title = t('ai_gen.goalProgress.title');
   if (rows.length === 0) {
-    return emptySpec('Goal progress', 'No active goals.');
+    return emptySpec(title, t('ai_gen.goalProgress.empty'));
   }
 
   const today = dayKeyOf(ctx.now);
@@ -1524,7 +1812,7 @@ function goalProgressSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
       : saved > 0 ? 'ahead' : 'on track';
 
     return {
-      name: toText(row.name) || 'Goal',
+      name: toText(row.name) || t('ai_gen.common.goal_name'),
       pillar: toText(row.pillar),
       target,
       saved,
@@ -1543,34 +1831,42 @@ function goalProgressSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
   const pace = sum(goals.map((goal) => goal.plannedMonthly));
   const monthsToClear = pace > 0 && totalTarget > totalSaved ? (totalTarget - totalSaved) / pace : 0;
 
-  return spec('Goal progress', [
+  return spec(title, [
     {
       id: blockId('kpi'),
       type: 'kpi',
-      label: 'Saved across active goals',
+      label: t('ai_gen.goalProgress.kpi_label'),
       value: totalSaved,
       display: fmtCurrency(totalSaved, ctx.locale),
       delta: overall,
       deltaPositiveIsGood: true,
-      hint: `${fmtPercent(overall, ctx.locale)} of ${fmtCurrency(totalTarget, ctx.locale)}`,
+      hint: t('ai_gen.goalProgress.kpi_hint', {
+        share: fmtPercent(overall, ctx.locale),
+        target: fmtCurrency(totalTarget, ctx.locale),
+      }),
     },
     {
       id: blockId('table'),
       type: 'table',
-      title: 'Goals',
+      title: t('ai_gen.goalProgress.table_title'),
       columns: [
-        { key: 'goal', header: 'Goal' },
-        { key: 'saved', header: 'Saved', numeric: true },
-        { key: 'target', header: 'Target', numeric: true },
-        { key: 'progress', header: 'Progress', numeric: true },
-        { key: 'status', header: 'Pace' },
+        { key: 'goal', header: t('ai_gen.goalProgress.header_goal') },
+        { key: 'saved', header: t('ai_gen.goalProgress.header_saved'), numeric: true },
+        { key: 'target', header: t('ai_gen.goalProgress.header_target'), numeric: true },
+        { key: 'progress', header: t('ai_gen.goalProgress.header_progress'), numeric: true },
+        { key: 'status', header: t('ai_gen.goalProgress.header_pace') },
       ],
       rows: goals.slice(0, MAX_TABLE_ROWS).map((goal) => ({
         goal: goal.name,
         saved: fmtCurrency(goal.saved, ctx.locale),
         target: fmtCurrency(goal.target, ctx.locale),
         progress: fmtPercent(goal.progress, ctx.locale),
-        status: goal.deadline ? `${goal.status} · by ${goal.deadline}` : goal.status,
+        status: goal.deadline
+          ? t('ai_gen.goalProgress.status_deadline', {
+              status: goalStatusLabel(goal.status),
+              deadline: goal.deadline,
+            })
+          : goalStatusLabel(goal.status),
       })),
     },
     {
@@ -1580,11 +1876,32 @@ function goalProgressSpec(rows: QueryResultRow[], ctx: PlanContext): ViewSpec {
         tone: behind.length > 0 ? 'warning' : 'positive',
         text:
           behind.length > 0
-            ? `${furthest?.name ?? '—'} is furthest along at ${fmtPercent(furthest?.progress ?? 0, ctx.locale)}, but ${behind.map((goal) => goal.name).join(', ')} ${behind.length === 1 ? 'is' : 'are'} behind the pace its deadline implies.`
-            : `${furthest?.name ?? '—'} is furthest along at ${fmtPercent(furthest?.progress ?? 0, ctx.locale)} and every goal is at or ahead of its pace.${monthsToClear > 0 ? ` At the ${fmtCurrency(pace, ctx.locale)} a month already planned, the rest takes ${fmtNumber(monthsToClear, ctx.locale)} months.` : ''}`,
+            ? t('ai_gen.goalProgress.insight_behind', {
+                furthest: furthest?.name ?? '—',
+                share: fmtPercent(furthest?.progress ?? 0, ctx.locale),
+                behind: behind.map((goal) => goal.name).join(', '),
+                verb: t(behind.length === 1 ? 'ai_gen.goalProgress.verb_is' : 'ai_gen.goalProgress.verb_are'),
+              })
+            : t('ai_gen.goalProgress.insight_on_track', {
+                furthest: furthest?.name ?? '—',
+                share: fmtPercent(furthest?.progress ?? 0, ctx.locale),
+                note:
+                  monthsToClear > 0
+                    ? t('ai_gen.goalProgress.note_months', {
+                        pace: fmtCurrency(pace, ctx.locale),
+                        months: fmtNumber(monthsToClear, ctx.locale),
+                      })
+                    : '',
+              }),
       },
     },
-  ], { summary: `${fmtPercent(overall, ctx.locale)} of ${fmtCurrency(totalTarget, ctx.locale)} across ${goals.length} goals.` });
+  ], {
+    summary: t('ai_gen.goalProgress.summary', {
+      share: fmtPercent(overall, ctx.locale),
+      target: fmtCurrency(totalTarget, ctx.locale),
+      count: fmtNumber(goals.length, ctx.locale),
+    }),
+  });
 }
 
 const goalProgress: ExtraIntent = {
@@ -1594,7 +1911,7 @@ const goalProgress: ExtraIntent = {
   weight: 10,
   match: /\b(goals?|goal progress|metas?|metas de ahorro|ahorro|objetivos?|savings goal|progress)\b/i,
   needsRange: false,
-  build: (ctx) => ({ sql: goalProgressSql(ctx), title: 'Goal progress' }),
+  build: (ctx) => ({ sql: goalProgressSql(ctx), title: t('ai_gen.goalProgress.title') }),
   buildSpec: goalProgressSpec,
 };
 

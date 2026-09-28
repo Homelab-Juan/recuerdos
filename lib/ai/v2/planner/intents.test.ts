@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { t } from '@/i18n';
 import { guardReadQuery } from '../sql/guard';
 import { parseViewSpec } from '../viewSpec';
 import { planDeterministically, type PlanContext } from './deterministic';
@@ -210,6 +211,19 @@ const intentFor = (kind: string): ExtraIntent => {
 };
 
 const withQuestion = (question: string): PlanContext => ({ ...baseCtx, question });
+
+/**
+ * Mirrors `fmtCurrency`/`fmtNumber` in `intents.ts`, so an expected string can be
+ * composed with `t()` and still hold for whatever locale the context carries.
+ */
+const money = (value: number, locale: string | undefined): string =>
+  new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: 2,
+  }).format(value);
+const decimal = (value: number, locale: string | undefined): string =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 
 /** Every value nulled but the row shape kept, which is what SQLite hands back for an empty column. */
 const nullHeavy = (rows: Row[]): Row[] =>
@@ -569,7 +583,7 @@ describe('EXTRA_INTENTS — degenerate numbers never reach the spec', () => {
     expect(nonFinitePaths(built)).toEqual([]);
     const stats = built.blocks.find((block) => block.type === 'statGroup');
     if (stats?.type !== 'statGroup') throw new Error('expected a statGroup');
-    const share = stats.stats.find((stat) => stat.label === 'Share of spend');
+    const share = stats.stats.find((stat) => stat.label === t('ai_gen.commitmentLoad.stat_share'));
     expect(share?.display).toBe('—');
   });
 
@@ -590,9 +604,19 @@ describe('EXTRA_INTENTS — degenerate numbers never reach the spec', () => {
     const built = intentFor('spendByHour').buildSpec(fixture.rows, withQuestion(fixture.english), range);
     const insight = built.blocks.find((block) => block.type === 'insight');
     if (insight?.type !== 'insight') throw new Error('expected an insight');
-    // 12 expenses exist, 9 carry a time, so exactly 3 are untimed.
-    expect(insight.insight.text).toContain('3');
-    expect(insight.insight.text).toContain('no time recorded');
+    // 12 expenses exist, 9 carry a time, so exactly 3 are untimed. The whole
+    // sentence is rebuilt through `t()` rather than pattern-matched, so the
+    // assertion still checks the peak hour and the untimed count, not just that
+    // some string came out.
+    expect(insight.insight.text).toBe(
+      t('ai_gen.spendByHour.insight_untimed', {
+        hour: '13:00',
+        amount: money(64, baseCtx.locale),
+        untimed: decimal(3, baseCtx.locale),
+        range: t('ai_gen.range.this_month'),
+      }),
+    );
+    expect(insight.insight.text).toContain(decimal(3, baseCtx.locale));
   });
 });
 
@@ -683,7 +707,7 @@ describe('EXTRA_INTENTS — SQL matches the physical schema', () => {
     expect(waist.sql).toContain("$.waist");
     const pressure = intentFor('healthMeasurementTrend').build(withQuestion('how is my blood pressure'), range);
     expect(pressure.sql).toContain('$.payload.values.systolic');
-    expect(pressure.title).toContain('Systolic');
+    expect(pressure.title).toContain(t('ai_gen.measurement.systolic'));
   });
 
   it('buckets wide windows by month so the chart cannot exceed the row cap', () => {

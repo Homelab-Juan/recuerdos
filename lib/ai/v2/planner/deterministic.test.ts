@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { t } from '@/i18n';
 import { guardReadQuery } from '../sql/guard';
 import { parseViewSpec } from '../viewSpec';
 import { planDeterministically, type PlanContext } from './deterministic';
@@ -7,6 +8,12 @@ import { parseRangeIntent, previousRange, resolveRange } from './timeWindow';
 
 const NOW = new Date('2026-09-28T12:00:00.000Z'); // a Monday
 const ctx: PlanContext = { userId: 'user-1', now: NOW, locale: 'es-ES', question: '' };
+
+/** Mirrors `fmtCurrency`/`fmtPercent` in the planner, so `t()` can be used here. */
+const money = (value: number, locale = 'es-ES'): string =>
+  new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(value);
+const percent = (value: number, locale = 'es-ES'): string =>
+  `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value)}%`;
 
 function plan(question: string) {
   return planDeterministically(question, { ...ctx, question });
@@ -251,6 +258,15 @@ describe('planner — spec building', () => {
     const insight = spec.blocks.find((block) => block.type === 'insight');
     expect(insight?.type).toBe('insight');
     if (insight?.type !== 'insight') return;
+    // 120 total, so the 90 peak is 75% of it and the daily average is 40.
+    expect(insight.insight.text).toBe(
+      t('ai_gen.spendTrend.insight_peak', {
+        day: '2026-09-29',
+        amount: money(90),
+        share: percent(75),
+        average: money(40),
+      }),
+    );
     expect(insight.insight.text).toContain('2026-09-29');
   });
 

@@ -314,26 +314,28 @@ async function ensureOpen() {
  * the same promise.
  */
 async function awaitMigrations(sqlite: ExpoSQLite.SQLiteDatabase): Promise<void> {
-  if (_migrated || !_migrationPromise) {
-    if (!_migrated && !_migrationPromise) {
-      _migrationPromise = runMigrations(sqlite).catch((err) => {
-        _migrationPromise = null
-        _migrated = false
-        throw err
-      })
+  if (_migrated) return;
+
+  // Start migrations if nobody has. The two entry points can race: a second
+  // caller arriving while migrations are still running must await the promise
+  // that already exists, not skip past it.
+  if (!_migrationPromise) {
+    _migrationPromise = runMigrations(sqlite).catch((err) => {
+      _migrationPromise = null
+      _migrated = false
+      throw err
+    })
+  }
+
+  try {
+    await _migrationPromise
+    _migrated = true
+  } catch (err) {
+    if (isVfsError(err)) {
+      console.warn('[db] VFS error during migrations; resetting web DB connection')
+      await resetDbConnection()
     }
-    if (_migrationPromise) {
-      try {
-        await _migrationPromise
-        _migrated = true
-      } catch (err) {
-        if (isVfsError(err)) {
-          console.warn('[db] VFS error during migrations; resetting web DB connection')
-          await resetDbConnection()
-        }
-        throw err
-      }
-    }
+    throw err
   }
 }
 

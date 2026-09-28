@@ -16,6 +16,7 @@
  * end-of-day review) and free of database access: a reply can only be as
  * specific as the profile that is handed to it later.
  */
+import { t } from '@/i18n';
 import { parseRangeIntent, resolveRange } from '../planner/timeWindow';
 import { looksLikeFollowUp, type ConversationTurn } from './followUps';
 
@@ -170,7 +171,7 @@ const RULES: Rule[] = [
   {
     kind: 'reflection',
     weight: 9,
-    match: /\b(how\s+was\s+my\s+day|how\s+did\s+(?:i|today)\s+do|review\s+my\s+(?:day|week)|end\s+of\s+day|c[oó]mo\s+(?:ha|me)\s+ido\s+el\s+d[ií]a|resumen\s+del\s+d[ií]a|cierre\s+del\s+d[ií]a|repaso\s+del\s+d[ií]a|qu[eé]\s+he\s+hecho\s+hoy|qu[eé]\s+tal\s+el\s+d[ií]a)\b/,
+    match: /\b(how\s+was\s+my\s+day|how\s+did\s+(?:i|today)\s+do|review\s+my\s+(?:day|week)|end\s+of\s+day|c[oó]mo\s+(?:ha|me)\s+ido\s+(?:el\s+d[ií]a|mi\s+d[ií]a)|qu[eé]\s+tal\s+(?:mi\s+d[ií]a|el\s+d[ií]a)|c[oó]mo\s+ha\s+ido\s+mi\s+d[ií]a|resumen\s+del\s+d[ií]a|cierre\s+del\s+d[ií]a|repaso\s+del\s+d[ií]a|qu[eé]\s+he\s+hecho\s+hoy)\b/,
   },
   {
     // A bare mention of the day is only a review late in it; at 09:00 it is a
@@ -185,7 +186,9 @@ const RULES: Rule[] = [
   {
     kind: 'affirmation',
     weight: 7,
-    match: /^\s*(thanks?|thank\s+you|ty|cheers|gracias|muchas\s+gracias|perfect|perfecto|genial|excelente|awesome|great|nice|ok|okay|vale|de\s+acuerdo|hecho|done|listo|entendido|got\s+it)\b/,
+    // Tolerates a leading inverted mark, so the Spanish "¿…?" / "¡…!" phrasing
+    // the chips actually advertise reaches the keywords.
+    match: /^\s*[¡¿!\s]*(thanks?|thank\s+you|ty|cheers|gracias|muchas\s+gracias|perfect|perfecto|genial|excelente|awesome|great|nice|ok|okay|vale|de\s+acuerdo|hecho|done|listo|entendido|got\s+it)\b/,
   },
 ];
 
@@ -412,13 +415,13 @@ export function noteFromIntent(text: string, intent: ConversationalIntent): Note
 /** Exposed for suggestion chips and for tests. */
 export function listConversationalIntents(): { kind: ConversationalIntentKind; example: string }[] {
   return [
-    { kind: 'greeting', example: 'Hey' },
-    { kind: 'planRequest', example: 'I want to work out today' },
-    { kind: 'motivation', example: 'I feel tired' },
-    { kind: 'reflection', example: 'How was my day?' },
-    { kind: 'howAreYou', example: 'How are you?' },
-    { kind: 'capabilities', example: 'What can you do?' },
-    { kind: 'affirmation', example: 'Thanks!' },
-    { kind: 'followUp', example: 'And by category?' },
+    { kind: 'greeting', example: t('ai_gen.example.greeting') },
+    { kind: 'planRequest', example: t('ai_gen.example.planRequest') },
+    { kind: 'motivation', example: t('ai_gen.example.motivation') },
+    { kind: 'reflection', example: t('ai_gen.example.reflection') },
+    { kind: 'howAreYou', example: t('ai_gen.example.howAreYou') },
+    { kind: 'capabilities', example: t('ai_gen.example.capabilities') },
+    { kind: 'affirmation', example: t('ai_gen.example.affirmation') },
+    { kind: 'followUp', example: t('ai_gen.example.followUp') },
   ];
 }

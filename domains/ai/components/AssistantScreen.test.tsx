@@ -525,17 +525,18 @@ describe('AssistantScreen — accessibility floor', () => {
 describe('AssistantScreen — empty state', () => {
   it('starts from examples of both kinds, so no layer is a dead end', () => {
     const view = render();
-    // A data example…
+    // A data example… the chip copy comes from the dictionary, so assert
+    // against the resolved string rather than a hardcoded English literal.
     act(() => {
       (view.find('ai-suggestion-spendTotal')!.props.onPress as () => void)();
     });
-    expect(askMock).toHaveBeenCalledWith('How much did I spend this week?');
+    expect(askMock).toHaveBeenCalledWith(t('ai_gen.example.spendTotal'));
     // …and a coaching one.
     askMock.mockReset();
     act(() => {
       (view.find('ai-suggestion-planRequest')!.props.onPress as () => void)();
     });
-    expect(askMock).toHaveBeenCalledWith('I want to work out today');
+    expect(askMock).toHaveBeenCalledWith(t('ai_gen.example.planRequest'));
     expect(view.find('ai-clear')).toBeNull();
     view.unmount();
   });

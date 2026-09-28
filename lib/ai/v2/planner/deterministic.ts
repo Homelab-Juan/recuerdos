@@ -13,12 +13,24 @@
  *    view is unit-testable without a database.
  *  - Adding an intent is additive: one entry in `INTENTS` with a matcher, a
  *    SQL builder and a spec builder.
+ *
+ * Every string the user reads goes through `t('ai_gen.…')`, so the generated
+ * surface speaks the app's locale. Formatted figures stay formatted at the call
+ * site: `fmtCurrency`/`fmtNumber`/`fmtPercent` take the locale from
+ * `PlanContext` and are passed in as `{var}`, never baked into a message.
  */
+import { t } from '@/i18n';
 import type { Block, Series, ViewSpec } from '../viewSpec';
 import { parseViewSpec } from '../viewSpec';
 import type { QueryResultRow } from '../sql/execute';
 import { EXTRA_INTENTS } from './intents';
-import { parseRangeIntent, previousRange, resolveRange, type DateRange } from './timeWindow';
+import {
+  parseRangeIntent,
+  previousRange,
+  rangeText,
+  resolveRange,
+  type DateRange,
+} from './timeWindow';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -111,6 +123,22 @@ function toNumber(value: unknown): number {
 function toText(value: unknown): string {
   if (value === null || value === undefined) return '';
   return String(value);
+}
+
+/**
+ * The SQL emits this sentinel and the JS compares against it, so it is a match
+ * token rather than display copy: only the presentation is localized.
+ */
+const UNCATEGORISED = 'Uncategorised';
+
+function categoryLabel(value: unknown): string {
+  const text = toText(value);
+  return !text || text === UNCATEGORISED ? t('ai_gen.common.uncategorised') : text;
+}
+
+/** `${count} loans` / `1 loan`, picked by count rather than by string surgery. */
+function tCount(key: string, count: number, vars: Record<string, string | number>): string {
+  return t(count === 1 ? `${key}_one` : key, { ...vars, count });
 }
 
 /** Percentage change, or `undefined` when the baseline is unusable. */
@@ -380,12 +408,13 @@ export function genericSpecBuilder(
 ): ViewSpec {
   if (rows.length === 0) {
     return spec(title, [
-      { id: blockId('empty'), type: 'text', text: 'The query ran but matched no rows.' },
-    ], { summary: 'No rows found.', partial: true });
+      { id: blockId('empty'), type: 'text', text: t('ai_gen.common.no_query_rows') },
+    ], { summary: t('ai_gen.common.no_rows'), partial: true });
   }
 
   const columns = Object.keys(rows[0]).slice(0, 6);
   const blocks: Block[] = [];
+  const rowsLabel = t('ai_gen.common.rows', { count: rows.length });
 
   // Promote a lone numeric column to a headline, which is almost always what a
   // generated aggregate query is for.
@@ -401,14 +430,14 @@ export function genericSpecBuilder(
       label: key.replace(/_/g, ' '),
       value: total,
       display: fmtNumber(total, ctx.locale),
-      hint: `${rows.length} rows`,
+      hint: rowsLabel,
     });
   }
 
   blocks.push({
     id: blockId('table'),
     type: 'table',
-    title: `${rows.length} rows`,
+    title: rowsLabel,
     columns: columns.map((column) => ({
       key: column,
       header: column.replace(/_/g, ' '),
@@ -428,7 +457,7 @@ export function genericSpecBuilder(
     ),
   });
 
-  return spec(title, blocks, { summary: `${rows.length} rows.`, partial: true });
+  return spec(title, blocks, { summary: t('ai_gen.common.rows_dot', { count: rows.length }), partial: true });
 }
 
 // ── Intent definitions ────────────────────────────────────────────────────────
@@ -452,23 +481,24 @@ const BASE_INTENTS: IntentDefinition[] = [
     needsRange: true,
     build: (ctx, range) => ({
       sql: spendByCategorySql(ctx, range),
-      title: `Spending by category · ${range.label}`,
+      title: t('ai_gen.spendByCategory.title', { range: rangeText(range) }),
     }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       if (rows.length === 0) {
-        return spec(`Spending by category · ${range.label}`, [
-          { id: blockId('empty'), type: 'text', text: `No expense recorded ${range.label}.` },
-        ], { summary: 'Nothing to show for this period yet.' });
+        return spec(t('ai_gen.spendByCategory.title', { range: label }), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.spendByCategory.empty', { range: label }) },
+        ], { summary: t('ai_gen.common.nothing_yet') });
       }
       const total = rows.reduce((sum, row) => sum + toNumber(row.total), 0);
       const values = rows.map((row) => toNumber(row.total));
-      const categories = rows.map((row) => toText(row.category));
+      const categories = rows.map((row) => categoryLabel(row.category));
 
       const blocks: Block[] = [
         {
           id: blockId('kpi'),
           type: 'kpi',
-          label: `Total spent ${range.label}`,
+          label: t('ai_gen.spendByCategory.kpi_label', { range: label }),
           value: total,
           display: fmtCurrency(total, ctx.locale),
         },
@@ -477,8 +507,8 @@ const BASE_INTENTS: IntentDefinition[] = [
         blocks.push({
           id: blockId('donut'),
           type: 'donut',
-          title: 'Where it went',
-          series: [{ label: 'By category', values, categories, unit: 'EUR' }],
+          title: t('ai_gen.common.where_it_went'),
+          series: [{ label: t('ai_gen.spendByCategory.series'), values, categories, unit: 'EUR' }],
           format: 'currency',
           height: 220,
         });
@@ -486,20 +516,23 @@ const BASE_INTENTS: IntentDefinition[] = [
       blocks.push({
         id: blockId('table'),
         type: 'table',
-        title: 'Breakdown',
+        title: t('ai_gen.common.breakdown'),
         columns: [
-          { key: 'category', header: 'Category' },
-          { key: 'total', header: 'Spent', numeric: true },
-          { key: 'share', header: 'Share', numeric: true },
+          { key: 'category', header: t('ai_gen.common.header_category') },
+          { key: 'total', header: t('ai_gen.common.header_spent'), numeric: true },
+          { key: 'share', header: t('ai_gen.common.header_share'), numeric: true },
         ],
         rows: rows.slice(0, 30).map((row) => ({
-          category: toText(row.category),
+          category: categoryLabel(row.category),
           total: fmtCurrency(toNumber(row.total), ctx.locale),
           share: total > 0 ? fmtPercent((toNumber(row.total) / total) * 100, ctx.locale) : '—',
         })),
       });
-      return spec(`Spending by category · ${range.label}`, blocks, {
-        summary: `${rows.length} categories, ${fmtCurrency(total, ctx.locale)} total.`,
+      return spec(t('ai_gen.spendByCategory.title', { range: label }), blocks, {
+        summary: t('ai_gen.spendByCategory.summary', {
+          count: fmtNumber(rows.length, ctx.locale),
+          total: fmtCurrency(total, ctx.locale),
+        }),
       });
     },
   },
@@ -508,11 +541,15 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 9,
     match: /\b(trend|tendenc|evoluci[oó]n|over time|por d[ií]a|daily|gr[aá]fic|chart|gr[aá]fica)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: spendTrendSql(ctx, range), title: `Spending trend · ${range.label}` }),
+    build: (ctx, range) => ({
+      sql: spendTrendSql(ctx, range),
+      title: t('ai_gen.spendTrend.title', { range: rangeText(range) }),
+    }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       if (rows.length === 0) {
-        return spec(`Spending trend · ${range.label}`, [
-          { id: blockId('empty'), type: 'text', text: `No spending recorded ${range.label}.` },
+        return spec(t('ai_gen.spendTrend.title', { range: label }), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.spendTrend.empty', { range: label }) },
         ]);
       }
       const values = rows.map((row) => toNumber(row.total));
@@ -524,8 +561,8 @@ const BASE_INTENTS: IntentDefinition[] = [
         {
           id: blockId('chart'),
           type: 'bar',
-          title: `Daily spending · ${range.label}`,
-          series: [{ label: 'Spent', values, categories: rows.map((r) => toText(r.bucket).slice(5)), unit: 'EUR' }],
+          title: t('ai_gen.spendTrend.chart_title', { range: label }),
+          series: [{ label: t('ai_gen.spendTrend.series'), values, categories: rows.map((r) => toText(r.bucket).slice(5)), unit: 'EUR' }],
           format: 'currency',
           height: 200,
         },
@@ -535,13 +572,21 @@ const BASE_INTENTS: IntentDefinition[] = [
           insight: {
             tone: peakIndex >= 0 && values[peakIndex] > average * 2 ? 'warning' : 'neutral',
             text: peakIndex >= 0
-              ? `Peak on ${toText(rows[peakIndex].bucket)} at ${fmtCurrency(values[peakIndex], ctx.locale)} — ${fmtPercent((values[peakIndex] / (total || 1)) * 100, ctx.locale)} of the total. Daily average ${fmtCurrency(average, ctx.locale)}.`
-              : `Daily average ${fmtCurrency(average, ctx.locale)}.`,
+              ? t('ai_gen.spendTrend.insight_peak', {
+                  day: toText(rows[peakIndex].bucket),
+                  amount: fmtCurrency(values[peakIndex], ctx.locale),
+                  share: fmtPercent((values[peakIndex] / (total || 1)) * 100, ctx.locale),
+                  average: fmtCurrency(average, ctx.locale),
+                })
+              : t('ai_gen.spendTrend.insight_average', { average: fmtCurrency(average, ctx.locale) }),
           },
         },
       ];
-      return spec(`Spending trend · ${range.label}`, blocks, {
-        summary: `${fmtCurrency(total, ctx.locale)} across ${rows.length} active days.`,
+      return spec(t('ai_gen.spendTrend.title', { range: label }), blocks, {
+        summary: t('ai_gen.spendTrend.summary', {
+          total: fmtCurrency(total, ctx.locale),
+          count: fmtNumber(rows.length, ctx.locale),
+        }),
       });
     },
   },
@@ -550,36 +595,48 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 8,
     match: /\b(top|biggest|largest|mayor|mas grande|qu[eé] gast[eé]|worst|peores)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: largestExpensesSql(ctx, range), title: `Biggest expenses · ${range.label}` }),
+    build: (ctx, range) => ({
+      sql: largestExpensesSql(ctx, range),
+      title: t('ai_gen.largestExpenses.title', { range: rangeText(range) }),
+    }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       if (rows.length === 0) {
-        return spec(`Biggest expenses · ${range.label}`, [
-          { id: blockId('empty'), type: 'text', text: `No expenses ${range.label}.` },
+        return spec(t('ai_gen.largestExpenses.title', { range: label }), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.largestExpenses.empty', { range: label }) },
         ]);
       }
       const top = rows.slice(0, 10);
-      return spec(`Biggest expenses · ${range.label}`, [
+      return spec(t('ai_gen.largestExpenses.title', { range: label }), [
         {
           id: blockId('list'),
           type: 'list',
-          title: `Top ${top.length}`,
+          title: t('ai_gen.largestExpenses.list_title', { count: fmtNumber(top.length, ctx.locale) }),
           items: top.map((row) => ({
             title: toText(row.name),
-            subtitle: `${toText(row.date)} · ${toText(row.category)}`,
+            subtitle: `${toText(row.date)} · ${categoryLabel(row.category)}`,
             value: fmtCurrency(toNumber(row.amount), ctx.locale),
             tone: 'neutral' as const,
           })),
         },
-      ], { summary: `Largest single expense ${fmtCurrency(toNumber(top[0].amount), ctx.locale)}.` });
+      ], {
+        summary: t('ai_gen.largestExpenses.summary', {
+          amount: fmtCurrency(toNumber(top[0].amount), ctx.locale),
+        }),
+      });
     },
   },
   {
     kind: 'incomeVsExpense',
     weight: 9,
-    match: /\b(income|ingreso|neto|net|balance|ingresos|gast[eé] e ingresos|how much (?:i|do) (?:make|earn))\b/i,
+    match: /\b(income|ingreso|neto|net|balance|ingresos|gan[eé](?:o|é)?|gast[eé] e ingresos|(?:how much|what).{0,12}(?:make|earn|ganar)|earn and spend)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: incomeVsExpenseSql(ctx, range), title: `Income vs expenses · ${range.label}` }),
+    build: (ctx, range) => ({
+      sql: incomeVsExpenseSql(ctx, range),
+      title: t('ai_gen.incomeVsExpense.title', { range: rangeText(range) }),
+    }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       let income = 0;
       let expense = 0;
       for (const row of rows) {
@@ -587,21 +644,30 @@ const BASE_INTENTS: IntentDefinition[] = [
         expense = Math.max(expense, toNumber(row.expense));
       }
       const net = income - expense;
-      return spec(`Income vs expenses · ${range.label}`, [
+      const incomeLabel = t('ai_gen.incomeVsExpense.stat_income');
+      const expenseLabel = t('ai_gen.incomeVsExpense.stat_expenses');
+      return spec(t('ai_gen.incomeVsExpense.title', { range: label }), [
         {
           id: blockId('stats'),
           type: 'statGroup',
           stats: [
-            { label: 'Income', value: income, display: fmtCurrency(income, ctx.locale) },
-            { label: 'Expenses', value: expense, display: fmtCurrency(expense, ctx.locale) },
-            { label: 'Net', value: net, display: fmtCurrency(net, ctx.locale) },
+            { label: incomeLabel, value: income, display: fmtCurrency(income, ctx.locale) },
+            { label: expenseLabel, value: expense, display: fmtCurrency(expense, ctx.locale) },
+            { label: t('ai_gen.incomeVsExpense.stat_net'), value: net, display: fmtCurrency(net, ctx.locale) },
           ],
         },
         {
           id: blockId('compare'),
           type: 'bar',
-          title: 'Income vs expenses',
-          series: [{ label: 'Amount', values: [income, expense], categories: ['Income', 'Expenses'], unit: 'EUR' }],
+          title: t('ai_gen.incomeVsExpense.chart_title'),
+          series: [
+            {
+              label: t('ai_gen.incomeVsExpense.series'),
+              values: [income, expense],
+              categories: [incomeLabel, expenseLabel],
+              unit: 'EUR',
+            },
+          ],
           format: 'currency',
           height: 180,
         },
@@ -611,11 +677,13 @@ const BASE_INTENTS: IntentDefinition[] = [
           insight: {
             tone: net >= 0 ? 'positive' : 'critical',
             text: net >= 0
-              ? `You are ${fmtCurrency(net, ctx.locale)} up ${range.label}.`
-              : `You are ${fmtCurrency(Math.abs(net), ctx.locale)} down ${range.label}.`,
+              ? t('ai_gen.incomeVsExpense.insight_up', { amount: fmtCurrency(net, ctx.locale), range: label })
+              : t('ai_gen.incomeVsExpense.insight_down', { amount: fmtCurrency(Math.abs(net), ctx.locale), range: label }),
           },
         },
-      ], { summary: `Net ${fmtCurrency(net, ctx.locale)} ${range.label}.` });
+      ], {
+        summary: t('ai_gen.incomeVsExpense.summary', { net: fmtCurrency(net, ctx.locale), range: label }),
+      });
     },
   },
   {
@@ -623,25 +691,33 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 6,
     match: /\b(spend|spent|gast[eo]|gasto|cu[aá]nto|how much)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: spendTotalSql(ctx, range), title: `Spending · ${range.label}` }),
+    build: (ctx, range) => ({
+      sql: spendTotalSql(ctx, range),
+      title: t('ai_gen.spendTotal.title', { range: rangeText(range) }),
+    }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       const total = rows.length > 0 ? toNumber(rows[0].total) : 0;
       const count = rows.length > 0 ? toNumber(rows[0].count) : 0;
-      return spec(`Spending · ${range.label}`, [
+      return spec(t('ai_gen.spendTotal.title', { range: label }), [
         {
           id: blockId('kpi'),
           type: 'kpi',
-          label: `Spent ${range.label}`,
+          label: t('ai_gen.spendTotal.kpi_label', { range: label }),
           value: total,
           display: fmtCurrency(total, ctx.locale),
-          hint: count > 0 ? `${fmtNumber(count, ctx.locale)} transactions` : undefined,
+          hint: count > 0
+            ? tCount('ai_gen.common.transactions', count, { count: fmtNumber(count, ctx.locale) })
+            : undefined,
         },
         {
           id: blockId('drill'),
           type: 'text',
-          text: 'Ask for a breakdown by category, or for the trend over time.',
+          text: t('ai_gen.spendTotal.drill'),
         },
-      ], { summary: `${fmtCurrency(total, ctx.locale)} ${range.label}.` });
+      ], {
+        summary: t('ai_gen.spendTotal.summary', { total: fmtCurrency(total, ctx.locale), range: label }),
+      });
     },
   },
   {
@@ -649,35 +725,41 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 10,
     match: /\b(step|steps|pasos|zancadas)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: stepTrendSql(ctx, range), title: `Steps · ${range.label}` }),
+    build: (ctx, range) => ({ sql: stepTrendSql(ctx, range), title: t('ai_gen.stepTrend.title', { range: rangeText(range) }) }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       if (rows.length === 0) {
-        return spec(`Steps · ${range.label}`, [
-          { id: blockId('empty'), type: 'text', text: `No step data ${range.label}.` },
+        return spec(t('ai_gen.stepTrend.title', { range: label }), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.stepTrend.empty', { range: label }) },
         ], { partial: true });
       }
       const values = rows.map((row) => toNumber(row.total));
       const total = values.reduce((sum, value) => sum + value, 0);
       const best = Math.max(...values);
-      return spec(`Steps · ${range.label}`, [
+      return spec(t('ai_gen.stepTrend.title', { range: label }), [
         {
           id: blockId('stats'),
           type: 'statGroup',
           stats: [
-            { label: 'Total', value: total, display: fmtNumber(Math.round(total), ctx.locale) },
-            { label: 'Daily avg', value: total / values.length, display: fmtNumber(Math.round(total / values.length), ctx.locale) },
-            { label: 'Best day', value: best, display: fmtNumber(Math.round(best), ctx.locale) },
+            { label: t('ai_gen.common.stat_total'), value: total, display: fmtNumber(Math.round(total), ctx.locale) },
+            { label: t('ai_gen.stepTrend.stat_daily_avg'), value: total / values.length, display: fmtNumber(Math.round(total / values.length), ctx.locale) },
+            { label: t('ai_gen.stepTrend.stat_best_day'), value: best, display: fmtNumber(Math.round(best), ctx.locale) },
           ],
         },
         {
           id: blockId('chart'),
           type: 'bar',
-          title: `Daily steps · ${range.label}`,
-          series: [{ label: 'Steps', values, categories: rows.map((r) => toText(r.bucket).slice(5)), unit: 'steps' }],
+          title: t('ai_gen.stepTrend.chart_title', { range: label }),
+          series: [{ label: t('ai_gen.stepTrend.series'), values, categories: rows.map((r) => toText(r.bucket).slice(5)), unit: 'steps' }],
           format: 'number',
           height: 200,
         },
-      ], { summary: `${fmtNumber(Math.round(total), ctx.locale)} steps ${range.label}.` });
+      ], {
+        summary: t('ai_gen.stepTrend.summary', {
+          total: fmtNumber(Math.round(total), ctx.locale),
+          range: label,
+        }),
+      });
     },
   },
   {
@@ -685,22 +767,23 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 10,
     match: /\b(weight|peso|weigh)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: weightTrendSql(ctx, range), title: `Weight · ${range.label}` }),
+    build: (ctx, range) => ({ sql: weightTrendSql(ctx, range), title: t('ai_gen.weightTrend.title', { range: rangeText(range) }) }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       if (rows.length === 0) {
-        return spec(`Weight · ${range.label}`, [
-          { id: blockId('empty'), type: 'text', text: `No weight entries ${range.label}.` },
+        return spec(t('ai_gen.weightTrend.title', { range: label }), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.weightTrend.empty', { range: label }) },
         ], { partial: true });
       }
       const values = rows.map((row) => toNumber(row.value));
       const first = values[0];
       const last = values[values.length - 1];
       const change = last - first;
-      return spec(`Weight · ${range.label}`, [
+      return spec(t('ai_gen.weightTrend.title', { range: label }), [
         {
           id: blockId('kpi'),
           type: 'kpi',
-          label: `Current weight`,
+          label: t('ai_gen.weightTrend.kpi_label'),
           value: last,
           display: `${fmtNumber(last, ctx.locale)} kg`,
           delta: first !== last ? deltaPct(last, first) : undefined,
@@ -709,8 +792,8 @@ const BASE_INTENTS: IntentDefinition[] = [
         {
           id: blockId('chart'),
           type: 'line',
-          title: `Weight over ${range.label}`,
-          series: [{ label: 'Weight', values, categories: rows.map((r) => toText(r.bucket).slice(5)), unit: 'kg' }],
+          title: t('ai_gen.weightTrend.chart_title', { range: label }),
+          series: [{ label: t('ai_gen.weightTrend.series'), values, categories: rows.map((r) => toText(r.bucket).slice(5)), unit: 'kg' }],
           format: 'number',
           height: 200,
         },
@@ -720,11 +803,15 @@ const BASE_INTENTS: IntentDefinition[] = [
           insight: {
             tone: change === 0 ? 'neutral' : change < 0 ? 'positive' : 'warning',
             text: Math.abs(change) < 0.05
-              ? `Weight is stable ${range.label}.`
-              : `${change < 0 ? 'Down' : 'Up'} ${fmtNumber(Math.abs(change), ctx.locale)} kg ${range.label}.`,
+              ? t('ai_gen.weightTrend.insight_stable', { range: label })
+              : t('ai_gen.weightTrend.insight_change', {
+                  direction: t(change < 0 ? 'ai_gen.weightTrend.direction_down' : 'ai_gen.weightTrend.direction_up'),
+                  amount: fmtNumber(Math.abs(change), ctx.locale),
+                  range: label,
+                }),
           },
         },
-      ], { summary: `${fmtNumber(last, ctx.locale)} kg.` });
+      ], { summary: t('ai_gen.weightTrend.summary', { weight: fmtNumber(last, ctx.locale) }) });
     },
   },
   {
@@ -732,20 +819,24 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 8,
     match: /\b(how long|duraci[oó]n|duration|length|minutes|minutos)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: workoutDurationSql(ctx, range), title: `Workout duration · ${range.label}` }),
+    build: (ctx, range) => ({
+      sql: workoutDurationSql(ctx, range),
+      title: t('ai_gen.workoutDuration.title', { range: rangeText(range) }),
+    }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       if (rows.length === 0) {
-        return spec(`Workout duration · ${range.label}`, [
-          { id: blockId('empty'), type: 'text', text: `No workouts logged ${range.label}.` },
+        return spec(t('ai_gen.workoutDuration.title', { range: label }), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.workoutDuration.empty', { range: label }) },
         ]);
       }
-      return spec(`Workout duration · ${range.label}`, [
+      return spec(t('ai_gen.workoutDuration.title', { range: label }), [
         {
           id: blockId('chart'),
           type: 'bar',
-          title: 'Average minutes per session',
+          title: t('ai_gen.workoutDuration.chart_title'),
           series: [{
-            label: 'Minutes',
+            label: t('ai_gen.workoutDuration.series'),
             values: rows.map((row) => toNumber(row.avgMinutes)),
             categories: rows.map((row) => toText(row.workout).slice(0, 18)),
             unit: 'min',
@@ -757,9 +848,9 @@ const BASE_INTENTS: IntentDefinition[] = [
           id: blockId('table'),
           type: 'table',
           columns: [
-            { key: 'workout', header: 'Workout' },
-            { key: 'avgMinutes', header: 'Avg min', numeric: true },
-            { key: 'sessions', header: 'Sessions', numeric: true },
+            { key: 'workout', header: t('ai_gen.workoutDuration.header_workout') },
+            { key: 'avgMinutes', header: t('ai_gen.workoutDuration.header_avg_min'), numeric: true },
+            { key: 'sessions', header: t('ai_gen.common.stat_sessions'), numeric: true },
           ],
           rows: rows.slice(0, 20).map((row) => ({
             workout: toText(row.workout),
@@ -775,8 +866,9 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 8,
     match: /\b(workout|workouts|entrenamiento|entrenamientos|exercise|ejercicio|training|sesiones|sessions?|fitness)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: workoutFrequencySql(ctx, range), title: `Workouts · ${range.label}` }),
+    build: (ctx, range) => ({ sql: workoutFrequencySql(ctx, range), title: t('ai_gen.workoutFrequency.title', { range: rangeText(range) }) }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       const sessions = rows.reduce((sum, row) => sum + toNumber(row.sessions), 0);
       const seconds = rows.reduce((sum, row) => sum + toNumber(row.totalSeconds), 0);
       const blocks: Block[] = [
@@ -784,9 +876,13 @@ const BASE_INTENTS: IntentDefinition[] = [
           id: blockId('stats'),
           type: 'statGroup',
           stats: [
-            { label: 'Sessions', value: sessions, display: fmtNumber(sessions, ctx.locale) },
-            { label: 'Total time', value: seconds / 3600, display: `${fmtNumber(seconds / 3600, ctx.locale)} h` },
-            { label: 'Active days', value: rows.length, display: fmtNumber(rows.length, ctx.locale) },
+            { label: t('ai_gen.common.stat_sessions'), value: sessions, display: fmtNumber(sessions, ctx.locale) },
+            {
+              label: t('ai_gen.workoutFrequency.stat_total_time'),
+              value: seconds / 3600,
+              display: `${fmtNumber(seconds / 3600, ctx.locale)}${t('ai_gen.common.hours_unit')}`,
+            },
+            { label: t('ai_gen.common.stat_active_days'), value: rows.length, display: fmtNumber(rows.length, ctx.locale) },
           ],
         },
       ];
@@ -794,9 +890,9 @@ const BASE_INTENTS: IntentDefinition[] = [
         blocks.push({
           id: blockId('chart'),
           type: 'bar',
-          title: 'Sessions per day',
+          title: t('ai_gen.workoutFrequency.chart_title'),
           series: [{
-            label: 'Sessions',
+            label: t('ai_gen.common.stat_sessions'),
             values: rows.map((row) => toNumber(row.sessions)),
             categories: rows.map((row) => toText(row.bucket).slice(5)),
           }],
@@ -804,8 +900,11 @@ const BASE_INTENTS: IntentDefinition[] = [
           height: 180,
         });
       }
-      return spec(`Workouts · ${range.label}`, blocks, {
-        summary: `${fmtNumber(sessions, ctx.locale)} sessions ${range.label}.`,
+      return spec(t('ai_gen.workoutFrequency.title', { range: label }), blocks, {
+        summary: t('ai_gen.workoutFrequency.summary', {
+          count: fmtNumber(sessions, ctx.locale),
+          range: label,
+        }),
       });
     },
   },
@@ -814,28 +913,28 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 9,
     match: /\b(recurring|recurrentes|subscription|suscripciones|fixed costs|costes fijos|monthly)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: recurringCommitmentsSql(ctx, range), title: 'Recurring commitments' }),
+    build: (ctx, range) => ({ sql: recurringCommitmentsSql(ctx, range), title: t('ai_gen.recurringCommitments.title') }),
     buildSpec: (rows, ctx) => {
       if (rows.length === 0) {
-        return spec('Recurring commitments', [
-          { id: blockId('empty'), type: 'text', text: 'No active recurring items.' },
+        return spec(t('ai_gen.recurringCommitments.title'), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.recurringCommitments.empty') },
         ]);
       }
       const monthlyExpense = rows
         .filter((row) => toText(row.kind) === 'expense')
         .reduce((sum, row) => sum + toNumber(row.amount), 0);
-      return spec('Recurring commitments', [
+      return spec(t('ai_gen.recurringCommitments.title'), [
         {
           id: blockId('kpi'),
           type: 'kpi',
-          label: 'Committed monthly expense',
+          label: t('ai_gen.recurringCommitments.kpi_label'),
           value: monthlyExpense,
           display: fmtCurrency(monthlyExpense, ctx.locale),
         },
         {
           id: blockId('list'),
           type: 'list',
-          title: 'Active items',
+          title: t('ai_gen.recurringCommitments.list_title'),
           items: rows.slice(0, 30).map((row) => ({
             title: toText(row.name),
             subtitle: toText(row.frequency),
@@ -843,7 +942,9 @@ const BASE_INTENTS: IntentDefinition[] = [
             tone: (toText(row.kind) === 'expense' ? 'neutral' : 'positive') as 'neutral' | 'positive',
           })),
         },
-      ], { summary: `${rows.length} active recurring items.` });
+      ], {
+        summary: t('ai_gen.recurringCommitments.summary', { count: fmtNumber(rows.length, ctx.locale) }),
+      });
     },
   },
   {
@@ -851,33 +952,40 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 9,
     match: /\b(budget|presupuesto|over ?budget|fuera de presupuesto|limit)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: budgetUsageSql(ctx, range), title: `Budget usage · ${range.label}` }),
+    build: (ctx, range) => ({
+      sql: budgetUsageSql(ctx, range),
+      title: t('ai_gen.budgetUsage.title', { range: rangeText(range) }),
+    }),
     buildSpec: (rows, ctx) => {
       if (rows.length === 0) {
-        return spec('Budget usage', [
-          { id: blockId('empty'), type: 'text', text: 'No active budget rules.' },
+        return spec(t('ai_gen.budgetUsage.title_plain'), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.budgetUsage.empty') },
         ]);
       }
       const over = rows.filter((row) => toNumber(row.spent) > toNumber(row.budget) && toNumber(row.budget) > 0);
-      return spec('Budget usage', [
+      return spec(t('ai_gen.budgetUsage.title_plain'), [
         {
           id: blockId('table'),
           type: 'table',
-          title: 'Budget vs actual',
+          title: t('ai_gen.budgetUsage.table_title'),
           columns: [
-            { key: 'category', header: 'Category' },
-            { key: 'budget', header: 'Budget', numeric: true },
-            { key: 'spent', header: 'Spent', numeric: true },
-            { key: 'status', header: 'Status' },
+            { key: 'category', header: t('ai_gen.common.header_category') },
+            { key: 'budget', header: t('ai_gen.budgetUsage.header_budget'), numeric: true },
+            { key: 'spent', header: t('ai_gen.common.header_spent'), numeric: true },
+            { key: 'status', header: t('ai_gen.budgetUsage.header_status') },
           ],
           rows: rows.slice(0, 30).map((row) => {
             const budget = toNumber(row.budget);
             const spent = toNumber(row.spent);
             return {
-              category: toText(row.category),
+              category: categoryLabel(row.category),
               budget: fmtCurrency(budget, ctx.locale),
               spent: fmtCurrency(spent, ctx.locale),
-              status: budget <= 0 ? '—' : spent > budget ? 'Over' : fmtPercent((spent / budget) * 100, ctx.locale),
+              status: budget <= 0
+                ? '—'
+                : spent > budget
+                  ? t('ai_gen.budgetUsage.status_over')
+                  : fmtPercent((spent / budget) * 100, ctx.locale),
             };
           }),
         },
@@ -887,10 +995,16 @@ const BASE_INTENTS: IntentDefinition[] = [
               type: 'insight',
               insight: {
                 tone: 'critical' as const,
-                text: `Over budget: ${over.map((row) => toText(row.category)).join(', ')}.`,
+                text: t('ai_gen.budgetUsage.insight_over', {
+                  categories: over.map((row) => categoryLabel(row.category)).join(', '),
+                }),
               },
             }
-          : { id: blockId('ok'), type: 'insight', insight: { tone: 'positive' as const, text: 'Every category is within budget.' } },
+          : {
+              id: blockId('ok'),
+              type: 'insight',
+              insight: { tone: 'positive' as const, text: t('ai_gen.budgetUsage.insight_ok') },
+            },
       ]);
     },
   },
@@ -899,27 +1013,28 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 8,
     match: /\b(account|accounts|cuenta|cuentas|balance|balances|saldo|saldos)\b/i,
     needsRange: false,
-    build: (ctx) => ({ sql: accountBalancesSql(ctx), title: 'Accounts' }),
+    build: (ctx) => ({ sql: accountBalancesSql(ctx), title: t('ai_gen.accountBalances.title') }),
     buildSpec: (rows, ctx) => {
       if (rows.length === 0) {
-        return spec('Accounts', [
-          { id: blockId('empty'), type: 'text', text: 'No accounts yet.' },
+        return spec(t('ai_gen.accountBalances.title'), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.accountBalances.empty') },
         ]);
       }
       const netWorth = rows.reduce((sum, row) => sum + toNumber(row.balance), 0);
-      return spec('Accounts', [
+      const accounts = t('ai_gen.accountBalances.accounts', { count: fmtNumber(rows.length, ctx.locale) });
+      return spec(t('ai_gen.accountBalances.title'), [
         {
           id: blockId('kpi'),
           type: 'kpi',
-          label: 'Net balance across accounts',
+          label: t('ai_gen.accountBalances.kpi_label'),
           value: netWorth,
           display: fmtCurrency(netWorth, ctx.locale),
-          hint: `${rows.length} accounts`,
+          hint: accounts,
         },
         {
           id: blockId('list'),
           type: 'list',
-          title: `${rows.length} accounts`,
+          title: accounts,
           items: rows.slice(0, 30).map((row) => ({
             title: toText(row.account),
             subtitle: `${toText(row.type)} · ${toText(row.currency)}`,
@@ -927,7 +1042,12 @@ const BASE_INTENTS: IntentDefinition[] = [
             tone: toNumber(row.balance) < 0 ? ('danger' as const) : ('neutral' as const),
           })),
         },
-      ], { summary: `${rows.length} accounts, net ${fmtCurrency(netWorth, ctx.locale)}.` });
+      ], {
+        summary: t('ai_gen.accountBalances.summary', {
+          count: fmtNumber(rows.length, ctx.locale),
+          net: fmtCurrency(netWorth, ctx.locale),
+        }),
+      });
     },
   },
   {
@@ -935,22 +1055,23 @@ const BASE_INTENTS: IntentDefinition[] = [
     weight: 7,
     match: /\b(health|salud|tracker|trackers|medical|symptoms|s[íi]ntomas)\b/i,
     needsRange: true,
-    build: (ctx, range) => ({ sql: healthSummarySql(ctx, range), title: `Health · ${range.label}` }),
+    build: (ctx, range) => ({ sql: healthSummarySql(ctx, range), title: t('ai_gen.healthSummary.title', { range: rangeText(range) }) }),
     buildSpec: (rows, ctx, range) => {
+      const label = rangeText(range);
       if (rows.length === 0) {
-        return spec(`Health · ${range.label}`, [
-          { id: blockId('empty'), type: 'text', text: 'No health trackers configured.' },
+        return spec(t('ai_gen.healthSummary.title', { range: label }), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.healthSummary.empty') },
         ]);
       }
-      return spec(`Health · ${range.label}`, [
+      return spec(t('ai_gen.healthSummary.title', { range: label }), [
         {
           id: blockId('table'),
           type: 'table',
-          title: 'Trackers',
+          title: t('ai_gen.healthSummary.table_title'),
           columns: [
-            { key: 'type', header: 'Tracker' },
-            { key: 'events', header: 'Entries', numeric: true },
-            { key: 'lastDay', header: 'Last entry' },
+            { key: 'type', header: t('ai_gen.healthSummary.header_tracker') },
+            { key: 'events', header: t('ai_gen.healthSummary.header_entries'), numeric: true },
+            { key: 'lastDay', header: t('ai_gen.healthSummary.header_last_entry') },
           ],
           rows: rows.map((row) => ({
             type: toText(row.type),
@@ -958,7 +1079,12 @@ const BASE_INTENTS: IntentDefinition[] = [
             lastDay: toText(row.lastDay) || '—',
           })),
         },
-      ], { summary: `${rows.length} trackers, ${range.label}.` });
+      ], {
+        summary: t('ai_gen.healthSummary.summary', {
+          count: fmtNumber(rows.length, ctx.locale),
+          range: label,
+        }),
+      });
     },
   },
   {
@@ -970,14 +1096,19 @@ const BASE_INTENTS: IntentDefinition[] = [
       // Pick the specific table when the user named one; otherwise fall back to
       // the ledger, which is the table most likely to be what they meant.
       const table = findMentionedTable(ctx.question) ?? 'finance_transactions';
-      return { sql: tablePreviewSql(table, ctx, range), title: `Rows from ${table.replace(/_/g, ' ')}` };
+      return {
+        sql: tablePreviewSql(table, ctx, range),
+        title: t('ai_gen.tablePreview.title', { table: table.replace(/_/g, ' ') }),
+      };
     },
-    buildSpec: (rows) => {
+    buildSpec: (rows, ctx) => {
       if (rows.length === 0) {
-        return spec('Data', [{ id: blockId('empty'), type: 'text', text: 'No rows found.' }]);
+        return spec(t('ai_gen.tablePreview.data_title'), [
+          { id: blockId('empty'), type: 'text', text: t('ai_gen.common.no_rows') },
+        ]);
       }
       const columns = Object.keys(rows[0]).slice(0, 6);
-      return spec('Data', [
+      return spec(t('ai_gen.tablePreview.data_title'), [
         {
           id: blockId('table'),
           type: 'table',
@@ -986,7 +1117,7 @@ const BASE_INTENTS: IntentDefinition[] = [
             Object.fromEntries(columns.map((key) => [key, row[key] as string | number | null])),
           ),
         },
-      ], { summary: `${rows.length} rows.` });
+      ], { summary: t('ai_gen.common.rows_dot', { count: fmtNumber(rows.length, ctx.locale) }) });
     },
   },
 ];
@@ -1035,20 +1166,27 @@ export function planDeterministically(text: string, ctx: PlanContext): PlanResul
   return best ? { kind: 'matched', plan: best } : { kind: 'no_match' };
 }
 
-/** Exposed for the UI's suggestion chips and for tests. */
+/**
+ * Exposed for the UI's suggestion chips and for tests.
+ *
+ * The examples are the only place the planner speaks in the user's own words,
+ * so they go through the dictionary like everything else. Each one still has to
+ * route back to its own intent, which is what keeps the chips honest — see
+ * `localization.test.ts`.
+ */
 export function listSupportedIntents(): { kind: IntentKind; example: string }[] {
   return [
-    { kind: 'spendTotal', example: 'How much did I spend this week?' },
-    { kind: 'spendByCategory', example: 'Show my spending by category this month' },
-    { kind: 'spendTrend', example: 'Spending trend over the last 30 days' },
-    { kind: 'largestExpenses', example: 'What were my biggest expenses this month?' },
-    { kind: 'incomeVsExpense', example: 'How much did I earn and spend this month' },
-    { kind: 'stepTrend', example: 'How many steps this week' },
-    { kind: 'weightTrend', example: 'How has my weight changed this month' },
-    { kind: 'workoutFrequency', example: 'How many workouts this month' },
-    { kind: 'recurringCommitments', example: 'What recurring payments do I have' },
-    { kind: 'budgetUsage', example: 'Am I over budget this month' },
-    { kind: 'accountBalances', example: 'Show my accounts' },
+    { kind: 'spendTotal', example: t('ai_gen.example.spendTotal') },
+    { kind: 'spendByCategory', example: t('ai_gen.example.spendByCategory') },
+    { kind: 'spendTrend', example: t('ai_gen.example.spendTrend') },
+    { kind: 'largestExpenses', example: t('ai_gen.example.largestExpenses') },
+    { kind: 'incomeVsExpense', example: t('ai_gen.example.incomeVsExpense') },
+    { kind: 'stepTrend', example: t('ai_gen.example.stepTrend') },
+    { kind: 'weightTrend', example: t('ai_gen.example.weightTrend') },
+    { kind: 'workoutFrequency', example: t('ai_gen.example.workoutFrequency') },
+    { kind: 'recurringCommitments', example: t('ai_gen.example.recurringCommitments') },
+    { kind: 'budgetUsage', example: t('ai_gen.example.budgetUsage') },
+    { kind: 'accountBalances', example: t('ai_gen.example.accountBalances') },
   ];
 }
 
