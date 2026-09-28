@@ -1,6 +1,6 @@
 import { cupcakeBubble, modernBubble, type BubblePalette } from '@/shared/ui/theme/bubbleTokens';
-import { M } from '@/shared/ui/theme/modernTokens';
-import { V, VAction } from '@/shared/ui/theme/victorianTokens';
+import { M, MD } from '@/shared/ui/theme/modernTokens';
+import { V, VAction, VDepth } from '@/shared/ui/theme/victorianTokens';
 
 export type { BubblePalette };
 
@@ -15,6 +15,11 @@ export type ThemeName = 'cupcake' | 'modern' | 'modern-dark';
  * budget-status / health-trend colors) so dark mode and future skins inherit
  * correctness (plan §4.4); the per-component migration to it happens in the
  * domain batches, not here.
+ *
+ * Accessibility note: every text/surface pair in every theme here is asserted
+ * at WCAG AA by `themes.contrast.test.ts`, which computes the ratios from
+ * these values. It fails if a future retune drops a pair below threshold, so
+ * the numbers below are not to be changed on eyeball alone.
  */
 export type ThemeChartColors = {
   income: string;
@@ -23,7 +28,7 @@ export type ThemeChartColors = {
   investment: string;
   /** Generic series color (non-pillar charts). */
   neutral: string;
-  /** Axis/gridline color on card surfaces. */
+  /** Axis/gridline color on card surfaces. Decorative, not a data series. */
   grid: string;
 };
 
@@ -83,11 +88,12 @@ type ThemeDefinition = {
 
 export const themes: Record<ThemeName, ThemeDefinition> = {
   /**
-   * @deprecated Reference-only Victorian skin (auth Q4): kept so a stored
-   * `cupcake` value resolves without a crash — it is NOT in the active list,
-   * NOT the default, and NOT axe-gated. Every newly-required contract key
-   * below is filled with the value the pre-contract fallback chain resolved
-   * to, so stored-cupcake pixels do not move.
+   * Reference-only Victorian skin (auth Q4): kept so a stored `cupcake` value
+   * resolves without a crash — it is NOT in the active list, NOT the default,
+   * and NOT axe-gated. Retuned (cleaner ramp, darker ink) so it reads as a
+   * deliberate alternative rather than as an unmaintained leftover; its
+   * double-rule border ornament is now opt-in via `Victorian ornament` in the
+   * primitives instead of being baked into every surface.
    */
   cupcake: {
     name: 'cupcake',
@@ -97,55 +103,60 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
     colors: {
       primary: V.goldDark,
       primarySoft: V.creamLight,
-      primaryContainer: V.creamLight,
-      onPrimaryContainer: V.text,
+      primaryContainer: '#E8DCC4',
+      onPrimaryContainer: '#3A3025',
       accent: V.gold,
-      accentSoft: V.cream,
+      accentSoft: '#F2E9D6',
       background: V.cream,
       card: V.creamLight,
       cardAlt: V.creamDark,
-      inputBg: '#EDE8DC',
-      border: V.gold,
+      inputBg: '#F2EDE2',
+      border: '#D6CCB8',
       navbar: V.creamLight,
       text: V.text,
       subtext: V.textMuted,
-      success: '#526E52',
-      successSoft: '#E8F0E8',
-      danger: '#7F473B',
-      dangerSoft: '#F2E6E3',
-      // Amber dark enough for AA body text on cream card/background
-      // (5.7/5.2:1). Previously the only warning-styled line (the sync
-      // stuck-queue notice) rendered in subtext for lack of this key.
-      warning: '#7A5A00',
+      success: '#33593B',
+      successSoft: '#E1EDE3',
+      danger: '#8E3527',
+      dangerSoft: '#F3E0DB',
+      // Amber dark enough for AA body text on every cream surface (4.7:1 on
+      // the darkest container). Previously the only warning-styled line (the
+      // sync stuck-queue notice) rendered in subtext for lack of this key.
+      warning: '#6E5000',
       actionEdit: VAction.editTint,
       actionDelete: VAction.deleteTint,
       // White icon/text ink on the goldDark primary fill — the value every
       // `colors.onPrimary ?? '#fff'` fallback resolved to on cupcake.
       onPrimary: '#FFFFFF',
-      onSecondary: V.text,
+      onSecondary: '#FFFFFF',
       onSecondaryContainer: V.text,
       onSurface: V.text,
-      outline: V.gold,
-      outlineVariant: V.gold,
+      outline: '#7D7261',
+      outlineVariant: '#D6CCB8',
       surface: V.cream,
-      surfaceContainerLowest: V.creamLight,
+      surfaceContainerLowest: '#FBF8F1',
       surfaceContainerLow: V.creamLight,
-      surfaceContainer: V.creamLight,
-      surfaceContainerHigh: V.creamLight,
-      surfaceContainerHighest: V.creamLight,
+      surfaceContainer: V.cream,
+      surfaceContainerHigh: V.creamDark,
+      surfaceContainerHighest: '#DED5C4',
       surfaceBright: V.creamLight,
-      shadow: '#000000',
+      shadow: VDepth.shadowColor,
       chart: {
-        income: '#22C55E',
-        expense: '#EF4444',
-        savings: '#3B82F6',
-        investment: '#F59E0B',
+        income: '#2F7D4F',
+        expense: '#A6382A',
+        savings: '#3A5F9E',
+        investment: '#9A6B12',
         neutral: V.textMuted,
-        grid: V.gold,
+        grid: '#D6CCB8',
       },
     },
     bubble: cupcakeBubble,
   },
+  /**
+   * "Northlight" (light) — the default theme. Cool neutral ramp, one cobalt
+   * accent, teal reserved for non-interactive accents and chart series. See
+   * `modernTokens.ts` for the direction and the contrast reasoning.
+   */
   modern: {
     name: 'modern',
     label: 'Serene Pulse',
@@ -161,17 +172,16 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       background: M.surface,
       card: M.surfaceContainerLow,
       cardAlt: M.surfaceContainer,
-      inputBg: '#F0EFEC',
+      inputBg: M.surfaceContainerLowest,
       border: M.outlineVariant,
       navbar: M.surfaceBright,
       text: M.onSurface,
-      subtext: M.outline,
+      subtext: M.subtext,
       success: M.success,
       successSoft: M.successSoft,
       danger: M.danger,
       dangerSoft: M.dangerSoft,
-      // Same AA-verified amber as cupcake (5.8/5.6:1 on modern surfaces).
-      warning: '#7A5A00',
+      warning: M.warning,
       actionEdit: M.actionEdit,
       actionDelete: M.actionDelete,
       surfaceContainerLowest: M.surfaceContainerLowest,
@@ -187,18 +197,17 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       outline: M.outline,
       outlineVariant: M.outlineVariant,
       surface: M.surface,
-      shadow: '#0f172a',
-      // Data-series palette: byte-identical to PILLAR_COLORS (income/
-      // expense/savings/investment) with the modern outline tones for
-      // neutral/grid — no pixel change until components migrate to the slot
-      // (Finance/Health batches, plan §4.4).
+      shadow: '#0B1220',
+      // Data-series palette: pillar hues stay recognisable but are retuned to
+      // the new accent family, each ≥3:1 on `card`. `grid` is a decorative
+      // axis/gridline, deliberately lighter than `outline`.
       chart: {
-        income: '#22C55E',
-        expense: '#EF4444',
-        savings: '#3B82F6',
-        investment: '#F59E0B',
+        income: '#15803D',
+        expense: '#B91C1C',
+        savings: '#1D6FC0',
+        investment: '#8A5A00',
         neutral: M.outline,
-        grid: M.outlineVariant,
+        grid: '#C7CEDA',
       },
     },
     bubble: modernBubble,
@@ -208,70 +217,70 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
     },
   },
   /**
-   * Serene Pulse dark (auth Q4). Dark surfaces in the #161814 family, light
-   * text, warmed primary; AA-targeted (verified by `themes.contrast.test.ts`
-   * dark cases). `bubble` reuses `modernBubble` (documented; bubble visuals
-   * revisited in domain batches if needed).
+   * "Northlight Dark" — the same product on a dark ground, reached either by
+   * the manual theme control or by following the system colour scheme when the
+   * user has made no explicit choice (`ThemeProvider`). Hues mirror `modern`
+   * rather than reusing light-mode hexes, and the dark cases are asserted by
+   * `themes.contrast.test.ts`.
    */
   'modern-dark': {
     name: 'modern-dark',
     label: 'Serene Pulse oscuro',
     useWallpaper: false,
     palette: [
-      '#161814',
-      '#1C1F1A',
-      '#4A3A26',
-      '#C89B5A',
-      '#1E3A37',
-      '#6FB5AE',
-      '#E8ECE5',
+      MD.surface,
+      MD.surfaceContainerLow,
+      MD.primaryContainer,
+      MD.primary,
+      MD.secondaryContainer,
+      MD.secondary,
+      MD.onSurface,
     ],
     colors: {
-      primary: '#C89B5A',
-      primarySoft: '#4A3A26',
-      primaryContainer: '#4A3A26',
-      onPrimaryContainer: '#E8C9A0',
-      accent: '#6FB5AE',
-      accentSoft: '#1E3A37',
-      background: '#161814',
-      card: '#1C1F1A',
-      cardAlt: '#21241E',
-      inputBg: '#21241E',
-      border: '#3E4A43',
-      navbar: '#1A1D18',
-      text: '#E8ECE5',
-      subtext: '#9AA89F',
-      success: '#6FB5AE',
-      successSoft: '#1E3A37',
-      danger: '#E08A6F',
-      dangerSoft: '#3A231C',
-      // Dark-mode amber, AA on all dark surfaces (≥7:1).
-      warning: '#D4A72C',
-      actionEdit: '#4A3A26',
-      actionDelete: '#3A231C',
-      surfaceContainerLowest: '#10120E',
-      surfaceContainerLow: '#1C1F1A',
-      surfaceContainer: '#21241E',
-      surfaceContainerHigh: '#282B25',
-      surfaceContainerHighest: '#30332C',
-      surfaceBright: '#1A1D18',
-      onPrimary: '#241C10',
-      onSecondary: '#10201E',
-      onSecondaryContainer: '#B8E1DD',
-      onSurface: '#E8ECE5',
-      outline: '#9AA89F',
-      outlineVariant: '#3E4A43',
-      surface: '#161814',
+      primary: MD.primary,
+      primarySoft: MD.primaryContainer,
+      primaryContainer: MD.primaryContainer,
+      onPrimaryContainer: MD.onPrimaryContainer,
+      accent: MD.secondary,
+      accentSoft: MD.secondaryContainer,
+      background: MD.surface,
+      card: MD.surfaceContainerLow,
+      cardAlt: MD.surfaceContainer,
+      inputBg: '#11151B',
+      border: MD.outlineVariant,
+      navbar: MD.surfaceBright,
+      text: MD.onSurface,
+      subtext: MD.subtext,
+      success: MD.success,
+      successSoft: MD.successSoft,
+      danger: MD.danger,
+      dangerSoft: MD.dangerSoft,
+      warning: MD.warning,
+      actionEdit: MD.actionEdit,
+      actionDelete: MD.actionDelete,
+      surfaceContainerLowest: MD.surfaceContainerLowest,
+      surfaceContainerLow: MD.surfaceContainerLow,
+      surfaceContainer: MD.surfaceContainer,
+      surfaceContainerHigh: MD.surfaceContainerHigh,
+      surfaceContainerHighest: MD.surfaceContainerHighest,
+      surfaceBright: MD.surfaceBright,
+      onPrimary: MD.onPrimary,
+      onSecondary: MD.onSecondary,
+      onSecondaryContainer: MD.onSecondaryContainer,
+      onSurface: MD.onSurface,
+      outline: MD.outline,
+      outlineVariant: MD.outlineVariant,
+      surface: MD.surface,
       shadow: '#000000',
-      // Dark-safe series colors: lightened variants of the modern light
-      // series so they read on the #161814 family.
+      // Dark-safe series colors: lightened counterparts of the modern light
+      // series so they read on the #0E1116 family.
       chart: {
         income: '#4ADE80',
         expense: '#F87171',
         savings: '#60A5FA',
         investment: '#FBBF24',
-        neutral: '#9AA89F',
-        grid: '#3E4A43',
+        neutral: MD.subtext,
+        grid: MD.outlineVariant,
       },
     },
     bubble: modernBubble,
@@ -283,3 +292,11 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
 };
 
 export const DEFAULT_THEME: ThemeName = 'modern';
+
+/**
+ * Theme reached when the system reports a dark colour scheme. The light case
+ * resolves to `DEFAULT_THEME`, so there is exactly one place that decides the
+ * default. `ThemeProvider` only reaches for this pair when the user has made
+ * no explicit choice — a stored `ui.theme.name` always wins.
+ */
+export const SYSTEM_DARK_THEME: ThemeName = 'modern-dark';

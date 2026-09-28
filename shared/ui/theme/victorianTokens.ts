@@ -1,13 +1,23 @@
 import { Platform } from 'react-native';
 
+/**
+ * `cupcake` — the historical "Victorian" skin.
+ *
+ * Retuned rather than left as-is: the parchment identity and the serif stack
+ * are kept (users chose it), but the ramp is cleaner and the ink is darker
+ * (`#4A3F35` → `#3F372E`), which lifts body-text contrast. This theme is
+ * reference-only — it is not in the active theme list and is not axe-gated
+ * (see `themes.ts` and the Q4 note there), so it must simply resolve and read
+ * well, not lead the visual direction.
+ */
 export const V = {
-  cream: '#EDE8DC',
-  creamLight: '#F5F2EB',
-  creamDark: '#D6CFBF',
-  gold: '#C8BCA8',
-  goldDark: '#716656',
-  text: '#4A3F35',
-  textMuted: '#6F665E',
+  cream: '#EFE9DD',
+  creamLight: '#F7F3EA',
+  creamDark: '#E7DFD0',
+  gold: '#856527',
+  goldDark: '#6B5B45',
+  text: '#3F372E',
+  textMuted: '#615749',
 };
 
 const serifFont = Platform.select({
@@ -30,11 +40,11 @@ export const VDepth = {
   layerInset2: 4,
   radiusSm: 8,
   radiusMd: 12,
-  radiusLg: 14,
-  shadowColor: '#000000',
+  radiusLg: 16,
+  shadowColor: '#2A2118',
 } as const;
 
 export const VAction = {
-  editTint: '#E0F2F1',
-  deleteTint: '#FCE4EC',
+  editTint: '#E8D9B8',
+  deleteTint: '#EFD6CE',
 } as const;

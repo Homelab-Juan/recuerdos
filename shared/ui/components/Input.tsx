@@ -23,7 +23,7 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
   const isAmount = size === 'amount';
   // Dynamic border tone (error/focused/default) expressed via conditional
   // className against the var bridge; structural width/radius stay in style.
-  const borderToneClass = error ? 'border-danger' : focused ? 'border-primary' : 'border-border';
+  const borderToneClass = error ? 'border-danger' : focused ? 'border-primary' : 'border-outline';
 
   return (
     <View className="gap-1">
@@ -34,7 +34,11 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: isAmount ? 'center' : undefined,
-          borderWidth: isAmount ? 0 : isModern ? 1 : 2,
+          // The resting field now uses `outline` (a mid grey that clears 3:1
+          // against the field fill) rather than the hairline `border`, so the
+          // control boundary is actually perceivable; focus raises it to the
+          // accent. Both ratios are asserted in `themes.contrast.test.ts`.
+          borderWidth: isAmount ? 0 : isModern ? tokens.borderWidths.hairline : tokens.borderWidths.thick,
           borderRadius: isAmount ? 0 : tokens.radius.md,
           overflow: 'hidden',
           position: 'relative',
@@ -48,16 +52,16 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
           style={[
             {
               color: colors.text,
-              fontWeight: '500',
+              fontWeight: tokens.textWeights.medium,
             },
             isAmount
               ? {
-                  minHeight: 56,
+                  minHeight: tokens.spacing[56],
                   paddingHorizontal: 0,
-                  paddingVertical: 8,
-                  fontSize: 48,
-                  fontWeight: '700',
-                  letterSpacing: -1,
+                  paddingVertical: tokens.spacing[8],
+                  fontSize: tokens.fontSizes.amount,
+                  fontWeight: tokens.textWeights.bold,
+                  letterSpacing: tokens.letterSpacing.amount,
                   textAlign: 'center',
                 }
               : null,
@@ -75,11 +79,11 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
           {...props}
         />
         {rightAddon ? (
-          <View style={{ paddingRight: 12, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ paddingRight: tokens.spacing[12], alignItems: 'center', justifyContent: 'center' }}>
             <Caption
               color="subtext"
               style={{
-                fontWeight: '600',
+                fontWeight: tokens.textWeights.semibold,
                 textAlignVertical: 'center',
                 includeFontPadding: false,
               }}
@@ -101,6 +105,25 @@ export function Input({ label, hint, error, rightAddon, size = 'default', classN
             }}
           />
         )}
+        {/* Visible focus indicator. A border-colour change alone is a weak
+            signal (it shifts hue rather than adding a distinct edge), so focus
+            also paints an inset accent rule; it sits inside the field's
+            `overflow: hidden`, so it needs no offset and cannot overlap a label
+            or be clipped. The amount variant is borderless by design and is
+            left without the ring. */}
+        {!isAmount && focused ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: tokens.ring.width,
+              backgroundColor: colors.primary,
+            }}
+          />
+        ) : null}
       </View>
       {error ? <Body color="danger">{error}</Body> : hint ? <Caption color="subtext">{hint}</Caption> : null}
     </View>

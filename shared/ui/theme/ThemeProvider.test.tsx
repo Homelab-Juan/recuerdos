@@ -1,6 +1,7 @@
 import { act, create } from 'react-test-renderer';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_THEME, ThemeProvider, themes, tokens, useTheme } from '@/shared/ui/theme';
+import { systemThemeFor } from '@/shared/ui/theme/ThemeProvider';
 import type { ThemeName } from '@/shared/ui/theme/themes';
 import { View } from 'react-native';
 
@@ -27,18 +28,26 @@ vi.mock('nativewind', () => ({
 
 // ThemeProvider reads/writes the stored theme via kvStore on native; the test
 // env has no storage backend, so mock both accessors. The getter is backed by a
-// mutable holder so tests can simulate a stored theme (e.g. a legacy 'cupcake').
-const kvStoreMock = { stored: null as string | null };
+// mutable holder so tests can simulate a stored theme (e.g. a legacy 'cupcake'),
+// and the writer records calls so persistence behaviour can be asserted.
+const kvStoreMock = {
+  stored: null as string | null,
+  writes: [] as string[],
+};
 vi.mock('@/lib/kvStore', () => ({
   getStringItem: () => kvStoreMock.stored,
-  setStringItem: () => {},
+  setStringItem: (_key: string, value: string) => {
+    kvStoreMock.writes.push(value);
+  },
 }));
 
 // The real react-native (react-native-web) cannot be parsed by the test env's
 // vite SSR transform, so mock it the way `themes.contrast.test.ts` does. The
 // mock defaults to `Platform.OS === 'web'` (matching react-native-web) so the
 // provider takes its web code path; tests can switch it to a native platform
-// via `globalThis.__TEST_RN_OS`. A renderable `View` is provided.
+// via `globalThis.__TEST_RN_OS`. `useColorScheme` reads the same switch, so a
+// test can simulate an OS dark-mode preference. A renderable `View` is
+// provided.
 vi.mock('react-native', () => {
   // Renders children (the provider's subtree must stay alive) but no DOM of
   // its own, so react-test-renderer can still inspect style props.
@@ -47,6 +56,8 @@ vi.mock('react-native', () => {
   }
   MockView.displayName = 'View';
   const currentOs = () => ((globalThis as Record<string, unknown>).__TEST_RN_OS as string | undefined) ?? 'web';
+  const currentScheme = () =>
+    ((globalThis as Record<string, unknown>).__TEST_RN_COLOR_SCHEME as string | undefined) ?? 'light';
   return {
     Platform: {
       get OS() {
@@ -55,6 +66,7 @@ vi.mock('react-native', () => {
       select: (options: Record<string, unknown>) =>
         options[currentOs()] ?? options.default ?? options.ios,
     },
+    useColorScheme: () => currentScheme(),
     View: MockView,
   };
 });
@@ -321,5 +333,202 @@ describe('ThemeProvider native var context', () => {
     });
     expect(root!.root.findAllByType(MockVariableContextProvider as unknown as React.ComponentType)).toHaveLength(0);
     root?.unmount();
+  });
+});
+
+/**
+ * System colour scheme (`userInterfaceStyle: automatic`).
+ *
+ * The contract: the system picks between `modern` and `modern-dark` ONLY while
+ * the user has made no explicit choice. Any stored `ui.theme.name` — including
+ * a legacy `cupcake` — is authoritative and is never overwritten by the system,
+ * so upgrading the fallback cannot repaint somebody's chosen theme.
+ */
+describe('ThemeProvider system colour scheme', () => {
+  const setScheme = (scheme: string | undefined) => {
+    if (scheme === undefined) delete (globalThis as Record<string, unknown>).__TEST_RN_COLOR_SCHEME;
+    else (globalThis as Record<string, unknown>).__TEST_RN_COLOR_SCHEME = scheme;
+  };
+
+  beforeEach(() => {
+    kvStoreMock.stored = null;
+    kvStoreMock.writes.length = 0;
+    setScheme(undefined);
+  });
+
+  afterEach(() => {
+    kvStoreMock.stored = null;
+    kvStoreMock.writes.length = 0;
+    setScheme(undefined);
+  });
+
+  function renderProvider() {
+    const state: { themeName?: ThemeName; followsSystem?: boolean; setTheme?: (n: ThemeName) => void } = {};
+
+    function Harness() {
+      const { themeName, followsSystemColorScheme, setTheme } = useTheme();
+      state.themeName = themeName;
+      state.followsSystem = followsSystemColorScheme;
+      state.setTheme = setTheme;
+      return <View />;
+    }
+
+    // A fresh element per call: `root.update` with the *same* element object
+    // makes React bail out without re-rendering, which would hide the change.
+    const makeTree = () => (
+      <ThemeProvider>
+        <Harness />
+      </ThemeProvider>
+    );
+
+    let root: ReturnType<typeof create> | undefined;
+    act(() => {
+      root = create(makeTree());
+    });
+    return {
+      state,
+      /**
+       * Re-renders the same tree. The mocked `useColorScheme` reads a global
+       * on every call rather than subscribing, so a scheme change is observed
+       * by re-rendering — which is also how a real OS scheme change arrives
+       * (a re-render from the Appearance subscription).
+       */
+      update: () => act(() => root?.update(makeTree())),
+      unmount: () => act(() => root?.unmount()),
+    };
+  }
+
+  it('maps an OS colour scheme onto the modern light/dark pair', () => {
+    expect(systemThemeFor('dark')).toBe('modern-dark');
+    expect(systemThemeFor('light')).toBe('modern');
+    // RN reports 'unspecified' on some platforms, and SSR/hydration has no
+    // scheme at all; both must fall back to the default rather than dark.
+    expect(systemThemeFor('unspecified')).toBe('modern');
+    expect(systemThemeFor(null)).toBe('modern');
+    expect(systemThemeFor(undefined)).toBe('modern');
+  });
+
+  it('follows a dark OS scheme when nothing is stored', () => {
+    setScheme('dark');
+    const { state, unmount } = renderProvider();
+    expect(state.themeName).toBe('modern-dark');
+    expect(state.followsSystem).toBe(true);
+    expect(ROOT().getPropertyValue('--color-border')).toBe(themes['modern-dark'].colors.border);
+    unmount();
+  });
+
+  it('follows a light OS scheme when nothing is stored', () => {
+    setScheme('light');
+    const { state, unmount } = renderProvider();
+    expect(state.themeName).toBe('modern');
+    expect(state.followsSystem).toBe(true);
+    unmount();
+  });
+
+  it('reacts to the OS scheme flipping while nothing is stored', () => {
+    setScheme('light');
+    const { state, update, unmount } = renderProvider();
+    expect(state.themeName).toBe('modern');
+
+    setScheme('dark');
+    update();
+    expect(state.themeName).toBe('modern-dark');
+    expect(ROOT().getPropertyValue('--color-border')).toBe(themes['modern-dark'].colors.border);
+
+    setScheme('light');
+    update();
+    expect(state.themeName).toBe('modern');
+    unmount();
+  });
+
+  it('keeps an explicit stored choice authoritative over a dark OS scheme', () => {
+    kvStoreMock.stored = 'modern';
+    setScheme('dark');
+    const { state, unmount } = renderProvider();
+    expect(state.themeName).toBe('modern');
+    expect(state.followsSystem).toBe(false);
+    expect(ROOT().getPropertyValue('--color-card')).toBe(themes.modern.colors.card);
+    unmount();
+  });
+
+  it('keeps a legacy stored cupcake authoritative over the system', () => {
+    kvStoreMock.stored = 'cupcake';
+    setScheme('dark');
+    const { state, unmount } = renderProvider();
+    expect(state.themeName).toBe('cupcake');
+    expect(state.followsSystem).toBe(false);
+    unmount();
+  });
+
+  it('pins the theme once setTheme is called, so the system can no longer override it', () => {
+    setScheme('light');
+    const { state, update, unmount } = renderProvider();
+    expect(state.followsSystem).toBe(true);
+
+    act(() => {
+      state.setTheme?.('modern');
+    });
+    expect(state.followsSystem).toBe(false);
+
+    setScheme('dark');
+    update();
+    expect(state.themeName).toBe('modern');
+    unmount();
+  });
+
+  it('toggleTheme from a system-dark session lands on modern and persists the choice', () => {
+    setScheme('dark');
+    let toggleFn: () => void = () => {};
+    let current: ThemeName | undefined;
+    let follows = true;
+
+    function Harness() {
+      const { themeName, toggleTheme, followsSystemColorScheme } = useTheme();
+      toggleFn = toggleTheme;
+      current = themeName;
+      follows = followsSystemColorScheme;
+      return <View />;
+    }
+
+    let root: ReturnType<typeof create> | undefined;
+    act(() => {
+      root = create(
+        <ThemeProvider>
+          <Harness />
+        </ThemeProvider>,
+      );
+    });
+
+    expect(current).toBe('modern-dark');
+    expect(follows).toBe(true);
+
+    act(() => {
+      toggleFn();
+    });
+    expect(current).toBe('modern');
+    // A manual toggle is an explicit choice, so it stops following the system.
+    expect(follows).toBe(false);
+
+    act(() => root?.unmount());
+  });
+
+  it('never persists a theme just because the system scheme resolved', () => {
+    setScheme('dark');
+    const { unmount } = renderProvider();
+    unmount();
+    // Following the OS must not write a preference, or the first system render
+    // would silently pin the user's theme forever.
+    expect(kvStoreMock.writes).toEqual([]);
+  });
+
+  it('persists the explicit choice and the toggle result', () => {
+    setScheme('light');
+    const { state, unmount } = renderProvider();
+
+    act(() => {
+      state.setTheme?.('modern-dark');
+    });
+    expect(kvStoreMock.writes).toEqual(['modern-dark']);
+    unmount();
   });
 });

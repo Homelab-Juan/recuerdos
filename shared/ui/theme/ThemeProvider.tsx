@@ -1,10 +1,16 @@
 import { getStringItem, setStringItem } from '@/lib/kvStore';
-import { DEFAULT_THEME, themes, type ThemeColors, type ThemeName } from '@/shared/ui/theme/themes';
+import {
+  DEFAULT_THEME,
+  SYSTEM_DARK_THEME,
+  themes,
+  type ThemeColors,
+  type ThemeName,
+} from '@/shared/ui/theme/themes';
 import { tokens } from '@/shared/ui/theme/tokens';
 import { VFont } from '@/shared/ui/theme/victorianTokens';
 import { VariableContextProvider, vars } from 'nativewind';
 import React, { createContext, useCallback, useMemo, useState } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, useColorScheme, View } from 'react-native';
 import { useEffect } from 'react';
 
 type ThemeFonts = {
@@ -21,6 +27,13 @@ type ThemeContextValue = {
   toggleTheme: () => void;
   availableThemes: ThemeName[];
   useWallpaper: boolean;
+  /**
+   * True when no theme has been chosen explicitly and the active theme is
+   * therefore following the OS colour scheme (`userInterfaceStyle:
+   * automatic`). An explicit choice — including a legacy stored `cupcake` —
+   * pins the theme and this becomes false.
+   */
+  followsSystemColorScheme: boolean;
 };
 
 export const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -47,34 +60,57 @@ function persistTheme(name: ThemeName) {
   setStringItem(THEME_STORAGE_KEY, name);
 }
 
-export function ThemeProvider({ children }: ThemeProviderProps) {
-  // Browser static rendering has no access to the user's localStorage. Delay
-  // that read until after hydration so the server and first client render use
-  // the same theme; native storage remains synchronous for fast startup.
-  const [themeName, setThemeName] = useState<ThemeName>(() => (
-    Platform.OS === 'web' ? DEFAULT_THEME : readStoredTheme() ?? DEFAULT_THEME
-  ));
+/**
+ * Maps an OS colour scheme onto the modern light/dark pair. Anything that is
+ * not an explicit `'dark'` — including RN's `'unspecified'` and the `null`
+ * returned during SSR/hydration — resolves to the default light theme.
+ */
+export function systemThemeFor(colorScheme: string | null | undefined): ThemeName {
+  return colorScheme === 'dark' ? SYSTEM_DARK_THEME : DEFAULT_THEME;
+}
 
+export function ThemeProvider({ children }: ThemeProviderProps) {
+  // `null` means "no explicit choice yet", so the theme follows the OS colour
+  // scheme. The app declares `userInterfaceStyle: automatic` but previously
+  // picked light/dark only by hand, which left a dark-mode user on a light UI.
+  //
+  // Any stored value — including a legacy `cupcake` — is an explicit choice and
+  // wins over the system, and it is never overwritten by this provider. Only
+  // the *fallback* follows the system, so upgrading never changes the theme of
+  // somebody who already picked one.
+  const [manualTheme, setManualTheme] = useState<ThemeName | null>(() =>
+    Platform.OS === 'web' ? null : readStoredTheme(),
+  );
+  const colorScheme = useColorScheme();
+
+  // Browser static rendering has no access to the user's localStorage, so the
+  // web path stays `null` until after hydration: the server and the first
+  // client render agree (systemThemeFor(null) === DEFAULT_THEME) and the stored
+  // value is applied in the effect below. Native storage is synchronous, which
+  // keeps startup fast with no flash.
   useEffect(() => {
-    if (Platform.OS === 'web') {
-      const storedTheme = readStoredTheme();
-      if (storedTheme) setThemeName(storedTheme);
-    }
+    if (Platform.OS !== 'web') return;
+    const storedTheme = readStoredTheme();
+    if (storedTheme) setManualTheme(storedTheme);
   }, []);
 
+  const followsSystemColorScheme = manualTheme === null;
+  const themeName = manualTheme ?? systemThemeFor(colorScheme);
+
   const setTheme = useCallback((name: ThemeName) => {
-    setThemeName(name);
+    setManualTheme(name);
     persistTheme(name);
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeName((current) => {
-      const index = THEME_SEQUENCE.indexOf(current);
+    setManualTheme((current) => {
+      const base = current ?? systemThemeFor(colorScheme);
+      const index = THEME_SEQUENCE.indexOf(base);
       const nextTheme = THEME_SEQUENCE[(index + 1) % THEME_SEQUENCE.length];
       persistTheme(nextTheme);
       return nextTheme;
     });
-  }, []);
+  }, [colorScheme]);
 
   const themeDef = themes[themeName];
   const useWallpaper = themeDef.useWallpaper;
@@ -126,6 +162,7 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         '--radius-md': `${tokens.radius.md}px`,
         '--radius-lg': `${tokens.radius.lg}px`,
         '--radius-xl': `${tokens.radius.xl}px`,
+        '--radius-full': `${tokens.radius.full}px`,
       }),
     [colors],
   );
@@ -175,8 +212,9 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       toggleTheme,
       availableThemes: THEME_SEQUENCE,
       useWallpaper,
+      followsSystemColorScheme,
     }),
-    [themeName, colors, themeFonts, setTheme, toggleTheme, useWallpaper],
+    [themeName, colors, themeFonts, setTheme, toggleTheme, useWallpaper, followsSystemColorScheme],
   );
 
   const appView = <View style={[{ flex: 1 }, themeVars]}>{children}</View>;

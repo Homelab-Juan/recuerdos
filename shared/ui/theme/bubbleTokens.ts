@@ -15,8 +15,9 @@
 // `#9b8bc4` for pinned slots/pseudo-nodes vs `savingsWealth` `#9b6fc4` for
 // wealth-drill rows). Kept distinct on purpose: unifying them would change
 // rendered pixels on cupcake.
-// Modern values derive from `M.*` (`modernTokens.ts`); modern was never
-// visually walked, so these are principled first values, not verified ones.
+// Modern values derive from `M.*` (`modernTokens.ts`) and were re-derived when
+// the `modern` palette moved to the cobalt/neutral ramp; they are principled
+// first values, not visually walked ones.
 
 export type BubblePalette = {
   /** Ingresos center + generic uncolored-node fallback. */
@@ -49,12 +50,12 @@ export const cupcakeBubble: BubblePalette = {
 };
 
 export const modernBubble: BubblePalette = {
-  rootCenter: '#3F6663',
-  savings: '#B8E1DD',
-  savingsWealth: '#8FB7B2',
-  investment: '#FFD1A4',
-  overflow: '#E9E8E3',
-  fallback: '#58706D',
-  ink: '#303330',
-  inkInverse: '#FFFFFF',
+  rootCenter: '#2B4FC7',
+  savings: '#1D6FC0',
+  savingsWealth: '#0E7490',
+  investment: '#8A5A00',
+  overflow: '#E9EDF3',
+  fallback: '#767E8A',
+  ink: '#FFFFFF',
+  inkInverse: '#14171C',
 };

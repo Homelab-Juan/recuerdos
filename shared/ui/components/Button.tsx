@@ -1,6 +1,6 @@
 import { Body } from '@/shared/ui/components/Typography';
 import { useTheme } from '@/shared/ui/theme';
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, View, type PressableProps, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -26,48 +26,64 @@ export function Button({
   fullWidth = true,
   disabled,
   className,
+  onFocus,
+  onBlur,
   onPressIn,
   onPressOut,
   style,
   ...props
 }: ButtonProps) {
-  // useTheme remainder: tint override (arbitrary caller string), label
-  // on-primary-container tone (Body color prop has no such tone), editOrange
-  // alpha ring derives a string color, and radius/borderWidth tokens plus the
-  // isModern structural branches are not colors.
+  // useTheme remainder: tint override (arbitrary caller string) and the
+  // isModern structural branch are not colors; every other color below comes
+  // from the theme through the var bridge.
   const { tokens, colors, fonts, themeName } = useTheme();
   const isModern = themeName !== 'cupcake';
   const scale = useSharedValue(1);
+  const [focused, setFocused] = useState(false);
 
-  const editOrange = colors.actionEdit;
+  // Modern hierarchy, strongest to weakest: a solid accent `primary` (one per
+  // screen), a soft accent `standard`/`edit` (the ubiquitous default), a
+  // neutral `secondary`, and a bare `ghost`. `danger` is a soft tint with
+  // danger ink. `primary` and `standard` previously resolved to the *same*
+  // fill, so a screen's main call to action was indistinguishable from its
+  // secondary action; that is the main reason the app read flat.
   const variantClass: Record<ButtonVariant, string> = {
-    primary: isModern ? 'bg-primary-container border-primary-container' : 'bg-card-alt border-primary',
-    standard: isModern ? 'bg-primary-container border-primary-container' : 'bg-primary-soft border-primary',
-    secondary: isModern ? 'bg-card border-action-edit' : 'bg-card-alt border-primary',
-    ghost: isModern ? 'bg-accent-soft border-action-edit' : 'bg-primary-soft border-accent',
-    danger: isModern ? 'bg-action-delete border-action-edit' : 'bg-action-delete border-primary',
-    edit: isModern ? 'bg-action-edit border-action-edit' : 'bg-action-edit border-primary',
+    primary: isModern ? 'bg-primary' : 'bg-card-alt border-primary',
+    standard: isModern ? 'bg-primary-container' : 'bg-primary-soft border-primary',
+    secondary: isModern ? 'bg-card border-border' : 'bg-card-alt border-primary',
+    ghost: isModern ? 'bg-transparent' : 'bg-primary-soft border-accent',
+    danger: isModern ? 'bg-action-delete' : 'bg-action-delete border-primary',
+    edit: isModern ? 'bg-primary-soft' : 'bg-action-edit border-primary',
   };
+  // `borderWidth: 0` rather than omitting the class: the Tailwind border
+  // utilities are opt-in, but a caller-supplied `className` can re-add one.
   const variantStructure: Record<ButtonVariant, ViewStyle> = {
-    primary: {
-      borderWidth: isModern ? 0 : 2,
-    },
-    standard: {
-      borderWidth: isModern ? 0 : 2,
-    },
-    secondary: {
-      borderWidth: isModern ? 1 : 2,
-    },
-    ghost: {
-      borderWidth: isModern ? 0 : 2,
-    },
-    danger: {
-      borderWidth: isModern ? 1 : 2,
-    },
-    edit: {
-      borderWidth: isModern ? 1 : 2,
-    },
+    primary: { borderWidth: isModern ? 0 : 2 },
+    standard: { borderWidth: isModern ? 0 : 2 },
+    secondary: { borderWidth: isModern ? tokens.borderWidths.hairline : 2 },
+    ghost: { borderWidth: 0 },
+    danger: { borderWidth: isModern ? 0 : 2 },
+    edit: { borderWidth: isModern ? 0 : 2 },
   };
+
+  const labelColor = isModern
+    ? variant === 'primary'
+      ? colors.onPrimary
+      : variant === 'standard' || variant === 'edit'
+        ? colors.onPrimaryContainer
+        : variant === 'danger'
+          ? colors.danger
+          : colors.text
+    : colors.text;
+
+  // Only the filled tiers get elevation; a flat tint with a shadow reads muddy.
+  const elevation = !isModern
+    ? tokens.shadows.sm
+    : variant === 'primary'
+      ? tokens.shadows.xs
+      : variant === 'secondary'
+        ? tokens.shadows.xs
+        : tokens.shadows.none;
 
   const tintStyle: ViewStyle | undefined = tint ? { backgroundColor: tint } : undefined;
 
@@ -88,9 +104,10 @@ export function Button({
         fullWidth ? 'w-full' : 'self-start'
       } ${variantClass[variant]} ${className ?? ''}`}
       style={[
+        elevation,
         {
-          borderRadius: isModern && variant === 'primary' ? tokens.radius.xl : tokens.radius.md,
-          opacity: disabled ? 0.6 : 1,
+          borderRadius: tokens.radius.md,
+          opacity: disabled ? tokens.opacity.disabled : 1,
         },
         variantStructure[variant],
         tintStyle,
@@ -98,12 +115,20 @@ export function Button({
         style,
       ]}
       onPressIn={(event) => {
-        scale.value = withTiming(0.97, { duration: 90 });
+        scale.value = withTiming(tokens.motion.pressScale, { duration: tokens.motion.durationInstant });
         onPressIn?.(event);
       }}
       onPressOut={(event) => {
-        scale.value = withTiming(1, { duration: 120 });
+        scale.value = withTiming(1, { duration: tokens.motion.duration });
         onPressOut?.(event);
+      }}
+      onFocus={(event) => {
+        setFocused(true);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        setFocused(false);
+        onBlur?.(event);
       }}
       accessibilityRole="button"
       {...props}
@@ -119,54 +144,42 @@ export function Button({
               right: 2,
               bottom: 2,
               left: 2,
-              borderWidth: 1,
-              borderRadius: tokens.radius.md - 2,
-            }}
-          />
-          <View
-            pointerEvents="none"
-            className="border-outline-variant"
-            style={{
-              position: 'absolute',
-              top: 4,
-              right: 4,
-              bottom: 4,
-              left: 4,
-              borderWidth: 1,
-              borderRadius: tokens.radius.md - 4,
+              borderWidth: tokens.borderWidths.hairline,
+              borderRadius: tokens.radius.sm,
             }}
           />
         </>
-      )}
-      {isModern && variant === 'primary' && (
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            bottom: 0,
-            left: 0,
-            borderWidth: 2,
-            borderColor: editOrange + '1A',
-            borderRadius: tokens.radius.xl,
-          }}
-        />
       )}
       {leftIcon}
       <Body
         color="text"
         style={{
           ...labelFont,
-          color:
-            isModern && (variant === 'primary' || variant === 'standard')
-              ? (colors.onPrimaryContainer ?? colors.text)
-              : colors.text,
+          color: labelColor,
         }}
       >
         {label}
       </Body>
       {rightIcon}
+      {/* Keyboard focus indicator. Drawn as a sibling so it never intercepts the
+          press, and coloured from the theme accent so it holds ≥3:1 against
+          every surface in every theme (asserted for `primary` in
+          `themes.contrast.test.ts`). */}
+      {focused ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: -tokens.ring.offset,
+            right: -tokens.ring.offset,
+            bottom: -tokens.ring.offset,
+            left: -tokens.ring.offset,
+            borderWidth: tokens.ring.width,
+            borderColor: colors.primary,
+            borderRadius: tokens.radius.md + tokens.ring.offset,
+          }}
+        />
+      ) : null}
     </AnimatedPressable>
   );
 }
