@@ -108,14 +108,6 @@ export function PrivacyNote({ active, onOpenModelManager }: PrivacyNoteProps) {
           <TitleM>{t('ai_settings.models_title')}</TitleM>
         </View>
         <Caption color="subtext">{t('ai_settings.models_body')}</Caption>
-        {/* `ModelManagementSection` (the target of this link) returns null on
-            web, so the row would otherwise be a dead end on exactly the platform
-            a reviewer is most likely reading it on. */}
-        {Platform.OS === 'web' ? (
-          <Caption color="danger" testID="ai-models-web-note">
-            {t('ai_settings.models_web_unavailable')}
-          </Caption>
-        ) : null}
         <Pressable
           onPress={onOpenModelManager}
           accessibilityRole="link"

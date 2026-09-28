@@ -40,6 +40,7 @@ import { FollowUpChips } from './FollowUpChips';
 import { ReceiptAttachment } from './ReceiptAttachment';
 import { TurnActions } from './TurnActions';
 import { useAssistant } from '../hooks/useAssistant';
+import { Button } from '@/shared/ui/components/Button';
 import { usePrefersReducedMotion } from '../hooks/useStreamingText';
 
 /** Both layers' own examples, so the empty state cannot advertise a dead end. */
@@ -60,7 +61,7 @@ export function AssistantScreen() {
   const [refineFor, setRefineFor] = useState<string | null>(null);
   const reduceMotion = usePrefersReducedMotion();
 
-  const { conversation, ask, refine, busy, reset, engine } = useAssistant();
+  const { conversation, ask, refine, busy, reset, confirmToolProposal, cancelToolProposal, engine } = useAssistant();
 
   const measure = singleColumn ? '100%' : MAX_MEASURE;
 
@@ -203,6 +204,38 @@ export function AssistantScreen() {
                   </View>
                 ) : null}
 
+                {turn.toolProposal ? (
+                  <View
+                    style={{ borderWidth: 1, borderColor: colors.border, borderRadius: tokens.radius.md, padding: 12, gap: 8 }}
+                    testID={`ai-tool-proposal-${turn.id}`}
+                  >
+                    <Body>{t('ai.tool_proposal_ready')}</Body>
+                    {Object.entries(turn.toolProposal.values)
+                      .filter(([key]) => ['amount', 'categoryName', 'type', 'accountName', 'dayKey', 'description', 'name', 'durationMinutes', 'calories'].includes(key))
+                      .map(([key, value]) => (
+                        <Caption key={key} color="subtext">{`${proposalFieldLabel(key)}: ${proposalFieldValue(key, value, turn.toolProposal?.kind)}`}</Caption>
+                      ))}
+                    <View className="flex-row flex-wrap gap-2">
+                      <Button
+                        label={t('ai.tool_confirm')}
+                        accessibilityLabel={t('ai.tool_confirm')}
+                        onPress={() => void confirmToolProposal(turn.id)}
+                        disabled={busy || turn.status === 'querying'}
+                        testID={`ai-tool-confirm-${turn.id}`}
+                      />
+                      <Button
+                        label={t('ai.tool_cancel')}
+                        accessibilityLabel={t('ai.tool_cancel')}
+                        variant="secondary"
+                        onPress={() => cancelToolProposal(turn.id)}
+                        disabled={busy || turn.status === 'querying'}
+                        testID={`ai-tool-cancel-${turn.id}`}
+                      />
+                    </View>
+                  </View>
+                ) : null}
+                {turn.toolResult ? <Caption color={turn.toolResult.ok ? 'success' : 'subtext'} testID={`ai-tool-result-${turn.id}`}>{turn.toolResult.message}</Caption> : null}
+
                 {/* The data answer: one sentence over the view it produced. */}
                 {turn.kind !== 'coaching' && turn.answer && !turn.reply ? (
                   <Body testID={`ai-answer-${turn.id}`}>{turn.answer}</Body>
@@ -333,4 +366,26 @@ export function AssistantScreen() {
       </View>
     </KeyboardAvoidingView>
   );
+}
+
+function proposalFieldLabel(key: string): string {
+  const keys: Record<string, string> = {
+    amount: 'ai.tool_field_amount',
+    categoryName: 'ai.tool_field_category',
+    type: 'ai.tool_field_type',
+    accountName: 'ai.tool_field_account',
+    dayKey: 'ai.tool_field_date',
+    description: 'ai.tool_field_description',
+    name: 'ai.tool_field_workout',
+    durationMinutes: 'ai.tool_field_duration',
+    calories: 'ai.tool_field_calories',
+  };
+  return t(keys[key] as never);
+}
+
+function proposalFieldValue(key: string, value: unknown, kind?: 'transaction' | 'workout'): string {
+  if (key === 'type' && kind === 'transaction') {
+    return t(value === 'income' ? 'finance.kind_income' : 'finance.kind_expense');
+  }
+  return String(value);
 }

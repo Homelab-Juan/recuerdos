@@ -20,10 +20,28 @@ const state = vi.hoisted(() => ({
   workouts: [{ day: '2026-03-09', seconds: 2700 }, { day: '2026-03-02', seconds: 1800 }],
   spend: [] as { day: string; total: number }[],
   failFor: null as string | null,
+  accounts: [{ id: 'account-1', userId: 'user-1', name: 'Cash', currency: 'EUR', currentBalance: 100 }],
+  categories: [{ id: 'category-1', userId: 'user-1', name: 'Food' }],
 }));
 
 vi.mock('@/lib/auth', () => ({
   useAuthState: () => ({ userId: 'user-1' as never, isLoading: false, isAuthenticated: true, isSignedOut: false }),
+}));
+
+vi.mock('@/lib/repositories/finance/accountRepository', () => ({
+  accountRepository: { list: vi.fn(async (userId: string) => state.accounts.filter((account) => account.userId === userId)) },
+}));
+vi.mock('@/lib/repositories/finance/categoryRepository', () => ({
+  categoryRepository: { list: vi.fn(async (userId: string) => state.categories.filter((category) => category.userId === userId)) },
+}));
+vi.mock('@/lib/repositories/finance/transactionRepository', () => ({
+  transactionRepository: { create: vi.fn(async () => ({ id: 'transaction-1' })) },
+}));
+vi.mock('@/lib/repositories/fitness/workoutRepository', () => ({
+  workoutRepository: {
+    importWorkout: vi.fn(async (_userId: string, data: { name: string; dayKey: string }) => ({ data: { id: 'workout-1', ...data } })),
+    listWorkouts: vi.fn(async () => []),
+  },
 }));
 
 vi.mock('@/lib/kvStore', () => ({
@@ -130,6 +148,8 @@ beforeEach(() => {
   state.failFor = null;
   state.workouts = [{ day: '2026-03-09', seconds: 2700 }, { day: '2026-03-02', seconds: 1800 }];
   state.spend.length = 0;
+  state.accounts = [{ id: 'account-1', userId: 'user-1', name: 'Cash', currency: 'EUR', currentBalance: 100 }];
+  state.categories = [{ id: 'category-1', userId: 'user-1', name: 'Food' }];
 });
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -307,4 +327,32 @@ describe('askQuestion — failures stay honest', () => {
     const { turn } = await run('qwertyuiop asdfghjkl');
     expect(turn.engine?.reason).toBe(t('ai.engine_no_model_answer'));
   });
+});
+
+describe('askQuestion — validated tools', () => {
+  it('returns a transaction proposal without writing before confirmation', async () => {
+    const provider = {
+      ...modelProvider(''),
+      async generateText() {
+        return '[TOOL_CALL]{"name":"addTransaction","arguments":{"amount":5,"category":"Food","description":"Coffee","type":"expense"}}[/TOOL_CALL]';
+      },
+    };
+    const state0: Conversation = { ...initialConversation, turns: [] };
+    await askQuestion(
+      'Add an expense of 5 for coffee in Food',
+      { userId: 'user-1' as never, now: NOW, provider },
+      { dispatch: (action) => Object.assign(state0, conversationReducer(state0, action)) },
+    );
+
+    const turn = state0.turns[0]!;
+    expect(turn.toolProposal).toMatchObject({
+      name: 'addTransaction',
+      kind: 'transaction',
+      values: { amount: 5, categoryName: 'Food', accountName: 'Cash', description: 'Coffee' },
+    });
+    const { transactionRepository } = await import('@/lib/repositories/finance/transactionRepository');
+    expect(transactionRepository.create).not.toHaveBeenCalled();
+    expect(state.queries).toHaveLength(0);
+  });
+
 });

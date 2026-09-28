@@ -101,6 +101,7 @@ type WllamaLike = {
     stream: true;
     max_tokens?: number;
     temperature?: number;
+    signal?: AbortSignal;
   }): Promise<AsyncIterable<{ choices: Array<{ delta: { content?: string } }> }>>;
 };
 
@@ -249,19 +250,20 @@ export async function unloadWebModel(): Promise<void> {
  * Returns null when no model is selected or loaded, so the caller degrades to
  * the deterministic planner rather than reporting a failure.
  */
-export async function createWebEngine(): Promise<((prompt: string) => AsyncIterable<string>) | null> {
+export async function createWebEngine(): Promise<((prompt: string, options?: { signal?: AbortSignal }) => AsyncIterable<string>) | null> {
   const modelId = await getSelectedModelId();
   if (!modelId) return null;
 
   const wllama = await getWllama();
   if (!wllama || !wllama.isModelLoaded()) return null;
 
-  return async function* complete(prompt: string): AsyncIterable<string> {
+  return async function* complete(prompt: string, options?: { signal?: AbortSignal }): AsyncIterable<string> {
     const stream = await wllama!.createChatCompletion({
       messages: [{ role: 'user', content: prompt }],
       stream: true,
       max_tokens: 1024,
       temperature: 0.2,
+      signal: options?.signal,
     });
 
     for await (const chunk of stream) {
@@ -275,7 +277,7 @@ export async function createWebEngine(): Promise<((prompt: string) => AsyncItera
  * Factory for the provider seam. Registered once at app start (web only) via
  * `registerWebProvider('wllama', createWllamaProviderFactory())`.
  */
-export async function createWllamaProviderFactory(): Promise<() => Promise<((prompt: string) => AsyncIterable<string>) | null>> {
+export async function createWllamaProviderFactory(): Promise<() => Promise<((prompt: string, options?: { signal?: AbortSignal }) => AsyncIterable<string>) | null>> {
   return createWebEngine;
 }
 

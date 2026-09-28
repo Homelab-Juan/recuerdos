@@ -61,6 +61,17 @@ vi.mock('nativewind', () => ({
   vars: (variables: Record<string, string | number>) => variables,
   VariableContextProvider: MockVariableContextProvider,
 }));
+vi.mock('react-native-reanimated', () => {
+  const passthrough = (component: unknown) => component;
+  return {
+    __esModule: true,
+    default: { createAnimatedComponent: passthrough, View: 'View' },
+    createAnimatedComponent: passthrough,
+    useAnimatedStyle: () => ({}),
+    useSharedValue: (value: unknown) => ({ value }),
+    withTiming: (value: unknown) => value,
+  };
+});
 
 const setStringAsyncMock = vi.fn(async (_text: string) => true);
 vi.mock('expo-clipboard', () => ({ setStringAsync: (text: string) => setStringAsyncMock(text) }));
@@ -71,6 +82,8 @@ vi.mock('expo-router', () => ({ useRouter: () => ({ push: pushMock }) }));
 const askMock = vi.fn();
 const refineMock = vi.fn();
 const resetMock = vi.fn();
+const confirmToolProposalMock = vi.fn();
+const cancelToolProposalMock = vi.fn();
 let conversation: Conversation = { turns: [], busy: false, providerLabel: 'rules' };
 
 vi.mock('../hooks/useAssistant', () => ({
@@ -79,6 +92,8 @@ vi.mock('../hooks/useAssistant', () => ({
     ask: askMock,
     refine: refineMock,
     reset: resetMock,
+    confirmToolProposal: confirmToolProposalMock,
+    cancelToolProposal: cancelToolProposalMock,
     busy: conversation.busy,
     engine: { id: 'rules', kind: 'rules', label: 'On-device rules', scope: 'none', available: true },
   }),
@@ -204,6 +219,8 @@ beforeEach(() => {
   askMock.mockReset();
   refineMock.mockReset();
   resetMock.mockReset();
+  confirmToolProposalMock.mockReset();
+  cancelToolProposalMock.mockReset();
   setStringAsyncMock.mockClear();
   withTurns([]);
 });
@@ -382,6 +399,27 @@ describe('AssistantScreen — the engine indicator', () => {
 });
 
 describe('AssistantScreen — turn affordances', () => {
+  it('previews a write and waits for explicit confirmation or discard', () => {
+    withTurns([turn({
+      id: 'proposal',
+      kind: 'data',
+      answer: t('ai.tool_proposal_ready'),
+      toolProposal: {
+        name: 'addTransaction',
+        kind: 'transaction',
+        values: { amount: 5, categoryName: 'Food', type: 'expense', accountName: 'Cash', dayKey: '2026-09-28', description: 'Coffee' },
+      },
+    })]);
+    const view = render();
+
+    expect(view.find('ai-tool-proposal-proposal')).not.toBeNull();
+    expect(view.find('ai-tool-confirm-proposal')?.props.accessibilityLabel).toBe(t('ai.tool_confirm'));
+    expect(view.find('ai-tool-cancel-proposal')?.props.accessibilityLabel).toBe(t('ai.tool_cancel'));
+    expect(confirmToolProposalMock).not.toHaveBeenCalled();
+    expect(cancelToolProposalMock).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
   it('copies the generated view as text', async () => {
     withTurns([
       turn({

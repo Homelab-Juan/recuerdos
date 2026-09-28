@@ -60,6 +60,8 @@ export type InferenceProvider = {
    * generation is a validation failure, never a data leak.
    */
   generateQuery(question: string, ctx: PlanContext): Promise<GeneratedQuery>;
+  /** Optional general text completion, enabled only for tool-capable engines. */
+  generateText?(prompt: string, options?: { signal?: AbortSignal }): Promise<string>;
 };
 
 const SQL_SYSTEM_PROMPT = [
@@ -108,7 +110,7 @@ export function createModelProvider(options: {
   label: string;
   available: boolean;
   unavailableReason?: string;
-  complete: (prompt: string) => Promise<string>;
+  complete: (prompt: string, options?: { signal?: AbortSignal }) => Promise<string>;
 }): InferenceProvider {
   return {
     id: options.id,
@@ -130,6 +132,11 @@ export function createModelProvider(options: {
       const sql = extractSql(raw);
       if (!sql) throw new Error('The model did not return a query.');
       return { sql };
+    },
+    async generateText(prompt, callOptions) {
+      if (!options.available) throw new Error(options.unavailableReason ?? 'Model unavailable.');
+      if (callOptions?.signal?.aborted) throw new Error('aborted');
+      return options.complete(prompt, callOptions);
     },
   };
 }
@@ -195,7 +202,7 @@ async function resolveNativeProvider(): Promise<InferenceProvider | null> {
       id: 'llama-rn',
       label: driver.manifest.displayName,
       available: true,
-      complete: async (prompt) => runDriverChat(driver, prompt),
+        complete: async (prompt, callOptions) => runDriverChat(driver, prompt, callOptions?.signal),
     });
   } catch {
     return null;
@@ -217,9 +224,9 @@ async function resolveWebProvider(): Promise<InferenceProvider | null> {
       id: 'wllama',
       label: 'On-device model (WASM)',
       available: true,
-      complete: async (prompt) => {
+      complete: async (prompt, callOptions) => {
         let text = '';
-        for await (const chunk of engine(prompt)) {
+        for await (const chunk of engine(prompt, callOptions)) {
           text += chunk;
         }
         return text;
@@ -230,7 +237,7 @@ async function resolveWebProvider(): Promise<InferenceProvider | null> {
   }
 }
 
-type WebEngine = (prompt: string) => AsyncIterable<string>;
+type WebEngine = (prompt: string, options?: { signal?: AbortSignal }) => AsyncIterable<string>;
 const webProviderRegistry = new Map<string, () => Promise<WebEngine | null>>();
 
 /**
@@ -303,8 +310,9 @@ export function unconfiguredCloudProvider(): InferenceProvider {
 async function runDriverChat(
   driver: { chat: (messages: ChatMessage[], options?: { stream?: boolean; signal?: AbortSignal }) => AsyncIterable<string> | Promise<string> },
   prompt: string,
+  signal?: AbortSignal,
 ): Promise<string> {
-  const result = driver.chat([{ role: 'user', content: prompt }], { stream: false });
+  const result = driver.chat([{ role: 'user', content: prompt }], { stream: false, signal });
   if (typeof result === 'string') return result;
 
   let text = '';

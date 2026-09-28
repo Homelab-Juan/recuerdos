@@ -918,8 +918,8 @@ describe('privacy posture', () => {
     expect(state.pushed).toEqual(['/settings/user?tab=models']);
   });
 
-  it('is honest that model downloads are not available on web', async () => {
+  it('does not claim web model downloads are unavailable', async () => {
     const view = await render();
-    expect(view.find('ai-models-web-note')).not.toBeNull();
+    expect(view.find('ai-models-web-note')).toBeNull();
   });
 });

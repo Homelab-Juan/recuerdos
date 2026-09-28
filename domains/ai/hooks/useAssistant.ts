@@ -49,6 +49,7 @@ import {
   type TurnEngine,
 } from './conversationState';
 import type { InferenceProvider } from '@/lib/ai/v2/providers';
+import { commitToolProposal, executeToolCall, formatToolResult, formatToolsPrompt, listTools, parseToolCalls } from '@/lib/ai/v2/tools/index';
 import { canReuseSqlDirectly, routeTurn, type TurnRoute } from '@/domains/ai/assistant/routing';
 import { suggestionsForTurn } from '@/domains/ai/assistant/suggestions';
 import {
@@ -182,6 +183,13 @@ async function persistNote(
 
 type DataResult =
   | { ok: true; spec: ViewSpec; sql: string; engine: EngineDescriptor; intent: string }
+  | {
+      ok: true;
+      answer: string;
+      engine: EngineDescriptor;
+      intent: string;
+      toolProposal?: NonNullable<ChatTurn['toolProposal']>;
+    }
   | { ok: false; error: string; engine: EngineDescriptor; intent?: string };
 
 type SpecBuilder = (rows: QueryResultRow[], ctx: PlanContext) => ViewSpec;
@@ -271,6 +279,14 @@ async function synthesize(
   }
 
   const kind = kindOfProvider(provider);
+  if (provider.generateText && provider.available) {
+    const toolIntent = /\b(add|create|record|log|register|anota|añade|agrega|registra|apunta|balance|transactions|workouts|saldo|movimientos|entrenamientos)\b/i.test(question);
+    if (toolIntent) {
+      const toolResult = await runToolConversation(question, provider, options);
+      if (toolResult) return toolResult;
+    }
+  }
+
   const generated = await provider.generateQuery(question, ctx).catch(() => null);
 
   // `rulesOnlyProvider` answers with an empty statement rather than refusing, so
@@ -303,6 +319,82 @@ async function synthesize(
     engine: describeProvider(provider, kind),
     intent: 'model',
   };
+}
+
+type ToolConversationResult = DataResult | null;
+
+async function runToolConversation(
+  question: string,
+  provider: InferenceProvider,
+  options: AskOptions,
+): Promise<ToolConversationResult> {
+  if (!provider.generateText) return null;
+  const toolDefinitions = listTools();
+  const protocol = formatToolsPrompt(toolDefinitions);
+  const userId = options.userId;
+  let prompt = [
+    'You are Recuerdos, a personal tracker assistant. Use the user\'s language.',
+    'Never claim an action succeeded unless a tool result confirms it.',
+    'A write tool only proposes an action. The user must confirm the preview before any write occurs.',
+    protocol,
+    '',
+    `User request: ${question}`,
+  ].join('\n');
+
+  let toolExecuted = false;
+  for (let round = 0; round < 3; round += 1) {
+    if (options.signal?.aborted) return { ok: false, error: t('ai.tool_cancelled'), engine: describeProvider(provider, kindOfProvider(provider)), intent: 'tool' };
+    const raw = await provider.generateText(prompt, { signal: options.signal }).catch(() => null);
+    if (!raw) return null;
+    const parsed = parseToolCalls(raw);
+    const call = parsed.toolCalls[0];
+    if (!call) {
+      const answer = parsed.text.trim();
+      return toolExecuted && answer
+        ? { ok: true, answer, engine: describeProvider(provider, kindOfProvider(provider)), intent: 'tool' }
+        : null;
+    }
+
+    const result = await executeToolCall(call, { userId });
+    toolExecuted = true;
+    if (!result.ok) {
+      prompt = [
+        prompt,
+        '',
+        formatToolResult(call, result),
+        '',
+        'The tool did not run. Explain the issue or ask the user a clarifying question in their language. Do not claim success.',
+      ].join('\n');
+      if (round === 2) {
+        return { ok: true, answer: t('ai.tool_failed'), engine: describeProvider(provider, kindOfProvider(provider)), intent: 'tool' };
+      }
+      continue;
+    }
+
+    const data = result.data as { proposal?: { kind: 'transaction' | 'workout'; values: Record<string, unknown> } };
+    if (data?.proposal) {
+      const proposal = { name: call.name, kind: data.proposal.kind, values: data.proposal.values };
+      return {
+        ok: true,
+        answer: t('ai.tool_proposal_ready'),
+        engine: describeProvider(provider, kindOfProvider(provider)),
+        intent: 'tool',
+        toolProposal: proposal,
+      };
+    }
+
+    prompt = [
+      prompt,
+      '',
+      formatToolResult(call, result),
+      '',
+      'Now answer the user briefly using only the tool result. Do not call another tool.',
+    ].join('\n');
+    if (round === 2) {
+      return { ok: true, answer: formatToolResult(call, result), engine: describeProvider(provider, kindOfProvider(provider)), intent: 'tool' };
+    }
+  }
+  return null;
 }
 
 async function runData(
@@ -365,7 +457,11 @@ export async function askQuestion(
 
   // 1. Follow-up resolution, 2. conversational intent — both decided in one pure
   //    call so the precedence between the layers is assertable on its own.
-  const route = routeTurn({ question, history, now, locale });
+  const routed = routeTurn({ question, history, now, locale });
+  const isActionRequest = /\b(add|create|record|log|register|anota|añade|agrega|registra|apunta|guarda|balance|transactions|workouts|saldo|movimientos|entrenamientos)\b/i.test(question);
+  const route: TurnRoute = isActionRequest
+    ? { kind: 'data', dataQuestion: question, intent: null, wantsReply: false, followUp: null }
+    : routed;
   const ctx: PlanContext = { userId: String(options.userId), now, locale, question };
   const startedAt = Date.now();
 
@@ -428,6 +524,23 @@ export async function askQuestion(
   if (!data.ok) {
     dispatch({ type: 'update', id: turn.id, patch: { ...patch, status: 'error', error: data.error } });
     return { ...turn, ...patch };
+  }
+
+  if ('answer' in data) {
+    dispatch({
+      type: 'update',
+      id: turn.id,
+      patch: {
+        ...patch,
+        status: 'idle',
+        kind: 'data',
+        answer: data.answer,
+        intent: data.intent,
+        source: 'model',
+        ...(data.toolProposal ? { toolProposal: data.toolProposal } : {}),
+      },
+    });
+    return { ...turn, ...patch, answer: data.answer, ...(data.toolProposal ? { toolProposal: data.toolProposal } : {}) };
   }
 
   dispatch({
@@ -584,6 +697,7 @@ export function useAssistant() {
   const { userId } = useAuthState();
   const [state, dispatch] = useReducer(conversationReducer, initialConversation);
   const inFlight = useRef<AbortController | null>(null);
+  const committingToolIds = useRef(new Set<string>());
   const [engine, setEngine] = useState<EngineDescriptor | null>(null);
 
   // A new turn supersedes any in-flight one; the previous query is aborted so a
@@ -661,6 +775,48 @@ export function useAssistant() {
     [state.turns],
   );
 
+  const confirmToolProposal = useCallback(async (turnId: string) => {
+    if (!userId || committingToolIds.current.has(turnId)) return;
+    const turn = state.turns.find((candidate) => candidate.id === turnId);
+    if (!turn?.toolProposal) return;
+    committingToolIds.current.add(turnId);
+    dispatch({ type: 'busy', busy: true });
+    dispatch({ type: 'update', id: turnId, patch: { status: 'querying', toolResult: undefined } });
+    try {
+    const result = await commitToolProposal(
+      turn.toolProposal.name,
+      turn.toolProposal.values,
+      { userId },
+    );
+      dispatch({
+        type: 'update',
+        id: turnId,
+        patch: {
+          status: 'idle',
+          ...(result.ok ? { toolProposal: undefined } : {}),
+          toolResult: {
+            ok: result.ok,
+            message: result.ok ? t('ai.tool_saved') : t('ai.tool_failed'),
+          },
+        },
+      });
+    } finally {
+      committingToolIds.current.delete(turnId);
+      dispatch({ type: 'busy', busy: false });
+    }
+  }, [state.turns, userId]);
+
+  const cancelToolProposal = useCallback((turnId: string) => {
+    dispatch({
+      type: 'update',
+      id: turnId,
+      patch: {
+        toolProposal: undefined,
+        toolResult: { ok: false, message: t('ai.tool_cancelled') },
+      },
+    });
+  }, []);
+
   const reset = useCallback(() => {
     abortInFlight();
     dispatch({ type: 'reset' });
@@ -683,5 +839,5 @@ export function useAssistant() {
 
   useEffect(() => () => abortInFlight(), [abortInFlight]);
 
-  return { conversation: state, ask, refine, reset, busy: state.busy, engine };
+  return { conversation: state, ask, refine, reset, confirmToolProposal, cancelToolProposal, busy: state.busy, engine };
 }

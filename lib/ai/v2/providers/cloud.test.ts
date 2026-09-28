@@ -373,6 +373,34 @@ describe('createCloudProvider — generateQuery', () => {
   });
 });
 
+describe('createCloudProvider — generateText tool protocol', () => {
+  it('returns a protocol string from the strict JSON response envelope', async () => {
+    const fetchImpl = respondWith(() => jsonResponse(openAiBody(JSON.stringify({
+      response: '[TOOL_CALL]{"name":"getBalance","arguments":{}}[/TOOL_CALL]',
+    }))));
+    vi.stubGlobal('fetch', fetchImpl);
+
+    const result = await provider().generateText!('Use getBalance.');
+
+    expect(result).toContain('[TOOL_CALL]');
+    expect(sentPrompt()).toContain('single string property named response');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('passes abort signals and retries invalid response envelopes', async () => {
+    const controller = new AbortController();
+    const fetchImpl = respondWith(
+      () => jsonResponse(openAiBody('{"wrong":"shape"}')),
+      () => jsonResponse(openAiBody('{"response":"plain answer"}')),
+    );
+    vi.stubGlobal('fetch', fetchImpl);
+
+    await expect(provider().generateText!('Read tools.', { signal: controller.signal })).resolves.toBe('plain answer');
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.init.signal).toBe(controller.signal);
+  });
+});
+
 // ── generateViewSpec ──────────────────────────────────────────────────────────
 
 describe('createCloudProvider — generateViewSpec', () => {

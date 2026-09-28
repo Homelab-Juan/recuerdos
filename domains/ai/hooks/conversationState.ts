@@ -68,6 +68,13 @@ export type ChatTurn = {
   followUp?: { transforms: string[]; sqlTransforms: string[]; reusedSql: boolean } | null;
   /** Follow-up chips derived from what this turn could actually be asked next. */
   suggestions?: Suggestion[];
+  /** A repository-backed action waiting for an explicit user confirmation. */
+  toolProposal?: {
+    name: string;
+    kind: 'transaction' | 'workout';
+    values: Record<string, unknown>;
+  };
+  toolResult?: { ok: boolean; message: string };
 };
 
 export type Conversation = {

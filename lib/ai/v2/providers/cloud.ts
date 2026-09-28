@@ -605,6 +605,8 @@ export type CloudProvider = Omit<InferenceProvider, 'generateQuery'> & {
     options?: CloudCallOptions,
   ): Promise<GeneratedQuery>;
   generateViewSpec(request: CloudViewRequest, options?: CloudCallOptions): Promise<ViewSpec>;
+  /** General text completion used by the validated assistant tool protocol. */
+  generateText?(prompt: string, options?: CloudCallOptions): Promise<string>;
 };
 
 type CompletionRequest = {
@@ -728,6 +730,12 @@ export function createCloudProvider(
 
   const sqlSchemas = { openai: SQL_JSON_SCHEMA, gemini: GEMINI_SQL_JSON_SCHEMA };
   const viewSchemas = { openai: VIEW_JSON_SCHEMA, gemini: GEMINI_VIEW_JSON_SCHEMA };
+  const textSchema: JsonSchema = {
+    type: 'object',
+    properties: { response: { type: 'string' } },
+    required: ['response'],
+  };
+  const textSchemas = { openai: textSchema, gemini: textSchema };
 
   return {
     id: `cloud:${config.id}`,
@@ -773,6 +781,21 @@ export function createCloudProvider(
         const parsed = parseViewSpec(unwrapSpecEnvelope(readJson(raw)));
         if (!parsed.ok) throw new CloudProviderError('invalid_spec', { issues: parsed.issues });
         return parsed.spec;
+      });
+    },
+
+  async generateText(prompt, callOptions) {
+      const signal = callOptions?.signal ?? options.signal;
+      return withRetry(signal, async () => {
+        const raw = await complete({
+          system: 'Follow the provided tool protocol exactly. Return a JSON object with a single string property named response. Put the complete protocol response in that string.',
+          user: prompt,
+          schema: textSchemas,
+          signal,
+        });
+        const parsed = z.object({ response: z.string() }).safeParse(readJson(raw));
+        if (!parsed.success) throw new CloudProviderError('bad_response');
+        return parsed.data.response;
       });
     },
   };

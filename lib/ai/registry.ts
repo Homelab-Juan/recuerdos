@@ -1,5 +1,6 @@
 import { Paths, File, Directory, DownloadTask } from 'expo-file-system';
 import type { DownloadPauseState } from 'expo-file-system';
+import { Platform } from 'react-native';
 import { getStringItem, setStringItem, removeItem } from '@/lib/kvStore';
 import { MODEL_CATALOG, GEMMA_4_E2B_MANIFEST } from './catalog';
 import type { ModelFile, ModelManifest } from './types';
@@ -115,6 +116,10 @@ export function setDefaultModel(manifestId: string): void {
 }
 
 export async function deleteModel(manifestId: string): Promise<void> {
+  // Browser models are managed by the wllama provider, which caches them in
+  // OPFS. This registry is for native llama.rn files only.
+  if (Platform.OS === 'web') return;
+
   const manifest = MODEL_CATALOG.find((m) => m.id === manifestId);
   if (!manifest) return;
   for (const file of manifest.files) {
@@ -158,6 +163,10 @@ export async function downloadModel(
   signal?: AbortSignal,
   savedState?: ActiveDownloadMeta | null,
 ): Promise<void> {
+  if (Platform.OS === 'web') {
+    throw new Error('Native model downloads are unavailable on web. Use the web model manager.');
+  }
+
   const totalBytes = manifest.files.reduce((sum, f) => sum + f.sizeBytes, 0);
   const startFileIndex = savedState?.fileIndex ?? 0;
   // Only count fully completed files as base — the resumed task's onProgress
@@ -282,6 +291,10 @@ function hfUrl(file: ModelFile): string {
 export async function fileExists(
   filename: string,
 ): Promise<string | null> {
+  // Web models live in the wllama-managed OPFS cache and are not addressable
+  // as native filesystem URIs.
+  if (Platform.OS === 'web') return null;
+
   const file = new File(getModelsDir(), filename);
   return file.exists ? file.uri : null;
 }

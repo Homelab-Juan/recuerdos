@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
 import { Body, Button, Caption, Micro, ThemedCard } from '@/shared/ui/components';
+import { WebModelSection } from '@/domains/ai/settings/WebModelSection';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
@@ -27,7 +28,7 @@ function formatBytes(bytes: number): string {
 }
 
 export function ModelManagementSection() {
-  if (Platform.OS === 'web') return null;
+  if (Platform.OS === 'web') return <WebModelSection />;
 
   const { colors, tokens } = useTheme();
   const { showConfirm } = useConfirm();
