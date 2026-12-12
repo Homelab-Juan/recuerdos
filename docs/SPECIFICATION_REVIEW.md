@@ -129,6 +129,25 @@ All other U-items are unchanged. Next: finance-core (roadmap
 Milestone 5), whose domain authorization must build on — not merge
 into — the household roles implemented in M6.
 
+## 3b. M7 addendum (2026-12-12) — finance-core decisions (ADR 0009)
+
+M7 (roadmap Milestone 5) implements the finance core on the M6 principal
+seam. Resolved by ADR 0009 (normative record alongside OpenAPI):
+
+| ID | Resolution |
+|---|---|
+| U-1 | **Closed.** Equal shared access: any active member RWD shared records; owner/member role grants no extra finance rights. Void/archive only — no hard delete of financial history. |
+| U-2 | **Closed.** Signed `amountMinor` relative to the account: positive = in, negative = out; zero invalid; per-type sign rules in ADR 0009 D2. |
+| U-3 | **Deferred.** Budgets are out of M7 scope (model in DOMAIN_MODEL §4.6 stands); no budget tables/endpoints ship. Revisit after M7/M8. |
+| U-5 | **Closed.** Account types v1: `checking \| savings \| cash` (asset accounts only; liability/valuation types excluded until their balance semantics are designed). |
+| U-6 | **Closed for v1.** Single household currency EUR; cross-currency/FX deferred. Amounts still carry explicit currency codes. |
+| U-7 | **Closed.** Currency exponent is a pinned in-code table property (EUR = 2); no new dependency. |
+| U-8 | **Narrowed.** Households gain a `timezone` column (default `UTC`); `transaction_date` stays date-only. Per-user override remains open. |
+| U-16 | **Adopted for finance lists.** Cursor pagination (default limit 50, max 200) on transactions. |
+| U-9/U-17/U-18/U-19/U-26 | **Unchanged.** Attachments, retention horizons, offline working-set sizes, logout-with-pending and export formats remain with their milestones (6/7/11). |
+
+All other U-items are unchanged.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

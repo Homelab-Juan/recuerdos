@@ -13,6 +13,7 @@ index must not drift from it (update both in the same commit).
 | [0006](docs/decisions/0006-authentication-and-session-architecture.md) | Opaque server-side SQLite sessions + Argon2id + CSRF; no JWT (v1), external IdP deferred; `X-Poc-Principal` eliminated from production | Accepted (M6 implemented) |
 | [0007](docs/decisions/0007-server-authoritative-privacy-and-authorization.md) | Server-derived visibility, scoped queries, single-leg transfer projection, existence hiding | Accepted (invariant) |
 | [0008](docs/decisions/0008-offline-operation-and-conflict-model.md) | Durable outbox, idempotency, retry classification, optimistic concurrency, no LWW, principal-scoped namespaces | Accepted (principles) |
+| [0009](docs/decisions/0009-finance-core-domain-decisions.md) | Finance core: equal shared rights (U-1), signed integer minor units + EUR exponent table (U-2/U-7), asset account types (U-5), single-currency v1 (U-6), atomic transfers with hidden association, shared categories/scoped payees, online-only M7, budgets deferred (U-3) | Accepted (M7) |
 
 No ADR currently records a rejected major technology beyond the
 alternatives sections inside these files (PostgreSQL, Redis/brokers,
