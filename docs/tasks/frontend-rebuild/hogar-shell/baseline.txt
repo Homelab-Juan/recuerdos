@@ -1,6 +1,0 @@
-convex/tests/transactionTime.test.ts
-domains/finance/hooks/transactionInvalidationScopes.test.ts
-domains/workouts/components/DayStripDatePicker.test.ts
-lib/db/schema/syncLogs.schema.test.ts
-lib/sync/syncIdMap.test.ts
-shared/ui/components/Skeleton.test.tsx
