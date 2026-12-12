@@ -11,10 +11,13 @@
   `make check` / `make cross` / `make litestream-poc`. M5 (2026-12-12)
   re-verified the desktop baseline (`make check` pass; PoC e2e 4/4 — the
   slice-2 debug spec has since been removed; `make cross` pass) and
-  recorded the real-device iOS gate as **NOT RUN** (no physical iPhone
-  available; no simulator substituted) with an exact manual runbook:
-  [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md).
-  Device tests remain **not run** until that gate executes. CI
+  recorded the real-device iOS gate (initially **NOT RUN** in the agent
+  environment, no simulator substituted), then the owner executed the
+  core scenarios on a physical iPhone against a test deployment —
+  **PASS** (install/persist, offline-pending truthfulness,
+  offline-create→reconnect sync, server-corroborated exactly-once);
+  formal D/E/F/G/H scenarios remain **not run**:
+  [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md). CI
   (`.github/workflows/ci.yml`) runs web typecheck/lint/test/build, the
   PoC e2e job, and Go vet/test + amd64/arm64 CGO-free builds on push/PR.
 

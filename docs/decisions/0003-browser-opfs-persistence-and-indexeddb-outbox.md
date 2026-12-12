@@ -46,9 +46,11 @@ the offline executor persists its queue through a storage adapter.
   and principal isolation on desktop Chrome.
 - (−) **iOS is unverified** — OPFS availability, wa-sqlite worker/wasm
   loading under iOS CSP/SW, suspension and eviction are all unknown.
-  (M5, 2026-12-12: gate attempted and recorded `NOT RUN` — no device
-  available; desktop regression re-verified, no new iOS evidence either
-  way. See `docs/poc/ios-validation-report.md`. Status unchanged.)
+  (M5, 2026-12-12: owner executed core flows on a real iPhone against a
+  test deployment — install/persist, truthful offline-pending state, and
+  offline-create→reconnect sync all PASS, server-corroborated
+  exactly-once; formal D/E/F/G/H scenarios outstanding. See
+  `docs/poc/ios-validation-report.md` §13. Gate narrowed, not lifted.)
   If Milestone 3 fails, this ADR must be revisited (fallback options:
   reduced offline scope on iOS, different persistence per platform) —
   the server-side contract (API_CONTRACT) is unaffected either way.

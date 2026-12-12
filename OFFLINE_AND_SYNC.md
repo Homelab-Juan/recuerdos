@@ -51,11 +51,12 @@ Evidence: slice-2 report §§ Requirement results / Findings; Playwright
    under iOS Safari + Home Screen PWA (worker/wasm loading, suspension,
    eviction, offline launch) is entirely unverified. Desktop evidence
    does not transfer. **Offline reliability must not be treated as
-   complete until Milestone 3 passes.** (M5 attempt 2026-12-12: gate
-   `NOT RUN` — no physical iPhone in the execution environment; desktop
-   regression re-verified 4/4 e2e. Evidence and the exact manual runbook,
-   incl. the HTTPS secure-context prerequisite and the PoC's create-only
-   scope blocking the offline-edit scenario:
+   complete until Milestone 3 passes.** (M5 2026-12-12: initially `NOT RUN`
+   in the agent environment, then the owner executed the core flows on a
+   real iPhone against a test deployment — **PASS** for install/persist,
+   truthful offline-pending read, and offline-create → reconnect sync
+   (server-corroborated exactly-once); D/E/F/G/H formal scenarios remain
+   outstanding. Evidence and runbook:
    [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md).)
 6. CSP must keep `'wasm-unsafe-eval'` (wa-sqlite compilation) without
    `unsafe-eval`; the service worker must precache JS-referenced
@@ -222,6 +223,9 @@ Multi-tab follower promotion timing, iOS behaviour, storage-eviction
 survival, and any production latency/throughput figures are **unverified**.
 Milestone 3 (iOS device validation) and the finance-core offline tests
 (TESTING_STRATEGY) are the gates that convert this contract into evidence.
-M5 (2026-12-12) attempted the Milestone-3 gate and recorded it `NOT RUN`
-(no device available); the gate remains open — see
+M5 (2026-12-12): the Milestone-3 gate is **partially** satisfied — core
+iOS install/persistence/offline-create flows PASS on a real iPhone
+(owner-executed, server-corroborated); the remaining formal scenarios
+(offline edit, duplicate matrix, principal-switch-with-queue, SW-update
+lifecycle, storage failure/eviction) keep the gate open — see
 [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md).

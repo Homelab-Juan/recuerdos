@@ -1,9 +1,11 @@
 # M5 report — Real-device iOS PWA and offline persistence validation
 
-- **Status: GATE NOT RUN (`BLOCKED` — no physical iPhone available in the
-  execution environment).** No scenario below is marked `PASS` for iOS.
-  Desktop evidence was re-verified and is reported separately; it does not
-  transfer to iOS (OFFLINE_AND_SYNC §2.5, ADR 0003).
+- **Status: PARTIAL — core scenarios PASS on a real iPhone (owner-executed
+  against the §12 test deployment, server-corroborated); D/E/F/G/H formal
+  scenarios still outstanding.** Initially `NOT RUN` (no device in the
+  agent environment); §13 records the owner's real-device results.
+  Desktop evidence (§4) is reported separately and was not needed for the
+  iOS verdicts in §13 (OFFLINE_AND_SYNC §2.5, ADR 0003).
 - **Date:** 2026-12-12 · **Task naming:** "M5" here ≡ ROADMAP Milestone 3 /
   OFFLINE_AND_SYNC "Milestone 3" gate.
 - **Architecture verdict:** *unchanged and still gated.* No architectural
@@ -58,17 +60,17 @@ was upgraded in this milestone.
 
 | # | Scenario | iOS result | Notes |
 |---|---|---|---|
-| A | Installation + initial persistence (Add to Home Screen → launch → OPFS init → reload restore) | **NOT RUN** | No device. Desktop equivalent passes (slice-2 e2e) — not transferable. |
-| B | Offline read (Airplane Mode, force-close, relaunch, restored set, no false "fresh/synced" claim) | **NOT RUN** | No device. UI truthfulness on iOS unverified. |
-| C | Offline create (queue → force-close → offline relaunch → reconnect → exactly-once) | **NOT RUN** | No device. Desktop e2e + Go idempotency prove the server/client mechanics on Chrome only. |
+| A | Installation + initial persistence (Add to Home Screen → launch → OPFS init → reload restore) | **PASS (owner-reported, §13)** | Installed PWA launches; data survives close/reopen. |
+| B | Offline read (Airplane Mode, force-close, relaunch, restored set, no false "fresh/synced" claim) | **PASS (owner-reported, §13)** | Radios off: pending state shown truthfully (not claimed synced); reopening shows stored data. Force-close vs close not distinguished. |
+| C | Offline create (queue → force-close → offline relaunch → reconnect → exactly-once) | **PASS (owner-reported + server-corroborated, §13)** | Offline note queued as pending, synced on reconnect; server holds each test note exactly once. |
 | D | Offline edit (edit synced record offline → restart → reconnect → exactly one revision) | **NOT RUN — additionally BLOCKED by PoC scope** | The PoC is create-only: client has only `createPocNote` insert (`web/src/poc/store.ts`, `PocPanel.tsx` has no edit UI) and the server exposes only `GET`/`POST /api/v1/poc/notes` (`server/internal/pocnotes/http.go`) — there is no update path or `expectedRevision` handling anywhere to exercise, on any platform. Covering D requires first extending the PoC with an edit mutation (new stable mutation-fn name + server update endpoint); that is a product decision for the owner, not a validation fix, and was not improvised here. |
 | E | Duplicate/retry (same key+payload, same key+different payload, interrupted request, ack reconciliation, restart mid-request) | **NOT RUN on iOS** | Server semantics re-verified on desktop (§4): Go tests `TestIdempotentReplaySamePayload`, `TestSameKeyDifferentPayloadRejected`, `TestSameIDDifferentKeyRejected` pass. iOS reconnect/restart behaviour unverified. |
-| F | Principal isolation (A queued offline → switch to B → no visibility/replay as B → back to A recovers) | **NOT RUN on iOS** | Desktop e2e passes (see §4). iOS unverified. Header gating verified (§4.2). |
-| G | Service worker + lifecycle (foreground/background, close/reopen, network loss/restore, SW update, reload mid-sync, Safari↔PWA switching) | **NOT RUN** | No device. No background-sync claim is made; the only required guarantee (recovery when the app runs again) is exactly what remains unproven on iOS. |
+| F | Principal isolation (A queued offline → switch to B → no visibility/replay as B → back to A recovers) | **NOT RUN (formal)** | Owner also created notes as bob (server: bob's list contains only bob's notes — no alice leakage observed opportunistically, §13), but the offline-queue-switch sequence was not exercised. Desktop e2e passes (§4). Header gating verified (§4.2). |
+| G | Service worker + lifecycle (foreground/background, close/reopen, network loss/restore, SW update, reload mid-sync, Safari↔PWA switching) | **PARTIAL (owner-reported)** | Close/reopen + network loss/restore recovery confirmed (§13). SW update, reload-mid-sync, Safari↔PWA switching not exercised. No background-sync claim made. |
 | H | Storage failure + eviction (OPFS/IndexedDB init failure, persistence rejection, quota/write failure) | **NOT RUN on iOS** | Desktop init-failure behaviour was proven in slice 2 (banner + disabled form, requirement 10; code: `PocPanel.tsx` storage-error alert, form disabled until runtime exists). iOS init-failure, quota rejection and eviction behaviour are unverified; quota/eviction could not be reproduced safely in a disposable desktop profile either and must not be tested by damaging real browser storage. |
 
-No iOS failure was observed, because no iOS test was executed. Equally, no
-iOS behaviour is proven. "OUTSTANDING" ≠ "PASS".
+§13 records the owner's real-device execution against the §12 deployment;
+behaviours not exercised there remain `NOT RUN`. "OUTSTANDING" ≠ "PASS".
 
 ## 4. Desktop regression re-verification (2026-12-12, this attempt)
 
@@ -241,7 +243,7 @@ outbox restore, coordinator row sharing across tabs, server idempotency
 semantics, namespace pinning, `X-Poc-Principal` confined to
 `POC_DEV_MODE=1` routes, CGO-free amd64/arm64 builds.
 
-**Unverified (everything iOS):** Home Screen install/launch, OPFS +
+**Unverified at attempt time (superseded in part by §13):** Home Screen install/launch, OPFS +
 wa-sqlite worker/wasm under iOS CSP/SW, secure-context behaviour on the
 test origin, suspension/force-close survival in the installed PWA,
 offline launch, outbox delivery on reconnect from iOS, SW update
@@ -263,9 +265,10 @@ single unexplained failure would not be justified.
 
 ## 9. Remaining risks and recommended next milestone
 
-- The gate is still fully open: **do not commit to production offline
-  guarantees** (ROADMAP Milestone 7 already requires "3 passed (or scoped
-  per its outcome)").
+- The gate is **partially** satisfied (§13: core install/persistence/
+  offline-create flows pass on a real iPhone); D/E-formal/F-formal/G/H
+  remain open, so **do not yet commit to production offline guarantees**
+  (ROADMAP Milestone 7 requires "3 passed (or scoped per its outcome)").
 - Recommended sequence: (1) owner runs §6 with a physical iPhone and an
   HTTPS test origin (or provides device + operator); (2) owner decides
   the §5.2 edit-path question so scenario D is either coverable or
@@ -298,6 +301,41 @@ single unexplained failure would not be justified.
 **Not run:** every real-device iOS scenario A–H (no device); arm64 runtime
 execution; any simulator/WebKit substitute (deliberately not used as
 evidence); production deployment (out of scope).
+
+## 13. Owner-executed real-device results (2026-12-12, against §12 deployment)
+
+The owner ran the installed PWA on a physical iPhone (device model/iOS
+build not supplied — to be recorded if the gate is formally closed) and
+reported, verbatim in substance: *"working perfectly. Saving online
+works, turning off cellular and wifi shows and saving shows as pending
+and after connecting to wifi it synced too. Closing and opening the app
+has data stored too."*
+
+Server corroboration (agent query via the deployment API immediately
+after the report): alice holds `Hi` and `Offline test` **exactly once
+each** (plus the agent's deployment probe note); bob holds `Im bob` and
+`Offline test 2` exactly once each, with **no alice notes** in bob's list.
+
+Confirmed on the real installed iOS PWA:
+
+- **A** — Home Screen PWA launches; online save works; data survives
+  close/reopen (OPFS init + wa-sqlite work under iOS Safari/PWA).
+- **B** — With cellular + Wi-Fi off, data is shown and saves present as
+  **pending** (truthful offline state, not claimed synced); stored data
+  visible after reopening.
+- **C** — Offline-created note queued pending, then **synced on
+  reconnect**; server holds it exactly once (§4 idempotency path
+  exercised end-to-end from iOS).
+- **G (partial)** — close/reopen and network-loss/restore recovery work.
+
+Not exercised (remain `NOT RUN` formally): D (blocked — PoC create-only),
+E duplicate-key/interruption matrix, F offline-queue principal-switch
+sequence, G (SW update, reload-mid-sync, Safari↔PWA switch), H (storage
+failure/eviction/quota). Force-close vs close and Airplane Mode vs radios
+off were not distinguished in the report; device model/iOS build were not
+recorded. On this evidence the OPFS + IndexedDB-outbox architecture is
+**vindicated for the core iOS offline flows**; ADR 0003's gate narrows to
+the outstanding items above rather than the whole stack.
 
 ## 12. Addendum (2026-12-12, after the gate attempt): test deployment live
 
@@ -338,6 +376,5 @@ iPhone.
   accordingly). Acceptable only because the data is disposable test data
   on a throwaway database. **Remove `POC_DEV_MODE` (and ideally retire
   this deployment) when device testing ends.**
-- iOS scenarios A–H remain `NOT RUN` until the owner executes §6 against
-  this deployment; this addendum changes only the test environment's
-  availability, not any result.
+- At deployment time iOS scenarios A–H were still `NOT RUN`; the owner's
+  subsequent execution is recorded in §13.
