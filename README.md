@@ -6,37 +6,39 @@ A private, household-oriented, multi-domain PWA. Finance is the first domain; wo
 
 ## Start here
 
-1. [`PRODUCT.md`](PRODUCT.md) — product goals, users, boundaries and non-goals.
-2. [`ARCHITECTURE.md`](ARCHITECTURE.md) — system shape and selected technology direction.
-3. [`DOMAIN_MODEL.md`](DOMAIN_MODEL.md) — finance model and privacy-sensitive transfer behavior.
-4. [`SECURITY_AND_PRIVACY.md`](SECURITY_AND_PRIVACY.md) — authorization and threat model.
-5. [`OFFLINE_AND_SYNC.md`](OFFLINE_AND_SYNC.md) — TanStack DB persistence and offline mutation design.
-6. [`API_CONTRACT.md`](API_CONTRACT.md) — HTTP contract and mutation semantics.
-7. [`DEPLOYMENT_AND_OPERATIONS.md`](DEPLOYMENT_AND_OPERATIONS.md) — SQLite, Kubernetes, backups and recovery.
-8. [`AGENTS.md`](AGENTS.md) — mandatory working rules for coding agents.
-9. [`ROADMAP.md`](ROADMAP.md) — proof-of-concept gates and delivery sequence.
-10. [`prompts/BOOTSTRAP.md`](prompts/BOOTSTRAP.md) — first OpenCode prompt.
+1. [`ARCHITECTURE.md`](ARCHITECTURE.md) — system shape and selected technology direction.
+2. [`AGENTS.md`](AGENTS.md) — mandatory working rules for coding agents.
+3. [`docs/decisions/0001-bootstrap-scope-and-documentation-gap.md`](docs/decisions/0001-bootstrap-scope-and-documentation-gap.md) — bootstrap scope and verified package corrections.
+
+> **Documentation status (bootstrap correction, 2026-12-12):** at the clean-rebuild
+> commit `539f672a` this repository contained only `README.md`, `AGENTS.md`, and
+> `ARCHITECTURE.md`. The further specification documents listed below were
+> referenced but **not present on any branch**; see ADR 0001. They are planned
+> documents, not existing sources of truth, and their content must not be
+> invented by implication. The binding bootstrap requirements are in
+> `AGENTS.md`, `ARCHITECTURE.md`, and this README's constraints section.
 
 ## Documentation map
 
-| File | Purpose |
-|---|---|
-| `PRODUCT.md` | Vision, intended users, goals and non-goals |
-| `DESIGN.md` | Responsive PWA behavior, navigation and UX principles |
-| `ARCHITECTURE.md` | Application architecture, modules and technology choices |
-| `DOMAIN_MODEL.md` | Finance concepts, records and invariants |
-| `SECURITY_AND_PRIVACY.md` | Threat model, authorization, privacy boundaries and cache handling |
-| `OFFLINE_AND_SYNC.md` | TanStack DB, OPFS persistence, IndexedDB outbox and conflict handling |
-| `API_CONTRACT.md` | REST, SSE, idempotency, concurrency and error conventions |
-| `AI_ARCHITECTURE.md` | Model providers, typed tools and data-access rules |
-| `INTEGRATIONS.md` | GMVoice and future integration boundaries |
-| `DATA_GOVERNANCE.md` | Provenance, units, consent, retention, export and deletion |
-| `DEPLOYMENT_AND_OPERATIONS.md` | Container, Kubernetes, SQLite, Litestream and runbooks |
-| `TESTING_STRATEGY.md` | Functional, security, offline, integration and recovery tests |
-| `ROADMAP.md` | Ordered milestones and acceptance gates |
-| `REFERENCES.md` | Official technical references checked during architecture preparation |
-| `DECISIONS.md` | Summary of accepted and provisional architecture decisions |
-| `docs/decisions/*.md` | Individual architecture decision records (ADRs) |
+| File | Purpose | Status |
+|---|---|---|
+| `ARCHITECTURE.md` | Application architecture, modules and technology choices | Present |
+| `AGENTS.md` | Mandatory working rules for coding agents | Present |
+| `docs/decisions/*.md` | Individual architecture decision records (ADRs) | Present (0001) |
+| `PRODUCT.md` | Vision, intended users, goals and non-goals | Planned — not yet authored |
+| `DESIGN.md` | Responsive PWA behavior, navigation and UX principles | Planned — not yet authored |
+| `DOMAIN_MODEL.md` | Finance concepts, records and invariants | Planned — not yet authored |
+| `SECURITY_AND_PRIVACY.md` | Threat model, authorization, privacy boundaries and cache handling | Planned — not yet authored |
+| `OFFLINE_AND_SYNC.md` | TanStack DB, OPFS persistence, IndexedDB outbox and conflict handling | Planned — not yet authored |
+| `API_CONTRACT.md` | REST, SSE, idempotency, concurrency and error conventions | Planned — not yet authored |
+| `AI_ARCHITECTURE.md` | Model providers, typed tools and data-access rules | Planned — not yet authored |
+| `INTEGRATIONS.md` | GMVoice and future integration boundaries | Planned — not yet authored |
+| `DATA_GOVERNANCE.md` | Provenance, units, consent, retention, export and deletion | Planned — not yet authored |
+| `DEPLOYMENT_AND_OPERATIONS.md` | Container, Kubernetes, SQLite, Litestream and runbooks | Planned — not yet authored |
+| `TESTING_STRATEGY.md` | Functional, security, offline, integration and recovery tests | Planned — not yet authored |
+| `ROADMAP.md` | Ordered milestones and acceptance gates | Planned — not yet authored |
+| `REFERENCES.md` | Official technical references checked during architecture preparation | Planned — not yet authored |
+| `DECISIONS.md` | Summary of accepted and provisional architecture decisions | Planned — not yet authored |
 
 ## Current architecture in one sentence
 
@@ -59,4 +61,15 @@ Accepted direction is recorded in ADRs. Choices involving current release-candid
 
 ## Bootstrap
 
-Use the first prompt in [`prompts/BOOTSTRAP.md`](prompts/BOOTSTRAP.md). It directs the coding agent to validate the documented design, scaffold the smallest useful repository foundation, and build isolated proof-of-concepts before implementing product features.
+The bootstrap prompt (historically `prompts/BOOTSTRAP.md`, not present in this
+repository — see ADR 0001) directs the coding agent to validate the documented
+design, scaffold the smallest useful repository foundation, and build isolated
+proof-of-concepts before implementing product features. Local commands are in
+the root `Makefile` (`make help`).
+
+Development workflow:
+
+- `make server-run` — Go API on `:8080` (health at `/api/v1/healthz`, readiness at `/api/v1/readyz`).
+- `make web-dev` — Vite app on `:5173`, proxying `/api` to the Go server (one dev origin).
+- `make check` — typecheck, web tests/build, Go vet/tests.
+- `make cross` — CGO-free Linux builds for amd64 and arm64.

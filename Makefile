@@ -1,0 +1,44 @@
+.PHONY: help web-install web-dev web-build web-typecheck web-lint web-test \
+	server-build server-test server-vet server-run check cross
+
+help: ## Show available targets
+	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
+
+# --- Web (web/) ---
+web-install: ## Install web dependencies (pinned, from lockfile)
+	cd web && npm ci
+
+web-dev: ## Start Vite dev server (proxies /api to Go on :8080)
+	cd web && npm run dev
+
+web-build: ## Typecheck + production build of the web app into web/dist
+	cd web && npm run build
+
+web-typecheck: ## TypeScript check only
+	cd web && npm run typecheck
+
+web-lint: ## Lint web sources
+	cd web && npm run lint
+
+web-test: ## Run web unit tests
+	cd web && npm test
+
+# --- Server (server/) ---
+server-build: ## Build the Go server (CGO-free) into server/bin/recuerdos
+	cd server && CGO_ENABLED=0 go build -o bin/recuerdos ./cmd/recuerdos
+
+server-test: ## Run Go tests
+	cd server && CGO_ENABLED=0 go test ./...
+
+server-vet: ## go vet
+	cd server && go vet ./...
+
+server-run: ## Run the Go server locally with a throwaway dev data dir
+	cd server && CGO_ENABLED=0 go run ./cmd/recuerdos
+
+# --- Cross-platform CGO-free builds (linux/amd64 + linux/arm64) ---
+cross: ## Build CGO_ENABLED=0 binaries for linux/amd64 and linux/arm64
+	cd server && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o bin/recuerdos-linux-amd64 ./cmd/recuerdos
+	cd server && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o bin/recuerdos-linux-arm64 ./cmd/recuerdos
+
+check: web-typecheck web-test web-build server-vet server-test ## Full local check suite

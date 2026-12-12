@@ -1,0 +1,30 @@
+# Dependencies / build output
+node_modules/
+dist/
+web/dist/
+server/bin/
+bin/
+*.exe
+
+# Local server data (SQLite, backups) — never commit
+data/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+
+# Tooling state
+.codegraph/*.pid
+.DS_Store
+
+# Env files (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Logs / coverage
+*.log
+coverage/
