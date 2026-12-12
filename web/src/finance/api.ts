@@ -232,9 +232,11 @@ export async function listTransactions(params: TxnListParams = {}): Promise<{
 }
 
 export async function createTransaction(input: {
+  id?: string;
   accountId: string;
   type: 'income' | 'expense' | 'adjustment';
   amountMinor: number;
+  currencyCode?: string;
   transactionDate: string;
   description?: string;
   payeeId?: string;
@@ -273,6 +275,7 @@ export async function voidTransaction(
 }
 
 export async function createTransfer(input: {
+  id?: string;
   fromAccountId: string;
   toAccountId: string;
   amountMinor: number;
