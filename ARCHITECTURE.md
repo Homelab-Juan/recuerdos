@@ -114,7 +114,7 @@ This is a conceptual organization. Do not create empty packages for every future
 | Finance accounts and entries | Go server / SQLite | Authorized scoped TanStack DB collections |
 | Pending finance mutations | Server after acceptance | TanStack offline outbox in IndexedDB until acknowledged |
 | Workout records | Go server — canonical system of record after ingestion from any provider (GMVoice conditional, ADR 0012 D1/D5) | Authorized owner-scoped collections (bounded summaries; OFFLINE_AND_SYNC §12) |
-| Health observations (body-composition events/values/snapshots) | Go server / SQLite — canonical system of record after ingestion from the native iOS acquisition app (ADR 0013 D1/D5; direct monolith ingestion, no gateway) | Authorized owner-scoped collections, bounded working set (OFFLINE_AND_SYNC §13); no PWA writes in v1 |
+| Health observations (body-composition events/values/snapshots) | Go server / SQLite — canonical system of record after ingestion from the native iOS acquisition app (ADR 0013 D1/D5 as reconciled M10.1.1: composition values are frozen client-calculated outputs, never server-recalculated; direct monolith ingestion, no gateway, no raw archive) | Authorized owner-scoped collections, bounded working set (OFFLINE_AND_SYNC §13); no PWA writes in v1 |
 | Model configuration | Server-side settings plus explicit client choice | No secrets in browser storage |
 | AI model weights in browser | User device/browser | Browser-managed model cache if enabled |
 

@@ -286,6 +286,59 @@ V1–V12 remain unverified). Health items V13–V20 (discovery §9) are
 **not verified** — no live OKOK/app/device call was made in M10.1,
 and no OKOK protocol fact is asserted anywhere in the new docs.
 
+## 3h. M10.1.1 addendum (2026-12-12) — Health architecture reconciliation (ADR 0013 amended)
+
+M10.1.1 reconciled ADR 0013 with the completed native iOS audit
+(openScale `master @ d20dffa`, read-only source audit; four bounded
+reviews + lead reconciliation, evidence in
+[health-domain-discovery.md](health-domain-discovery.md) §12). Headline
+correction: composition values are **calculated locally by the phone
+app** (`OkOkV2Lib` from normalized weight + impedance + profile),
+not provider-reported; weight arrives client-normalized (raw frame
+unit/divider discarded); there are no slots, per-measurement
+snapshots, timezones, version stamps, networking, or retraction in
+the current app; and its JSON persistence can silently destroy
+history (release blocker). **U-38 is narrowed, not closed** (V13/V15/
+V17/V18/V19/V20 partially verified — see discovery §12 table;
+V14 location verified, V16 verified-for-this-app with the slot
+assumption contradicted). **The Health schema/API contract is NOT
+ready to freeze** (event-envelope principles are). **U-51 is closed**
+(no server raw/payload archive in v1). Disposition of U-39…U-58
+(S = blocks schema freeze, A = API freeze, I = implementation only):
+
+| ID | Disposition after M10.1.1 | Blocks |
+|---|---|---|
+| U-38 | Narrowed; owner checks remain (real `measurements.json`, deployed-build identity, hardware variants) | S+A |
+| U-39 | Open — units/resolutions evidenced, integer scales/`Float` formatting/rounding unfrozen | S |
+| U-40 | Semantics settled (per-value location/calculator/decoder); exact strings Conditional-Proposed | S+A |
+| U-41 | Requirement Accepted; pairing/credential mechanics Open | A+I |
+| U-42 | Open (extensions/minor policy) | A |
+| U-43 | Representation redesigned (instant-known vs local-known); tolerance/ordering Open | S+A |
+| U-44 | Sentinel/presence table evidenced Accepted-proposed; hard bounds Open | S+A |
+| U-45 | Fields/UUIDs/provenance settled; owner volume+confirmation check Open | I (migration) |
+| U-46 | Granularity Resolved (single impedance, no freq/segment); governance Open | I |
+| U-47 | Content settled (age/sex/height-cm; legacy `missing`; default-flag); encodings Conditional-Proposed | S |
+| U-48 | Redesign required (credential↔user + opaque slot label); physical form Open | S |
+| U-49 | Deferral Accepted; owner confirmation Open | I |
+| U-50 | Storage rule Accepted; feature Open | I |
+| U-51 | **Closed — no archive in v1 (decision Accepted)** | — |
+| U-52 | Open (sizing/trends/notes) | I (trend endpoints A) |
+| U-53 | Open, U-20-gated | I |
+| U-54 | Open, post-v1 | I |
+| U-55 | Open, rides U-26 | export API only |
+| U-56 | Open (display unit is display-only in audited app) | I |
+| U-57 | Open (indefinite proposed; + fingerprint canonicalization) | I |
+| U-58 | No retraction/deferred kinds evidenced; exclusion Accepted | I |
+
+Native prerequisites (latch, snapshot, `deviceSlot`, corruption-safe
+versioned persistence before outbox, durable outbox, UUID reuse,
+ack/retry, sync-aware deletion, implementation stamps, tz capture,
+raw-weight retention, pairing/Keychain) and backend prerequisites
+(final schema, credential/binding, atomic idempotent ingest,
+owner reads, two-principal suites, legacy importer) are listed in
+ADR 0013 D5 and discovery §12, with parallelization boundaries
+(backend ∥ iOS persistence→outbox; migration last). No code changed.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

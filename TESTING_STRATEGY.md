@@ -151,12 +151,23 @@ the milestone that introduces the capability.
     (ambiguous/guest/bulk-buffer/foreign-slot cases, DB-asserted),
     binding authority + slot reverse-uniqueness, revocation cascade
     incl. queued native uploads never replayed cross-principal,
-    export/raw-payload containment canaries, tombstone
-    non-resurrection + snapshot non-retroactivity, idempotent-replay
-    and response-drop suites for the native outbox, and
-    bucket-integrity negatives (no aggregate ever mixes providers/
-    algorithms/classes). No health endpoint is enabled before this
-    gate passes; none of these tests exist yet (no health code).
+    export/raw-payload containment canaries (no archive exists —
+    U-51), tombstone non-resurrection + snapshot
+    non-retroactivity, idempotent-replay and response-drop suites
+    for the native outbox, and bucket-integrity negatives (no
+    aggregate ever mixes providers/calculators/classes or
+    `unknown_legacy` rows; server never recalculates
+    client-calculated values). **Native-side suites required before
+    real-device ingestion (M10.1.1 audit):** once-per-scan latch
+    (duplicate final frames incl. restart-scan and always-final
+    variants mint once), corrupt-`measurements.json` quarantine
+    (original preserved, visible error, never overwritten empty),
+    UUID stability across kill/restart/retry, ack-loss replay with
+    identical payload, re-pair-to-different-owner queue refusal,
+    sync-aware deletion (pre-upload vs post-ack), snapshot/
+    default-profile capture. No health endpoint is enabled before
+    this gate passes; none of these tests exist yet (no health
+    code, native or server).
 
 ## 3. Regression tests for known RC/PoC behaviours (must not regress silently)
 

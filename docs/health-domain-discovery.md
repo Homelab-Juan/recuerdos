@@ -14,6 +14,14 @@
   already exists and works, so there is no transport-option study —
   only its audit.
 
+> **M10.1.1 supersession note:** §12 below records the completed
+> native-iOS audit. Where §§1–11 describe composition values as
+> provider-reported, assume verbatim BLE originals, scale slots, or
+> unknown computation location, **§12 (and ADR 0013 as amended)
+> supersedes them** — composition is phone-calculated, there are no
+> slots, and U-38 is narrowed (not closed). §§1–11 remain as the
+> M10.1 historical record.
+
 ## 1. Executive summary
 
 Recuerdos will own the permanent history of body-composition
@@ -329,3 +337,84 @@ between slices; no application code, migration, endpoint,
 dependency, or native-app file is touched, and nothing is pushed.
 The milestone report records exact test outcomes (documentation
 checks only — no code tests exist or were run for health).
+
+## 12. M10.1.1 reconciliation — native iOS audit (2026-12-12)
+
+**Evidence:** source audit (read-only) of the adapted openScale iOS
+app, `master @ d20dffa429251fb59bc46157f93aa1ee6f71fc18` (`ios/OkOkScale/`),
+by four bounded reviewers reconciled by the lead. No device, scale,
+or deployed-build call was made; the openScale tree was not modified.
+Verdicts below are per V-item (§9 definitions). HEAD corrections to
+M10.1 working assumptions are marked †.
+
+**Actual pipeline:** scale broadcasts weight (+ impedance V20/C0
+only) → parser converts to kg/Ω `Float` (raw unit/divider discarded†;
+V20/VF0 assumed kg) → scan stops at first final frame, 5–400 kg gate
+decides saving (gate runs *after* stop†; no latch†) → `OkOkV2Lib`
+calculates all nine composition outputs **on the phone** from
+weight + impedance + current profile (age Int, sex flag, height-cm
+`Float`) → saved with persisted UUID (`OkOkMeasurement.id`) and
+`Date()` processing instant (no tz stored†) into whole-file JSON
+(silent decode-failure → empty → overwrite on next save†).
+
+| Metric | Class (corrected) | Unit / precision | Evidence |
+|---|---|---|---|
+| weight | direct BLE, client-normalized | kg `Float`; frame dividers 1/10/100 discarded | `OkOkParser.swift` V20/V11/VF0/C0 paths |
+| impedance | direct BLE (V20/C0; `nil` = unsupported V11/VF0) | Ω, raw/10 (0.1 Ω steps; 0.0 = sentinel) | parser `:150,260` |
+| body_fat_percent | client-calculated | % 0–100, clamped 5–45 | `OkOkV2Lib.swift:106-108` |
+| water_percent | client-calculated (0-suppressed age≤17) | %, clamped 20–85 | `:57-70` |
+| muscle_percent | client-calculated (own SMM-mass formula, unclamped %) | % | `:30-35` |
+| protein_percent | client-calculated, internally derived | %, unclamped | `:118-122` |
+| bone_mass | client-calculated residual (`1–4 kg` clamp) | kg `Float`† (not g/%) | `:77-81` |
+| lean_body_mass | client-calculated (`weight − fatMass`) | kg `Float`† | `:26-28` |
+| visceral_fat_index | client-calculated vendor-formula index | unitless `Float` 1–60† (not integer) | `:83-94` |
+| basal_metabolic_rate | client-calculated (Harris-Benedict coefficients, unnamed in source; **no impedance input**; `/d` not client-labelled) | kcal `Float`, unclamped | `:110-116` |
+| metabolic_age | client-calculated vendor-formula index | unitless `Int`, clamped 18–80, published 10…99 (0-suppressed age≤17 → filtered) | `:172-187` |
+
+No formula/decoder/calculator version is persisted anywhere†
+(`V2` is lineage, not a version); Android differs (C0-only inline,
+V20 deferred) so platform × variant is provenance. BMR coefficients
+are the Harris–Benedict equations as implemented — the source does
+not name them, and Android calculations are never silently adopted.
+
+| ID | Verdict | Result (evidence in §12 table notes / ADR 0013 D2–D5) |
+|---|---|---|
+| V13 stable-reading/dedupe | **Partially verified; single-mint contradicted** | Real flags V20/C0; V11/VF0 always-final; scan-stop is the only intra-scan guard, no latch → restart duplicates. Latch = required prerequisite. Only C0 is hardware-verified in repo |
+| V14 computation location | **Verified (phone-local†); version unresolved** | All composition by phone `OkOkV2Lib`; scale broadcasts weight/impedance only; no version transmitted/stored |
+| V15 metric inventory/units/sentinels | **Partially verified** | Client inventory closed (above); no scale-transmitted composition keys/labels; resolutions/clamps/sentinels evidenced (DOMAIN §5.2.2); display rounding ≠ stored `Float` |
+| V16 profile fields | **Verified for this app; slot assumption contradicted†** | Single global age/sex/height-cm; no DOB/activity/athlete/slots/selection; fabricated default 30/male/175 if unset; historical inputs lost |
+| V17 timestamps | **Partially verified; tz/local contradicted†** | Phone `Date()` at processing, `.iso8601` JSON; no tz/offset/local capture; no scale clock/memory — unscanned weigh-ins produce no event |
+| V18 local store | **Partially verified; durability contradicted†** | Atomic whole-file JSON, swallowed errors, silent-empty decode → overwrite on next mutation; no version/backup/encryption; sideload-reinstall survival unanswerable from source |
+| V19 existing history | **Partially verified; volume/guest open** | Fields/UUIDs known (reuse verbatim), delete-only, no prior sync/cloud; count/range/variant mix require inspecting the actual `measurements.json` (owner check); "guest" does not exist in-app |
+| V20 device identity/retraction | **Partially verified; mostly absent†** | C0 MAC in frame, dropped before storage; company-ID high byte per-frame noise; no model/firmware/serial; min iOS 17; foreground-only; no retraction signal |
+
+**U-38 final status: narrowed, not closed.** Settled for this app:
+computation location, metric inventory, profile inputs, timestamp
+source, store technology, UUID stability, absence of slots/network/
+retraction. Remaining owner-operated checks: inspect the real
+`measurements.json` (volume/range/variants/corruption), confirm the
+deployed build matches audited source `d20dffa`, confirm the
+household scale's variant/unit configuration (esp. V20 assumed-kg),
+real-electrode impedance sanity, and sideload/backup survival.
+**U-51 closed:** no server raw-BLE/payload archive in v1 (frames can
+carry a MAC; nothing archived is necessary). **Schema/API freeze:
+NOT READY** — blockers U-39 (scales/`Float` formatting), U-40
+(registry strings), U-42 (extensions), U-43 (tolerance/ordering),
+U-44 (hard bounds), U-47 (snapshot encodings), U-48 (binding form),
+plus the owner checks above. Event-envelope principles are
+freezeable (ADR 0013 Non-decisions).
+
+**Implementation prerequisites.** *iOS (none exist today):* latch;
+frozen snapshot (+ default-profile flag); opaque local `deviceSlot`
+(C0 MAC on-device only — smallest addition, ADR 0013 D5);
+corruption-safe versioned persistence **before** outbox/migration;
+durable outbox; UUID reuse; ack/retry classification; sync-aware
+deletion; calculator+decoder stamps; local+tz+offset capture; raw
+weight retention at parse (or permanent client-normalized labelling);
+pairing/Keychain credential. *Recuerdos:* final schema after
+blockers; credential + subject-confirmed binding; atomic idempotent
+ingest + duplicate ack; owner-scoped reads; two-principal suites;
+legacy importer (degraded provenance, subject-confirmed). *Parallel:
+backend credential/ingest against a mock client ∥ iOS persistence
+fix → outbox; schema freeze gates both real paths; legacy migration
+last.* Full disposition: SPECIFICATION_REVIEW §3h.
