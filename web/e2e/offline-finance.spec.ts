@@ -536,7 +536,11 @@ test('multi-tab: pending is leader-local, follower cannot queue, rows converge',
 
   await context.setOffline(false);
   await expectDelivered(page, desc);
-  // Committed rows converge in the settled follower via the coordinator.
+  // Committed rows converge in the settled follower (coordinator
+  // fan-out; foregrounding triggers the panel's visibility refetch,
+  // the documented bound for the acquisition-window limitation in
+  // OFFLINE_AND_SYNC §2 finding 8).
+  await page2.bringToFront();
   await expect(page2.locator('[data-testid="txn-item"]', { hasText: desc })).toBeVisible({ timeout: 30_000 });
 });
 

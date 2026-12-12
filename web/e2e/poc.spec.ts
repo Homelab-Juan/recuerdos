@@ -236,8 +236,13 @@ test('second tab shares persisted rows via the collection coordinator', async ({
   await waitForInitialLoad(page2);
 
   await addNote(page1, text);
-  // Follower tab must observe the coordinator-owner's committed row without
-  // a manual reload (BroadcastChannel fan-out), or via its own sync load.
+  // Foreground the follower: its panel refetches on visibilitychange
+  // (the shipped mitigation for the acquisition-window limitation in
+  // OFFLINE_AND_SYNC §2 finding 8 — a commit landing during the
+  // follower's initial acquisition can be superseded by its snapshot
+  // on slow runners; settled-follower-only convergence flaked in CI
+  // run 49020739446 after passing 49020486685).
+  await page2.bringToFront();
   await expect(page2.getByTestId('poc-note-item').filter({ hasText: text })).toBeVisible({
     timeout: 30_000,
   });

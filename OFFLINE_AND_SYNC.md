@@ -78,7 +78,10 @@ Evidence: slice-2 report §§ Requirement results / Findings; Playwright
 8. **A follower tab whose initial load straddles a leader commit can stay
    stale until the next refetch** (M9 diagnosis, 2026-12-12). CI run
    49000884758 failed `poc.spec.ts` "second tab shares persisted rows"
-   (30 s timeout, other suites green); reproduced deterministically by
+   (30 s timeout, other suites green), and the settled-follower ordering
+   then passed run 49020486685 but flaked again in run 49020739446 —
+   UI-settled does not imply coordinator-acquisition-settled on a slow
+   runner. Reproduced deterministically by
    holding a follower's initial notes fetch, committing from the leader
    during the hold, then releasing a pre-commit snapshot: the follower
    never observed the row without a reload (reload recovers; the row is
@@ -93,9 +96,12 @@ Evidence: slice-2 report §§ Requirement results / Findings; Playwright
    code: production/proof panels refetch collections on `online` and on
    `visibilitychange`→visible (finding 7 pattern), bounding the stale
    window to "while this tab stays in the foreground without a
-   connectivity change"; the PoC two-tab e2e now waits for the
-   follower's initial load to settle (the documented contract) instead
-   of asserting convergence for a tab still in its initial sync.
+   connectivity change"; the PoC two-tab (and finance multi-tab) e2e
+   wait for the follower's initial load to settle and then foreground
+   it, asserting the shipped contract: convergence via coordinator
+   fan-out and/or the visibility refetch. Pure coordinator fan-out for
+   a settled follower is locally verified evidence (repeated,
+   including throttled), not a CI guarantee.
 
 ## 3. Two stores, two coordinators (production contract)
 
