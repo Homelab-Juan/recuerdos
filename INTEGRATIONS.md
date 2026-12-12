@@ -248,3 +248,56 @@ exit criteria assume this checklist is completed and cited. *M10.0
 (2026-12-12): this inspection is done for the training-history slice
 only — see §7 and the discovery report; the checklist remains the gate
 for any broader adapter.*
+
+## 9. Health: native iOS acquisition app (ADR 0013 — proposed)
+
+The evidenced health source for v1 is body-composition weigh-ins
+acquired by an **existing native iOS application** over Bluetooth.
+The rules above apply with these health-specific narrowings
+(ADR 0013 D3–D5; synthesis in
+[health-domain-discovery.md](docs/health-domain-discovery.md)).
+**No OKOK protocol fact is asserted** — BLE services/frames,
+computation location, emitted units/latency of fields, and algorithm
+versions are unknown until the U-38 audit; inventing endpoint or
+field names here would fabricate a contract.
+
+- **Boundary:** the native app owns BLE discovery/pairing/connection,
+  decoding, stable-reading detection, and local persistence. It
+  pushes *completed events* to Recuerdos over the versioned
+  ingestion contract (API_CONTRACT §3.6); Recuerdos owns permanent
+  history. The PWA never performs Bluetooth. No shared database,
+  no OKOK cloud dependency, no separate acquisition service, no
+  plugin framework (§6 training note applies verbatim).
+- **Identity mapping (§2 narrowing applies):** a scale profile/slot
+  binds to one Recuerdos user by **subject confirmation only**
+  (IntegrationMapping semantics + health digests, reverse
+  uniqueness per slot). Attribution derives solely from the
+  per-device credential bound to that mapping with an exact slot
+  match — never from email/name/login, payload fields, weight
+  plausibility, or profile similarity. Ambiguous events (guest,
+  unknown/foreign slot, unbound person, non-matching bulk-buffer
+  events) are rejected pre-storage with nothing stored — **no
+  quarantine** (§2 training narrowing). Unmapping stops ingestion
+  and revokes the credential; imported rows stay with their owner.
+- **Sync model (§3 differs — push, not pull):** there are no
+  cursors and no covered windows. The atomicity/idempotency unit
+  is one event, keyed by the app-minted UUID + payload fingerprint
+  (API_CONTRACT §1.5 applied to the ingestion operation); a
+  different UUID with identical content is a distinct event
+  (advisory possible-duplicate only). Absence from the app/device
+  is never a deletion (ADR 0013 D4 `owner_deleted` only). The
+  native-side durable outbox is specified in OFFLINE_AND_SYNC §13;
+  it is not the browser outbox.
+- **Normalization (§4 applies):** verbatim local time + recorded
+  timezone stored, UTC derived once and nullable while unknown,
+  household timezone fallback only; original value/unit retained
+  beside exactly-one-conversion normalized values (integer-scaled,
+  U-39); unknown units never guessed; vendor estimates labelled as
+  estimates and bucketed (DOMAIN_MODEL H-8). Raw BLE frames are
+  never transmitted server-side; any payload archive defaults to
+  none (U-51).
+- **Failure/compatibility (§5 applies):** closed generic outcome
+  taxonomy (API_CONTRACT §3.6); unknown contract major fails
+  closed; raw upstream strings never reach storage/UI/logs beyond
+  their generic class. The iOS app's own local history migrates by
+  per-event replay preserving original measured times (U-45).

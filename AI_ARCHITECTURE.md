@@ -122,6 +122,36 @@ The model receives two kinds of input, both built server-side:
    diagnosis, precise recovery scores, exact 1RM as measurement,
    causation) are refused or labelled estimates-only, never narrated
    as facts (discovery §11).
+
+   **Health tool set (Proposed, ADR 0013 D8; gated on Roadmap 9/U-20
+   and on health data existing — none is implemented):**
+   `list_health_measurements` (kind/range → bounded summaries with
+   class badges and bucket labels), `get_health_measurement` (one
+   event as in the detail projection; profile-snapshot fields only
+   under the H3 scope below), `health_trend` (point series +
+   deterministic calculations, each value-or-`insufficient_data`
+   with distinct-day counts), `health_period_summary` (counts,
+   coverage, gaps — no interpretation), `compare_health_periods`
+   (two-range deltas, single-bucket only; bucket change inside a
+   range refuses with a labelled reason). **Completeness metadata
+   is mandatory on every health tool output:** ingestion snapshot
+   time, covered/requested range, point + distinct-day counts,
+   gap summary, the single comparability bucket used,
+   `timezone_basis`, `derivation_version` (H-8/H-12) — quantitative
+   claims without it are defects per §1.5. All arithmetic is
+   server-side; sparse data is reported as `insufficient_data`,
+   never filled narratively. Consent scopes are granular and
+   distinct (ADR 0013 D8): **H1** trend summaries, **H2**
+   measurement detail, **H3** profile-snapshot fields + raw
+   impedance inputs — H3 is excluded from external-provider egress
+   by default even under H1/H2 and needs its own explicit opt-in
+   (confirmation U-53); device/external refs are never egressed
+   under any scope. Diagnosis, healthy-range verdicts,
+   metabolic-age interpretation, BMR-based prescriptions, weight
+   targets, injury/illness prediction, and causation claims are
+   refused or labelled estimate-only (restating the labelled tool
+   value, adding no grading). AI interpretations are never adopted
+   as measurements (DATA_GOVERNANCE §8) and never enter trends.
 2. **Bounded conversational context** — the user's question, prior
    turns within the same consented scope, and tool results. Context is
    assembled fresh per request from the principal's current rights

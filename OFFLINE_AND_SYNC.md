@@ -334,3 +334,54 @@ working sets, truthful states, stable pinned names).
   pending state, settled-follower refetch contract) apply unchanged in
   kind. No training offline claim exceeds the ADR 0011 D10 evidence
   boundary (finance iPhone runbook NOT RUN).
+
+## 13. Health offline posture (proposed, ADR 0013 D6 — no implementation yet)
+
+Health has **two disjoint offline surfaces**; neither reuses the
+finance outbox (ADR 0011 mutation names, registry key `financeTransactions`,
+fingerprints, CSRF delivery are browser/finance-specific and must
+never be reused unchanged — §12 precedent):
+
+- **Ingestion (native iOS app — its own durable outbox):** the app
+  persists every completed weighing (full payload + client event
+  UUID + owner fingerprint + state + persisted retry count) in a
+  transactional on-device store **before** claiming it saved or
+  attempting upload; storage failure is a visible "unavailable"
+  state, never fake durability (§5 truthful-state rule). Delivery
+  is foreground + reachability-driven, single-flight in creation
+  order, exponential backoff with jitter honouring `429
+  Retry-After`; iOS background tasks (`BGAppRefreshTask`/
+  background `URLSession`) only where the OS grants them — the
+  guarantee is **no loss, never timely background delivery**
+  (force-quit disables background work; verification U-57). Retry
+  classification mirrors §5/ADR 0011 D6 (transient: network/408/
+  429/5xx; permanent: 400/401/409/422/413 → visible parked entry
+  with generic class, explicit owner discard, never silent drop
+  or silent re-mint of a UUID). A `401` (revoked credential) pauses
+  until re-pairing **the same owner**; per-entry owner fingerprints
+  structurally forbid cross-principal delivery (§7 rule) — a device
+  re-paired to a different user never delivers the old queue.
+  Upload time never becomes measurement time: the verbatim local
+  time + recorded timezone travel with the payload (ADR 0013 D4).
+  Existing local history migrates by per-event replay through the
+  same path (U-45).
+- **Reads (PWA):** principal-scoped persisted collections of a
+  bounded working set (sizing U-52 — the finance 200 bound does
+  not transfer automatically) via the §4/§10 machinery (pinned
+  `recuerdos-health-…` names, ≤56-char OPFS limit, server-derived
+  principal namespaces from day one). Offline values are labelled
+  stale with their last-sync time; aggregates offline are the last
+  successful **server** values, never computed from the cached
+  subset (§4 rule). Event detail is fetched on demand (online) in
+  v1. **No PWA health writes, no health outbox registration, no
+  "pending sync" health badge**: the PWA shows server truth only
+  and must never claim or placeholder a not-yet-ingested weigh-in.
+  Absence from the cached set is never non-existence. A
+  `derivation_version`/`normalization_version` bump is a defined
+  resync trigger. Event notes, if built, are **online-only in v1**
+  (own amendment required for offline notes: new stable names,
+  idempotency, logout counting both queues — §12 pattern). SSE
+  remains unimplemented (§9); freshness is refetch on `online`/
+  `visibilitychange`→visible. §2's verified limits apply in kind;
+  no health offline claim exceeds the finance evidence boundary
+  (iPhone finance runbook NOT RUN).
