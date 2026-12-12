@@ -298,3 +298,46 @@ single unexplained failure would not be justified.
 **Not run:** every real-device iOS scenario A–H (no device); arm64 runtime
 execution; any simulator/WebKit substitute (deliberately not used as
 evidence); production deployment (out of scope).
+
+## 12. Addendum (2026-12-12, after the gate attempt): test deployment live
+
+On the owner's explicit instruction (superseding the original
+"do not deploy" scope for this purpose), the PoC build was deployed to the
+homelab Kubernetes cluster so the §6 runbook can be executed on a real
+iPhone.
+
+- **URL:** `https://recuerdos.juancasa.party` (existing internet-gateway
+  HTTPS endpoint — a secure context, satisfying §5.1; hostname/namespace
+  `recuerdos` unchanged). This **replaced** the old pre-rebuild deployment
+  (owner: "old version isn't needed anymore"); the old pod/chart are gone.
+- **Image:** `ghcr.io/moto999999/recuerdos-web:sha-3316814-poc`
+  (digest `sha256:36c2305a…`), built from recuerdos commit `33168141`
+  (Dockerfile-equivalent static binary). Kiri could not build: its engine
+  cannot mount container rootfs on this host's kernel
+  (`7.3.7-2-cachyos` has no overlayfs — `mount …/rootfs: No such device`),
+  so the image was assembled as an OCI layout and pushed with skopeo using
+  the existing `~/.docker/config.json` GHCR credentials. The in-repo
+  `Dockerfile` remains the reproducible build path for builder-capable
+  environments. A standalone docker CLI 29.10.2 was placed at
+  `~/.local/bin/docker` (user-local; kiri requires a docker CLI to
+  delegate to).
+- **Mode:** `POC_DEV_MODE=1` with `DATA_DIR=/data` on a fresh 1Gi PVC
+  (`recuerdos-data`, SQLite; disposable test data only). ArgoCD app
+  `recuerdos` (local chart `charts/recuerdos` in `argocd-apps-k8s`,
+  commit `d6bce19` after rebase over two unrelated frigate commits):
+  `Synced/Healthy`. Verified live: `/api/v1/healthz` ok, `/readyz` ready,
+  PoC create/list round-trip, app shell served.
+- **Incident during cutover:** ArgoCD prune (from the old app) deleted the
+  namespace's `ghcr-secret`; the new pod hit `ImagePullBackOff` (401
+  anonymous) until the secret was recreated out-of-band from the local
+  docker config (user `moto999999`). The recreated secret is untracked by
+  ArgoCD and will not be pruned again.
+- **Security warning:** `POC_DEV_MODE=1` on a publicly reachable hostname
+  means anyone who can reach the URL can use the unauthenticated PoC-notes
+  harness (`X-Poc-Principal` is not authentication — server logs warn
+  accordingly). Acceptable only because the data is disposable test data
+  on a throwaway database. **Remove `POC_DEV_MODE` (and ideally retire
+  this deployment) when device testing ends.**
+- iOS scenarios A–H remain `NOT RUN` until the owner executes §6 against
+  this deployment; this addendum changes only the test environment's
+  availability, not any result.
