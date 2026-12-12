@@ -22,6 +22,7 @@ import {
 import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
 import { HouseholdPanel } from './auth/HouseholdPanel';
 import { scopedNamespace } from './auth/scoped';
+import FinancePanel from './finance/FinancePanel';
 // The PoC panel is only ever MOUNTED in non-production POC_DEV_MODE.
 // It stays in the main bundle (not a lazy chunk): the slice-2 service
 // worker precaches the shell bundle by scanning index.html assets, and
@@ -211,13 +212,15 @@ export default function App() {
       .finally(() => onSessionExpired('You have been logged out.'));
   }, [onSessionExpired]);
 
-  // Principal scope for any future user-scoped collections: derived from
-  // the server-established session, never from client-selected identity.
+  // Principal scope for user-scoped collections: derived from the
+  // server-established session, never from client-selected identity.
+  // The namespace string keys the finance panel so a principal switch
+  // fully remounts (and disposes) the previous principal's collections.
   const principalScope =
     session?.authenticated && session.user && session.household
-      ? scopedNamespace({ userId: session.user.id, householdId: session.household.id })
+      ? { userId: session.user.id, householdId: session.household.id }
       : null;
-  void principalScope;
+  const principalKey = principalScope ? scopedNamespace(principalScope) : 'none';
 
   if (mode === 'loading') {
     return (
@@ -343,6 +346,13 @@ export default function App() {
         <Container size="sm">
           <Stack gap="md">
             <HouseholdPanel session={session} onSessionExpired={onSessionExpired} />
+            {principalScope && (
+              <FinancePanel
+                key={principalKey}
+                scope={principalScope}
+                onSessionExpired={onSessionExpired}
+              />
+            )}
           </Stack>
         </Container>
       </AppShell.Main>

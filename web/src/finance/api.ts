@@ -1,0 +1,340 @@
+/**
+ * Finance API client (M7). Uses the M6 session seam: the HttpOnly
+ * cookie authenticates, authedFetch adds the in-memory CSRF token.
+ * No user/household IDs are ever sent for authorization — the server
+ * derives scope from the session. Mutations are ONLINE-ONLY in M7:
+ * nothing here registers with the offline outbox.
+ */
+import { ApiError, authedFetch } from '../auth/client';
+
+export class FinanceApiError extends ApiError {
+  readonly details?: Record<string, unknown>;
+  constructor(status: number, code: string, message: string, details?: Record<string, unknown>) {
+    super(status, code, message);
+    this.name = 'FinanceApiError';
+    this.details = details;
+  }
+}
+
+async function readFinanceError(res: Response): Promise<FinanceApiError> {
+  let code = 'internal_error';
+  let message = `request failed (HTTP ${res.status})`;
+  let details: Record<string, unknown> | undefined;
+  try {
+    const body = (await res.json()) as {
+      code?: unknown;
+      message?: unknown;
+      details?: Record<string, unknown>;
+    };
+    if (typeof body.code === 'string') code = body.code;
+    if (typeof body.message === 'string') message = body.message;
+    if (body.details) details = body.details;
+  } catch {
+    /* keep defaults */
+  }
+  return new FinanceApiError(res.status, code, message, details);
+}
+
+async function financeJSON<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await authedFetch(path, init);
+  if (res.status === 401) throw new FinanceApiError(401, 'unauthenticated', 'authentication required');
+  if (!res.ok) throw await readFinanceError(res);
+  return (await res.json()) as T;
+}
+
+function jsonBody(v: unknown): RequestInit {
+  return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) };
+}
+
+function idem(key: string): Record<string, string> {
+  return { 'Idempotency-Key': key };
+}
+
+export type AccountType = 'checking' | 'savings' | 'cash';
+export type Visibility = 'shared' | 'private';
+export type TxnType = 'income' | 'expense' | 'transfer_leg' | 'opening' | 'adjustment';
+
+export interface FinanceAccount {
+  id: string;
+  name: string;
+  type: AccountType;
+  currencyCode: string;
+  visibility: Visibility;
+  ownerUserId?: string;
+  openingBalanceMinor: number;
+  balanceMinor: number;
+  archivedAt?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  replayed?: boolean;
+}
+
+export interface FinanceTransaction {
+  id: string;
+  accountId: string;
+  accountName: string;
+  accountVisibility: Visibility;
+  type: TxnType;
+  amountMinor: number;
+  currencyCode: string;
+  transactionDate: string;
+  description: string;
+  payeeId?: string;
+  payeeName?: string;
+  categoryId?: string;
+  categoryName?: string;
+  // Present only when the caller can see both transfer legs.
+  transferId?: string;
+  counterpartAccountId?: string;
+  counterpartAccountName?: string;
+  counterpartTransactionId?: string;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  voidedAt?: string | null;
+  voidedBy?: string;
+  replayed?: boolean;
+}
+
+export interface FinanceTransfer {
+  id: string;
+  fromAccountId: string;
+  toAccountId: string;
+  fromAccountName?: string;
+  toAccountName?: string;
+  amountMinor: number;
+  currencyCode: string;
+  transactionDate: string;
+  description: string;
+  fromTransaction?: FinanceTransaction;
+  toTransaction?: FinanceTransaction;
+  createdAt: string;
+  voidedAt?: string | null;
+  replayed?: boolean;
+}
+
+export interface FinanceCategoryGroup {
+  id: string;
+  name: string;
+  sortOrder: number;
+  archivedAt?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+}
+
+export interface FinanceCategory {
+  id: string;
+  groupId?: string;
+  name: string;
+  kind: 'income' | 'expense' | 'both';
+  sortOrder: number;
+  archivedAt?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+}
+
+export interface FinancePayee {
+  id: string;
+  name: string;
+  scope: Visibility;
+  ownerUserId?: string;
+  archivedAt?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+}
+
+export interface FinanceCategoryTotal {
+  categoryId: string;
+  categoryName: string;
+  kind: string;
+  incomeMinor: number;
+  expenseMinor: number;
+}
+
+export interface FinanceSummary {
+  currencyCode: string;
+  totalBalanceMinor: number;
+  sharedBalanceMinor: number;
+  privateBalanceMinor: number;
+  incomeMinor: number;
+  expenseMinor: number;
+  netMinor: number;
+  byCategory: FinanceCategoryTotal[];
+  recentTransactions: FinanceTransaction[];
+}
+
+const BASE = '/api/v1/finance';
+
+export async function listAccounts(includeArchived = false): Promise<FinanceAccount[]> {
+  const body = await financeJSON<{ accounts: FinanceAccount[] }>(
+    `${BASE}/accounts${includeArchived ? '?archived=true' : ''}`,
+  );
+  return body.accounts;
+}
+
+export async function createAccount(input: {
+  name: string;
+  type: AccountType;
+  visibility: Visibility;
+  openingBalanceMinor?: number;
+}, idempotencyKey: string): Promise<FinanceAccount> {
+  return financeJSON(`${BASE}/accounts`, {
+    method: 'POST',
+    headers: idem(idempotencyKey),
+    ...jsonBody(input),
+  });
+}
+
+export async function updateAccount(id: string, name: string, expectedRevision: number): Promise<FinanceAccount> {
+  return financeJSON(`${BASE}/accounts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    ...jsonBody({ name, expectedRevision }),
+  });
+}
+
+export async function archiveAccount(id: string, expectedRevision: number): Promise<FinanceAccount> {
+  return financeJSON(`${BASE}/accounts/${encodeURIComponent(id)}/archive`, {
+    method: 'POST',
+    ...jsonBody({ expectedRevision }),
+  });
+}
+
+export interface TxnListParams {
+  accountId?: string;
+  from?: string;
+  to?: string;
+  categoryId?: string;
+  payeeId?: string;
+  type?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export async function listTransactions(params: TxnListParams = {}): Promise<{
+  transactions: FinanceTransaction[];
+  nextCursor: string | null;
+}> {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== '') q.set(k, String(v));
+  }
+  const suffix = q.toString() ? `?${q.toString()}` : '';
+  return financeJSON(`${BASE}/transactions${suffix}`);
+}
+
+export async function createTransaction(input: {
+  accountId: string;
+  type: 'income' | 'expense' | 'adjustment';
+  amountMinor: number;
+  transactionDate: string;
+  description?: string;
+  payeeId?: string;
+  categoryId?: string;
+}, idempotencyKey: string): Promise<FinanceTransaction> {
+  return financeJSON(`${BASE}/transactions`, {
+    method: 'POST',
+    headers: idem(idempotencyKey),
+    ...jsonBody(input),
+  });
+}
+
+export async function updateTransaction(id: string, input: {
+  type?: string;
+  amountMinor?: number;
+  transactionDate?: string;
+  description?: string;
+  payeeId?: string | null;
+  categoryId?: string | null;
+  expectedRevision: number;
+}): Promise<FinanceTransaction> {
+  return financeJSON(`${BASE}/transactions/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    ...jsonBody(input),
+  });
+}
+
+export async function voidTransaction(id: string, expectedRevision: number): Promise<FinanceTransaction> {
+  return financeJSON(`${BASE}/transactions/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    ...jsonBody({ expectedRevision }),
+  });
+}
+
+export async function createTransfer(input: {
+  fromAccountId: string;
+  toAccountId: string;
+  amountMinor: number;
+  transactionDate: string;
+  description?: string;
+}, idempotencyKey: string): Promise<FinanceTransfer> {
+  return financeJSON(`${BASE}/transfers`, {
+    method: 'POST',
+    headers: idem(idempotencyKey),
+    ...jsonBody(input),
+  });
+}
+
+export async function listCategories(): Promise<FinanceCategory[]> {
+  const body = await financeJSON<{ categories: FinanceCategory[] }>(`${BASE}/categories`);
+  return body.categories;
+}
+
+export async function createCategory(input: {
+  name: string; kind: FinanceCategory['kind']; groupId?: string; sortOrder?: number;
+}): Promise<FinanceCategory> {
+  return financeJSON(`${BASE}/categories`, { method: 'POST', ...jsonBody(input) });
+}
+
+export async function updateCategory(id: string, input: {
+  name?: string; kind?: FinanceCategory['kind']; archive?: boolean; expectedRevision: number;
+}): Promise<FinanceCategory> {
+  return financeJSON(`${BASE}/categories/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    ...jsonBody(input),
+  });
+}
+
+export async function listCategoryGroups(): Promise<FinanceCategoryGroup[]> {
+  const body = await financeJSON<{ categoryGroups: FinanceCategoryGroup[] }>(`${BASE}/category-groups`);
+  return body.categoryGroups;
+}
+
+export async function createCategoryGroup(input: { name: string; sortOrder?: number }): Promise<FinanceCategoryGroup> {
+  return financeJSON(`${BASE}/category-groups`, { method: 'POST', ...jsonBody(input) });
+}
+
+export async function listPayees(): Promise<FinancePayee[]> {
+  const body = await financeJSON<{ payees: FinancePayee[] }>(`${BASE}/payees`);
+  return body.payees;
+}
+
+export async function createPayee(input: { name: string; scope: Visibility }): Promise<FinancePayee> {
+  return financeJSON(`${BASE}/payees`, { method: 'POST', ...jsonBody(input) });
+}
+
+export async function updatePayee(id: string, input: {
+  name?: string; archive?: boolean; expectedRevision: number;
+}): Promise<FinancePayee> {
+  return financeJSON(`${BASE}/payees/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    ...jsonBody(input),
+  });
+}
+
+export async function getSummary(from?: string, to?: string): Promise<FinanceSummary> {
+  const q = new URLSearchParams();
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
+  const suffix = q.toString() ? `?${q.toString()}` : '';
+  return financeJSON(`${BASE}/summary${suffix}`);
+}
