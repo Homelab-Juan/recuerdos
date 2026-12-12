@@ -8,7 +8,13 @@
   PoC notes + SQLite store + API placeholders (`server/internal/..._test.go`),
   web unit tests (`web/src/**/*.test.ts`, incl. namespace pinning and
   retry classification), slice-2 Playwright e2e (5/5 at slice 2), and
-  `make check` / `make cross` / `make litestream-poc`. CI
+  `make check` / `make cross` / `make litestream-poc`. M5 (2026-12-12)
+  re-verified the desktop baseline (`make check` pass; PoC e2e 4/4 — the
+  slice-2 debug spec has since been removed; `make cross` pass) and
+  recorded the real-device iOS gate as **NOT RUN** (no physical iPhone
+  available; no simulator substituted) with an exact manual runbook:
+  [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md).
+  Device tests remain **not run** until that gate executes. CI
   (`.github/workflows/ci.yml`) runs web typecheck/lint/test/build, the
   PoC e2e job, and Go vet/test + amd64/arm64 CGO-free builds on push/PR.
 

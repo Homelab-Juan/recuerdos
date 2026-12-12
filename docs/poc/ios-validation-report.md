@@ -1,0 +1,300 @@
+# M5 report — Real-device iOS PWA and offline persistence validation
+
+- **Status: GATE NOT RUN (`BLOCKED` — no physical iPhone available in the
+  execution environment).** No scenario below is marked `PASS` for iOS.
+  Desktop evidence was re-verified and is reported separately; it does not
+  transfer to iOS (OFFLINE_AND_SYNC §2.5, ADR 0003).
+- **Date:** 2026-12-12 · **Task naming:** "M5" here ≡ ROADMAP Milestone 3 /
+  OFFLINE_AND_SYNC "Milestone 3" gate.
+- **Architecture verdict:** *unchanged and still gated.* No architectural
+  change was made or is justified by this attempt (no iOS evidence exists
+  either way). ADR 0003/0008 production reliance remains conditional on
+  this gate passing. Offline reliability is **not certified**.
+
+## 1. Device and software versions
+
+| Item | Value |
+|---|---|
+| iPhone model | **None — no device available** |
+| iOS version/build | Not recorded (no device) |
+| Safari version | Not recorded (no device) |
+| Installed via Add to Home Screen | Not performed |
+| Test origin / HTTPS | Not performed on device. **Prerequisite found statically (§5.1): an HTTPS secure-context origin trusted by iOS is required; the Go server itself is plain HTTP.** |
+| Application build/commit | `67816ad18cd082a36d2049431c658693d6399e63` (`docs: M4 product, domain, security and architecture specifications`), branch `2.0`, clean tree at inspection, 7 ahead of `origin/2.0` |
+| Host used for desktop regression | Linux x86_64 (CachyOS), Go 1.27.5, Node v24.22.1, Playwright 1.66.0, Google Chrome 159.0.8154.58 (`google-chrome-stable`) |
+
+Device-detection commands run in this environment (verbatim outcomes):
+
+```
+idevice_id -l        → ERROR: Unable to retrieve device list!   (exit 255)
+ideviceinfo          → ERROR: No device found!
+idevicepair validate → No device found.
+```
+
+`ideviceinfo`/`idevice_id` (libimobiledevice) are installed, so a connected
+and paired iPhone would have been detected. None was attached. Per the
+milestone instructions, no simulator/WebKit/Desktop substitution was made
+and no scenario was inferred `PASS` from a missing failure.
+
+## 2. Package versions (verified against lockfile)
+
+`web/package.json` and `web/package-lock.json` agree exactly; no dependency
+was upgraded in this milestone.
+
+| Package | Version |
+|---|---|
+| `@tanstack/db` | 1.0.0-rc.1.8 |
+| `@tanstack/react-db` | 1.0.0-rc.1.8 |
+| `@tanstack/browser-db-sqlite-persistence` | 1.0.0-rc.1.8 |
+| `@tanstack/query-db-collection` | 1.5.4 |
+| `@tanstack/query-core` | 5.108.7 |
+| `@tanstack/offline-transactions` | 1.2.1 |
+| `@journeyapps/wa-sqlite` | 1.4.1 |
+| `@playwright/test` | 1.66.0 |
+| `@mantine/core` / `@mantine/hooks` | 9.9.1 |
+| `react` / `react-dom` | 19.3.1 |
+
+## 3. Scenario results (real iOS device)
+
+| # | Scenario | iOS result | Notes |
+|---|---|---|---|
+| A | Installation + initial persistence (Add to Home Screen → launch → OPFS init → reload restore) | **NOT RUN** | No device. Desktop equivalent passes (slice-2 e2e) — not transferable. |
+| B | Offline read (Airplane Mode, force-close, relaunch, restored set, no false "fresh/synced" claim) | **NOT RUN** | No device. UI truthfulness on iOS unverified. |
+| C | Offline create (queue → force-close → offline relaunch → reconnect → exactly-once) | **NOT RUN** | No device. Desktop e2e + Go idempotency prove the server/client mechanics on Chrome only. |
+| D | Offline edit (edit synced record offline → restart → reconnect → exactly one revision) | **NOT RUN — additionally BLOCKED by PoC scope** | The PoC is create-only: client has only `createPocNote` insert (`web/src/poc/store.ts`, `PocPanel.tsx` has no edit UI) and the server exposes only `GET`/`POST /api/v1/poc/notes` (`server/internal/pocnotes/http.go`) — there is no update path or `expectedRevision` handling anywhere to exercise, on any platform. Covering D requires first extending the PoC with an edit mutation (new stable mutation-fn name + server update endpoint); that is a product decision for the owner, not a validation fix, and was not improvised here. |
+| E | Duplicate/retry (same key+payload, same key+different payload, interrupted request, ack reconciliation, restart mid-request) | **NOT RUN on iOS** | Server semantics re-verified on desktop (§4): Go tests `TestIdempotentReplaySamePayload`, `TestSameKeyDifferentPayloadRejected`, `TestSameIDDifferentKeyRejected` pass. iOS reconnect/restart behaviour unverified. |
+| F | Principal isolation (A queued offline → switch to B → no visibility/replay as B → back to A recovers) | **NOT RUN on iOS** | Desktop e2e passes (see §4). iOS unverified. Header gating verified (§4.2). |
+| G | Service worker + lifecycle (foreground/background, close/reopen, network loss/restore, SW update, reload mid-sync, Safari↔PWA switching) | **NOT RUN** | No device. No background-sync claim is made; the only required guarantee (recovery when the app runs again) is exactly what remains unproven on iOS. |
+| H | Storage failure + eviction (OPFS/IndexedDB init failure, persistence rejection, quota/write failure) | **NOT RUN on iOS** | Desktop init-failure behaviour was proven in slice 2 (banner + disabled form, requirement 10; code: `PocPanel.tsx` storage-error alert, form disabled until runtime exists). iOS init-failure, quota rejection and eviction behaviour are unverified; quota/eviction could not be reproduced safely in a disposable desktop profile either and must not be tested by damaging real browser storage. |
+
+No iOS failure was observed, because no iOS test was executed. Equally, no
+iOS behaviour is proven. "OUTSTANDING" ≠ "PASS".
+
+## 4. Desktop regression re-verification (2026-12-12, this attempt)
+
+Run at commit `67816ad1` before writing this report. These results keep
+the slice-2 baseline honest; they are **not** iOS evidence.
+
+### 4.1 `make check` — PASS
+
+- `tsc -b` typecheck: pass. ESLint: pass.
+- Web unit tests (Vitest): **9/9 pass** (3 files — namespace pinning,
+  retry classification).
+- Production build: pass; emits `wa-sqlite-*.wasm` (1,129.66 kB) and
+  `opfs-worker-*.js`, as expected.
+- `go vet ./...`: pass. `CGO_ENABLED=0 go test ./...`: pass
+  (`internal/api`, `internal/pocnotes`).
+
+### 4.2 `make poc-e2e` — PASS (4/4, Playwright 1.66.0, system Chrome 159)
+
+`./web/e2e/run-e2e.sh` (production build → Go embed → `POC_DEV_MODE=1`
+server → Playwright): 4 passed in 11.6 s —
+
+1. `online add, server acknowledgement, reload persistence`
+2. `offline queue survives reload + offline start, delivers exactly once`
+3. `one principal's queued operation never replays under another principal`
+4. `second tab shares persisted rows via the collection coordinator`
+
+Against OFFLINE_AND_SYNC §2 / TESTING_STRATEGY §3, this re-confirms on
+desktop Chrome: restored-transaction delivery does not deadlock with the
+shipped fire-and-forget refetch; pending optimistic state is leader-local
+(follower does not show it pre-ack — asserted in test 2); relaunch-as-leader
+restores the outbox (follower promotion within 30 s remains *not observed*,
+unchanged from slice 2); `syncMode: 'on-demand'` is still not used
+(`web/src/poc/store.ts`); server idempotency/reconciliation semantics hold
+(Go: `TestIdempotentReplaySamePayload`, `TestSameKeyDifferentPayloadRejected`,
+`TestSameIDDifferentKeyRejected`, `TestPrincipalScoping`,
+`TestSQLiteStoreContract` — 8/8 `pocnotes` tests pass); per-principal
+OPFS/coordinator/IndexedDB namespaces stay isolated (test 3). No test was
+removed or weakened.
+
+### 4.3 `X-Poc-Principal` production gating — PASS (server-side probe)
+
+Code: PoC routes register only when `POC_DEV_MODE=1`
+(`server/cmd/recuerdos/main.go`, `server/internal/api/server.go`); the
+header is read only inside those demonstrator handlers
+(`server/internal/pocnotes/http.go`). Live probe against a production-mode
+server (no `POC_DEV_MODE`, disposable `DATA_DIR`):
+
+```
+GET  /api/v1/poc/notes  (X-Poc-Principal: alice) → 404 {"code":"not_found","message":"unknown API route"}
+POST /api/v1/poc/notes  (X-Poc-Principal: alice, Idempotency-Key: k1) → 404 not_found
+GET  /api/v1/session → {"authenticated":false}
+```
+
+The header selects no production principal and grants nothing. It must
+remain confined to `POC_DEV_MODE=1` test routes for any future iOS run.
+
+### 4.4 Other commands
+
+- `make cross` — **pass**: CGO-free `linux/amd64` (20,631,403 B) and
+  `linux/arm64` (19,685,656 B) binaries built. (Builds only; arm64
+  *runtime* was not executed — unchanged from TESTING_STRATEGY §1.)
+- `make docs-check` — pass before this report (56 links / 29 files);
+  re-run after the report + doc edits in this milestone.
+
+## 5. Static findings that affect the future device run (no device needed)
+
+These were established by reading the current code. None is an iOS
+*failure* (nothing ran on iOS); items 5.1–5.2 are prerequisites/gaps the
+manual run must handle.
+
+1. **HTTPS secure-context origin is mandatory for the device run, and the
+   Go server does not provide it.** The server is plain HTTP
+   (`httpServer.ListenAndServe`, `server/cmd/recuerdos/main.go`). Service
+   workers and OPFS require a secure context; `http://<LAN-IP>` on an
+   iPhone is not one (the localhost exception does not apply remotely), so
+   a plain-LAN-HTTP attempt would fail at the platform layer and prove
+   nothing about the app. The manual run must expose the disposable test
+   server over HTTPS trusted by iOS — e.g. the tailnet HTTPS endpoint
+   (Tailscale Serve) or a local CA installed and trusted on the device
+   with matching DNS. This is test-environment setup, decided by the
+   owner; no TLS code was added in this validation milestone, and nothing
+   was deployed.
+2. **Scenario D (offline edit) has no implementation to test** — see table
+   row D. Decide explicitly whether to extend the PoC with an edit path
+   (client mutation + server update/`expectedRevision`) before the device
+   run, or to record D as permanently out of PoC scope and cover edit only
+   at finance-core time (ROADMAP Milestone 7).
+3. **Install identity is minimal:** `manifest.webmanifest` has no `icons`
+   array and `index.html` has no `apple-touch-icon` /
+   `apple-mobile-web-app-capable`. Expected effect is a generic Home
+   Screen icon, not a functional blocker; note it in the run so a generic
+   icon is not mistaken for an install failure.
+4. **CSP/SW shape (inference, labelled as such):** CSP already carries
+   `'wasm-unsafe-eval'` without `unsafe-eval`, and no COOP/COEP headers
+   are sent. Because the desktop PoC passes without COOP/COEP, the
+   wa-sqlite OPFS path in use evidently does not require
+   `SharedArrayBuffer` cross-origin isolation on Chrome. Whether the same
+   holds under iOS Safari/WebKit remains **unverified** — the device run
+   is precisely what settles it.
+5. **Storage diagnostics are not surfaced by the PoC UI** beyond namespace
+   names and pending/leader/online badges (`PocPanel.tsx`). There is no
+   `navigator.storage.estimate()` readout; capture storage figures via
+   Safari Web Inspector (Mac) during the run (§6) or accept "not recorded".
+
+## 6. Exact outstanding manual steps (to close this gate)
+
+Prerequisites:
+
+- [ ] Physical iPhone; record model, iOS version/build
+      (Settings → General → About), Safari version.
+- [ ] Disposable test server only: fresh `DATA_DIR`, `POC_DEV_MODE=1`,
+      disposable records. Never production data; never production mode
+      with the PoC header trusted.
+- [ ] HTTPS origin trusted by the iPhone (§5.1) serving the production
+      build (Go binary embeds `web/dist`; build at the recorded commit).
+- [ ] Record: commit, TanStack versions (§2 — re-verify against the
+      then-current lockfile), browser storage estimate
+      (`navigator.storage.estimate()` via Web Inspector console, or the
+      PoC panel's namespace names + "not recorded" if unavailable).
+
+Then, on the device (capture screenshots + PoC panel badges at each step;
+verify server state via `GET /api/v1/poc/notes` per principal or direct
+SQLite inspection of the disposable DB):
+
+- [ ] **A:** Safari → open origin → Add to Home Screen → launch from Home
+      Screen → select test principal → load working set → confirm no
+      storage-error banner → reload PWA → records restored. Note any
+      WASM/worker/download errors.
+- [ ] **B:** Online load → Airplane Mode → force-close PWA → relaunch from
+      Home Screen → persisted set visible, UI does **not** claim
+      fresh/synchronized (screenshot the exact wording).
+- [ ] **C:** Online, confirm principal → Airplane Mode → create record →
+      optimistic row + `pending: [1-9]` → force-close → relaunch offline →
+      row + pending survive → reconnect → exactly one server record
+      (poll server ground truth, allowing the ~60 s retry-backoff cap).
+- [ ] **D:** Only if the PoC gains an edit path (§5.2): sync a record →
+      offline edit → force-close/relaunch offline → edit survives →
+      reconnect → exactly one server-side revision with the new text.
+      Otherwise record `BLOCKED — PoC create-only` again, with the
+      owner's scope decision.
+- [ ] **E:** Repeat C with interruptions (toggle connectivity mid-delivery,
+      kill/relaunch while pending). Server-level checks (same
+      key+payload / same key+different payload) are already covered by Go
+      tests; on device, confirm single logical delivery and correct
+      reconciliation via pending badge + server list.
+- [ ] **F:** As alice, queue offline → switch to bob (supported test
+      mechanism) → alice's note absent as bob, `pending: 0` as bob →
+      reconnect as bob → still absent server-side for bob → switch back to
+      alice → queue intact, delivers exactly once.
+- [ ] **G:** Across A–F, note foreground/background, close/reopen,
+      network loss/restore, any SW update prompt/behaviour, reload during
+      sync, Safari↔installed-PWA differences. Do not claim background
+      sync; only recovery-on-launch matters.
+- [ ] **H:** In a disposable Safari profile/install only: attempt storage
+      failure observation (e.g. Web Inspector storage controls where
+      available). Never corrupt/erase the owner's real browser storage.
+      Record what could not be reproduced as a limitation. Confirm the UI
+      never claims durable save after a failed durable write.
+
+For each scenario record `PASS` / `FAIL` / `BLOCKED` / `NOT RUN` with
+reproduction steps and evidence. A scenario with no observed failure but
+also no completed run stays `NOT RUN`.
+
+## 7. Proven vs unverified
+
+**Proven (desktop Chrome 159 + Go server, 2026-12-12):** OPFS persistence
+init/restore, offline queue survival across reload and offline relaunch,
+exactly-once delivery incl. principal isolation and relaunched-leader
+outbox restore, coordinator row sharing across tabs, server idempotency
+semantics, namespace pinning, `X-Poc-Principal` confined to
+`POC_DEV_MODE=1` routes, CGO-free amd64/arm64 builds.
+
+**Unverified (everything iOS):** Home Screen install/launch, OPFS +
+wa-sqlite worker/wasm under iOS CSP/SW, secure-context behaviour on the
+test origin, suspension/force-close survival in the installed PWA,
+offline launch, outbox delivery on reconnect from iOS, SW update
+lifecycle, Safari↔PWA storage separation, eviction/quota behaviour,
+offline *edit* (also unimplemented in the PoC), and any latency figures.
+
+## 8. Architectural changes
+
+None. No ADR status changed: ADR 0002/0003/0008 remain as accepted on
+desktop-PoC evidence with production reliance gated on this milestone
+(ROADMAP row 3); ADR 0007 is untouched. If the eventual device run fails a
+critical scenario, the pre-agreed consequences are (per ADR 0003):
+revisit with the smallest safe correction first (e.g. SW/CSP/precache
+adjustment), and only if the limitation is inherent to the
+platform/package combination consider reduced offline scope on iOS or a
+different per-platform persistence — each with its maintenance cost
+recorded then. Replacing TanStack DB/browser-SQLite/outbox wholesale on a
+single unexplained failure would not be justified.
+
+## 9. Remaining risks and recommended next milestone
+
+- The gate is still fully open: **do not commit to production offline
+  guarantees** (ROADMAP Milestone 7 already requires "3 passed (or scoped
+  per its outcome)").
+- Recommended sequence: (1) owner runs §6 with a physical iPhone and an
+  HTTPS test origin (or provides device + operator); (2) owner decides
+  the §5.2 edit-path question so scenario D is either coverable or
+  explicitly descoped from the PoC; (3) ROADMAP Milestone 4
+  (authentication) may proceed in parallel per-sequencing notes, but
+  offline finance reliance (Milestone 7) waits for this gate's verdict.
+
+## 10. Changes made in this milestone
+
+- Added this report: `docs/poc/ios-validation-report.md`.
+- Evidence-only pointers added in `OFFLINE_AND_SYNC.md` (§2.5, §11),
+  `TESTING_STRATEGY.md` (baseline) and ADR 0003 (evidence note). No code
+  changes, no dependency upgrades, no test removals/weakening.
+- Committed (see `git log`); nothing pushed; nothing deployed.
+
+## 11. Commands run in this milestone
+
+| Command | Outcome |
+|---|---|
+| `git status` / branch / remotes / `git log` (inspection) | branch `2.0`, clean, 7 ahead of `origin/2.0`, HEAD `67816ad1` |
+| lockfile vs `package.json` version check | exact match (§2) |
+| `idevice_id -l`, `ideviceinfo`, `idevicepair validate` | no device found (§1) |
+| `make check` | PASS (typecheck, lint, 9 web tests, build, vet, Go tests) |
+| `make poc-e2e` | PASS 4/4 (11.6 s) |
+| `go test ./internal/pocnotes/ -v` | PASS 8/8 |
+| production-mode probe (no `POC_DEV_MODE`, `X-Poc-Principal` GET/POST) | 404 `not_found` (§4.3) |
+| `make cross` | PASS (linux/amd64 + linux/arm64 CGO-free) |
+| `make docs-check` | PASS (pre-report; re-run after edits — see commit) |
+
+**Not run:** every real-device iOS scenario A–H (no device); arm64 runtime
+execution; any simulator/WebKit substitute (deliberately not used as
+evidence); production deployment (out of scope).
