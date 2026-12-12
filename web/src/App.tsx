@@ -144,6 +144,62 @@ function rememberMode(mode: 'poc' | 'auth'): void {
   }
 }
 
+// Last authenticated principal scope (M9 offline shell restore).
+// IDs + login name only — no tokens, no secrets; the server session
+// remains the sole authority and is re-validated on every request
+// once connectivity returns (queued work pauses on 401, never
+// delivers under another principal — namespaces derive from this
+// scope and the executor is disposed on principal change).
+const LAST_SCOPE_KEY = 'recuerdos-last-scope';
+
+interface ScopeHint {
+  userId: string;
+  loginName: string;
+  householdId: string;
+}
+
+function rememberScope(state: SessionState): void {
+  if (!state.authenticated || !state.user || !state.household) return;
+  try {
+    localStorage.setItem(
+      LAST_SCOPE_KEY,
+      JSON.stringify({
+        userId: state.user.id,
+        loginName: state.user.loginName,
+        householdId: state.household.id,
+      } satisfies ScopeHint),
+    );
+  } catch {
+    /* storage unavailable: offline restore falls back to login */
+  }
+}
+
+function clearScope(): void {
+  try {
+    localStorage.removeItem(LAST_SCOPE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function readScopeHint(): ScopeHint | null {
+  try {
+    const raw = localStorage.getItem(LAST_SCOPE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ScopeHint>;
+    if (
+      typeof parsed.userId === 'string' && parsed.userId &&
+      typeof parsed.loginName === 'string' && parsed.loginName &&
+      typeof parsed.householdId === 'string' && parsed.householdId
+    ) {
+      return parsed as ScopeHint;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [mode, setMode] = useState<Mode>('loading');
   const [session, setSession] = useState<SessionState | null>(null);
@@ -158,6 +214,7 @@ export default function App() {
         if (cancelled) return;
         if (state.authenticated) {
           rememberMode('auth');
+          rememberScope(state);
           // Establish principal first, then a fresh CSRF token (memory only).
           await refreshCsrf().catch(() => undefined);
           if (!cancelled) {
@@ -174,16 +231,34 @@ export default function App() {
           return;
         }
         rememberMode('auth');
+        // Server reachable and session definitively absent: any
+        // cached offline scope is stale — clear it.
+        clearScope();
         setMode(inviteToken ? 'invite' : 'login');
       } catch {
         // Session endpoint unreachable (offline launch): restore the
-        // last-known shell so persisted PoC rows can still render
-        // offline (M5 behavior). Production falls back to login.
+        // last-known shell so persisted rows can still render offline
+        // (M5 behavior). Auth mode restores the last principal's
+        // scope hint (IDs only) so OPFS rows + queued outbox work are
+        // visible; delivery pauses until the server session is
+        // re-validated on reconnect (ADR 0011 D6).
         if (!cancelled) {
           if (readLastMode() === 'poc') {
             setMode('poc');
+          } else if (inviteToken) {
+            setMode('invite');
           } else {
-            setMode(inviteToken ? 'invite' : 'login');
+            const hint = readScopeHint();
+            if (hint) {
+              setSession({
+                authenticated: true,
+                user: { id: hint.userId, loginName: hint.loginName },
+                household: { id: hint.householdId, name: '', role: 'member' },
+              });
+              setMode('authenticated');
+            } else {
+              setMode('login');
+            }
           }
         }
       }
@@ -195,6 +270,7 @@ export default function App() {
 
   const onLoggedIn = useCallback((s: SessionState) => {
     rememberMode('auth');
+    rememberScope(s);
     setNotice(null);
     setSession(s);
     setMode('authenticated');
@@ -203,7 +279,11 @@ export default function App() {
   const onSessionExpired = useCallback((reason: string) => {
     // Detach the previous principal entirely: panel unmounts, in-memory
     // CSRF is cleared, and no other user's cached data is loaded.
+    // The offline scope hint is cleared too (this path only fires on
+    // a server-confirmed session end), so a later offline launch
+    // cannot resurrect the dead session's shell.
     clearCsrfToken();
+    clearScope();
     setSession(null);
     setNotice(reason);
     setMode('login');
