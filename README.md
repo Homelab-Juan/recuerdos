@@ -73,3 +73,5 @@ Development workflow:
 - `make web-dev` — Vite app on `:5173`, proxying `/api` to the Go server (one dev origin).
 - `make check` — typecheck, web tests/build, Go vet/tests.
 - `make cross` — CGO-free Linux builds for amd64 and arm64.
+- `make poc-e2e` — slice-2 browser PoC (Playwright) against the Go binary.
+- `make litestream-poc` — slice-3 Litestream backup/restore demonstrator (local).

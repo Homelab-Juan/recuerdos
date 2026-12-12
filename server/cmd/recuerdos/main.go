@@ -12,7 +12,10 @@ import (
 	"syscall"
 	"time"
 
+	"path/filepath"
+
 	"recuerdos/internal/api"
+	"recuerdos/internal/platform"
 	"recuerdos/internal/pocnotes"
 	"recuerdos/internal/static"
 )
@@ -41,11 +44,34 @@ func run() error {
 		logger.Warn("POC_DEV_MODE=1: demonstrator endpoints enabled; X-Poc-Principal is a harness, not authentication")
 	}
 
+	// DATA_DIR set -> durable SQLite store (migrations at startup,
+	// single-instance/single-migrator). Unset -> in-memory dev store.
+	var pocStore pocnotes.Store = pocnotes.NewMemoryStore()
+	var ready api.ReadyFunc
+	if dataDir := os.Getenv("DATA_DIR"); dataDir != "" {
+		dbPath := filepath.Join(dataDir, "recuerdos.sqlite")
+		db, err := platform.OpenSQLite(dbPath)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		migrateCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err = pocnotes.Migrate(migrateCtx, db)
+		cancel()
+		if err != nil {
+			return err
+		}
+		pocStore = pocnotes.NewSQLiteStore(db)
+		ready = func(r *http.Request) bool { return platform.Ping(r.Context(), db) }
+		logger.Info("sqlite store ready", "path", dbPath)
+	}
+
 	srv := &api.Server{
 		Logger:     logger,
 		Static:     static.FS(),
+		Ready:      ready,
 		PocEnabled: pocEnabled,
-		PocStore:   pocnotes.NewMemoryStore(), // replaced by the SQLite store in slice 3 when DATA_DIR is set
+		PocStore:   pocStore,
 	}
 
 	httpServer := &http.Server{

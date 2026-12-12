@@ -1,5 +1,5 @@
 .PHONY: help web-install web-dev web-build web-typecheck web-lint web-test \
-	server-build server-test server-vet server-run check cross static-sync poc-e2e
+	server-build server-test server-vet server-run check cross static-sync poc-e2e litestream-poc
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -49,5 +49,8 @@ cross: ## Build CGO_ENABLED=0 binaries for linux/amd64 and linux/arm64
 
 poc-e2e: ## Slice-2 browser PoC: build+embed+serve, then Playwright (system Chrome)
 	./web/e2e/run-e2e.sh
+
+litestream-poc: ## Slice-3 Litestream backup/restore demonstrator (local only)
+	./scripts/litestream-poc.sh
 
 check: web-typecheck web-lint web-test web-build server-vet server-test ## Full local check suite
