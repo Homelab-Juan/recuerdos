@@ -84,8 +84,12 @@ defined in [DOMAIN_MODEL.md](DOMAIN_MODEL.md), implementation sequenced in
 
 ## 4. Future capabilities (explicitly not first release)
 
-- Workouts domain, consuming the independent **GMVoice** application over a
-  versioned API ([INTEGRATIONS.md](INTEGRATIONS.md)).
+- Workouts domain: a native Recuerdos Training domain owns permanent
+  training history; external systems are replaceable acquisition
+  providers — **GMVoice** is the preferred conditional Speediance
+  Gym Monster 2 adapter over a versioned API, not a dependency for
+  reading imported history ([INTEGRATIONS.md](INTEGRATIONS.md),
+  [ADR 0012](docs/decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md)).
 - Health measurements domain (private by default).
 - AI-assisted analysis/interaction over finance, then workouts/health
   ([AI_ARCHITECTURE.md](AI_ARCHITECTURE.md)); local-browser, local-homelab and

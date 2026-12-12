@@ -295,3 +295,42 @@ offline-finance suite, CI job added). The finance-specific iPhone
 runbook ([docs/poc/ios-finance-validation-runbook.md](docs/poc/ios-finance-validation-runbook.md))
 is **NOT RUN — owner verification required**; M5's PoC PASS does not
 cover finance edit/void/transfer on iOS.
+
+## 12. Training offline posture (proposed, ADR 0012 D6 — no implementation yet)
+
+Training v1 is **read-mostly offline**, staged like finance M7
+(ADR 0009 D7) was. The finance outbox, its mutation-function names,
+registry key (`financeTransactions`), fingerprints and logout counting
+are **not reused unchanged** for training; only ADR 0011's patterns
+transfer (principal-scoped namespaces from the server session, bounded
+working sets, truthful states, stable pinned names).
+
+- **Reads:** principal-scoped persisted collections of **session
+  summaries** (bounded working set; sizing — count and
+  detail-fetch-on-demand vs denormalized nested — is U-36, built on
+  payload-size evidence; the finance 200-transaction bound does not
+  transfer). Offline summaries render the last synchronized rows
+  labelled stale; overview aggregates offline are the last successful
+  **server** values with sync timestamp, never computed from the cached
+  subset (§4 rule). Session detail is fetched on demand (online) in v1.
+  Absence from the cached working set is never presented as
+  non-existence, and never as a deletion (§6: client absence carries no
+  tombstone authority — server covered windows do, ADR 0012 D4).
+- **Writes:** feedback is **online-only in v1**; no training mutation is
+  registered with any outbox, and the UI must not imply offline
+  durability for feedback or manual entry. Manual workout creation is
+  excluded from Training v1 (ADR 0012 D6). If a later milestone adds
+  offline feedback, it requires its own amendment: new stable
+  mutation-function names + registry key (renames orphan outbox
+  entries, §4), own idempotency operations + retention decision,
+  logout-with-pending (§7) counting **both** queues, conflict rules,
+  and the full offline test list (restart, response-drop, multi-tab,
+  stale edit, queue replay, principal isolation).
+- **Names/resync:** training collection IDs and namespaces are new
+  pinned names (`recuerdos-training-…`, via the §10 scoped-name
+  machinery incl. the ≤56-char OPFS limit), principal-scoped from day
+  one. A server `derivation_version` bump is a defined resync trigger
+  for persisted derived values; §2's verified PoC limits (leader-local
+  pending state, settled-follower refetch contract) apply unchanged in
+  kind. No training offline claim exceeds the ADR 0011 D10 evidence
+  boundary (finance iPhone runbook NOT RUN).

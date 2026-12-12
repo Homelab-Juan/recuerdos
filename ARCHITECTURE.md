@@ -113,7 +113,7 @@ This is a conceptual organization. Do not create empty packages for every future
 | Users, households, memberships | Go server / SQLite | Minimal session-derived client state |
 | Finance accounts and entries | Go server / SQLite | Authorized scoped TanStack DB collections |
 | Pending finance mutations | Server after acceptance | TanStack offline outbox in IndexedDB until acknowledged |
-| Workout records | Go server after GMVoice ingestion | Authorized collections |
+| Workout records | Go server — canonical system of record after ingestion from any provider (GMVoice conditional, ADR 0012 D1/D5) | Authorized owner-scoped collections (bounded summaries; OFFLINE_AND_SYNC §12) |
 | Health observations | Go server / SQLite | Authorized collections, limited cache |
 | Model configuration | Server-side settings plus explicit client choice | No secrets in browser storage |
 | AI model weights in browser | User device/browser | Browser-managed model cache if enabled |

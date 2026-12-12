@@ -9,6 +9,14 @@
   no GMVoice history contract exists today, and the verified requirement
   is now a native Recuerdos Training domain fed by the smallest possible
   acquisition path — not a general GMVoice integration.**
+  **M10.0.2 / [ADR 0012](docs/decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md):
+  Recuerdos is the system of record for its normalized training records
+  (field-level authority matrix, ADR 0012 D1); external systems are
+  replaceable acquisition providers. §§1–6 below are narrowed for
+  training wherever they conflict with ADR 0012 and the discovery —
+  each narrowing is marked *(training, ADR 0012)*. The GMVoice transport
+  itself remains conditional-Proposed (ADR 0012 D5, U-29); Speediance
+  authentication is not validated.**
 - **No endpoints, fields, or behaviours of GMVoice are asserted here.**
   At integration-kickoff the implementer must inspect the current
   GMVoice repository/API (its OpenAPI spec if one exists, its auth model,
@@ -27,30 +35,68 @@
 3. **Recuerdos owns its normalized copy.** Ingested workouts land as
    Recuerdos-domain records (DOMAIN_MODEL §5.1) with provenance; the
    external system remains authoritative for its own records.
+   *(Training, ADR 0012 D1 — narrows this sentence:)* authority is
+   field-level. The source is authoritative only for *reported fields as
+   fetched*, on covered-window hash evidence; Recuerdos is authoritative
+   for its normalized records, derivations, lifecycle/tombstones,
+   feedback and access policy. GMVoice under Option A is transport/
+   cache, not origin. "Canonical" never widens any principal's access
+   (SECURITY §3) and never claims truth Recuerdos cannot observe
+   (deletions outside covered windows are inferences, labelled so).
 
 ## 2. Identity mapping
 
-- Each ingested record carries `(external_system='gmvoice', external_id)`
-  — unique per system; duplicates are the same record (idempotent upsert).
+- Each ingested record carries `(origin_system, external_id)` —
+  unique per **source account**, scoped
+  `(household_id, source_account_id, origin_system, external_id)` with
+  the external ID as TEXT verbatim; duplicates are the same record
+  (idempotent upsert preserving the local UUID). *(Training, ADR 0012
+  D2 — supersedes `external_system='gmvoice'` keying:)* for Speediance
+  workouts `origin_system='speediance'` regardless of transport;
+  `via` (`gmvoice_api | direct_speediance | file_import | manual_entry`)
+  is fetch provenance, never identity — an A↔B switch re-imports as a
+  field-identical no-op, never a duplicate.
 - **User-profile mapping:** a GMVoice user maps to exactly one Recuerdos
   user, bound by an explicit, owner-confirmed link (mechanism *Unresolved*
   until the GMVoice auth model is inspected: config mapping, OAuth/OIDC
   subject match, or GMVoice-issued token — U-21). Unmapped external users'
   records are quarantined (stored raw-with-provenance or rejected per
   kickoff decision), never silently attributed to a household member.
+  *(Training, ADR 0012 D3 — narrows both sentences:)* "owner-confirmed"
+  means confirmed by the **data subject** (the Recuerdos user whose
+  external account is linked), with GMVoice-side proof under Option A;
+  the household owner cannot confirm a mapping for another member.
+  Attribution derives only from the server-side mapping bound to the
+  credential — never from email/name/login or any payload field.
+  Unmapped/mismatched records are **rejected at ingestion** (nothing
+  stored; quarantine is rejected for training — it would over-collect a
+  third party's data with no authorized reader). Unmapping stops sync
+  and revokes the credential at the source; imported rows stay with
+  their owner; re-attribution is export + re-import, never a silent move.
 - Credentials/tokens for GMVoice live **server-side only** (config/secrets,
   DEPLOYMENT_AND_OPERATIONS), scoped to the minimum GMVoice permissions;
   never in browser storage, never in logs.
+  *(Training, ADR 0012 D3:)* Option A requires **one credential per
+  mapping**, read-only, GMVoice-enforced to that single GMVoice user
+  (per-installation/"mapped set" tokens rejected); ≥256-bit, shown once,
+  GMVoice stores only its SHA-256 digest, constant-time compare;
+  human cookies/WS gateway token never reused; Recuerdos holds
+  plaintext only in server secret storage outside SQLite; rotation
+  revokes the old token; auth failure parks sync generically — never
+  silent re-login or fallback credentials. Option B Speediance secrets
+  are reversible by necessity (hashing is not a control): per-user
+  `0600`-equivalent/encrypted storage outside the DB, subject-entered
+  only (ADR 0012 D3).
 
 ## 3. Sync model
 
 | Aspect | Contract |
 |---|---|
-| Incremental cursors | Per `(external_system, mapped_user, entity_type)` cursor (timestamp + opaque page token as GMVoice requires). Cursor advances only after a batch is durably committed locally. |
-| Idempotent imports | Upsert keyed by `(external_system, external_id)`; replays are no-ops or field-identical updates. Import jobs are restartable. |
-| Updates | External `updated_at`/revision (or ETag if offered) drives change detection; newer external wins for integration-owned fields (DOMAIN_MODEL I-10). |
-| Deletions / tombstones | External deletions arrive as explicit tombstones or absence-on-full-reconcile (per inspected API); locally they become tombstones (`deleted_at`) with provenance — never hard deletes during sync. Deletion authority: external delete ⇒ local tombstone; local manual delete of an integration record is flagged and either rejected or recorded as an override per kickoff decision (U-22). |
-| Initial sync | Backfill with pagination + rate limits; progress + resumability; no unbounded bulk fetch. |
+| Incremental cursors | Per `(external_system, mapped_user, entity_type)` cursor (timestamp + opaque page token as GMVoice requires). Cursor advances only after a batch is durably committed locally. *(Training, ADR 0012 D4:)* **no cursor exists for the Speediance feed** (no pagination/cursor evidenced) — covered **windows** (merged intervals recorded by Recuerdos only after full listing + committed upserts) plus a rolling tail are the bound; cursor language applies only where a future inspected source evidences one. |
+| Idempotent imports | Upsert keyed by `(external_system, external_id)`; replays are no-ops or field-identical updates. Import jobs are restartable. *(Training:)* keyed by the scoped natural key of §2 (excl. `via`); change detection is separate list/detail payload **hashes**; per-session atomicity (one session commits or not at all), not per-batch (see §5 training note). |
+| Updates | External `updated_at`/revision (or ETag if offered) drives change detection; newer external wins for integration-owned fields (DOMAIN_MODEL I-10). *(Training, ADR 0012 D1/D4:)* no `updated_at`/revision is evidenced upstream, so "newer wins" has no signal — a changed list hash updates *reported* fields and flags detail for verification refetch; a failed refetch keeps the old detail marked stale. Derived fields change only by `derivation_version` bump (Recuerdos-owned rules). |
+| Deletions / tombstones | External deletions arrive as explicit tombstones or absence-on-full-reconcile (per inspected API); locally they become tombstones (`deleted_at`) with provenance — never hard deletes during sync. Deletion authority: external delete ⇒ local tombstone; local manual delete of an integration record is flagged and either rejected or recorded as an override per kickoff decision (U-22). *(Training, ADR 0012 D4:)* absence counts **only inside a fully covered window** (source-local date test; suspect/truncated listings count as uncovered and generate zero tombstones). Four kinds with precedence `local_override > source_deleted > active`: `source_deleted` tombstones and auto-resurrects (audited) if re-listed; `local_override` (owner tombstone, U-22 semantics Accepted) is never resurrected by sync — explicit owner restore only; manual records use `user_deleted`; template-deleted detail is `unreadable`, not a deletion. |
+| Initial sync | Backfill with pagination + rate limits; progress + resumability; no unbounded bulk fetch. *(Training:)* backfill is window-chunked (bounded by explicit owner/config choice; monthly chunks) with per-window retry and resume from covered intervals + detail dispositions; concurrency-1 per mapping via a persisted lease; tail = rolling `[today−7d..today]` + periodic broader reconcile (heuristic, not a guarantee). |
 | Scheduling | Server-side periodic/manual sync (exact cadence is config, unspecified here); failures retry with backoff and surface status, never block manual entry. |
 
 ## 4. Data normalization rules
@@ -60,14 +106,29 @@
   else the mapped user's household timezone — the choice is recorded per
   record, never guessed silently at display time. Workout start/end are
   instants; durations are seconds (integer).
+  *(Training, ADR 0012:)* the Speediance start is a **naive local**
+  timestamp — stored verbatim with the recorded timezone assumption;
+  derived UTC stays nullable while the timezone is unknown, and the end
+  instant is derived-labelled (start + duration). Day/week attribution
+  uses the recorded per-record timezone (household = fallback only).
 - **Units:** distances/durations/energies convert to Recuerdos canonical
   units at ingestion (proposed: metres, seconds, kilocalories — confirmed
   against GMVoice's actual units at kickoff); original value+unit retained
   in provenance fields alongside the canonical value (same pattern as
   health, DOMAIN_MODEL §5.2).
+  *(Training:)* conversion happens exactly once at ingestion with the
+  original retained; unverified units (calorie, V10) stay displayed as
+  reported, never silently canonicalized; loads aggregate only within
+  comparability buckets (DOMAIN_MODEL T-8). Canonical representation
+  itself is U-31 (account unit V1 unknown — no live verification made).
 - **Provenance:** every ingested record keeps `source = integration`,
   `source_ref = gmvoice:<external_id>`, ingestion timestamp, and the sync
   cursor that produced it (DATA_GOVERNANCE).
+  *(Training:)* `source_ref = speediance:<external_id>`; `via` records
+  the transport (`gmvoice_api` under Option A) separately; timestamps
+  are the §5.1.1 server-time set (`first_seen_at`/`last_seen_at`
+  advanced only by fully listed windows, `detail_fetched_at`, …) plus
+  list/detail hashes — there is no per-session sync cursor to record.
 - **Visibility:** ingested workouts/health are private to the mapped user
   by default (DOMAIN_MODEL §5); sync never widens visibility, and a
   mapping change (records moving between users) requires explicit
@@ -79,6 +140,17 @@
   backoff + jitter; permanent failures (4xx auth/validation) park the
   sync job in a visible failed state with a generic, credential-free
   error. Partial batches commit or roll back atomically per batch.
+  *(Training, ADR 0012 D4 — supersedes the last sentence for training:)*
+  the atomicity unit is **one session** (its rows commit together; the
+  batch reports per-session counts), because per-batch atomicity would
+  let one unreadable detail block a whole window's coverage and corrupt
+  tombstone logic. Adapter outcomes map to a closed generic taxonomy
+  (throttle/transient → backoff; auth or unknown contract major →
+  parked, ingest nothing; permanent template-deleted → settled
+  `unreadable`; oversize/invalid raw → normalized stored with
+  `raw_omitted_reason`); additive minor contract fields are tolerated,
+  unknown **major** fails closed. Raw upstream codes/messages never
+  reach storage/UI beyond their generic class (ADR 0012 D4).
 - **Version compatibility:** the adapter pins the GMVoice API version it
   was built against (from inspection); unknown-version responses fail
   closed (no ingestion) rather than guessing fields. Upgrades of either
@@ -93,6 +165,12 @@
 Any future external service (health-device export, bank statement import,
 …) adopts §§1–5 unchanged: versioned API, external IDs, cursors,
 tombstones, provenance, server-side credentials, independent operation.
+*(Training note, ADR 0012:)* future cursor-capable sources keep the
+cursor row; the Speediance feed is the evidenced exception (windows +
+hashes, §3). A future file import implements the same internal
+transport port with preview/confirm at its boundary — no plugin
+framework and no separate ingestion service are created for it
+(ADR 0012 D2; discovery Option C remains rejected).
 File-format imports (CSV/statements) are *manual-case* integrations: they
 still require provenance, idempotency keys per file/row, and a preview/
 confirm step (see DATA_GOVERNANCE import provenance) — detailed formats
@@ -144,8 +222,22 @@ with the source down. **No endpoint names are asserted** — the
 contract shapes in discovery §6.2 are obligations to negotiate, not an
 existing API. An ADR opens only after U-29 and live-account checks
 V1/V2 (discovery §10) land.
+*M10.0.2 amendment ([ADR 0012](docs/decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md),
+2026-12-12):* the last sentence's gate is split. ADR 0012 is now
+**Accepted for the transport-independent principles** (canonical
+field-level authority, provider-neutral model, privacy/mapping, sync,
+offline posture — decidable without the transport) and
+**Proposed/conditional for the GMVoice Option A transport** (D5),
+which still requires U-29, V1/V2/V11 and GMVoice maintainer approval.
+"Owner-confirmed" mapping above is narrowed to *subject-confirmed*
+(ADR 0012 D3). Speediance authentication remains **not validated**.
 
-## 8. Kickoff checklist for the GMVoice milestone (Milestone 8)
+## 8. Kickoff checklist for any GMVoice adapter beyond the training slice
+
+*(Retitled by ADR 0012: the training-history slice is governed by
+discovery §§5–6 + ADR 0012 D5 conditions; this broader checklist is
+**not** authorization for templates publishing, scheduling, WS control,
+or Coach scope — all GMVoice's, all excluded (discovery §12).)*
 
 Inspect GMVoice repo/API → record base URL/versioning/auth → entity list
 (workouts first) → external ID + updated_at semantics → deletion semantics

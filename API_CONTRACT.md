@@ -221,7 +221,10 @@ Budgets: `GET|POST /budgets`, `GET /budgets/{id}` (actuals vs allocations)
 Proposed shapes live in their documents and are **not** API commitments
 until their milestones open OpenAPI entries: `GET /workouts`,
 `GET /health/measurements` (AI_ARCHITECTURE, INTEGRATIONS). No endpoint
-in this section exists today.
+in this section exists today. *(Training note, ADR 0012:*
+`GET /workouts` remains a non-commitment — ADR 0012 fixes the canonical
+domain/privacy/sync principles, not endpoint names or DTO shapes,
+which land in OpenAPI only with the implementing milestone.)
 
 ## 4. SSE events (proposed; not implemented)
 
