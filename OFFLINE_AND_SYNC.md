@@ -74,6 +74,27 @@ Evidence: slice-2 report §§ Requirement results / Findings; Playwright
    e2e regression test; re-verified on the real iPhone by the owner
    (M5 §14). Note the executor's own connectivity listener does not
    update unrelated UI state.
+8. **A follower tab whose initial load straddles a leader commit can stay
+   stale until the next refetch** (M9 diagnosis, 2026-12-12). CI run
+   49000884758 failed `poc.spec.ts` "second tab shares persisted rows"
+   (30 s timeout, other suites green); reproduced deterministically by
+   holding a follower's initial notes fetch, committing from the leader
+   during the hold, then releasing a pre-commit snapshot: the follower
+   never observed the row without a reload (reload recovers; the row is
+   safe on the server and in OPFS). Root cause at the package boundary:
+   in `@tanstack/db-sqlite-persistence-core` 1.0.0-rc.1.8
+   (`broadcast-coordinator.js`), a leader's `tx:committed` broadcast is
+   forwarded only to subscribers registered at publish time — there is
+   no replay buffer — and a follower's in-flight initial snapshot can
+   supersede it. A follower that has *completed* its initial load does
+   observe subsequent leader commits via the coordinator (verified
+   repeatedly, including under 10× CPU throttling). Mitigations in our
+   code: production/proof panels refetch collections on `online` and on
+   `visibilitychange`→visible (finding 7 pattern), bounding the stale
+   window to "while this tab stays in the foreground without a
+   connectivity change"; the PoC two-tab e2e now waits for the
+   follower's initial load to settle (the documented contract) instead
+   of asserting convergence for a tab still in its initial sync.
 
 ## 3. Two stores, two coordinators (production contract)
 

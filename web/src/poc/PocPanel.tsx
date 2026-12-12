@@ -116,6 +116,25 @@ export default function PocPanel() {
     };
   }, [runtime]);
 
+  // A tab whose initial load straddled another tab's commit can stay stale
+  // (OFFLINE_AND_SYNC §2 finding 8): refetch on reconnect / foreground
+  // return bounds that window. Fire-and-forget, never awaited here.
+  useEffect(() => {
+    if (!runtime) return;
+    const refetch = () => {
+      void runtime.collection.utils.refetch({ throwOnError: false }).catch(() => undefined);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refetch();
+    };
+    window.addEventListener('online', refetch);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', refetch);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [runtime]);
+
   const submit = () => {
     const text = draft.trim();
     if (!runtime || !text) return;

@@ -227,6 +227,13 @@ test('second tab shares persisted rows via the collection coordinator', async ({
   await page2.goto('/');
   await expectNoStorageError(page2);
   await expect(page2.getByTestId('poc-panel')).toBeVisible();
+  // Wait for page2's runtime + initial load to settle before page1 commits.
+  // Contract under test: an initialized follower observes the coordinator
+  // owner's committed rows without a reload. A follower whose *initial*
+  // load straddles a leader commit can miss that commit and stay stale
+  // until a refetch/reload — verified RC limitation (CI run 49000884758;
+  // OFFLINE_AND_SYNC §2 finding 8), deliberately not claimed here.
+  await waitForInitialLoad(page2);
 
   await addNote(page1, text);
   // Follower tab must observe the coordinator-owner's committed row without
