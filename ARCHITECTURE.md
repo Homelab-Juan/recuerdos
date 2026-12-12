@@ -1,0 +1,120 @@
+# System architecture
+
+## 1. Architectural style
+
+A **server-authoritative modular monolith** with a single responsive PWA and a local-first client working set. Domain modules remain in one Go process and one deployment. The architecture favors clear boundaries and simple operations over independent services.
+
+## 2. High-level topology
+
+```mermaid
+flowchart TD
+  UI[React PWA] --> DB[TanStack DB collections]
+  DB --> API[Go REST API]
+  DB <--> OPFS[Browser OPFS SQLite persistence]
+  OUTBOX[TanStack offline transaction outbox] --> API
+  OUTBOX <--> IDB[IndexedDB]
+  API --> SQL[(Authoritative SQLite)]
+  API --> SSE[Scoped Server-Sent Events]
+  SSE --> DB
+  API --> GM[GMVoice API adapter]
+  API --> AI[AI provider adapters]
+  SQL --> BACKUP[Litestream backup replica]
+```
+
+The PWA and API should be served from the same origin where practical. The Go executable can embed the built frontend. The browser cache and backend database are separate databases with different responsibilities.
+
+## 3. Selected technology direction
+
+### Frontend
+
+- React and TypeScript.
+- Vite for SPA development/build.
+- Mantine for components, hooks, theme and accessible primitives.
+- TanStack Router for typed client routing (verify current compatibility during bootstrap).
+- TanStack DB as the primary reactive application data layer.
+- TanStack Query Collection adapter for REST-backed collections.
+- `@tanstack/browser-db-sqlite-persistence` with `@journeyapps/wa-sqlite` for OPFS-backed browser collection persistence.
+- `@tanstack/offline-transactions` for the durable pending-mutation outbox.
+- TanStack DB collection data and offline mutations are persisted separately: collection rows use OPFS SQLite; the offline executor uses IndexedDB by default.
+
+Exact package versions and current APIs must be verified and pinned together during bootstrap. Do not copy stale imports from old examples.
+
+### Backend
+
+- Go with the standard `net/http` server initially.
+- `database/sql` for relational access.
+- `modernc.org/sqlite` as the preferred pure-Go driver, with `CGO_ENABLED=0`.
+- Goose SQL migrations.
+- OpenAPI as the API contract; generate or validate the TypeScript client/types.
+- Server-Sent Events for lightweight change notifications.
+
+Authentication implementation should be selected after a small security review. The required behavior is secure server-managed sessions, HttpOnly/Secure/SameSite cookies, CSRF protection for state-changing requests and explicit user/household authorization.
+
+### Operations
+
+- One Kubernetes StatefulSet replica.
+- One authoritative SQLite database on a local block-backed PVC on the same host as the application Pod.
+- Litestream replication to separate backup storage.
+- No second live application replica writing to the same SQLite file.
+
+## 4. Runtime flow
+
+1. The PWA authenticates and receives a server-derived opaque cache scope.
+2. TanStack DB opens the matching local persistence namespace and loads its persisted collections.
+3. Query Collections fetch authorized server records and reconcile them with persisted rows.
+4. Mutations update the local collections optimistically and register a named offline mutation with the executor.
+5. The offline executor persists the outbox record before the UI claims the operation is durably queued.
+6. When online, the executor calls the API with its stable idempotency key.
+7. The API authenticates, authorizes, validates expected record versions and applies the mutation atomically with its idempotency result.
+8. The API responds with the canonical authorized representation. The client reconciles/refetches.
+9. SSE sends a minimal, scope-filtered invalidation event to relevant sessions. Clients refetch authorized data.
+
+## 5. Backend module boundaries
+
+```text
+server/internal/
+  auth/          identity, sessions, CSRF, household membership
+  household/     household configuration and member access
+  finance/       accounts, entries, operations, categories, payees, reports
+  workouts/      normalized workout domain
+  health/        normalized health observations and consent
+  ai/            provider adapters, tool catalog, request policy
+  integrations/  external-system adapters, including GMVoice
+  platform/      database, HTTP middleware, events, logging, config
+```
+
+This is a conceptual organization. Do not create empty packages for every future module during initial bootstrap. Implement modules when a milestone needs them. Domain code must not import HTTP handlers or another module's persistence internals.
+
+## 6. API and event boundaries
+
+- Versioned REST API under `/api/v1`.
+- OpenAPI contract maintained with the implementation.
+- SSE event stream at `/api/v1/events` or another documented endpoint.
+- SSE payloads are invalidation hints with only the minimum authorized identifiers; no private record content.
+- No browser access to the database file.
+- No GMVoice database sharing.
+
+## 7. State ownership
+
+| Data | Authority | Local persistence |
+|---|---|---|
+| Users, households, memberships | Go server / SQLite | Minimal session-derived client state |
+| Finance accounts and entries | Go server / SQLite | Authorized scoped TanStack DB collections |
+| Pending finance mutations | Server after acceptance | TanStack offline outbox in IndexedDB until acknowledged |
+| Workout records | Go server after GMVoice ingestion | Authorized collections |
+| Health observations | Go server / SQLite | Authorized collections, limited cache |
+| Model configuration | Server-side settings plus explicit client choice | No secrets in browser storage |
+| AI model weights in browser | User device/browser | Browser-managed model cache if enabled |
+
+## 8. Deliberate non-choices
+
+Do not add PostgreSQL, Redis, Kafka/NATS, microservices, a vector database or a full bidirectional sync engine at the beginning. Do not adopt TanStack Start merely to serve an SPA with a separate Go backend. Do not make the browser SQLite database authoritative.
+
+## 9. Architecture validation gates
+
+- TanStack DB OPFS persistence + Query Collection restoration across reload and offline start.
+- Offline transaction outbox recovery, idempotency and multi-tab behavior.
+- iOS Safari Home Screen PWA behavior on a real device.
+- Server-side private/shared authorization and mixed-scope transfer privacy.
+- `modernc.org/sqlite` Linux amd64/arm64 builds with CGO disabled.
+- SQLite WAL backup and full restore under the intended Kubernetes volume layout.
