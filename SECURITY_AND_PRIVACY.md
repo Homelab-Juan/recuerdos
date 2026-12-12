@@ -55,6 +55,16 @@ disclosure is inherent and specified in §4.3.
 > cross-visibility transfer requires rights over both legs. The exhaustive
 > attack-oriented hardening pass (exports/SSE/AI paths) remains Roadmap
 > Milestone 6.
+>
+> **M8 (Roadmap Milestone 6):** adversarial hardening of the existing
+> finance surface — attack-surface inventory
+> ([docs/M8_ATTACK_SURFACE.md](docs/M8_ATTACK_SURFACE.md)), the resolved
+> single-leg wire-type contract and household referential integrity
+> (ADR 0010, migration 00004), viewer-aware transfer filtering,
+> fail-closed malformed-transfer handling, route-pattern logging, and
+> two-principal IDOR/differential/revocation test suites. Export, SSE,
+> attachment and AI endpoints **remain unimplemented** and are gated on
+> their own privacy tests (§8, §11).
 
 ## 3. Authorization model
 
