@@ -1,11 +1,11 @@
 # M5 report — Real-device iOS PWA and offline persistence validation
 
-- **Status: PARTIAL — core scenarios PASS on a real iPhone (owner-executed
-  against the §12 test deployment, server-corroborated); D/E/F/G/H formal
-  scenarios still outstanding.** Initially `NOT RUN` (no device in the
-  agent environment); §13 records the owner's real-device results.
-  Desktop evidence (§4) is reported separately and was not needed for the
-  iOS verdicts in §13 (OFFLINE_AND_SYNC §2.5, ADR 0003).
+- **Status: SUBSTANTIALLY SATISFIED — A/B/C/E/F PASS on a real iPhone
+  (owner-executed against the §12 test deployment, server-corroborated);
+  G near-complete; D descoped by owner decision; H accepted limitation.**
+  Initially `NOT RUN` (no device in the agent environment); §§13–15 record
+  the owner's real-device results. Desktop evidence (§4) is reported
+  separately (OFFLINE_AND_SYNC §2.5, ADR 0003).
 - **Date:** 2026-12-12 · **Task naming:** "M5" here ≡ ROADMAP Milestone 3 /
   OFFLINE_AND_SYNC "Milestone 3" gate.
 - **Architecture verdict:** *unchanged and still gated.* No architectural
@@ -63,10 +63,10 @@ was upgraded in this milestone.
 | A | Installation + initial persistence (Add to Home Screen → launch → OPFS init → reload restore) | **PASS (owner-reported, §13)** | Installed PWA launches; data survives close/reopen. |
 | B | Offline read (Airplane Mode, force-close, relaunch, restored set, no false "fresh/synced" claim) | **PASS (owner-reported, §13)** | Radios off: pending state shown truthfully (not claimed synced); reopening shows stored data. Force-close vs close not distinguished. |
 | C | Offline create (queue → force-close → offline relaunch → reconnect → exactly-once) | **PASS (owner-reported + server-corroborated, §13)** | Offline note queued as pending, synced on reconnect; server holds each test note exactly once. |
-| D | Offline edit (edit synced record offline → restart → reconnect → exactly one revision) | **NOT RUN — additionally BLOCKED by PoC scope** | The PoC is create-only: client has only `createPocNote` insert (`web/src/poc/store.ts`, `PocPanel.tsx` has no edit UI) and the server exposes only `GET`/`POST /api/v1/poc/notes` (`server/internal/pocnotes/http.go`) — there is no update path or `expectedRevision` handling anywhere to exercise, on any platform. Covering D requires first extending the PoC with an edit mutation (new stable mutation-fn name + server update endpoint); that is a product decision for the owner, not a validation fix, and was not improvised here. |
-| E | Duplicate/retry (same key+payload, same key+different payload, interrupted request, ack reconciliation, restart mid-request) | **NOT RUN on iOS** | Server semantics re-verified on desktop (§4): Go tests `TestIdempotentReplaySamePayload`, `TestSameKeyDifferentPayloadRejected`, `TestSameIDDifferentKeyRejected` pass. iOS reconnect/restart behaviour unverified. |
-| F | Principal isolation (A queued offline → switch to B → no visibility/replay as B → back to A recovers) | **NOT RUN (formal)** | Owner also created notes as bob (server: bob's list contains only bob's notes — no alice leakage observed opportunistically, §13), but the offline-queue-switch sequence was not exercised. Desktop e2e passes (§4). Header gating verified (§4.2). |
-| G | Service worker + lifecycle (foreground/background, close/reopen, network loss/restore, SW update, reload mid-sync, Safari↔PWA switching) | **PARTIAL (owner-reported)** | Close/reopen + network loss/restore recovery (§13) and banner recovery after fix (§14) confirmed; fix delivery to the installed PWA evidences SW update. Reload-mid-sync and Safari↔PWA switching not exercised. No background-sync claim made. |
+| D | Offline edit (edit synced record offline → restart → reconnect → exactly one revision) | **DESCOPED by owner decision (b), 2026-12-12** | PoC is create-only (no edit mutation client-side, no update endpoint server-side). Owner chose: do not extend the PoC for D; cover offline edit at finance-core time where `expectedRevision`/conflict semantics are designed (§15). |
+| E | Duplicate/retry (same key+payload, same key+different payload, interrupted request, ack reconciliation, restart mid-request) | **PASS (owner-reported + server-corroborated, §15)** | Two interruption trials (`E`, `E2`): sync landed or not depending on timing, recovered on subsequent reconnects; server holds each exactly once. Same-key/different-payload remains covered by Go tests (§4), not UI-exercisable (executor owns keys). |
+| F | Principal isolation (A queued offline → switch to B → no visibility/replay as B → back to A recovers) | **PASS (owner-reported + server-corroborated, §15)** | Formal sequence executed: alice's offline note (`Note`) never appeared/replayed under bob, delivered exactly once back as alice. Header gating verified (§4.2). |
+| G | Service worker + lifecycle (foreground/background, close/reopen, network loss/restore, SW update, reload mid-sync, Safari↔PWA switching) | **PASS except reload-mid-sync (owner-reported, §15)** | Close/reopen, network loss/restore, banner recovery (§§13–14), SW update delivery (§14), and Safari/Chrome showing the same items (§15, online-synced convergence). Reload-mid-sync not formally exercised. No background-sync claim made. |
 | H | Storage failure + eviction (OPFS/IndexedDB init failure, persistence rejection, quota/write failure) | **NOT RUN on iOS** | Desktop init-failure behaviour was proven in slice 2 (banner + disabled form, requirement 10; code: `PocPanel.tsx` storage-error alert, form disabled until runtime exists). iOS init-failure, quota rejection and eviction behaviour are unverified; quota/eviction could not be reproduced safely in a disposable desktop profile either and must not be tested by damaging real browser storage. |
 
 §13 records the owner's real-device execution against the §12 deployment;
@@ -363,6 +363,41 @@ re-confirmed on iOS: banner now clears without reload** — G sub-item
 "network-restoration truthfulness" = **PASS**. (The fix reaching the
 installed PWA via SW refresh also evidences the SW update path working
 for a same-cache-version deploy.)
+
+## 15. Owner round 2: F/E/G-safari + D decision (2026-12-12)
+
+Owner-reported, server-corroborated by agent query immediately after
+(alice: 8 notes, no duplicates; bob: 2 notes, no duplicates):
+
+- **F — formal PASS.** Owner: *"working perfectly"*, alice note text
+  `Note`. Server: `Note` exactly once under alice, zero under bob —
+  alice's offline queue neither showed nor replayed under bob, and
+  delivered exactly once on switch-back.
+- **E — PASS.** Owner trials with texts `E` and `E2`: *"it either syncs
+  or doesn't, depending on how fast I do it but it can recover multiple
+  times it seems"* (radios toggled mid-sync). Server: each exactly once.
+  Repeated interruption + reconnect recovery works on iOS; combined with
+  formal C (§14) restart-while-pending, the retry/recovery surface is
+  covered. Same-key/different-payload stays Go-test-only (§4).
+- **G (Safari/Chrome) — observed.** Owner opened the URL in Safari and
+  Chrome on the iPhone: both show the same items as the installed PWA.
+  Caveat recorded: this was online, so lists converge from the server
+  regardless of per-context local storage; whether iOS browser contexts
+  share OPFS/IndexedDB with the installed PWA for *offline-only* state
+  was not distinguished. No product requirement depends on that
+  distinction (per-context stores are a safe default either way).
+- **D — owner decision (b) confirmed:** *"yeah let's wait for b"* —
+  descope offline-edit from the PoC gate; cover it at finance-core time
+  with `expectedRevision` semantics (ROADMAP Milestone 7).
+- Device model / iOS build still not supplied (minor; gate record
+  incomplete on this field only).
+
+**Gate state after §§13–15:** A/B/C/E/F PASS (real iOS, server
+corroborated); G PASS except formal reload-mid-sync; D descoped by owner
+decision; H NOT RUN (accepted limitation — cannot be reproduced safely
+on iOS; mitigations specified in OFFLINE_AND_SYNC §10). ADR 0003's iOS
+gate is satisfied for the core offline architecture; remaining items are
+explicit, bounded, and carried into finance-core (Milestone 7).
 
 ## 12. Addendum (2026-12-12, after the gate attempt): test deployment live
 

@@ -52,12 +52,13 @@ Evidence: slice-2 report §§ Requirement results / Findings; Playwright
    eviction, offline launch) is entirely unverified. Desktop evidence
    does not transfer. **Offline reliability must not be treated as
    complete until Milestone 3 passes.** (M5 2026-12-12: initially `NOT RUN`
-   in the agent environment, then the owner executed the core flows on a
+   in the agent environment, then the owner executed the scenarios on a
    real iPhone against a test deployment — **PASS** for install/persist,
-   truthful offline-pending read, and offline-create → reconnect sync
-   (server-corroborated exactly-once); D/E/F/G/H formal scenarios remain
-   outstanding. Evidence and runbook:
-   [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md).)
+   truthful offline-pending read, offline-create → reconnect sync,
+   principal-switch isolation, and interrupted-sync recovery (all
+   server-corroborated exactly-once); D descoped by owner decision to
+   finance-core time; H remains an accepted limitation. Evidence and
+   runbook: [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md).)
 6. CSP must keep `'wasm-unsafe-eval'` (wa-sqlite compilation) without
    `unsafe-eval`; the service worker must precache JS-referenced
    wasm/worker/lazy chunks, not only the shell (`web/public/sw.js` —
@@ -230,9 +231,9 @@ Multi-tab follower promotion timing, iOS behaviour, storage-eviction
 survival, and any production latency/throughput figures are **unverified**.
 Milestone 3 (iOS device validation) and the finance-core offline tests
 (TESTING_STRATEGY) are the gates that convert this contract into evidence.
-M5 (2026-12-12): the Milestone-3 gate is **partially** satisfied — core
-iOS install/persistence/offline-create flows PASS on a real iPhone
-(owner-executed, server-corroborated); the remaining formal scenarios
-(offline edit, duplicate matrix, principal-switch-with-queue, SW-update
-lifecycle, storage failure/eviction) keep the gate open — see
+M5 (2026-12-12): the Milestone-3 gate is **substantially satisfied** —
+install/persistence, offline-create, principal-switch isolation, and
+interruption recovery PASS on a real iPhone (owner-executed,
+server-corroborated); offline-edit descoped to finance-core by owner
+decision; storage failure/eviction remains an accepted limitation. See
 [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md).

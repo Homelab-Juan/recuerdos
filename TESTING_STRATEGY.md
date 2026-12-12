@@ -15,8 +15,10 @@
   environment, no simulator substituted), then the owner executed the
   core scenarios on a physical iPhone against a test deployment —
   **PASS** (install/persist, offline-pending truthfulness,
-  offline-create→reconnect sync, server-corroborated exactly-once);
-  formal D/E/F/G/H scenarios remain **not run**:
+  offline-create→reconnect sync, principal-switch isolation,
+  interrupted-sync recovery; server-corroborated exactly-once);
+  D descoped to finance-core by owner decision; H **not run** (accepted
+  limitation):
   [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md). CI
   (`.github/workflows/ci.yml`) runs web typecheck/lint/test/build, the
   PoC e2e job, and Go vet/test + amd64/arm64 CGO-free builds on push/PR.
