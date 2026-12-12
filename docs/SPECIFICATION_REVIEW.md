@@ -165,6 +165,22 @@ All other U-items are unchanged. Next: offline finance (roadmap
 Milestone 7), now unblocked on privacy by M8 — its outbox work must
 keep the ADR 0010 projections at the server boundary.
 
+## 3d. M9 addendum (2026-12-12) — offline finance decisions (ADR 0011)
+
+M9 (roadmap Milestone 7) implements durable offline financial
+workflows on the M8 projections. Resolved by ADR 0011 (normative
+record alongside OFFLINE_AND_SYNC):
+
+| ID | Resolution |
+|---|---|
+| U-17 | **Closed.** Finance idempotency records retained indefinitely in v1; no pruning. Any future horizon must exceed every supported retry period and ship via its own ADR/migration. |
+| U-18 | **Closed.** Bounded working set: all visible accounts (incl. archived via existing flag), all shared categories/groups, shared + caller-owned private payees, 200 most recent transactions; `nextCursor` ⇒ UI states older history needs connectivity; summaries are last-successful server values with period + sync timestamp, labelled stale — never subset aggregates. |
+| U-19 | **Closed.** No "leave queued on this device" logout option. Pending + online ⇒ sync-now/stay (logout blocked); pending + offline ⇒ explicit discard with count/types and deliberate confirmation; no silent loss, no cross-principal replay. |
+
+All other U-items are unchanged (U-3 budgets deferred; U-20/U-21 gate
+their milestones). The finance-specific real-iPhone runbook remains
+**NOT RUN — owner verification required** (ADR 0011 D10).
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

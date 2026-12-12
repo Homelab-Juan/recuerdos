@@ -1,12 +1,13 @@
 # Offline and sync
 
 - **Status:** architecture *Accepted* (ADR 0002/0003/0008) on the basis of
-  the slice-2 desktop-Chrome PoC; production finance behaviour is
-  *Proposed* here and gated on Milestone 3 (real iOS validation). **M7
-  note:** the finance core shipped **online-only** — finance TanStack DB
-  collections are read-mirrored into principal-scoped OPFS persistence,
-  but no finance mutation is registered with the offline outbox yet;
-  offline finance remains Roadmap Milestone 7. This
+  the slice-2 desktop-Chrome PoC, substantially validated on a real
+  iPhone in M5. **M9 note:** production finance offline workflows are
+  *Implemented* per [ADR 0011](docs/decisions/0011-offline-financial-workflows.md)
+  (durable IndexedDB outbox for create/edit/void/transfer,
+  principal-scoped OPFS collections unchanged, U-17/U-18/U-19 closed);
+  the finance-specific iOS runbook remains NOT RUN — owner verification
+  required. This
   document separates **verified PoC findings** (§2, evidence:
   [docs/poc/slice2-tanstack-report.md](docs/poc/slice2-tanstack-report.md))
   from the **intended production contract** (§§3–9). Nothing PoC-observed
