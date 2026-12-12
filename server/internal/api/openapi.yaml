@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: Recuerdos API (bootstrap)
+  version: 0.1.0
+  description: |
+    Bootstrap contract only: health, readiness, and session placeholders.
+    Finance endpoints are intentionally absent until their milestones.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /api/v1/healthz:
+    get:
+      summary: Liveness probe
+      operationId: getHealthz
+      responses:
+        '200':
+          description: Process is up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+  /api/v1/readyz:
+    get:
+      summary: Readiness probe
+      operationId: getReadyz
+      responses:
+        '200':
+          description: Process can serve traffic
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '503':
+          description: Not ready (e.g. database unavailable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+  /api/v1/session:
+    get:
+      summary: Current session (placeholder — no authentication yet)
+      operationId: getSession
+      description: |
+        Bootstrap placeholder: always reports unauthenticated. Real
+        server-managed sessions arrive with the authentication milestone;
+        this grants nothing.
+      responses:
+        '200':
+          description: Session state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+    post:
+      summary: Create session (not implemented)
+      operationId: createSession
+      responses:
+        '501':
+          description: Not implemented in bootstrap
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+    Session:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated:
+          type: boolean
+          example: false
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: not_implemented
+        message:
+          type: string

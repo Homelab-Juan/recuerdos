@@ -1,7 +1,6 @@
 # Dependencies / build output
 node_modules/
-dist/
-web/dist/
+/web/dist/
 server/bin/
 bin/
 *.exe
@@ -28,3 +27,8 @@ data/
 # Logs / coverage
 *.log
 coverage/
+
+# Generated web build copied into the Go embed dir (make static-sync);
+/web/dist is ignored above, this keeps only the placeholder file.
+/server/internal/static/dist/*
+!/server/internal/static/dist/.gitkeep
