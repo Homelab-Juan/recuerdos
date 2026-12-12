@@ -16,11 +16,34 @@ export default function App() {
   const [health, setHealth] = useState<HealthState>({ kind: 'loading' });
 
   useEffect(() => {
-    const controller = new AbortController();
-    void fetchHealth(controller.signal).then((state) => {
-      if (!controller.signal.aborted) setHealth(state);
-    });
-    return () => controller.abort();
+    let controller: AbortController | null = null;
+    let cancelled = false;
+    const check = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const signal = controller.signal;
+      void fetchHealth(signal).then((state) => {
+        if (!cancelled && !signal.aborted) setHealth(state);
+      });
+    };
+    // Refetch on connectivity changes and on foreground return: a health
+    // state captured at mount goes stale in both directions (found on
+    // real iOS, M5 §14 — banner stayed "API unreachable" after a
+    // successful reconnect sync until reload).
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    check();
+    window.addEventListener('online', check);
+    window.addEventListener('offline', check);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      controller?.abort();
+      window.removeEventListener('online', check);
+      window.removeEventListener('offline', check);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   return (
@@ -56,9 +79,9 @@ export default function App() {
                 )}
                 {health.kind === 'error' && (
                   <Text size="sm" c="red">
-                    {health.message}. Start the server with{' '}
-                    <code>make server-run</code> (or serve everything from the
-                    Go binary).
+                    {health.message}. Check your connection — offline work
+                    is kept locally and syncs when the API is reachable
+                    again.
                   </Text>
                 )}
                 {health.kind === 'loading' && (

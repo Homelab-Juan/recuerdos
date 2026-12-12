@@ -201,6 +201,21 @@ test("one principal's queued operation never replays under another principal", a
   expect((await serverNotes(page, 'alice')).filter((t) => t === text)).toHaveLength(1);
 });
 
+test('health banner tracks connectivity changes without reload', async ({ page, context }) => {
+  // Regression (found on real iOS, M5 §14): reopening the installed PWA
+  // offline set the red "API unreachable" banner, and it stayed red after
+  // reconnecting + successful sync because health was fetched only on
+  // mount. The banner must track connectivity in both directions.
+  await page.goto('/');
+  await expect(page.getByText('API ok')).toBeVisible({ timeout: 15_000 });
+
+  await context.setOffline(true);
+  await expect(page.getByText('API unreachable')).toBeVisible({ timeout: 15_000 });
+
+  await context.setOffline(false);
+  await expect(page.getByText('API ok')).toBeVisible({ timeout: 15_000 });
+});
+
 test('second tab shares persisted rows via the collection coordinator', async ({ context }) => {
   const text = unique('two-tab-note');
   const page1 = await context.newPage();
