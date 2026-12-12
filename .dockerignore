@@ -1,0 +1,6 @@
+.git
+.codegraph
+**/node_modules
+web/dist
+server/bin
+server/internal/static/dist
