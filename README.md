@@ -31,9 +31,9 @@ A private, household-oriented, multi-domain PWA. Finance is the first domain; wo
 | `ROADMAP.md` | Milestones 1–11 with prerequisites and exit criteria | Present (M4) |
 | `REFERENCES.md` | Official sources and claim-to-source map, verified 2026-12-12 | Present (M4) |
 | `ARCHITECTURE.md` | Application architecture, modules and technology choices | Present |
-| `DECISIONS.md` | Index of ADRs 0001–0010 with statuses | Present (M4; updated through M8) |
+| `DECISIONS.md` | Index of ADRs 0001–0012 with statuses | Present (M4; updated through M10.0.2) |
 | `AGENTS.md` | Mandatory working rules for coding agents | Present |
-| `docs/decisions/*.md` | Architecture decision records | Present (0001–0010) |
+| `docs/decisions/*.md` | Architecture decision records | Present (0001–0012) |
 | `docs/M8_ATTACK_SURFACE.md` | M8 route/query/audit/logging inventory with findings F-1…F-9 | Present (M8) |
 | `docs/poc/*.md` | Slice-2 (TanStack) and slice-3 (SQLite/Litestream) PoC reports | Present |
 | `docs/SPECIFICATION_REVIEW.md` | Consistency review, unresolved decisions, next milestone | Present (M4) |
