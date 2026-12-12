@@ -31,6 +31,8 @@
 | Actor | `created_by`/`updated_by` user IDs (server-set) |
 | Times | `created_at`/`updated_at` server UTC; `transaction_date` business date; client hints untrusted (DOMAIN_MODEL §1.3) |
 | Integration originals | Original value/unit/timezone retained beside canonical values (INTEGRATIONS §4) |
+| Training origin (ADR 0012 D2) | `origin_system` (author, e.g. `speediance`) + `acquired_via` (transport: `gmvoice_api | direct_speediance | file_import | manual_entry`) + scoped `source_ref` (`speediance:<external_id>`); `via` is never part of identity. External account refs are server-side only (never DTOs/logs/exports) |
+| Training versions/hashes | `contract_version`, `derivation_version`, list/detail payload hashes — internal change detection (no upstream `updated_at` exists for Speediance); hashes/versions travel in exports as provenance, raw payloads never do (§10) |
 | AI-generated | `source='ai'` + model/provider + cited `source_refs`; never indistinguishable from manual entry |
 
 Provenance is part of the record's API representation (where authorized)
@@ -45,9 +47,20 @@ and of exports. Records without provenance do not exist in v1.
 - Health/workout quantities: canonical unit + original unit/value (§2);
   canonical systems *proposed*: mass g/kg, length m, duration s, energy
   kcal, UCUM codes for health kinds (U-10). Canonicalization happens once
-  at ingestion/entry; reports use canonical values only.
+  at ingestion/entry; reports use canonical values only. **Training
+  exception (ADR 0012 D7):** provider-reported totals whose units are
+  unverified (e.g. `calorie`, V10) are displayed **as reported**,
+  labelled, beside canonical derived values — "canonical only" must never
+  force silent conversion of an unverified unit. Training load
+  comparability is bucketed by `(quantity, canonical unit, derivation
+  rule incl. bilateral aggregation, origin device class)`
+  (DOMAIN_MODEL §5.1/T-8); canonical load representation itself is U-31.
 - Dates: business dates are timezone-free `YYYY-MM-DD`; period bucketing
-  uses the household IANA timezone (U-8 for per-user override).
+  uses the household IANA timezone (U-8 for per-user override). Training
+  sessions instead record the verbatim reported local start + the
+  recorded timezone assumption per record; day/week attribution uses
+  that recorded timezone, household timezone is fallback only
+  (DOMAIN_MODEL §5.1.1, ADR 0012).
 
 ## 4. Retention
 
@@ -60,6 +73,12 @@ and of exports. Records without provenance do not exist in v1.
   tombstoned/record series in v1; a purge horizon is *Unresolved* (U-17)
   and must never be shorter than maximal device offline periods the
   product supports.
+- **Training payload archive (`SourcePayload`, DOMAIN_MODEL §5.1.6):**
+  retained for the life of its parent session, **including while
+  tombstoned** (resurrection/re-derivation may need it), under the same
+  owner-only access as the session; it is never exported (§10). Exact
+  scope/size/retention detail is U-34. Erasure cascades to the archive
+  with the backup-rotation caveat of §5.
 - **Audit/security logs:** retained server-side; period *proposed* ≥ 1 year
   online + in backups (U-24). Logs contain no payloads (SECURITY §8) so
   retention risk is low but nonzero (IPs, timings).
@@ -83,6 +102,17 @@ and of exports. Records without provenance do not exist in v1.
   retain private records inaccessible pending export/purge decision,
   keep shared records as household data. Full user hard-delete requires
   the export-then-purge governance below.
+- **Training deletions (ADR 0012 D4) — four distinct kinds, never
+  conflated:** `source_deleted` (absence inside a fully covered window;
+  tombstone, auto-resurrects if re-listed) · `local_override` (owner
+  tombstones an imported session; sync never resurrects it, explicit
+  owner restore only) · `user_deleted` (owner deletes a Recuerdos-manual
+  record) · `unreadable` detail (not a deletion). **Disconnecting a
+  source or deleting it upstream never deletes canonical Recuerdos
+  history**; disconnect stops sync, revokes the source credential at the
+  source, and retains imported rows readable by their owner. Hard purge
+  (incl. payload archive + children + feedback) is operator-run,
+  audited, export-first — never a sync side effect.
 - **Household deletion / instance wipe:** destructive, operator-only,
   export-first; no self-serve household deletion in v1 (single-household
   instance; the runbook is in DEPLOYMENT_AND_OPERATIONS).
@@ -98,7 +128,15 @@ and of exports. Records without provenance do not exist in v1.
 - External AI egress consent: per provider × scope, default-off,
   revocable instantly (AI_ARCHITECTURE §4).
 - Health-data sharing beyond the owner: none in v1 to revoke (no shared
-  health scope exists). Workout sharing likewise future/opt-in.
+  health scope exists). Workout sharing likewise future/opt-in (no
+  shared-workout scope exists in v1, ADR 0012 D2/D3).
+- **Source-linking consent (training):** linking an external training
+  account to a Recuerdos user is confirmed by the **data subject**
+  (ADR 0012 D3) — a distinct act from AI egress consent and from
+  household-owner administration, either of which alone is insufficient.
+  Consent state (mapping state, credential issue/revoke) is server-side
+  and audited payload-free; revocation/disconnect takes effect for new
+  sync immediately (already-imported rows are retained per §5).
 - Consent state is server-side, per user, audited on grant/revoke; the
   requesting user (not the household owner) holds consent over their
   private scope. Both members' consent is required to egress shared
@@ -116,6 +154,15 @@ and of exports. Records without provenance do not exist in v1.
   guesses visibility.
 - Import mistakes are corrected by normal tombstone/edit flows; there is
   no bulk-undo magic in v1 beyond per-batch listing (future).
+- **Training imports (ADR 0012 D3/D4):** attribution derives solely from
+  the server-side mapping bound to the credential; unmapped/mismatched
+  records are **rejected at ingestion** (no quarantine copy). Rows
+  excluded from Training v1 (phone-health imports, U-33) are excluded
+  before any storage, payload archive included. Imports are idempotent
+  by scoped natural key + payload hashes; manual-duplicate candidates
+  are advisory links resolved only by the owner — never auto-merged
+  (DOMAIN_MODEL §5.1.7). Re-importing under a different transport is a
+  field-identical no-op, not a second record.
 
 ## 8. AI-generated data
 
@@ -151,7 +198,10 @@ and of exports. Records without provenance do not exist in v1.
   *M8:* no export endpoint is implemented yet; a future export must
   reuse the ADR 0010 projections (including single-leg plain
   inflow/outflow) and pass two-principal privacy tests before being
-  enabled — unimplemented, not proven safe.
+  enabled — unimplemented, not proven safe. A future training export
+  carries normalized fields + provenance (origin/`via`, hashes,
+  contract/derivation versions) for the requester's own scope only —
+  **never** raw payloads, source credentials, or external account refs.
 - Backups are complete-system (DB + config needed to restore service),
   on separate storage, access-controlled, restore-drill-verified
   (DEPLOYMENT_AND_OPERATIONS). A backup that has never been restored is
@@ -161,6 +211,10 @@ and of exports. Records without provenance do not exist in v1.
 
 U-4 (user/hard deletion end-state), U-8 (timezone override), U-10
 (canonical health representations), U-17 (tombstone/idempotency horizon),
-U-24/U-25 (log/backup retention periods), U-26 (export formats) — see
-SPECIFICATION_REVIEW for impact and the milestone each blocks. None of
-these block authoring the finance core; each blocks its own feature.
+U-24/U-25 (log/backup retention periods), U-26 (export formats), and —
+for training (ADR 0012) — U-31 (canonical load representation), U-32
+(telemetry persistence), U-34 (payload-archive scope/retention), U-35
+(correction-overlay feature), U-36 (offline working-set sizing), U-37
+(catalogue sync) — see SPECIFICATION_REVIEW for impact and the milestone
+each blocks. None of these block authoring the finance core; each blocks
+its own feature.

@@ -5,7 +5,9 @@ and household foundation (§2), the disposable PoC notes (`poc_notes`),
 and the **M7 finance core** (§§4.1–4.5 as narrowed by ADR 0009:
 asset account types, EUR-only, shared categories/scoped payees, no
 splits/tags/budgets yet), all in code (`server/internal/api/openapi.yaml`).
-Health/workout/AI material below remains **Proposed**. Where this
+Workout material below carries **Accepted principles** (ADR 0012
+D1–D4/D6–D8) with the GMVoice transport conditional-Proposed (D5);
+health/AI material remains **Proposed**. Where this
 document says *Unresolved*, SPECIFICATION_REVIEW tracks the question;
 M7 closed U-1/U-2/U-5/U-6/U-7 and deferred U-3 (ADR 0009).
 
@@ -224,16 +226,239 @@ v1 simplicity), object storage later. Metadata model is fixed either way.
 
 ## 5. Workouts and health (future domains, model owned now)
 
-### 5.1 Workouts
-`Workout { id, household_id, user_id (the athlete), visibility = private
-to user_id by default, started_at, duration_sec?, source = manual |
-integration, }` plus `ExternalWorkoutRef { workout_id, external_system =
-'gmvoice', external_id, external_updated_at, sync_cursor }` and an optional
-local normalized summary (type, distance/duration aggregates) whose exact
-fields await inspection of the real GMVoice API ([INTEGRATIONS.md](INTEGRATIONS.md)
-— no endpoint or field is invented here). Workouts are per-user; household
-sharing of workout data is a future explicit consent decision, not a
-default.
+### 5.1 Workouts — canonical training domain (ADR 0012; no implementation yet)
+
+This subsection supersedes the pre-discovery sketch that stood here
+(single `Workout` row + `ExternalWorkoutRef`, `external_system =
+'gmvoice'`, assumed `external_updated_at`/`sync_cursor`). Evidence:
+[training-domain-discovery.md](docs/training-domain-discovery.md) §§3–4
+(no live call made; Speediance authentication **not validated**).
+General rules of §1 apply (opaque UUIDs, household scoping, `revision`,
+soft tombstones, provenance), with training-specific semantics below.
+Training has **no `visibility` column in v1**: visibility is derived
+solely from the persisted session owner (T-1); a future sharing scope
+would be a new consent decision + ADR.
+
+**Provenance dimensions (do not conflate them into one enum):**
+`origin_system` (author of the record; `speediance` here) ·
+`acquired_via` (`manual_entry | gmvoice_api | direct_speediance |
+file_import`, extensible; provenance only, never identity, ADR 0012
+D2) · `source_ref` (`speediance:<external_id>` for imported rows) ·
+actor/audit per §1.4. Identity of an imported session is the scoped
+natural key `(household_id, source_account_id, origin_system,
+external_id)` with `external_id` **TEXT verbatim**; `source_account_id`
+points at the `IntegrationMapping` (below) and derives the owner.
+A session whose `via` changes (transport switch) keeps its local UUID
+and natural key.
+
+**Measurement taxonomy — every numeric training value carries one
+class:** *provider-reported observation* (sensor channel as transcribed;
+verbatim + original unit) · *provider-reported assertion* (vendor
+scalar/flag — `totalCapacity`, calorie, scores, PR flags, machine
+`rpe` — raw + unit/status, never renamed a neutral canonical claim) ·
+*normalized* (deterministic re-expression: unit conversion, recorded-tz
+UTC derivation, kind mapping; original retained beside it) · *derived*
+(Recuerdos rule: load derivation, skipped/complete, end instant;
+rule + `derivation_version`) · *calculated* (version-defined
+recomputation: trends, Recuerdos PRs, muscle attribution; never stored
+as observation) · *subjective* (`UserFeedback` only) · *AI
+interpretation* (`source='ai'`, §5.3; never feeds back as measurement).
+Missing-data display axis: `missing ≠ unsupported ≠ not_applicable ≠ 0 ≠
+unreadable ≠ stale`; representation is NULL + kind + session detail
+disposition (T-7), not per-field enums. A load's comparability bucket
+is `(quantity, canonical unit, derivation rule incl. bilateral
+aggregation, origin device class)`: cross-bucket sums are labelled or
+excluded, because equal kg by different methods is not comparable
+(T-8). Unit *conversion* (defined factor) is justified; method
+*equivalence* across providers is not, without evidence.
+
+#### 5.1.1 WorkoutSession — one completed training record, owner-private
+
+`id` · `household_id` (integrity only) · `owner_user_id` (the athlete;
+named *owner* to avoid collision with auth `Session`, §2) ·
+`source_account_id` (FK to mapping; nullable only for Recuerdos-manual
+rows) · `origin_system`, `origin_session_key` (= `external_id`, TEXT;
+nullable only for manual/fingerprint kinds — fingerprint identity is
+deferred with the excluded health-import kind, U-33) · `acquired_via`,
+`mapping_link_id`, `contract_version` · server times `first_seen_at`,
+`last_seen_at` (advanced only when a containing window was fully listed
+and committed), `imported_at`, `detail_fetched_at`, `last_derived_at`,
+`last_source_change_at` · payload hashes `list_row_hash`,
+`detail_hash` (SHA-256, internal change detection; the substitute for
+absent upstream `updated_at` — there is **no** `external_updated_at`
+column for Speediance, T-9/T-10).
+
+Reported session facts (verbatim where the source is verbatim):
+`title_reported` · `reported_start_local` (naive local timestamp string
+as reported) + `start_timezone_recorded` (IANA name + basis, or
+`unknown`) · `duration_sec_reported` · `volume_reported_raw` +
+`volume_unit_reported` · `calorie_reported_raw` + `calorie_unit_status`
+(`unverified`, V10 — displayed as reported, never silently kcal) ·
+`account_unit_at_import` (`kg|lb`, per-session era provenance) ·
+`origin_type_raw` + `origin_feed_tag` (`history|calendar`; numbering
+differs by feed — extension provenance, canonical logic never branches
+on it).
+
+Derived (labelled, versioned): `started_at_utc` (nullable while tz
+unknown) · `ended_at_utc` (derived start+duration) · `session_kind`
+(`strength|cardio|mixed|manual|unknown`, from a versioned map over the
+origin type). Lifecycle axes (separate, per ADR 0012 D4):
+`detail_disposition` (`pending|stored|unreadable|summary_only_manual|
+failed`) · `detail_error_class` (generic only) · `deleted_at` +
+`deletion_provenance` (`source_absent_in_covered_window |
+local_override | owner_deleted`) · `derivation_version` · audit +
+`revision` (§1.4; sync replays that are field-identical do not bump it).
+Not on this row: felt effort/notes, calculated volumes/PRs/muscle
+shares, raw payload (archive, §5.1.5).
+
+#### 5.1.2 WorkoutExercise — one occurrence (occurrences are never merged at storage)
+
+`id` · `session_id` (owner inherited via session; composite
+household+owner agreement enforced with the session, T-1) ·
+`position_in_session` (preserved, incl. fully-skipped occurrences) ·
+`origin_exercise_key` (catalogue group ID, TEXT, nullable) ·
+`name_reported` verbatim + `name_status` (`reported|
+fallback_not_picked|unknown`) · `origin_body_part_raw` (provider codes:
+extension only; no canonical body-part ontology in v1) ·
+`kind_canonical` (`reps|timed|level|cardio|unknown`, from a versioned
+map; kind governs the meaning of every child number) ·
+reported-at-import catalogue snapshot fields `catalogue_snapshot_id?`,
+`main_muscles_reported[]?`, `assist_muscles_reported[]?` (verbatim
+provider strings; standalone catalogue sync deferred, §5.1.4) ·
+provider-extension group (typed, labelled provider semantics, never
+promoted to canonical by renaming): device scores (`force_control_
+score`, `amplitude_stable_score`, `bilateral_balance_score`,
+`completion_score`, `action_rating` — opaque ordinals, ranges/
+algorithms unverified, V4), device PR flags (`max_weight_pr`,
+`one_rep_max_pr`, `total_capacity_pr` **as reported by the device**,
+distinct from Recuerdos-calculated PRs), `reported_max_load_raw` +
+unit, `reported_total_capacity`, `uses_device_reported` (nullable
+tri-state; absence is never silently assumed true).
+
+#### 5.1.3 WorkoutSet — one set occurrence, kind-gated quantities
+
+`id` · `exercise_id` · `position` (skipped sets keep their original
+position) · kind-gated targets: `target_reps`/`done_reps` (reps only),
+`target_duration_sec` (timed/level windows), `level_intensity` (level
+kind only, unbounded) — inapplicable is NULL (*unsupported*), never 0 ·
+`time_reported_raw` verbatim (meaning is kind-dependent; for reps-kind
+it is not a duration — never re-interpreted without kind + rule) ·
+`side_reported` (`none|left|right`) · `left_reps`/`right_reps`
+(nullable) · `rest_sec_reported` · `max_heart_rate_bpm` (NULL when the
+vendor sentinel is 0 = missing) · `distance_m`/`pace_reported`/
+`spm_reported` (cardio-kind only) · `capacity_reported` (nullable;
+Free-Lift scale ambiguity preserved as a warning, excluded from volume
+until reconciled, never silently "fixed").
+
+Load, three layers (precedence declared per derivation version; never
+mixed silently in an aggregate): (1) `load_reported_raw` + original
+unit (a plain load when the payload carries one); (2)
+`load_normalized_canonical` — integer canonical mass after exactly one
+recorded conversion at ingestion, original retained (representation
+milli-units vs decimal string: U-31, blocked on V1; cf. §5.2 mass);
+(3) `load_derived` + `load_rule` (`side_max_sum|side_max_single|
+weights_fallback|missing|not_applicable`) + `derivation_version`.
+Derived flags, versioned, never stored as reported: `skipped_derived`
+(kind-specific rule), `complete_derived` (reps-kind done ≥ target only;
+timed/level completion is a different concept, not generalized).
+
+#### 5.1.4 Deferred extension shapes (vocabulary fixed now, v1 does not build them)
+
+- **Per-rep telemetry series** (persistence v1.1, U-32): one row per
+  `(set|session, channel, side)`; channels are independent ragged
+  arrays (`values[]` + `value_count`, never index-zipped into rep
+  rows); `sampling_kind` distinguishes per-rep from high-frequency
+  position samples and per-point cardio blocks (with reported target
+  bands kept separate from observed points). v1 UI shows telemetry as
+  absent; an on-demand fetch-through, if ever offered, is labelled
+  not-stored — imported history's "usable with source down" guarantee
+  covers stored telemetry only.
+- **Cardio/HR summaries:** optional 1:1 **extensions** of a session
+  (implementation form is the implementing milestone's choice; the ≤v1
+  commitment is scalars only, and only if V4/V10/V12 confirm the owner
+  produces them): reported `distance_m`, `energy_reported_raw` + unit,
+  `completion_rate`, device `rpe_reported` (never felt effort);
+  derived-labelled `pace500`, `speed`, `cal_per_min`, `energy_kj`,
+  `avg_watts`. Heart-rate `avg/min/max/samples` + `availability`
+  (`showHeartGraph=0` ⇒ unsupported) at session level; per-set max HR
+  stays on the set; downsampled series deferred with telemetry.
+- **Exercise catalogue** (sync deferred, U-37/V8): system reference
+  snapshot keyed `(origin_system, origin_group_key)`, not user-owned
+  data — `name_reported`, `origin_body_part_raw`,
+  `main_muscles_reported[]`/`assist_muscles_reported[]` (verbatim
+  strings; canonical muscle ontology deferred), `uses_device_
+  reported`, `recommended_load_raw` **in kg even on lb accounts**
+  (field-specific unit provenance) + `recommended_level`,
+  `origin_device_types[]`, `snapshot_id`, `fetched_at`,
+  `origin_version_code_used`. Generic entries reveal nothing private;
+  snapshot provenance (fetched-at, version code, account unit/region/
+  device class) and every usage join are owner-scoped (T-1,
+  SECURITY §9). Absence from a snapshot ≠ deletion (version gating);
+  attribution pins the snapshot used. Until the catalogue milestone,
+  §5.1.2's reported-at-import fields are the v1 carrier and muscle
+  distribution states "unavailable — catalogue incomplete".
+- **Per-exercise feedback** (deferred): a sparse
+  `UserExerciseFeedback { exercise_occurrence_id, effort?, notes? }`
+  child of §5.1.5 may be designed later; v1 is session-level only.
+
+#### 5.1.5 UserFeedback — the only user-authored (mutable) training data
+
+`id` · `session_id` · `owner_user_id` (**must equal** the session
+owner) · `effort_felt` (nullable ordinal + `scale_version`; labels are
+a UX decision) · `notes` (nullable) · `revision`, timestamps, tombstone.
+At most one active row per session. Rules: never required, never
+blocking, never overwritten by sync (sync writes no feedback table),
+never converted to a measurement; absence = not recorded, never neutral.
+Session-level only in v1 (§5.1.4). Offline posture: **online-only in
+v1** (ADR 0012 D6); any future offline feedback uses its own named
+operations — never the finance outbox unchanged.
+
+#### 5.1.6 Mapping, sync state, payload archive (provenance infrastructure)
+
+- **`IntegrationMapping`** — `id` · `household_id` · `recuerdos_user_id`
+  · `origin_system` · `acquired_via` · `external_account_ref` (opaque,
+  server-side only, excluded from DTOs/logs/exports; may stay nullable
+  until a provider evidences one — never derived from email/login) ·
+  `state` (`pending_confirmation|active|unmapped|revoked`) ·
+  `confirmed_by`/`confirmed_at` (data-subject confirmation, ADR 0012
+  D3; household owner alone cannot create one for another member) ·
+  audit fields. One active mapping per `(user, origin_system)`.
+  Unmapped ⇒ ingest nothing (no quarantine copy). Unmapping stops sync
+  and revokes the source credential at the source; imported rows stay
+  with their owner (§7).
+- **`SyncState`** per mapping — covered windows as **merged intervals**
+  `(mapping_id, from_date, to_date, source_feed, listed_at, row_count)`
+  using the exact query strings sent upstream · `last_attempt_at`,
+  `last_success_at` · `last_error_class` (generic only) ·
+  `contract_version` · counts. A persisted sync-run lease enforces
+  concurrency-1 per mapping; crash/restart resumes from covered
+  intervals + detail dispositions. No per-session cursor exists (T-9).
+- **`SourcePayload` archive** — immutable payload as received through
+  the versioned contract (list row + detail), keyed to the session,
+  with `contract_version`, SHA-256 fingerprint, `fetched_at`, and
+  `raw_omitted_reason` when size/integrity rules omit it. Purpose-
+  limited to re-derivation and hash change detection; **never** read
+  by canonical queries, search, exports, AI tools, logs or SSE.
+  Retention follows the session lifecycle incl. tombstones; erasure
+  cascades (DATA_GOVERNANCE §§4–5). Scope/cap detail: U-34. Labelled
+  adapter-verbatim, never upstream-verbatim through a typed transport.
+
+#### 5.1.7 Manual records and duplicates
+
+Three distinct "manuals", never merged in vocabulary: (a)
+**Recuerdos-manual** (`acquired_via='manual_entry'`, local UUID,
+owner-created — model supported, creation UX deferred past Training v1,
+ADR 0012 D6); (b) **Speediance type-10** (`origin_system='speediance'`,
+`session_kind='manual'`, `detail_disposition='summary_only_manual'`,
+exercise-less source record); (c) GMVoice off-machine sets — different
+origin, out of scope, never silently merged into machine stats.
+Duplicate detection between (a) and imported records is **advisory
+only** — a `possible_duplicate` link with reason codes + `dismissed`
+state, resolved only by the owner (keep both with a double-count
+warning, or tombstone the manual copy); **no unsafe automatic merging
+in v1**. Cross-transport dedupe is safe only via the D2 natural key.
+Phone-health imports (`belongUserHealth`) are excluded from Training v1
+at ingestion, before any storage (U-33).
 
 ### 5.2 Health measurements
 `HealthMeasurement { id, household_id, user_id, kind }` with values stored
@@ -256,31 +481,99 @@ the insight cites. Visibility of an insight = intersection of the
 requester's rights over all cited sources; it can never exceed them and
 is stored only if the user saves it (ephemeral chat answers are not
 insights until saved). `scope_digest` records exactly which authorized
-scope was used so an insight can be invalidated if membership changes.
+scope was used so an insight can be invalidated if membership changes;
+for training-citing insights it also records `derivation_version` and
+the sync snapshot (covered range + snapshot time) so a derivation or
+re-import change invalidates numbers the insight quoted (ADR 0012 D8).
 
 ## 6. Invariants (testable; see TESTING_STRATEGY)
 
-- **I-1** Money is integer minor units + ISO currency; no float anywhere.
-- **I-2** A transaction's currency equals its account's; an account's
-  currency never changes.
-- **I-3** Balance = Σ non-deleted transaction amounts (+ opening legs);
-  clients never supply balances.
-- **I-4** Split amounts sum exactly to the parent amount; splits inherit
-  account/currency/visibility/date.
-- **I-5** A transfer is atomic: two legs, equal magnitude, opposite sign,
-  same currency (v1), same date.
-- **I-6** Scope consistency: shared records reference only shared
-  taxonomy; private references need not match each other beyond owner.
+- **I-1** *(Finance:)* Money is integer minor units + ISO currency; no
+  float money anywhere. Training loads follow T-8; provider telemetry
+  values are provider-reported measurements whose arithmetic lives only
+  in labelled derivations.
+- **I-2** *(Finance:)* A transaction's currency equals its account's; an
+  account's currency never changes.
+- **I-3** *(Finance:)* Balance = Σ non-deleted transaction amounts
+  (+ opening legs); clients never supply balances.
+- **I-4** *(Finance:)* Split amounts sum exactly to the parent amount;
+  splits inherit account/currency/visibility/date.
+- **I-5** *(Finance:)* A transfer is atomic: two legs, equal magnitude,
+  opposite sign, same currency (v1), same date.
+- **I-6** *(Finance:)* Scope consistency: shared records reference only
+  shared taxonomy; private references need not match each other beyond
+  owner. *(Training:)* the exercise catalogue (§5.1.4) is provider
+  vocabulary outside I-6; its provenance/usage joins are owner-scoped
+  under T-1/T-12.
 - **I-7** Visibility is derived from persisted account/scope server-side,
-  never from caller input.
-- **I-8** Every mutation carries `revision` (optimistic concurrency) and
-  audit fields; stale revisions conflict, never silently overwrite.
+  never from caller input. *(Training:)* derived from the persisted
+  session owner — training rows carry no visibility field (T-1).
+- **I-8** Every user mutation carries `revision` (optimistic concurrency)
+  and audit fields; stale revisions conflict, never silently overwrite.
+  *(Training:)* field-identical sync replays are no-ops and must not bump
+  `revision`; a sync-applied hash change is a server mutation that bumps
+  it, so in-flight client edits conflict rather than lose silently.
+  Imported reported/derived rows participate in optimistic concurrency
+  only via tombstone/restore and feedback rows.
 - **I-9** Deleted = tombstoned (`deleted_at`), excluded from balances and
-  reports, retained for sync/idempotency reconciliation.
-- **I-10** External/integration records carry provenance
-  `(external_system, external_id, external_updated_at)` and are upserted
+  reports, retained for sync/idempotency reconciliation. *(Training:)*
+  tombstone kinds and precedence are T-10; `unreadable` is not deletion.
+- **I-10** External/integration records carry provenance and are upserted
   idempotently; local manual edits to integration-owned fields are
-  rejected or explicitly overridden per INTEGRATIONS.
+  rejected or explicitly overridden per INTEGRATIONS. *(Training,
+  ADR 0012 narrows:)* provenance is `(origin_system, scoped external_id,
+  acquired_via, mapping, contract/derivation versions)`; external update
+  timestamps are **unsupported for Speediance** — change detection is
+  list/detail hash comparison over covered windows (T-9/T-10), never a
+  fabricated `external_updated_at`; reported fields are immutable in v1
+  (T-5), feedback exempt via its own rows.
+
+**Training invariants (T-; ADR 0012, §5.1):**
+
+- **T-1 Ownership:** every training row is owned by exactly one user via
+  its session (`household_id` is integrity only); no shared training
+  scope in v1; all paths scope `owner = principal` in SQL incl.
+  exercise/set/feedback joins; hidden ≡ missing.
+- **T-2 Provenance total:** origin + `acquired_via` + mapping + contract/
+  derivation versions + server times on every row; mapping is
+  subject-confirmed (ADR 0012 D3); changing `via` never re-keys identity.
+- **T-3 Idempotent identity:** `(household_id, source_account_id,
+  origin_system, external_id TEXT)` unique; replays are no-ops preserving
+  local UUIDs; re-derivation touches derived fields only.
+- **T-4 Atomic import:** session + occurrences + sets + extensions commit
+  atomically per session; list coverage and detail disposition are
+  separate axes, never conflated.
+- **T-5 Reported immutability:** reported fields are never overwritten by
+  sync or re-derivation; user edits to imported reported/derived fields
+  are rejected in v1 (read-mostly; tombstone/restore and feedback excepted).
+- **T-6 Kind-gated semantics:** target/done/time/level/load meaning is
+  determined solely by canonical kind; inapplicable = NULL/unsupported,
+  never 0.
+- **T-7 Missing states:** `missing ≠ unsupported ≠ 0 ≠ unreadable`;
+  vendor HR sentinel 0 ⇒ missing; catalogue absence ≠ deletion;
+  `unreadable` sessions count as trained and contribute no
+  volume/PRs/exercises.
+- **T-8 Load integrity & comparability:** canonical loads are integer
+  canonical-mass values (representation U-31) after one recorded
+  conversion, original + unit retained; derived loads carry rule +
+  version; aggregates mix only within a comparability bucket or
+  label/exclude (§5.1).
+- **T-9 No invented semantics:** absent upstream facts stay absent — no
+  fabricated update timestamps, cursors, timezones, or calorie units;
+  unknown contract major fails closed (ingest nothing).
+- **T-10 Window-bounded tombstones:** `source_deleted` only from absence
+  inside a fully covered window (source-local date test); precedence
+  `local_override > source_deleted > active`; sync never hard-deletes;
+  local override resurrects only by explicit owner restore.
+- **T-11 Feedback sovereignty:** owner-authored, optional, NULL when
+  absent, sync-immune, never converted to a measurement; device `rpe`
+  ≠ felt effort; detail replacement preserves/remaps feedback per
+  ADR 0012 D7, never fuzzy-reattaches.
+- **T-12 Derived separation:** calculated stats/PRs/trends/muscle
+  attribution are definition-versioned recomputations over
+  non-tombstoned rows with stated inclusions and a single
+  `derivation_version`; device-reported PR flags ≠ Recuerdos-calculated
+  PRs, labelled both ways; catalogue attribution pins its snapshot.
 
 ## 7. Ownership summary
 
@@ -293,6 +586,10 @@ scope was used so an insight can be invalidated if membership changes.
 | Private taxonomy | owner | owner only |
 | Budget (deferred) | per its scope | per its scope |
 | Attachment | transaction writer | exactly the transaction's readers |
-| Workout | its user (and integration sync) | its user |
+| Workout session/exercise/set (+ payload archive) | its owner user (feedback/tombstone) and system sync within the owner's mapping; reported fields read-only | its user only |
+| User feedback | its owner (author) | its user only |
+| Integration mapping / sync state / source credential | data subject confirms/controls; system sync acts under the mapping credential | data subject only (never another member, incl. via administration) |
+| Exercise catalogue — generic entries (deferred sync) | sync process only | all current household members (generic only) |
+| Catalogue snapshot provenance + usage joins | sync process | owner whose import produced it only |
 | Health measurement | its user | its user |
 | AiInsight | system on behalf of requester | requester (within cited scope) |
