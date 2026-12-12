@@ -13,15 +13,6 @@ const OWNER_PW = 'owner-password-123';
 const MEMBER = 'member1';
 const MEMBER_PW = 'member-password-123';
 
-async function loginUI(page: Page, login: string, pw: string) {
-  await page.goto('/');
-  await expect(page.getByTestId('login-screen')).toBeVisible();
-  await page.getByTestId('login-name').fill(login);
-  await page.getByTestId('login-password').fill(pw);
-  await page.getByTestId('login-btn').click();
-  await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
-}
-
 async function logoutUI(page: Page) {
   await page.getByTestId('logout-btn').click();
   await expect(page.getByTestId('login-screen')).toBeVisible({ timeout: 15_000 });
