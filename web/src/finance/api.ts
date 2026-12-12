@@ -231,6 +231,10 @@ export async function listTransactions(params: TxnListParams = {}): Promise<{
   return financeJSON(`${BASE}/transactions${suffix}`);
 }
 
+export async function getTransaction(id: string): Promise<FinanceTransaction> {
+  return financeJSON(`${BASE}/transactions/${encodeURIComponent(id)}`);
+}
+
 export async function createTransaction(input: {
   id?: string;
   accountId: string;

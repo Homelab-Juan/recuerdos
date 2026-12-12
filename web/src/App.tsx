@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   AppShell,
@@ -7,6 +7,7 @@ import {
   Card,
   Container,
   Group,
+  Modal,
   Stack,
   Text,
   Title,
@@ -23,6 +24,8 @@ import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
 import { HouseholdPanel } from './auth/HouseholdPanel';
 import { scopedNamespace } from './auth/scoped';
 import FinancePanel from './finance/FinancePanel';
+import type { FinanceRuntime } from './finance/store';
+import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
 // The PoC panel is only ever MOUNTED in non-production POC_DEV_MODE.
 // It stays in the main bundle (not a lazy chunk): the slice-2 service
 // worker precaches the shell bundle by scanning index.html assets, and
@@ -212,6 +215,40 @@ export default function App() {
       .finally(() => onSessionExpired('You have been logged out.'));
   }, [onSessionExpired]);
 
+  // Logout-with-pending policy (ADR 0011 D8, U-19): no "leave queued"
+  // option. Pending + online blocks logout behind sync-now/stay;
+  // pending + offline requires explicit discard confirmation.
+  const financeRuntimeRef = useRef<FinanceRuntime | null>(null);
+  const [logoutBlock, setLogoutBlock] = useState<{ ops: FinancePendingOp[]; online: boolean } | null>(null);
+  const [discardArmed, setDiscardArmed] = useState(false);
+  const onFinanceRuntimeReady = useCallback((rt: FinanceRuntime | null) => {
+    financeRuntimeRef.current = rt;
+  }, []);
+
+  const onLogoutClick = useCallback(async () => {
+    const rt = financeRuntimeRef.current;
+    if (rt) {
+      const ops = await rt.refreshPending().catch(() => []);
+      if (ops.length > 0) {
+        setDiscardArmed(false);
+        setLogoutBlock({ ops, online: rt.diagnostics().online });
+        return;
+      }
+    }
+    onLogout();
+  }, [onLogout]);
+
+  const discardAndLogout = useCallback(async () => {
+    const rt = financeRuntimeRef.current;
+    if (rt) {
+      // Supported executor API only (clearOutbox) — never raw IDB
+      // deletion. Runtime disposal follows on panel unmount.
+      await rt.discardPending().catch(() => undefined);
+    }
+    setLogoutBlock(null);
+    onLogout();
+  }, [onLogout]);
+
   // Principal scope for user-scoped collections: derived from the
   // server-established session, never from client-selected identity.
   // The namespace string keys the finance panel so a principal switch
@@ -334,7 +371,7 @@ export default function App() {
             <Button
               size="compact-sm"
               variant="light"
-              onClick={onLogout}
+              onClick={() => void onLogoutClick()}
               data-testid="logout-btn"
             >
               Log out
@@ -351,11 +388,70 @@ export default function App() {
                 key={principalKey}
                 scope={principalScope}
                 onSessionExpired={onSessionExpired}
+                onRuntimeReady={onFinanceRuntimeReady}
               />
             )}
           </Stack>
         </Container>
       </AppShell.Main>
+      <Modal
+        opened={logoutBlock !== null}
+        onClose={() => setLogoutBlock(null)}
+        title="Changes not yet synchronized"
+        data-testid="logout-pending-modal"
+      >
+        {logoutBlock && (
+          <Stack gap="sm">
+            <Text size="sm">
+              You have {logoutBlock.ops.length} queued change
+              {logoutBlock.ops.length === 1 ? '' : 's'} on this device that have not reached
+              the server yet:
+            </Text>
+            <Stack gap={2} data-testid="logout-pending-list">
+              {logoutBlock.ops.map((op) => (
+                <Text size="sm" key={op.id}>
+                  · {KIND_LABELS[op.kind]}
+                </Text>
+              ))}
+            </Stack>
+            {logoutBlock.online ? (
+              <>
+                <Text size="sm">
+                  Stay logged in and let them sync — logout is blocked until queued changes
+                  are resolved, so nothing is lost.
+                </Text>
+                <Group justify="flex-end">
+                  <Button onClick={() => setLogoutBlock(null)} data-testid="logout-sync-now">
+                    Sync now / stay logged in
+                  </Button>
+                </Group>
+              </>
+            ) : (
+              <>
+                <Text size="sm">
+                  You are offline, so they cannot sync now. You can discard them permanently
+                  to log out, or stay logged in until you reconnect. Discarded changes cannot
+                  be recovered.
+                </Text>
+                <Group justify="flex-end">
+                  <Button variant="subtle" onClick={() => setLogoutBlock(null)}>
+                    Stay logged in
+                  </Button>
+                  {discardArmed ? (
+                    <Button color="red" onClick={() => void discardAndLogout()} data-testid="logout-discard-confirm">
+                      Confirm discard and log out
+                    </Button>
+                  ) : (
+                    <Button color="red" variant="light" onClick={() => setDiscardArmed(true)} data-testid="logout-discard">
+                      Discard {logoutBlock.ops.length} queued change{logoutBlock.ops.length === 1 ? '' : 's'} and log out
+                    </Button>
+                  )}
+                </Group>
+              </>
+            )}
+          </Stack>
+        )}
+      </Modal>
     </AppShell>
   );
 }
