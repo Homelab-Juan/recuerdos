@@ -300,18 +300,21 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
       ctx.fail(errText(e));
       return;
     }
+    const submittedName = name.trim();
+    const submittedOpening = opening;
     const ok = await run(
       ctx,
       () =>
         createAccount(
-          { name: name.trim(), type: type as FinanceAccount['type'], visibility: visibility as FinanceAccount['visibility'], openingBalanceMinor: openingMinor },
+          { name: submittedName, type: type as FinanceAccount['type'], visibility: visibility as FinanceAccount['visibility'], openingBalanceMinor: openingMinor },
           idemKey.current,
         ),
       'Account created.',
     );
     if (ok) {
-      setName('');
-      setOpening('');
+      // Clear only fields the user has not edited since submitting.
+      setName((cur) => (cur.trim() === submittedName ? '' : cur));
+      setOpening((cur) => (cur === submittedOpening ? '' : cur));
       idemKey.current = randomKey();
     }
   };
@@ -398,6 +401,7 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
           />
           <Select
             label="Visibility"
+            data-testid="account-visibility"
             value={visibility}
             onChange={(v) => setVisibility(v ?? 'shared')}
             data={[
@@ -423,7 +427,12 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
   const catLive = useLiveQuery((q) => q.from({ categories: ctx.runtime.categories }));
   const payLive = useLiveQuery((q) => q.from({ payees: ctx.runtime.payees }));
 
-  const accounts = [...accLive.data].filter((a) => !a.archivedAt);
+  const accounts = [...accLive.data]
+    .filter((a) => !a.archivedAt)
+    .sort((a, b) => {
+      if (a.visibility !== b.visibility) return a.visibility === 'shared' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
   const transactions = [...txnLive.data].sort((a, b) =>
     b.transactionDate.localeCompare(a.transactionDate) || b.createdAt.localeCompare(a.createdAt),
   );
@@ -506,8 +515,8 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
       'Transaction saved.',
     );
     if (ok) {
-      setAmount('');
-      setDescription('');
+      setAmount((cur) => (cur === amount ? '' : cur));
+      setDescription((cur) => (cur === description ? '' : cur));
       idemKey.current = randomKey();
     }
   };
@@ -716,7 +725,12 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
 
 function TransferSection({ ctx }: { ctx: PanelCtx }) {
   const accLive = useLiveQuery((q) => q.from({ accounts: ctx.runtime.accounts }));
-  const accounts = [...accLive.data].filter((a) => !a.archivedAt);
+  const accounts = [...accLive.data]
+    .filter((a) => !a.archivedAt)
+    .sort((a, b) => {
+      if (a.visibility !== b.visibility) return a.visibility === 'shared' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
   const [fromId, setFromId] = useState<string | null>(null);
   const [toId, setToId] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
@@ -756,8 +770,8 @@ function TransferSection({ ctx }: { ctx: PanelCtx }) {
       'Transfer recorded.',
     );
     if (ok) {
-      setAmount('');
-      setDescription('');
+      setAmount((cur) => (cur === amount ? '' : cur));
+      setDescription((cur) => (cur === description ? '' : cur));
       idemKey.current = randomKey();
     }
   };

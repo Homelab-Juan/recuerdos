@@ -42,12 +42,11 @@ async function financeJSON<T>(path: string, init: RequestInit = {}): Promise<T> 
   return (await res.json()) as T;
 }
 
-function jsonBody(v: unknown): RequestInit {
-  return { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) };
-}
-
-function idem(key: string): Record<string, string> {
-  return { 'Idempotency-Key': key };
+function jsonBody(v: unknown, extraHeaders?: Record<string, string>): RequestInit {
+  return {
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
+    body: JSON.stringify(v),
+  };
 }
 
 export type AccountType = 'checking' | 'savings' | 'cash';
@@ -190,8 +189,7 @@ export async function createAccount(input: {
 }, idempotencyKey: string): Promise<FinanceAccount> {
   return financeJSON(`${BASE}/accounts`, {
     method: 'POST',
-    headers: idem(idempotencyKey),
-    ...jsonBody(input),
+    ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
   });
 }
 
@@ -243,8 +241,7 @@ export async function createTransaction(input: {
 }, idempotencyKey: string): Promise<FinanceTransaction> {
   return financeJSON(`${BASE}/transactions`, {
     method: 'POST',
-    headers: idem(idempotencyKey),
-    ...jsonBody(input),
+    ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
   });
 }
 
@@ -279,8 +276,7 @@ export async function createTransfer(input: {
 }, idempotencyKey: string): Promise<FinanceTransfer> {
   return financeJSON(`${BASE}/transfers`, {
     method: 'POST',
-    headers: idem(idempotencyKey),
-    ...jsonBody(input),
+    ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
   });
 }
 
