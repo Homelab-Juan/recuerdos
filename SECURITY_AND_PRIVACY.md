@@ -47,6 +47,15 @@ shared leg of a cross-visibility transfer — amount, date, description of
 *that shared leg* — because it is a shared-account movement. That residual
 disclosure is inherent and specified in §4.3.
 
+> **M7 implementation note (2026-12-12):** §§3–4 are implemented for the
+> finance core (ADR 0009): repository SQL carries the visibility predicate
+> (`visibility='shared' OR owner_user_id=:principal`), single-leg DTOs
+> omit counterpart fields entirely, aggregates are viewer-scoped, finance
+> mutations write payload-free audit events atomically, and voiding a
+> cross-visibility transfer requires rights over both legs. The exhaustive
+> attack-oriented hardening pass (exports/SSE/AI paths) remains Roadmap
+> Milestone 6.
+
 ## 3. Authorization model
 
 - **Principal** = authenticated user (server session). Every protected

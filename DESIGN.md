@@ -32,7 +32,8 @@
 - Breakpoints: use Mantine's theme breakpoints (do not invent a parallel
   pixel system); layout switches are component-level, content model is
   identical across sizes.
-- Navigation (proposed IA, to validate in finance-core UX pass):
+- Navigation (proposed IA; M7 shipped a single-scroll finance panel —
+  dedicated routes remain a UX refinement):
   primary destinations *Overview · Transactions · Accounts · Reports ·
   (future) Workouts · Health · AI · Settings*; shared/household sections
   visually distinct from the member's private sections (§4).

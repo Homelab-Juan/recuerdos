@@ -2,7 +2,11 @@
 
 - **Status:** architecture *Accepted* (ADR 0002/0003/0008) on the basis of
   the slice-2 desktop-Chrome PoC; production finance behaviour is
-  *Proposed* here and gated on Milestone 3 (real iOS validation). This
+  *Proposed* here and gated on Milestone 3 (real iOS validation). **M7
+  note:** the finance core shipped **online-only** — finance TanStack DB
+  collections are read-mirrored into principal-scoped OPFS persistence,
+  but no finance mutation is registered with the offline outbox yet;
+  offline finance remains Roadmap Milestone 7. This
   document separates **verified PoC findings** (§2, evidence:
   [docs/poc/slice2-tanstack-report.md](docs/poc/slice2-tanstack-report.md))
   from the **intended production contract** (§§3–9). Nothing PoC-observed

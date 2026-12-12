@@ -44,7 +44,10 @@ decision, not an extension implied by this document.
 ## 3. First release (finance core)
 
 The first release is a usable household finance ledger. Scope below is
-**confirmed first-release scope** unless marked future.
+**confirmed first-release scope** unless marked future. **M7 status:**
+accounts/transactions/transfers/categories/payees/balances/summaries are
+implemented (online-only; ADR 0009); splits, tags, budgets, attachments,
+offline editing and export remain future items below.
 
 **Included:**
 

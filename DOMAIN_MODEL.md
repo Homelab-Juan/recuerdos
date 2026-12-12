@@ -1,12 +1,13 @@
 # Domain model
 
 Status legend: **Implemented** today = health/readiness, the M6 identity
-and household foundation (§2), and the disposable PoC notes (`poc_notes`)
-exist in code (`server/internal/api/openapi.yaml`). Everything
-finance/health below is **Proposed** unless a row says otherwise. This
-document is the contract the finance-core milestone must implement;
-where it says *Unresolved*, SPECIFICATION_REVIEW tracks the blocking
-question.
+and household foundation (§2), the disposable PoC notes (`poc_notes`),
+and the **M7 finance core** (§§4.1–4.5 as narrowed by ADR 0009:
+asset account types, EUR-only, shared categories/scoped payees, no
+splits/tags/budgets yet), all in code (`server/internal/api/openapi.yaml`).
+Health/workout/AI material below remains **Proposed**. Where this
+document says *Unresolved*, SPECIFICATION_REVIEW tracks the question;
+M7 closed U-1/U-2/U-5/U-6/U-7 and deferred U-3 (ADR 0009).
 
 See also: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md) (visibility and
 the transfer projection), [OFFLINE_AND_SYNC.md](OFFLINE_AND_SYNC.md)
@@ -43,11 +44,12 @@ the transfer projection), [OFFLINE_AND_SYNC.md](OFFLINE_AND_SYNC.md)
 - An account has exactly one currency, immutable after creation (changing
   currency = new account). A transaction's currency always equals its
   account's currency and is copied onto the record for reporting safety.
-- **Sign convention (proposed, to confirm at finance-core kickoff — U-2):**
+- **Sign convention (confirmed in M7 via ADR 0009 D2 — U-2 closed):**
   a transaction amount is signed relative to its account: positive = money
   into the account, negative = money out. Zero-amount transactions are
   invalid (except a split parent balanced by construction, which still
-  cannot be zero in total).
+  cannot be zero in total). Per-amount bound: |amount| ≤ 2^53−1 minor
+  units; EUR exponent = 2 from the pinned in-code table (U-7 closed).
 - Balances are **derived** by the server as the sum of non-deleted
   transaction amounts for the account (plus an opening balance recorded as
   a transaction of type `opening`). Clients never supply a balance. A cached
@@ -120,13 +122,16 @@ scope column):
 
 ## 4. Finance entities
 
-### 4.1 Account
-`id, household_id, name, type` (enum proposed: `bank | cash | savings |
-credit_card | debit_card | wallet | other` — exact enum *Unresolved* U-5),
-`currency_code, visibility, owner_user_id, institution_label?, iban_last4?`
-(optional free labels; full IBAN storage is out of scope and discouraged),
-`closed_at?`, audit fields. Closed accounts reject new transactions but
-remain readable historically.
+### 4.1 Account — *Implemented (M7, ADR 0009 D3/D4)*
+`id, household_id, name, type` (`checking | savings | cash` in v1; U-5
+closed — liability/valuation types excluded until their balance semantics
+are designed), `currency_code` (EUR only in v1; U-6 closed for v1),
+`visibility, owner_user_id` (NULL iff shared; immutable in v1),
+`opening_balance_minor` (mirrors the `opening` leg created at creation),
+derived balance, `archived_at`, audit fields + `revision`. Archived
+accounts reject new transactions/transfers but remain readable
+historically; there is no hard delete and no visibility-change operation
+in v1. Institution/IBAN labels are not stored in v1.
 
 ### 4.2 Transaction
 `id, household_id, account_id, type` (`income | expense | transfer_leg |
@@ -146,7 +151,7 @@ if the implementation chooses recursive splits — **v1: at most one level**
 (proposed). Splits exist to attribute parts of one movement to categories;
 they never move money between accounts.
 
-### 4.4 Transfer
+### 4.4 Transfer — *Implemented (M7, ADR 0009 D5)*
 A transfer is a **logical group of exactly two transaction legs**
 (`from` leg negative on the source account, `to` leg positive on the
 destination account), linked server-side by `transfer_group_id`:
@@ -166,7 +171,12 @@ destination account), linked server-side by `transfer_group_id`:
   identifiers are omitted entirely (not nulled-with-a-hint, not hashed —
   absent).
 
-### 4.5 Categories, groups, payees, tags
+### 4.5 Categories, groups, payees, tags — *Implemented in M7 (ADR 0009 D6), narrowed*
+Categories/groups are household-shared vocabulary in v1 (no private
+categories yet; aggregates are viewer-scoped so existence reveals no
+usage). Payees carry explicit scope (shared usable by any transaction;
+private usable only by the owner's private-account transactions).
+Tags and splits are deferred (no v1 consumer).
 - `CategoryGroup { id, household_id, name, scope, owner_user_id?, sort_order }`
 - `Category { id, household_id, group_id?, name, scope, owner_user_id?,
   archived_at? }` — a category belongs to at most one group; group and

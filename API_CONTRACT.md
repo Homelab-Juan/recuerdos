@@ -3,8 +3,10 @@
 - **Status:** conventions + *Proposed* endpoints. The **only implemented**
   HTTP surface today is listed in §2, exactly as in
   `server/internal/api/openapi.yaml` (embedded and served at
-  `GET /api/v1/openapi.yaml`). No finance, auth, SSE, or report endpoint
-  exists yet. Do not claim otherwise in code, UI, or docs.
+  `GET /api/v1/openapi.yaml`). M7 implemented the finance core (§2 rows
+  `/finance/*`: online-only mutations, idempotency keys, expected-revision
+  concurrency, cursor pagination, single-leg-safe transfer projections).
+  No SSE, budgets, splits/tags, attachments or export endpoint exists yet.
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -142,6 +144,11 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `POST /api/v1/invitations/accept` | New account (token+login+password) or token-only when logged in; atomic, single-use |
 | `DELETE /api/v1/household/members/{id}` | Owner + CSRF; revoke membership + kill household sessions (never self/last owner) |
 | `POST /api/v1/household/members/{id}/recovery` | Owner + CSRF; `201` single-use recovery token shown once |
+| `GET\|POST /api/v1/finance/accounts`, `GET\|PATCH /api/v1/finance/accounts/{id}`, `POST /api/v1/finance/accounts/{id}/archive` | M7 (ADR 0009): session+CSRF; visible set only with derived balances; create is idempotent (`Idempotency-Key`, `201`/`200 replayed`/`409 idempotency_key_reuse`); PATCH/archive require `expectedRevision` (`409 record_conflict` + `details.currentRevision`); strict bodies reject smuggled scope fields |
+| `GET\|POST /api/v1/finance/transactions`, `GET\|PATCH\|DELETE /api/v1/finance/transactions/{id}` | M7: cursor page (`transaction_date,created_at,id` DESC, limit ≤200) with account/date/category/payee/type filters over the visible set; signed `amountMinor` (income >0, expense <0, adjustment free-sign with description; `transfer_leg`/`opening` not directly creatable); DELETE voids (transfer legs void both legs, both-legs rights required) |
+| `POST /api/v1/finance/transfers`, `GET /api/v1/finance/transfers/{id}` | M7: atomic two-leg creation (positive magnitude); detail only for both-legs viewers (others `404`); single-leg transaction DTOs omit all counterpart fields |
+| `GET\|POST\|PATCH /api/v1/finance/categories`, `/category-groups`, `/payees` | M7: household-shared categories/groups (defaults seeded on first list; no usage metadata); scoped payees (private payee unusable on shared accounts); revision-checked updates, archive via `archive:true` |
+| `GET /api/v1/finance/summary?from&to` | M7: viewer-scoped balances (total/shared/own-private), period income/expense/net (transfers/openings/adjustments/voided excluded), by-category totals, recent transactions |
 | `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`, non-production): list for `X-Poc-Principal` principal |
 | `POST /api/v1/poc/notes` | PoC only: idempotent create (see §1.5); `201`/`200 replayed`/`409`/`422` |
 | `GET /*` (static) | Embedded PWA + SPA fallback; unknown `/api/` ⇒ `404 not_found` |
@@ -252,9 +259,11 @@ non-negotiable from day one.
 
 ## 6. Explicit non-claims
 
-No SSE endpoint, no finance endpoint, no generated client, and no
-pagination/filtering exists today. (Auth/household endpoints are
-implemented in M6 — §2.) The `/api/v1/poc/notes` routes are a
+No SSE endpoint, no budgets/splits/tags/attachments/export endpoint, and
+no generated client exists today. (Auth/household endpoints are
+implemented in M6 — §2; the finance core is implemented in M7 — §2,
+online-only: no finance mutation is registered with the offline outbox.)
+The `/api/v1/poc/notes` routes are a
 demonstrator and must not be treated as a product API precedent beyond
 the idempotency semantics that §1.5 generalizes; they are refused in
 production configuration and grant no identity.
