@@ -49,6 +49,13 @@ members is a **release blocker**, not a severity-graded defect
 | T-18 | Training differential oracles — catalogue, sync-status, counts or aggregates reveal the other member's exercises, frequency or health inferences | Generic-only catalogue sharing, owner-scoped provenance/usage, no household training aggregates, owner-only sync status/trigger (§§3, 9) |
 | T-19 | Sync trigger/timing abuse — other member observes or provokes sync timing to infer training times or exhaust upstream throttling | Owner-only status/refresh; pacing is per-mapping system behaviour, never other-member controllable (§9) |
 | T-20 | External session-slot displacement — wrong-slot login signs the owner out of the official app; auto-relogin loops credential presentation (Option B / fixed GMVoice login) | Bike-slot discipline, no auto-relogin on displacement, V2 live-verification gate (discovery §3.1) |
+| T-21 | Misattributed weigh-in — spouse/child/guest uses the subject's scale slot (or the scale auto-selects the wrong profile), writing one person's body-composition under another's account | Subject-confirmed slot binding bound to the ingest credential; exact slot match; reject-ambiguous with no quarantine; no inference (ADR 0013 D3; §3 health bullet); owner tombstone remedy |
+| T-22 | Credential/phone misuse — stolen per-mapping ingest credential, or another member using the subject's unlocked phone/app session, uploads or views health data (T-4/T-8/T-14 extension) | Per-device least-privilege digest credential on a separate seam, write-only; rotation revokes old with no grace; no cross-principal replay of queued uploads (ADR 0013 D3) |
+| T-23 | Raw-frame/payload over-collection — BLE dumps or archived ingest payloads retain profile structs, device IDs, and other slots' readings; leak via backup/export/AI/logs (T-16 extension) | Raw BLE frames never reach the server; any adapter archive defaults to none and otherwise ADR 0012 D7 purpose limits, excluded from every read path; allowlist extraction before storage; erasure cascade (ADR 0013 D7) |
+| T-24 | Health differential oracle — ingest outcomes, last-upload status, counts, or household hints reveal the other member's weigh-in timing/frequency (T-18/T-19 extension) | No household health feed/counts/SSE hints; owner-only status; generic errors naming no candidates; per-mapping scoped identity (no cross-subject collision oracle); two-principal differential tests (§§8, 10.7) |
+| T-25 | Profile-snapshot inference — age/sex/height in payloads, logs, or AI egress identifies the subject, matches a weigh-in to a household member, or leaks quasi-identifying inputs | No profile-based attribution ever; snapshot minimization (no DOB/name/email); log/AI-external exclusions; derivation-input handling (ADR 0013 D3/D7) |
+| T-26 | Scale history-buffer bulk upload — the app syncs stored multi-user scale history under one credential, depositing spouse/child readings before any per-person check | Per-event slot/binding check before storage; non-matching events dropped pre-storage; no quarantine/archive of unmapped events (ADR 0013 D3/D4) |
+| T-27 | Fabricated/replayed measurements — a stolen credential (or the holder) submits invented or stale weigh-ins bypassing the scale entirely | Digest credential + throttle + rotation; idempotency-key replay safety within own scope; server honestly cannot prove BLE genuineness from an app payload absent device attestation (U-38) |
 
 Non-threats (accepted): the other household member legitimately sees the
 shared leg of a cross-visibility transfer — amount, date, description of
@@ -117,6 +124,22 @@ disclosure is inherent and specified in §4.3.
   the mapping bound to the credential — never from payload fields.
   Catalogue generic entries may be household-readable; snapshot
   provenance and every usage join are owner-scoped (§9).
+- **Health (ADR 0013 D3):** health rows carry **no visibility
+  field** — scope is derived solely from the persisted event
+  `owner_user_id`, chained in SQL through metric values, profile
+  snapshots and notes with household+owner agreement; there is no
+  shared health scope and no household aggregate in v1. Ingestion
+  attribution derives only from the subject-confirmed binding bound
+  to the per-device credential (exact slot match) — never from
+  payload fields (`user_id`/`household_id`/`visibility`/`source`
+  etc. are rejected), email/name/login similarity, weight
+  plausibility, or profile-field resemblance. Ambiguous events
+  store nothing (no quarantine). The device credential resolves on
+  a **separate seam** from `PrincipalFromRequest`, is write-only on
+  the ingestion route, and gains nothing on session routes. The
+  household owner role grants no health read/mapping/credential
+  rights (§3.1). Metric-registry generic definitions carry no
+  private data; every measurement-derived row is owner-scoped.
 
 ### 3.1 Roles
 
@@ -234,6 +257,17 @@ shared leg's description (DESIGN).
   credential confirmation is required. Browser-local persisted training
   rows of the revoked user are not remotely erasable (accepted
   residual, OFFLINE_AND_SYNC §8).
+- **Health on revocation/disable (ADR 0013 D3):** the same act stops
+  that user's ingestion, disables their health binding, and revokes
+  their ingestion credential (audited). Their health rows become
+  API-inaccessible to everyone including the household owner
+  (retained pending U-4). Queued native-app uploads from the revoked
+  principal are rejected per request and never replayed under
+  another session or credential; reactivation requires fresh
+  binding confirmation and never auto-resumes the stale queue.
+  On-device/phone-local and browser-local copies are not remotely
+  erasable (accepted residual, OFFLINE_AND_SYNC §8). There are no
+  shared health records for the "shared survives" clause to apply to.
 - Invites and bootstrap: AUTHENTICATION_AND_SESSIONS §§5, 7. No public
   registration endpoint exists to abuse.
 
@@ -330,6 +364,30 @@ authorized mutation path and user confirmation.
   pass for list/detail/search/aggregates/export/AI-tools, including
   catalogue-differential and raw-payload containment (no archived
   payload field beyond the authorized projection on any path).
+- **Health audit/logs (ADR 0013):** audit payload-free events for
+  binding create/confirm/unmap/revoke, credential issue/rotate/
+  revoke and generic auth-failure parks, tombstone/restore,
+  attribution correction, export generation, hard purge, and the
+  revocation cascade — actor, internal entity ID, outcome only;
+  never measurement values, profile-snapshot fields, device/slot/
+  external refs, credential material, or payload hashes (a hash over
+  a low-entropy measurement is a dictionary oracle). Ingest security
+  rejections audit by generic class only (invalid credential /
+  unmapped / slot mismatch / unknown contract major). Normal accepted
+  ingest is recorded by the event's own provenance, not a separate
+  audit event per weigh-in. Request/route logging follows the M8
+  route-pattern rule (health route patterns only, never IDs/values).
+  No member-facing audit route without per-principal authorization.
+- **Health feature gate (release blocker, §10.7):** no health
+  endpoint — ingest, read, trends, export, AI tools, or SSE — is
+  enabled until the two-principal suites pass: differential
+  invariance (byte-identical other-member responses across ingests/
+  tombstones/mapping changes), hidden≡missing on every path,
+  ingest-binding rejection storing zero rows anywhere (incl.
+  ambiguous/guest/bulk-buffer cases), mapping authority + reverse
+  uniqueness, revocation cascade incl. queued uploads, export and
+  raw-payload containment canaries, and tombstone non-resurrection.
+  Buckets must never mix across providers/algorithms in any aggregate.
 
 ## 9. Authorization matrix (normative, v1 proposal)
 
@@ -360,6 +418,17 @@ columns do not depend on that decision.
 | Identity mapping create/change/unmap | subject confirms + controls (own) | — | — | — |
 | Source credential issue/rotate/revoke/disconnect | CRUD (own, subject-authenticated) | — | auto-revoked on revoke/disable | — |
 | Household membership mgmt (training-relevant part) | owner: membership lifecycle only — cascade disables mapping/credential on revoke; **no** training read/mapping rights | — | — | — |
+| Health measurements (imported body-composition, events+values) | R own; reported fields immutable; tombstone/restore own | — (404) | — | — |
+| Manual health measurements (deferred past v1, ADR 0013 D5) | CRUD own (when offered) | — (404) | — | — |
+| Health trends/aggregates/search | R (own SQL scope, single comparability bucket; never household-combined) | — (own only, never subject's) | — | — |
+| Health binding (scale slot/subject) create/confirm/unmap | subject confirms + controls (own) | — (404, hidden ≡ missing) | auto-revoked on revoke/disable | — |
+| Health ingestion credential issue/rotate/revoke | CRUD (own, subject-authenticated) | — | auto-revoked in cascade | — (generic reject) |
+| Health ingest endpoint | push-only under own mapping credential; no read rights | — | rejected | — |
+| Health upload/last-sync status | R (own) | — | — | — |
+| Health profile snapshot | derivation-only; owner-visible only as retained fields | — | — | — |
+| Raw BLE frames | not stored server-side (no access) | — | — | — |
+| Ingestion-payload archive (if adopted, U-51; default none) | no API access; system re-derivation only | — | purge-cascade only | — |
+| Health metric registry — generic definitions | R | R (generic only) | — | — |
 | Household membership mgmt | owner only | — | — | — |
 | Own profile / sessions | own | own | suspended | login only |
 | Export | own authorized scope | own authorized scope | — | — |
@@ -385,6 +454,15 @@ columns do not depend on that decision.
    quarantine storage of unmapped data, no raw-payload/credential
    leakage via export/AI/logs/SSE; the two-principal training gate
    (§8) must pass before any Training endpoint is enabled.
+7. Health data is private to its explicitly bound subject on
+   **every** path (ADR 0013 D3): no visibility field, no
+   inference-based attribution (exact slot match or reject
+   unstored), no quarantine copy of ambiguous weigh-ins, no
+   household health aggregate/feed/SSE hint, no profile-snapshot
+   inference, raw BLE frames never server-side, and the
+   two-principal health gate (§8) must pass before any health
+   endpoint is enabled. A confidentiality failure between members
+   via any health path is a release blocker (§1).
 
 ## 11. M8 implementation record (Roadmap Milestone 6, 2026-12-12)
 
