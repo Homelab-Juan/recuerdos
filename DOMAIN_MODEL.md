@@ -8,7 +8,9 @@ splits/tags/budgets yet), all in code (`server/internal/api/openapi.yaml`).
 Workout material below carries **Accepted principles** (ADR 0012
 D1–D4/D6–D8) with the GMVoice transport conditional-Proposed (D5);
 health material carries **Accepted principles** (ADR 0013 D1–D4/
-D6–D8) with OKOK-specific facts conditional-Proposed (D5, U-38);
+D6–D8, as reconciled M10.1.1) with audited native-app facts settled
+and exact registry/scale strings Conditional-Proposed (U-38 narrowed,
+U-39/U-40/U-43/U-44/U-47/U-48 still block schema freeze);
 AI material remains **Proposed**. Where this
 document says *Unresolved*, SPECIFICATION_REVIEW tracks the question;
 M7 closed U-1/U-2/U-5/U-6/U-7 and deferred U-3 (ADR 0009).
@@ -472,67 +474,101 @@ General rules of §1 apply (opaque UUIDs, household scoping, `revision`,
 soft tombstones, provenance), with health-specific semantics below.
 Health has **no `visibility` column in v1**: visibility is derived
 solely from the persisted event owner (H-1); a future sharing scope
-would be a new consent decision + ADR. OKOK-specific facts (metric
-registry, units, algorithms, sentinels) are conditional-Proposed
-pending the U-38 audit — nothing below asserts a protocol fact.
+would be a new consent decision + ADR. *M10.1.1 audit:* the native
+app's pipeline is evidenced (discovery §12) — scale-broadcast
+weight/impedance, client-normalized kg/Ω, then **phone-calculated**
+composition (`OkOkV2Lib`); exact registry strings, integer scales,
+and hard validation bounds remain Conditional-Proposed/open
+(U-39/U-40/U-44) and block schema freeze. Nothing below asserts a
+protocol fact beyond that evidence.
 
-**Provenance dimensions (do not conflate — ADR 0012 D2 adapted):**
-`origin_system` (author of the numbers; candidate `okok`,
-conditional on computation location, U-40) · `acquired_via`
-(`native_ios_app | manual_entry | file_import | integration`,
-provenance only, never identity) · `contract_version` /
-`decoder_version` / `normalization_version` / `derivation_version`
-(four separate axes) · `source_account_id` (FK to the
-subject-confirmed binding; §5.2.4) · `source` (§1.4 audit enum:
-`manual | device_import | integration | ai`) kept distinct from
-`origin_system`. Identity of an imported event is its
-client-generated UUID (H-3); a scoped `origin_event_key` natural
-key exists only if U-38 evidences a stable device-supplied ID.
+**Provenance dimensions (do not conflate — ADR 0012 D2 adapted, as
+reconciled M10.1.1):** `origin_system` (acquisition ecosystem for
+direct values; candidate `okok`, exact strings U-40) ·
+`acquired_via` (`native_ios_app | manual_entry | file_import |
+integration`, provenance only, never identity) ·
+`calculation_location` + `calculator_id` **per metric value**
+(`none` for direct BLE values, `native_client` for audited OKOK
+composition, `unknown_legacy` for migrated rows — independent of
+formula version axes) · `contract_version` / `decoder_version` /
+`normalization_version` / `derivation_version` (separate axes;
+decoder and calculator are different implementations, both distinct
+from Recuerdos derivation) · `source_account_id` (FK to the
+subject-confirmed binding; §5.2.4) · `source` (§1.4 audit enum) kept
+distinct from `origin_system`. Identity of an imported event is its
+client-generated UUID (H-3; audited: persisted `OkOkMeasurement.id`,
+reused verbatim); **no device-supplied `origin_event_key` exists**
+for this source (frames carry no event/sequence ID).
 
 **Measurement taxonomy — every health value carries one class:**
-*provider-reported observation* (sensor channel as transcribed:
-weight, impedance) · *provider-reported estimate* (vendor BIA
-output/score — algorithm unknown; raw + original unit retained,
-never renamed a neutral canonical claim; normalization does not
-promote it) · *normalized* (orthogonal representation layer:
+*direct observation* (BLE sensor channel: weight, impedance — with
+the current client delivered client-normalized to kg/Ω `Float`, that
+layer recorded, not disguised as a verbatim transcription) ·
+*client-calculated estimate* (frozen output computed by the
+acquiring client's library — audited: all nine `OkOkComposition`
+outputs from `OkOkV2Lib`; sub-kind `vendor_formula_index` for the
+visceral-fat `Float` index and metabolic-age `Int` index; never
+renamed an observation/provider assertion, and **never recalculated
+by the server**) · *normalized* (orthogonal representation layer:
 defined unit conversion, recorded-timezone UTC derivation, kind
-mapping; original retained beside it) · *derived-stored* (reserved,
-**unused in v1**) · *calculated* (version-defined read-time
-recomputation: trends, deltas, BMI-type figures; never stored as
-observation) · *subjective* (owner-originated manual values and
-event notes; manual *transcription* of a scale display is
-observation/estimate delivered via `manual_entry`, not subjective)
-· *AI interpretation* (`source='ai'`, §5.3; never feeds back as a
+mapping; client-delivered original retained beside it) ·
+*derived-stored* (reserved, **unused in v1**) · *calculated*
+(Recuerdos read-time recomputation: trends, deltas, BMI-type
+figures; never stored as observation — distinct from
+client-calculated, which *is* the stored reported value) ·
+*subjective* (owner-originated manual values and event notes; manual
+*transcription* of a scale/app display is direct-observation or
+client-estimate delivered via `manual_entry`, not subjective) ·
+*AI interpretation* (`source='ai'`, §5.3; never feeds back as a
 measurement). Missing-data axis is per-metric (H-7): `missing ≠
-unsupported ≠ not_applicable ≠ 0 ≠ unreadable ≠ stale`.
+unsupported ≠ not_applicable ≠ 0 ≠ unreadable ≠ stale`, with the
+audited sentinel mapping in §5.2.2.
 
 #### 5.2.1 HealthMeasurementEvent — one weigh-in occurrence
 
-`id` (client UUID at capture, persisted before first upload; doubles
-as the idempotency key, H-3) · `household_id` (integrity only) ·
+`id` (client UUID at capture — audited: persisted
+`OkOkMeasurement.id`, reused verbatim across retries/migration,
+never re-minted; persisted before first upload; doubles as the
+idempotency key, H-3) · `household_id` (integrity only) ·
 `owner_user_id` (the subject; named *owner* to avoid collision with
 auth `Session`, §2; derived server-side from the credential-bound
 binding, never inferred) · `event_kind` (`weigh_in` in v1; deferred
 kind vocabulary in §5.2.5) · `attribution_status`
-(`confirmed_subject | app_profile_selected | manual_entry`) ·
+(`confirmed_subject | bound_profile_asserted | manual_entry |
+legacy_single_profile_confirmed` — the audited app produces no
+slot/profile selection, so its events carry the bound-profile
+assertion, with legacy migration confirmed separately, §5.2.4) ·
 `source_account_id` (FK to binding; nullable only for manual rows)
 · `origin_system`, `acquired_via`, `contract_version`,
 `decoder_version`, `normalization_version`, `derivation_version` ·
-`origin_event_key` (TEXT verbatim, nullable; only if evidenced) ·
-`payload_hash` (SHA-256; field-identical replay is a no-op, a hash
-change on an accepted event is a conflict, never a silent overwrite).
+`payload_hash` (SHA-256 over the pinned canonical serialization;
+field-identical replay is a no-op, a hash change on an accepted
+event is a conflict, never a silent overwrite). There is **no**
+`origin_event_key` for this source (resolved negatively: frames
+carry no event ID).
 
-Times (three concepts, §1.3/§5.1.1 pattern): `reported_local_at`
-(verbatim as supplied; form pending U-38) · `reported_timezone`
-(IANA + basis, or `unknown`) · `measured_at_utc_derived` (nullable
-while tz unknown; day attribution uses the recorded tz, household
-fallback only) · `captured_at_reported` (provenance only, never
-substituted for measured time) · server `first_seen_at` /
-`imported_at` (= §1.4 `created_at`). No `external_updated_at` column
-exists (H-3/H-9). Device provenance at event level:
-`source_device_ref` (opaque, server-side only), `device_model_`
-`reported?`, `device_class?`, `firmware_version_reported?` — absent
-facts stay NULL. Lifecycle: `capture_disposition`
+Times (concepts never merged; *instant known ≠ local known*,
+§1.3/§5.1.1 pattern): `reported_local_at` (verbatim local time as
+supplied — **NULL/`unknown` for current/legacy events**, which store
+none; a future client must capture it) · `reported_timezone` (IANA +
+basis, or `unknown`) + `reported_offset_seconds` if supplied ·
+`measured_at_utc` (the client-supplied absolute instant — audited:
+`Date()` at final-frame processing — **or** derived once from
+local+zone; basis recorded (`instant_reported |
+derived_from_local`); NULL only while neither is known; day
+attribution uses the recorded tz, household fallback only, labelled)
+· `captured_at_reported` (provenance only, never substituted for
+measured time) · server `first_seen_at` / `imported_at` (= §1.4
+`created_at`). No `external_updated_at` column exists (H-3/H-9); the
+frame carries no scale clock, and a weigh-in while the app is not
+scanning produces no event. Device provenance at event level:
+`source_device_ref` (opaque slot label scoped per binding —
+server-side only; NULL/`unknown` for legacy and for variants with
+no embedded fingerprint), `device_class_reported?` (scale variant,
+e.g. OKOK C0 — the only device fact the current app evidences),
+`device_model_reported?`/`firmware_version_reported?` (absent facts
+stay NULL; raw `companyID` is not ingested — its C0 high byte is
+per-frame noise). Lifecycle: `capture_disposition`
 (`complete_for_source | partial | unreadable | manual`) ·
 `deleted_at` + `deletion_provenance` (`owner_deleted` in v1;
 `manual_deleted` for manual rows; `source_deleted` reserved
@@ -544,90 +580,138 @@ event (event + snapshot + values in one transaction, H-4).
 
 `id` · `event_id` (owner inherited via event; composite
 household+owner agreement enforced, H-1) · `canonical_metric_id`
-(via versioned map `metric_map_version` from `origin_metric_key`;
-unmapped vendor metrics park as `unknown` + raw identity, excluded
-from canonical trends, never guessed) · `origin_metric_key` (TEXT
-verbatim, nullable) · `origin_metric_name_reported` (verbatim
-display label; provenance only) · `value_class` (taxonomy above) ·
-`presence_status` (`reported | missing | unsupported |
-not_applicable | unreadable | sentinel_missing`) · `original_`
-`value_text` (verbatim decimal text, never lossily float-parsed) ·
+(provider-neutral; via versioned map `metric_map_version` from
+`origin_metric_key`; unmapped metrics park as `unknown` + raw
+identity, excluded from canonical trends, never guessed) ·
+`origin_metric_key` (client field name as delivered, e.g.
+`bodyFatPercent`/`weightKg` — the scale transmits no composition
+keys, so this is client-internal identity, preserved beside the
+neutral canonical ID) · `origin_metric_name_reported` (verbatim
+display label; provenance only) · `value_class` + semantic sub-kind
+(taxonomy above; `vendor_formula_index` for visceral/metabolic-age)
+· `calculation_location` + `calculator_id` + `decoder_id` (**per
+value, mandatory for client-calculated rows**: `native_client` +
+registry ID for new events; `unknown_legacy` for migrated rows —
+never an invented vendor version) · `presence_status` (`reported |
+missing | unsupported | not_applicable | unreadable |
+sentinel_missing`, audited mapping below) · `original_value_text`
+(client-delivered decimal text — for the current client a decimal
+serialization of its `Float` result/formatting rule to be pinned,
+U-39; never lossily float-parsed server-side) ·
 `original_unit_verbatim` + `unit_status` (`unknown` stays unknown —
 never invent) · `normalized_value_scaled` (integer canonical after
-exactly one recorded conversion; NULL unless a defined conversion
-exists) + `normalized_unit` + `normalization_rule`/`version` ·
-method provenance **only if actually supplied**
-(`method_code_reported?`, `algorithm_id/version_reported?`,
-`frequency_reported?`/`segment_reported?`, `quality_reported_raw`).
+exactly one recorded **representation** conversion of the
+client-reported number; NULL unless a defined conversion exists;
+the server never re-derives a client-calculated value) +
+`normalized_unit` + `normalization_rule`/`version` · method
+provenance **only if actually supplied** (`method_code_reported?`,
+`frequency_reported?`/`segment_reported?` — absent for this source,
+never fabricated).
 
-V1 candidate canonical metrics (registry admission gated on U-38/
-U-39/U-46): `weight`, `impedance` (observations); `body_fat_`
-`percent`, `water_percent`, `muscle_percent`, `protein_percent`,
-`bone_mass`, `lean_body_mass`, `visceral_fat_score`,
-`basal_metabolic_rate`, `metabolic_age` (estimates). Canonical
-storage is integer-scaled per metric (exact scales U-39, refining
-U-10); scores carry unit NULL; `%`↔fraction conversion is unsafe
-without evidenced semantics. At most one reported row per
-`(event, canonical_metric_id, origin_metric_key, method
-discriminator)`; multi-frequency impedance rows are distinct
-occurrences, never collapsed. Occurrences are never merged at
-storage.
+V1 canonical metrics (audited inventory; registry strings/scales
+still U-39/U-40): `weight` (kg, direct), `impedance` (Ω, direct,
+V20/C0 only); `body_fat_percent`, `water_percent`, `muscle_percent`,
+`protein_percent` (% on a 0–100 scale), `bone_mass`, `lean_body_mass`
+(**kg**), `basal_metabolic_rate` (client-reported **kcal**;
+Harris-Benedict coefficients in `OkOkV2Lib`, unnamed in source, `/d`
+not client-labelled) — all client-calculated estimates;
+`visceral_fat_index` (unitless `Float` index, clamped 1–60) and
+`metabolic_age` (unitless `Int` index, clamped 18–80) — indexes,
+detail/table-only. Canonical storage is integer-scaled per metric
+(**exact scales/formatting/rounding not frozen**, U-39 refining
+U-10); indexes carry unit NULL; `%`↔fraction conversion is unsafe.
+Exactly one row per `(event, canonical_metric_id)` for this source
+(single impedance value; no frequency/segment channels exist —
+multi-row shapes are future registry work, U-46). Lib-only formulas
+(`getScore`, obesity, ideal weight) are never published by the
+current app and enter only via registry admission. Occurrences are
+never merged at storage; clamp bounds are registry facts (values at
+a bound are potentially censored), not per-value fabrications.
+
+**Presence/sentinel mapping (audited, H-7):** V11/VF0 (no impedance
+channel) ⇒ impedance + all composition metrics `unsupported`;
+V20/C0 impedance `0.0` ⇒ impedance `sentinel_missing`, composition
+`missing` (client publishes all-or-nothing when impedance is absent/
+non-positive or `age ≤ 5`, BMR included); age 6–17 ⇒ water/visceral/
+protein literal `0` = `sentinel_missing`, metabolic-age filtered
+absent = `missing`, other metrics `reported`.
 
 **Comparability (H-8):** bucket = `(canonical_metric_id,
-value_class, origin_system, method/algorithm incl. version or
-unknown, device class, segment/frequency where applicable,
-normalized_unit)`. Unknown algorithm is its own bucket value.
-All estimates/scores/impedance must never be combined, averaged, or
-trended across providers/algorithms/classes/frequencies. Weight may
-trend across sources only as labelled segments. Vendor lean mass ≠
-Recuerdos-calculated lean/fat mass (different classes, never one
-series). Visceral score and metabolic age are detail/table-only in
-v1 (no trend lines/averages/relative deltas); BMR and impedance
-likewise detail-only in v1.
+value_class, origin_system, calculation_location, calculator_id or
+unknown_legacy, decoder_id, platform × variant applicability,
+device class, segment/frequency where applicable, normalized_unit,
+snapshot disposition)`. Unknown calculator is its own bucket value.
+All client-calculated estimates/indexes/impedance must never be
+combined, averaged, or trended across providers/calculators/
+classes/variants/frequencies; a `missing` snapshot is its own
+degraded bucket. Weight may trend across sources only as labelled
+segments. Client-supplied lean mass ≠ Recuerdos-calculated lean/fat
+mass (different classes/provenance, never one series). Visceral
+index and metabolic age are detail/table-only in v1 (no trend
+lines/averages/relative deltas); BMR and impedance likewise
+detail-only in v1.
 
 #### 5.2.3 HealthProfileSnapshot — derivation inputs frozen at measurement time
 
-One immutable row per event (`UNIQUE(event_id)`; nullable only for
-manual/no-estimate events, with disposition): `event_id`,
-`owner_user_id` (= event owner) · `age_years_reported` (+ unit/status;
-**DOB itself is never stored** — if the app supplies only DOB, age
-is derived once at ingestion and the DOB discarded, U-47) ·
-`sex_category_reported` (verbatim; no canonical ontology in v1) ·
-`height_original_value_text` + `height_original_unit_verbatim`,
-`height_normalized_*` (canonical metres only if unit evidenced) ·
-`unit_preferences_reported` (era provenance) · `activity_level_`
-`reported?`, `athlete_mode_reported?` (nullable, only if supplied;
-absence never assumed false) · `snapshot_source`
-(`device_app_profile | manual_entry | unknown`) ·
+One immutable row per **device** event (`UNIQUE(event_id)`),
+including legacy migrated events (disposition `missing`, all inputs
+NULL — settled M10.1.1; manual rows use `not_applicable`): `event_id`,
+`owner_user_id` (= event owner) · `age_years_reported` (Int years as
+used; **DOB itself is never stored** — moot for the audited app,
+which stores age directly) · `sex_category_reported` (verbatim as
+delivered with encoding recorded — audited app: male/female flag;
+no canonical ontology in v1) · `height_original_value_text` +
+`height_original_unit_verbatim` (audited app: **cm**),
+`height_normalized_*` (canonical metres only via the pinned U-39
+conversion) · `profile_config_status` (`user_configured |
+app_default_fabricated | unknown_legacy` — the audited app silently
+defaults to age 30/male/175 cm when unset; default-computed
+estimates must be distinguishable) · `unit_preferences_reported`
+(era provenance only — the audited kg/lb display preference is
+display-only, never a formula input or a scale unit) ·
+`activity_level_reported?`, `athlete_mode_reported?` (nullable; the
+audited app has neither — absence never assumed false) ·
+`snapshot_source` (`device_app_profile | manual_entry | unknown`) ·
 `snapshot_disposition` (`complete_for_source | partial | missing |
-not_applicable`) · `app_profile_ref` (opaque, server-side only).
+not_applicable`) · `app_profile_ref` (opaque, server-side only;
+NULL for the audited single-profile app).
 
-Separation by construction: *current profile* (lives in the vendor
-app in v1 — there is **no Recuerdos profile entity**) → *snapshot*
-(immutable copy) → *reported estimates* → *later Recuerdos
-calculations*. Profile changes alter future snapshots only; they
-never recompute, rewrite, or backfill history (H-10). A `missing`
-snapshot degrades the bucket; it is never filled from today's
-profile. The snapshot is restricted derivation-input PII: never
-identity evidence, never in logs, excluded from external AI egress
-by default (SECURITY §7; AI_ARCHITECTURE §5).
+Separation by construction: *current profile* (lives in the
+acquiring app in v1 — there is **no Recuerdos profile entity**) →
+*snapshot* (immutable copy) → *client-calculated estimates* →
+*later Recuerdos calculations*. Profile changes alter future
+snapshots only; they never recompute, rewrite, or backfill history
+(H-10). A `missing` snapshot degrades the bucket; it is never
+filled from today's profile. The snapshot is restricted
+derivation-input PII: never identity evidence, never in logs,
+excluded from external AI egress by default (SECURITY §7;
+AI_ARCHITECTURE §5). Exact field encodings remain U-47.
 
 #### 5.2.4 Binding, credential, manual records
 
 - **Binding** reuses `IntegrationMapping` lifecycle semantics
   (§5.1.6; ADR 0013 D3) with a health extension holding only
-  server-side digests (`external_subject_ref_digest`,
-  `device_ref_digest`, `slot_ref_digest`); `owner_user_id` on the
-  event is snapshotted at ingest and never changes when a binding
-  later changes. One active mapping per `(user, origin_system)`
-  **and** reverse uniqueness per `(origin_system,
-  external_subject_ref)` / `(device_ref, slot_ref)`. Whether the
-  physical table is shared with Training or health-specific is
-  U-48; semantics are settled. Attribution requires an exact
-  slot-ref match to the credential-bound binding; ambiguous events
-  (missing/unknown/foreign slot, guest/no-profile, unbound person,
-  non-matching bulk-buffer events) are **rejected pre-storage,
-  nothing stored, no quarantine** (H-2).
+  server-side digests/opaque refs (`external_subject_ref_digest`,
+  `device_ref_digest`, `slot_ref_digest` — digests/labels scoped per
+  binding; a raw MAC is never uploaded or stored);
+  `owner_user_id` on the event is snapshotted at ingest and never
+  changes when a binding later changes. One active mapping per
+  `(user, origin_system)` **and** reverse uniqueness per
+  `(origin_system, external_subject_ref)` / `(device_ref, slot_ref)`
+  where a slot exists. Whether the physical table is shared with
+  Training or health-specific is U-48; semantics are settled *as
+  corrected by audit*: the current app has no slots or profile
+  selection, so binding = credential ↔ one user ↔ the install's
+  bound profile, plus the smallest native addition — locally
+  assigned opaque `deviceSlot` labels (C0 MAC used on-device only as
+  a lookup key; `nil`/unknown otherwise and for all legacy rows).
+  Attribution requires an exact slot-label match where the client
+  produces one, otherwise the bound-profile assertion (accepted
+  residual, ADR 0013 D3); ambiguous events (foreign/mismatched slot,
+  guest/no-profile once expressible, unbound person, non-matching
+  bulk-buffer events) are **rejected pre-storage, nothing stored, no
+  quarantine** (H-2). Legacy migration replays only on the subject's
+  explicit confirmation (§5.2.1).
 - **Ingestion credential:** per device install, bound to exactly
   one mapping, ≥256-bit, shown once, SHA-256 digest at rest,
   bearer-only on the ingestion route, write-only (no reads),
@@ -658,18 +742,25 @@ by default (SECURITY §7; AI_ARCHITECTURE §5).
 - **Stored derived metric rows:** reserved (`derived_from[]` +
   `derivation_version`); v1 computes all Recuerdos values at read
   time (H-12) — no second copy of truth.
-- **Ingestion-payload archive:** purpose-limited **only if purpose
-  proven at schema freeze** (ADR 0013 D7; default none in v1);
-  raw BLE frames are never transmitted/stored server-side.
-  Scope/cap/retention numbers U-51 block schema freeze.
+- **Ingestion-payload archive: none in v1 (U-51 closed, M10.1.1).**
+  No server-side raw-payload archive exists or is planned without a
+  future demonstrated requirement + ADR; raw BLE frames are never
+  transmitted/stored server-side. The canonical event, its
+  client-delivered original metric values, and provenance metadata
+  are the preserved record — neither is a raw-payload archive.
+  Local diagnostic frames, if any, stay bounded/ephemeral on-device.
 - **Measurement detail** is a read projection, not an entity:
-  reported vs normalized, device/method-or-"not provided by
-  source", three distinct timestamps, snapshot context, explicit
+  reported (incl. calculation location/implementation) vs
+  normalized, device/variant-or-"not provided by source", distinct
+  instant/local/ingested timestamps, snapshot context, explicit
   missing list (health-domain-discovery §7).
 
 Health data is **private to its user**; there is no "shared health"
 scope in v1. `source = manual | device_import | integration |
-ai_estimate`; AI-estimated health values must be flagged and are
+ai_estimate` is the §1.4 audit enum for the *record*; a
+client-calculated value's authorship is carried by
+`calculation_location`/`calculator_id` (§5.2.2), never by relabelling
+`source`. AI-estimated health values must be flagged and are
 excluded from records used for decisions (DATA_GOVERNANCE).
 
 ### 5.3 AI-generated insights
@@ -735,10 +826,12 @@ re-import change invalidates numbers the insight quoted (ADR 0012 D8).
   list/detail hash comparison over covered windows (T-9/T-10), never a
   fabricated `external_updated_at`; reported fields are immutable in v1
   (T-5), feedback exempt via its own rows. *(Health, ADR 0013:)*
-  provenance is `(origin_system, acquired_via, binding, contract/
-  decoder/normalization/derivation versions)`; there is no evidenced
+  provenance is `(origin_system, acquired_via, binding,
+  per-value calculation_location/calculator_id/decoder_id, contract/
+  normalization/derivation versions)`; there is no evidenced
   upstream `updated_at` (push source) — replay detection is payload
-  hash + client UUID (H-3); reported fields are immutable in v1 (H-5).
+  hash + client UUID (H-3); reported (incl. client-calculated) fields
+  are immutable in v1 (H-5).
 
 **Training invariants (T-; ADR 0012, §5.1):**
 
@@ -794,47 +887,56 @@ re-import change invalidates numbers the insight quoted (ADR 0012 D8).
   in v1; all paths scope `owner = principal` in SQL incl.
   metric/snapshot/note joins; hidden ≡ missing.
 - **H-2 Provenance total, no inference:** origin ≠ `acquired_via` ≠
-  decoder ≠ binding recorded on every row; attribution only via
-  subject-confirmed binding (exact slot match) or the principal's own
-  authenticated capture; weight/name/profile-similarity inference
-  forbidden; ambiguous captures rejected unstored (no quarantine);
-  changing `via` never re-keys identity.
-- **H-3 Idempotent identity:** client-UUID event identity + payload
+  calculation location ≠ calculator ≠ decoder ≠ binding recorded on
+  every row; attribution only via subject-confirmed binding (exact
+  slot label where produced, otherwise the bound-profile assertion)
+  or the principal's own authenticated capture;
+  weight/name/profile-similarity/company-ID inference forbidden;
+  ambiguous captures rejected unstored (no quarantine); changing
+  `via` never re-keys identity.
+- **H-3 Idempotent identity:** client-UUID event identity (audited:
+  persisted measurement UUID, reused verbatim) + payload
   fingerprint/hash; field-identical replays are no-ops (no `revision`
-  bump); an `origin_event_key` natural key exists only if evidenced
-  (U-38). Different UUID + same content is a distinct event in v1
+  bump); no device `origin_event_key` exists for the audited source.
+  Different UUID + same content is a distinct event in v1
   (possible-duplicate flag advisory only).
 - **H-4 Atomic event ingest:** event + snapshot + metric values commit
   atomically per weigh-in; `capture_disposition` is a separate axis
   from storage success; no partial event is ever visible.
-- **H-5 Reported immutability:** originals (value text, unit, vendor
-  name/key) are never overwritten by re-upload, re-normalization,
-  re-derivation, or profile change; device events are read-mostly in
-  v1 (tombstone/restore + notes excepted); manual entries are
+- **H-5 Reported immutability:** client-delivered originals (value
+  text, unit, client field name, calculator provenance) are never
+  overwritten by re-upload, re-normalization, re-derivation, or
+  profile change, and client-calculated values are **never
+  recalculated server-side**; device events are read-mostly in v1
+  (tombstone/restore + notes excepted); manual entries are
   owner-editable under `revision`.
 - **H-6 Class/method-gated semantics:** a value's meaning is
-  determined by canonical metric + `value_class` + method — never by
-  display label or unit alone; inapplicable fields are
-  NULL/unsupported, never 0; estimates are never renamed observations.
+  determined by canonical metric + `value_class` + calculation
+  provenance — never by display label or unit alone; inapplicable
+  fields are NULL/unsupported, never 0; client-calculated estimates
+  are never renamed observations or provider assertions.
 - **H-7 Missing states & sentinels:** `missing ≠ unsupported ≠
   not_applicable ≠ 0 ≠ unreadable ≠ stale`, via per-metric
-  `presence_status` + event disposition; vendor sentinels normalize
-  to missing only via a versioned audit-evidenced sentinel table;
-  unevidenced zeros are stored as reported.
+  `presence_status` + event disposition and the audited sentinel
+  table (§5.2.2: unsupported variants, impedance-0, age≤5 gating,
+  age≤17 zero-suppressions); unevidenced zeros are stored as reported.
 - **H-8 Unit integrity & comparability:** normalized values only via
-  defined conversions applied once, originals retained; canonical
-  storage integer-scaled (exact scales U-39); no float canonical
-  arithmetic; aggregates only within comparability buckets (§5.2.2)
-  or labelled/excluded; unknown algorithm is its own bucket.
+  defined representation conversions applied once, client-delivered
+  originals retained; canonical storage integer-scaled (exact scales
+  U-39, not yet frozen); no float canonical arithmetic once pinned;
+  aggregates only within comparability buckets (§5.2.2) or
+  labelled/excluded; unknown calculator is its own bucket.
 - **H-9 No invented semantics:** absent upstream facts stay absent —
   no fabricated algorithm/device/frequency/unit/profile/timestamp
   facts, sentinel values, or score ranges; unknown contract major
   fails closed (ingest nothing); unknown vendor metrics park as
   `unknown`, never guessed.
 - **H-10 Snapshot immutability & non-retroactivity:** the profile
-  snapshot is frozen at measurement; current-profile changes never
-  recompute, rewrite, or backfill history; Recuerdos derivations read
-  the snapshot or are unavailable; a corrected profile affects future
+  snapshot is frozen at measurement (new events require it, incl.
+  configured-vs-fabricated-default status); legacy events carry
+  `missing` forever; current-profile changes never recompute,
+  rewrite, or backfill history; Recuerdos derivations read the
+  snapshot or are unavailable; a corrected profile affects future
   events only.
 - **H-11 Note sovereignty & correction overlays:** owner notes are
   optional, NULL when absent, upload-immune, never measurements; any
@@ -844,8 +946,9 @@ re-import change invalidates numbers the insight quoted (ADR 0012 D8).
 - **H-12 Derived separation:** calculated trends/means/deltas/BMI-type
   figures are definition-versioned read-time recomputations over
   non-tombstoned rows with stated inclusions and one
-  `derivation_version`; vendor estimates ≠ Recuerdos-calculated
-  values, labelled both ways; AI values never enter aggregates.
+  `derivation_version`; client-calculated estimates ≠
+  Recuerdos-calculated values, labelled both ways; AI values never
+  enter aggregates.
 - **H-13 Lifecycle without window authority:** v1 deletion provenance
   is `owner_deleted`/`manual_deleted` only; absence from a
   device/app, disconnection, or upstream app deletion never
