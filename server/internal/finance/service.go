@@ -429,31 +429,85 @@ func (s *Service) validateTaxonomy(ctx context.Context, ex executor, p *identity
 	return nil
 }
 
+// scrubSingleLeg presents a transfer leg as a plain inflow/outflow
+// (ADR 0010 D1): no association or counterpart fields, and the wire
+// type by sign. Fail-closed default for invisible counterparts and
+// for malformed/incomplete transfers.
+func scrubSingleLeg(tx *Transaction) {
+	tx.TransferID = ""
+	tx.CounterpartAccountID = ""
+	tx.CounterpartAccountName = ""
+	tx.CounterpartTransactionID = ""
+	if tx.Type == TxnTransferLeg {
+		switch {
+		case tx.AmountMinor > 0:
+			tx.Type = TxnIncome
+		case tx.AmountMinor < 0:
+			tx.Type = TxnExpense
+		}
+	}
+}
+
+// validTransferPair reports whether two legs form a well-formed
+// transfer within the household (ADR 0010 D2).
+func validTransferPair(householdID string, a, b Transaction) bool {
+	if a.ID == b.ID || a.AccountID == b.AccountID {
+		return false
+	}
+	if a.HouseholdID != householdID || b.HouseholdID != householdID {
+		return false
+	}
+	if a.Type != TxnTransferLeg || b.Type != TxnTransferLeg {
+		return false
+	}
+	if a.AmountMinor == 0 || a.AmountMinor != -b.AmountMinor {
+		return false
+	}
+	if a.TransactionDate != b.TransactionDate || a.CurrencyCode != b.CurrencyCode {
+		return false
+	}
+	return true
+}
+
 // projectTransaction fills transfer counterpart fields iff the
-// principal can see both legs; otherwise TransferID is scrubbed to ""
-// (absent on the wire, never nulled-with-a-hint).
+// principal can see both legs of a well-formed transfer; otherwise
+// the leg is presented as a plain inflow/outflow with every
+// association field absent (never nulled-with-a-hint).
 func (s *Service) projectTransaction(ctx context.Context, ex executor, p *identity.Principal, tx *Transaction) error {
 	if tx.TransferID == "" {
 		return nil
 	}
-	legs, err := s.store.transferLegs(ctx, ex, tx.TransferID)
+	legs, err := s.store.transferLegsInternal(ctx, ex, p.HouseholdID, tx.TransferID)
 	if err != nil {
 		return err
 	}
-	for _, leg := range legs {
-		if leg.ID == tx.ID {
-			continue
+	if len(legs) != 2 {
+		scrubSingleLeg(tx)
+		return nil
+	}
+	var self, other *Transaction
+	for i := range legs {
+		if legs[i].ID == tx.ID {
+			self = &legs[i]
+		} else {
+			other = &legs[i]
 		}
-		cp, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, leg.AccountID)
-		if err != nil {
-			// Counterpart invisible: scrub everything linkable.
-			tx.TransferID = ""
+	}
+	if self == nil || other == nil || !validTransferPair(p.HouseholdID, *self, *other) {
+		scrubSingleLeg(tx)
+		return nil
+	}
+	cp, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, other.AccountID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			scrubSingleLeg(tx)
 			return nil
 		}
-		tx.CounterpartAccountID = cp.ID
-		tx.CounterpartAccountName = cp.Name
-		tx.CounterpartTransactionID = leg.ID
+		return err
 	}
+	tx.CounterpartAccountID = cp.ID
+	tx.CounterpartAccountName = cp.Name
+	tx.CounterpartTransactionID = other.ID
 	return nil
 }
 
@@ -603,7 +657,7 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 	}
 	defer tx.Rollback() //nolint:errcheck
 	if cur.TransferID != "" {
-		legs, err := s.store.transferLegs(ctx, tx, cur.TransferID)
+		legs, err := s.store.transferLegsInternal(ctx, tx, p.HouseholdID, cur.TransferID)
 		if err != nil {
 			return Transaction{}, err
 		}
@@ -611,15 +665,21 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 		for i := range legs {
 			if legs[i].ID == id {
 				thisLeg = &legs[i]
-			} else {
+			} else if otherLeg == nil {
 				otherLeg = &legs[i]
+			} else {
+				otherLeg = nil // more than two legs: malformed
+				break
 			}
 		}
-		if thisLeg == nil || otherLeg == nil {
-			return Transaction{}, ErrInvalidTransfer
+		if thisLeg == nil || otherLeg == nil || len(legs) != 2 || !validTransferPair(p.HouseholdID, *thisLeg, *otherLeg) {
+			return Transaction{}, ErrInvalidState
 		}
+		// Both-legs rights are required; a single-leg void attempt
+		// fails with the generic invalid-state error (ADR 0010 D1) —
+		// no transfer/private counterpart detail in the response.
 		if _, err := s.store.accountByID(ctx, tx, p.HouseholdID, p.UserID, otherLeg.AccountID); err != nil {
-			return Transaction{}, ErrInvalidTransfer
+			return Transaction{}, ErrInvalidState
 		}
 		if thisLeg.Revision != expectedRevision {
 			return Transaction{}, &RevisionConflictError{CurrentRevision: thisLeg.Revision}
@@ -797,26 +857,28 @@ func (s *Service) CreateTransfer(ctx context.Context, p *identity.Principal, in 
 // buildTransferProjection loads a transfer for a principal who must
 // see both legs; single-leg viewers get ErrNotFound (existence hiding).
 func (s *Service) buildTransferProjection(ctx context.Context, ex executor, p *identity.Principal, transferID string) (Transfer, error) {
-	trRow, err := s.store.transferByID(ctx, ex, transferID)
+	trRow, err := s.store.transferByID(ctx, ex, p.HouseholdID, transferID)
 	if err != nil {
 		if errors.Is(err, errNoRows) {
 			return Transfer{}, ErrNotFound
 		}
 		return Transfer{}, err
 	}
-	if trRow.HouseholdID != p.HouseholdID {
-		return Transfer{}, ErrNotFound
-	}
-	legs, err := s.store.transferLegs(ctx, ex, transferID)
+	legs, err := s.store.transferLegsInternal(ctx, ex, p.HouseholdID, transferID)
 	if err != nil {
 		return Transfer{}, err
 	}
-	if len(legs) != 2 {
+	if len(legs) != 2 || !validTransferPair(p.HouseholdID, legs[0], legs[1]) {
 		return Transfer{}, ErrNotFound
 	}
-	fromLeg, toLeg := legs[0], legs[1]
-	if fromLeg.AmountMinor > 0 {
-		fromLeg, toLeg = toLeg, fromLeg
+	var fromLeg, toLeg Transaction
+	switch {
+	case legs[0].AmountMinor < 0 && legs[1].AmountMinor > 0:
+		fromLeg, toLeg = legs[0], legs[1]
+	case legs[1].AmountMinor < 0 && legs[0].AmountMinor > 0:
+		fromLeg, toLeg = legs[1], legs[0]
+	default:
+		return Transfer{}, ErrNotFound
 	}
 	for _, leg := range []Transaction{fromLeg, toLeg} {
 		if _, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, leg.AccountID); err != nil {

@@ -380,8 +380,9 @@ func TestSharedToPrivateTransferPrivacy(t *testing.T) {
 	if aliceSum.IncomeMinor != 0 || aliceSum.ExpenseMinor != 0 {
 		t.Fatalf("transfer counted as flow: %+v", aliceSum)
 	}
-	// Bob cannot void the transfer (requires both-legs rights).
-	if _, err := w.svc.VoidTransaction(ctx, w.bob, tr.FromTransaction.ID, 1); !errors.Is(err, ErrInvalidTransfer) {
+	// Bob cannot void the transfer (requires both-legs rights); the
+	// refusal is the generic invalid-state error (ADR 0010 D1).
+	if _, err := w.svc.VoidTransaction(ctx, w.bob, tr.FromTransaction.ID, 1); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("bob void cross-visibility transfer: %v", err)
 	}
 	// Alice voids: both legs disappear from balances atomically.

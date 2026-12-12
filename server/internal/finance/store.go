@@ -207,15 +207,16 @@ func (s *Store) transactionByID(ctx context.Context, ex executor, householdID, u
 	return tx, err
 }
 
-// transferLegs returns both legs of a transfer (ordered from,to by
-// sign) without visibility filtering — callers must authorize first.
-func (s *Store) transferByID(ctx context.Context, ex executor, id string) (transferRow, error) {
+// transferByID loads a transfer row scoped to a household. Internal
+// only: the service projection boundary decides visibility afterwards
+// and never exposes the raw row through a handler.
+func (s *Store) transferByID(ctx context.Context, ex executor, householdID, id string) (transferRow, error) {
 	var tr transferRow
 	var ca, ua string
 	var voided sql.NullString
 	err := ex.QueryRowContext(ctx,
 		`SELECT id, household_id, created_by, created_at, updated_at, voided_at
-		 FROM finance_transfers WHERE id = ?`, id).Scan(
+		 FROM finance_transfers WHERE id = ? AND household_id = ?`, id, householdID).Scan(
 		&tr.ID, &tr.HouseholdID, &tr.CreatedBy, &ca, &ua, &voided)
 	if err != nil {
 		return transferRow{}, err
@@ -241,13 +242,20 @@ type transferRow struct {
 	VoidedAt    *time.Time
 }
 
-func (s *Store) transferLegs(ctx context.Context, ex executor, transferID string) ([]Transaction, error) {
+// transferLegsInternal loads both legs of a transfer within one
+// household (ordered from,to by sign) without per-account visibility
+// filtering. Internal only: callers must be the service
+// authorization/projection boundary (projectTransaction,
+// buildTransferProjection, VoidTransaction) and must fail closed on
+// malformed pairs before anything reaches a DTO.
+func (s *Store) transferLegsInternal(ctx context.Context, ex executor, householdID, transferID string) ([]Transaction, error) {
 	rows, err := ex.QueryContext(ctx,
 		`SELECT `+txnSelectCols+` FROM finance_transactions t
 		 JOIN finance_accounts a ON a.id = t.account_id
 		 LEFT JOIN finance_payees p ON p.id = t.payee_id
 		 LEFT JOIN finance_categories c ON c.id = t.category_id
-		 WHERE t.transfer_id = ? ORDER BY t.amount_minor ASC`, transferID)
+		 WHERE t.transfer_id = ? AND t.household_id = ?
+		 ORDER BY t.amount_minor ASC`, transferID, householdID)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +341,30 @@ func (s *Store) listTransactions(ctx context.Context, householdID, userID string
 		add(`t.payee_id = ?`, f.PayeeID)
 	}
 	if f.Type != "" {
-		add(`t.type = ?`, f.Type)
+		// Viewer-aware transfer typing (ADR 0010 D1): a single-leg
+		// transfer is presented as income/expense by sign, so the
+		// type filter must select it there — never under
+		// transfer_leg, which would leak cross-visibility through
+		// filter selection. A well-formed, visible counterpart leg
+		// makes the pair a both-legs transfer for this principal.
+		counterpartVisible := `EXISTS (SELECT 1 FROM finance_transactions cp
+			JOIN finance_accounts ca ON ca.id = cp.account_id
+			WHERE cp.transfer_id = t.transfer_id AND cp.id <> t.id
+			  AND cp.type = 'transfer_leg' AND cp.amount_minor = -t.amount_minor
+			  AND cp.transaction_date = t.transaction_date
+			  AND cp.currency_code = t.currency_code AND cp.account_id <> t.account_id
+			  AND (SELECT COUNT(*) FROM finance_transactions allcp WHERE allcp.transfer_id = t.transfer_id) = 2
+			  AND ca.household_id = ? AND (ca.visibility = 'shared' OR ca.owner_user_id = ?))`
+		switch f.Type {
+		case TxnTransferLeg:
+			add(`t.type = 'transfer_leg' AND `+counterpartVisible, householdID, userID)
+		case TxnIncome:
+			add(`(t.type = 'income' OR (t.type = 'transfer_leg' AND t.amount_minor > 0 AND NOT `+counterpartVisible+`))`, householdID, userID)
+		case TxnExpense:
+			add(`(t.type = 'expense' OR (t.type = 'transfer_leg' AND t.amount_minor < 0 AND NOT `+counterpartVisible+`))`, householdID, userID)
+		default:
+			add(`t.type = ?`, f.Type)
+		}
 	}
 	if f.Cursor != "" {
 		c, err := decodeCursor(f.Cursor)

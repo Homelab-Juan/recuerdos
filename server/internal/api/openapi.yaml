@@ -487,7 +487,10 @@ paths:
         Ordering: transaction_date DESC, created_at DESC, id DESC.
         Filters on invisible accounts yield an empty page (no oracle).
         Transfer counterpart fields are present only when the caller
-        can see both legs.
+        can see both legs. A single-leg transfer is presented as a
+        plain inflow/outflow (income/expense by sign, ADR 0010):
+        type=transfer_leg matches only both-legs-visible legs, and
+        income/expense include single-leg legs by sign.
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: accountId, in: query, schema: { type: string } }
@@ -591,11 +594,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-        '422':
-          description: Invalid transfer (single-leg void attempt)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Validation' }
   /api/v1/finance/transfers:
     post:
       summary: Create an atomic two-leg transfer; idempotent, online-only
@@ -1093,7 +1092,7 @@ components:
         accountId: { type: string }
         accountName: { type: string }
         accountVisibility: { type: string, enum: [shared, private] }
-        type: { type: string, enum: [income, expense, transfer_leg, opening, adjustment] }
+        type: { type: string, enum: [income, expense, transfer_leg, opening, adjustment], description: 'Stored type for both-legs viewers; transfer_leg appears ONLY when the caller can see both legs. Single-leg transfers are presented as income (positive) or expense (negative) with no transfer association fields (ADR 0010).' }
         amountMinor: { type: integer, format: int64, description: Signed; positive = money in, negative = money out. Zero invalid. }
         currencyCode: { type: string }
         transactionDate: { type: string, format: date, description: YYYY-MM-DD business date. }
