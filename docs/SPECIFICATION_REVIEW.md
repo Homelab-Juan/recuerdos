@@ -73,7 +73,7 @@
 | U-7 | Currency exponent table source/pin | Pin a library/table at implementation | Milestone 5 money handling |
 | U-8 | Per-user timezone override vs household-only | Household IANA zone in v1 | Milestone 5 reporting |
 | U-9 | Attachment binary storage | Filesystem volume beside DB (recommended) | Milestone 5 attachments |
-| U-10 | Canonical health representations/units (UCUM?) | Canonical + original value/unit | Milestone 10 |
+| U-10 | Canonical health representations/units (UCUM?) | Canonical + original value/unit; integer-scaled requirement Accepted (ADR 0013 D2), exact scales narrowed to U-39 (§3g) | Milestone 10 |
 | U-11 | Litestream backup backend (S3/object/off-host file) + encryption | Separate storage, encrypted where possible | Milestone 11 |
 | U-12 | Session absolute/idle/rotation values | 30 d / 7 d idle / rotate >24 h activity | Milestone 4 |
 | U-13 | Does the homelab mandate an external IdP? | No (Option A); if yes, re-argue ADR 0006 | Milestone 4 kickoff |
@@ -235,6 +235,56 @@ are narrowed and four items are added:
 All other U-items are unchanged (U-4/U-8/U-10/U-20 still open; V1–V12
 in the discovery remain unverified — **Speediance authentication is not
 validated**). DECISIONS.md also gained its missing ADR 0011 row.
+
+## 3g. M10.1 addendum (2026-12-12) — canonical health architecture (ADR 0013)
+
+M10.1 established the Health domain architecture formally
+([ADR 0013](decisions/0013-canonical-health-domain-and-body-composition-architecture.md);
+synthesis: [health-domain-discovery.md](health-domain-discovery.md)):
+Recuerdos is the system of record for permanent body-composition
+history (field-level authority, D1); provider-neutral weigh-in-event
+model with estimate/observation separation and comparability buckets
+(D2); subject-confirmed scale binding + per-device ingestion
+credential, no inference, reject-ambiguous (D3); client-UUID
+idempotent atomic ingest with **no covered-window tombstones** (D4 —
+deliberate departure from Training T-10); native iOS app
+acquisition-only with direct monolith ingestion, no gateway (D5,
+OKOK specifics conditional); native outbox + staged PWA reads (D6);
+reported/snapshot immutability, default-deny raw payloads (D7);
+future principal-derived AI tools, Proposed/gated (D8). **No U-item
+is closed outright**; U-10 is narrowed by U-39 and Milestone 10's
+"manual entry first" is amended to device-first (ADR 0013 D5).
+New items (single register; the four reviewer proposals were
+renumbered once here):
+
+| ID | Decision | Proposal in ADR 0013 | Blocks |
+|---|---|---|---|
+| U-38 | Native-app/OKOK evidence audit: stable-reading rule, computation location, metric inventory/units/resolutions/sentinels, profile fields, timestamps, local-store durability, existing history, device identity/retraction (V13–V20) | No schema field frozen on assumed facts (discovery §9) | Health schema freeze + implementation |
+| U-39 | Canonical health representation (refines **U-10**): integer scales per metric, rounding, UCUM pin | Integer-scaled requirement Accepted (D2); exact scales open, audit-gated; originals retained | Health schema freeze |
+| U-40 | `origin_system` naming + version ownership (computation location) | Four version axes separated (D2); values open | Provenance fields |
+| U-41 | Binding pairing proof + credential lifecycle mechanics (requirement Accepted D3) | Subject-confirmation + digest credential principles settled; UX/transport/throttle open | Ingest implementation |
+| U-42 | Contract-version minor/additive + `extensions` disposition | Unknown major fails closed (D4); minor policy open | Contract freeze |
+| U-43 | Timestamp tolerance, DST gap/ambiguity rule, NULL-UTC ordering/trends | Verbatim-local + recorded-tz Accepted (D4); thresholds open | Schema + reads |
+| U-44 | Kind/unit allowlists, sentinel table, hard-vs-soft plausibility bounds | Tiered validation Accepted (D4); tables audit-gated | Validation freeze |
+| U-45 | Existing local-history migration: volume/fields/stable IDs, per-event replay, migration-minted UUID provenance, timeless-event disposition | Per-event replay Accepted (D5); facts open | Import design |
+| U-46 | Impedance granularity (single vs frequency/segment rows) + registry governance/supersession | Discriminator-in-uniqueness proposed (DOMAIN_MODEL §5.2.2); granularity audit-gated | Metric schema |
+| U-47 | Profile-snapshot content: fields actually supplied, DOB handling (derive-age-and-discard proposed), verbatim-sex policy, mode fields | Minimum-necessary snapshot Accepted (D7); content open | Snapshot schema |
+| U-48 | Binding physical form: shared vs health-specific `IntegrationMapping` table; ref digest/HMAC vs opaque | Semantics Accepted (D3); form open | Schema freeze |
+| U-49 | Manual-entry scope/timing: deferral past v1 Accepted for v1 (D5); owner confirmation + weight-only vs transcription | Device-first; model supports manual events | Health v1 scope freeze |
+| U-50 | Correction-overlay feature (wrong-person/profile/typo beyond tombstone) | Storage rule Accepted (overlay only, D7); feature deferred | Future correction UX |
+| U-51 | Payload-archive scope/cap/retention (health analogue of U-34) | Default **none** in v1 Accepted (D7); numbers + purpose proof open | Health schema freeze |
+| U-52 | PWA working-set sizing, trend definitions sign-off (windows/thresholds/gap breaks), chart-eligible metric set, event-note UX timing | D6 posture + detail-only scores Accepted; numbers open | Health UI milestone |
+| U-53 | AI health consent granularity (H1/H2/H3; profile/raw never-egress default) | Defaults proposed (D8); jointly with U-20 | Roadmap 9 health tools |
+| U-54 | Cross-domain Health×Training displays | Separate-panels-only, both-domains-exist gate Accepted in principle | Post-v1 views |
+| U-55 | Health export scope/format (owner-only canonical+provenance; never raw/refs/secrets) | Principle Accepted; rides U-26 | Export endpoint |
+| U-56 | Display-unit preference (kg/lb over canonical) + per-user vs household setting | Open (interacts U-8) | UI milestone |
+| U-57 | Health idempotency-retention confirmation (adopt ADR 0011 D4 indefinite?) + native-queue background-delivery verification detail | Indefinite proposed (D4); device verification open | Governance + offline claims |
+| U-58 | Deferred-kind admission (BP/HR/sleep/…) + `source_retracted` existence | Exclude-before-storage Accepted (H-14/D4); admission via registry+ADR | Ingestion rules |
+
+All other U-items are unchanged (U-4/U-8/U-20 still open; Training
+V1–V12 remain unverified). Health items V13–V20 (discovery §9) are
+**not verified** — no live OKOK/app/device call was made in M10.1,
+and no OKOK protocol fact is asserted anywhere in the new docs.
 
 ## 4. Recommended next milestone
 

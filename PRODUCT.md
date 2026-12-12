@@ -90,7 +90,14 @@ defined in [DOMAIN_MODEL.md](DOMAIN_MODEL.md), implementation sequenced in
   Gym Monster 2 adapter over a versioned API, not a dependency for
   reading imported history ([INTEGRATIONS.md](INTEGRATIONS.md),
   [ADR 0012](docs/decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md)).
-- Health measurements domain (private by default).
+- Health measurements domain (private by default): a native
+  Recuerdos Health domain owns permanent body-composition history;
+  the existing native iOS OKOK scale app is acquisition-only
+  (Bluetooth/decode/stable-reading/local persistence) over a
+  versioned ingestion contract — the PWA provides history/
+  visualization and never performs Bluetooth
+  ([ADR 0013](docs/decisions/0013-canonical-health-domain-and-body-composition-architecture.md);
+  architecture established M10.1, no implementation yet).
 - AI-assisted analysis/interaction over finance, then workouts/health
   ([AI_ARCHITECTURE.md](AI_ARCHITECTURE.md)); local-browser, local-homelab and
   external providers behind one adapter contract.
@@ -130,8 +137,11 @@ modules, placeholder logic, new databases, or speculative services
 - Real-time collaborative editing, double-entry accounting, tax filing,
   bank-feed/PSD2 aggregation, or payment execution. Recuerdos records and
   analyses; it does not move bank money.
-- A native iOS/Android app. The PWA *is* the client; iOS capability is a
-  validation gate, not an assumption.
+- A native iOS/Android replacement for the PWA. The PWA *is* the
+  product client; iOS capability is a validation gate, not an
+  assumption. (Sole exception: the existing native iOS scale
+  acquisition app, which owns Bluetooth only and is not a product
+  client — ADR 0013 D5.)
 - Fine-tuning, embeddings, or vector databases for AI in the initial
   implementation.
 

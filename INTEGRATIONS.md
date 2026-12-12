@@ -257,7 +257,7 @@ The rules above apply with these health-specific narrowings
 (ADR 0013 D3–D5; synthesis in
 [health-domain-discovery.md](docs/health-domain-discovery.md)).
 **No OKOK protocol fact is asserted** — BLE services/frames,
-computation location, emitted units/latency of fields, and algorithm
+computation location, emitted units/resolutions, and algorithm
 versions are unknown until the U-38 audit; inventing endpoint or
 field names here would fabricate a contract.
 

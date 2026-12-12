@@ -143,6 +143,20 @@ the milestone that introduces the capability.
     normalization fixtures recorded from the real API.
 14. **Backup/restore:** `make litestream-poc` stays green; in-cluster
     drill (restore → integrity_check → boot → smoke) recorded per drill.
+15. **Health gate (when Health lands; ADR 0013/SECURITY §10.7 —
+    release blocker):** two-principal differential invariance
+    (byte-identical other-member raw bodies across ingests,
+    tombstones, binding changes), hidden≡missing on every health
+    path, ingest-binding rejection storing **zero rows anywhere**
+    (ambiguous/guest/bulk-buffer/foreign-slot cases, DB-asserted),
+    binding authority + slot reverse-uniqueness, revocation cascade
+    incl. queued native uploads never replayed cross-principal,
+    export/raw-payload containment canaries, tombstone
+    non-resurrection + snapshot non-retroactivity, idempotent-replay
+    and response-drop suites for the native outbox, and
+    bucket-integrity negatives (no aggregate ever mixes providers/
+    algorithms/classes). No health endpoint is enabled before this
+    gate passes; none of these tests exist yet (no health code).
 
 ## 3. Regression tests for known RC/PoC behaviours (must not regress silently)
 
