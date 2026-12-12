@@ -43,7 +43,11 @@ export const FINANCE_ACCOUNTS_COLLECTION_ID = 'recuerdos-finance-accounts-v1';
 export const FINANCE_TRANSACTIONS_COLLECTION_ID = 'recuerdos-finance-transactions-v1';
 export const FINANCE_CATEGORIES_COLLECTION_ID = 'recuerdos-finance-categories-v1';
 export const FINANCE_PAYEES_COLLECTION_ID = 'recuerdos-finance-payees-v1';
-export const FINANCE_SCHEMA_VERSION = 1;
+// v2 (M8, ADR 0010): single-leg transfer rows are now presented as
+// plain income/expense instead of transfer_leg. Bumping the schema
+// version resets persisted rows so stale pre-M8 rows re-sync from the
+// server's authorized projection instead of lingering offline.
+export const FINANCE_SCHEMA_VERSION = 2;
 
 /** Bounded read working set for the transactions collection (M7). */
 export const FINANCE_TXN_WORKING_SET = 200;

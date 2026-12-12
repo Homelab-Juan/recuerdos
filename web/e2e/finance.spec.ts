@@ -215,6 +215,231 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     expect(after.summary.privateBalanceMinor).toBe(0);
   });
 
+  await test.step('M8: bob raw probes — hidden equals missing, single leg is plain expense', async () => {
+    // Owner-side capture of the shared->private transfer identifiers.
+    const ids = await page.evaluate(async () => {
+      const list = (await (await fetch('/api/v1/finance/transactions?limit=50')).json()) as {
+        transactions: Array<{
+          id: string; description: string; amountMinor: number;
+          transferId?: string; counterpartTransactionId?: string;
+        }>;
+      };
+      const leg = list.transactions.find(
+        (t) => t.description === 'Savings move' && t.amountMinor === -50000,
+      )!;
+      return {
+        transferId: leg.transferId ?? '',
+        sharedLegId: leg.id,
+        privateLegId: leg.counterpartTransactionId ?? '',
+      };
+    });
+    expect(ids.transferId, 'owner must see transferId').toBeTruthy();
+    expect(ids.privateLegId, 'owner must see counterpart leg').toBeTruthy();
+
+    const probe = await bob.evaluate(
+      async ({ privId, transferId, sharedLegId, privateLegId }) => {
+        const text = async (r: Response) => ({ status: r.status, body: await r.text() });
+        const leg = await text(await fetch(`/api/v1/finance/transactions/${sharedLegId}`));
+        const parsed = JSON.parse(leg.body) as { type?: string };
+        const transferHidden = await text(await fetch(`/api/v1/finance/transfers/${transferId}`));
+        const transferMissing = await text(await fetch(`/api/v1/finance/transfers/no-such-transfer`));
+        const legHidden = await text(await fetch(`/api/v1/finance/transactions/${privateLegId}`));
+        const legMissing = await text(await fetch(`/api/v1/finance/transactions/no-such-txn`));
+        const filterTransfer = await (await fetch('/api/v1/finance/transactions?type=transfer_leg')).text();
+        const filterExpense = await (await fetch('/api/v1/finance/transactions?type=expense')).text();
+        const csrfRes = await fetch('/api/v1/auth/csrf');
+        const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+        const patchShared = await text(
+          await fetch(`/api/v1/finance/transactions/${sharedLegId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            body: JSON.stringify({ amountMinor: -1, expectedRevision: 1 }),
+          }),
+        );
+        const voidShared = await text(
+          await fetch(`/api/v1/finance/transactions/${sharedLegId}`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            body: JSON.stringify({ expectedRevision: 1 }),
+          }),
+        );
+        const voidPrivate = await text(
+          await fetch(`/api/v1/finance/transactions/${privateLegId}`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            body: JSON.stringify({ expectedRevision: 1 }),
+          }),
+        );
+        return {
+          legStatus: leg.status, legType: parsed.type ?? '', legBody: leg.body,
+          transferHidden, transferMissing, legHidden, legMissing,
+          filterTransferHasLeg: filterTransfer.includes(sharedLegId),
+          filterExpenseHasLeg: filterExpense.includes(sharedLegId),
+          patchShared, voidShared, voidPrivate,
+          privId,
+        };
+      },
+      { privId: privateId, ...ids },
+    );
+    expect(probe.legStatus).toBe(200);
+    expect(probe.legType).toBe('expense');
+    for (const leaked of ['transfer_leg', ids.transferId, ids.privateLegId, privateId, 'Owner secret savings', 'counterpart']) {
+      expect(probe.legBody, `bob leg leaked ${leaked}`).not.toContain(leaked);
+    }
+    expect(probe.transferHidden.status).toBe(404);
+    expect(probe.transferHidden).toEqual(probe.transferMissing);
+    expect(probe.legHidden.status).toBe(404);
+    expect(probe.legHidden).toEqual(probe.legMissing);
+    expect(probe.filterTransferHasLeg).toBe(false);
+    expect(probe.filterExpenseHasLeg).toBe(true);
+    for (const attempt of [probe.patchShared, probe.voidShared]) {
+      expect(attempt.status).toBe(409);
+      expect(attempt.body).toContain('invalid_state');
+      expect(attempt.body).not.toContain(privateId);
+      expect(attempt.body).not.toContain(ids.transferId);
+    }
+    expect(probe.voidPrivate.status).toBe(404);
+  });
+
+  await test.step('M8: differential — bob responses unchanged by owner private records', async () => {
+    const grab = async (p: Page) =>
+      p.evaluate(async () => ({
+        summary: await (await fetch('/api/v1/finance/summary')).text(),
+        accounts: await (await fetch('/api/v1/finance/accounts?archived=true')).text(),
+        payees: await (await fetch('/api/v1/finance/payees')).text(),
+        txns: await (await fetch('/api/v1/finance/transactions?limit=200')).text(),
+      }));
+    const before = await grab(bob);
+    const created = await page.evaluate(async (privId: string) => {
+      const csrfRes = await fetch('/api/v1/auth/csrf');
+      const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+      const payeeRes = await fetch('/api/v1/finance/payees', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ name: 'E2E secret payee', scope: 'private' }),
+      });
+      const payee = (await payeeRes.json()) as { id: string };
+      const txnRes = await fetch('/api/v1/finance/transactions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'e2e-m8-secret-1',
+        },
+        body: JSON.stringify({
+          accountId: privId, type: 'expense', amountMinor: -31337,
+          transactionDate: '2026-05-11', description: 'e2e secret spend', payeeId: payee.id,
+        }),
+      });
+      return { payeeStatus: payeeRes.status, txnStatus: txnRes.status };
+    }, privateId);
+    expect(created.payeeStatus).toBe(201);
+    expect(created.txnStatus).toBe(201);
+    const after = await grab(bob);
+    expect(after).toEqual(before);
+  });
+
+  await test.step('M8: private->shared and private->private projections', async () => {
+    const ps = await page.evaluate(async (privId: string) => {
+      const csrfRes = await fetch('/api/v1/auth/csrf');
+      const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+      const accounts = (await (await fetch('/api/v1/finance/accounts')).json()) as {
+        accounts: Array<{ id: string; visibility: string }>;
+      };
+      const sharedId = accounts.accounts.find((a) => a.visibility === 'shared')!.id;
+      const res = await fetch('/api/v1/finance/transfers', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'e2e-m8-ps',
+        },
+        body: JSON.stringify({
+          fromAccountId: privId, toAccountId: sharedId, amountMinor: 700,
+          transactionDate: '2026-05-12', description: 'Top-up move',
+        }),
+      });
+      const tr = (await res.json()) as {
+        id: string;
+        fromTransaction?: { id: string };
+        toTransaction?: { id: string };
+      };
+      return {
+        status: res.status, transferId: tr.id,
+        fromLegId: tr.fromTransaction?.id ?? '', toLegId: tr.toTransaction?.id ?? '',
+        sharedId,
+      };
+    }, privateId);
+    expect(ps.status).toBe(201);
+
+    const bobLeg = await bob.evaluate(
+      async ({ privId, fromLegId, toLegId }) => {
+        const res = await fetch(`/api/v1/finance/transactions/${toLegId}`);
+        const body = await res.text();
+        const parsed = JSON.parse(body) as { type?: string };
+        const privDetail = await fetch(`/api/v1/finance/transactions/${fromLegId}`);
+        return { status: res.status, type: parsed.type ?? '', body, privStatus: privDetail.status, privId };
+      },
+      { privId: privateId, transferId: ps.transferId, fromLegId: ps.fromLegId, toLegId: ps.toLegId },
+    );
+    expect(bobLeg.status).toBe(200);
+    expect(bobLeg.type).toBe('income');
+    expect(bobLeg.privStatus).toBe(404);
+    for (const leaked of ['transfer_leg', ps.transferId, ps.fromLegId, privateId, 'Owner secret savings', 'counterpart']) {
+      expect(bobLeg.body, `bob income leg leaked ${leaked}`).not.toContain(leaked);
+    }
+
+    const pp = await page.evaluate(async (privId: string) => {
+      const csrfRes = await fetch('/api/v1/auth/csrf');
+      const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+      const acctRes = await fetch('/api/v1/finance/accounts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'e2e-m8-priv2',
+        },
+        body: JSON.stringify({ name: 'Owner second secret', type: 'cash', visibility: 'private' }),
+      });
+      const acct = (await acctRes.json()) as { id: string };
+      const res = await fetch('/api/v1/finance/transfers', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': 'e2e-m8-pp',
+        },
+        body: JSON.stringify({
+          fromAccountId: privId, toAccountId: acct.id, amountMinor: 111,
+          transactionDate: '2026-05-13', description: 'hidden move',
+        }),
+      });
+      const tr = (await res.json()) as {
+        id: string;
+        fromTransaction?: { id: string };
+        toTransaction?: { id: string };
+      };
+      return {
+        acctId: acct.id, transferId: tr.id,
+        fromLegId: tr.fromTransaction?.id ?? '', toLegId: tr.toTransaction?.id ?? '',
+      };
+    }, privateId);
+
+    const bobPP = await bob.evaluate(
+      async ({ fromLegId, toLegId, transferId, acctId }) => {
+        const s = async (u: string) => (await fetch(u)).status;
+        const list = await (await fetch('/api/v1/finance/transactions?limit=200')).text();
+        return {
+          fromStatus: await s(`/api/v1/finance/transactions/${fromLegId}`),
+          toStatus: await s(`/api/v1/finance/transactions/${toLegId}`),
+          transferStatus: await s(`/api/v1/finance/transfers/${transferId}`),
+          listLeaks: [fromLegId, toLegId, transferId, acctId].some((x) => list.includes(x)),
+        };
+      },
+      { fromLegId: pp.fromLegId, toLegId: pp.toLegId, transferId: pp.transferId, acctId: pp.acctId },
+    );
+    expect(bobPP.fromStatus).toBe(404);
+    expect(bobPP.toStatus).toBe(404);
+    expect(bobPP.transferStatus).toBe(404);
+    expect(bobPP.listLeaks).toBe(false);
+  });
+
   await test.step('archive flow', async () => {
     await page.getByLabel('Account name').fill('Old cash tin');
     await page.getByTestId('create-account-btn').click();

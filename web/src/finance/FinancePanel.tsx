@@ -671,6 +671,10 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
                   <Table.Td>{tx.transactionDate}</Table.Td>
                   <Table.Td>
                     {tx.description || tx.payeeName || tx.categoryName || '—'}{' '}
+                    {/* type=transfer_leg reaches this client only when
+                        the caller sees both legs (ADR 0010): single-leg
+                        rows arrive as plain income/expense with no
+                        counterpart fields, so no badge is rendered. */}
                     {tx.type === 'transfer_leg' && (
                       <Badge size="xs" variant="light">
                         {tx.counterpartAccountName

@@ -84,7 +84,8 @@ export interface FinanceTransaction {
   payeeName?: string;
   categoryId?: string;
   categoryName?: string;
-  // Present only when the caller can see both transfer legs.
+  // Present (with type=transfer_leg) only when the caller can see
+  // both transfer legs; single-leg rows arrive as plain income/expense.
   transferId?: string;
   counterpartAccountId?: string;
   counterpartAccountName?: string;
