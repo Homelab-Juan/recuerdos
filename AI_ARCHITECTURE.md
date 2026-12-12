@@ -65,6 +65,11 @@ surfaced in UI, never papered over by sending raw data instead.
   summaries", "my private finance", "my health"), granted by the user
   whose data it is (both members must consent for shared-scope egress;
   either member's private scope needs only theirs). Default: **no egress**.
+  Training scopes are distinct and granular (ADR 0012 D8): training
+  summaries / session detail / feedback effort / feedback notes —
+  free-text notes are **excluded from external-provider egress by
+  default** even when a broader training scope is consented. GMVoice's
+  own Coach consent never transfers to Recuerdos.
 - Before first egress (and whenever scope/provider changes) the UI shows
   exactly what categories/aggregates will be sent. Raw transaction dumps
   to external providers are discouraged by design: prefer server-computed
@@ -82,12 +87,41 @@ The model receives two kinds of input, both built server-side:
 1. **Deterministic tool results** — typed, authorized functions, e.g.
    (proposed names): `getAccountBalances(scope)`,
    `listTransactions(filter, scope)`, `spendingByCategory(period, scope)`,
-   `cashflowSeries(period, scope)`, `listWorkouts(user, range)`,
-   `healthTrend(kind, range, user)`. Each tool enforces §3/SECURITY
-   scoping internally, returns bounded structured data, and records the
-   source references it touched. **All arithmetic lives in tools/server
-   code** — the model may format totals it was given; it must not invent
-   or recompute them in prose arithmetic.
+   `cashflowSeries(period, scope)`, `listWorkouts(range)`,
+   `healthTrend(kind, range)`. **The principal is never a tool
+   argument** (ADR 0012 D8 supersedes any `user`-parameter example for
+   training, and the same rule should be read into the finance/health
+   examples): scope derives server-side from the authenticated session
+   (ADR 0006 seam) and is re-derived per request — a model-supplied user
+   id must have no effect. Each tool enforces §3/SECURITY scoping
+   internally, returns bounded structured data, and records the source
+   references it touched. **All arithmetic lives in tools/server code**
+   — the model may format totals it was given; it must not invent or
+   recompute them in prose arithmetic.
+
+   **Training tool set (Proposed, ADR 0012 D8; gated on Roadmap 9/U-20 —
+   none is implemented):** `list_workouts` (date range → bounded session
+   summaries), `get_workout` (session id → exercises/sets; reported vs
+   derived labelled, hidden≡missing, **no telemetry in v1**),
+   `exercise_progression` (catalogue key preferred; name-based lookup
+   labelled fuzzy — name strings have no stable identity; Recuerdos-
+   calculated PRs included here, always labelled apart from
+   device-reported PR flags), `weekly_summary` (week in the recorded
+   per-record timezone), `muscle_distribution` (catalogue-gated —
+   unavailable until ADR 0012 D7's catalogue milestone; attribution
+   version + snapshot pinned), `compare_periods` (deterministic deltas
+   of the above over two ranges), `get_feedback` (owner-only; notes
+   egress per §4 scopes above). **Completeness metadata is mandatory on
+   every training tool output:** sync snapshot time, covered range,
+   unreadable-session count, `derivation_version`, and catalogue
+   snapshot when used — without it, progression/weekly claims silently
+   undercount (e.g. deleted-template sessions) and are defects per §1.5.
+   Saved-insight `scope_digest` (DOMAIN_MODEL §5.3) must carry that
+   derivation/sync snapshot so derivation changes invalidate stale
+   numbers. Un-citable training questions (injury prediction, medical
+   diagnosis, precise recovery scores, exact 1RM as measurement,
+   causation) are refused or labelled estimates-only, never narrated
+   as facts (discovery §11).
 2. **Bounded conversational context** — the user's question, prior
    turns within the same consented scope, and tool results. Context is
    assembled fresh per request from the principal's current rights
@@ -116,8 +150,10 @@ normal offline-mutation path — models never mutate directly.
 ## 7. Future analytics (finance, workouts, health)
 
 The same tool/consent/provenance machinery extends by domain: finance
-trends/anomaly narration first, then workout summaries (over GMVoice-
-normalized data), then health trends (over canonical-unit measurements).
+trends/anomaly narration first, then workout summaries (over
+Recuerdos-normalized training data, regardless of acquisition source —
+ADR 0012 D1/D5; never over GMVoice-held data directly), then health
+trends (over canonical-unit measurements).
 **Explicitly out of scope for the initial AI implementation:** fine-tuning,
 embeddings, vector databases, RAG over raw documents, and any model
 infrastructure beyond calling a provider adapter. Attachments/vision and

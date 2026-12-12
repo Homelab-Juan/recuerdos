@@ -41,6 +41,14 @@ members is a **release blocker**, not a severity-graded defect
 | T-10 | AI provider receives data beyond consent/scope, or model output widens access | Authorized tools only, consent-gated egress, provenance (§7; AI_ARCHITECTURE) |
 | T-11 | Sensitive data in logs/metrics/errors | Logging rules (§8) |
 | T-12 | Insider at the homelab (host/root compromise) | Out of scope for app-layer design; mitigated operationally (backups encrypted at rest on separate storage, secrets not in repo). A compromised host defeats this single-instance design and is documented as residual risk. |
+| T-13 | Misattributed training import — mapping error/inference or payload spoof writes one person's workouts under another's account | Subject-confirmed mapping only, credential-bound attribution, reject-unmapped, scoped upsert key (ADR 0012 D3; §3 below) |
+| T-14 | Source-credential theft/misuse — stolen GMVoice per-mapping token (or Option-B Speediance secret) fetches full history bypassing session authZ | Per-mapping read-only tokens, digest-at-rest (Option A), secret storage outside the DB, rotation/revocation on disconnect/revoke (ADR 0012 D3) |
+| T-15 | Compromised/buggy acquisition source — fabricates records, overshares beyond the mapped user, or embeds third-party PII in trusted payloads | Fail-closed contract versioning, allowlist normalization, mapping-bound requests, generic error classes (ADR 0012 D4/D7) |
+| T-16 | Raw-payload over-collection — archived source payloads retain profile/device/health-import PII beyond the normalized model; leaks via backup/export/AI/logs | Purpose-limited archive excluded from every read path by construction; excluded kinds dropped before storage; erasure cascade (ADR 0012 D7, DATA_GOVERNANCE §§4–5) |
+| T-17 | Admin mapping abuse — household owner (or hijacked owner session, T-4) maps an attacker's account to a victim's external account | Subject (+ GMVoice-side) confirmation; owner role grants no mapping rights over others (§3.1, ADR 0012 D3) |
+| T-18 | Training differential oracles — catalogue, sync-status, counts or aggregates reveal the other member's exercises, frequency or health inferences | Generic-only catalogue sharing, owner-scoped provenance/usage, no household training aggregates, owner-only sync status/trigger (§§3, 9) |
+| T-19 | Sync trigger/timing abuse — other member observes or provokes sync timing to infer training times or exhaust upstream throttling | Owner-only status/refresh; pacing is per-mapping system behaviour, never other-member controllable (§9) |
+| T-20 | External session-slot displacement — wrong-slot login signs the owner out of the official app; auto-relogin loops credential presentation (Option B / fixed GMVoice login) | Bike-slot discipline, no auto-relogin on displacement, V2 live-verification gate (discovery §3.1) |
 
 Non-threats (accepted): the other household member legitimately sees the
 shared leg of a cross-visibility transfer — amount, date, description of
@@ -95,6 +103,20 @@ disclosure is inherent and specified in §4.3.
   search, aggregates/reports, export, SSE subscription, attachments
   (download and metadata), and AI tool/data routes. SSE events carry only
   authorized-scope hints ([API_CONTRACT.md](API_CONTRACT.md)).
+- **Training (ADR 0012 D2/D3):** training rows carry **no visibility
+  field** — scope is derived solely from the persisted session
+  `owner_user_id`, chained in SQL through exercises/sets/feedback with
+  household+owner agreement (ADR 0010 D3 pattern); there is no shared
+  training scope in v1 and no household aggregate over training data.
+  Create/update payloads bearing foreign `user_id`/`household_id`/
+  `external_id`/`via` (or finance-style `visibility`/`owner_user_id`)
+  are rejected or overwritten server-side, never honoured. Identity
+  mapping is confirmed by the data subject only (§3.1: the household
+  owner manages membership/features, never another member's mapping,
+  credentials, or training visibility); attribution derives only from
+  the mapping bound to the credential — never from payload fields.
+  Catalogue generic entries may be household-readable; snapshot
+  provenance and every usage join are owner-scoped (§9).
 
 ### 3.1 Roles
 
@@ -200,6 +222,18 @@ shared leg's description (DESIGN).
 - Shared records the revoked user created remain household records
   (provenance `created_by` preserved); the remaining member's rights over
   them are unchanged.
+- **Training on revocation/disable (ADR 0012 D3):** the same act stops
+  that user's sync, disables their mapping, and revokes/deletes the
+  source credential at the source (audited) — not only sessions (T-3
+  extension). Their training rows become API-inaccessible to everyone
+  (U-4 end-state); queued feedback from the revoked principal is
+  rejected per request and never replayed under another session (a
+  revoked principal can never re-establish the session ADR 0011 D6
+  pauses for, so the queue is stranded on-device, never delivered).
+  Reactivation does not silently resume sync: a fresh mapping/
+  credential confirmation is required. Browser-local persisted training
+  rows of the revoked user are not remotely erasable (accepted
+  residual, OFFLINE_AND_SYNC §8).
 - Invites and bootstrap: AUTHENTICATION_AND_SESSIONS §§5, 7. No public
   registration endpoint exists to abuse.
 
@@ -280,6 +314,22 @@ authorized mutation path and user confirmation.
   (detail, list, aggregate, IDOR, differential) before enabling, and
   (c) never widen visibility. Unimplemented features are **deferred,
   not proven secure**.
+- **Training audit/logs (ADR 0012):** audit payload-free events for
+  mapping create/change/unmap, credential issue/rotate/revoke,
+  disconnect, re-attribution, sync auth-failure park, and the
+  revocation cascade — actor, internal mapping ID, outcome only; never
+  external account refs, emails, token material, or record payloads.
+  Sync/transport errors reduce to generic classes before storage or
+  logs; upstream URLs (trainingIds), credential headers and error
+  bodies are never logged (§8 route-pattern rule applies to training
+  routes specifically, whose query strings carry exercise names/dates).
+  No member-facing audit route may be added without per-principal
+  authorization (as M8).
+- **Training feature gate (release blocker):** no Training endpoint is
+  enabled until two-principal differential + hidden≡missing suites
+  pass for list/detail/search/aggregates/export/AI-tools, including
+  catalogue-differential and raw-payload containment (no archived
+  payload field beyond the authorized projection on any path).
 
 ## 9. Authorization matrix (normative, v1 proposal)
 
@@ -298,7 +348,18 @@ columns do not depend on that decision.
 | Shared category/payee/tag | CRUD | CRUD | — | — |
 | Budgets (future) | per scope | per scope | — | — |
 | Attachments | exactly as parent transaction | exactly as parent | — | — |
-| Workouts / health | own only | own only | — | — |
+| Workouts / health (general) | own only | own only | — | — |
+| Imported sessions/exercises/sets (+ payload archive) | R (own); reported fields immutable | — (404) | — | — |
+| Local tombstone-override of imported session (U-22) | D-local/restore (own) | — (404) | — | — |
+| Manual sessions (future creation; v1 source-manual rows read as imported) | CRUD own (when offered) | — (404) | — | — |
+| User feedback (session-level v1) | CRUD (own sessions only) | — (404, incl. create-on-hidden) | — | — |
+| Training aggregates/PRs/progression/muscle/search | R (own SQL scope; never household-combined) | — (own only, never A's) | — | — |
+| Exercise catalogue — generic entries (deferred sync) | R | R (generic only) | — | — |
+| Catalogue snapshot provenance + usage joins | R (own) | — (no fields) | — | — |
+| Sync status/freshness + manual refresh trigger | R/trigger (own) | — | — | — |
+| Identity mapping create/change/unmap | subject confirms + controls (own) | — | — | — |
+| Source credential issue/rotate/revoke/disconnect | CRUD (own, subject-authenticated) | — | auto-revoked on revoke/disable | — |
+| Household membership mgmt (training-relevant part) | owner: membership lifecycle only — cascade disables mapping/credential on revoke; **no** training read/mapping rights | — | — | — |
 | Household membership mgmt | owner only | — | — | — |
 | Own profile / sessions | own | own | suspended | login only |
 | Export | own authorized scope | own authorized scope | — | — |
@@ -319,6 +380,11 @@ columns do not depend on that decision.
 5. Browser-local stores are header-scoped conveniences, not a security
    boundary (OFFLINE_AND_SYNC §8) — the server remains the boundary even
    if a device is shared.
+6. Training data is private to its mapped user on **every** path
+   (ADR 0012 D3): no visibility field, no inference-based mapping, no
+   quarantine storage of unmapped data, no raw-payload/credential
+   leakage via export/AI/logs/SSE; the two-principal training gate
+   (§8) must pass before any Training endpoint is enabled.
 
 ## 11. M8 implementation record (Roadmap Milestone 6, 2026-12-12)
 
