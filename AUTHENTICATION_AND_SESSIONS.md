@@ -1,10 +1,15 @@
-# Authentication and sessions — architecture proposal
+# Authentication and sessions — architecture and M6 implementation record
 
-- **Status:** *Proposed* (ADR 0006). **Nothing in this document is
-  implemented yet.** Today the server has only a placeholder:
-  `GET /api/v1/session` always returns `{"authenticated": false}` and
-  `POST /api/v1/session` returns `501 not_implemented`
-  (`server/internal/api/server.go`, `server/internal/api/openapi.yaml`).
+- **Status:** *Implemented* in M6 (ADR 0006 Accepted). Sections 1–11 are
+  the M4 evaluation that selected Option A; **§12 is the normative
+  implementation record** (exact parameters, endpoints, procedures and
+  limitations as built and tested). Where §2's M4-era proposals differ
+  from §12 (e.g. idle expiry), §12 wins.
+- Implementation: `server/internal/identity/` (config, password,
+  service, household, principal, http, limiter, store), migration
+  `00002_auth_household.sql`, CLI in `server/cmd/recuerdos/admin.go`,
+  frontend in `web/src/auth/`. The bootstrap placeholders
+  (`GET/POST /api/v1/session`) are removed.
 - This document evaluates the three candidate architectures for this
   system's shape — **same-origin Go API + embedded PWA, one SQLite
   database, one instance, two users** — and recommends one for the
@@ -274,3 +279,232 @@ kill, `PrincipalFromRequest` as the single seam, OpenAPI updated, PoC
 header eliminated from production routes, and the two-principal
 authorization test suite skeleton (see TESTING_STRATEGY). ADR 0006 moves
 `proposed → accepted` at that milestone's kickoff if U-13/U-14 confirm.
+
+## 12. M6 implementation record (normative)
+
+### 12.1 Credentials
+
+- Native accounts only; invitation-only creation; no public registration
+  and no mandatory email/OIDC (U-13 resolved: no external IdP required
+  for v1; the `PrincipalFromRequest` seam keeps later OIDC possible
+  without touching domain authorization).
+- Login identifier: unique, normalized (trimmed, lower-cased), 3–64
+  characters of `[a-z0-9._-]` starting alphanumeric.
+- Passwords: **Argon2id, m=19456 KiB (19 MiB), t=2, p=1, key 32 B,
+  salt 16 B** — the OWASP cheat-sheet option selected for a
+  memory-constrained N100-class host. Stored as a PHC string
+  (`$argon2id$v=19$m=…,t=…,p=…$salt$key`) in `users.password_hash`, so
+  parameters travel with each hash; successful logins transparently
+  rehash when defaults are raised (`NeedsRehash`). Library:
+  `golang.org/x/crypto/argon2` (reputable maintained implementation;
+  not hand-rolled). Benchmark evidence: ≈13 ms/hash on the M6
+  development workstation (Ryzen 7 7800X3D, 5-hash mean). **The N100
+  production host itself was not benchmarked in M6**; the parameter set
+  is memory-bound at 19 MiB and expected to remain far below 1 s there,
+  but target-host timing must be confirmed at deployment (Milestone 11).
+- Policy (U-14 resolved): 12–128 characters, length-only (no composition
+  rules, no periodic forced rotation). Unknown login, wrong password
+  and disabled account all return the same generic
+  `401 invalid_credentials`, with a dummy-hash verification for unknown
+  logins to equalize timing shape.
+
+### 12.2 Login throttling
+
+In-process sliding-window limiter (`internal/identity/limiter.go`):
+after **10 failures per login identifier or 30 per source IP within
+15 minutes**, further attempts return `429 rate_limited` with a real
+`Retry-After` until failures age out (never a permanent lockout).
+State is per-process memory: a restart clears counters (documented
+trade-off; no Redis at two users). Successful login clears the
+account's failure history.
+
+### 12.3 Sessions
+
+- Opaque server-side sessions in SQLite (`sessions` table). Raw token:
+  256-bit CSPRNG, sent only in the cookie; only its SHA-256 hex digest
+  is stored. The CSRF token (also 256-bit) is likewise stored only as a
+  digest.
+- **Idle expiry 14 days, absolute expiry 30 days** (U-12 resolved),
+  configurable via `SESSION_IDLE_TTL` / `SESSION_ABSOLUTE_TTL` (Go
+  durations, e.g. `336h`). Idle expiry slides on authenticated use with
+  at most one write per minute, capped at the absolute expiry. Expired
+  rows are swept lazily on login (`CleanupExpiredSessions`, also run at
+  startup).
+- Rotation: a fresh session on every login; rotation on password
+  change and recovery redemption; periodic rotation on authenticated
+  requests once a session is older than `SESSION_ROTATION_INTERVAL`
+  (default 24 h). Each device holds an independent session row;
+  logout, password change/recovery/admin-reset revoke rows
+  immediately. Membership revocation kills that user's sessions in
+  the household; disabling a user blocks resolution and login.
+- Cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`.
+  Production name `__Host-recuerdos_session` with `Secure`;
+  non-production local HTTP uses `recuerdos_session` without `Secure`
+  (config `COOKIE_SECURE`; production rejects `false` at startup).
+  `Max-Age` runs to absolute expiry. Forwarded headers never influence
+  cookie attributes.
+
+### 12.4 CSRF and Origin
+
+- State-changing authenticated requests require `X-CSRF-Token`: a
+  session-bound synchronizer token. It is issued in session-establishing
+  response bodies (login, password change, recovery redemption,
+  invitation acceptance) and rotated by `GET /api/v1/auth/csrf` (the
+  previous token stops working; other tabs recover via one automatic
+  refresh-and-retry in `web/src/auth/client.ts`).
+- Origin validation on unsafe methods: if `APP_ORIGIN` is configured it
+  must match `Origin` exactly; otherwise a present `Origin` host must
+  equal the request `Host`. Absent `Origin` (non-browser clients) is
+  permitted by this layer; protected routes still require CSRF.
+- Trusted proxies: `X-Forwarded-For` (client IP for throttling/audit)
+  and `X-Forwarded-Proto` are honored **only** when `TRUST_PROXY` is
+  explicitly enabled for a configured reverse proxy; otherwise the TCP
+  peer address is used and forwarded headers are ignored.
+
+### 12.5 Principal resolution and PoC isolation
+
+- `Service.PrincipalFromRequest` is the single production identity
+  seam: session cookie → digest lookup → active user → active
+  membership → `Principal` in request context. Handlers never read
+  identity headers, cookies or user IDs themselves. It ignores
+  `X-Poc-Principal` by construction (regression-tested).
+- Configuration fails closed: `APP_ENV` defaults to `production`;
+  `POC_DEV_MODE=1` in production, or `COOKIE_SECURE=false` in
+  production, **refuses startup**. PoC routes register only with
+  `POC_DEV_MODE=1` in `development`/`test`. The production-served
+  OpenAPI documents the PoC routes as dev-only; they return 404 in
+  production. Regression tests cover all three production cases plus
+  a valid session resolving through the seam.
+
+### 12.6 Household lifecycle
+
+- Roles are administrative only: `owner` (manage invitations, revoke
+  memberships, issue recovery tokens) and `member`. Role grants no
+  access to another member's private resources — finance-domain
+  authorization is a separate future layer.
+- Invitations (U-15 resolved): owner-created, **72 h** (`INVITATION_TTL`),
+  single-use, digest-only storage, raw token returned exactly once,
+  revocable, generic `invalid_invitation` for invalid/expired/revoked/
+  redeemed tokens. Acceptance is atomic (validate → create/associate
+  user → create/reactivate membership → redeem → session → audit) and
+  safe under concurrent redemption. An authenticated user may accept
+  with token only (joins as member of that household).
+- Membership revocation (owner-only, never self, never the last active
+  owner) revokes the membership and kills the target's sessions in
+  that household immediately; the user record and any future private
+  data are retained (U-4 disposition still open — no destructive
+  deletion in M6).
+- Recovery (U-14 resolved): owner-issued **single-use 24 h**
+  (`RECOVERY_TTL`) tokens for another active member, digest-only,
+  shown once; redemption sets the new password, revokes all of the
+  user's sessions and other pending tokens, audits, and issues a
+  fresh session. Authenticated password change and the host-local CLI
+  reset (below) are the other paths. No email/SMTP anywhere.
+
+### 12.7 CLI bootstrap and emergency recovery
+
+Run with the server stopped, against the same directory the server
+uses (`DATA_DIR` env or `--data-dir`; database file
+`<DATA_DIR>/recuerdos.sqlite`):
+
+```
+recuerdos admin bootstrap            # empty database only; interactive prompts
+recuerdos admin reset-password <login>
+```
+
+- Passwords are prompted with terminal echo disabled (`x/term`) and
+  are never accepted as arguments or environment variables; a repeated
+  bootstrap, a password mismatch, or a policy failure creates nothing.
+  Bootstrap atomically creates the first user, household and owner
+  membership and audits `admin_bootstrap`; there is no default or
+  standing bootstrap credential.
+- `admin reset-password` sets a new password, revokes all sessions
+  and pending recovery tokens, and audits `admin_password_reset`. It
+  requires host/shell access — the same trust boundary as the database
+  file itself. The new password must be conveyed to the user over a
+  trusted channel.
+- With `DATA_DIR` unset the server uses an ephemeral in-memory
+  database (loud startup warning) — a development convenience only;
+  accounts do not survive restart and CLI bootstrap cannot target it.
+
+### 12.8 Audit events
+
+`audit_events` records, without secrets or private financial data:
+`admin_bootstrap`, `login_success`, `login_failed` (reason-coded:
+unknown login / wrong password / disabled / no membership — internal
+only), `logout`, `sessions_revoked` (via password flows),
+`password_changed`, `recovery_issued`, `recovery_redeemed`,
+`admin_password_reset`, `invitation_created`, `invitation_accepted`,
+`invitation_revoked`, `membership_revoked`. Retention period remains
+U-24 (open; in-database until a governance decision).
+
+### 12.9 HTTP surface (implemented)
+
+`POST /auth/login`, `POST /auth/logout`, `GET /auth/session`,
+`GET /auth/csrf`, `POST /auth/password`,
+`POST /auth/recovery/redeem`, `GET /me`, `GET /household`,
+`GET /household/members`, `POST|GET /household/invitations`,
+`DELETE /household/invitations/{id}`, `DELETE /household/members/{id}`,
+`POST /household/members/{id}/recovery`, `POST /invitations/accept`
+(full contract in `server/internal/api/openapi.yaml`). Error codes:
+`invalid_credentials`, `rate_limited`, `unauthenticated`, `forbidden`,
+`csrf_invalid`, `origin_invalid`, `not_found`, `invalid_invitation`,
+`invalid_token`, `login_taken`, `already_member`, `invalid_state`,
+`validation_failed`, `invalid_body`. Cross-household resource ids
+resolve as `not_found`. No response contains password hashes, token
+digests or raw session identifiers (test-asserted).
+
+### 12.10 Frontend and browser-cache policy
+
+- Session restoration via `GET /auth/session` at startup; the
+  principal is established before any user-specific UI renders.
+  Logout/expiry detaches live UI and clears the in-memory CSRF token.
+- Production storage namespaces for future collections derive from
+  the server-established user+household (`web/src/auth/scoped.ts`),
+  mirroring the PoC's per-principal naming. Persisted per-principal
+  browser stores are **not deleted** on logout (pending offline work
+  must survive and must never replay under another principal) and are
+  only opened under that same principal's session. Browser-local
+  stores are not an encrypted vault (OFFLINE_AND_SYNC §8).
+- To preserve M5's offline PWA start for the PoC demonstrator, the app
+  remembers a non-secret last-known shell mode (`localStorage`
+  `recuerdos-last-mode`: `poc`|`auth`) used only when the session
+  endpoint is unreachable. It grants nothing: in production the PoC
+  routes 404. Authenticated offline launches in production show the
+  login screen (session restore needs reachability; no finance
+  collections exist yet to restore).
+- **Not revalidated in M6:** physical-iPhone behavior of the new auth
+  shell (no new iOS claim is made). Desktop Chrome evidence: PoC e2e
+  5/5 including offline start, auth e2e 3/3.
+
+### 12.11 Configuration reference
+
+| Variable | Default | Notes |
+|---|---|---|
+| `APP_ENV` | `production` | `production` \| `development` \| `test` |
+| `POC_DEV_MODE` | off | `1` only outside production; startup-refused in production |
+| `COOKIE_SECURE` | production: true, else false | `false` refused in production |
+| `SESSION_IDLE_TTL` | `336h` (14 d) | Go duration syntax |
+| `SESSION_ABSOLUTE_TTL` | `720h` (30 d) | Must be ≥ idle |
+| `SESSION_ROTATION_INTERVAL` | `24h` | `0s` disables periodic rotation |
+| `INVITATION_TTL` | `72h` | |
+| `RECOVERY_TTL` | `24h` | |
+| `APP_ORIGIN` | unset | Bare origin, e.g. `https://recuerdos.example` |
+| `TRUST_PROXY` | off | Honor `X-Forwarded-*` only behind a configured proxy |
+| `DATA_DIR` | unset (ephemeral) | Durable SQLite directory |
+| `PORT` | `8080` | |
+
+### 12.12 Known limitations
+
+- One household per deployment in practice (v1 shape): the schema
+  admits memberships in multiple households, and invitation acceptance
+  switches the new session's context to the joined household, but
+  there is no household-switching UI and login picks the earliest
+  active membership. Finance authorization (next milestones) must not
+  assume more until designed.
+- No email recovery, no WebAuthn/passkeys, no external IdP, no
+  self-service session listing/revocation UI, no account deletion
+  (U-4), no audit-retention period (U-24).
+- Rate-limiter state is memory-only (restart clears it).
+- Argon2id parameters were benchmarked on the development workstation,
+  not on the N100 target (see §12.1).

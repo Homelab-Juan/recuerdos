@@ -120,18 +120,36 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
   decoding rejects unknown fields on strict endpoints (proposed);
   `Content-Type` must be `application/json` for mutations.
 
-## 2. Implemented endpoints (verified 2026-12-12)
+## 2. Implemented endpoints (verified 2026-12-12, M6)
 
 | Endpoint | Behavior today |
 |---|---|
 | `GET /api/v1/healthz` | `200 {"status":"ok"}` — liveness |
-| `GET /api/v1/readyz` | `200 ready` / `503 not_ready`; DB ping when `DATA_DIR` set |
+| `GET /api/v1/readyz` | `200 ready` / `503 not_ready`; DB ping |
 | `GET /api/v1/openapi.yaml` | The embedded spec (`server/internal/api/openapi.yaml`) |
-| `GET /api/v1/session` | Placeholder: always `200 {"authenticated":false}`; grants nothing |
-| `POST /api/v1/session` | `501 not_implemented` |
-| `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`): list for `X-Poc-Principal` principal |
+| `POST /api/v1/auth/login` | Argon2id login; generic `401 invalid_credentials`; `429 rate_limited`; sets session cookie, returns CSRF token |
+| `POST /api/v1/auth/logout` | Session + CSRF; revokes server-side, expires cookie |
+| `GET /api/v1/auth/session` | `200` principal or `401` with `authenticated:false` |
+| `GET /api/v1/auth/csrf` | Session; rotates + returns CSRF token |
+| `POST /api/v1/auth/password` | Session + CSRF; change password, revoke others, rotate session |
+| `POST /api/v1/auth/recovery/redeem` | Single-use recovery token redemption; revokes prior sessions |
+| `GET /api/v1/me` | Session principal (user + household context) |
+| `GET /api/v1/household` | Session; caller's household |
+| `GET /api/v1/household/members` | Session; members with states |
+| `POST /api/v1/household/invitations` | Owner + CSRF; `201` with raw token shown once |
+| `GET /api/v1/household/invitations` | Owner; list without token material |
+| `DELETE /api/v1/household/invitations/{id}` | Owner + CSRF; revoke pending (`404`/`409` semantics in OpenAPI) |
+| `POST /api/v1/invitations/accept` | New account (token+login+password) or token-only when logged in; atomic, single-use |
+| `DELETE /api/v1/household/members/{id}` | Owner + CSRF; revoke membership + kill household sessions (never self/last owner) |
+| `POST /api/v1/household/members/{id}/recovery` | Owner + CSRF; `201` single-use recovery token shown once |
+| `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`, non-production): list for `X-Poc-Principal` principal |
 | `POST /api/v1/poc/notes` | PoC only: idempotent create (see §1.5); `201`/`200 replayed`/`409`/`422` |
 | `GET /*` (static) | Embedded PWA + SPA fallback; unknown `/api/` ⇒ `404 not_found` |
+
+The bootstrap placeholders `GET/POST /api/v1/session` are removed (404).
+Session lifetime/cookie/CSRF semantics: AUTHENTICATION_AND_SESSIONS §12.
+`X-Poc-Principal` is ignored by every production route; startup with
+`POC_DEV_MODE=1` in production is refused.
 
 Security headers on all responses are *Implemented* in
 `server/internal/api/server.go`: `nosniff`, `X-Frame-Options: DENY`,
@@ -149,11 +167,9 @@ schemas land in OpenAPI with the implementing milestone.
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Session lifecycle (AUTH doc). Replaces the placeholder `/session` routes above — migration of those paths is part of that milestone |
-| `GET /household`, `PATCH /household` | Household profile incl. timezone |
-| `POST /household/invites`, `DELETE /household/invites/{id}`, `POST /household/invites/accept` | Invite lifecycle (AUTH §5) |
-| `GET /household/members`, `DELETE /household/members/{userId}` | Membership list / revoke (owner only) |
-| `GET /me`, `PATCH /me`, `POST /me/password`, `GET /me/sessions`, `DELETE /me/sessions/{id}` | Own profile, password, session management |
+| *(implemented in M6 — see §2)* | Session lifecycle, household read, members, invitations, recovery: `POST /auth/login|logout|password|recovery/redeem`, `GET /auth/session|csrf`, `GET /me`, `GET /household`, `GET /household/members`, `POST|GET /household/invitations`, `DELETE /household/invitations/{id}`, `DELETE /household/members/{id}`, `POST /household/members/{id}/recovery`, `POST /invitations/accept` (AUTH §12; OpenAPI is normative) |
+| `PATCH /household` | Household profile incl. timezone (still proposed) |
+| `PATCH /me`, `GET /me/sessions`, `DELETE /me/sessions/{id}` | Own profile/session management (still proposed; password change is `POST /auth/password`, implemented) |
 
 ### 3.2 Accounts
 
@@ -236,8 +252,9 @@ non-negotiable from day one.
 
 ## 6. Explicit non-claims
 
-No SSE endpoint, no finance endpoint, no auth endpoint (beyond the 501
-placeholder), no generated client, and no pagination/filtering exists
-today. The `/api/v1/poc/notes` routes are a demonstrator and must not be
-treated as a product API precedent beyond the idempotency semantics that
-§1.5 generalizes.
+No SSE endpoint, no finance endpoint, no generated client, and no
+pagination/filtering exists today. (Auth/household endpoints are
+implemented in M6 — §2.) The `/api/v1/poc/notes` routes are a
+demonstrator and must not be treated as a product API precedent beyond
+the idempotency semantics that §1.5 generalizes; they are refused in
+production configuration and grant no identity.

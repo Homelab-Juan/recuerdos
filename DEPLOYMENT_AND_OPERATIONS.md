@@ -102,17 +102,27 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
 
 ## 6. Configuration and secrets
 
-- Config via env vars (today: `PORT`, `DATA_DIR`, `POC_DEV_MODE`).
-  Production must run with `POC_DEV_MODE` **unset** — the demonstrator
-  routes (incl. the `X-Poc-Principal` harness) are then not registered;
-  the auth milestone removes the header from production paths entirely
-  (ADR 0006), after which this check becomes structural, not procedural.
-- Secrets (future: Litestream backend credentials, session-signing if ever
-  adopted, GMVoice/AI provider keys) come from K8s Secrets / host secret
-  files with restrictive permissions. **Never** commit `.env` (git-ignored;
-  `.env.example` only), bake into images, or log values.
-- `DATA_DIR` unset ⇒ in-memory PoC store (dev/tests only). Production
-  manifests must set it and fail readiness otherwise (proposed guard).
+- Config via env vars. M6 auth/session variables (`APP_ENV`,
+  `COOKIE_SECURE`, `SESSION_*_TTL`, `INVITATION_TTL`, `RECOVERY_TTL`,
+  `APP_ORIGIN`, `TRUST_PROXY`) are tabulated in
+  [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md) §12.11.
+  Production configuration fails closed: `APP_ENV` defaults to
+  `production`, and startup is **refused** with `POC_DEV_MODE=1` or
+  `COOKIE_SECURE=false` in production — the PoC demonstrator (incl. the
+  `X-Poc-Principal` harness) is structurally unavailable there (ADR 0006).
+- First administrator (one-time, server stopped, host-local):
+  `DATA_DIR=<data dir> recuerdos admin bootstrap` — interactive prompts
+  only, refuses on a non-empty database, no standing secret. Emergency
+  recovery: `recuerdos admin reset-password <login>` (same `DATA_DIR`).
+  See AUTHENTICATION_AND_SESSIONS §12.7. No password is ever accepted via
+  argv or environment.
+- Secrets (future: Litestream backend credentials, GMVoice/AI provider
+  keys) come from K8s Secrets / host secret files with restrictive
+  permissions. **Never** commit `.env` (git-ignored; `.env.example` only),
+  bake into images, or log values.
+- `DATA_DIR` unset ⇒ ephemeral in-memory database (dev/tests only, loud
+  startup warning; accounts/sessions do not survive restart). Production
+  manifests must set it.
 
 ## 7. Upgrade and rollback
 

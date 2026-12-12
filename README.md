@@ -2,7 +2,7 @@
 
 A private, household-oriented, multi-domain PWA. Finance is the first domain; workouts, health and AI-assisted analysis are designed as independent modules that can be added without turning the application into a distributed system.
 
-> **Project status:** bootstrap slices 0–3 complete (repository baseline, Vite/React/Mantine + Go skeleton, TanStack DB offline PoC, SQLite/Litestream PoC) and the M4 specification set authored (2026-12-12). **No finance features and no authentication are implemented yet** — the only HTTP surface is health/readiness, a session placeholder (`501` on create), and the `POC_DEV_MODE=1`-only PoC notes demonstrator. See [`API_CONTRACT.md`](API_CONTRACT.md) §2 for the exact implemented surface. This repository is a clean rebuild: no previous Recuerdos implementation or database is migrated (ADR 0001).
+> **Project status:** bootstrap slices 0–3, the M4 specification set, M5 real-device iOS PWA/offline validation, and M6 authentication & household foundation are complete (2026-12-12). **No finance features are implemented yet.** Authentication is real (Argon2id, opaque SQLite sessions, CSRF, invitation-only accounts — see [`AUTHENTICATION_AND_SESSIONS.md`](AUTHENTICATION_AND_SESSIONS.md) §12); the `POC_DEV_MODE=1`-only PoC notes demonstrator remains available only in non-production environments and startup with it in production is refused. See [`API_CONTRACT.md`](API_CONTRACT.md) §2 for the exact implemented surface. This repository is a clean rebuild: no previous Recuerdos implementation or database is migrated (ADR 0001).
 
 ## Start here
 
@@ -19,7 +19,7 @@ A private, household-oriented, multi-domain PWA. Finance is the first domain; wo
 | `PRODUCT.md` | Vision, users, first-release vs future scope, non-goals | Present (M4) |
 | `DOMAIN_MODEL.md` | Entities, money/dates/IDs, relationships, invariants I-1…I-10 | Present (M4) |
 | `SECURITY_AND_PRIVACY.md` | Threat model, authorization, transfer projection, access matrix | Present (M4) |
-| `AUTHENTICATION_AND_SESSIONS.md` | Auth options compared; opaque-session recommendation; bootstrap/invites; `X-Poc-Principal` replacement | Present (M4, proposed — ADR 0006) |
+| `AUTHENTICATION_AND_SESSIONS.md` | Auth options compared; opaque-session design; M6 implementation record (§12: parameters, CLI bootstrap, PoC isolation) | Present (M4; implemented M6 — ADR 0006 Accepted) |
 | `API_CONTRACT.md` | Versioning, errors, pagination, idempotency, concurrency, SSE; implemented vs proposed endpoints | Present (M4) |
 | `OFFLINE_AND_SYNC.md` | TanStack DB/OPFS/IndexedDB-outbox contract + verified PoC findings/limits | Present (M4) |
 | `AI_ARCHITECTURE.md` | Provider adapters, consent, authorized tools, provenance | Present (M4, proposed) |
@@ -54,7 +54,7 @@ A React + TypeScript + Vite PWA using Mantine and TanStack DB, backed by a Go mo
 
 ## Decisions are not all equally final
 
-Accepted direction is recorded in ADRs (`DECISIONS.md`). Choices involving current release-candidate APIs or browser support remain subject to proof-of-concept acceptance gates. In particular, verify TanStack DB persistence/outbox behavior on actual iOS Safari before treating offline reliability as complete — **that iOS validation has not been performed yet** (Milestone 3 in `ROADMAP.md`).
+Accepted direction is recorded in ADRs (`DECISIONS.md`). Choices involving current release-candidate APIs or browser support remain subject to proof-of-concept acceptance gates. TanStack DB persistence/outbox behavior on actual iOS Safari was validated on a real device in M5 (`docs/poc/ios-validation-report.md`); the M6 auth shell itself has not been revalidated on a physical iPhone (desktop-Chrome e2e only).
 
 ## Bootstrap and local commands
 
@@ -68,4 +68,19 @@ Development workflow:
 - `make docs-check` — validate internal Markdown links/anchors (stdlib Python; also runs in CI).
 - `make cross` — CGO-free Linux builds for amd64 and arm64.
 - `make poc-e2e` — slice-2 browser PoC (Playwright) against the Go binary.
+- `make auth-e2e` — M6 auth flow (Playwright) with a real CLI-bootstrapped database.
 - `make litestream-poc` — slice-3 Litestream backup/restore demonstrator (local).
+
+### First administrator (M6)
+
+With the server stopped, provision the first owner against the same data
+directory the server will use. Passwords are prompted (never argv/env):
+
+```
+DATA_DIR=/path/to/data recuerdos admin bootstrap
+DATA_DIR=/path/to/data PORT=8080 recuerdos   # then log in; invite member two from the UI
+```
+
+Emergency recovery on the host: `recuerdos admin reset-password <login>`
+(same `DATA_DIR`). Full configuration reference:
+[`AUTHENTICATION_AND_SESSIONS.md`](AUTHENTICATION_AND_SESSIONS.md) §12.

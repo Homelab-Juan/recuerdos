@@ -5,10 +5,24 @@
   exactly what ran; a green typecheck is not a test; never claim unrun
   tests passed.
 - Today's verified baseline (2026-12-12): Go unit/integration tests for
-  PoC notes + SQLite store + API placeholders (`server/internal/..._test.go`),
+  PoC notes + SQLite store + API (`server/internal/..._test.go`),
   web unit tests (`web/src/**/*.test.ts`, incl. namespace pinning and
-  retry classification), slice-2 Playwright e2e (5/5 at slice 2), and
-  `make check` / `make cross` / `make litestream-poc`. M5 (2026-12-12)
+  retry classification), slice-2 Playwright e2e (5/5), M6 auth Go suite +
+  Playwright auth e2e (3/3, `make auth-e2e`), and
+  `make check` / `make cross` / `make litestream-poc`.
+- M6 auth coverage (implemented): Argon2id hash/verify/rehash; generic
+  credential errors; rate limiting; session create/rotate/idle+absolute
+  expiry/revoke/logout/restart durability; CSRF + Origin enforcement;
+  production vs dev cookie attributes; invitation create/expiry/revoke/
+  single-use/concurrent redemption; owner/member/revoked/disabled/
+  cross-household authorization matrix over every protected route;
+  owner self-revoke protection; recovery issue/redeem; atomic bootstrap
+  + refusal; audit events without secrets; PoC isolation (production
+  absent, production+POC startup refused, header grants nothing,
+  `PrincipalFromRequest` seam); browser flow CLI-bootstrapped owner →
+  invite → member login → member forbidden → revoke → session death →
+  logout → fresh-context isolation. Not covered: physical-iOS auth
+  shell (no new device claim in M6). M5 (2026-12-12)
   re-verified the desktop baseline (`make check` pass; PoC e2e 4/4 — the
   slice-2 debug spec has since been removed; `make cross` pass) and
   recorded the real-device iOS gate (initially **NOT RUN** in the agent

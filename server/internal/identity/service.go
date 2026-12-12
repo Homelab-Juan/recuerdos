@@ -13,6 +13,13 @@ import (
 	"time"
 )
 
+// RateLimitError carries the time until the oldest failure leaves the
+// window (used for the Retry-After header).
+type RateLimitError struct{ RetryAfter time.Duration }
+
+func (e *RateLimitError) Error() string { return ErrRateLimited.Error() }
+func (e *RateLimitError) Unwrap() error { return ErrRateLimited }
+
 // Sentinel errors mapped to stable HTTP codes by the HTTP layer.
 var (
 	ErrInvalidCredentials = errors.New("invalid login identifier or password")
@@ -286,8 +293,8 @@ type LoginRequest struct {
 func (s *Service) Login(ctx context.Context, req LoginRequest) (Authenticated, error) {
 	now := s.now()
 	login := NormalizeLogin(req.LoginName)
-	if blocked, _ := s.lim.blocked(login, req.IP, now); blocked {
-		return Authenticated{}, ErrRateLimited
+	if blocked, retryAfter := s.lim.blocked(login, req.IP, now); blocked {
+		return Authenticated{}, &RateLimitError{RetryAfter: retryAfter}
 	}
 	fail := func(subjectID, reason string) (Authenticated, error) {
 		s.lim.recordFailure(login, req.IP, now)

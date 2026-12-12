@@ -60,7 +60,7 @@ Exact package versions and current APIs must be verified and pinned together dur
 - OpenAPI as the API contract; generate or validate the TypeScript client/types.
 - Server-Sent Events for lightweight change notifications.
 
-Authentication implementation is specified in `AUTHENTICATION_AND_SESSIONS.md` and ADR 0006 (status: **proposed**): opaque server-side sessions in SQLite, Argon2id passwords, HttpOnly/Secure/SameSite cookies, CSRF token + custom header on mutations, CLI-only first-admin bootstrap, and invite-based second-member joining. JWT and external-IdP options are evaluated and deferred there. The PoC `X-Poc-Principal` header must never be trusted in production.
+Authentication implementation is specified in `AUTHENTICATION_AND_SESSIONS.md` and ADR 0006 (status: **accepted; implemented in M6**): opaque server-side sessions in SQLite, Argon2id passwords, HttpOnly/Secure/SameSite cookies, CSRF token + custom header on mutations, CLI-only first-admin bootstrap, and invite-based second-member joining. JWT and external-IdP options are evaluated and deferred there. The PoC `X-Poc-Principal` header must never be trusted in production — production startup refuses `POC_DEV_MODE=1`.
 
 ### Operations
 

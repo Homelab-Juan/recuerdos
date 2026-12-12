@@ -1,11 +1,12 @@
 # Domain model
 
-Status legend: **Implemented** today = only the health/session placeholders
-and the disposable PoC notes (`poc_notes`) exist in code
-(`server/internal/api/openapi.yaml`). Everything finance/household/health
-below is **Proposed** unless a row says otherwise. This document is the
-contract the finance-core milestone must implement; where it says
-*Unresolved*, SPECIFICATION_REVIEW tracks the blocking question.
+Status legend: **Implemented** today = health/readiness, the M6 identity
+and household foundation (§2), and the disposable PoC notes (`poc_notes`)
+exist in code (`server/internal/api/openapi.yaml`). Everything
+finance/health below is **Proposed** unless a row says otherwise. This
+document is the contract the finance-core milestone must implement;
+where it says *Unresolved*, SPECIFICATION_REVIEW tracks the blocking
+question.
 
 See also: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md) (visibility and
 the transfer projection), [OFFLINE_AND_SYNC.md](OFFLINE_AND_SYNC.md)
@@ -87,10 +88,15 @@ There is no server-side draft state in v1.
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| `User` | `id`, `display_name`, `login_name` (unique, case-insensitive), + auth fields owned by AUTHENTICATION_AND_SESSIONS | Password hashes, sessions and invites are auth-owned, not domain tables here. A user is a person; a household is the sharing boundary. |
-| `AuthenticationIdentity` | `user_id`, provider (`password` in v1), provider subject, credential reference | Exists so a future WebAuthn/passkey or external provider can be added without reshaping `User`. Only `password` is in scope for the auth milestone. |
-| `Household` | `id`, `name`, `timezone` (IANA), `created_by/at`, … | Exactly **one household per instance in v1** (single-household deployment). The `household_id` column still exists on every record so the boundary is explicit and testable. |
-| `HouseholdMembership` | PK `(household_id, user_id)`, `role` (`owner | member`), `joined_at`, `revoked_at` (nullable) | Revocation sets `revoked_at` and kills sessions; it does not delete the user or their private records (see SECURITY_AND_PRIVACY §5 and U-4). Owner/member distinction limits v1 to: owner provisions/invites/revokes; both roles have identical finance rights per visibility. Exact role powers are *Proposed* (§6 matrix in SECURITY_AND_PRIVACY). |
+| `User` | `id`, `login_name` (unique, normalized), `password_hash` (Argon2id PHC), `state` (`active` \| `disabled`), timestamps | *Implemented (M6).* `display_name` is deferred (no consumer yet). A user is a person; a household is the sharing boundary. |
+| `AuthenticationIdentity` | `user_id`, provider (`password` in v1), provider subject, credential reference | In M6 the password credential lives directly on `users` (`password_hash`/`password_algo`); a separate identity row arrives only with a second provider (WebAuthn/OIDC), which can then attach without reshaping `User`. |
+| `Household` | `id`, `name`, timestamps (`timezone` IANA deferred to finance reporting, U-8) | Exactly **one household per instance in v1** (single-household deployment). The `household_id` column still exists on every record so the boundary is explicit and testable. |
+| `HouseholdMembership` | surrogate `id` + `UNIQUE (user_id, household_id)`, `role` (`owner` \| `member`), `state` (`active` \| `revoked`), `created_at`, `revoked_at` (nullable) | *Implemented (M6)* as specified at right. Revocation sets `revoked_at` and kills sessions; it does not delete the user or their private records (see SECURITY_AND_PRIVACY §5 and U-4). Owner/member distinction limits v1 to: owner provisions/invites/revokes/recovery; both roles have identical finance rights per visibility (finance authorization is a separate later layer). |
+
+M6 also implements `Session`, `Invitation`,
+`PasswordRecoveryToken` and `AuditEvent` tables (digest-only token
+storage; see AUTHENTICATION_AND_SESSIONS §12 for lifetimes and event
+types).
 
 Invariants: a user may be a member of the household at most once; a revoked
 membership grants nothing (not even "read my old shared entries") — access

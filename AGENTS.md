@@ -80,7 +80,7 @@ When a task conflicts with a documented decision, identify the conflict and prop
 - Do not expose private relationship IDs in shared response DTOs, logs, metrics, analytics, notifications, SSE events or error messages.
 - Use opaque public IDs. Do not assume an unpredictable ID is authorization.
 - Use secure, HttpOnly, SameSite cookies for browser sessions, CSRF protection for state-changing requests, HTTPS in deployment and safe security headers.
-- Never trust the PoC `X-Poc-Principal` header in production: it exists only behind `POC_DEV_MODE=1` demonstrator routes and must be eliminated from production paths by the authentication milestone (ADR 0006).
+- Never trust the PoC `X-Poc-Principal` header in production. Since M6 it exists only behind `POC_DEV_MODE=1` in non-production environments (`APP_ENV=development|test`); production configuration (`APP_ENV=production`, the default) must refuse startup when `POC_DEV_MODE=1` or cookies are insecure. The production principal comes exclusively from a valid server-side session via `PrincipalFromRequest` (ADR 0006, AUTHENTICATION_AND_SESSIONS §12).
 - Never log credentials, session cookies, full financial payloads or health details.
 - Browser caches and outboxes must be scoped to the authenticated user. Account switching must not replay one user's pending changes under another user's session.
 - Do not introduce cloud AI processing of personal data without explicit provider configuration and user consent.

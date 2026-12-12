@@ -1,18 +1,20 @@
 # Roadmap
 
-- **Status:** Milestone 1 *Complete (verified)*; Milestone 2 *Complete on
-  commit of this specification set*; all later milestones *Planned* with
-  prerequisites and exit criteria. No milestone is claimed complete
-  beyond the evidence cited. Unresolved decisions (U-1…) live in
-  [docs/SPECIFICATION_REVIEW.md](docs/SPECIFICATION_REVIEW.md) and block
-  the milestones noted there.
+- **Status:** Milestone 1 *Complete (verified)*; Milestone 2 *Complete*;
+  Milestone 3 *Complete (owner real-device PASS, M5)*; Milestone 4
+  (*M6 in task numbering*) *Complete* (auth/household foundation,
+  commits `b1abe096` backend, `0c50f360` frontend/e2e); all later
+  milestones *Planned* with prerequisites and exit criteria. No milestone
+  is claimed complete beyond the evidence cited. Unresolved decisions
+  (U-1…) live in [docs/SPECIFICATION_REVIEW.md](docs/SPECIFICATION_REVIEW.md)
+  and block the milestones noted there.
 
 | # | Milestone | Prerequisites | Exit criteria |
 |---|---|---|---|
 | 1 | **Bootstrap (slices 0–3)** | — | **Complete.** Slice 0 `76aeedfd` (baseline, Makefile, gitignore, ADR 0001); slice 1 `a2de0b5b` (Vite/React/Mantine + Go skeleton); slice 2 `da002594` (TanStack DB OPFS/outbox PoC, 5/5 e2e); slice 3 `3d213b1c` (modernc SQLite, Goose, cross builds, Litestream demonstrator PASS). Verified 2026-12-12: branch `2.0`, clean tree, 5 ahead of `origin/2.0` before M4 |
 | 2 | **Specifications & security architecture (this milestone, M4)** | 1 | This document set + ADRs 0002–0008 committed; internal links validated (`make docs-check`); package names verified against lockfiles; SPECIFICATION_REVIEW lists unresolved decisions with owners/gates. No finance/auth implementation |
 | 3 | **iOS OPFS/PWA validation** | 2 | On a real iPhone: Home Screen PWA cold offline boot, OPFS persistence + wa-sqlite worker/wasm under iOS CSP/SW, outbox queue + delivery on reconnect, suspension/eviction behaviour, storage-pressure behaviour — each recorded pass/fail with device/iOS versions. **Blocks committing to production offline guarantees**; failure reopens ADR 0003 (fallback: reduced offline scope) |
-| 4 | **Authentication & household foundation** | 2 (3 may run parallel; required before offline *finance* reliance) | ADR 0006 accepted (U-13/U-14 closed); opaque SQLite sessions, Argon2id, CSRF, rate limiting, bootstrap CLI, invite flow, revocation-with-session-kill; `X-Poc-Principal` gone from production routes + regression test; `/auth/*`, `/household/*`, `/me` in OpenAPI with tests; two-principal authorization skeleton green |
+| 4 | **Authentication & household foundation (M6)** | 2 (3 may run parallel; required before offline *finance* reliance) | **Complete (M6).** ADR 0006 Accepted (U-12/U-13/U-14/U-15 resolved by implemented defaults); opaque SQLite sessions (14 d idle / 30 d absolute), Argon2id (m=19456, t=2, p=1), CSRF + Origin, rate limiting, bootstrap CLI (`admin bootstrap`, refusal-tested), 72 h single-use invites, owner-assisted 24 h recovery, revocation-with-session-kill; `X-Poc-Principal` ignored by the production seam and **startup refused in production with `POC_DEV_MODE=1`**; `/auth/*`, `/household/*`, `/me` in OpenAPI; Go security suite + Playwright auth e2e (3/3) + PoC e2e regression (5/5) green. Not revalidated on physical iOS in M6 |
 | 5 | **Finance core domain** | 4 | Accounts (shared/private), transactions + splits, categories/payees/tags, derived balances, basic reports — server-authoritative implementation per DOMAIN_MODEL/API_CONTRACT with §TESTING 1–3,7,8 green; budgets included **only if** U-3 confirms them here |
 | 6 | **Shared/private transfer & privacy hardening** | 5 | All four transfer cases + projection + aggregates + existence-hiding tests green (TESTING §2.2–2.4); export and SSE paths covered; SECURITY §10 invariants signed off; residual-disclosure UI copy shipped (DESIGN §4) |
 | 7 | **Offline financial workflows** | 3 passed (or scoped per its outcome), 5, 6 | Finance collections in OPFS persistence + IndexedDB outbox per OFFLINE_AND_SYNC; conflict UX; logout-with-pending policy implemented (U-19 closed); multi-tab + restart + response-drop tests green; RC regression suite (§TESTING 3) green |

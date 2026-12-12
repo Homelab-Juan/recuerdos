@@ -112,6 +112,23 @@ before Milestone 5 scope freeze.
   Makefile/CI wiring only — no application code or dependencies changed
   (`make check` re-run reported in the milestone report).
 
+## 3a. M6 addendum (2026-12-12) — decisions resolved by implementation
+
+M6 (roadmap Milestone 4) implemented ADR 0006. Resolved by the task's
+v1 defaults as built (normative record: AUTHENTICATION_AND_SESSIONS §12):
+
+| ID | Resolution |
+|---|---|
+| U-12 | **Closed.** Idle 14 d / absolute 30 d, periodic rotation 24 h; all configurable via env without rebuild. |
+| U-13 | **Closed.** Native accounts are primary for v1; no external IdP required or deployed. The `PrincipalFromRequest` seam keeps later OIDC possible. (Owner may still impose an IdP later — that would be a new decision superseding ADR 0006.) |
+| U-14 | **Closed as implemented defaults.** Password ≥12 chars (Argon2id m=19456 KiB, t=2, p=1); owner-assisted single-use recovery + host-local CLI reset; no email reset in v1. |
+| U-15 | **Closed.** Invite expiry 72 h; login throttling 10 failures/account and 30/IP per 15 min (in-process, documented); recovery token 24 h. |
+| U-24 | **Partially advanced, still open.** Audit events are recorded from M6 (event taxonomy in AUTH §12.8); the retention *period* remains undecided for Milestone 11 operations. |
+
+All other U-items are unchanged. Next: finance-core (roadmap
+Milestone 5), whose domain authorization must build on — not merge
+into — the household roles implemented in M6.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

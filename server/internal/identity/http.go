@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -165,8 +166,9 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		UserAgent: r.UserAgent(), IP: h.Service.ClientIP(r),
 	})
 	if err != nil {
-		if errors.Is(err, ErrRateLimited) {
-			w.Header().Set("Retry-After", "60")
+		var rlErr *RateLimitError
+		if errors.As(err, &rlErr) && rlErr.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(rlErr.RetryAfter.Seconds())+1))
 		}
 		h.mapErr(w, err)
 		return

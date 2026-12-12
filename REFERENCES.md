@@ -15,7 +15,7 @@ posts; re-verify before upgrading any of them (AGENTS.md §3).
 | [`docs/decisions/0001-bootstrap-scope-and-documentation-gap.md`](docs/decisions/0001-bootstrap-scope-and-documentation-gap.md) | Doc-gap evidence, verified TanStack package names, on-demand syncMode caveat |
 | `web/package.json`, `web/package-lock.json` | Exact web versions: `@tanstack/db`/`react-db`/`browser-db-sqlite-persistence` 1.0.0-rc.1.8, `@tanstack/query-db-collection` 1.5.4, `@tanstack/query-core` 5.108.7, `@tanstack/offline-transactions` 1.2.1, `@journeyapps/wa-sqlite` 1.4.1, `@mantine/*` 9.9.1, `react` 19.3.1, `vite` 8.4.2, `typescript` 5.9.3, `@playwright/test` 1.66.0 |
 | `server/go.mod`, `server/go.sum` | Exact Go versions: `modernc.org/sqlite` v1.64.0, `modernc.org/libc` v1.80.2 (see slice-3 pin note), `github.com/pressly/goose/v3` v3.30.2, module `recuerdos`, Go 1.27 |
-| `server/internal/api/openapi.yaml` | The implemented API contract (health/readyz/session placeholder/PoC notes) |
+| `server/internal/api/openapi.yaml` | The implemented API contract (health/readyz, M6 auth/household, PoC notes dev-only) |
 
 ## 2. Official external documentation
 

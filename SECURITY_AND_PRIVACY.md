@@ -176,6 +176,11 @@ shared leg's description (DESIGN).
 - Opaque server-side sessions in SQLite, `Secure; HttpOnly; SameSite`
   cookies, rotation on login/privilege change, absolute + idle expiry,
   server-side revocation on logout/revoke/password change.
+  *Implemented (M6):* Argon2id (m=19456 KiB, t=2, p=1), 14 d idle / 30 d
+  absolute sessions, `__Host-` cookie in production, session-bound CSRF
+  synchronizer tokens + Origin validation, login throttling, generic
+  credential errors, digest-only token storage — exact record in
+  AUTHENTICATION_AND_SESSIONS §12.
 - Mutations require CSRF defense: SameSite cookie alone is **not**
   sufficient design credit — a token (or equivalently strong custom-header
   requirement validated server-side) per AUTH doc §4.
@@ -256,7 +261,9 @@ columns do not depend on that decision.
 2. Authorization is server-side, per request, over persisted scope.
 3. `X-Poc-Principal` is never trusted outside `POC_DEV_MODE=1`
    demonstrator routes, and those routes are never registered in
-   production configuration.
+   production configuration. *Implemented (M6):* startup with
+   `POC_DEV_MODE=1` under `APP_ENV=production` (the default) is refused;
+   regression-tested on the principal seam and in browser e2e.
 4. Revocation and logout take effect server-side immediately.
 5. Browser-local stores are header-scoped conveniences, not a security
    boundary (OFFLINE_AND_SYNC §8) — the server remains the boundary even

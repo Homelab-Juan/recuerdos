@@ -1,6 +1,10 @@
-# ADR 0006 — Authentication/session architecture: opaque server sessions (proposed)
+# ADR 0006 — Authentication/session architecture: opaque server sessions
 
-- **Status:** Proposed (recommendation; implementation is the Milestone-4 auth work). Moves to Accepted at that milestone's kickoff if U-13/U-14 confirm.
+- **Status:** Accepted (M6 implementation, 2026-12-12; U-12/U-13/U-14/U-15
+  resolved by the implementation defaults in
+  `AUTHENTICATION_AND_SESSIONS.md` §12. Conformance verified by the
+  Go security suite + Playwright auth/PoC e2e on commit series starting
+  `b1abe096`.)
 - **Normative detail:** `AUTHENTICATION_AND_SESSIONS.md` (this ADR records the choice and its grounds).
 
 ## Context
@@ -14,7 +18,7 @@ authorization, immediate revocation, bootstrap without a standing secret,
 and no public registration — for a same-origin Go API + embedded PWA,
 one instance, one SQLite DB, two users.
 
-## Decision (recommended)
+## Decision (accepted; implemented parameters in AUTH §12)
 
 **Option A — opaque server-side sessions stored in SQLite**, Argon2id
 passwords, CSRF token + custom header on mutations, rate-limited login,
