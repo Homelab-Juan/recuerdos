@@ -148,6 +148,23 @@ seam. Resolved by ADR 0009 (normative record alongside OpenAPI):
 
 All other U-items are unchanged.
 
+## 3c. M8 addendum (2026-12-12) — adversarial privacy hardening (ADR 0010)
+
+M8 (roadmap Milestone 6) reviewed the M7 finance surface adversarially
+(full inventory: [M8_ATTACK_SURFACE.md](M8_ATTACK_SURFACE.md)). No new
+U-item is opened or closed; two spec inconsistencies are resolved and
+one gate is made explicit:
+
+| Item | Resolution |
+|---|---|
+| Single-leg transfer wire type (SECURITY §4.2 vs DESIGN §4 vs M7 code) | **Resolved (ADR 0010 D1).** Single-leg viewers receive plain `income`/`expense` with no association fields; `transfer_leg` is both-legs-only; UI "Transfer" badge likewise both-legs-only. The generic transfer fact is not disclosed to single-leg viewers; agreed residual is the shared leg's amount/date/description plus the generic `invalid_state` mutation refusal. |
+| Household referential integrity (migration 00003 single-column FKs) | **Resolved (ADR 0010 D3, migration 00004).** Composite household FKs, private-owner membership FKs, transfer-leg CHECK, private-payee triggers; M7 rows preserved under v3→v4→v3→v4 migration tests. |
+| U-26 (export formats) and future SSE/attachment/AI surfaces | **Unchanged, gate made explicit.** No such endpoint is implemented (verified in router + OpenAPI). Each must reuse ADR 0010 projections and pass dedicated two-principal privacy tests before enabling; "unimplemented" must never be reported as "proven secure" (SECURITY §8/§11). |
+
+All other U-items are unchanged. Next: offline finance (roadmap
+Milestone 7), now unblocked on privacy by M8 — its outbox work must
+keep the ADR 0010 projections at the server boundary.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

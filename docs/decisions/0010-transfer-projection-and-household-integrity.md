@@ -2,9 +2,13 @@
 
 ## Status
 
-Accepted (M8 / Roadmap Milestone 6). Amends ADR 0009 D5 (wire type for
-single-leg viewers) and clarifies ADR 0007 §2; SECURITY_AND_PRIVACY §4
-remains normative. Inventory: [M8 attack surface](../M8_ATTACK_SURFACE.md).
+Accepted and implemented (M8 / Roadmap Milestone 6). Amends ADR 0009
+D5 (wire type for single-leg viewers) and clarifies ADR 0007 §2;
+SECURITY_AND_PRIVACY §4 remains normative. Inventory:
+[M8 attack surface](../M8_ATTACK_SURFACE.md); implementation record:
+SECURITY_AND_PRIVACY §11. Migration 00004 ships D3; the projection
+tests under `server/internal/finance/` ship D1–D2; route-pattern
+logging ships D4.
 
 ## Context
 

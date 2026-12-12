@@ -135,12 +135,19 @@ Rules that make this hold:
    DTO, aggregate, export row, SSE hint, log line, or AI context is built.
    The wire representation for the single-leg viewer is indistinguishable
    in shape from a non-transfer shared income/expense of the same amount
-   (the leg keeps `type = transfer_leg` internally; on the wire to a
-   single-leg viewer it is presented as a plain inflow/outflow — exact
-   wire field is *Proposed* in API_CONTRACT and must not include a
-   "counterpart is private" flag, which would itself be metadata. The UI
-   label for such a leg for that viewer is neutral, e.g. "Transfer",
-   with no destination/source naming — see DESIGN.)
+   (**resolved in M8, ADR 0010 D1:** the leg keeps
+   `type = transfer_leg` internally and for both-legs viewers on the
+   wire; for a single-leg viewer it is presented as a plain
+   inflow/outflow — `income` if positive, `expense` if negative — with
+   no transfer association fields and no "counterpart is private" flag,
+   which would itself be metadata. The generic fact that the movement
+   is a transfer leg is *not* disclosed to a single-leg viewer:
+   `transfer_leg` + absent counterpart would identify a
+   cross-visibility transfer. List type filtering follows the same
+   projection (`type=transfer_leg` selects only both-legs-visible
+   legs). In the UI a single-leg leg renders as an ordinary shared
+   inflow/outflow; the "Transfer" badge appears only for both-legs
+   viewers — see DESIGN §4.)
 3. **Aggregates:** shared balances/reports for the other member include
    only the shared leg (which genuinely moves shared money). Household
    net-worth figures shown to the other member exclude the private leg
@@ -155,6 +162,12 @@ Rules that make this hold:
    member's view of the shared leg disappears at the same revision
    (they see a deletion of a shared record they could see — that is
    legitimate shared-record lifecycle, still with no private metadata).
+   *M8 (ADR 0010 D1):* voiding additionally requires rights over
+   **both** legs; a single-leg edit/void attempt fails with the
+   generic `409 invalid_state` and writes nothing. The refusal itself
+   is the accepted residual differential (a plain expense would
+   succeed) — it names neither transfers nor private accounts and
+   discloses no counterpart identity.
 5. **IDs do not leak by construction:** because the counterpart IDs are
    absent (not hashed, not obfuscated), there is no correlation oracle.
    Client-generated leg IDs are random UUIDs, so the shared leg ID
@@ -243,11 +256,30 @@ authorized mutation path and user confirmation.
 - **Logging rules (must):** never log credentials, cookies, invite/reset
   tokens, full financial or health payloads, private account IDs/names in
   shared contexts, or AI prompts containing private data. Log request
-  IDs, routes, statuses, durations (the current server logs method/path/
-  duration at debug — keep payloads out), and entity IDs only where the
+  IDs, routes, statuses, durations, and entity IDs only where the
   viewer scope is unambiguous. Errors returned to clients use generic
   messages; detail goes to server logs only if it contains no protected
-  data.
+  data. *Implemented (M8):* the request logger records method, matched
+  route pattern (`r.Pattern`), status and duration at debug — raw URL
+  paths (which contain resource IDs) and query strings are never
+  logged, regression-tested in `server/internal/api/server_test.go`.
+- **Audit trail (M8 record):** every finance mutation (accounts,
+  transactions, transfers, categories, category groups, payees —
+  create/update/archive/void) appends a payload-free audit row inside
+  the mutation transaction: actor, event type, `entityId`, `scope`
+  only — no amounts, names, notes or counterpart leg IDs (tested in
+  `server/internal/finance/audit_test.go`). No endpoint exposes audit
+  history to household members (verified: no audit route is
+  registered). A future audit/export/SSE surface must authorize per
+  principal before exposing even entity IDs.
+- **Feature gates (M8):** no export, SSE, attachment or AI data
+  endpoint is registered today (verified in router registration and
+  OpenAPI — [inventory](docs/M8_ATTACK_SURFACE.md)). When implemented
+  they must (a) reuse the server-authorized projections including the
+  ADR 0010 single-leg wire type, (b) ship two-principal privacy tests
+  (detail, list, aggregate, IDOR, differential) before enabling, and
+  (c) never widen visibility. Unimplemented features are **deferred,
+  not proven secure**.
 
 ## 9. Authorization matrix (normative, v1 proposal)
 
@@ -287,3 +319,71 @@ columns do not depend on that decision.
 5. Browser-local stores are header-scoped conveniences, not a security
    boundary (OFFLINE_AND_SYNC §8) — the server remains the boundary even
    if a device is shared.
+
+## 11. M8 implementation record (Roadmap Milestone 6, 2026-12-12)
+
+Adversarial hardening of the M7 finance surface. Full inventory:
+[docs/M8_ATTACK_SURFACE.md](docs/M8_ATTACK_SURFACE.md); decisions:
+[ADR 0010](docs/decisions/0010-transfer-projection-and-household-integrity.md).
+
+- **Transfer projection (all four cases tested).** shared→shared:
+  both members see both legs linked (`transfer_leg` + counterpart).
+  shared→private / private→shared: the other member sees only the
+  shared leg as plain expense/income with no transfer ID, counterpart
+  IDs/names, private account identity/balance or private metadata —
+  asserted on raw HTTP bodies, list filters (`type`, account, payee,
+  category), summary/recent and transfer detail. private→private:
+  the other member sees nothing (404 identical to missing).
+  Cross-member private endpoints are 404. Single-leg edit/void fail
+  `409 invalid_state` without writing; malformed transfers
+  (≠2 legs, unequal/mismatched legs) fail closed and
+  `GET /transfers/{id}` 404s. Concurrent idempotent creation applies
+  once; concurrent voids succeed exactly once (race-tested).
+- **Resolved disclosure:** the fact that a shared-side movement is a
+  transfer leg is **not** disclosed to a single-leg viewer (ADR 0010
+  D1). Accepted residual: the shared leg's amount/date/description
+  (§4.1) and the generic mutation refusal described in §4 rule 4.
+- **Database integrity:** migration 00004 (composite household FKs,
+  private-owner membership FKs, transfer-leg CHECK, private-payee
+  triggers) preserves all M7 rows (proven v3→v4→v3→v4 in
+  `internal/platform` tests) and rejects cross-household writes at
+  the DB layer. Query joins tie household and payee scope/owner at
+  read time and project payee/category IDs only from an authorized
+  join match.
+- **Aggregates:** balances, flows, by-category and recent rows are
+  computed over the viewer's visible set in SQL; differential tests
+  prove Bob's raw responses are byte-identical across Alice-only
+  private account/transaction/payee/transfer mutations, including
+  pagination cursors. A newly created *shared category name* is
+  household vocabulary by design (ADR 0009 D6) but carries no usage
+  amounts for the other member.
+- **IDOR/errors:** hidden vs missing IDs are byte-identical
+  (`404 not_found`) for account/transaction/transfer/payee
+  reads and mutations, and validation errors for hidden
+  account/payee/category references are identical to unknown-ID
+  errors. Error bodies contain no SQL text, hidden IDs or names;
+  revision conflicts expose only `currentRevision` of a visible
+  record.
+- **Audit/logs:** payload-free audit on every finance mutation; no
+  audit-browsing route; request logs use route patterns, never raw
+  paths (§8).
+- **Revocation:** logout, membership revocation, password change
+  (other-session kill) and user disablement each yield 401 on every
+  finance route immediately (per-request `PrincipalFromRequest`).
+  Browser-local persisted rows of a revoked user are not remotely
+  erasable (OFFLINE_AND_SYNC §8) — out of server control, documented.
+- **Frontend/E2E:** no `console.*` finance output; finance IDs never
+  appear in URLs; transfer warning copy retained; persisted finance
+  `schemaVersion` bumped to 2 (single-leg semantics reset). Playwright
+  finance e2e now asserts raw network bodies for both users
+  (differential, hidden≡missing, plain income/expense legs,
+  private→private invisibility), not only visible UI.
+- **Not implemented (deferred, gated):** export, SSE, attachments,
+  AI data endpoints — none registered in router or OpenAPI; future
+  work must pass the privacy tests in §8 before enabling. Offline
+  finance likewise remains Milestone 7.
+- **Remaining risks:** timing side channels on the single-instance
+  SQLite server are not mitigated (accepted for the two-person
+  homelab threat model); a client-ID collision returns `409` for an
+  ID the caller already knows (no content revealed); host/root
+  compromise remains out of scope (T-12).

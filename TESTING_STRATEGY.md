@@ -10,6 +10,23 @@
   retry classification), slice-2 Playwright e2e (5/5), M6 auth Go suite +
   Playwright auth e2e (3/3, `make auth-e2e`), and
   `make check` / `make cross` / `make litestream-poc`.
+- **M8 hardening coverage (implemented):** `finance/transfer_projection_test.go`
+  (four transfer combinations at service + raw-HTTP level, viewer-aware
+  type filtering, malformed-transfer fail-closed), `finance/db_integrity_test.go`
+  (corrupt/cross-household payee+category scrubbing at the query path,
+  validation-oracle identity), `finance/finance_hardening_test.go`
+  (byte-identical differential aggregates + pagination across
+  Alice-private mutations, HTTP IDOR byte-identity for every finance
+  resource and validation reference, cross-household principal
+  isolation, logout/revocation/password-change/disable HTTP 401s,
+  concurrent transfer idempotency + void races — run under `-race`),
+  `finance/audit_test.go` (payload-free audit details, actor, all
+  mutation events, no audit-browse route), `api/server_test.go`
+  (route-pattern logging, no raw IDs), `platform/migrate_test.go`
+  (v3→v4→v3→v4 preservation + FK/trigger/CHECK rejections), and the
+  extended two-user Playwright finance e2e asserting raw network
+  bodies (differential snapshots, hidden≡missing, single-leg
+  income/expense, private→private invisibility).
 - M6 auth coverage (implemented): Argon2id hash/verify/rehash; generic
   credential errors; rate limiting; session create/rotate/idle+absolute
   expiry/revoke/logout/restart durability; CSRF + Origin enforcement;

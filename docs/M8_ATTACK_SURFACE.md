@@ -12,11 +12,10 @@
   logger, and the frontend finance client/collections/panel were
   inspected. Attacker model: an authenticated household member with
   raw HTTP access (SECURITY_AND_PRIVACY §§2–4).
-- **Status:** findings F-1…F-9 below are fixed in the M8 slices that
-  follow this inventory; the resolution record is
+- **Status:** complete (M8). Findings F-1…F-9 below were fixed in
+  the M8 slices following this inventory; the resolution record is
   [ADR 0010](decisions/0010-transfer-projection-and-household-integrity.md)
-  and the final milestone report in
-  [SECURITY_AND_PRIVACY.md](../SECURITY_AND_PRIVACY.md) §11.
+  and [SECURITY_AND_PRIVACY.md](../SECURITY_AND_PRIVACY.md) §11.
 
 ## 1. Route inventory
 

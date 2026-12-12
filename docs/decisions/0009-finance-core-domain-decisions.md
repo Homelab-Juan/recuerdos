@@ -180,3 +180,12 @@ when present, collide as `409` under a different key.
   scoped aggregates satisfies the no-leak invariant with far less
   surface; private payees cover the merchant-privacy need.
 - **Per-leg void by single-leg rights:** rejected — see D5.
+
+## M8 addendum (2026-12-12)
+
+M8 (ADR 0010) amends D5's wire detail only: a single-leg viewer now
+receives the leg as plain `income`/`expense` (stored type stays
+`transfer_leg`; both-legs viewers unchanged), the `type` filter is
+viewer-aware, single-leg edit/void refusals use the generic
+`invalid_state`, and migration 00004 adds household composite FKs
+behind the D5/D6 scope rules. All other D1–D8 decisions stand.

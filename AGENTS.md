@@ -81,7 +81,7 @@ When a task conflicts with a documented decision, identify the conflict and prop
 - Use opaque public IDs. Do not assume an unpredictable ID is authorization.
 - Use secure, HttpOnly, SameSite cookies for browser sessions, CSRF protection for state-changing requests, HTTPS in deployment and safe security headers.
 - Never trust the PoC `X-Poc-Principal` header in production. Since M6 it exists only behind `POC_DEV_MODE=1` in non-production environments (`APP_ENV=development|test`); production configuration (`APP_ENV=production`, the default) must refuse startup when `POC_DEV_MODE=1` or cookies are insecure. The production principal comes exclusively from a valid server-side session via `PrincipalFromRequest` (ADR 0006, AUTHENTICATION_AND_SESSIONS §12).
-- Never log credentials, session cookies, full financial payloads or health details.
+- Never log credentials, session cookies, full financial payloads or health details. Request logs use the matched route pattern, never raw URL paths (which contain resource IDs) — M8/ADR 0010 D4.
 - Browser caches and outboxes must be scoped to the authenticated user. Account switching must not replay one user's pending changes under another user's session.
 - Do not introduce cloud AI processing of personal data without explicit provider configuration and user consent.
 

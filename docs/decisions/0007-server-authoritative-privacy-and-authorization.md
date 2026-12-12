@@ -53,3 +53,13 @@ browser of member B is outside member A's trust boundary.
   (amount/date of the shared leg) at creation time (DESIGN §4).
 - (−) Single-leg DTOs lose transfer affordances for the other member
   (by design — there is nothing they may safely be offered).
+
+## M8 addendum (2026-12-12)
+
+Implemented and hardened in M8 (ADR 0010): the single-leg projection
+presents the leg as a plain income/expense with no transfer
+association fields (the generic "is a transfer" fact is not disclosed
+to a single-leg viewer), transfer loads are household-scoped and
+fail closed on malformed pairs, and household referential integrity
+is enforced by composite FKs (migration 00004). Decision §2 above is
+unchanged in substance; ADR 0010 D1–D2 govern the wire detail.

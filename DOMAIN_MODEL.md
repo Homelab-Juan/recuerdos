@@ -161,15 +161,18 @@ destination account), linked server-side by `transfer_group_id`:
   currency** (multi-currency/FX transfers are *Unresolved* U-6, future);
   both legs share `transaction_date` (proposed); each leg belongs to its
   own account and inherits that account's visibility; leg `type =
-  transfer_leg` and legs carry no budget category (category is `null` /
-  internal-transfer marker on the wire).
+  transfer_leg` **stored** and on the wire only for both-legs viewers,
+  and legs carry no budget category. *M8 (ADR 0010 D1):* a single-leg
+  viewer receives the leg as plain `income`/`expense` by sign.
 - The four visibility combinations and their projections are specified
-  exhaustively in SECURITY_AND_PRIVACY §4. The server-side link table
-  (`transfer_link(transfer_group_id, leg_transaction_id, position)`) is
-  internal: it is **never serialized to a principal who cannot see both
-  legs**, and for a viewer who sees one leg only, the counterpart
-  identifiers are omitted entirely (not nulled-with-a-hint, not hashed —
-  absent).
+  exhaustively in SECURITY_AND_PRIVACY §4. The server-side link
+  (`finance_transfers` + `finance_transactions.transfer_id`, migration
+  00003; household integrity in migration 00004) is internal: it is
+  **never serialized to a principal who cannot see both legs**, and for
+  a viewer who sees one leg only, the counterpart identifiers are
+  omitted entirely (not nulled-with-a-hint, not hashed — absent) and
+  malformed pairs fail closed to the same plain-leg presentation
+  (ADR 0010 D2).
 
 ### 4.5 Categories, groups, payees, tags — *Implemented in M7 (ADR 0009 D6), narrowed*
 Categories/groups are household-shared vocabulary in v1 (no private
@@ -190,7 +193,12 @@ Tags and splits are deferred (no v1 consumer).
 Taxonomy records are user-curated vocabulary, not authorization boundaries
 by themselves — the account visibility of the referencing transaction
 governs disclosure, and the scope-match invariants prevent a shared record
-from naming a private category/payee/tag to the other member.
+from naming a private category/payee/tag to the other member. *M8
+(ADR 0010 D3):* household agreement is also enforced in the database —
+composite `(household_id, …)` FKs (migration 00004), private-owner
+membership FKs, and payee-scope triggers — and read-side joins project
+payee/category metadata only when household and scope/owner agree, so
+corrupted rows cannot leak taxonomy metadata through transaction reads.
 
 ### 4.6 Budgets and allocations — *designed, deferred*
 `Budget { id, household_id, scope, owner_user_id?, name, period_type

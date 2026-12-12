@@ -2,7 +2,7 @@
 
 A private, household-oriented, multi-domain PWA. Finance is the first domain; workouts, health and AI-assisted analysis are designed as independent modules that can be added without turning the application into a distributed system.
 
-> **Project status:** bootstrap slices 0–3, the M4 specification set, M5 real-device iOS PWA/offline validation, M6 authentication & household foundation, and **M7 finance core** are complete (2026-12-12). Finance (shared/private accounts, signed integer-minor transactions, atomic transfers with single-leg-safe projections, categories/payees, scoped summaries — ADR 0009) is implemented server-authoritatively behind real sessions; finance mutations are **online-only** in M7 (offline finance is a later milestone). Authentication is real (Argon2id, opaque SQLite sessions, CSRF, invitation-only accounts — see [`AUTHENTICATION_AND_SESSIONS.md`](AUTHENTICATION_AND_SESSIONS.md) §12); the `POC_DEV_MODE=1`-only PoC notes demonstrator remains available only in non-production environments and startup with it in production is refused. See [`API_CONTRACT.md`](API_CONTRACT.md) §2 for the exact implemented surface. This repository is a clean rebuild: no previous Recuerdos implementation or database is migrated (ADR 0001).
+> **Project status:** bootstrap slices 0–3, the M4 specification set, M5 real-device iOS PWA/offline validation, M6 authentication & household foundation, **M7 finance core**, and **M8 shared/private transfer & privacy hardening** are complete (2026-12-12). Finance (shared/private accounts, signed integer-minor transactions, atomic transfers with single-leg-safe projections, categories/payees, scoped summaries — ADR 0009, hardened per ADR 0010/migration 00004) is implemented server-authoritatively behind real sessions; finance mutations are **online-only** (offline finance is a later milestone). No export/SSE/attachment/AI endpoint exists yet; each is gated on dedicated privacy tests. Authentication is real (Argon2id, opaque SQLite sessions, CSRF, invitation-only accounts — see [`AUTHENTICATION_AND_SESSIONS.md`](AUTHENTICATION_AND_SESSIONS.md) §12); the `POC_DEV_MODE=1`-only PoC notes demonstrator remains available only in non-production environments and startup with it in production is refused. See [`API_CONTRACT.md`](API_CONTRACT.md) §2 for the exact implemented surface. This repository is a clean rebuild: no previous Recuerdos implementation or database is migrated (ADR 0001).
 
 ## Start here
 
@@ -31,9 +31,10 @@ A private, household-oriented, multi-domain PWA. Finance is the first domain; wo
 | `ROADMAP.md` | Milestones 1–11 with prerequisites and exit criteria | Present (M4) |
 | `REFERENCES.md` | Official sources and claim-to-source map, verified 2026-12-12 | Present (M4) |
 | `ARCHITECTURE.md` | Application architecture, modules and technology choices | Present |
-| `DECISIONS.md` | Index of ADRs 0001–0008 with statuses | Present (M4) |
+| `DECISIONS.md` | Index of ADRs 0001–0010 with statuses | Present (M4; updated through M8) |
 | `AGENTS.md` | Mandatory working rules for coding agents | Present |
-| `docs/decisions/*.md` | Architecture decision records | Present (0001–0008) |
+| `docs/decisions/*.md` | Architecture decision records | Present (0001–0010) |
+| `docs/M8_ATTACK_SURFACE.md` | M8 route/query/audit/logging inventory with findings F-1…F-9 | Present (M8) |
 | `docs/poc/*.md` | Slice-2 (TanStack) and slice-3 (SQLite/Litestream) PoC reports | Present |
 | `docs/SPECIFICATION_REVIEW.md` | Consistency review, unresolved decisions, next milestone | Present (M4) |
 

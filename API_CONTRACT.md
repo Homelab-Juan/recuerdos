@@ -145,8 +145,8 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `DELETE /api/v1/household/members/{id}` | Owner + CSRF; revoke membership + kill household sessions (never self/last owner) |
 | `POST /api/v1/household/members/{id}/recovery` | Owner + CSRF; `201` single-use recovery token shown once |
 | `GET\|POST /api/v1/finance/accounts`, `GET\|PATCH /api/v1/finance/accounts/{id}`, `POST /api/v1/finance/accounts/{id}/archive` | M7 (ADR 0009): session+CSRF; visible set only with derived balances; create is idempotent (`Idempotency-Key`, `201`/`200 replayed`/`409 idempotency_key_reuse`); PATCH/archive require `expectedRevision` (`409 record_conflict` + `details.currentRevision`); strict bodies reject smuggled scope fields |
-| `GET\|POST /api/v1/finance/transactions`, `GET\|PATCH\|DELETE /api/v1/finance/transactions/{id}` | M7: cursor page (`transaction_date,created_at,id` DESC, limit ≤200) with account/date/category/payee/type filters over the visible set; signed `amountMinor` (income >0, expense <0, adjustment free-sign with description; `transfer_leg`/`opening` not directly creatable); DELETE voids (transfer legs void both legs, both-legs rights required) |
-| `POST /api/v1/finance/transfers`, `GET /api/v1/finance/transfers/{id}` | M7: atomic two-leg creation (positive magnitude); detail only for both-legs viewers (others `404`); single-leg transaction DTOs omit all counterpart fields |
+| `GET\|POST /api/v1/finance/transactions`, `GET\|PATCH\|DELETE /api/v1/finance/transactions/{id}` | M7+M8: cursor page (`transaction_date,created_at,id` DESC, limit ≤200) with account/date/category/payee/type filters over the visible set; signed `amountMinor` (income >0, expense <0, adjustment free-sign with description; `transfer_leg`/`opening` not directly creatable); DELETE voids (transfer legs void both legs, both-legs rights required; single-leg edit/void → generic `409 invalid_state`). Single-leg transfer rows are presented as plain income/expense by sign, and the `type` filter follows that projection (ADR 0010) |
+| `POST /api/v1/finance/transfers`, `GET /api/v1/finance/transfers/{id}` | M7+M8: atomic two-leg creation (positive magnitude); detail only for both-legs viewers (others `404`, byte-identical to missing); single-leg transaction DTOs omit all counterpart/association fields and show `income`/`expense`; malformed transfers fail closed (`404` on detail) |
 | `GET\|POST\|PATCH /api/v1/finance/categories`, `/category-groups`, `/payees` | M7: household-shared categories/groups (defaults seeded on first list; no usage metadata); scoped payees (private payee unusable on shared accounts); revision-checked updates, archive via `archive:true` |
 | `GET /api/v1/finance/summary?from&to` | M7: viewer-scoped balances (total/shared/own-private), period income/expense/net (transfers/openings/adjustments/voided excluded), by-category totals, recent transactions |
 | `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`, non-production): list for `X-Poc-Principal` principal |
@@ -260,7 +260,11 @@ non-negotiable from day one.
 ## 6. Explicit non-claims
 
 No SSE endpoint, no budgets/splits/tags/attachments/export endpoint, and
-no generated client exists today. (Auth/household endpoints are
+no generated client exists today. *M8 verification:* router
+registration and OpenAPI agree — no export/SSE/attachment/AI route is
+registered, and none was added as a placeholder; each must reuse the
+ADR 0010 authorized projections and ship dedicated two-principal
+privacy tests before it may be enabled (SECURITY §8/§11). (Auth/household endpoints are
 implemented in M6 — §2; the finance core is implemented in M7 — §2,
 online-only: no finance mutation is registered with the offline outbox.)
 The `/api/v1/poc/notes` routes are a

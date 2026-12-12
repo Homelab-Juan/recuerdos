@@ -148,6 +148,10 @@ and of exports. Records without provenance do not exist in v1.
   projections (SECURITY §8), including provenance fields, in a documented
   open format (CSV/JSON *proposed*, U-26). Exports never contain password
   hashes, session/invite tokens, or other principals' private data.
+  *M8:* no export endpoint is implemented yet; a future export must
+  reuse the ADR 0010 projections (including single-leg plain
+  inflow/outflow) and pass two-principal privacy tests before being
+  enabled — unimplemented, not proven safe.
 - Backups are complete-system (DB + config needed to restore service),
   on separate storage, access-controlled, restore-drill-verified
   (DEPLOYMENT_AND_OPERATIONS). A backup that has never been restored is

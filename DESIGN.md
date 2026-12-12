@@ -55,10 +55,13 @@
   accessibility and greyscale printing).
 - The **other member** never sees private names, badges, counts, or
   placeholders: a shared-side cross-visibility transfer leg renders as an
-  ordinary shared transfer movement ("Transfer" + the shared account),
-  with **no** "to a private account" text, lock icon implying a hidden
-  counterpart, or redacted row (SECURITY §4.2). Absence in the data must
-  become absence in the UI — the component receives only authorized DTOs.
+  ordinary shared inflow/outflow (amount/date/description of the shared
+  leg only), with **no** "Transfer" badge, "to a private account" text,
+  lock icon implying a hidden counterpart, or redacted row
+  (SECURITY §4.2, resolved in M8/ADR 0010: the "Transfer" badge with
+  counterpart name is shown only to viewers who see both legs).
+  Absence in the data must become absence in the UI — the component
+  receives only authorized DTOs.
 - Transfer-creation UX warns the creator: "The other household member
   will see this shared-account movement (amount/date) but not the private
   destination. Avoid identifying details in the shared description."
