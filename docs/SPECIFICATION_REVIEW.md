@@ -181,6 +181,31 @@ All other U-items are unchanged (U-3 budgets deferred; U-20/U-21 gate
 their milestones). The finance-specific real-iPhone runbook remains
 **NOT RUN — owner verification required** (ADR 0011 D10).
 
+## 3e. M10.0 addendum (2026-12-12) — training domain discovery (no implementation)
+
+M10.0 renames Roadmap Milestone 8 from "GMVoice integration" to
+**Training domain & Speediance data acquisition** and audits GMVoice
+`main` @ `0f23661` plus the `labatt/speediance-smartgym-workout-manager`
+reference project. Full record:
+[training-domain-discovery.md](training-domain-discovery.md); contract
+outcome: INTEGRATIONS §7. No ADR is opened — the architecture is
+*Proposed* pending U-29 and live-account verification V1/V2. No U-item
+is closed; U-21 is refined (mapping stays owner-confirmed-explicit;
+GMVoice has no service credential today) and U-22 gains a proposed
+default (local tombstone override, never silent resync) awaiting owner
+confirmation. New items:
+
+| ID | Decision | Proposal in discovery | Blocks |
+|---|---|---|---|
+| U-29 | Acquisition path: (A) narrow GMVoice read-only history API vs (B) independent Recuerdos Speediance connector | A preferred (§5.1 conditions incl. V2 login-slot verification); B fully designed fallback; C rejected, D manual-only | Milestone 8 implementation + ADR |
+| U-30 | GMVoice→Recuerdos service credential + contract versioning shape | Dedicated revocable hash-stored token bound to mapped user; pinned `v1`; fail closed on unknown major | Option A |
+| U-31 | Canonical load representation (milli-units vs decimal string) + account-unit confirmation (V1) | Integer milli-units of canonical unit, original account-unit value retained as provenance | Training schema (Milestone 8) |
+| U-32 | Per-rep telemetry persistence timing | v1 on-demand/fetch-by-detail; stored series in v1.1 | Telemetry charts |
+| U-33 | Phone-health imports & manual type-10 inclusion | Exclude health imports from Training v1; ingest type-10 as exercise-less sessions | Ingestion rules (Milestone 8) |
+
+All other U-items are unchanged (U-20 gates the AI milestone, which
+remains dependent on training-domain readiness per ROADMAP).
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing
