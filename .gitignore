@@ -35,6 +35,8 @@ coverage/
 # Playwright output
 web/test-results/
 web/playwright-report/
+# Playwright MCP snapshots/console logs (opencode.json mcp.servers.playwright)
+/.playwright-mcp/
 
 # Generated web build copied into the Go embed dir (make static-sync);
 /web/dist is ignored above, this keeps only the placeholder file.
