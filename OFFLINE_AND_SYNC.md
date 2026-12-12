@@ -117,9 +117,13 @@ authenticated data is never cached by the SW (implemented rule in
 - **Stable collection IDs** are part of the on-device format (PoC:
   `poc-notes`, registry key `pocNotes`, mutation fn `createPocNote`,
   `schemaVersion: 1` — `web/src/poc/namespaces.ts`, pinned by unit test).
-  Production collections get their own stable IDs (e.g. `transactions`,
-  `accounts`) under the same discipline: **renaming an ID, registry key,
-  or mutation function name without a migration orphans users' persisted
+  Production finance IDs (pinned by unit test, ADR 0011 D9):
+  `recuerdos-finance-accounts-v1`, `...-transactions-v1`,
+  `...-categories-v1`, `...-payees-v1` (schema v2), executor registry
+  key `financeTransactions`, mutation functions `createFinanceTransaction`,
+  `updateFinanceTransaction`, `voidFinanceTransaction`,
+  `createFinanceTransfer`. **Renaming an ID, registry key, or mutation
+  function name without a migration orphans users' persisted
   rows/outbox entries.**
 - Wrap query collections in `persistedCollectionOptions` with
   `initialRender: { strategy: 'network-first', networkTimeoutMs }`
@@ -131,12 +135,17 @@ authenticated data is never cached by the SW (implemented rule in
   Outbox entries are versioned by their mutation-fn name + payload shape;
   a payload-shape change needs an outbox migration or a drain-before-
   upgrade procedure — specified at implementation, never improvised.
-- **Bounded working sets:** persisted collections are eager but
-  **server-bounded per principal** (PoC: per-principal list). Production
-  bounds (e.g. recent-N transactions + all accounts/categories) are a
-  finance-core design decision (U-18); all-spouse-household history must
-  not be bulk-downloaded by default. Pagination (§API_CONTRACT 1.4) and
-  on-demand detail fetch complement the bounded set.
+- **Bounded working sets (implemented, ADR 0011 D5 closing U-18):**
+  persisted collections are eager but **server-bounded per principal**:
+  all visible accounts (incl. archived via the existing flag), all
+  shared categories/groups, shared + caller-owned private payees, and
+  the **200 most recent transactions** (`limit=200`, server order).
+  When the transactions response carries `nextCursor`, the UI states
+  older history needs connectivity; absence from the cached 200 is
+  never presented as non-existence, and summaries are the last
+  successful *server* values (period + sync timestamp persisted
+  per-principal, labelled stale offline) — never aggregates computed
+  from the cached subset.
 
 ## 5. Mutations: outbox, idempotency, reconciliation
 
@@ -186,8 +195,8 @@ never delivers as bob). Production namespaces derive from the **server-
 authenticated user ID**, never from a client-claimed or header-claimed
 principal.
 
-**Logout with pending offline financial operations — policy (proposed,
-U-19 for owner confirmation):**
+**Logout with pending offline financial operations — implemented
+policy (ADR 0011 D8, U-19 closed; no "leave queued" option):**
 
 1. If pending count > 0, logout is **blocked by a confirmation flow**
    showing the count and offering: (a) **Sync now / stay logged in**
@@ -204,9 +213,13 @@ U-19 for owner confirmation):**
    change the old executor is disposed before the new one initializes;
    namespaces are never reused across principals.
 3. If connectivity prevents (a), repeated choice is forced between (b)
-   and (c) — there is no fourth, silent path. `U-19`: whether (c) should
-   exist at all on a shared household device is the owner's call; the
-   safe default if undecided is (a)/(b) only.
+   and staying logged in — there is no fourth, silent path. Option (c)
+   ("leave queued on this device") is **not offered** (ADR 0011 D8);
+   queue survival across crashes/session expiry is an internal
+   recovery property, not a logout feature. Discard uses the
+   executor's supported `clearOutbox` (verified in
+   `@tanstack/offline-transactions` 1.2.1); if it were unavailable,
+   logout would fail closed rather than delete raw IndexedDB rows.
 
 Account switch = logout + login as the other member; the same flow
 applies, and the incoming user's namespaces are entirely separate.
@@ -236,12 +249,19 @@ invalidation hints; clients respond by refetching affected collections
 after offline periods and `Last-Event-ID` gaps — clients refetch the
 bounded working set unconditionally (no replay guarantee in v1). Events
 never carry private content or counterpart IDs, so a hint can never be a
-leak channel even if misdelivered.
+leak channel even if misdelivered. **M9 status:** SSE remains
+unimplemented; the unconditional refetch on `online` /
+`visibilitychange`→visible *is* implemented in the finance panel.
 
 ## 10. Storage failure and eviction
 
 - Init failure of OPFS or outbox storage ⇒ hard, visible degradation:
-  banner + disabled mutations (§5). Never fake durability.
+  banner + disabled mutations (§5). Never fake durability. (Finance
+  runtime requests `navigator.storage.persist()` opportunistically at
+  init; a grant is diagnostics, not an eviction guarantee. Note the
+  wa-sqlite CoopSyncVFS rejects OPFS database names above ~56 chars —
+  finance falls back from the 95-char legacy scoped name to a 44-char
+  hashed name; see `scopedShortDatabaseName`.)
 - Browsers may evict OPFS/IndexedDB under storage pressure, especially
   non-installed PWAs; iOS behaviour is *unverified* (§2.5). Mitigations
   to specify at finance-core: `navigator.storage.persist()` request where
@@ -263,3 +283,9 @@ interruption recovery PASS on a real iPhone (owner-executed,
 server-corroborated); offline-edit descoped to finance-core by owner
 decision; storage failure/eviction remains an accepted limitation. See
 [docs/poc/ios-validation-report.md](docs/poc/ios-validation-report.md).
+**M9 (2026-12-12):** finance offline workflows are implemented and
+desktop-Chromium-verified (Go replay suites + 7-test Playwright
+offline-finance suite, CI job added). The finance-specific iPhone
+runbook ([docs/poc/ios-finance-validation-runbook.md](docs/poc/ios-finance-validation-runbook.md))
+is **NOT RUN — owner verification required**; M5's PoC PASS does not
+cover finance edit/void/transfer on iOS.

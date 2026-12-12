@@ -82,6 +82,9 @@ Every data surface handles, at minimum:
 | Offline / pending sync | The PoC-derived vocabulary is normative: *saved on this device (queued)* → *syncing* → *synchronized*; conflicts and failures are first-class badges with resolution actions (OFFLINE §§5–6). Pending state is leader-local — tabs must not imply cross-tab pending visibility (OFFLINE_AND_SYNC §2.2) |
 | Storage unavailable | Blocking banner + disabled mutations with the PoC wording pattern ("Offline storage unavailable — changes will NOT be saved durably", OFFLINE §5) |
 | Session expired/revoked | Calm re-login flow that preserves the work-in-progress form where safe, and re-applies the logout-with-pending policy (OFFLINE §7) — never a silent discard or cross-user replay |
+| Offline pending (M9 implemented) | Rows queued offline carry a text "Pending sync" badge (never colour alone); header shows queued count + connectivity; totals are labelled with their last-sync time and "may be stale"; queued changes are explicitly *not* included in totals until synchronized |
+| Conflict (M9 implemented) | Red conflict card showing your intended values vs the current server version (fetched via the authorized endpoint), with Discard / Re-apply-on-latest-revision actions; never a silent overwrite |
+| Logout with pending (M9 implemented) | Online: sync-now/stay modal (logout blocked). Offline: discard modal listing count + operation types with two-step confirmation. No "leave queued" option |
 
 ## 6. Forms and transaction entry
 

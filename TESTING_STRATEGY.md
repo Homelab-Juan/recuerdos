@@ -27,6 +27,23 @@
   extended two-user Playwright finance e2e asserting raw network
   bodies (differential snapshots, hidden≡missing, single-leg
   income/expense, private→private invisibility).
+- **M9 offline coverage (implemented):** `finance/idempotency_test.go`
+  (update/void replay incl. replay-after-later-change and
+  replay-after-void, stale-vs-replay ordering, key reuse, missing key,
+  transfer-leg replay, HTTP replay headers, per-principal scoping,
+  hidden≡missing byte identity — run under `-race` with the finance
+  suite), web unit tests (`finance/outbox.test.ts`: stable names/
+  namespaces incl. the ≤56-char OPFS fallback name, retry
+  classification table), and `web/e2e/offline-finance.spec.ts` (7 tests:
+  offline create + restart exactly-once; response-loss replay for
+  create/update/void via transport abort after server commit;
+  offline-edit conflict discard + re-apply; offline atomic transfer +
+  raw ADR 0010 bob projections + API combo matrix; principal isolation
+  + logout policy incl. namespace disjointness; multi-tab leader-local
+  pending/follower-refusal/convergence; storage startup + runtime
+  failure truthfulness) wired as `make offline-finance-e2e` and a CI
+  job. Real-iPhone finance cases remain **NOT RUN** (owner runbook:
+  `docs/poc/ios-finance-validation-runbook.md`).
 - M6 auth coverage (implemented): Argon2id hash/verify/rehash; generic
   credential errors; rate limiting; session create/rotate/idle+absolute
   expiry/revoke/logout/restart durability; CSRF + Origin enforcement;
