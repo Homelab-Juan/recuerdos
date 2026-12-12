@@ -16,7 +16,11 @@ data/
 *.db-shm
 
 # Tooling state
-.codegraph/*.pid
+# CodeGraph runtime files (daemon.pid, writer.pid, daemon.sock, local DBs)
+# are never tracked. PIDs were accidentally tracked in 14dec653 and untracked
+# in 76aeedfd; ignoring only *.pid left daemon.sock / future runtime files
+# uncovered, so the whole working directory is ignored.
+/.codegraph/
 .DS_Store
 
 # Env files (keep .env.example)
