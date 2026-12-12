@@ -1,0 +1,117 @@
+# Testing strategy
+
+- **Status:** layers *Accepted*; suites beyond today's code are
+  *Proposed* and gate their milestones. Rule zero (AGENTS.md §8): report
+  exactly what ran; a green typecheck is not a test; never claim unrun
+  tests passed.
+- Today's verified baseline (2026-12-12): Go unit/integration tests for
+  PoC notes + SQLite store + API placeholders (`server/internal/..._test.go`),
+  web unit tests (`web/src/**/*.test.ts`, incl. namespace pinning and
+  retry classification), slice-2 Playwright e2e (5/5 at slice 2), and
+  `make check` / `make cross` / `make litestream-poc`. CI
+  (`.github/workflows/ci.yml`) runs web typecheck/lint/test/build, the
+  PoC e2e job, and Go vet/test + amd64/arm64 CGO-free builds on push/PR.
+
+## 1. Layers
+
+| Layer | Scope | Gate for |
+|---|---|---|
+| Go unit tests | Domain rules, fingerprint/idempotency logic, money/date helpers, projection logic (§3) | Every server change |
+| Go integration tests (real SQLite, temp dirs) | Repositories, migrations, PRAGMA policy, atomic idempotency commit, WAL restart durability | Every server/DB change |
+| HTTP/API tests (`httptest`) | Status/code mapping, error shape, authz (401/404 existence-hiding), CSRF, revision conflicts | Every endpoint |
+| Web unit tests (Vitest) | Namespace/ID pinning, retry classification, amount parsing per currency exponent, scope-projection rendering helpers | Every web change |
+| Browser E2E (Playwright, prod build + Go binary) | Offline queue → reload → exactly-once delivery; principal isolation; multi-tab; SW offline boot (slice-2 patterns generalized to finance) | Offline/finance milestones |
+| Device tests | Real iOS Safari/Home Screen PWA (OPFS, SW, outbox, eviction) | **Milestone 3 gate** — manual checklist, recorded evidence |
+| Build tests | CGO-free linux/amd64 + linux/arm64 builds (CI); arm64 *runtime* on target-class hardware when available | Every release candidate |
+| Backup/restore tests | Litestream file-replica demonstrator → in-cluster drill (verify, integrity, smoke) | Ops milestone + every migration-bearing release |
+
+## 2. Mandatory acceptance tests (by invariant)
+
+Each maps to DOMAIN_MODEL §6 / SECURITY §10; all are release blockers for
+the milestone that introduces the capability.
+
+1. **Cross-user privacy (T-1):** two principals seeded with shared +
+   private accounts; B's list/detail/search/aggregate/export/SSE/AI-tool
+   views contain **zero** A-private records, IDs, names, or balances —
+   asserted at HTTP level, not by inspecting client filtering.
+2. **Transfer visibility (all four cases, SECURITY §4):** shared→shared
+   (both see both), shared→private and private→shared (other member sees
+   exactly one leg, DTO has no counterpart fields — field-absence
+   asserted), private→private (other sees nothing). Plus: aggregates
+   exclude the hidden leg for the other member; creation into another's
+   private account is rejected atomically.
+3. **Existence hiding:** B requesting A's private IDs gets byte-identical
+   `404` shape as nonexistent IDs (including error `code`).
+4. **Membership revocation:** revoked user's live session fails
+   immediately (API + SSE reconnect + queued outbox delivery rejected);
+   remaining member unaffected.
+5. **Idempotency:** same key+payload replays (one record), same
+   key+different payload `409`, ID collision under new key `409`,
+   replay works across process restart on SQLite (generalizes slice-3
+   contract tests).
+6. **Optimistic concurrency:** stale `expectedRevision` ⇒ `409
+   record_conflict` with no partial write; two-tab edit race surfaces a
+   conflict UI state, never silent overwrite.
+7. **Money/date:** amount parsing/formatting for exponents 0/2/3;
+   split-sum invariant; transaction_date vs created_at separation;
+   period bucketing across DST in the household timezone.
+8. **Scope consistency:** shared transaction referencing private
+   category/payee/tag is rejected; private→private transfer across
+   *different* owners is rejected.
+9. **Offline lifecycle:** offline create → browser restart → still
+   queued → online → exactly-once server apply; server-applies-but-
+   response-dropped → retry replays without duplication; storage-init
+   failure → mutations disabled with the unavailable banner (never fake
+   durability); logout-with-pending policy flows (sync-now, explicit
+   discard, no cross-user replay) per OFFLINE §7; account switch never
+   delivers the previous principal's queue.
+10. **Multi-tab:** collection coordinator convergence; pending state
+    leader-local (asserted, OFFLINE_AND_SYNC §2.2); relaunch-as-leader restores
+    outbox. Follower-promotion timing is *observed and recorded*, not
+    asserted as a pass criterion until upstream behaviour is pinned.
+11. **Security:** CSRF token required on mutations (missing/wrong ⇒
+    rejected); session cookie attributes (`HttpOnly; Secure; SameSite`)
+    asserted; `X-Poc-Principal` without session grants nothing on every
+    route (production-mode server test); login throttling/generic-error
+    behaviour; CSP headers present incl. `wasm-unsafe-eval` without
+    `unsafe-eval`; no sensitive payloads in logs (log-capture assertion
+    on representative flows).
+12. **AI boundaries (when AI lands):** tool results for B contain no
+    A-private data; external provider unreachable without config+consent;
+    model output failing schema ⇒ error state, no mutation applied.
+13. **Integrations (when GMVoice lands):** idempotent re-import, cursor
+    resume after crash mid-batch, tombstone application, unit/timezone
+    normalization fixtures recorded from the real API.
+14. **Backup/restore:** `make litestream-poc` stays green; in-cluster
+    drill (restore → integrity_check → boot → smoke) recorded per drill.
+
+## 3. Regression tests for known RC/PoC behaviours (must not regress silently)
+
+- Fire-and-forget refetch after ack — a restored-outbox e2e that would
+  deadlock if `mutationFn` awaited refetch (OFFLINE §2.1).
+- Stable-name pinning: collection IDs, registry keys, mutation fn names,
+  OPFS/IndexedDB namespace formats (slice-2 `namespaces.test.ts` pattern).
+- SW precache of wasm/worker/lazy chunks (offline cold boot e2e).
+- CSP `wasm-unsafe-eval` requirement (build/e2e boot assertion).
+- Retry classification table (409/422 permanent; 408/429/5xx transient).
+- Goose/sqlite/libc version-set build (CI arm64+amd64 builds).
+
+## 4. Environments and honest reporting
+
+- CI (GitHub Actions, `.github/workflows/ci.yml`): web job, PoC-e2e job,
+  server job (vet/test/both-arch builds) — plus the `docs` job validating
+  internal Markdown links (`make docs-check`, `scripts/check_docs.py`).
+- Local: `make check` (typecheck/lint/web tests+build, Go vet/tests),
+  `make poc-e2e`, `make cross`, `make litestream-poc`.
+- **Not in CI and never claimed as such:** real iOS devices, arm64
+  runtime, Kubernetes, real Litestream backends, external providers.
+  Milestone reports must list these as *not run* with reasons (AGENTS.md
+  §§8, 11) until their gates run them.
+
+## 5. Test-data rules
+
+Tests seed principals through the same bootstrap/invite seams as
+production (no header-trusted shortcuts in product code paths; test-only
+principal injection happens at the AUTH §4 seam). Fixtures use obviously
+fake amounts/names. No test may read or assert another principal's
+private payload *content* beyond proving its absence.

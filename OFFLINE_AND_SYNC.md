@@ -1,0 +1,219 @@
+# Offline and sync
+
+- **Status:** architecture *Accepted* (ADR 0002/0003/0008) on the basis of
+  the slice-2 desktop-Chrome PoC; production finance behaviour is
+  *Proposed* here and gated on Milestone 3 (real iOS validation). This
+  document separates **verified PoC findings** (§2, evidence:
+  [docs/poc/slice2-tanstack-report.md](docs/poc/slice2-tanstack-report.md))
+  from the **intended production contract** (§§3–9). Nothing PoC-observed
+  on desktop Chrome is presented as an iOS guarantee.
+
+## 1. Client data architecture (verified package composition)
+
+TanStack DB is the primary client data layer. Pinned exactly in
+`web/package.json` / `web/package-lock.json` (verified 2026-12-12):
+
+| Package | Version | Role |
+|---|---|---|
+| `@tanstack/db` | 1.0.0-rc.1.8 | Core collections |
+| `@tanstack/react-db` | 1.0.0-rc.1.8 | React bindings |
+| `@tanstack/browser-db-sqlite-persistence` | 1.0.0-rc.1.8 | `persistedCollectionOptions`, `BrowserCollectionCoordinator`, OPFS open/persistence |
+| `@tanstack/query-db-collection` | 1.5.4 | Query Collection adapter (`queryCollectionOptions`) — **the** adapter package; there is no `@tanstack/query-collection-adapter` on npm (ADR 0001) |
+| `@tanstack/query-core` | 5.108.7 | Peer's QueryClient (`^5.90.15` peer of the adapter) |
+| `@tanstack/offline-transactions` | 1.2.1 | Durable outbox executor (`startOfflineExecutor`); RN peers are `optional`, not installed |
+| `@journeyapps/wa-sqlite` | 1.4.1 | WASM SQLite for OPFS; pinned to the persistence package's `^1.4.1` peer (latest 2.0.11 does not satisfy it) |
+
+RC packages are upgraded **only as a tested set** (AGENTS.md §3).
+
+## 2. Verified PoC findings (must be preserved, not smoothed over)
+
+Evidence: slice-2 report §§ Requirement results / Findings; Playwright
+1.66.0, system Chrome 159 desktop Linux, 5/5 e2e pass at slice 2.
+
+1. **Refetch deadlock on restored transactions.** Awaiting
+   `collection.utils.refetch()` inside `mutationFn` deadlocked a restored
+   outbox transaction (entry stuck `running` after a successful POST).
+   The shipped PoC pattern is **fire-and-forget refetch after server ack**
+   (`web/src/poc/store.ts`). Production mutation functions must keep this
+   shape and carry a regression test (TESTING_STRATEGY).
+2. **Pending optimistic state is leader-local.** Follower tabs do not show
+   another tab's unacknowledged optimistic rows; they appear after ack.
+   UX must never promise cross-tab visibility of pending state.
+3. **Follower promotion was not observed within 30 s** after leader close
+   in the tested Chrome build; a **relaunched tab becomes leader** and
+   restores the outbox (proven). Single-session tab handoff by promotion
+   is therefore *not* a current guarantee; upstream RC behaviour to
+   re-check at upgrade time.
+4. **`syncMode: 'on-demand'` is deliberately not used** as a certified
+   offline snapshot (official docs: "not yet a certified offline
+   snapshot"). The working set is eager and server-bounded.
+5. **iOS real-device testing has not been performed.** OPFS/wa-sqlite
+   under iOS Safari + Home Screen PWA (worker/wasm loading, suspension,
+   eviction, offline launch) is entirely unverified. Desktop evidence
+   does not transfer. **Offline reliability must not be treated as
+   complete until Milestone 3 passes.**
+6. CSP must keep `'wasm-unsafe-eval'` (wa-sqlite compilation) without
+   `unsafe-eval`; the service worker must precache JS-referenced
+   wasm/worker/lazy chunks, not only the shell (`web/public/sw.js` —
+   the same rule applies to production SW design).
+
+## 3. Two stores, two coordinators (production contract)
+
+| Concern | Mechanism (verified) |
+|---|---|
+| Synced collection rows | OPFS-backed browser SQLite via `@tanstack/browser-db-sqlite-persistence` + `@journeyapps/wa-sqlite` (`openBrowserWASQLiteOPFSDatabase`, `createBrowserWASQLitePersistence`) |
+| Pending mutations (outbox) | **Separate IndexedDB** store via `@tanstack/offline-transactions` custom storage adapter |
+| Multi-tab, collection rows | `BrowserCollectionCoordinator` (Web Locks + BroadcastChannel) |
+| Multi-tab, outbox | The executor's **own leader election**, independent of the coordinator |
+
+These are deliberately separate subsystems with separate failure modes.
+Never assume one coordinator covers both (ADR 0001/0003). The service
+worker caches **only the app shell/assets**; `/api/` is network-only and
+authenticated data is never cached by the SW (implemented rule in
+`sw.js`, retained).
+
+## 4. Collections, stable IDs, schema migration
+
+- **Stable collection IDs** are part of the on-device format (PoC:
+  `poc-notes`, registry key `pocNotes`, mutation fn `createPocNote`,
+  `schemaVersion: 1` — `web/src/poc/namespaces.ts`, pinned by unit test).
+  Production collections get their own stable IDs (e.g. `transactions`,
+  `accounts`) under the same discipline: **renaming an ID, registry key,
+  or mutation function name without a migration orphans users' persisted
+  rows/outbox entries.**
+- Wrap query collections in `persistedCollectionOptions` with
+  `initialRender: { strategy: 'network-first', networkTimeoutMs }`
+  (PoC value 2 000 ms) so restored rows render promptly offline while an
+  empty restore waits for network instead of showing a fake empty state.
+- **Schema versioning:** bump `schemaVersion` when the stored row format
+  changes. Per the PoC contract, synced collections reset persisted rows
+  and resync from the server on a version bump; the outbox is unaffected.
+  Outbox entries are versioned by their mutation-fn name + payload shape;
+  a payload-shape change needs an outbox migration or a drain-before-
+  upgrade procedure — specified at implementation, never improvised.
+- **Bounded working sets:** persisted collections are eager but
+  **server-bounded per principal** (PoC: per-principal list). Production
+  bounds (e.g. recent-N transactions + all accounts/categories) are a
+  finance-core design decision (U-18); all-spouse-household history must
+  not be bulk-downloaded by default. Pagination (§API_CONTRACT 1.4) and
+  on-demand detail fetch complement the bounded set.
+
+## 5. Mutations: outbox, idempotency, reconciliation
+
+- A user action creates an offline action (`createOfflineAction`):
+  optimistic insert/update into the collection **and** a durable outbox
+  entry. The UI may claim "queued/offline-saved" **only after** the
+  executor acknowledges outbox persistence; if storage init fails, show
+  "Offline storage unavailable — changes will NOT be saved durably" and
+  disable the form (PoC-proven behaviour, requirement 10).
+- The leader tab's executor delivers entries with the stable
+  `Idempotency-Key` header to the Go API; the server replies per
+  API_CONTRACT §1.5 (atomic commit + replay semantics). Retries keep the
+  same key; exponential backoff (PoC: to ~60 s cap, `retryCount` persists
+  across restarts — post-reconnect delivery can legitimately take a
+  minute; production keeps this truthful-UI property).
+- **Retry classification (PoC-proven pattern, generalized):** transient =
+  network error, 408, 429, 5xx → keep entry, retry. Permanent =
+  409 (idempotency reuse / ID conflict / record conflict), 422
+  validation, and other 4xx (401/403/404 per PoC rule) → `NonRetriableError`,
+  entry surfaced to the user as failed/conflicted, never retried silently
+  and never dropped silently. 401 handling in production interacts with
+  logout policy §7.
+- **Optimistic reconciliation:** on ack, the server's canonical
+  representation wins; the client refetches **fire-and-forget after ack**
+  (§2.1), then drops optimistic state. Server `createdAt`/revision are
+  authoritative over device-clock hints.
+
+## 6. Conflicts
+
+- Financial edits/deletes carry `expectedRevision` (API_CONTRACT §1.6).
+  A stale revision ⇒ `409 record_conflict`: the outbox entry is parked as
+  a **visible conflict** (both versions shown where the viewer is
+  authorized for both), and resolution is an explicit user act
+  (re-apply mine on top of current, or discard mine). **No silent
+  last-write-wins, for finance or any record.**
+- Creates colliding on ID ⇒ `409` surfaced the same way.
+- Multi-tab: pending state is leader-local (§2.2); after ack/refetch all
+  tabs converge via the collection coordinator + SSE invalidation (§9).
+  Followers must never deliver another tab's outbox entries.
+
+## 7. Principal scoping, logout, and account switching (policy)
+
+Every durable browser namespace embeds the authenticated principal:
+OPFS file, coordinator name, IndexedDB outbox DB (PoC: `recuerdos-poc-<principal>.sqlite`,
+`recuerdos-poc-outbox-<principal>`; e2e-proven isolation: alice's queue
+never delivers as bob). Production namespaces derive from the **server-
+authenticated user ID**, never from a client-claimed or header-claimed
+principal.
+
+**Logout with pending offline financial operations — policy (proposed,
+U-19 for owner confirmation):**
+
+1. If pending count > 0, logout is **blocked by a confirmation flow**
+   showing the count and offering: (a) **Sync now / stay logged in**
+   (default, recommended), (b) **Discard pending operations explicitly**
+   (typed/per-item confirm; recorded as a local audit event with count
+   and operation summaries — payloads must not be sent to a server the
+   user is leaving under a different principal), or (c) **Leave queued
+   on this device for the same user** — offers the choice *only* with a
+   warning that the queued data remains on this device (see §8) and
+   will deliver only when the **same user** logs in again on this
+   browser profile.
+2. The system **must not silently lose** pending operations and **must
+   never replay them under another user's session.** On any principal
+   change the old executor is disposed before the new one initializes;
+   namespaces are never reused across principals.
+3. If connectivity prevents (a), repeated choice is forced between (b)
+   and (c) — there is no fourth, silent path. `U-19`: whether (c) should
+   exist at all on a shared household device is the owner's call; the
+   safe default if undecided is (a)/(b) only.
+
+Account switch = logout + login as the other member; the same flow
+applies, and the incoming user's namespaces are entirely separate.
+
+## 8. Local cache confidentiality — the honest boundary
+
+Browser-local databases (OPFS SQLite, IndexedDB outbox) are **not an
+encrypted vault.** Anyone with access to this browser profile/device may
+be able to read them. Therefore:
+
+- Local cache confidentiality must never be confused with server
+  authorization: the server enforces visibility even if a device is
+  shared or copied (SECURITY §10.5).
+- Minimize what persists locally: only the principal's authorized,
+  bounded working set; no secrets/tokens in OPFS/IndexedDB beyond what
+  the executor inherently stores; no model weights/secrets per the state
+  ownership table in ARCHITECTURE.
+- Logout policy §7 and "clear local data" controls are usability
+  measures, not confidentiality guarantees. Document this in the UI
+  (DESIGN) without alarming theatre.
+
+## 9. SSE integration and cache invalidation (proposed)
+
+SSE (`GET /api/v1/events`, API_CONTRACT §4) sends authorized-scope
+invalidation hints; clients respond by refetching affected collections
+(never by trusting event payloads as data). On (re)connect — including
+after offline periods and `Last-Event-ID` gaps — clients refetch the
+bounded working set unconditionally (no replay guarantee in v1). Events
+never carry private content or counterpart IDs, so a hint can never be a
+leak channel even if misdelivered.
+
+## 10. Storage failure and eviction
+
+- Init failure of OPFS or outbox storage ⇒ hard, visible degradation:
+  banner + disabled mutations (§5). Never fake durability.
+- Browsers may evict OPFS/IndexedDB under storage pressure, especially
+  non-installed PWAs; iOS behaviour is *unverified* (§2.5). Mitigations
+  to specify at finance-core: `navigator.storage.persist()` request where
+  supported, quota/size diagnostics, and a "storage evicted — resyncing"
+  recovery state that re-downloads the bounded set and **reports any
+  pending operations that were lost with the eviction as data loss**
+  (they cannot be recovered client-side; the truthful-UI rule applies).
+  Server data is unaffected by client eviction.
+
+## 11. What is *not* claimed
+
+Multi-tab follower promotion timing, iOS behaviour, storage-eviction
+survival, and any production latency/throughput figures are **unverified**.
+Milestone 3 (iOS device validation) and the finance-core offline tests
+(TESTING_STRATEGY) are the gates that convert this contract into evidence.

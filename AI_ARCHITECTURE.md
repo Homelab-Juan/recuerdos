@@ -1,0 +1,138 @@
+# AI architecture
+
+- **Status:** *Proposed*. No AI code, provider, model, or dependency exists
+  in the repository today (verified: `web/package.json`, `server/go.mod`
+  contain no AI packages). This document fixes the boundaries so a future
+  AI milestone cannot accidentally widen data access.
+- Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
+  §§7, 10 (AI inherits visibility; never bypasses it),
+  [DOMAIN_MODEL.md](DOMAIN_MODEL.md) §5.3 (AiInsight provenance),
+  [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md) (training consent default-off).
+
+## 1. Principles
+
+1. **AI is optional and subordinate.** Every number the UI shows as fact
+   comes from deterministic server computation. The model narrates,
+   explains, and drafts — it never becomes the ledger.
+2. **No arbitrary SQL, ever.** Models never compose or execute SQL (or any
+   query language) and never receive database credentials, file paths, or
+   raw table access (AGENTS.md §2.7).
+3. **Authorization precedes context.** Context assembly runs server-side
+   through the same visibility/scope machinery as API queries
+   (SECURITY §3). If a principal cannot read a record via the API, the
+   model cannot receive it via a tool.
+4. **Consent precedes egress.** Data leaving the homelab to an external
+   provider requires operator configuration *and* the requesting user's
+   explicit consent for that data scope (§4).
+5. **Provenance or it didn't happen.** Answers that cite financial/health
+   facts carry structured references to the records/tools that produced
+   them (DOMAIN_MODEL §5.3); uncited quantitative claims are a defect.
+
+## 2. Provider classes (one adapter contract, three deployments)
+
+| Class | Where inference runs | Data egress | Status |
+|---|---|---|---|
+| Local browser inference | On-device (WebGPU/WASM runtimes — candidates only, none selected) | None (data never leaves device) | Future; capability-gated by device/browser (esp. iOS) |
+| Local homelab inference | A model server on the household LAN (operator-configured endpoint) | LAN only | Future; endpoint/config *Unresolved* (U-20) |
+| External providers | Third-party API | **Consent-gated egress of authorized scope** | Future; no provider selected |
+
+All three sit behind one server-side **provider adapter interface**
+(capability negotiation §3). The browser never calls a provider directly
+with credentials: API keys live server-side, calls are attributed to a
+principal + consent record, and egress is auditable. (Browser inference
+is the exception by definition — there the *model*, not data egress, is
+local; credentials still never ship to the client.)
+
+## 3. Provider adapters and capability negotiation
+
+Adapter capabilities (negotiated per provider/config, cached server-side):
+
+- `chat` (plain completion), `toolCalling` (typed tool invocation),
+  `structuredOutput` (schema-constrained JSON), `maxContextTokens`,
+  `vision` (future; attachments analysis — not v1), `streaming`.
+
+The orchestration layer picks the cheapest sufficient provider *the user
+has consented to for the requested scope* and degrades honestly:
+no tool calling ⇒ deterministic tool results are pre-fetched by the
+server and injected as context instead of model-invoked tools; no
+structured output ⇒ server-side schema validation + repair/retry policy,
+and free-text fallbacks are labelled unvalidated. Capability absence is
+surfaced in UI, never papered over by sending raw data instead.
+
+## 4. Consent and data disclosure
+
+- Consent is **per provider × per data scope** (e.g. "shared finance
+  summaries", "my private finance", "my health"), granted by the user
+  whose data it is (both members must consent for shared-scope egress;
+  either member's private scope needs only theirs). Default: **no egress**.
+- Before first egress (and whenever scope/provider changes) the UI shows
+  exactly what categories/aggregates will be sent. Raw transaction dumps
+  to external providers are discouraged by design: prefer server-computed
+  aggregates/citations as context.
+- Consent revocation stops new egress immediately; already-sent prompts
+  are outside retrieval (disclosed in UI text at consent time).
+- Local-browser and local-homelab providers need no egress consent but
+  still require the scope rules of §5 (a local model can still leak
+  across principals if context assembly is sloppy — it must not be).
+
+## 5. Context assembly and deterministic tools
+
+The model receives two kinds of input, both built server-side:
+
+1. **Deterministic tool results** — typed, authorized functions, e.g.
+   (proposed names): `getAccountBalances(scope)`,
+   `listTransactions(filter, scope)`, `spendingByCategory(period, scope)`,
+   `cashflowSeries(period, scope)`, `listWorkouts(user, range)`,
+   `healthTrend(kind, range, user)`. Each tool enforces §3/SECURITY
+   scoping internally, returns bounded structured data, and records the
+   source references it touched. **All arithmetic lives in tools/server
+   code** — the model may format totals it was given; it must not invent
+   or recompute them in prose arithmetic.
+2. **Bounded conversational context** — the user's question, prior
+   turns within the same consented scope, and tool results. Context is
+   assembled fresh per request from the principal's current rights
+   (membership revoked mid-conversation ⇒ next request re-scopes).
+
+Tools are read-only in v1. Any future write-capable tool (e.g. "draft a
+transaction") must produce a **proposal** the user confirms through the
+normal offline-mutation path — models never mutate directly.
+
+## 6. Structured responses, provenance, errors
+
+- Responses that feed UI facts or saved insights must validate against a
+  JSON schema (adapter `structuredOutput` where available); failures
+  follow a bounded repair/retry policy, then an honest error state.
+- Every quantitative claim in a saved `AiInsight` carries `source_refs`
+  (entity IDs + tool names + scope digest, DOMAIN_MODEL §5.3). Ephemeral
+  chat answers show citations inline where the provider/UI supports it.
+- **Model limitations are stated in-product:** hallucination risk,
+  staleness (context is a snapshot), and "not financial/medical advice"
+  labelling, especially for health. Errors (provider down, timeout,
+  rate-limit, refusal) degrade to deterministic features — the app must
+  remain fully usable with AI disabled entirely.
+- Cost/latency budgets and provider failover order are *Unresolved* (U-20)
+  until a provider is chosen; no budget is invented here.
+
+## 7. Future analytics (finance, workouts, health)
+
+The same tool/consent/provenance machinery extends by domain: finance
+trends/anomaly narration first, then workout summaries (over GMVoice-
+normalized data), then health trends (over canonical-unit measurements).
+**Explicitly out of scope for the initial AI implementation:** fine-tuning,
+embeddings, vector databases, RAG over raw documents, and any model
+infrastructure beyond calling a provider adapter. Attachments/vision and
+bank-statement parsing are future features requiring their own consent
+and accuracy gates.
+
+## 8. Security invariants specific to AI (release blockers)
+
+1. A tool result never contains data outside the requester's visible
+   scope; the transfer projection (SECURITY §4) applies inside tools too.
+2. External-provider requests are impossible without operator config +
+   current user consent for that scope; CSP `connect-src` exceptions, if
+   ever needed, are reviewed per SECURITY §6.
+3. Model output is untrusted: rendered as text, schema-validated where
+   factual, never executed as SQL/HTML/code, never auto-applied as a
+   mutation.
+4. Prompts/contexts containing private data are never logged
+   (SECURITY §8); provider-side retention is disclosed at consent time.

@@ -1,0 +1,263 @@
+# Security and privacy architecture
+
+This is a **critical** document. It defines the threat model, the
+authorization model, and the privacy invariants that every other document
+and every implementation must satisfy. Where another document and this one
+disagree on access, **this document wins** and the discrepancy is a bug to
+fix in the other document (tracked in
+[docs/SPECIFICATION_REVIEW.md](docs/SPECIFICATION_REVIEW.md)).
+
+Authorization is enforced **by the server on every request and every query
+path**. Frontend visibility filtering is presentation only and is never a
+security mechanism. The production server **must not trust the PoC
+`X-Poc-Principal` header** — it exists only behind `POC_DEV_MODE=1` in the
+demonstrator (`server/internal/pocnotes/http.go`) and must be absent from
+production builds/routes (see ADR 0006 and AUTHENTICATION_AND_SESSIONS §9).
+
+## 1. Protected assets
+
+In priority order: (1) private financial records, balances and metadata of
+each household member; (2) shared household financial records;
+(3) credentials, password hashes, session tokens, invite tokens;
+(4) health measurements and workout history; (5) AI prompts/contexts and
+insight provenance; (6) backups and exports; (7) audit trails.
+Availability matters, but a confidentiality failure between household
+members is a **release blocker**, not a severity-graded defect
+(AGENTS.md §8).
+
+## 2. Threat model
+
+| # | Threat | Mitigation (section) |
+|---|---|---|
+| T-1 | Household member B reads member A's private accounts/transactions/balances (the defining threat) | Server-side visibility derivation + scoped queries (§3–§4); two-principal tests (§9) |
+| T-2 | Shared↔private transfer leaks the private side (IDs, balance, metadata, timing beyond the agreed shared-leg disclosure) | Transfer projection (§4) |
+| T-3 | Revoked member retains access (stale session, cached data, SSE) | Per-request membership checks, session revocation (§5) |
+| T-4 | Credential theft / session hijack | HttpOnly Secure SameSite opaque sessions, rotation, expiry (§6; AUTH doc) |
+| T-5 | CSRF against same-origin mutations | SameSite + token/custom-header requirement (§6) |
+| T-6 | XSS exfiltrating browser-local caches/outbox | CSP (already: `script-src 'self' 'wasm-unsafe-eval'`, no `unsafe-eval` — proven necessary by slice 2), no `dangerouslySetInnerHTML` of user data, output encoding |
+| T-7 | Online password guessing / credential stuffing | Argon2id hashing, rate limiting + backoff, generic errors (AUTH doc) |
+| T-8 | Cross-user replay of a pending offline outbox (shared device) | Principal-scoped namespaces + logout policy (OFFLINE_AND_SYNC §7) |
+| T-9 | Backup/export theft reveals full DB incl. private data | Encrypted/access-controlled backup storage, authorized exports only (§8) |
+| T-10 | AI provider receives data beyond consent/scope, or model output widens access | Authorized tools only, consent-gated egress, provenance (§7; AI_ARCHITECTURE) |
+| T-11 | Sensitive data in logs/metrics/errors | Logging rules (§8) |
+| T-12 | Insider at the homelab (host/root compromise) | Out of scope for app-layer design; mitigated operationally (backups encrypted at rest on separate storage, secrets not in repo). A compromised host defeats this single-instance design and is documented as residual risk. |
+
+Non-threats (accepted): the other household member legitimately sees the
+shared leg of a cross-visibility transfer — amount, date, description of
+*that shared leg* — because it is a shared-account movement. That residual
+disclosure is inherent and specified in §4.3.
+
+## 3. Authorization model
+
+- **Principal** = authenticated user (server session). Every protected
+  handler resolves: user → current household membership (non-revoked) →
+  resource scope. No membership ⇒ no household data, regardless of IDs
+  presented.
+- **Visibility is derived server-side** from persisted account/scope
+  (DOMAIN_MODEL §3), never from caller-provided fields. A create/update
+  payload containing `visibility`, `owner_user_id`, `household_id`,
+  `created_by`, `revision` (other than the expected-revision concurrency
+  field), or balances is either rejected or ignored-and-overwritten
+  server-side — implementation must choose *reject* for visibility/owner
+  fields (proposed) and document it in the OpenAPI contract.
+- **Scoped queries, not load-and-redact.** Repositories must filter by the
+  principal's permitted account/scope set in SQL. Loading broad records
+  and redacting afterwards is forbidden (AGENTS.md §6): it leaks via
+  counts, aggregates, timing, and error paths even when the final DTO is
+  clean.
+- **Existence hiding:** requesting an ID the principal cannot see returns
+  the same response as a non-existent ID (`404` with the generic error
+  shape) — never `403`-vs-`404` oracle distinguishing "exists but private".
+- **Aggregates** (balances, totals, reports, search counts) are computed
+  over exactly the visible set. A shared total must never include a
+  private amount the viewer cannot see; a combined view for the owner
+  labels its scope.
+- **Every path is authorized:** list, detail, create, update, delete,
+  search, aggregates/reports, export, SSE subscription, attachments
+  (download and metadata), and AI tool/data routes. SSE events carry only
+  authorized-scope hints ([API_CONTRACT.md](API_CONTRACT.md)).
+
+### 3.1 Roles
+
+Only two roles exist in v1 (DOMAIN_MODEL §2): household **owner** and
+**member**. Their finance rights are identical per visibility; the owner
+additionally manages membership/invites and is the bootstrap-provisioned
+administrator. There is no support/admin impersonation, no read-everything
+operator role in the application layer.
+
+## 4. The shared/private transfer — rigorous specification
+
+Definitions: a transfer has two legs, each a transaction on its own
+account (DOMAIN_MODEL §4.4). Leg visibility = its account's visibility.
+The server stores the leg link (`transfer_link`) internally. **The link,
+both leg IDs as a pair, and the canonical `transfer_group_id` are only
+ever disclosed to a principal who can see both legs.** For a principal who
+sees exactly one leg, the DTO for that leg contains **no counterpart
+fields at all**: no counterpart account ID or name, no counterpart
+transaction ID, no `transfer_group_id`, no counterpart balance, currency
+(except what the visible leg itself carries), category, description, or
+timestamps. Absence — not a redacted placeholder — is the representation.
+
+| Case | Owner of private side sees | Other household member sees |
+|---|---|---|
+| shared → shared | both legs, linked, full detail | both legs, linked, full detail (both accounts are shared) |
+| shared → private | both legs linked; private leg full detail | **shared (source) leg only**, as an ordinary shared outflow, with no counterpart fields. No private account identity, ID, balance, or metadata. |
+| private → shared | both legs linked; private leg full detail | **shared (destination) leg only**, as an ordinary shared inflow, with no counterpart fields. |
+| private → private | both legs linked (only possible when both accounts belong to the same user; two members' private accounts cannot be transfer endpoints for each other — the creator must own both private accounts) | nothing |
+
+Rules that make this hold:
+
+1. **Creation:** creating a transfer requires write access to *both*
+   accounts (shared: member; private: owner). A member cannot create a
+   leg into/out of another member's private account; the server rejects
+   the whole transfer atomically.
+2. **Projection before serialization:** the transfer/link join happens
+   server-side; the per-principal projection above is applied before any
+   DTO, aggregate, export row, SSE hint, log line, or AI context is built.
+   The wire representation for the single-leg viewer is indistinguishable
+   in shape from a non-transfer shared income/expense of the same amount
+   (the leg keeps `type = transfer_leg` internally; on the wire to a
+   single-leg viewer it is presented as a plain inflow/outflow — exact
+   wire field is *Proposed* in API_CONTRACT and must not include a
+   "counterpart is private" flag, which would itself be metadata. The UI
+   label for such a leg for that viewer is neutral, e.g. "Transfer",
+   with no destination/source naming — see DESIGN.)
+3. **Aggregates:** shared balances/reports for the other member include
+   only the shared leg (which genuinely moves shared money). Household
+   net-worth figures shown to the other member exclude the private leg
+   entirely; figures shown to the owner may include both but must be
+   labelled by scope.
+4. **Edits/deletes:** editing or deleting one leg of a cross-visibility
+   transfer requires rights over that leg; the server prevents leaving a
+   dangling single leg in a broken state (editing amount/date of one leg
+   of a two-leg transfer updates or rejects per API_CONTRACT rules —
+   silent one-sided amount edits are forbidden). Deleting a leg by its
+   owner tombstones the transfer as a whole server-side; the other
+   member's view of the shared leg disappears at the same revision
+   (they see a deletion of a shared record they could see — that is
+   legitimate shared-record lifecycle, still with no private metadata).
+5. **IDs do not leak by construction:** because the counterpart IDs are
+   absent (not hashed, not obfuscated), there is no correlation oracle.
+   Client-generated leg IDs are random UUIDs, so the shared leg ID
+   reveals nothing about the private leg ID.
+
+### 4.1 Residual, agreed disclosure
+
+The shared-leg viewer learns: that shared money left/entered a shared
+account, its amount, date, and the shared leg's own description/payee if
+the creator put them there. Amount+date therefore also bound the private
+leg's amount (same currency, v1) and date. **This is accepted by design**
+— it is the meaning of moving shared money — and must be explained in the
+transfer-creation UI to the creator. Minimization duties remain: the
+creator is warned not to put private-account-identifying text in the
+shared leg's description (DESIGN).
+
+## 5. Household membership and revocation
+
+- Revoking a member: server sets `revoked_at`, deletes/revokes **all of
+  that user's sessions immediately**, and all subsequent requests fail
+  authorization (including SSE reconnects and offline outbox deliveries —
+  a queued mutation from a revoked principal is rejected, never applied
+  under another session). Browser-local data of the revoked user is
+  outside server control (OFFLINE_AND_SYNC §8).
+- The revoked user's **private records are not transferred** to the
+  remaining member; they become inaccessible to everyone via the API
+  (retained server-side pending the deletion governance in
+  [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md); U-4 tracks the end-state
+  decision: retain-for-owner-return vs purge-after-export).
+- Shared records the revoked user created remain household records
+  (provenance `created_by` preserved); the remaining member's rights over
+  them are unchanged.
+- Invites and bootstrap: AUTHENTICATION_AND_SESSIONS §§5, 7. No public
+  registration endpoint exists to abuse.
+
+## 6. Session, CSRF, XSS (summary; AUTHENTICATION_AND_SESSIONS is normative)
+
+- Opaque server-side sessions in SQLite, `Secure; HttpOnly; SameSite`
+  cookies, rotation on login/privilege change, absolute + idle expiry,
+  server-side revocation on logout/revoke/password change.
+- Mutations require CSRF defense: SameSite cookie alone is **not**
+  sufficient design credit — a token (or equivalently strong custom-header
+  requirement validated server-side) per AUTH doc §4.
+- CSP as implemented today (`default-src 'self'`, `script-src 'self'
+  'wasm-unsafe-eval'`, `worker-src 'self' blob:`, `connect-src 'self'`)
+  is the baseline; any AI/provider egress via `connect-src` must be an
+  explicit, reviewed exception (AI_ARCHITECTURE). React output encoding;
+  no HTML injection of user/AI text.
+
+## 7. AI access to private data
+
+AI features consume **only** data the requesting principal may already
+see, assembled server-side through authorized typed tools — never raw DB
+queries, never another principal's scope, never a "household-wide context"
+that bypasses §4 projections. Sending private-scope data (even the
+requester's own) to an **external** provider requires that provider to be
+operator-configured *and* the user's explicit consent for that scope
+([AI_ARCHITECTURE.md](AI_ARCHITECTURE.md)). Insights inherit the
+intersection of cited sources' visibility (DOMAIN_MODEL §5.3). A model
+response is untrusted input: it is rendered as text, schema-validated,
+and never executed as SQL, HTML, or a mutation without the normal
+authorized mutation path and user confirmation.
+
+## 8. Exports, backups, logs, audit
+
+- **Export** returns only the requester's authorized scope, through the
+  same projections as the API (a shared↔private transfer exports for the
+  other member as the single shared leg, with no counterpart fields).
+  Exports are generated server-side per request; no export contains
+  other principals' private data, password hashes, or session material.
+- **Backup confidentiality:** Litestream replicas/backup storage are
+  treated as containing the full plaintext DB (private data included):
+  separate storage, access-controlled, encrypted where the backend
+  supports it (backend choice *Unresolved* U-11; the local file-replica PoC
+  proves mechanics, not confidentiality). Restore drills are mandatory
+  ([DEPLOYMENT_AND_OPERATIONS.md](DEPLOYMENT_AND_OPERATIONS.md)).
+- **Audit trail:** security-relevant events (login success/failure,
+  logout, invite create/accept, membership revoke, export, sensitive
+  deletions) are logged server-side with principal, timestamp, and
+  outcome — **without** record payloads.
+- **Logging rules (must):** never log credentials, cookies, invite/reset
+  tokens, full financial or health payloads, private account IDs/names in
+  shared contexts, or AI prompts containing private data. Log request
+  IDs, routes, statuses, durations (the current server logs method/path/
+  duration at debug — keep payloads out), and entity IDs only where the
+  viewer scope is unambiguous. Errors returned to clients use generic
+  messages; detail goes to server logs only if it contains no protected
+  data.
+
+## 9. Authorization matrix (normative, v1 proposal)
+
+`R/W/D` = read/create-or-update/delete. "Owns" = the account/record's
+`owner_user_id`. Shared-record write rights beyond the creator are
+**Proposed** (any member) — U-1 tracks owner confirmation; the privacy
+columns do not depend on that decision.
+
+| Data class | Member A (owner of A-private) | Member B | Revoked ex-member | Unauthenticated |
+|---|---|---|---|---|
+| A-private accounts & transactions | RW D (own) | — (404) | — | — |
+| B-private accounts & transactions | — (404) | RW D (own) | — | — |
+| Shared accounts & transactions | RWD | RWD | — | — |
+| Shared→private transfer | both legs (as A) | shared leg only | — | — |
+| Private category/payee/tag | CRUD own | — sees none of A's | — | — |
+| Shared category/payee/tag | CRUD | CRUD | — | — |
+| Budgets (future) | per scope | per scope | — | — |
+| Attachments | exactly as parent transaction | exactly as parent | — | — |
+| Workouts / health | own only | own only | — | — |
+| Household membership mgmt | owner only | — | — | — |
+| Own profile / sessions | own | own | suspended | login only |
+| Export | own authorized scope | own authorized scope | — | — |
+| AI insights/context | within own authorized scope | within own | — | — |
+
+## 10. Non-negotiable invariants (release blockers)
+
+1. No private data (record, balance, metadata, counterpart IDs) crosses to
+   another principal on **any** path — including aggregates, exports,
+   SSE, attachments, AI tools, errors, and logs.
+2. Authorization is server-side, per request, over persisted scope.
+3. `X-Poc-Principal` is never trusted outside `POC_DEV_MODE=1`
+   demonstrator routes, and those routes are never registered in
+   production configuration.
+4. Revocation and logout take effect server-side immediately.
+5. Browser-local stores are header-scoped conveniences, not a security
+   boundary (OFFLINE_AND_SYNC §8) — the server remains the boundary even
+   if a device is shared.

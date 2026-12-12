@@ -1,0 +1,21 @@
+# Decisions index
+
+Summary of architecture decisions. **The ADR file is normative**; this
+index must not drift from it (update both in the same commit).
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](docs/decisions/0001-bootstrap-scope-and-documentation-gap.md) | Bootstrap scope, documentation gap, verified package corrections | Accepted (bootstrap) |
+| [0002](docs/decisions/0002-tanstack-db-adoption-and-package-composition.md) | TanStack DB as client data layer; exact package composition (`@tanstack/query-db-collection` et al., RC set pinned) | Accepted (slice-2 evidence) |
+| [0003](docs/decisions/0003-browser-opfs-persistence-and-indexeddb-outbox.md) | OPFS SQLite for synced rows; separate IndexedDB outbox; two coordinators; stable names; SW shell-only | Accepted; iOS gate (Milestone 3) pending |
+| [0004](docs/decisions/0004-pure-go-sqlite-driver.md) | `modernc.org/sqlite` v1.64.0 + libc v1.80.2 + goose v3.30.2 set; CGO-free builds | Accepted (slice-3 evidence) |
+| [0005](docs/decisions/0005-single-instance-sqlite-deployment.md) | One instance, one SQLite DB on local block PVC, Litestream to separate storage, mandatory restore drills | Accepted (direction); Kubernetes form untested |
+| [0006](docs/decisions/0006-authentication-and-session-architecture.md) | Opaque server-side SQLite sessions + Argon2id + CSRF; no JWT (v1), external IdP deferred; `X-Poc-Principal` eliminated from production | **Proposed** — accept at Milestone-4 kickoff |
+| [0007](docs/decisions/0007-server-authoritative-privacy-and-authorization.md) | Server-derived visibility, scoped queries, single-leg transfer projection, existence hiding | Accepted (invariant) |
+| [0008](docs/decisions/0008-offline-operation-and-conflict-model.md) | Durable outbox, idempotency, retry classification, optimistic concurrency, no LWW, principal-scoped namespaces | Accepted (principles) |
+
+No ADR currently records a rejected major technology beyond the
+alternatives sections inside these files (PostgreSQL, Redis/brokers,
+microservices, CRDT sync, JWT v1 — all rejected/deferred with reasons
+there). New decisions get new ADR numbers; superseded ADRs keep their
+text and point forward.

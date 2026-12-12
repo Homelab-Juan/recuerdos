@@ -1,0 +1,243 @@
+# API contract
+
+- **Status:** conventions + *Proposed* endpoints. The **only implemented**
+  HTTP surface today is listed in §2, exactly as in
+  `server/internal/api/openapi.yaml` (embedded and served at
+  `GET /api/v1/openapi.yaml`). No finance, auth, SSE, or report endpoint
+  exists yet. Do not claim otherwise in code, UI, or docs.
+- Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
+  (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
+  (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
+  (sessions/CSRF), [OFFLINE_AND_SYNC.md](OFFLINE_AND_SYNC.md) (outbox).
+
+## 1. Conventions (proposed contract for all future resources)
+
+### 1.1 Versioning and shape
+
+- Base path `/api/v1`. Breaking changes require `/v2`; additive fields are
+  non-breaking. JSON everywhere (`application/json`); OpenAPI 3.1 is the
+  machine-readable contract, served from the binary and diffed in review.
+- Same-origin only: the Go binary embeds the PWA and serves API + static
+  from one origin (*Implemented*). No CORS requirement in v1; do not add
+  permissive CORS to compensate for split-origin deployments without an
+  ADR.
+- IDs in URLs/bodies are the opaque UUIDs of DOMAIN_MODEL §1.1. Integer
+  database IDs never appear.
+
+### 1.2 Authentication and authorization
+
+- Every route except `healthz`/`readyz`/`openapi.yaml` and the login
+  endpoints requires a session (AUTHENTICATION_AND_SESSIONS); the principal is resolved
+  once at the §4 seam and every repository query is scoped by it.
+- Existence hiding: unauthorized-but-existent IDs return `404` identical
+  to missing IDs (SECURITY §3).
+- The `X-Poc-Principal` header is **not** part of this contract and must
+  never be accepted outside the `POC_DEV_MODE=1` demonstrator routes
+  (SECURITY §10, ADR 0006).
+
+### 1.3 Error format
+
+Current *Implemented* shape (PoC + placeholders): `{"code": "...",
+"message": "..."}` with codes such as `not_implemented`, `not_found`,
+`missing_principal`, `idempotency_key_reuse`, `validation_failed`.
+
+*Proposed* evolution (backward-compatible superset, adopted from the
+first finance endpoint onward):
+
+```json
+{
+  "code": "record_conflict",
+  "message": "This record changed since you loaded it.",
+  "requestId": "01J…",
+  "details": { "expectedRevision": 3, "currentRevision": 4 }
+}
+```
+
+Rules: `code` is a stable machine-readable snake_case string (the
+contract; `message` is advisory and may change). `details` never contains
+another principal's data. HTTP mapping (proposed): 400 malformed,
+401 unauthenticated, 403 authenticated-but-forbidden-hard (rare; most
+scope failures are 404), 404 not found/not visible, 409 conflict
+(idempotency reuse, note/record ID conflict, stale revision), 422
+validation, 429 rate-limited, 5xx internal (generic message only).
+
+### 1.4 Pagination, filtering, sorting
+
+- List endpoints use **cursor pagination** (proposed): `?limit=` (default
+  50, max 200 — proposals U-16) and opaque `?cursor=`; responses carry
+  `items` + `nextCursor` (nullable). Offset pagination is not used (it is
+  unstable under concurrent offline inserts).
+- Filters are explicit query params per resource (e.g. `accountId`,
+  `from`/`to` on `transaction_date`, `categoryId`, `type`); sorting is
+  allow-listed per endpoint (default `transaction_date desc, id asc` for
+  transactions) — arbitrary sort strings from clients are rejected.
+- The PoC notes list is *Implemented* without pagination (bounded demo);
+  it is not a precedent.
+
+### 1.5 Idempotency keys
+
+Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
+
+- Every mutating request delivered by the offline executor carries
+  `Idempotency-Key: <stable key>` (executor-generated, stable across
+  retries/restarts for that operation).
+- Server storage key: `(principal, operation, key)` → request fingerprint
+  (hash of canonical payload) + stored result, committed **atomically in
+  the same DB transaction** as the mutation.
+- Same key + same fingerprint ⇒ replay the original result (PoC: `200`
+  with `replayed: true` vs `201` first time). Same key + different
+  fingerprint ⇒ `409 idempotency_key_reuse`. Same entity ID under a new
+  key ⇒ `409` ID-conflict code per resource.
+- Online (non-outbox) mutations also send a key (client-generated per
+  user action) — double-submit protection is not online-only logic.
+- Retention of idempotency rows: at least until the record's tombstone
+  purge horizon; exact retention *Proposed* (U-17), never silently
+  shorter than the outbox retry horizon in OFFLINE_AND_SYNC.
+
+### 1.6 Optimistic concurrency
+
+- Every mutable DTO carries `revision` (integer ≥ 1).
+- Updates/deletes/transfers-edit require `expectedRevision` (in body for
+  executor-delivered mutations; `If-Match` header equivalent for direct
+  calls — implementation picks one form per route in OpenAPI, not both
+  silently). Mismatch ⇒ `409 record_conflict` with `currentRevision` in
+  `details` (SECURITY: no payload leak). **Never last-write-wins** for
+  financial records (AGENTS.md §7).
+- Creates carry no expected revision; ID collision is handled by §1.5.
+
+### 1.7 Correlation IDs, timestamps
+
+- Every response carries `X-Request-Id` (server-generated, echoed if the
+  client supplied a well-formed one); errors include it as `requestId`;
+  logs use it. Format proposed: UUID/ULID string; validation at the edge.
+- Wire timestamps: RFC 3339 UTC instants for `createdAt/updatedAt/
+  syncedAt`; `transactionDate` is `YYYY-MM-DD` (DOMAIN_MODEL §1.3).
+  Monetary fields: `amountMinor` (integer) + `currencyCode` (ISO 4217).
+
+### 1.8 Request limits and media
+
+- Body size limits per route (PoC: 4 KiB) with `413` on excess; JSON
+  decoding rejects unknown fields on strict endpoints (proposed);
+  `Content-Type` must be `application/json` for mutations.
+
+## 2. Implemented endpoints (verified 2026-12-12)
+
+| Endpoint | Behavior today |
+|---|---|
+| `GET /api/v1/healthz` | `200 {"status":"ok"}` — liveness |
+| `GET /api/v1/readyz` | `200 ready` / `503 not_ready`; DB ping when `DATA_DIR` set |
+| `GET /api/v1/openapi.yaml` | The embedded spec (`server/internal/api/openapi.yaml`) |
+| `GET /api/v1/session` | Placeholder: always `200 {"authenticated":false}`; grants nothing |
+| `POST /api/v1/session` | `501 not_implemented` |
+| `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`): list for `X-Poc-Principal` principal |
+| `POST /api/v1/poc/notes` | PoC only: idempotent create (see §1.5); `201`/`200 replayed`/`409`/`422` |
+| `GET /*` (static) | Embedded PWA + SPA fallback; unknown `/api/` ⇒ `404 not_found` |
+
+Security headers on all responses are *Implemented* in
+`server/internal/api/server.go`: `nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer`, and the slice-2 CSP
+(`script-src 'self' 'wasm-unsafe-eval'`).
+
+## 3. Proposed endpoints (not implemented; shapes are commitments to design, not code)
+
+All under `/api/v1`, session-authenticated, CSRF-protected mutations.
+DTOs must implement the transfer projection (SECURITY §4) and scope
+derivation (DOMAIN_MODEL §3) — these tables name resources; field-level
+schemas land in OpenAPI with the implementing milestone.
+
+### 3.1 Identity and household
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | Session lifecycle (AUTH doc). Replaces the placeholder `/session` routes above — migration of those paths is part of that milestone |
+| `GET /household`, `PATCH /household` | Household profile incl. timezone |
+| `POST /household/invites`, `DELETE /household/invites/{id}`, `POST /household/invites/accept` | Invite lifecycle (AUTH §5) |
+| `GET /household/members`, `DELETE /household/members/{userId}` | Membership list / revoke (owner only) |
+| `GET /me`, `PATCH /me`, `POST /me/password`, `GET /me/sessions`, `DELETE /me/sessions/{id}` | Own profile, password, session management |
+
+### 3.2 Accounts
+
+`GET /accounts` (visible set only, with derived balances per viewer scope),
+`POST /accounts`, `GET /accounts/{id}`, `PATCH /accounts/{id}` (no
+currency/visibility/owner changes — reject), `POST /accounts/{id}/close`.
+
+### 3.3 Transactions, splits, transfers
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /transactions` | Cursor page; filters `accountId, from,to,type,categoryId,payeeId,tag,q`; sorting allow-list §1.4 |
+| `POST /transactions` | Create income/expense/opening/adjustment; idempotent (§1.5) |
+| `GET /transactions/{id}` | Detail incl. splits/tags; single-leg transfer projection when applicable |
+| `PATCH /transactions/{id}`, `DELETE /transactions/{id}` | `expectedRevision` required; tombstone on delete |
+| `POST /transactions/{id}/splits`, `PATCH …/splits/{splitId}`, `DELETE …` | Split maintenance, sum invariant I-4 |
+| `POST /transfers` | Atomic two-leg creation (§1.5); both-account write rights required |
+| `GET /transfers/{transferGroupId}` | Only for a principal who sees both legs; single-leg viewers use the transaction endpoint (no group-id disclosure) |
+| `PATCH/DELETE /transfers/{transferGroupId}` | Owner-of-legs rules SECURITY §4.4; group id accepted only from both-legs viewers |
+
+### 3.4 Taxonomy and budgets (budgets deferred — U-3)
+
+`GET|POST|PATCH|DELETE /category-groups`, `/categories`, `/payees`, `/tags`
+(scope enforced server-side; archive preferred over delete when referenced).
+Budgets: `GET|POST /budgets`, `GET /budgets/{id}` (actuals vs allocations)
+— *designed, sequenced later*.
+
+### 3.5 Reports, attachments, export
+
+- `GET /reports/cashflow?from&to&accountId&groupBy=month|category` —
+  server-computed over the visible set only; amounts are `amountMinor` +
+  currency, never floats.
+- `POST /transactions/{id}/attachments`, `GET /attachments/{id}`,
+  `DELETE /attachments/{id}` — visibility = parent transaction (U-9 storage).
+- `POST /exports` → job/streamed download of the requester's authorized
+  scope (format CSV/JSON proposed); audited (SECURITY §8).
+
+### 3.6 Health, workouts, AI, integrations
+
+Proposed shapes live in their documents and are **not** API commitments
+until their milestones open OpenAPI entries: `GET /workouts`,
+`GET /health/measurements` (AI_ARCHITECTURE, INTEGRATIONS). No endpoint
+in this section exists today.
+
+## 4. SSE events (proposed; not implemented)
+
+- `GET /api/v1/events` — `text/event-stream`, session-authenticated,
+  CSRF n/a (GET), heartbeat comment lines every ~25 s (proposed).
+- Event frames are **invalidation hints with minimal authorized scope**:
+
+```
+id: <monotonic-or-uuid>
+event: transactions.changed
+data: {"scope":"shared","entityType":"transaction","entityId":"…","revision":5,"occurredAt":"…Z"}
+```
+
+Rules: `data` contains no record content, amounts, names, or counterpart
+IDs; `scope` is the *viewer's* scope for that entity (an event about a
+private entity is simply never sent to the other member). No server-side
+replay guarantee in v1: on connect/reconnect (including `Last-Event-ID`
+when supplied) the client refetches affected collections regardless —
+SSE is an optimization over polling, never the correctness mechanism.
+Backpressure/flow control and multi-session fan-out rules are specified
+with the implementing milestone; the per-principal filtering above is
+non-negotiable from day one.
+
+## 5. OpenAPI and client generation
+
+- `server/internal/api/openapi.yaml` is the source of truth, embedded in
+  the binary and served at `GET /api/v1/openapi.yaml` (*Implemented*).
+- Every milestone that changes HTTP surface updates the YAML in the same
+  commit and adds handler tests against it. **TypeScript types/client
+  are *Proposed* to be generated** from this file (tool choice at
+  implementation — candidate `openapi-typescript`, not yet a dependency);
+  until then the web app hand-writes types mirroring the YAML (`web/src/api.ts`
+  today) and reviewers diff them manually. Generated code, when adopted,
+  is committed and regenerated in CI (TESTING_STRATEGY).
+- Contract tests (proposed): validate live responses against the YAML in
+  the Go test suite (no new heavy dependency without an ADR).
+
+## 6. Explicit non-claims
+
+No SSE endpoint, no finance endpoint, no auth endpoint (beyond the 501
+placeholder), no generated client, and no pagination/filtering exists
+today. The `/api/v1/poc/notes` routes are a demonstrator and must not be
+treated as a product API precedent beyond the idempotency semantics that
+§1.5 generalizes.

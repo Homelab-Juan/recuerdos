@@ -1,5 +1,17 @@
 # System architecture
 
+> **Status note (M4, 2026-12-12):** the full specification set now lives in
+> `PRODUCT.md`, `DOMAIN_MODEL.md`, `SECURITY_AND_PRIVACY.md`,
+> `AUTHENTICATION_AND_SESSIONS.md`, `API_CONTRACT.md`, `OFFLINE_AND_SYNC.md`,
+> `AI_ARCHITECTURE.md`, `INTEGRATIONS.md`, `DATA_GOVERNANCE.md`,
+> `DEPLOYMENT_AND_OPERATIONS.md`, `DESIGN.md`, `TESTING_STRATEGY.md`,
+> `ROADMAP.md`, `REFERENCES.md`, and `DECISIONS.md` (index of ADRs
+> 0001–0008). This file remains the system-shape overview; where a detail
+> here and a specification document disagree, fix the discrepancy and
+> record it in `docs/SPECIFICATION_REVIEW.md`. Nothing below labelled
+> future/proposed is implemented yet — see `API_CONTRACT.md` §2 for the
+> exact implemented surface.
+
 ## 1. Architectural style
 
 A **server-authoritative modular monolith** with a single responsive PWA and a local-first client working set. Domain modules remain in one Go process and one deployment. The architecture favors clear boundaries and simple operations over independent services.
@@ -48,7 +60,7 @@ Exact package versions and current APIs must be verified and pinned together dur
 - OpenAPI as the API contract; generate or validate the TypeScript client/types.
 - Server-Sent Events for lightweight change notifications.
 
-Authentication implementation should be selected after a small security review. The required behavior is secure server-managed sessions, HttpOnly/Secure/SameSite cookies, CSRF protection for state-changing requests and explicit user/household authorization.
+Authentication implementation is specified in `AUTHENTICATION_AND_SESSIONS.md` and ADR 0006 (status: **proposed**): opaque server-side sessions in SQLite, Argon2id passwords, HttpOnly/Secure/SameSite cookies, CSRF token + custom header on mutations, CLI-only first-admin bootstrap, and invite-based second-member joining. JWT and external-IdP options are evaluated and deferred there. The PoC `X-Poc-Principal` header must never be trusted in production.
 
 ### Operations
 
@@ -87,9 +99,9 @@ This is a conceptual organization. Do not create empty packages for every future
 
 ## 6. API and event boundaries
 
-- Versioned REST API under `/api/v1`.
+- Versioned REST API under `/api/v1` (conventions and proposed endpoints: `API_CONTRACT.md`).
 - OpenAPI contract maintained with the implementation.
-- SSE event stream at `/api/v1/events` or another documented endpoint.
+- SSE event stream proposed at `/api/v1/events` (not implemented yet; frame format and scoping rules in `API_CONTRACT.md` §4).
 - SSE payloads are invalidation hints with only the minimum authorized identifiers; no private record content.
 - No browser access to the database file.
 - No GMVoice database sharing.
@@ -112,9 +124,14 @@ Do not add PostgreSQL, Redis, Kafka/NATS, microservices, a vector database or a 
 
 ## 9. Architecture validation gates
 
-- TanStack DB OPFS persistence + Query Collection restoration across reload and offline start.
-- Offline transaction outbox recovery, idempotency and multi-tab behavior.
-- iOS Safari Home Screen PWA behavior on a real device.
-- Server-side private/shared authorization and mixed-scope transfer privacy.
-- `modernc.org/sqlite` Linux amd64/arm64 builds with CGO disabled.
-- SQLite WAL backup and full restore under the intended Kubernetes volume layout.
+Status at M4: the first two and the amd64 build/run items are PoC-proven on
+desktop Linux (slices 2–3); the rest are open gates owned by `ROADMAP.md`
+milestones. See `DEPLOYMENT_AND_OPERATIONS.md` §2 for the verified-vs-untested
+evidence table and `TESTING_STRATEGY.md` for the mandatory test list.
+
+- TanStack DB OPFS persistence + Query Collection restoration across reload and offline start. *(PoC-proven, desktop Chrome)*
+- Offline transaction outbox recovery, idempotency and multi-tab behavior. *(PoC-proven with documented limits, OFFLINE_AND_SYNC §2)*
+- iOS Safari Home Screen PWA behavior on a real device. *(Not yet run — Milestone 3)*
+- Server-side private/shared authorization and mixed-scope transfer privacy. *(Specified in SECURITY_AND_PRIVACY §4; tested from Milestones 5–6)*
+- `modernc.org/sqlite` Linux amd64/arm64 builds with CGO disabled. *(Builds proven; arm64 runtime pending)*
+- SQLite WAL backup and full restore under the intended Kubernetes volume layout. *(Local file-replica PoC proven; in-cluster pending Milestone 11)*

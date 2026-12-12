@@ -11,11 +11,17 @@ Before implementation, read:
 - `ARCHITECTURE.md`
 - `DOMAIN_MODEL.md`
 - `SECURITY_AND_PRIVACY.md`
+- `AUTHENTICATION_AND_SESSIONS.md`
 - `OFFLINE_AND_SYNC.md`
 - `API_CONTRACT.md`
+- `AI_ARCHITECTURE.md` (AI work)
+- `INTEGRATIONS.md` (GMVoice/integration work)
+- `DATA_GOVERNANCE.md`
 - `DEPLOYMENT_AND_OPERATIONS.md`
+- `DESIGN.md` (frontend work)
 - `TESTING_STRATEGY.md`
 - `ROADMAP.md`
+- `REFERENCES.md`, `DECISIONS.md`, `docs/SPECIFICATION_REVIEW.md` (unresolved decisions)
 - relevant ADRs under `docs/decisions/`
 
 When a task conflicts with a documented decision, identify the conflict and propose an ADR update before silently changing architecture.
@@ -48,7 +54,7 @@ When a task conflicts with a documented decision, identify the conflict and prop
 - React + TypeScript + Vite PWA.
 - Mantine is the default component system. Reuse its components, hooks, theme and accessibility support before writing custom controls.
 - TanStack DB is the primary application data abstraction. Avoid mixing arbitrary component-level fetch calls with collection access.
-- Use the TanStack Query Collection adapter for the REST API where appropriate.
+- Use the TanStack Query Collection adapter for the REST API where appropriate. The package is `@tanstack/query-db-collection` (verified; there is no `@tanstack/query-collection-adapter` on npm — ADR 0001/0002).
 - Use TanStack DB browser SQLite persistence for synchronized collection rows, with a stable collection ID and schema version.
 - Use `@tanstack/offline-transactions` for durable pending mutations after the PoC validates the required lifecycle.
 - Browser collection persistence and the offline outbox are separate stores and have separate multi-tab coordination. Do not assume one coordinator covers both.
@@ -74,6 +80,7 @@ When a task conflicts with a documented decision, identify the conflict and prop
 - Do not expose private relationship IDs in shared response DTOs, logs, metrics, analytics, notifications, SSE events or error messages.
 - Use opaque public IDs. Do not assume an unpredictable ID is authorization.
 - Use secure, HttpOnly, SameSite cookies for browser sessions, CSRF protection for state-changing requests, HTTPS in deployment and safe security headers.
+- Never trust the PoC `X-Poc-Principal` header in production: it exists only behind `POC_DEV_MODE=1` demonstrator routes and must be eliminated from production paths by the authentication milestone (ADR 0006).
 - Never log credentials, session cookies, full financial payloads or health details.
 - Browser caches and outboxes must be scoped to the authenticated user. Account switching must not replay one user's pending changes under another user's session.
 - Do not introduce cloud AI processing of personal data without explicit provider configuration and user consent.

@@ -1,0 +1,125 @@
+# Specification review (M4)
+
+- **Date:** 2026-12-12 · **Scope:** consistency/evidence review of the M4
+  specification set against the verified implementation (slices 0–3).
+- **Method:** inspected `git status`/history (branch `2.0`, clean, 5 ahead
+  of `origin/2.0` at inspection; known slice commits `76aeedfd`,
+  `a2de0b5b`, `da002594`, `3d213b1c` all present), all existing docs/ADRs/
+  PoC reports, `server/` + `web/` code, lockfiles (`web/package-lock.json`,
+  `server/go.mod`), OpenAPI, CI, Makefile, and migrations. Package names
+  were checked against lockfiles, links with `scripts/check_docs.py`
+  (`make docs-check`), and every behavioural claim was labelled
+  *Implemented / PoC-tested / Proposed / Unresolved*.
+
+## 1. Consistency findings
+
+### Contradictions found and fixed in M4
+
+1. **Stale "planned" documentation map.** `README.md` (pre-M4) listed all
+   specification documents as *Planned — not yet authored* while
+   `AGENTS.md` §1 already mandated reading them. Resolved by authoring the
+   full set and updating the map/status (README rewrite in this milestone).
+2. **Authentication wording.** `ARCHITECTURE.md` said authentication
+   "should be selected after a small security review" without a mechanism;
+   M4 records the reasoned recommendation (opaque SQLite sessions, ADR 0006)
+   while keeping the status *Proposed* — no document now implies auth exists.
+3. **SSE endpoint ambiguity.** `ARCHITECTURE.md` allowed
+   "`/api/v1/events` or another documented endpoint"; API_CONTRACT now
+   fixes `GET /api/v1/events` as the proposed endpoint (still unimplemented).
+4. **CodeGraph ignore gap (hygiene, separate commit `4ca42a76`).** PID files
+   were accidentally tracked in `14dec653` and untracked in slice 0
+   (`76aeedfd`), but `.gitignore` covered only `.codegraph/*.pid`, leaving
+   `daemon.sock` and future runtime files uncovered. `.gitignore` now
+   ignores `/.codegraph/` entirely. No tracked CodeGraph files exist on
+   HEAD; history was not rewritten.
+
+### Checked, no contradiction found
+
+- **Transfer privacy invariant** is stated identically in README
+  constraints, SECURITY_AND_PRIVACY §4, DOMAIN_MODEL §4.4/I-7, API_CONTRACT
+  §3.3, DESIGN §4, and ADR 0007 — including the "counterpart fields absent"
+  rule and the agreed residual disclosure.
+- **AI/export paths cannot widen visibility:** AI_ARCHITECTURE §8 and
+  SECURITY §§7–8 apply the same projection; exports reuse API projections.
+- **Offline account boundaries:** OFFLINE_AND_SYNC §7, SECURITY T-8/§10.4,
+  and AGENTS.md §6–7 agree (principal-derived namespaces, no cross-user
+  replay, no silent loss).
+- **Dev header:** SECURITY §10.3, AUTHENTICATION §9, API_CONTRACT §1.2/§6,
+  and ADR 0006 all forbid trusting `X-Poc-Principal` in production; the
+  implemented code already confines it to `POC_DEV_MODE=1` PoC routes.
+- **Money/dates/IDs:** DOMAIN_MODEL §§1.1–1.3 is the single definition;
+  API_CONTRACT, TESTING_STRATEGY, and DATA_GOVERNANCE reference it without
+  divergent semantics.
+- **Status honesty:** no document claims finance endpoints, auth, SSE,
+  iOS validation, arm64 runtime, or Kubernetes deployment exist — each is
+  labelled Proposed/Unresolved with its gate (ROADMAP).
+
+### Residual risks (accepted, documented — not contradictions)
+
+- Browser-local stores are not encrypted (OFFLINE §8); host compromise
+  defeats the single-instance design (SECURITY T-12). Both are stated
+  limitations for the owner to accept knowingly.
+
+## 2. Unresolved decisions requiring owner input
+
+| ID | Decision | Proposal in specs | Blocks |
+|---|---|---|---|
+| U-1 | Can any member edit/delete *shared* records created by the other, or only the creator? | Any member RWD shared (SECURITY matrix) | Milestone 5 API semantics |
+| U-2 | Signed-amount convention (positive = in) | Adopt as proposed | Milestone 5 schema |
+| U-3 | Are budgets in finance-core or a later milestone? | Model defined; defer unless confirmed | Milestone 5 scope |
+| U-4 | End-state for revoked/deleted users' private data | Inaccessible retain → export/purge governance TBD | Revocation milestone 4/5 |
+| U-5 | Account `type` enum values | bank/cash/savings/card/wallet/other candidate | Milestone 5 |
+| U-6 | Multi-currency accounts & FX transfers | v1 single-currency, same-currency transfers only | Future; confirm v1 cut |
+| U-7 | Currency exponent table source/pin | Pin a library/table at implementation | Milestone 5 money handling |
+| U-8 | Per-user timezone override vs household-only | Household IANA zone in v1 | Milestone 5 reporting |
+| U-9 | Attachment binary storage | Filesystem volume beside DB (recommended) | Milestone 5 attachments |
+| U-10 | Canonical health representations/units (UCUM?) | Canonical + original value/unit | Milestone 10 |
+| U-11 | Litestream backup backend (S3/object/off-host file) + encryption | Separate storage, encrypted where possible | Milestone 11 |
+| U-12 | Session absolute/idle/rotation values | 30 d / 7 d idle / rotate >24 h activity | Milestone 4 |
+| U-13 | Does the homelab mandate an external IdP? | No (Option A); if yes, re-argue ADR 0006 | Milestone 4 kickoff |
+| U-14 | Min password length (≥12?) and acceptability of owner-assisted recovery (no email reset v1) | ≥12; owner-assisted + CLI | Milestone 4 |
+| U-15 | Login throttling thresholds, invite expiry (72 h?), token lifetimes | Configurable constants + audit | Milestone 4 |
+| U-16 | Pagination defaults (limit 50/max 200, cursors) | As proposed in API_CONTRACT | Milestone 5 |
+| U-17 | Tombstone/idempotency retention horizon | ≥ offline retry horizon; exact period TBD | Milestone 5/7 |
+| U-18 | Offline bounded working-set sizes | Recent-N + all taxonomy (sizes TBD) | Milestone 7 |
+| U-19 | Logout-with-pending: offer "leave queued on this device" (option c)? | Offer with warning, or drop on shared device | Milestone 7 |
+| U-20 | AI provider(s), homelab endpoint, costs, provider training terms | None selected; consent default-off | Milestone 9 |
+| U-21 | GMVoice user-mapping mechanism + credentials model | Owner-confirmed link, TBD after API inspection | Milestone 8 |
+| U-22 | Local delete of integration-owned records: reject vs override | TBD at GMVoice inspection | Milestone 8 |
+| U-23 | File-import formats (statements/CSV) | None in v1 scope | Future milestone |
+| U-24 | Audit/security log retention period | ≥1 year proposed | Milestone 4/11 ops |
+| U-25 | Backup rotation + restore-drill cadence | Daily×14 + weekly×8, monthly drill (starting points) | Milestone 11 |
+| U-26 | Export formats | CSV/JSON proposed | Milestone 5/6 |
+| U-27 | Default colour scheme | Follow system | Finance-core UX |
+| U-28 | Accessibility target | WCAG 2.2 AA proposed | Finance-core UX |
+
+None of U-1…U-28 blocks *authoring* this set; each blocks the milestone
+named. U-13/U-14 should be answered before Milestone 4 kickoff; U-1/U-3
+before Milestone 5 scope freeze.
+
+## 3. Validation results (this milestone)
+
+- **Internal links:** `make docs-check` (`scripts/check_docs.py`, stdlib
+  only, also run in CI) — all internal links and anchors resolve; required
+  document set present. (Exact counts are printed by the script.)
+- **Package names:** verified against `web/package-lock.json` /
+  `server/go.mod` (REFERENCES §1 table); `@tanstack/query-db-collection`
+  1.5.4, wa-sqlite 1.4.1 peer pin, RC set 1.0.0-rc.1.8, `@tanstack/offline-transactions`
+  1.2.1, Mantine 9.9.1; Go: sqlite v1.64.0, libc v1.80.2, goose v3.30.2.
+- **Implemented-vs-proposed audit:** §2 table in API_CONTRACT lists the
+  entire implemented surface; proposed endpoints are marked as such.
+- **Code/tests:** M4 changes documentation, `.gitignore`, the link checker,
+  Makefile/CI wiring only — no application code or dependencies changed
+  (`make check` re-run reported in the milestone report).
+
+## 4. Recommended next milestone
+
+**Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing
+U-13/U-14 (five-minute owner answers that unblock Milestone 4 design
+acceptance). Rationale: it is the only unverified platform assumption that
+could reopen ADR 0003 (persistence) and it gates every production offline
+promise (ROADMAP Milestone 7); it needs no product code and produces a
+binary pass/fail record. Milestone 4 (auth/household) can be prepared in
+parallel but should not be *relied* on for offline finance until Milestone
+3's verdict is recorded. Do not start finance implementation (Milestone 5)
+before 3 + 4 exit criteria are met.

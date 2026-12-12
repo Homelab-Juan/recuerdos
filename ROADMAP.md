@@ -1,0 +1,37 @@
+# Roadmap
+
+- **Status:** Milestone 1 *Complete (verified)*; Milestone 2 *Complete on
+  commit of this specification set*; all later milestones *Planned* with
+  prerequisites and exit criteria. No milestone is claimed complete
+  beyond the evidence cited. Unresolved decisions (U-1…) live in
+  [docs/SPECIFICATION_REVIEW.md](docs/SPECIFICATION_REVIEW.md) and block
+  the milestones noted there.
+
+| # | Milestone | Prerequisites | Exit criteria |
+|---|---|---|---|
+| 1 | **Bootstrap (slices 0–3)** | — | **Complete.** Slice 0 `76aeedfd` (baseline, Makefile, gitignore, ADR 0001); slice 1 `a2de0b5b` (Vite/React/Mantine + Go skeleton); slice 2 `da002594` (TanStack DB OPFS/outbox PoC, 5/5 e2e); slice 3 `3d213b1c` (modernc SQLite, Goose, cross builds, Litestream demonstrator PASS). Verified 2026-12-12: branch `2.0`, clean tree, 5 ahead of `origin/2.0` before M4 |
+| 2 | **Specifications & security architecture (this milestone, M4)** | 1 | This document set + ADRs 0002–0008 committed; internal links validated (`make docs-check`); package names verified against lockfiles; SPECIFICATION_REVIEW lists unresolved decisions with owners/gates. No finance/auth implementation |
+| 3 | **iOS OPFS/PWA validation** | 2 | On a real iPhone: Home Screen PWA cold offline boot, OPFS persistence + wa-sqlite worker/wasm under iOS CSP/SW, outbox queue + delivery on reconnect, suspension/eviction behaviour, storage-pressure behaviour — each recorded pass/fail with device/iOS versions. **Blocks committing to production offline guarantees**; failure reopens ADR 0003 (fallback: reduced offline scope) |
+| 4 | **Authentication & household foundation** | 2 (3 may run parallel; required before offline *finance* reliance) | ADR 0006 accepted (U-13/U-14 closed); opaque SQLite sessions, Argon2id, CSRF, rate limiting, bootstrap CLI, invite flow, revocation-with-session-kill; `X-Poc-Principal` gone from production routes + regression test; `/auth/*`, `/household/*`, `/me` in OpenAPI with tests; two-principal authorization skeleton green |
+| 5 | **Finance core domain** | 4 | Accounts (shared/private), transactions + splits, categories/payees/tags, derived balances, basic reports — server-authoritative implementation per DOMAIN_MODEL/API_CONTRACT with §TESTING 1–3,7,8 green; budgets included **only if** U-3 confirms them here |
+| 6 | **Shared/private transfer & privacy hardening** | 5 | All four transfer cases + projection + aggregates + existence-hiding tests green (TESTING §2.2–2.4); export and SSE paths covered; SECURITY §10 invariants signed off; residual-disclosure UI copy shipped (DESIGN §4) |
+| 7 | **Offline financial workflows** | 3 passed (or scoped per its outcome), 5, 6 | Finance collections in OPFS persistence + IndexedDB outbox per OFFLINE_AND_SYNC; conflict UX; logout-with-pending policy implemented (U-19 closed); multi-tab + restart + response-drop tests green; RC regression suite (§TESTING 3) green |
+| 8 | **GMVoice integration** | 2, 4, 5 (sync machinery reusable) | GMVoice API inspected and recorded (INTEGRATIONS §7 checklist); user mapping confirmed by owner (U-21); idempotent upsert + cursors + tombstones + normalization fixtures green; Recuerdos works fully with GMVoice down |
+| 9 | **AI foundation** | 4, 5 (6 for any cross-visibility context) | Provider adapter with capability negotiation; consent-gated egress (U-20 provider choice); authorized deterministic finance tools; structured responses + provenance on saved insights; AI-disable test proves core app unaffected. Workouts/health analytics only after 8 / 10 respectively |
+| 10 | **Health domain** | 4 (workout domain shape per 8 lessons) | Private-by-default measurements with canonical units + provenance; manual entry first, device/integration imports only via INTEGRATIONS rules; U-10 closed |
+| 11 | **Production Kubernetes deployment & operational hardening** | 3, 4, 5–7 (usable app), backup backend chosen (U-11) | StatefulSet(1) + local block PVC + Litestream sidecar to separate storage; probes wired; upgrade/rollback rehearsed; restore drill in-cluster recorded; resource limits measured; secrets via K8s Secrets; runbooks in DEPLOYMENT_AND_OPERATIONS completed. Homelab cutover is an owner-scheduled act, not a CI side effect |
+
+## Sequencing notes
+
+- Milestones 3 and 4 may overlap (different risk types: platform vs
+  identity), but **7 must not start** until 3's verdict decides the
+  offline scope and 6's privacy tests exist — offline finance on an
+  unvalidated iOS stack would bake in the exact risk slices 0–2 were
+  created to avoid.
+- 8 precedes 9's workout analytics; 10 is independent and may move
+  earlier by owner decision (it is ordered last among domains only
+  because finance privacy is the founding risk).
+- Every milestone: one independently verifiable commit series on `2.0`,
+  `make check` (+ milestone suites) green, docs/ADRs updated in the same
+  change where evidence shifts a decision, no push without explicit
+  instruction (AGENTS.md §9).
