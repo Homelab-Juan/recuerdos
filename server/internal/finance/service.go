@@ -544,50 +544,97 @@ type UpdateTransactionInput struct {
 	PayeeID          *string `json:"payeeId"`
 	CategoryID       *string `json:"categoryId"`
 	ExpectedRevision int64   `json:"expectedRevision"`
+	IdempotencyKey   string  `json:"-"`
 }
 
-func (s *Service) UpdateTransaction(ctx context.Context, p *identity.Principal, id string, in UpdateTransactionInput) (Transaction, error) {
-	if in.ExpectedRevision < 1 {
-		return Transaction{}, validationf("expectedRevision is required")
+func (s *Service) UpdateTransaction(ctx context.Context, p *identity.Principal, id string, in UpdateTransactionInput) (Transaction, bool, error) {
+	if strings.TrimSpace(in.IdempotencyKey) == "" {
+		return Transaction{}, false, ErrIdempotencyKeyReq
 	}
-	cur, err := s.store.transactionByID(ctx, s.db, p.HouseholdID, p.UserID, id)
+	if in.ExpectedRevision < 1 {
+		return Transaction{}, false, validationf("expectedRevision is required")
+	}
+	// Payload-intrinsic shape validation only: none of this depends on the
+	// current row, so a faithful replay passes it identically. The
+	// idempotency lookup below runs before any state/revision rejection,
+	// so a retry after a lost response replays instead of conflicting
+	// with the revision the original operation itself bumped (ADR 0011 D3).
+	if in.Type != nil && (*in.Type == TxnTransferLeg || *in.Type == TxnOpening) {
+		return Transaction{}, false, validationf("type cannot be changed to %s", *in.Type)
+	}
+	if in.TransactionDate != nil {
+		if err := ValidateTransactionDate(*in.TransactionDate); err != nil {
+			return Transaction{}, false, err
+		}
+	}
+	var cleanedDesc *string
+	if in.Description != nil {
+		desc, err := cleanDescription(*in.Description)
+		if err != nil {
+			return Transaction{}, false, err
+		}
+		cleanedDesc = &desc
+	}
+	fp := fingerprintOf(struct {
+		ID       string  `json:"id"`
+		Account  *string `json:"accountId"`
+		Type     *string `json:"type"`
+		Amount   *int64  `json:"amountMinor"`
+		Date     *string `json:"transactionDate"`
+		Desc     *string `json:"description"`
+		Payee    *string `json:"payeeId"`
+		Category *string `json:"categoryId"`
+		Expected int64   `json:"expectedRevision"`
+	}{id, in.AccountID, in.Type, in.AmountMinor, in.TransactionDate, cleanedDesc, in.PayeeID, in.CategoryID, in.ExpectedRevision})
+
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	if prevFP, prevID, found, err := s.store.idemLookup(ctx, tx, p.UserID, "transaction.update", in.IdempotencyKey); err != nil {
+		return Transaction{}, false, err
+	} else if found {
+		if prevFP != fp {
+			return Transaction{}, false, ErrIdempotencyReuse
+		}
+		stored, err := s.store.transactionByID(ctx, tx, p.HouseholdID, p.UserID, prevID)
+		if err != nil {
+			return Transaction{}, false, err
+		}
+		if err := s.projectTransaction(ctx, tx, p, &stored); err != nil {
+			return Transaction{}, false, err
+		}
+		return stored, true, nil
+	}
+	cur, err := s.store.transactionByID(ctx, tx, p.HouseholdID, p.UserID, id)
+	if err != nil {
+		return Transaction{}, false, err
 	}
 	if cur.TransferID != "" || cur.Type == TxnOpening {
-		return Transaction{}, ErrInvalidState
+		return Transaction{}, false, ErrInvalidState
 	}
 	if cur.VoidedAt != nil {
-		return Transaction{}, ErrInvalidState
+		return Transaction{}, false, ErrInvalidState
 	}
 	if in.AccountID != nil && *in.AccountID != cur.AccountID {
-		return Transaction{}, validationf("a transaction cannot be moved between accounts")
+		return Transaction{}, false, validationf("a transaction cannot be moved between accounts")
 	}
 	next := cur
 	if in.Type != nil {
-		if *in.Type == TxnTransferLeg || *in.Type == TxnOpening {
-			return Transaction{}, validationf("type cannot be changed to %s", *in.Type)
-		}
 		next.Type = *in.Type
 	}
 	if in.AmountMinor != nil {
 		next.AmountMinor = *in.AmountMinor
 	}
 	if err := SignConsistentType(next.Type, next.AmountMinor); err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
 	if in.TransactionDate != nil {
-		if err := ValidateTransactionDate(*in.TransactionDate); err != nil {
-			return Transaction{}, err
-		}
 		next.TransactionDate = *in.TransactionDate
 	}
-	if in.Description != nil {
-		desc, err := cleanDescription(*in.Description)
-		if err != nil {
-			return Transaction{}, err
-		}
-		next.Description = desc
+	if cleanedDesc != nil {
+		next.Description = *cleanedDesc
 	}
 	if in.PayeeID != nil {
 		next.PayeeID = *in.PayeeID
@@ -596,70 +643,93 @@ func (s *Service) UpdateTransaction(ctx context.Context, p *identity.Principal, 
 		next.CategoryID = *in.CategoryID
 	}
 	if next.Type == TxnAdjustment && strings.TrimSpace(next.Description) == "" {
-		return Transaction{}, validationf("adjustment requires a description")
+		return Transaction{}, false, validationf("adjustment requires a description")
 	}
-	acct, err := s.store.accountByID(ctx, s.db, p.HouseholdID, p.UserID, cur.AccountID)
+	acct, err := s.store.accountByID(ctx, tx, p.HouseholdID, p.UserID, cur.AccountID)
 	if err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
-	if err := s.validateTaxonomy(ctx, s.db, p, acct, next.PayeeID, next.CategoryID, next.AmountMinor); err != nil {
-		return Transaction{}, err
+	if err := s.validateTaxonomy(ctx, tx, p, acct, next.PayeeID, next.CategoryID, next.AmountMinor); err != nil {
+		return Transaction{}, false, err
 	}
 	next.UpdatedBy = p.UserID
 	next.UpdatedAt = s.now()
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Transaction{}, err
-	}
-	defer tx.Rollback() //nolint:errcheck
 	n, err := s.store.updateTransaction(ctx, tx, p.HouseholdID, p.UserID, next, in.ExpectedRevision)
 	if err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
 	if n == 0 {
 		reloaded, rerr := s.store.transactionByID(ctx, tx, p.HouseholdID, p.UserID, id)
 		if rerr != nil {
-			return Transaction{}, ErrNotFound
+			return Transaction{}, false, ErrNotFound
 		}
-		return Transaction{}, &RevisionConflictError{CurrentRevision: reloaded.Revision}
+		return Transaction{}, false, &RevisionConflictError{CurrentRevision: reloaded.Revision}
+	}
+	if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.update", in.IdempotencyKey, fp, id, next.UpdatedAt); err != nil {
+		return Transaction{}, false, err
 	}
 	if err := s.auditTx(ctx, tx, p, EventTransactionUpdated, id, acct.Visibility); err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
 	next.Revision = cur.Revision + 1
-	return next, nil
+	return next, false, nil
 }
 
 // VoidTransaction voids a transaction. Transfer legs void the whole
 // transfer atomically and require write rights over both legs
 // (ADR 0009 D5).
-func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id string, expectedRevision int64) (Transaction, error) {
+func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id string, expectedRevision int64, idempotencyKey string) (Transaction, bool, error) {
+	if strings.TrimSpace(idempotencyKey) == "" {
+		return Transaction{}, false, ErrIdempotencyKeyReq
+	}
 	if expectedRevision < 1 {
-		return Transaction{}, validationf("expectedRevision is required")
+		return Transaction{}, false, validationf("expectedRevision is required")
 	}
-	cur, err := s.store.transactionByID(ctx, s.db, p.HouseholdID, p.UserID, id)
-	if err != nil {
-		return Transaction{}, err
-	}
-	if cur.VoidedAt != nil {
-		return Transaction{}, ErrInvalidState
-	}
-	if cur.Type == TxnOpening {
-		return Transaction{}, ErrInvalidState
-	}
-	now := s.now()
+	fp := fingerprintOf(struct {
+		ID       string `json:"id"`
+		Expected int64  `json:"expectedRevision"`
+	}{id, expectedRevision})
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
 	defer tx.Rollback() //nolint:errcheck
+	// Replay precedes the voided-state and revision checks: retrying a
+	// void whose response was lost after commit must succeed, not fail
+	// with invalid_state/record_conflict (ADR 0011 D3).
+	if prevFP, prevID, found, err := s.store.idemLookup(ctx, tx, p.UserID, "transaction.void", idempotencyKey); err != nil {
+		return Transaction{}, false, err
+	} else if found {
+		if prevFP != fp {
+			return Transaction{}, false, ErrIdempotencyReuse
+		}
+		stored, err := s.store.transactionByID(ctx, tx, p.HouseholdID, p.UserID, prevID)
+		if err != nil {
+			return Transaction{}, false, err
+		}
+		if err := s.projectTransaction(ctx, tx, p, &stored); err != nil {
+			return Transaction{}, false, err
+		}
+		return stored, true, nil
+	}
+	cur, err := s.store.transactionByID(ctx, tx, p.HouseholdID, p.UserID, id)
+	if err != nil {
+		return Transaction{}, false, err
+	}
+	if cur.VoidedAt != nil {
+		return Transaction{}, false, ErrInvalidState
+	}
+	if cur.Type == TxnOpening {
+		return Transaction{}, false, ErrInvalidState
+	}
+	now := s.now()
 	if cur.TransferID != "" {
 		legs, err := s.store.transferLegsInternal(ctx, tx, p.HouseholdID, cur.TransferID)
 		if err != nil {
-			return Transaction{}, err
+			return Transaction{}, false, err
 		}
 		var thisLeg, otherLeg *Transaction
 		for i := range legs {
@@ -673,54 +743,60 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 			}
 		}
 		if thisLeg == nil || otherLeg == nil || len(legs) != 2 || !validTransferPair(p.HouseholdID, *thisLeg, *otherLeg) {
-			return Transaction{}, ErrInvalidState
+			return Transaction{}, false, ErrInvalidState
 		}
 		// Both-legs rights are required; a single-leg void attempt
 		// fails with the generic invalid-state error (ADR 0010 D1) —
 		// no transfer/private counterpart detail in the response.
 		if _, err := s.store.accountByID(ctx, tx, p.HouseholdID, p.UserID, otherLeg.AccountID); err != nil {
-			return Transaction{}, ErrInvalidState
+			return Transaction{}, false, ErrInvalidState
 		}
 		if thisLeg.Revision != expectedRevision {
-			return Transaction{}, &RevisionConflictError{CurrentRevision: thisLeg.Revision}
+			return Transaction{}, false, &RevisionConflictError{CurrentRevision: thisLeg.Revision}
 		}
 		if err := s.store.voidTransfer(ctx, tx, p.HouseholdID, cur.TransferID, p.UserID, now); err != nil {
-			return Transaction{}, err
+			return Transaction{}, false, err
+		}
+		if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.void", idempotencyKey, fp, id, now); err != nil {
+			return Transaction{}, false, err
 		}
 		if err := s.auditTx(ctx, tx, p, EventTransferVoided, cur.TransferID, cur.AccountVisibility); err != nil {
-			return Transaction{}, err
+			return Transaction{}, false, err
 		}
 		if err := tx.Commit(); err != nil {
-			return Transaction{}, err
+			return Transaction{}, false, err
 		}
 		cur.VoidedAt = &now
 		cur.VoidedBy = p.UserID
 		cur.Revision++
 		cur.TransferID = ""
-		return cur, nil
+		return cur, false, nil
 	}
 	cur.UpdatedBy = p.UserID
 	n, err := s.store.voidTransactionRow(ctx, tx, p.HouseholdID, p.UserID, cur, expectedRevision, now)
 	if err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
 	if n == 0 {
 		reloaded, rerr := s.store.transactionByID(ctx, tx, p.HouseholdID, p.UserID, id)
 		if rerr != nil {
-			return Transaction{}, ErrNotFound
+			return Transaction{}, false, ErrNotFound
 		}
-		return Transaction{}, &RevisionConflictError{CurrentRevision: reloaded.Revision}
+		return Transaction{}, false, &RevisionConflictError{CurrentRevision: reloaded.Revision}
+	}
+	if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.void", idempotencyKey, fp, id, now); err != nil {
+		return Transaction{}, false, err
 	}
 	if err := s.auditTx(ctx, tx, p, EventTransactionVoided, id, cur.AccountVisibility); err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return Transaction{}, err
+		return Transaction{}, false, err
 	}
 	cur.VoidedAt = &now
 	cur.VoidedBy = p.UserID
 	cur.Revision++
-	return cur, nil
+	return cur, false, nil
 }
 
 // --- transfers ---

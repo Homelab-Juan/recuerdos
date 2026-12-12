@@ -217,7 +217,7 @@ func TestTransactionSignsRevisionsAndVoid(t *testing.T) {
 	}
 	// Optimistic concurrency: stale revision conflicts with current.
 	newAmt := int64(-9000)
-	if _, err := w.svc.UpdateTransaction(ctx, w.alice, exp.ID, UpdateTransactionInput{AmountMinor: &newAmt, ExpectedRevision: 99}); err == nil {
+	if _, _, err := w.svc.UpdateTransaction(ctx, w.alice, exp.ID, UpdateTransactionInput{AmountMinor: &newAmt, ExpectedRevision: 99, IdempotencyKey: "upd-stale"}); err == nil {
 		t.Fatal("stale revision must conflict")
 	} else {
 		var ce *RevisionConflictError
@@ -225,7 +225,7 @@ func TestTransactionSignsRevisionsAndVoid(t *testing.T) {
 			t.Fatalf("conflict error = %v, want currentRevision 1", err)
 		}
 	}
-	updated, err := w.svc.UpdateTransaction(ctx, w.bob, exp.ID, UpdateTransactionInput{AmountMinor: &newAmt, ExpectedRevision: 1})
+	updated, _, err := w.svc.UpdateTransaction(ctx, w.bob, exp.ID, UpdateTransactionInput{AmountMinor: &newAmt, ExpectedRevision: 1, IdempotencyKey: "upd-ok"})
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -234,11 +234,11 @@ func TestTransactionSignsRevisionsAndVoid(t *testing.T) {
 	}
 	// Account move is forbidden.
 	other := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Other", Type: AccountCash, Visibility: VisibilityShared})
-	if _, err := w.svc.UpdateTransaction(ctx, w.alice, exp.ID, UpdateTransactionInput{AccountID: &other.ID, ExpectedRevision: 2}); !errors.Is(err, ErrValidation) {
+	if _, _, err := w.svc.UpdateTransaction(ctx, w.alice, exp.ID, UpdateTransactionInput{AccountID: &other.ID, ExpectedRevision: 2, IdempotencyKey: "upd-move"}); !errors.Is(err, ErrValidation) {
 		t.Fatalf("account move: %v", err)
 	}
 	// Void excludes from balance.
-	if _, err := w.svc.VoidTransaction(ctx, w.alice, exp.ID, 2); err != nil {
+	if _, _, err := w.svc.VoidTransaction(ctx, w.alice, exp.ID, 2, "void-ok"); err != nil {
 		t.Fatalf("void: %v", err)
 	}
 	ac, _ = w.svc.GetAccount(ctx, w.bob, shared.ID)
@@ -246,7 +246,7 @@ func TestTransactionSignsRevisionsAndVoid(t *testing.T) {
 		t.Fatalf("balance after void = %d, want 10000", ac.BalanceMinor)
 	}
 	// Editing a voided transaction is invalid.
-	if _, err := w.svc.UpdateTransaction(ctx, w.alice, exp.ID, UpdateTransactionInput{AmountMinor: &newAmt, ExpectedRevision: 3}); !errors.Is(err, ErrInvalidState) {
+	if _, _, err := w.svc.UpdateTransaction(ctx, w.alice, exp.ID, UpdateTransactionInput{AmountMinor: &newAmt, ExpectedRevision: 3, IdempotencyKey: "upd-voided"}); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("edit voided: %v", err)
 	}
 }
@@ -382,11 +382,11 @@ func TestSharedToPrivateTransferPrivacy(t *testing.T) {
 	}
 	// Bob cannot void the transfer (requires both-legs rights); the
 	// refusal is the generic invalid-state error (ADR 0010 D1).
-	if _, err := w.svc.VoidTransaction(ctx, w.bob, tr.FromTransaction.ID, 1); !errors.Is(err, ErrInvalidState) {
+	if _, _, err := w.svc.VoidTransaction(ctx, w.bob, tr.FromTransaction.ID, 1, "void-bob-tr"); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("bob void cross-visibility transfer: %v", err)
 	}
 	// Alice voids: both legs disappear from balances atomically.
-	if _, err := w.svc.VoidTransaction(ctx, w.alice, tr.FromTransaction.ID, 1); err != nil {
+	if _, _, err := w.svc.VoidTransaction(ctx, w.alice, tr.FromTransaction.ID, 1, "void-alice-tr"); err != nil {
 		t.Fatalf("alice void transfer: %v", err)
 	}
 	ac, _ := w.svc.GetAccount(ctx, w.alice, shared.ID)
@@ -740,7 +740,7 @@ func TestFinanceHTTPAuthAndPrivacy(t *testing.T) {
 	}
 	txnID := decodeMap(t, rec)["id"].(string)
 	rec = httpDo(t, w.handler, "PATCH", "/api/v1/finance/transactions/"+txnID,
-		`{"amountMinor":-2000,"expectedRevision":7}`, aliceCookie, aliceCSRF, "")
+		`{"amountMinor":-2000,"expectedRevision":7}`, aliceCookie, aliceCSRF, "http-patch-stale")
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"record_conflict"`) || !strings.Contains(rec.Body.String(), `"currentRevision":1`) {
 		t.Fatalf("stale patch: %d %s", rec.Code, rec.Body)
 	}

@@ -54,7 +54,7 @@ func TestFinanceAuditContainsNoPayloadsAndNoBrowseRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.svc.VoidTransaction(ctx, w.alice, sp.FromTransaction.ID, sp.FromTransaction.Revision); err != nil {
+	if _, _, err := w.svc.VoidTransaction(ctx, w.alice, sp.FromTransaction.ID, sp.FromTransaction.Revision, "audit-void"); err != nil {
 		t.Fatal(err)
 	}
 

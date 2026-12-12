@@ -551,7 +551,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
           categoryId: editCategory,
           payeeId: editPayee,
           expectedRevision: editing.revision,
-        }),
+        }, randomKey()),
       'Transaction updated.',
     );
     if (ok) setEditing(null);
@@ -702,7 +702,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
                             size="compact-xs"
                             color="red"
                             onClick={() =>
-                              void run(ctx, () => voidTransaction(tx.id, tx.revision), 'Transaction voided.').then(
+                              void run(ctx, () => voidTransaction(tx.id, tx.revision, randomKey()), 'Transaction voided.').then(
                                 (ok) => ok && setConfirmVoid(null),
                               )
                             }

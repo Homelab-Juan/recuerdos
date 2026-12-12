@@ -196,8 +196,8 @@ func TestIDORExistenceHidingHTTP(t *testing.T) {
 		{"patch account", "PATCH", "/api/v1/finance/accounts/" + alicePriv.ID, "/api/v1/finance/accounts/no-such-account", `{"name":"x","expectedRevision":1}`, true, ""},
 		{"archive account", "POST", "/api/v1/finance/accounts/" + alicePriv.ID + "/archive", "/api/v1/finance/accounts/no-such-account/archive", `{"expectedRevision":1}`, true, ""},
 		{"get txn", "GET", "/api/v1/finance/transactions/" + privTxn.ID, "/api/v1/finance/transactions/no-such-txn", "", false, ""},
-		{"patch txn", "PATCH", "/api/v1/finance/transactions/" + privTxn.ID, "/api/v1/finance/transactions/no-such-txn", `{"amountMinor":-1,"expectedRevision":1}`, true, ""},
-		{"delete txn", "DELETE", "/api/v1/finance/transactions/" + privTxn.ID, "/api/v1/finance/transactions/no-such-txn", `{"expectedRevision":1}`, true, ""},
+		{"patch txn", "PATCH", "/api/v1/finance/transactions/" + privTxn.ID, "/api/v1/finance/transactions/no-such-txn", `{"amountMinor":-1,"expectedRevision":1}`, true, "idor-patch-txn"},
+		{"delete txn", "DELETE", "/api/v1/finance/transactions/" + privTxn.ID, "/api/v1/finance/transactions/no-such-txn", `{"expectedRevision":1}`, true, "idor-delete-txn"},
 		{"get transfer", "GET", "/api/v1/finance/transfers/" + tr.ID, "/api/v1/finance/transfers/no-such-transfer", "", false, ""},
 		{"patch payee", "PATCH", "/api/v1/finance/payees/" + privPayee.ID, "/api/v1/finance/payees/no-such-payee", `{"name":"x","expectedRevision":1}`, true, ""},
 	}
@@ -405,7 +405,8 @@ func TestConcurrentTransferIdempotencyAndVoidRace(t *testing.T) {
 		t.Fatalf("shared balance after race = %d, want 6000 (exactly once)", ac.BalanceMinor)
 	}
 
-	// Concurrent voids: exactly one wins; the transfer ends voided once.
+	// Concurrent independent voids (distinct keys — a shared key would
+	// replay, ADR 0011 D3): exactly one wins; transfer ends voided once.
 	fromLeg := ""
 	if tr, err := w.svc.GetTransfer(ctx, w.alice, results[0]); err == nil {
 		fromLeg = tr.FromTransaction.ID
@@ -415,13 +416,13 @@ func TestConcurrentTransferIdempotencyAndVoidRace(t *testing.T) {
 	}
 	var wg2 sync.WaitGroup
 	successes := make(chan bool, 8)
-	for range 8 {
+	for i := range 8 {
 		wg2.Add(1)
-		go func() {
+		go func(i int) {
 			defer wg2.Done()
-			_, err := w.svc.VoidTransaction(ctx, w.alice, fromLeg, 1)
+			_, _, err := w.svc.VoidTransaction(ctx, w.alice, fromLeg, 1, fmt.Sprintf("race-void-%d", i))
 			successes <- err == nil
-		}()
+		}(i)
 	}
 	wg2.Wait()
 	close(successes)

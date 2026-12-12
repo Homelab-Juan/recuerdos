@@ -78,8 +78,14 @@ audit row in the same SQLite transaction):
 | `transfer.create` (existing) | `Idempotency-Key` | client transfer id, from/to accounts, amount, currency, date, cleaned description |
 
 Rules (API_CONTRACT §1.5): same key + same fingerprint → replay the
-original result (`200` + `replayed: true` + `Idempotent-Replay: true`;
-creates replay as `200`, first application as `201`); same key +
+original operation's result record (`200` + `replayed: true` +
+`Idempotent-Replay: true`; creates replay as `200`, first application
+as `201`). As with the pre-existing create/transfer replay, the
+replayed body is the record's current authorized projection located
+by the stored result ID — in the response-loss case this is identical
+to the original result (nothing else has applied yet), and the
+financial effect is exactly-once either way; clients refetch after
+acknowledgement regardless. Same key +
 different fingerprint → `409 idempotency_key_reuse`; missing key →
 `400 missing_idempotency_key`; same entity ID under a new key →
 `409 id_conflict`. **Replay is checked before** the `expectedRevision`

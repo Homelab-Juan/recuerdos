@@ -134,7 +134,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
         const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
         const res = await fetch(`/api/v1/finance/transactions/${txnId}`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken, 'Idempotency-Key': 'e2e-conflict-bump' },
           body: JSON.stringify({ amountMinor: -1100, expectedRevision: revision }),
         });
         if (!res.ok) throw new Error(`bump failed: ${res.status}`);
@@ -252,21 +252,21 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
         const patchShared = await text(
           await fetch(`/api/v1/finance/transactions/${sharedLegId}`, {
             method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken, 'Idempotency-Key': 'e2e-bob-patch-leg' },
             body: JSON.stringify({ amountMinor: -1, expectedRevision: 1 }),
           }),
         );
         const voidShared = await text(
           await fetch(`/api/v1/finance/transactions/${sharedLegId}`, {
             method: 'DELETE',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken, 'Idempotency-Key': 'e2e-bob-void-leg' },
             body: JSON.stringify({ expectedRevision: 1 }),
           }),
         );
         const voidPrivate = await text(
           await fetch(`/api/v1/finance/transactions/${privateLegId}`, {
             method: 'DELETE',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken, 'Idempotency-Key': 'e2e-bob-void-priv' },
             body: JSON.stringify({ expectedRevision: 1 }),
           }),
         );

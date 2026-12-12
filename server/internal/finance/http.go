@@ -522,12 +522,18 @@ func (h *Handler) updateTransaction(w http.ResponseWriter, r *http.Request) {
 	if !h.decodeStrict(w, r, &in) {
 		return
 	}
-	tx, err := h.Service.UpdateTransaction(r.Context(), principal(r), r.PathValue("id"), in)
+	in.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	tx, replayed, err := h.Service.UpdateTransaction(r.Context(), principal(r), r.PathValue("id"), in)
 	if err != nil {
 		h.mapErr(w, err)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, toTxnDTO(tx))
+	dto := toTxnDTO(tx)
+	dto.Replayed = replayed
+	if replayed {
+		w.Header().Set("Idempotent-Replay", "true")
+	}
+	h.writeJSON(w, http.StatusOK, dto)
 }
 
 func (h *Handler) voidTransaction(w http.ResponseWriter, r *http.Request) {
@@ -535,12 +541,17 @@ func (h *Handler) voidTransaction(w http.ResponseWriter, r *http.Request) {
 	if !h.decodeStrict(w, r, &in) {
 		return
 	}
-	tx, err := h.Service.VoidTransaction(r.Context(), principal(r), r.PathValue("id"), in.ExpectedRevision)
+	tx, replayed, err := h.Service.VoidTransaction(r.Context(), principal(r), r.PathValue("id"), in.ExpectedRevision, strings.TrimSpace(r.Header.Get("Idempotency-Key")))
 	if err != nil {
 		h.mapErr(w, err)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, toTxnDTO(tx))
+	dto := toTxnDTO(tx)
+	dto.Replayed = replayed
+	if replayed {
+		w.Header().Set("Idempotent-Replay", "true")
+	}
+	h.writeJSON(w, http.StatusOK, dto)
 }
 
 // --- transfers ---

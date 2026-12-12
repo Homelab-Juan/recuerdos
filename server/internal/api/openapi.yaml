@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Recuerdos API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     M8 contract: health/readiness, opaque-session authentication
     (Argon2id, HttpOnly cookie, CSRF synchronizer token), household
@@ -10,9 +10,13 @@ info:
     shared/private accounts, signed integer-minor transactions,
     atomic transfers with single-leg-safe projections (single-leg
     rows presented as plain income/expense), categories,
-    payees and scoped summaries. Finance mutations are online-only in
-    M7 (no offline outbox registration), require an Idempotency-Key,
-    and use expected-revision optimistic concurrency.
+    payees and scoped summaries. Transaction create/update/void and
+    transfer creation require an Idempotency-Key, use
+    expected-revision optimistic concurrency, and support durable
+    offline replay (ADR 0011: replay is checked before revision/state
+    rejection; same key + different payload -> 409
+    idempotency_key_reuse). Account/category/payee administration
+    remains online-only.
 
     Authentication uses a server-side session cookie
     (`__Host-recuerdos_session` in production). Mutating authenticated
@@ -517,7 +521,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '422': { $ref: '#/components/responses/Validation' }
     post:
-      summary: Create an income/expense/adjustment transaction; idempotent, online-only
+      summary: Create an income/expense/adjustment transaction; idempotent (offline-capable, ADR 0011)
       operationId: createFinanceTransaction
       security: [{ sessionCookie: [] }]
       parameters:
@@ -552,11 +556,17 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
-      summary: Edit a transaction (expectedRevision required; account moves and transfer-leg edits rejected)
+      summary: Edit a transaction (expectedRevision + Idempotency-Key required; account moves and transfer-leg edits rejected; replay-safe)
       operationId: updateFinanceTransaction
+      description: |
+        Idempotent (ADR 0011): the same key + same fingerprint replays
+        the original operation's result (200, replayed:true) even though
+        expectedRevision is by then stale; a genuinely stale first
+        application returns 409 record_conflict.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -564,22 +574,28 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/FinanceTransactionUpdate' }
       responses:
-        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '200': { description: Updated (or idempotent replay), content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Revision conflict or invalid state (transfer leg / voided)
+          description: Revision conflict, idempotency reuse, or invalid state (transfer leg / voided)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422': { $ref: '#/components/responses/Validation' }
     delete:
-      summary: Void a transaction (transfer legs void both legs; both-legs rights required)
+      summary: Void a transaction (expectedRevision + Idempotency-Key required; transfer legs void both legs; both-legs rights required; replay-safe)
       operationId: voidFinanceTransaction
+      description: |
+        Idempotent (ADR 0011): retrying a void whose response was lost
+        after commit replays (200, replayed:true) instead of failing
+        with invalid_state. A transfer is never half-voided.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -587,19 +603,20 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/ExpectedRevision' }
       responses:
-        '200': { description: Voided, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '200': { description: Voided (or idempotent replay), content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Revision conflict or invalid state
+          description: Revision conflict, idempotency reuse, or invalid state
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422': { $ref: '#/components/responses/Validation' }
   /api/v1/finance/transfers:
     post:
-      summary: Create an atomic two-leg transfer; idempotent, online-only
+      summary: Create an atomic two-leg transfer; idempotent (offline-capable, ADR 0011)
       operationId: createFinanceTransfer
       description: |
         Requires write rights over both accounts. Amount is a positive

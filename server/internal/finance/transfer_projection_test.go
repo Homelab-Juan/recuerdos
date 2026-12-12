@@ -131,10 +131,10 @@ func TestSingleLegWireTypeAllFourCombinations(t *testing.T) {
 
 	// Single-leg edit/void attempts fail generically and write nothing.
 	newAmt := int64(-701)
-	if _, err := w.svc.UpdateTransaction(ctx, w.bob, sp.FromTransaction.ID, UpdateTransactionInput{AmountMinor: &newAmt, ExpectedRevision: 1}); !errors.Is(err, ErrInvalidState) {
+	if _, _, err := w.svc.UpdateTransaction(ctx, w.bob, sp.FromTransaction.ID, UpdateTransactionInput{AmountMinor: &newAmt, ExpectedRevision: 1, IdempotencyKey: "bob-edit-leg"}); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("bob edit single leg: %v, want ErrInvalidState", err)
 	}
-	if _, err := w.svc.VoidTransaction(ctx, w.bob, sp.FromTransaction.ID, 1); !errors.Is(err, ErrInvalidState) {
+	if _, _, err := w.svc.VoidTransaction(ctx, w.bob, sp.FromTransaction.ID, 1, "bob-void-leg"); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("bob void single leg: %v, want ErrInvalidState", err)
 	}
 	ac, err := w.svc.GetAccount(ctx, w.alice, shared.ID)
@@ -330,7 +330,7 @@ func TestMalformedTransferFailsClosed(t *testing.T) {
 		}
 	}
 	// Voiding a malformed leg writes nothing.
-	if _, err := w.svc.VoidTransaction(ctx, w.alice, "leg-unequal-shared", 1); !errors.Is(err, ErrInvalidState) {
+	if _, _, err := w.svc.VoidTransaction(ctx, w.alice, "leg-unequal-shared", 1, "void-malformed"); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("void malformed leg: %v, want ErrInvalidState", err)
 	}
 	ac, err := w.svc.GetAccount(ctx, w.alice, shared.ID)

@@ -254,17 +254,21 @@ export async function updateTransaction(id: string, input: {
   payeeId?: string | null;
   categoryId?: string | null;
   expectedRevision: number;
-}): Promise<FinanceTransaction> {
+}, idempotencyKey: string): Promise<FinanceTransaction> {
   return financeJSON(`${BASE}/transactions/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    ...jsonBody(input),
+    ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
   });
 }
 
-export async function voidTransaction(id: string, expectedRevision: number): Promise<FinanceTransaction> {
+export async function voidTransaction(
+  id: string,
+  expectedRevision: number,
+  idempotencyKey: string,
+): Promise<FinanceTransaction> {
   return financeJSON(`${BASE}/transactions/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    ...jsonBody({ expectedRevision }),
+    ...jsonBody({ expectedRevision }, { 'Idempotency-Key': idempotencyKey }),
   });
 }
 
