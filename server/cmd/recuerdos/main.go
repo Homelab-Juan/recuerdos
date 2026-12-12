@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"recuerdos/internal/api"
+	"recuerdos/internal/finance"
 	"recuerdos/internal/identity"
 	"recuerdos/internal/platform"
 	"recuerdos/internal/pocnotes"
@@ -178,6 +179,7 @@ func run() error {
 
 	idSvc := identity.NewService(db, cfg.Identity)
 	_ = idSvc.CleanupExpiredSessions(context.Background())
+	finSvc := finance.NewService(db, idSvc)
 
 	var pocStore pocnotes.Store = pocnotes.NewMemoryStore()
 	if cfg.DataDir != "" {
@@ -192,6 +194,7 @@ func run() error {
 		PocEnabled: cfg.Identity.PocDevMode,
 		PocStore:   pocStore,
 		Identity:   idSvc,
+		Finance:    finSvc,
 	}
 
 	httpServer := &http.Server{

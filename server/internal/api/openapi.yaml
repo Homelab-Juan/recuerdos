@@ -1,12 +1,16 @@
 openapi: 3.1.0
 info:
   title: Recuerdos API
-  version: 0.2.0
+  version: 0.3.0
   description: |
-    M6 contract: health/readiness, opaque-session authentication
+    M7 contract: health/readiness, opaque-session authentication
     (Argon2id, HttpOnly cookie, CSRF synchronizer token), household
-    membership/invitations/recovery. Finance endpoints are intentionally
-    absent until their milestones.
+    membership/invitations/recovery, and the finance core (ADR 0009):
+    shared/private accounts, signed integer-minor transactions,
+    atomic transfers with single-leg-safe projections, categories,
+    payees and scoped summaries. Finance mutations are online-only in
+    M7 (no offline outbox registration), require an Idempotency-Key,
+    and use expected-revision optimistic concurrency.
 
     Authentication uses a server-side session cookie
     (`__Host-recuerdos_session` in production). Mutating authenticated
@@ -385,6 +389,434 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422': { $ref: '#/components/responses/PocError' }
+  /api/v1/finance/accounts:
+    get:
+      summary: List accounts visible to the caller (shared + own private), with derived balances
+      operationId: listFinanceAccounts
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: archived, in: query, schema: { type: boolean, default: false }, description: Include archived accounts (history). }
+      responses:
+        '200':
+          description: Visible accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts: { type: array, items: { $ref: '#/components/schemas/FinanceAccount' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      summary: Create an account (shared, or private owned by the caller); idempotent
+      operationId: createFinanceAccount
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceAccountCreate' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceAccount' } } } }
+        '200': { description: Idempotent replay (replayed=true), content: { application/json: { schema: { $ref: '#/components/schemas/FinanceAccount' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/finance/accounts/{id}:
+    get:
+      summary: Get a visible account (invisible IDs return 404, existence hiding)
+      operationId: getFinanceAccount
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Account, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceAccount' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      summary: Rename an account (expectedRevision required; currency/visibility/type are immutable)
+      operationId: updateFinanceAccount
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceAccountUpdate' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceAccount' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Revision conflict (record_conflict), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/finance/accounts/{id}/archive:
+    post:
+      summary: Archive an account (history retained; new transactions rejected)
+      operationId: archiveFinanceAccount
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpectedRevision' }
+      responses:
+        '200': { description: Archived, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceAccount' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Revision conflict or already archived
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/finance/transactions:
+    get:
+      summary: Cursor-paginated transactions over the caller's visible set
+      operationId: listFinanceTransactions
+      description: |
+        Ordering: transaction_date DESC, created_at DESC, id DESC.
+        Filters on invisible accounts yield an empty page (no oracle).
+        Transfer counterpart fields are present only when the caller
+        can see both legs.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: accountId, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: categoryId, in: query, schema: { type: string } }
+        - { name: payeeId, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string, enum: [income, expense, transfer_leg, opening, adjustment] } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Transaction page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transactions]
+                properties:
+                  transactions: { type: array, items: { $ref: '#/components/schemas/FinanceTransaction' } }
+                  nextCursor: { type: ['string', 'null'] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
+    post:
+      summary: Create an income/expense/adjustment transaction; idempotent, online-only
+      operationId: createFinanceTransaction
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceTransactionCreate' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '200': { description: Idempotent replay, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: Validation (invalid_amount, unsupported_currency, validation_failed)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/finance/transactions/{id}:
+    get:
+      summary: Get a visible transaction (single-leg viewers get no counterpart fields)
+      operationId: getFinanceTransaction
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Transaction, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      summary: Edit a transaction (expectedRevision required; account moves and transfer-leg edits rejected)
+      operationId: updateFinanceTransaction
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceTransactionUpdate' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Revision conflict or invalid state (transfer leg / voided)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Validation' }
+    delete:
+      summary: Void a transaction (transfer legs void both legs; both-legs rights required)
+      operationId: voidFinanceTransaction
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpectedRevision' }
+      responses:
+        '200': { description: Voided, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Revision conflict or invalid state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: Invalid transfer (single-leg void attempt)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/finance/transfers:
+    post:
+      summary: Create an atomic two-leg transfer; idempotent, online-only
+      operationId: createFinanceTransfer
+      description: |
+        Requires write rights over both accounts. Amount is a positive
+        magnitude; legs are -amount (source) and +amount (destination).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceTransferCreate' }
+      responses:
+        '201': { description: Created (both legs — creator authorized for both), content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransfer' } } } }
+        '200': { description: Idempotent replay, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransfer' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: Validation (invalid_amount, invalid_transfer, archived_account)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/finance/transfers/{id}:
+    get:
+      summary: Get a transfer (only callers who see both legs; others get 404)
+      operationId: getFinanceTransfer
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Transfer with both legs, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransfer' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/finance/category-groups:
+    get:
+      summary: List household category groups
+      operationId: listFinanceCategoryGroups
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categoryGroups]
+                properties:
+                  categoryGroups: { type: array, items: { $ref: '#/components/schemas/FinanceCategoryGroup' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      summary: Create a category group
+      operationId: createFinanceCategoryGroup
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceCategoryGroupCreate' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceCategoryGroup' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/finance/category-groups/{id}:
+    patch:
+      summary: Update/archive a category group (expectedRevision required)
+      operationId: updateFinanceCategoryGroup
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceCategoryGroupUpdate' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceCategoryGroup' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Revision conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/finance/categories:
+    get:
+      summary: List household categories (defaults seeded on first use; no usage metadata)
+      operationId: listFinanceCategories
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories]
+                properties:
+                  categories: { type: array, items: { $ref: '#/components/schemas/FinanceCategory' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      summary: Create a category
+      operationId: createFinanceCategory
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceCategoryCreate' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceCategory' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/finance/categories/{id}:
+    patch:
+      summary: Update/archive a category (expectedRevision required)
+      operationId: updateFinanceCategory
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinanceCategoryUpdate' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceCategory' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Revision conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/finance/payees:
+    get:
+      summary: List payees visible to the caller (shared + own private)
+      operationId: listFinancePayees
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Payees
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payees]
+                properties:
+                  payees: { type: array, items: { $ref: '#/components/schemas/FinancePayee' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      summary: Create a shared or own-private payee
+      operationId: createFinancePayee
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinancePayeeCreate' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/FinancePayee' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/finance/payees/{id}:
+    patch:
+      summary: Rename/archive a payee (expectedRevision required; scope immutable)
+      operationId: updateFinancePayee
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FinancePayeeUpdate' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinancePayee' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Revision conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/finance/summary:
+    get:
+      summary: Scoped balances, period flows, by-category totals and recent transactions
+      operationId: getFinanceSummary
+      description: |
+        Balances are current over the caller's visible accounts only
+        (privateBalanceMinor counts the caller's own private accounts).
+        Income/expense honor from/to (transaction_date) and exclude
+        transfers, openings and adjustments and voided rows.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Summary, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceSummary' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
 components:
   securitySchemes:
     sessionCookie:
@@ -403,6 +835,12 @@ components:
       required: true
       description: Session-bound synchronizer token (memory-only on the client; never persisted).
       schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Stable per-user-action key; same key + same payload replays the original result, same key + different payload is 409 idempotency_key_reuse.
+      schema: { type: string, maxLength: 200 }
     PocPrincipal:
       name: X-Poc-Principal
       in: header
@@ -600,3 +1038,259 @@ components:
           description: Stable machine-readable error code.
           example: invalid_credentials
         message: { type: string }
+        details:
+          type: object
+          description: Optional structured detail (never contains another principal's data). Revision conflicts carry currentRevision.
+          additionalProperties: true
+    ExpectedRevision:
+      type: object
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 1, description: Revision the client originally read. }
+    FinanceAccount:
+      type: object
+      required: [id, name, type, currencyCode, visibility, openingBalanceMinor, balanceMinor, createdBy, createdAt, updatedAt, revision]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [checking, savings, cash] }
+        currencyCode: { type: string, example: EUR }
+        visibility: { type: string, enum: [shared, private] }
+        ownerUserId:
+          type: string
+          description: Present only for the caller's own private accounts.
+        openingBalanceMinor: { type: integer, format: int64 }
+        balanceMinor: { type: integer, format: int64, description: Derived server-side sum of non-voided amounts. }
+        archivedAt: { type: ['string', 'null'], format: date-time }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        revision: { type: integer }
+        replayed: { type: boolean, description: True on idempotent replay responses. }
+    FinanceAccountCreate:
+      type: object
+      required: [name, type, visibility]
+      additionalProperties: false
+      properties:
+        id: { type: string, maxLength: 128, description: Optional client-generated ID. }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        type: { type: string, enum: [checking, savings, cash] }
+        currencyCode: { type: string, default: EUR, description: EUR is the only supported currency in v1. }
+        visibility: { type: string, enum: [shared, private] }
+        openingBalanceMinor: { type: integer, format: int64, default: 0 }
+    FinanceAccountUpdate:
+      type: object
+      required: [expectedRevision]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        expectedRevision: { type: integer, minimum: 1 }
+    FinanceTransaction:
+      type: object
+      required: [id, accountId, accountName, accountVisibility, type, amountMinor, currencyCode, transactionDate, description, createdBy, updatedBy, createdAt, updatedAt, revision]
+      properties:
+        id: { type: string }
+        accountId: { type: string }
+        accountName: { type: string }
+        accountVisibility: { type: string, enum: [shared, private] }
+        type: { type: string, enum: [income, expense, transfer_leg, opening, adjustment] }
+        amountMinor: { type: integer, format: int64, description: Signed; positive = money in, negative = money out. Zero invalid. }
+        currencyCode: { type: string }
+        transactionDate: { type: string, format: date, description: YYYY-MM-DD business date. }
+        description: { type: string }
+        payeeId: { type: string }
+        payeeName: { type: string }
+        categoryId: { type: string }
+        categoryName: { type: string }
+        transferId:
+          type: string
+          description: Present ONLY when the caller can see both transfer legs.
+        counterpartAccountId:
+          type: string
+          description: Present ONLY when the caller can see both transfer legs.
+        counterpartAccountName:
+          type: string
+          description: Present ONLY when the caller can see both transfer legs.
+        counterpartTransactionId:
+          type: string
+          description: Present ONLY when the caller can see both transfer legs.
+        createdBy: { type: string }
+        updatedBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        revision: { type: integer }
+        voidedAt: { type: ['string', 'null'], format: date-time }
+        voidedBy: { type: string }
+        replayed: { type: boolean }
+    FinanceTransactionCreate:
+      type: object
+      required: [accountId, type, amountMinor, transactionDate]
+      additionalProperties: false
+      properties:
+        id: { type: string, maxLength: 128 }
+        accountId: { type: string }
+        type: { type: string, enum: [income, expense, adjustment], description: transfer_leg and opening cannot be created directly. }
+        amountMinor: { type: integer, format: int64 }
+        currencyCode: { type: string, description: Optional; must match the account currency. }
+        transactionDate: { type: string, format: date }
+        description: { type: string, maxLength: 500 }
+        payeeId: { type: string }
+        categoryId: { type: string }
+    FinanceTransactionUpdate:
+      type: object
+      required: [expectedRevision]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [income, expense, adjustment] }
+        amountMinor: { type: integer, format: int64 }
+        transactionDate: { type: string, format: date }
+        description: { type: string, maxLength: 500 }
+        payeeId: { type: ['string', 'null'] }
+        categoryId: { type: ['string', 'null'] }
+        expectedRevision: { type: integer, minimum: 1 }
+    FinanceTransfer:
+      type: object
+      required: [id, fromAccountId, toAccountId, amountMinor, currencyCode, transactionDate, description, createdAt]
+      properties:
+        id: { type: string, description: Internal association ID; visible only to both-legs viewers. }
+        fromAccountId: { type: string }
+        toAccountId: { type: string }
+        fromAccountName: { type: string }
+        toAccountName: { type: string }
+        amountMinor: { type: integer, format: int64, description: Positive magnitude. }
+        currencyCode: { type: string }
+        transactionDate: { type: string, format: date }
+        description: { type: string }
+        fromTransaction: { $ref: '#/components/schemas/FinanceTransaction' }
+        toTransaction: { $ref: '#/components/schemas/FinanceTransaction' }
+        createdAt: { type: string, format: date-time }
+        voidedAt: { type: ['string', 'null'], format: date-time }
+        replayed: { type: boolean }
+    FinanceTransferCreate:
+      type: object
+      required: [fromAccountId, toAccountId, amountMinor, transactionDate]
+      additionalProperties: false
+      properties:
+        id: { type: string, maxLength: 128 }
+        fromAccountId: { type: string }
+        toAccountId: { type: string }
+        amountMinor: { type: integer, format: int64, minimum: 1 }
+        currencyCode: { type: string }
+        transactionDate: { type: string, format: date }
+        description: { type: string, maxLength: 500 }
+    FinanceCategoryGroup:
+      type: object
+      required: [id, name, sortOrder, createdBy, createdAt, updatedAt, revision]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        sortOrder: { type: integer }
+        archivedAt: { type: ['string', 'null'], format: date-time }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        revision: { type: integer }
+    FinanceCategoryGroupCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        sortOrder: { type: integer, default: 0 }
+    FinanceCategoryGroupUpdate:
+      type: object
+      required: [expectedRevision]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        sortOrder: { type: integer }
+        archive: { type: boolean, default: false }
+        expectedRevision: { type: integer, minimum: 1 }
+    FinanceCategory:
+      type: object
+      required: [id, name, kind, sortOrder, createdBy, createdAt, updatedAt, revision]
+      properties:
+        id: { type: string }
+        groupId: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [income, expense, both] }
+        sortOrder: { type: integer }
+        archivedAt: { type: ['string', 'null'], format: date-time }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        revision: { type: integer }
+    FinanceCategoryCreate:
+      type: object
+      required: [name, kind]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        kind: { type: string, enum: [income, expense, both] }
+        groupId: { type: string }
+        sortOrder: { type: integer, default: 0 }
+    FinanceCategoryUpdate:
+      type: object
+      required: [expectedRevision]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        kind: { type: string, enum: [income, expense, both] }
+        groupId: { type: ['string', 'null'] }
+        sortOrder: { type: integer }
+        archive: { type: boolean, default: false }
+        expectedRevision: { type: integer, minimum: 1 }
+    FinancePayee:
+      type: object
+      required: [id, name, scope, createdBy, createdAt, updatedAt, revision]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        scope: { type: string, enum: [shared, private] }
+        ownerUserId:
+          type: string
+          description: Present only for the caller's own private payees.
+        archivedAt: { type: ['string', 'null'], format: date-time }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        revision: { type: integer }
+    FinancePayeeCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        scope: { type: string, enum: [shared, private], default: shared }
+    FinancePayeeUpdate:
+      type: object
+      required: [expectedRevision]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        archive: { type: boolean, default: false }
+        expectedRevision: { type: integer, minimum: 1 }
+    FinanceCategoryTotal:
+      type: object
+      required: [categoryId, categoryName, kind, incomeMinor, expenseMinor]
+      properties:
+        categoryId: { type: string }
+        categoryName: { type: string }
+        kind: { type: string }
+        incomeMinor: { type: integer, format: int64 }
+        expenseMinor: { type: integer, format: int64, description: Positive magnitude. }
+    FinanceSummary:
+      type: object
+      required: [currencyCode, totalBalanceMinor, sharedBalanceMinor, privateBalanceMinor, incomeMinor, expenseMinor, netMinor, byCategory, recentTransactions]
+      properties:
+        currencyCode: { type: string }
+        totalBalanceMinor: { type: integer, format: int64, description: Sum over the caller's visible accounts only. }
+        sharedBalanceMinor: { type: integer, format: int64 }
+        privateBalanceMinor: { type: integer, format: int64, description: Caller's own private accounts only. }
+        incomeMinor: { type: integer, format: int64, description: Period-filtered income total. }
+        expenseMinor: { type: integer, format: int64, description: Period-filtered expense total (positive magnitude). }
+        netMinor: { type: integer, format: int64 }
+        byCategory: { type: array, items: { $ref: '#/components/schemas/FinanceCategoryTotal' } }
+        recentTransactions: { type: array, items: { $ref: '#/components/schemas/FinanceTransaction' } }
+        from: { type: string, format: date }
+        to: { type: string, format: date }

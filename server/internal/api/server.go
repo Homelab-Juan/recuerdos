@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"recuerdos/internal/finance"
 	"recuerdos/internal/identity"
 	"recuerdos/internal/pocnotes"
 )
@@ -36,6 +37,11 @@ type Server struct {
 	// Identity is the M6 authentication/household service. When nil the
 	// auth routes are not registered (unit-test minimal servers).
 	Identity *identity.Service
+
+	// Finance is the M7 finance-core service. Registered only when
+	// non-nil; finance handlers always sit behind the identity
+	// principal seam (real sessions only).
+	Finance *finance.Service
 }
 
 // Handler builds the routed, middleware-wrapped HTTP handler.
@@ -46,6 +52,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/openapi.yaml", s.handleOpenAPI)
 	if s.Identity != nil {
 		(&identity.Handler{Service: s.Identity, PocDevMode: s.PocEnabled}).Register(mux)
+	}
+	if s.Finance != nil && s.Identity != nil {
+		(&finance.Handler{Service: s.Finance, Identity: s.Identity}).Register(mux)
 	}
 	if s.PocEnabled && s.PocStore != nil {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)

@@ -1,0 +1,302 @@
+package finance
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Stable domain errors, mapped to HTTP codes by the HTTP layer.
+var (
+	ErrNotFound            = errors.New("not found")
+	ErrValidation          = errors.New("validation failed")
+	ErrInvalidAmount       = errors.New("invalid monetary amount")
+	ErrUnsupportedCurrency = errors.New("unsupported currency")
+	ErrInvalidTransfer     = errors.New("invalid transfer")
+	ErrArchivedAccount     = errors.New("account is archived")
+	ErrInvalidState        = errors.New("invalid state for this operation")
+	ErrIdempotencyReuse    = errors.New("idempotency key reused with a different payload")
+	ErrIDConflict          = errors.New("identifier already exists")
+	ErrIdempotencyKeyReq   = errors.New("Idempotency-Key header is required")
+)
+
+// RevisionConflictError carries the current revision for the
+// record_conflict details payload (never record content).
+type RevisionConflictError struct{ CurrentRevision int64 }
+
+func (e *RevisionConflictError) Error() string {
+	return fmt.Sprintf("record changed since it was read (current revision %d)", e.CurrentRevision)
+}
+func (e *RevisionConflictError) Is(target error) bool { return target == ErrRevisionConflict }
+
+var ErrRevisionConflict = errors.New("record conflict")
+
+func validationf(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrValidation, fmt.Sprintf(format, args...))
+}
+
+// Visibility values (server-derived; never trusted from callers).
+const (
+	VisibilityShared  = "shared"
+	VisibilityPrivate = "private"
+)
+
+// Account types v1 (ADR 0009 D4): asset accounts only.
+const (
+	AccountChecking = "checking"
+	AccountSavings  = "savings"
+	AccountCash     = "cash"
+)
+
+// Transaction types.
+const (
+	TxnIncome      = "income"
+	TxnExpense     = "expense"
+	TxnTransferLeg = "transfer_leg"
+	TxnOpening     = "opening"
+	TxnAdjustment  = "adjustment"
+)
+
+// Category kinds.
+const (
+	KindIncome  = "income"
+	KindExpense = "expense"
+	KindBoth    = "both"
+)
+
+// Audit event types recorded for finance mutations (no payload content).
+const (
+	EventAccountCreated     = "finance_account_created"
+	EventAccountUpdated     = "finance_account_updated"
+	EventAccountArchived    = "finance_account_archived"
+	EventTransactionCreated = "finance_transaction_created"
+	EventTransactionUpdated = "finance_transaction_updated"
+	EventTransactionVoided  = "finance_transaction_voided"
+	EventTransferCreated    = "finance_transfer_created"
+	EventTransferVoided     = "finance_transfer_voided"
+	EventCategoryCreated    = "finance_category_created"
+	EventPayeeCreated       = "finance_payee_created"
+)
+
+// Account is a stored finance account row.
+type Account struct {
+	ID                  string
+	HouseholdID         string
+	Name                string
+	Type                string
+	CurrencyCode        string
+	Visibility          string
+	OwnerUserID         string // "" when shared
+	OpeningBalanceMinor int64
+	BalanceMinor        int64 // derived: sum of non-voided amounts
+	ArchivedAt          *time.Time
+	CreatedBy           string
+	UpdatedBy           string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	Revision            int64
+}
+
+// CategoryGroup is household-shared vocabulary (ADR 0009 D6).
+type CategoryGroup struct {
+	ID          string
+	HouseholdID string
+	Name        string
+	SortOrder   int64
+	ArchivedAt  *time.Time
+	CreatedBy   string
+	UpdatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Revision    int64
+}
+
+// Category is household-shared vocabulary with an income/expense kind.
+type Category struct {
+	ID          string
+	HouseholdID string
+	GroupID     string // "" when ungrouped
+	Name        string
+	Kind        string
+	SortOrder   int64
+	ArchivedAt  *time.Time
+	CreatedBy   string
+	UpdatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Revision    int64
+}
+
+// Payee is scoped vocabulary: shared, or private to its owner.
+type Payee struct {
+	ID          string
+	HouseholdID string
+	Name        string
+	Scope       string // shared | private
+	OwnerUserID string // "" when shared
+	ArchivedAt  *time.Time
+	CreatedBy   string
+	UpdatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Revision    int64
+}
+
+// Transaction is a stored account movement. Visibility is derived from
+// its account, never stored on the row.
+type Transaction struct {
+	ID              string
+	HouseholdID     string
+	AccountID       string
+	TransferID      string // "" unless a transfer leg; internal for single-leg viewers
+	Type            string
+	AmountMinor     int64 // signed: + in, - out
+	CurrencyCode    string
+	TransactionDate string // YYYY-MM-DD
+	Description     string
+	PayeeID         string
+	CategoryID      string
+	CreatedBy       string
+	UpdatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Revision        int64
+	VoidedAt        *time.Time
+	VoidedBy        string
+	// Projection-only fields, set for viewers authorized to see both
+	// legs of a transfer (empty otherwise — absent, not nulled).
+	AccountName              string
+	AccountVisibility        string
+	CounterpartAccountID     string
+	CounterpartAccountName   string
+	CounterpartTransactionID string
+	PayeeName                string
+	CategoryName             string
+}
+
+// Transfer is the internal association plus its projection for a
+// both-legs viewer.
+type Transfer struct {
+	ID              string
+	HouseholdID     string
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	VoidedAt        *time.Time
+	FromAccountID   string
+	ToAccountID     string
+	AmountMinor     int64 // positive magnitude
+	CurrencyCode    string
+	TransactionDate string
+	Description     string
+	FromTransaction *Transaction
+	ToTransaction   *Transaction
+}
+
+// CategoryTotal is one spending/income aggregate row, computed over
+// the requester's visible set only.
+type CategoryTotal struct {
+	CategoryID   string
+	CategoryName string
+	Kind         string
+	IncomeMinor  int64
+	ExpenseMinor int64 // positive magnitude
+}
+
+// Summary is the scoped finance summary (ADR 0009, prompt §10).
+// Balances are current (all-time); income/expense flows honor the
+// requested period. Transfers and openings never count as flows.
+type Summary struct {
+	CurrencyCode        string
+	TotalBalanceMinor   int64
+	SharedBalanceMinor  int64
+	PrivateBalanceMinor int64 // caller's own private accounts only
+	IncomeMinor         int64
+	ExpenseMinor        int64 // positive magnitude
+	NetMinor            int64
+	ByCategory          []CategoryTotal
+	RecentTransactions  []*Transaction
+}
+
+// ValidateTransactionDate enforces strict YYYY-MM-DD (no timezone
+// reinterpretation, DOMAIN_MODEL §1.3).
+func ValidateTransactionDate(s string) error {
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil || t.Format("2006-01-02") != s {
+		return validationf("transactionDate must be YYYY-MM-DD")
+	}
+	return nil
+}
+
+// SignConsistentType checks type/amount coherence (ADR 0009 D2).
+// opening/transfer_leg are checked by their own creation paths.
+func SignConsistentType(typ string, amount int64) error {
+	if err := ValidateAmount(amount); err != nil {
+		return err
+	}
+	switch typ {
+	case TxnIncome:
+		if amount <= 0 {
+			return validationf("income amount must be positive (money in)")
+		}
+	case TxnExpense:
+		if amount >= 0 {
+			return validationf("expense amount must be negative (money out)")
+		}
+	case TxnAdjustment:
+		// free sign; zero already rejected above
+	default:
+		return validationf("unsupported transaction type")
+	}
+	return nil
+}
+
+// CategoryKindAllows reports whether a category kind may classify a
+// signed amount (+ income side, - expense side).
+func CategoryKindAllows(kind string, amount int64) bool {
+	switch kind {
+	case KindBoth:
+		return true
+	case KindIncome:
+		return amount > 0
+	case KindExpense:
+		return amount < 0
+	}
+	return false
+}
+
+func cleanName(name, field string, max int) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", validationf("%s is required", field)
+	}
+	if len([]rune(name)) > max {
+		return "", validationf("%s is too long", field)
+	}
+	return name, nil
+}
+
+func cleanDescription(desc string) (string, error) {
+	desc = strings.TrimSpace(desc)
+	if len([]rune(desc)) > 500 {
+		return "", validationf("description is too long")
+	}
+	return desc, nil
+}
+
+func validAccountType(t string) bool {
+	switch t {
+	case AccountChecking, AccountSavings, AccountCash:
+		return true
+	}
+	return false
+}
+
+func validKind(k string) bool {
+	switch k {
+	case KindIncome, KindExpense, KindBoth:
+		return true
+	}
+	return false
+}

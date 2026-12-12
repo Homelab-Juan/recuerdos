@@ -1,0 +1,738 @@
+package finance
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"recuerdos/internal/identity"
+)
+
+// Handler serves the finance API over a Service, behind the M6
+// principal seam (RequirePrincipal/false + CSRF + Origin). DTOs are
+// explicit projections: internal rows are never serialized directly,
+// and transfer counterpart fields are absent (omitempty) for
+// single-leg viewers.
+type Handler struct {
+	Service  *Service
+	Identity *identity.Service
+}
+
+func (h *Handler) Register(mux *http.ServeMux) {
+	s := h.Identity
+	origin := s.RequireOrigin
+	auth := s.RequirePrincipal(false)
+	csrf := s.RequireCSRF
+
+	mux.Handle("GET /api/v1/finance/accounts", auth(http.HandlerFunc(h.listAccounts)))
+	mux.Handle("POST /api/v1/finance/accounts", origin(auth(csrf(http.HandlerFunc(h.createAccount)))))
+	mux.Handle("GET /api/v1/finance/accounts/{id}", auth(http.HandlerFunc(h.getAccount)))
+	mux.Handle("PATCH /api/v1/finance/accounts/{id}", origin(auth(csrf(http.HandlerFunc(h.updateAccount)))))
+	mux.Handle("POST /api/v1/finance/accounts/{id}/archive", origin(auth(csrf(http.HandlerFunc(h.archiveAccount)))))
+
+	mux.Handle("GET /api/v1/finance/transactions", auth(http.HandlerFunc(h.listTransactions)))
+	mux.Handle("POST /api/v1/finance/transactions", origin(auth(csrf(http.HandlerFunc(h.createTransaction)))))
+	mux.Handle("GET /api/v1/finance/transactions/{id}", auth(http.HandlerFunc(h.getTransaction)))
+	mux.Handle("PATCH /api/v1/finance/transactions/{id}", origin(auth(csrf(http.HandlerFunc(h.updateTransaction)))))
+	mux.Handle("DELETE /api/v1/finance/transactions/{id}", origin(auth(csrf(http.HandlerFunc(h.voidTransaction)))))
+
+	mux.Handle("POST /api/v1/finance/transfers", origin(auth(csrf(http.HandlerFunc(h.createTransfer)))))
+	mux.Handle("GET /api/v1/finance/transfers/{id}", auth(http.HandlerFunc(h.getTransfer)))
+
+	mux.Handle("GET /api/v1/finance/category-groups", auth(http.HandlerFunc(h.listGroups)))
+	mux.Handle("POST /api/v1/finance/category-groups", origin(auth(csrf(http.HandlerFunc(h.createGroup)))))
+	mux.Handle("PATCH /api/v1/finance/category-groups/{id}", origin(auth(csrf(http.HandlerFunc(h.updateGroup)))))
+
+	mux.Handle("GET /api/v1/finance/categories", auth(http.HandlerFunc(h.listCategories)))
+	mux.Handle("POST /api/v1/finance/categories", origin(auth(csrf(http.HandlerFunc(h.createCategory)))))
+	mux.Handle("PATCH /api/v1/finance/categories/{id}", origin(auth(csrf(http.HandlerFunc(h.updateCategory)))))
+
+	mux.Handle("GET /api/v1/finance/payees", auth(http.HandlerFunc(h.listPayees)))
+	mux.Handle("POST /api/v1/finance/payees", origin(auth(csrf(http.HandlerFunc(h.createPayee)))))
+	mux.Handle("PATCH /api/v1/finance/payees/{id}", origin(auth(csrf(http.HandlerFunc(h.updatePayee)))))
+
+	mux.Handle("GET /api/v1/finance/summary", auth(http.HandlerFunc(h.summary)))
+}
+
+// --- helpers ---
+
+func (h *Handler) writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+type errBody struct {
+	Code    string         `json:"code"`
+	Message string         `json:"message"`
+	Details map[string]any `json:"details,omitempty"`
+}
+
+func (h *Handler) writeErr(w http.ResponseWriter, status int, code, msg string, details map[string]any) {
+	body := errBody{Code: code, Message: msg, Details: details}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func validationMessage(err error) string {
+	s := err.Error()
+	for i := 0; i+2 <= len(s); i++ {
+		if s[i:i+2] == ": " {
+			if i+2 < len(s) {
+				return s[i+2:]
+			}
+		}
+	}
+	return "validation failed"
+}
+
+// mapErr translates domain errors to stable (status, code, message).
+func (h *Handler) mapErr(w http.ResponseWriter, err error) {
+	var conflictErr *RevisionConflictError
+	switch {
+	case errors.As(err, &conflictErr):
+		h.writeErr(w, http.StatusConflict, "record_conflict", "this record changed since you loaded it",
+			map[string]any{"currentRevision": conflictErr.CurrentRevision})
+	case errors.Is(err, ErrIdempotencyKeyReq):
+		h.writeErr(w, http.StatusBadRequest, "missing_idempotency_key", "Idempotency-Key header is required", nil)
+	case errors.Is(err, ErrIdempotencyReuse):
+		h.writeErr(w, http.StatusConflict, "idempotency_key_reuse", "idempotency key was already used with a different payload", nil)
+	case errors.Is(err, ErrIDConflict):
+		h.writeErr(w, http.StatusConflict, "id_conflict", "identifier already exists", nil)
+	case errors.Is(err, ErrNotFound):
+		h.writeErr(w, http.StatusNotFound, "not_found", "not found", nil)
+	case errors.Is(err, ErrInvalidAmount):
+		h.writeErr(w, http.StatusUnprocessableEntity, "invalid_amount", "invalid monetary amount", nil)
+	case errors.Is(err, ErrUnsupportedCurrency):
+		h.writeErr(w, http.StatusUnprocessableEntity, "unsupported_currency", "currency is not supported", nil)
+	case errors.Is(err, ErrInvalidTransfer):
+		h.writeErr(w, http.StatusUnprocessableEntity, "invalid_transfer", "invalid transfer", nil)
+	case errors.Is(err, ErrArchivedAccount):
+		h.writeErr(w, http.StatusConflict, "archived_account", "account is archived", nil)
+	case errors.Is(err, ErrInvalidState):
+		h.writeErr(w, http.StatusConflict, "invalid_state", "operation is not valid for the current state", nil)
+	case errors.Is(err, ErrValidation):
+		h.writeErr(w, http.StatusUnprocessableEntity, "validation_failed", validationMessage(err), nil)
+	default:
+		h.writeErr(w, http.StatusInternalServerError, "internal_error", "internal error", nil)
+	}
+}
+
+// decodeStrict decodes JSON rejecting unknown fields (so smuggled
+// visibility/household/owner fields fail closed).
+func (h *Handler) decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		h.writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON with known fields", nil)
+		return false
+	}
+	return true
+}
+
+func principal(r *http.Request) *identity.Principal {
+	return identity.PrincipalFromContext(r.Context())
+}
+
+func isReplay(w http.ResponseWriter, replayed bool) int {
+	if replayed {
+		w.Header().Set("Idempotent-Replay", "true")
+		return http.StatusOK
+	}
+	return http.StatusCreated
+}
+
+// --- DTOs ---
+
+type accountDTO struct {
+	ID                  string  `json:"id"`
+	Name                string  `json:"name"`
+	Type                string  `json:"type"`
+	CurrencyCode        string  `json:"currencyCode"`
+	Visibility          string  `json:"visibility"`
+	OwnerUserID         string  `json:"ownerUserId,omitempty"`
+	OpeningBalanceMinor int64   `json:"openingBalanceMinor"`
+	BalanceMinor        int64   `json:"balanceMinor"`
+	ArchivedAt          *string `json:"archivedAt,omitempty"`
+	CreatedBy           string  `json:"createdBy"`
+	CreatedAt           string  `json:"createdAt"`
+	UpdatedAt           string  `json:"updatedAt"`
+	Revision            int64   `json:"revision"`
+	Replayed            bool    `json:"replayed,omitempty"`
+}
+
+func toAccountDTO(ac Account) accountDTO {
+	d := accountDTO{
+		ID: ac.ID, Name: ac.Name, Type: ac.Type, CurrencyCode: ac.CurrencyCode,
+		Visibility: ac.Visibility, OpeningBalanceMinor: ac.OpeningBalanceMinor,
+		BalanceMinor: ac.BalanceMinor, CreatedBy: ac.CreatedBy,
+		CreatedAt: ac.CreatedAt.Format(time.RFC3339), UpdatedAt: ac.UpdatedAt.Format(time.RFC3339),
+		Revision: ac.Revision,
+	}
+	if ac.Visibility == VisibilityPrivate {
+		d.OwnerUserID = ac.OwnerUserID
+	}
+	if ac.ArchivedAt != nil {
+		s := ac.ArchivedAt.Format(time.RFC3339)
+		d.ArchivedAt = &s
+	}
+	return d
+}
+
+type txnDTO struct {
+	ID                       string  `json:"id"`
+	AccountID                string  `json:"accountId"`
+	AccountName              string  `json:"accountName"`
+	AccountVisibility        string  `json:"accountVisibility"`
+	Type                     string  `json:"type"`
+	AmountMinor              int64   `json:"amountMinor"`
+	CurrencyCode             string  `json:"currencyCode"`
+	TransactionDate          string  `json:"transactionDate"`
+	Description              string  `json:"description"`
+	PayeeID                  string  `json:"payeeId,omitempty"`
+	PayeeName                string  `json:"payeeName,omitempty"`
+	CategoryID               string  `json:"categoryId,omitempty"`
+	CategoryName             string  `json:"categoryName,omitempty"`
+	TransferID               string  `json:"transferId,omitempty"`
+	CounterpartAccountID     string  `json:"counterpartAccountId,omitempty"`
+	CounterpartAccountName   string  `json:"counterpartAccountName,omitempty"`
+	CounterpartTransactionID string  `json:"counterpartTransactionId,omitempty"`
+	CreatedBy                string  `json:"createdBy"`
+	UpdatedBy                string  `json:"updatedBy"`
+	CreatedAt                string  `json:"createdAt"`
+	UpdatedAt                string  `json:"updatedAt"`
+	Revision                 int64   `json:"revision"`
+	VoidedAt                 *string `json:"voidedAt,omitempty"`
+	VoidedBy                 string  `json:"voidedBy,omitempty"`
+	Replayed                 bool    `json:"replayed,omitempty"`
+}
+
+func toTxnDTO(tx Transaction) txnDTO {
+	d := txnDTO{
+		ID: tx.ID, AccountID: tx.AccountID, AccountName: tx.AccountName,
+		AccountVisibility: tx.AccountVisibility, Type: tx.Type,
+		AmountMinor: tx.AmountMinor, CurrencyCode: tx.CurrencyCode,
+		TransactionDate: tx.TransactionDate, Description: tx.Description,
+		PayeeID: tx.PayeeID, PayeeName: tx.PayeeName,
+		CategoryID: tx.CategoryID, CategoryName: tx.CategoryName,
+		TransferID:               tx.TransferID,
+		CounterpartAccountID:     tx.CounterpartAccountID,
+		CounterpartAccountName:   tx.CounterpartAccountName,
+		CounterpartTransactionID: tx.CounterpartTransactionID,
+		CreatedBy:                tx.CreatedBy, UpdatedBy: tx.UpdatedBy,
+		CreatedAt: tx.CreatedAt.Format(time.RFC3339), UpdatedAt: tx.UpdatedAt.Format(time.RFC3339),
+		Revision: tx.Revision, VoidedBy: tx.VoidedBy,
+	}
+	if tx.VoidedAt != nil {
+		s := tx.VoidedAt.Format(time.RFC3339)
+		d.VoidedAt = &s
+	}
+	return d
+}
+
+type categoryDTO struct {
+	ID         string  `json:"id"`
+	GroupID    string  `json:"groupId,omitempty"`
+	Name       string  `json:"name"`
+	Kind       string  `json:"kind"`
+	SortOrder  int64   `json:"sortOrder"`
+	ArchivedAt *string `json:"archivedAt,omitempty"`
+	CreatedBy  string  `json:"createdBy"`
+	CreatedAt  string  `json:"createdAt"`
+	UpdatedAt  string  `json:"updatedAt"`
+	Revision   int64   `json:"revision"`
+}
+
+func toCategoryDTO(c Category) categoryDTO {
+	d := categoryDTO{
+		ID: c.ID, GroupID: c.GroupID, Name: c.Name, Kind: c.Kind, SortOrder: c.SortOrder,
+		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.Format(time.RFC3339),
+		UpdatedAt: c.UpdatedAt.Format(time.RFC3339), Revision: c.Revision,
+	}
+	if c.ArchivedAt != nil {
+		s := c.ArchivedAt.Format(time.RFC3339)
+		d.ArchivedAt = &s
+	}
+	return d
+}
+
+type groupDTO struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	SortOrder  int64   `json:"sortOrder"`
+	ArchivedAt *string `json:"archivedAt,omitempty"`
+	CreatedBy  string  `json:"createdBy"`
+	CreatedAt  string  `json:"createdAt"`
+	UpdatedAt  string  `json:"updatedAt"`
+	Revision   int64   `json:"revision"`
+}
+
+func toGroupDTO(g CategoryGroup) groupDTO {
+	d := groupDTO{
+		ID: g.ID, Name: g.Name, SortOrder: g.SortOrder, CreatedBy: g.CreatedBy,
+		CreatedAt: g.CreatedAt.Format(time.RFC3339), UpdatedAt: g.UpdatedAt.Format(time.RFC3339),
+		Revision: g.Revision,
+	}
+	if g.ArchivedAt != nil {
+		s := g.ArchivedAt.Format(time.RFC3339)
+		d.ArchivedAt = &s
+	}
+	return d
+}
+
+type payeeDTO struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Scope       string  `json:"scope"`
+	OwnerUserID string  `json:"ownerUserId,omitempty"`
+	ArchivedAt  *string `json:"archivedAt,omitempty"`
+	CreatedBy   string  `json:"createdBy"`
+	CreatedAt   string  `json:"createdAt"`
+	UpdatedAt   string  `json:"updatedAt"`
+	Revision    int64   `json:"revision"`
+}
+
+func toPayeeDTO(p Payee) payeeDTO {
+	d := payeeDTO{
+		ID: p.ID, Name: p.Name, Scope: p.Scope, CreatedBy: p.CreatedBy,
+		CreatedAt: p.CreatedAt.Format(time.RFC3339), UpdatedAt: p.UpdatedAt.Format(time.RFC3339),
+		Revision: p.Revision,
+	}
+	if p.Scope == VisibilityPrivate {
+		d.OwnerUserID = p.OwnerUserID
+	}
+	if p.ArchivedAt != nil {
+		s := p.ArchivedAt.Format(time.RFC3339)
+		d.ArchivedAt = &s
+	}
+	return d
+}
+
+type transferDTO struct {
+	ID              string  `json:"id"`
+	FromAccountID   string  `json:"fromAccountId"`
+	ToAccountID     string  `json:"toAccountId"`
+	FromAccountName string  `json:"fromAccountName,omitempty"`
+	ToAccountName   string  `json:"toAccountName,omitempty"`
+	AmountMinor     int64   `json:"amountMinor"`
+	CurrencyCode    string  `json:"currencyCode"`
+	TransactionDate string  `json:"transactionDate"`
+	Description     string  `json:"description"`
+	FromTransaction *txnDTO `json:"fromTransaction,omitempty"`
+	ToTransaction   *txnDTO `json:"toTransaction,omitempty"`
+	CreatedAt       string  `json:"createdAt"`
+	VoidedAt        *string `json:"voidedAt,omitempty"`
+	Replayed        bool    `json:"replayed,omitempty"`
+}
+
+func toTransferDTO(tr Transfer) transferDTO {
+	d := transferDTO{
+		ID: tr.ID, FromAccountID: tr.FromAccountID, ToAccountID: tr.ToAccountID,
+		AmountMinor: tr.AmountMinor, CurrencyCode: tr.CurrencyCode,
+		TransactionDate: tr.TransactionDate, Description: tr.Description,
+		CreatedAt: tr.CreatedAt.Format(time.RFC3339),
+	}
+	if tr.FromTransaction != nil {
+		t := toTxnDTO(*tr.FromTransaction)
+		d.FromTransaction = &t
+		d.FromAccountName = tr.FromTransaction.AccountName
+	}
+	if tr.ToTransaction != nil {
+		t := toTxnDTO(*tr.ToTransaction)
+		d.ToTransaction = &t
+		d.ToAccountName = tr.ToTransaction.AccountName
+	}
+	if tr.VoidedAt != nil {
+		s := tr.VoidedAt.Format(time.RFC3339)
+		d.VoidedAt = &s
+	}
+	return d
+}
+
+// --- accounts ---
+
+func (h *Handler) listAccounts(w http.ResponseWriter, r *http.Request) {
+	includeArchived := r.URL.Query().Get("archived") == "true"
+	accounts, err := h.Service.ListAccounts(r.Context(), principal(r), includeArchived)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	out := []accountDTO{}
+	for _, ac := range accounts {
+		out = append(out, toAccountDTO(ac))
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"accounts": out})
+}
+
+func (h *Handler) createAccount(w http.ResponseWriter, r *http.Request) {
+	var in CreateAccountInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	in.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	ac, replayed, err := h.Service.CreateAccount(r.Context(), principal(r), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	dto := toAccountDTO(ac)
+	dto.Replayed = replayed
+	h.writeJSON(w, isReplay(w, replayed), dto)
+}
+
+func (h *Handler) getAccount(w http.ResponseWriter, r *http.Request) {
+	ac, err := h.Service.GetAccount(r.Context(), principal(r), r.PathValue("id"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toAccountDTO(ac))
+}
+
+func (h *Handler) updateAccount(w http.ResponseWriter, r *http.Request) {
+	var in UpdateAccountInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	ac, err := h.Service.UpdateAccount(r.Context(), principal(r), r.PathValue("id"), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toAccountDTO(ac))
+}
+
+type expectedRevisionBody struct {
+	ExpectedRevision int64 `json:"expectedRevision"`
+}
+
+func (h *Handler) archiveAccount(w http.ResponseWriter, r *http.Request) {
+	var in expectedRevisionBody
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	ac, err := h.Service.ArchiveAccount(r.Context(), principal(r), r.PathValue("id"), in.ExpectedRevision)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toAccountDTO(ac))
+}
+
+// --- transactions ---
+
+func parseLimit(raw string) (int, error) {
+	if raw == "" {
+		return 50, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return 0, validationf("limit must be a positive integer")
+	}
+	if n > 200 {
+		n = 200
+	}
+	return n, nil
+}
+
+func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, err := parseLimit(q.Get("limit"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	f := TxnFilter{
+		AccountID: q.Get("accountId"), From: q.Get("from"), To: q.Get("to"),
+		CategoryID: q.Get("categoryId"), PayeeID: q.Get("payeeId"), Type: q.Get("type"),
+		Limit: limit, Cursor: q.Get("cursor"),
+	}
+	if f.From != "" {
+		if err := ValidateTransactionDate(f.From); err != nil {
+			h.mapErr(w, err)
+			return
+		}
+	}
+	if f.To != "" {
+		if err := ValidateTransactionDate(f.To); err != nil {
+			h.mapErr(w, err)
+			return
+		}
+	}
+	if f.From != "" && f.To != "" && f.From > f.To {
+		h.mapErr(w, validationf("from must not be after to"))
+		return
+	}
+	switch f.Type {
+	case "", TxnIncome, TxnExpense, TxnTransferLeg, TxnOpening, TxnAdjustment:
+	default:
+		h.mapErr(w, validationf("type is invalid"))
+		return
+	}
+	page, next, err := h.Service.ListTransactions(r.Context(), principal(r), f)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	out := []txnDTO{}
+	for _, tx := range page {
+		out = append(out, toTxnDTO(tx))
+	}
+	var nextCursor any
+	if next != "" {
+		nextCursor = next
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"transactions": out, "nextCursor": nextCursor})
+}
+
+func (h *Handler) createTransaction(w http.ResponseWriter, r *http.Request) {
+	var in CreateTransactionInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	in.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	tx, replayed, err := h.Service.CreateTransaction(r.Context(), principal(r), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	dto := toTxnDTO(tx)
+	dto.Replayed = replayed
+	h.writeJSON(w, isReplay(w, replayed), dto)
+}
+
+func (h *Handler) getTransaction(w http.ResponseWriter, r *http.Request) {
+	tx, err := h.Service.GetTransaction(r.Context(), principal(r), r.PathValue("id"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toTxnDTO(tx))
+}
+
+func (h *Handler) updateTransaction(w http.ResponseWriter, r *http.Request) {
+	var in UpdateTransactionInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	tx, err := h.Service.UpdateTransaction(r.Context(), principal(r), r.PathValue("id"), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toTxnDTO(tx))
+}
+
+func (h *Handler) voidTransaction(w http.ResponseWriter, r *http.Request) {
+	var in expectedRevisionBody
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	tx, err := h.Service.VoidTransaction(r.Context(), principal(r), r.PathValue("id"), in.ExpectedRevision)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toTxnDTO(tx))
+}
+
+// --- transfers ---
+
+func (h *Handler) createTransfer(w http.ResponseWriter, r *http.Request) {
+	var in CreateTransferInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	in.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	tr, replayed, err := h.Service.CreateTransfer(r.Context(), principal(r), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	dto := toTransferDTO(tr)
+	dto.Replayed = replayed
+	h.writeJSON(w, isReplay(w, replayed), dto)
+}
+
+func (h *Handler) getTransfer(w http.ResponseWriter, r *http.Request) {
+	tr, err := h.Service.GetTransfer(r.Context(), principal(r), r.PathValue("id"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toTransferDTO(tr))
+}
+
+// --- taxonomy ---
+
+func (h *Handler) listGroups(w http.ResponseWriter, r *http.Request) {
+	groups, err := h.Service.ListCategoryGroups(r.Context(), principal(r))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	out := []groupDTO{}
+	for _, g := range groups {
+		out = append(out, toGroupDTO(g))
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"categoryGroups": out})
+}
+
+func (h *Handler) createGroup(w http.ResponseWriter, r *http.Request) {
+	var in CreateGroupInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	g, err := h.Service.CreateCategoryGroup(r.Context(), principal(r), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusCreated, toGroupDTO(g))
+}
+
+func (h *Handler) updateGroup(w http.ResponseWriter, r *http.Request) {
+	var in UpdateGroupInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	g, err := h.Service.UpdateCategoryGroup(r.Context(), principal(r), r.PathValue("id"), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toGroupDTO(g))
+}
+
+func (h *Handler) listCategories(w http.ResponseWriter, r *http.Request) {
+	cats, err := h.Service.ListCategories(r.Context(), principal(r))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	out := []categoryDTO{}
+	for _, c := range cats {
+		out = append(out, toCategoryDTO(c))
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"categories": out})
+}
+
+func (h *Handler) createCategory(w http.ResponseWriter, r *http.Request) {
+	var in CreateCategoryInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	c, err := h.Service.CreateCategory(r.Context(), principal(r), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusCreated, toCategoryDTO(c))
+}
+
+func (h *Handler) updateCategory(w http.ResponseWriter, r *http.Request) {
+	var in UpdateCategoryInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	c, err := h.Service.UpdateCategory(r.Context(), principal(r), r.PathValue("id"), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toCategoryDTO(c))
+}
+
+func (h *Handler) listPayees(w http.ResponseWriter, r *http.Request) {
+	payees, err := h.Service.ListPayees(r.Context(), principal(r))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	out := []payeeDTO{}
+	for _, p := range payees {
+		out = append(out, toPayeeDTO(p))
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"payees": out})
+}
+
+func (h *Handler) createPayee(w http.ResponseWriter, r *http.Request) {
+	var in CreatePayeeInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	p, err := h.Service.CreatePayee(r.Context(), principal(r), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusCreated, toPayeeDTO(p))
+}
+
+func (h *Handler) updatePayee(w http.ResponseWriter, r *http.Request) {
+	var in UpdatePayeeInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	p, err := h.Service.UpdatePayee(r.Context(), principal(r), r.PathValue("id"), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toPayeeDTO(p))
+}
+
+// --- summary ---
+
+type categoryTotalDTO struct {
+	CategoryID   string `json:"categoryId"`
+	CategoryName string `json:"categoryName"`
+	Kind         string `json:"kind"`
+	IncomeMinor  int64  `json:"incomeMinor"`
+	ExpenseMinor int64  `json:"expenseMinor"`
+}
+
+func (h *Handler) summary(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	sum, err := h.Service.Summary(r.Context(), principal(r), q.Get("from"), q.Get("to"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	byCat := []categoryTotalDTO{}
+	for _, ct := range sum.ByCategory {
+		byCat = append(byCat, categoryTotalDTO{
+			CategoryID: ct.CategoryID, CategoryName: ct.CategoryName, Kind: ct.Kind,
+			IncomeMinor: ct.IncomeMinor, ExpenseMinor: ct.ExpenseMinor,
+		})
+	}
+	recent := []txnDTO{}
+	for _, tx := range sum.RecentTransactions {
+		recent = append(recent, toTxnDTO(*tx))
+	}
+	resp := map[string]any{
+		"currencyCode":        sum.CurrencyCode,
+		"totalBalanceMinor":   sum.TotalBalanceMinor,
+		"sharedBalanceMinor":  sum.SharedBalanceMinor,
+		"privateBalanceMinor": sum.PrivateBalanceMinor,
+		"incomeMinor":         sum.IncomeMinor,
+		"expenseMinor":        sum.ExpenseMinor,
+		"netMinor":            sum.NetMinor,
+		"byCategory":          byCat,
+		"recentTransactions":  recent,
+	}
+	if from := q.Get("from"); from != "" {
+		resp["from"] = from
+	}
+	if to := q.Get("to"); to != "" {
+		resp["to"] = to
+	}
+	h.writeJSON(w, http.StatusOK, resp)
+}
