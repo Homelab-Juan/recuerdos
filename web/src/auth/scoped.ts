@@ -39,6 +39,23 @@ export function scopedDatabaseName(scope: PrincipalScope, collectionId: string):
   return `${scopedNamespace(scope)}-${collectionId}.sqlite`;
 }
 
+/**
+ * Short OPFS database name for a principal (M9 fix): the wa-sqlite
+ * CoopSyncVFS in `@tanstack/browser-db-sqlite-persistence` rejects
+ * `sqlite3_open_v2` for database names above ~56 chars (measured:
+ * 56 opens, 64 fails — Chrome system + Playwright Chromium, local
+ * diag 2026-12-12). The legacy scoped name above is 95 chars and
+ * never opened in that environment (finance collections silently
+ * degraded to memory-only since M7). This format is 44 chars:
+ * `recuerdos-<16 hex of sha256(namespace)>-<label>.sqlite`.
+ */
+export async function scopedShortDatabaseName(scope: PrincipalScope, label: string): Promise<string> {
+  assertSafeId('label', label);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(scopedNamespace(scope)));
+  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `recuerdos-${hex.slice(0, 16)}-${label}.sqlite`;
+}
+
 /** IndexedDB outbox database name for a principal. */
 export function scopedOutboxDbName(scope: PrincipalScope): string {
   return `${scopedNamespace(scope)}-outbox`;

@@ -20,7 +20,7 @@ async function loginUI(page: Page, login: string, pw: string) {
   await page.getByTestId('login-password').fill(pw);
   await page.getByTestId('login-btn').click();
   await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('finance-online-note')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('finance-offline-note')).toBeVisible({ timeout: 15_000 });
 }
 
 async function logoutUI(page: Page) {
@@ -86,7 +86,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await page.getByTestId('txn-amount').fill('2500');
     await page.getByLabel('Description', { exact: true }).fill('Salary May');
     await page.getByTestId('create-transaction-btn').click();
-    await expect(page.getByTestId('finance-notice')).toContainText('Transaction saved.', {
+    await expect(page.getByTestId('finance-notice')).toContainText('Transaction synchronized.', {
       timeout: 15_000,
     });
 
@@ -94,7 +94,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await page.getByTestId('txn-amount').fill('82,40');
     await page.getByLabel('Description', { exact: true }).fill('Groceries run');
     await page.getByTestId('create-transaction-btn').click();
-    await expect(page.getByTestId('finance-notice')).toContainText('Transaction saved.', {
+    await expect(page.getByTestId('finance-notice')).toContainText('Transaction synchronized.', {
       timeout: 15_000,
     });
     await expect(page.locator('[data-testid="txn-item"]', { hasText: 'Groceries run' })).toBeVisible();
@@ -161,7 +161,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await bob.getByTestId('invite-password').fill(MEMBER_PW);
     await bob.getByTestId('invite-accept-btn').click();
     await expect(bob.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
-    await expect(bob.getByTestId('finance-online-note')).toBeVisible({ timeout: 15_000 });
+    await expect(bob.getByTestId('finance-offline-note')).toBeVisible({ timeout: 15_000 });
 
     await expect(bob.getByTestId('account-list')).toContainText('Joint checking', { timeout: 15_000 });
     await expect(bob.locator('body')).not.toContainText('Owner secret savings');
@@ -183,7 +183,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await bob.getByTestId('txn-amount').fill('3,50');
     await bob.getByLabel('Description', { exact: true }).fill('Bob shared coffee');
     await bob.getByTestId('create-transaction-btn').click();
-    await expect(bob.getByTestId('finance-notice')).toContainText('Transaction saved.', {
+    await expect(bob.getByTestId('finance-notice')).toContainText('Transaction synchronized.', {
       timeout: 15_000,
     });
     await page.reload({ waitUntil: 'domcontentloaded' });

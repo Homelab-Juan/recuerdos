@@ -35,7 +35,13 @@ import {
   type OfflineTransaction,
 } from '@tanstack/offline-transactions';
 import type { PrincipalScope } from '../auth/scoped';
-import { scopedCoordinatorName, scopedDatabaseName, scopedOutboxDbName, scopedQueryKey } from '../auth/scoped';
+import {
+  scopedCoordinatorName,
+  scopedDatabaseName,
+  scopedOutboxDbName,
+  scopedQueryKey,
+  scopedShortDatabaseName,
+} from '../auth/scoped';
 import { createIdbStorageAdapter } from '../poc/idbStorage';
 import {
   createTransfer,
@@ -166,18 +172,32 @@ interface PersistenceBundle {
 
 async function tryPersistence(scope: PrincipalScope): Promise<PersistenceBundle | null> {
   try {
-    const database = await openBrowserWASQLiteOPFSDatabase({
-      databaseName: scopedDatabaseName(scope, 'finance-v1'),
-    });
+    // The legacy scoped name exceeds the wa-sqlite OPFS name cap
+    // (see scopedShortDatabaseName): try it first (preserves any
+    // store that ever opened), then fall back to the short name.
+    let database: Awaited<ReturnType<typeof openBrowserWASQLiteOPFSDatabase>>;
+    try {
+      database = await openBrowserWASQLiteOPFSDatabase({
+        databaseName: scopedDatabaseName(scope, 'finance-v1'),
+      });
+    } catch {
+      database = await openBrowserWASQLiteOPFSDatabase({
+        databaseName: await scopedShortDatabaseName(scope, 'finance-v1'),
+      });
+    }
     const coordinator = new BrowserCollectionCoordinator({
       dbName: scopedCoordinatorName(scope),
     });
     const persistence = createBrowserWASQLitePersistence({ database, coordinator });
     return { persistence, coordinator, database };
-  } catch {
+  } catch (e) {
     // OPFS unavailable (private mode, quota, old browser): collections
     // degrade to memory-only and the outbox is not started — offline
     // queueing stays disabled, never faked.
+    console.warn(
+      'finance OPFS persistence unavailable:',
+      e instanceof Error ? `${e.name}: ${e.message}` : String(e),
+    );
     return null;
   }
 }
@@ -377,8 +397,7 @@ export async function initFinance(
         [FINANCE_MUTATION_FN_UPDATE]: async ({ transaction, idempotencyKey }) => {
           const rows = modifiedRows(transaction.mutations);
           const row = rows[0];
-          const original = transaction.mutations[0]?.original as FinanceTransaction | undefined;
-          if (!row || !original) {
+          if (!row) {
             throw new FinanceNonRetriableError(0, 'missing_payload', 'queued transaction payload is missing');
           }
           try {
@@ -393,7 +412,10 @@ export async function initFinance(
                 // payee/category means intentionally none (clear).
                 payeeId: row.payeeId ?? '',
                 categoryId: row.categoryId ?? '',
-                expectedRevision: original.revision,
+                // onMutate sets optimistic revision = snapshot revision + 1,
+                // so the snapshot's revision (what the user saw in the
+                // form) is recoverable after serialization/restore.
+                expectedRevision: row.revision - 1,
               },
               idempotencyKey,
             );
@@ -405,12 +427,12 @@ export async function initFinance(
         [FINANCE_MUTATION_FN_VOID]: async ({ transaction, idempotencyKey }) => {
           const rows = modifiedRows(transaction.mutations);
           const row = rows[0];
-          const original = transaction.mutations[0]?.original as FinanceTransaction | undefined;
-          if (!row || !original) {
+          if (!row) {
             throw new FinanceNonRetriableError(0, 'missing_payload', 'queued transaction payload is missing');
           }
           try {
-            await voidTransaction(row.id, original.revision, idempotencyKey);
+            // Optimistic revision = clicked row's revision + 1 (see update).
+            await voidTransaction(row.id, row.revision - 1, idempotencyKey);
           } catch (e) {
             throwMapped(e, FINANCE_MUTATION_FN_VOID, transaction.id, rows.map((r) => r.id), rows);
           }
@@ -549,6 +571,12 @@ export async function initFinance(
       for (;;) {
         if (settle.state === 'fulfilled') return;
         if (settle.state === 'rejected') {
+          // A NonRetriableError settle means the mutation function ran
+          // and the server rejected it — persistence necessarily
+          // succeeded first (online fast path may already have removed
+          // the entry before any peek could observe it). Only other
+          // settle failures (storage/persist errors) refute durability.
+          if (settle.error instanceof FinanceNonRetriableError) return;
           throw settle.error instanceof Error ? settle.error : new Error('change could not be saved durably');
         }
         if (executor) {

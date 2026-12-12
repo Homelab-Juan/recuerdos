@@ -20,6 +20,7 @@ import {
   scopedDatabaseName,
   scopedNamespace,
   scopedOutboxDbName,
+  scopedShortDatabaseName,
 } from '../auth/scoped';
 
 describe('finance stable on-device names (ADR 0011 D9)', () => {
@@ -41,6 +42,18 @@ describe('finance stable on-device names (ADR 0011 D9)', () => {
     expect(scopedOutboxDbName(alice)).not.toBe(scopedOutboxDbName(bob));
     expect(scopedDatabaseName(alice, 'finance-v1')).not.toBe(scopedDatabaseName(bob, 'finance-v1'));
     expect(scopedCoordinatorName(alice)).not.toBe(scopedCoordinatorName(bob));
+  });
+
+  it('keeps the fallback OPFS name short enough for wa-sqlite (M9)', async () => {
+    // Measured cap: 56-char names open, 64-char names fail sqlite3_open_v2.
+    const alice = { userId: 'user-a', householdId: 'house-1' };
+    const bob = { userId: 'user-b', householdId: 'house-1' };
+    const a = await scopedShortDatabaseName(alice, 'finance-v1');
+    const b = await scopedShortDatabaseName(bob, 'finance-v1');
+    expect(a.length).toBeLessThanOrEqual(56);
+    expect(a).toMatch(/^recuerdos-[0-9a-f]{16}-finance-v1\.sqlite$/);
+    expect(a).not.toBe(b);
+    expect(await scopedShortDatabaseName(alice, 'finance-v1')).toBe(a);
   });
 });
 

@@ -6,7 +6,7 @@
  * only shows success after the server confirms. The server remains
  * authoritative for every authorization decision.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -28,14 +28,10 @@ import {
   createAccount,
   createCategory,
   createPayee,
-  createTransaction,
-  createTransfer,
   getSummary,
   updateAccount,
   updateCategory,
   updatePayee,
-  updateTransaction,
-  voidTransaction,
   FinanceApiError,
   type FinanceAccount,
   type FinanceCategory,
@@ -43,7 +39,17 @@ import {
   type FinanceTransaction,
 } from './api';
 import { formatMinor, parseAmountToMinor, todayLocalDate } from './money';
-import { initFinance, FINANCE_TXN_WORKING_SET, type FinanceRuntime } from './store';
+import {
+  initFinance,
+  FINANCE_TXN_WORKING_SET,
+  FinancePendingRecordError,
+  FinanceQueueUnavailableError,
+  type FinanceDiagnostics,
+  type FinanceRuntime,
+  type QueuedFinanceOp,
+} from './store';
+import { KIND_LABELS, type FinanceFailureRecord, type FinancePendingOp } from './outbox';
+import { scopedNamespace } from '../auth/scoped';
 
 function randomKey(): string {
   return crypto.randomUUID();
@@ -63,6 +69,9 @@ function errText(e: unknown): string {
 
 interface PanelCtx {
   runtime: FinanceRuntime;
+  userId: string;
+  pendingRecordIds: ReadonlySet<string>;
+  diag: FinanceDiagnostics | null;
   onSessionExpired: (reason: string) => void;
   notify: (msg: string) => void;
   fail: (msg: string) => void;
@@ -72,6 +81,9 @@ interface PanelCtx {
 
 function usePanelActions(
   runtime: FinanceRuntime | null,
+  userId: string,
+  pendingRecordIds: ReadonlySet<string>,
+  diag: FinanceDiagnostics | null,
   onSessionExpired: (reason: string) => void,
   setNotice: (m: string | null) => void,
   setError: (m: string | null) => void,
@@ -82,6 +94,9 @@ function usePanelActions(
   if (!runtime) return null;
   return {
     runtime,
+    userId,
+    pendingRecordIds,
+    diag,
     onSessionExpired,
     notify: (m) => {
       setNotice(m);
@@ -122,6 +137,53 @@ async function run(
   }
 }
 
+/**
+ * Track a queued outbox operation truthfully (ADR 0011 D1/D7):
+ * "queued" is claimed only after durable persistence is observed;
+ * form clearing happens at that point; terminal failures surface
+ * via the runtime failure records (rendered below the notices).
+ */
+function trackOp(
+  ctx: PanelCtx,
+  op: QueuedFinanceOp,
+  texts: { queued: string; synced: string },
+  onDurable?: () => void,
+): void {
+  ctx.clearMessages();
+  let settledDone = false;
+  void op.durable.then(
+    () => {
+      onDurable?.();
+      if (!settledDone) ctx.notify(texts.queued);
+    },
+    (e: unknown) => {
+      ctx.fail(
+        e instanceof FinanceQueueUnavailableError || e instanceof FinancePendingRecordError
+          ? e.message
+          : 'This change could not be saved on this device. Nothing was claimed as saved — please try again.',
+      );
+    },
+  );
+  void op.settled.then(
+    () => {
+      settledDone = true;
+      ctx.notify(texts.synced);
+      void ctx.refresh().catch(() => undefined);
+    },
+    () => {
+      settledDone = true;
+      const failure = ctx.runtime.failures().find((f) => f.id === op.id);
+      if (failure?.code === 'record_conflict') {
+        const cur = failure.currentRevision;
+        ctx.fail(
+          `This record changed since you loaded it${typeof cur === 'number' ? ` (now revision ${cur})` : ''}. Your change was not applied — review the conflict below.`,
+        );
+      }
+      // Other terminal failures are shown as failure records below.
+    },
+  );
+}
+
 export default function FinancePanel(props: {
   scope: PrincipalScope;
   onSessionExpired: (reason: string) => void;
@@ -131,6 +193,16 @@ export default function FinancePanel(props: {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
+  const [summaryMeta, setSummaryMeta] = useState<{
+    from: string;
+    to: string;
+    syncedAt: string;
+    stale: boolean;
+  } | null>(null);
+  const [summaryUnavailable, setSummaryUnavailable] = useState(false);
+  const [diag, setDiag] = useState<FinanceDiagnostics | null>(null);
+  const [pendingOps, setPendingOps] = useState<FinancePendingOp[]>([]);
+  const [failures, setFailures] = useState<FinanceFailureRecord[]>([]);
   const [from, setFrom] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
@@ -140,7 +212,7 @@ export default function FinancePanel(props: {
   useEffect(() => {
     let cancelled = false;
     let rt: FinanceRuntime | null = null;
-    void initFinance(props.scope)
+    void initFinance(props.scope, { onAuthExpired: props.onSessionExpired })
       .then((r) => {
         rt = r;
         if (!cancelled) setRuntime(r);
@@ -155,21 +227,115 @@ export default function FinancePanel(props: {
     };
   }, [props.scope.userId, props.scope.householdId]);
 
+  // Diagnostics/pending poll (PoC pattern): background timers are
+  // throttled, so also refresh immediately on foreground return.
+  useEffect(() => {
+    if (!runtime) return;
+    let cancelled = false;
+    const tick = async () => {
+      setDiag(runtime.diagnostics());
+      const ops = await runtime.refreshPending().catch(() => []);
+      if (!cancelled) setPendingOps(ops);
+    };
+    void tick();
+    const id = window.setInterval(() => void tick(), 500);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [runtime]);
+
+  useEffect(() => {
+    if (!runtime) return;
+    const fn = () => setFailures(runtime.failures());
+    fn();
+    return runtime.subscribeFailures(fn);
+  }, [runtime]);
+
+  const summaryCacheKey = `recuerdos-summary-${scopedNamespace(props.scope)}`;
   const loadSummary = useCallback(async () => {
     try {
-      setSummary(await getSummary(from || undefined, to || undefined));
+      const fresh = await getSummary(from || undefined, to || undefined);
+      setSummary(fresh);
+      setSummaryUnavailable(false);
+      const meta = { from, to, syncedAt: new Date().toISOString(), stale: false };
+      setSummaryMeta(meta);
+      try {
+        localStorage.setItem(summaryCacheKey, JSON.stringify({ summary: fresh, ...meta }));
+      } catch {
+        /* cache is best-effort */
+      }
     } catch (e) {
       if (e instanceof FinanceApiError && e.status === 401) {
         props.onSessionExpired('Your session has expired. Please log in again.');
+        return;
       }
+      // Offline: fall back to the last successful server summary for
+      // this exact period, labelled stale — never subset aggregates.
+      try {
+        const raw = localStorage.getItem(summaryCacheKey);
+        if (raw) {
+          const cached = JSON.parse(raw) as {
+            summary: FinanceSummary;
+            from: string;
+            to: string;
+            syncedAt: string;
+          };
+          if (cached.from === from && cached.to === to) {
+            setSummary(cached.summary);
+            setSummaryMeta({ from: cached.from, to: cached.to, syncedAt: cached.syncedAt, stale: true });
+            setSummaryUnavailable(false);
+            return;
+          }
+        }
+      } catch {
+        /* ignore corrupt cache */
+      }
+      setSummaryUnavailable(true);
     }
-  }, [from, to, props]);
+  }, [from, to, summaryCacheKey]);
 
   useEffect(() => {
     if (runtime) void loadSummary();
   }, [runtime, loadSummary]);
 
-  const ctx = usePanelActions(runtime, props.onSessionExpired, setNotice, setError);
+  // Unconditional bounded-working-set refetch on reconnect/foreground
+  // (ADR 0011 D9; executor delivery plus this refetch converge tabs).
+  useEffect(() => {
+    if (!runtime) return;
+    const refetch = () => {
+      void runtime.refetchAll().catch(() => undefined);
+      void loadSummary();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refetch();
+    };
+    window.addEventListener('online', refetch);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', refetch);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [runtime, loadSummary]);
+
+  const pendingRecordIds = useMemo(
+    () => new Set(pendingOps.flatMap((o) => o.recordIds)),
+    [pendingOps],
+  );
+  const ctx = usePanelActions(
+    runtime,
+    props.scope.userId,
+    pendingRecordIds,
+    diag,
+    props.onSessionExpired,
+    setNotice,
+    setError,
+  );
   const refreshAll = useCallback(async () => {
     await runtime?.refetchAll();
     await loadSummary();
@@ -187,17 +353,44 @@ export default function FinancePanel(props: {
   }
   const panelCtx: PanelCtx = { ...ctx, refresh: refreshAll };
 
+  const queueBlockReason = panelCtx.runtime.queueUnavailableReason();
   return (
     <Stack gap="md">
-      <Alert color="blue" data-testid="finance-online-note">
-        Finance saves <strong>online only</strong> in this release: an entry is saved only
-        after the server confirms it. Offline finance arrives in a later milestone.
+      <Alert color="blue" data-testid="finance-offline-note">
+        Transactions and transfers are saved on this device first and sync when connected.
+        Account, category and payee changes need a connection.
       </Alert>
-      {!runtime?.persisted && (
+      {queueBlockReason && (
         <Alert color="yellow" data-testid="finance-storage-warning">
-          Offline storage is unavailable on this device — showing live server data only.
+          {queueBlockReason}
         </Alert>
       )}
+      {diag && (
+        <Group gap="xs" data-testid="finance-sync-status">
+          <Badge color={diag.online ? 'green' : 'red'} data-testid="finance-connectivity">
+            {diag.online ? 'online' : 'offline'}
+          </Badge>
+          <Badge color="gray" data-testid="finance-pending">
+            {pendingOps.length} queued on this device
+          </Badge>
+          {!diag.isOfflineEnabled && diag.outboxReady && (
+            <Badge color="orange">sync handled by another tab</Badge>
+          )}
+        </Group>
+      )}
+      {failures.map((f) => (
+        <Alert
+          key={f.id}
+          color="red"
+          data-testid="finance-failure-item"
+          withCloseButton
+          onClose={() => panelCtx.runtime.clearFailure(f.id)}
+        >
+          {KIND_LABELS[f.kind]} could not be synchronized ({f.code}). Your change was not
+          applied on the server. Dismissing closes this notice; the server version is shown
+          in your transactions.
+        </Alert>
+      ))}
       {notice && (
         <Alert color="green" data-testid="finance-notice">
           {notice}
@@ -233,8 +426,23 @@ export default function FinancePanel(props: {
                 </Text>
               </Stack>
             </SimpleGrid>
+          ) : summaryUnavailable ? (
+            <Text size="sm" c="dimmed" data-testid="summary-unavailable">
+              Server totals are unavailable right now (you may be offline). Connect to load them —
+              totals are never estimated from the offline subset.
+            </Text>
           ) : (
             <Text size="sm" c="dimmed">Loading totals…</Text>
+          )}
+          {summary && summaryMeta && (
+            <Text size="xs" c="dimmed" data-testid="summary-meta">
+              Server totals for {summaryMeta.from} to {summaryMeta.to}, last synchronized{' '}
+              {new Date(summaryMeta.syncedAt).toLocaleString()}
+              {summaryMeta.stale ? ' — may be stale while offline' : ''}.
+              {pendingOps.length > 0
+                ? ' Queued changes are not included until they synchronize.'
+                : ''}
+            </Text>
           )}
           <Group grow>
             <TextInput type="date" label="Period from" value={from} onChange={(e) => setFrom(e.currentTarget.value)} />
@@ -454,7 +662,6 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [payeeId, setPayeeId] = useState<string | null>(null);
   const [description, setDescription] = useState('');
-  const idemKey = useRef(randomKey());
 
   // Edit form.
   const [editing, setEditing] = useState<FinanceTransaction | null>(null);
@@ -480,8 +687,10 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
       .filter((c) => c.kind === 'both' || c.kind === forKind)
       .map((c) => ({ value: c.id, label: c.name }));
 
-  const submitCreate = async () => {
-    const acct = accountId ?? accounts[0]?.id;
+  const queueBlocked = ctx.runtime.queueUnavailableReason() !== null;
+
+  const submitCreate = () => {
+    const acct = accounts.find((a) => a.id === (accountId ?? accounts[0]?.id));
     if (!acct) {
       ctx.fail('Create an account first.');
       return;
@@ -497,27 +706,43 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
       ctx.fail('Amount must not be zero.');
       return;
     }
-    const ok = await run(
-      ctx,
-      () =>
-        createTransaction(
-          {
-            accountId: acct,
-            type: kind as 'income' | 'expense',
-            amountMinor: kind === 'expense' ? -Math.abs(magnitude) : Math.abs(magnitude),
-            transactionDate: date,
-            description: description.trim() || undefined,
-            categoryId: categoryId ?? undefined,
-            payeeId: payeeId ?? undefined,
-          },
-          idemKey.current,
-        ),
-      'Transaction saved.',
-    );
-    if (ok) {
-      setAmount((cur) => (cur === amount ? '' : cur));
-      setDescription((cur) => (cur === description ? '' : cur));
-      idemKey.current = randomKey();
+    const now = new Date().toISOString();
+    const row: FinanceTransaction = {
+      id: randomKey(),
+      accountId: acct.id,
+      accountName: acct.name,
+      accountVisibility: acct.visibility,
+      type: kind as FinanceTransaction['type'],
+      amountMinor: kind === 'expense' ? -Math.abs(magnitude) : Math.abs(magnitude),
+      currencyCode: acct.currencyCode,
+      transactionDate: date,
+      description: description.trim(),
+      payeeId: payeeId ?? undefined,
+      payeeName: payees.find((p) => p.id === payeeId)?.name,
+      categoryId: categoryId ?? undefined,
+      categoryName: categories.find((c) => c.id === categoryId)?.name,
+      createdBy: ctx.userId,
+      updatedBy: ctx.userId,
+      createdAt: now,
+      updatedAt: now,
+      revision: 1,
+    };
+    try {
+      const op = ctx.runtime.queueCreateTransaction(row);
+      trackOp(
+        ctx,
+        op,
+        {
+          queued: 'Saved on this device — waiting to sync.',
+          synced: 'Transaction synchronized.',
+        },
+        () => {
+          setAmount((cur) => (cur === amount ? '' : cur));
+          setDescription((cur) => (cur === description ? '' : cur));
+        },
+      );
+    } catch (e) {
+      ctx.fail(errText(e));
     }
   };
 
@@ -531,7 +756,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
     setEditDesc(tx.description);
   };
 
-  const submitEdit = async () => {
+  const submitEdit = () => {
     if (!editing) return;
     let magnitude: number;
     try {
@@ -540,21 +765,24 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
       ctx.fail(errText(e));
       return;
     }
-    const ok = await run(
-      ctx,
-      () =>
-        updateTransaction(editing.id, {
-          type: editKind,
-          amountMinor: editKind === 'expense' ? -Math.abs(magnitude) : Math.abs(magnitude),
-          transactionDate: editDate,
-          description: editDesc.trim(),
-          categoryId: editCategory,
-          payeeId: editPayee,
-          expectedRevision: editing.revision,
-        }, randomKey()),
-      'Transaction updated.',
-    );
-    if (ok) setEditing(null);
+    try {
+      const op = ctx.runtime.queueUpdateTransaction(editing, {
+        type: editKind,
+        amountMinor: editKind === 'expense' ? -Math.abs(magnitude) : Math.abs(magnitude),
+        transactionDate: editDate,
+        description: editDesc.trim(),
+        categoryId: editCategory,
+        payeeId: editPayee,
+      });
+      trackOp(
+        ctx,
+        op,
+        { queued: 'Edit saved on this device — waiting to sync.', synced: 'Transaction updated.' },
+        () => setEditing(null),
+      );
+    } catch (e) {
+      ctx.fail(errText(e));
+    }
   };
 
   return (
@@ -599,7 +827,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
             placeholder="None"
           />
           <TextInput label="Description" value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
-          <Button onClick={() => void submitCreate()} data-testid="create-transaction-btn">
+          <Button onClick={() => void submitCreate()} disabled={queueBlocked} data-testid="create-transaction-btn">
             Add transaction
           </Button>
         </Group>
@@ -626,7 +854,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
                 <TextInput label="Description" value={editDesc} onChange={(e) => setEditDesc(e.currentTarget.value)} />
               </Group>
               <Group>
-                <Button size="sm" onClick={() => void submitEdit()} data-testid="txn-edit-save">Save changes</Button>
+                <Button size="sm" onClick={() => void submitEdit()} disabled={queueBlocked} data-testid="txn-edit-save">Save changes</Button>
                 <Button size="sm" variant="subtle" onClick={() => setEditing(null)}>Cancel</Button>
               </Group>
             </Stack>
@@ -683,6 +911,9 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
                       </Badge>
                     )}
                     {tx.voidedAt && <Badge size="xs" color="gray">Voided</Badge>}
+                    {ctx.pendingRecordIds.has(tx.id) && (
+                      <Badge size="xs" color="yellow" data-testid="txn-pending-badge">Pending sync</Badge>
+                    )}
                   </Table.Td>
                   <Table.Td>{tx.accountName}</Table.Td>
                   <Table.Td c={tx.amountMinor < 0 ? 'red' : 'green'} fw={600}>
@@ -691,21 +922,35 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
                   <Table.Td>
                     <Group gap="xs" justify="flex-end">
                       {!tx.voidedAt && tx.type !== 'transfer_leg' && tx.type !== 'opening' && (
-                        <Button size="compact-xs" variant="subtle" onClick={() => startEdit(tx)}>Edit</Button>
+                        <Button size="compact-xs" variant="subtle" disabled={queueBlocked || ctx.pendingRecordIds.has(tx.id)} onClick={() => startEdit(tx)}>Edit</Button>
                       )}
                       {!tx.voidedAt && tx.type !== 'opening' && confirmVoid !== tx.id && (
-                        <Button size="compact-xs" variant="subtle" color="red" onClick={() => setConfirmVoid(tx.id)}>Void</Button>
+                        <Button size="compact-xs" variant="subtle" color="red" disabled={queueBlocked || ctx.pendingRecordIds.has(tx.id)} onClick={() => setConfirmVoid(tx.id)}>Void</Button>
                       )}
                       {confirmVoid === tx.id && (
                         <>
                           <Button
                             size="compact-xs"
                             color="red"
-                            onClick={() =>
-                              void run(ctx, () => voidTransaction(tx.id, tx.revision, randomKey()), 'Transaction voided.').then(
-                                (ok) => ok && setConfirmVoid(null),
-                              )
-                            }
+                            onClick={() => {
+                              try {
+                                const op = ctx.runtime.queueVoidTransaction(
+                                  tx,
+                                  tx.type === 'transfer_leg' ? tx.counterpartTransactionId : undefined,
+                                );
+                                trackOp(
+                                  ctx,
+                                  op,
+                                  {
+                                    queued: 'Void saved on this device — waiting to sync.',
+                                    synced: 'Transaction voided.',
+                                  },
+                                  () => setConfirmVoid(null),
+                                );
+                              } catch (e) {
+                                ctx.fail(errText(e));
+                              }
+                            }}
                           >
                             Confirm void
                           </Button>
@@ -719,7 +964,11 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
             </Table.Tbody>
           </Table>
         )}
-        <Text size="xs" c="dimmed">Showing the latest {FINANCE_TXN_WORKING_SET} movements you can see.</Text>
+        <Text size="xs" c="dimmed" data-testid="txn-working-set-note">
+          Showing the latest {FINANCE_TXN_WORKING_SET} movements you can see.
+          {(ctx.runtime.hasMoreTransactions() || transactions.length >= FINANCE_TXN_WORKING_SET) &&
+            ' Older transactions are not available offline — connect to see earlier history.'}
+        </Text>
       </Stack>
     </Card>
   );
@@ -740,16 +989,15 @@ function TransferSection({ ctx }: { ctx: PanelCtx }) {
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(todayLocalDate);
   const [description, setDescription] = useState('');
-  const idemKey = useRef(randomKey());
 
-  const submit = async () => {
-    const from = fromId ?? accounts[0]?.id;
-    const to = toId ?? accounts[1]?.id;
-    if (!from || !to) {
+  const submit = () => {
+    const fromAcct = accounts.find((a) => a.id === (fromId ?? accounts[0]?.id));
+    const toAcct = accounts.find((a) => a.id === (toId ?? accounts[1]?.id));
+    if (!fromAcct || !toAcct) {
       ctx.fail('Choose source and destination accounts.');
       return;
     }
-    if (from === to) {
+    if (fromAcct.id === toAcct.id) {
       ctx.fail('Source and destination must be different accounts.');
       return;
     }
@@ -764,19 +1012,61 @@ function TransferSection({ ctx }: { ctx: PanelCtx }) {
       ctx.fail('Transfer amount must be positive.');
       return;
     }
-    const ok = await run(
-      ctx,
-      () =>
-        createTransfer(
-          { fromAccountId: from, toAccountId: to, amountMinor: magnitude, transactionDate: date, description: description.trim() || undefined },
-          idemKey.current,
-        ),
-      'Transfer recorded.',
-    );
-    if (ok) {
-      setAmount((cur) => (cur === amount ? '' : cur));
-      setDescription((cur) => (cur === description ? '' : cur));
-      idemKey.current = randomKey();
+    const now = new Date().toISOString();
+    const transferId = randomKey();
+    const fromLegId = randomKey();
+    const toLegId = randomKey();
+    const desc = description.trim();
+    // One outbox transaction carries both optimistic legs; the server
+    // creates the atomic transfer in a single POST (ADR 0011 D1).
+    const fromLeg: FinanceTransaction = {
+      id: fromLegId,
+      accountId: fromAcct.id,
+      accountName: fromAcct.name,
+      accountVisibility: fromAcct.visibility,
+      type: 'transfer_leg',
+      amountMinor: -magnitude,
+      currencyCode: fromAcct.currencyCode,
+      transactionDate: date,
+      description: desc,
+      transferId,
+      counterpartAccountId: toAcct.id,
+      counterpartAccountName: toAcct.name,
+      counterpartTransactionId: toLegId,
+      createdBy: ctx.userId,
+      updatedBy: ctx.userId,
+      createdAt: now,
+      updatedAt: now,
+      revision: 1,
+    };
+    const toLeg: FinanceTransaction = {
+      ...fromLeg,
+      id: toLegId,
+      accountId: toAcct.id,
+      accountName: toAcct.name,
+      accountVisibility: toAcct.visibility,
+      amountMinor: magnitude,
+      currencyCode: toAcct.currencyCode,
+      counterpartAccountId: fromAcct.id,
+      counterpartAccountName: fromAcct.name,
+      counterpartTransactionId: fromLegId,
+    };
+    try {
+      const op = ctx.runtime.queueCreateTransfer(fromLeg, toLeg);
+      trackOp(
+        ctx,
+        op,
+        {
+          queued: 'Transfer saved on this device — waiting to sync.',
+          synced: 'Transfer recorded.',
+        },
+        () => {
+          setAmount((cur) => (cur === amount ? '' : cur));
+          setDescription((cur) => (cur === description ? '' : cur));
+        },
+      );
+    } catch (e) {
+      ctx.fail(errText(e));
     }
   };
 
@@ -796,7 +1086,7 @@ function TransferSection({ ctx }: { ctx: PanelCtx }) {
           <TextInput label="Amount (€)" value={amount} onChange={(e) => setAmount(e.currentTarget.value)} data-testid="transfer-amount" />
           <TextInput type="date" label="Date" value={date} onChange={(e) => setDate(e.currentTarget.value)} />
           <TextInput label="Description (optional)" value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
-          <Button onClick={() => void submit()} data-testid="create-transfer-btn">Record transfer</Button>
+          <Button onClick={() => void submit()} disabled={ctx.runtime.queueUnavailableReason() !== null} data-testid="create-transfer-btn">Record transfer</Button>
         </Group>
       </Stack>
     </Card>
