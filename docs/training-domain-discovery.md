@@ -5,6 +5,15 @@
   migration, API change, or dependency was made.** The recommended
   architecture needs an owner decision (§12) and live-account verification
   (§10) before any ADR is Accepted.
+  **M10.0.2 addendum (2026-12-12):** [ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md)
+  now records the transport-independent principles as **Accepted**
+  (canonical field-level authority, provider-neutral model, privacy/
+  mapping, sync, offline posture) with the GMVoice transport
+  conditional-Proposed (U-29). This amends §§1/12's "no ADR until
+  U-29+V1/V2" gate for the principles only — see §14 below, which is
+  the final-decision record and supersedes §§1/12 on that gate.
+  Speediance authentication remains **not validated**; no live call
+  was made in M10.0.2 either.
 - **Date:** 2026-12-12 · **Task label:** M10.0 (Roadmap Milestone 8 is
   renamed by this discovery; see [ROADMAP.md](../ROADMAP.md)).
 - **Companions:** [INTEGRATIONS.md](../INTEGRATIONS.md) (§7 records the
@@ -920,3 +929,82 @@ GMVoice's retired Python code wholesale.
   GMVoice branch `gm2-data-completeness` did not exist; actual `main`
   was inspected instead (§2). Live-account questions (V1–V12) remain
   open by design — this task explicitly forbade live calls.
+
+## 14. M10.0.2 final decision (2026-12-12) — ADR 0012
+
+Four bounded reviewers (domain, provenance/sync, privacy/security,
+independent architecture) reviewed §§1–13 against the live spec set;
+the lead reconciled conflicts into
+[ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md).
+This section is the final-decision record; §§1/12 remain the historical
+discovery record except where ADR 0012 explicitly amends them.
+
+**Decided (Accepted principles, ADR 0012 D1–D4/D6–D8):**
+
+- **Canonical ownership, field-level:** Recuerdos owns permanent
+  training records as system of record (normalized rows, derivations,
+  lifecycle, feedback, access); the source remains authoritative only
+  for reported fields as fetched, on covered-window evidence. History
+  stays usable with GMVoice/Speediance down, auth failed, API changed,
+  equipment changed, or source removed. This narrows INTEGRATIONS
+  §1.3/I-10 for training (reviewers 2+4, blocker B1).
+- **Provider-neutral model:** `origin_system='speediance'` ≠ `via`
+  transport; identity `(household, source_account, origin_system,
+  external_id TEXT)` survives an A↔B switch; kind-gated
+  session→exercise→set occurrences; 7-class measurement taxonomy;
+  comparability buckets; Recuerdos owns versioned derivations once.
+  Telemetry storage, standalone catalogue/cardio/HR entities and
+  per-exercise feedback are deferred shapes, not v1 entities
+  (reviewer 4 cuts, adopted over §7.1's heavier shape).
+- **Privacy:** private to the mapped user, no visibility column,
+  subject-confirmed mapping (household owner cannot map another
+  member — reviewer 3 F-1/F-6 supersedes §8.2's "household owner
+  configuring"), reject-unmapped (no quarantine), per-mapping
+  credential requirement, revocation cascade incl. credential.
+- **Sync:** Recuerdos-owned covered windows (merged intervals, committed
+  only after listing + upserts), list/detail hashes instead of invented
+  `updated_at`/cursors, per-session atomicity, tombstone precedence
+  `local_override > source_deleted > active` with source-deletion
+  auto-resurrection (reviewer 2 R6/R9 refinements of §6.3 adopted;
+  reviewer 4's GMVoice-echo authority reading rejected in favour of
+  Recuerdos' conservative covered set).
+- **Offline (v1):** persisted bounded session summaries + on-demand
+  detail; feedback online-only (ADR 0009 D7 staging precedent);
+  manual creation excluded; finance outbox patterns only, never reused
+  unchanged (reviewer 4 B4 adopted over §9's looser "may reuse").
+- **Payload archive:** purpose-limited, server-side, excluded from
+  exports/AI/logs/search by construction; scope detail U-34
+  (reviewers 1–4 converged on bounded-not-blanket).
+- **AI (future):** deterministic owner-scoped tools per §11, principal
+  never a tool argument, mandatory completeness metadata, notes
+  excluded from external egress by default. `compare_periods` is kept
+  (task requirement) despite reviewer 4's drop suggestion;
+  `personal_records` folds into `exercise_progression`.
+
+**Still conditional / unresolved (nothing here is validated):**
+
+| Item | State |
+|---|---|
+| U-29 transport A (GMVoice history API) vs B (Recuerdos connector) | Open — Option A preferred **conditionally** (ADR 0012 D5: GMVoice approval + V2 + versioning conditions); blocks implementation |
+| U-30 per-mapping credential + contract shape (requirement Accepted) | Open, V11-gated |
+| U-21 mapping mechanism (subject-confirmation Accepted) | Open, refined |
+| U-22 local-override semantics Accepted; confirmation UX open | Narrowed |
+| U-31 canonical load representation | Open, blocked on V1/V5/V6 |
+| U-32 telemetry persistence timing (v1 deferral Accepted) | Open |
+| U-33 health-import exclusion / type-10 inclusion Accepted for v1 | Narrowed |
+| U-34 payload-archive scope/cap/retention | New; blocks schema freeze |
+| U-35 correction-overlay feature (storage rule Accepted) | New (feature only) |
+| U-36 training offline working-set sizing | New; blocks Training v1 UI milestone |
+| U-37 catalogue sync ownership/snapshot supersession | New, gated on V8 |
+| V1–V12 (§10) | **All still open** — no live call made in M10.0.2; V1/V2/V11 gate D5/U-31. Speediance authentication is **not** validated |
+
+**M10.0.2 verification:** starting state branch `2.0` at
+`26e9a99659e72a6aad822800ae980276c35dfc5c` (clean tree, ahead 1 of
+`origin/2.0` — preserved, not pushed). Documentation-only milestone:
+no migration, Go struct, API endpoint, React component, or dependency
+was created (AGENTS scope discipline); application tests were not rerun
+because no code changed — `make docs-check` per commit slice is the
+verification (exact final HEAD and commit list in the milestone
+report). Reviewer findings are reconciled in ADR 0012; where this
+section disagrees with §§1–13, ADR 0012 + this section govern and the
+older text is retained as history.

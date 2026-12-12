@@ -206,6 +206,36 @@ confirmation. New items:
 All other U-items are unchanged (U-20 gates the AI milestone, which
 remains dependent on training-domain readiness per ROADMAP).
 
+## 3f. M10.0.2 addendum (2026-12-12) — canonical training architecture (ADR 0012)
+
+M10.0.2 established the transport-independent training architecture
+formally ([ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md);
+four-reviewer reconciliation recorded in
+[training-domain-discovery.md](training-domain-discovery.md) §14). It
+narrows INTEGRATIONS §1.3/§3 and DOMAIN_MODEL §5.1/I-10 for training
+(field-level authority; origin≠`via` identity; hash/window sync) and
+splits the §3e ADR gate: principles Accepted, GMVoice transport
+conditional-Proposed. **No U-item is closed outright**; U-21/U-22/U-33
+are narrowed and four items are added:
+
+| ID | Decision | Proposal in ADR 0012 | Blocks |
+|---|---|---|---|
+| U-29 | Acquisition: (A) GMVoice history API vs (B) Recuerdos connector | A preferred **conditionally** (D5); B pre-designed fallback | Training implementation |
+| U-30 | Per-mapping credential + contract versioning (requirement Accepted) | Mechanism/transport security open; V11-gated | Option A |
+| U-21 | Mapping mechanism (subject-confirmation principle Accepted) | Pairing/token-issuance shape open | Option A acceptance |
+| U-22 | Local tombstone-override semantics Accepted (D4) | Confirmation/restore UX open | Training v1 UX |
+| U-31 | Canonical load representation (requirement Accepted) | Milli vs decimal open; V1/V5/V6-gated | Training schema |
+| U-32 | Telemetry persistence (v1 deferral Accepted) | Stored-series timing + raw-series retention open | Telemetry charts |
+| U-33 | Health imports excluded / type-10 included (v1 Accepted) | Future activity/manual-entry design open | Ingestion rules |
+| U-34 | Payload-archive scope, size cap, retention detail | Purpose/exclusion rules Accepted (D7); numbers open | Training schema freeze |
+| U-35 | Correction overlay for imported fields | Feature deferred; never-mutate-reported rule Accepted | Future correction UX |
+| U-36 | Training offline working-set sizing / detail-on-demand vs nested | Feedback online-only v1 Accepted (D6) | Training v1 UI milestone |
+| U-37 | Catalogue sync ownership + snapshot supersession | Concept + owner-scoping Accepted (D7); entity deferred | Muscle distribution |
+
+All other U-items are unchanged (U-4/U-8/U-10/U-20 still open; V1–V12
+in the discovery remain unverified — **Speediance authentication is not
+validated**). DECISIONS.md also gained its missing ADR 0011 row.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing
