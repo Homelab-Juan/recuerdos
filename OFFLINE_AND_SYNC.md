@@ -66,8 +66,9 @@ Evidence: slice-2 report §§ Requirement results / Findings; Playwright
    on mount** (real-iOS finding, M5 §14): reopening offline left a stale
    red "API unreachable" banner after a successful reconnect sync.
    Fixed by refetching on `online`/`offline`/`visibilitychange`, with an
-   e2e regression test. Note the executor's own connectivity listener
-   does not update unrelated UI state.
+   e2e regression test; re-verified on the real iPhone by the owner
+   (M5 §14). Note the executor's own connectivity listener does not
+   update unrelated UI state.
 
 ## 3. Two stores, two coordinators (production contract)
 

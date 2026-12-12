@@ -66,7 +66,7 @@ was upgraded in this milestone.
 | D | Offline edit (edit synced record offline → restart → reconnect → exactly one revision) | **NOT RUN — additionally BLOCKED by PoC scope** | The PoC is create-only: client has only `createPocNote` insert (`web/src/poc/store.ts`, `PocPanel.tsx` has no edit UI) and the server exposes only `GET`/`POST /api/v1/poc/notes` (`server/internal/pocnotes/http.go`) — there is no update path or `expectedRevision` handling anywhere to exercise, on any platform. Covering D requires first extending the PoC with an edit mutation (new stable mutation-fn name + server update endpoint); that is a product decision for the owner, not a validation fix, and was not improvised here. |
 | E | Duplicate/retry (same key+payload, same key+different payload, interrupted request, ack reconciliation, restart mid-request) | **NOT RUN on iOS** | Server semantics re-verified on desktop (§4): Go tests `TestIdempotentReplaySamePayload`, `TestSameKeyDifferentPayloadRejected`, `TestSameIDDifferentKeyRejected` pass. iOS reconnect/restart behaviour unverified. |
 | F | Principal isolation (A queued offline → switch to B → no visibility/replay as B → back to A recovers) | **NOT RUN (formal)** | Owner also created notes as bob (server: bob's list contains only bob's notes — no alice leakage observed opportunistically, §13), but the offline-queue-switch sequence was not exercised. Desktop e2e passes (§4). Header gating verified (§4.2). |
-| G | Service worker + lifecycle (foreground/background, close/reopen, network loss/restore, SW update, reload mid-sync, Safari↔PWA switching) | **PARTIAL (owner-reported)** | Close/reopen + network loss/restore recovery confirmed (§13). SW update, reload-mid-sync, Safari↔PWA switching not exercised. No background-sync claim made. |
+| G | Service worker + lifecycle (foreground/background, close/reopen, network loss/restore, SW update, reload mid-sync, Safari↔PWA switching) | **PARTIAL (owner-reported)** | Close/reopen + network loss/restore recovery (§13) and banner recovery after fix (§14) confirmed; fix delivery to the installed PWA evidences SW update. Reload-mid-sync and Safari↔PWA switching not exercised. No background-sync claim made. |
 | H | Storage failure + eviction (OPFS/IndexedDB init failure, persistence rejection, quota/write failure) | **NOT RUN on iOS** | Desktop init-failure behaviour was proven in slice 2 (banner + disabled form, requirement 10; code: `PocPanel.tsx` storage-error alert, form disabled until runtime exists). iOS init-failure, quota rejection and eviction behaviour are unverified; quota/eviction could not be reproduced safely in a disposable desktop profile either and must not be tested by damaging real browser storage. |
 
 §13 records the owner's real-device execution against the §12 deployment;
@@ -358,10 +358,11 @@ command. Regression: new Playwright test *health banner tracks
 connectivity changes without reload* — **failed before the fix**
 (banner stuck), passes after; full suite 5/5, `make check` green.
 Redeployed as `sha-66906e3-poc` (argocd-apps-k8s `72ba04c`,
-Synced/Healthy; live bundle verified to contain the fix). **Banner
-recovery on iOS to be re-confirmed by the owner** (reopen offline → go
-online → banner should clear to green without reload); desktop e2e
-proves the mechanism.
+Synced/Healthy; live bundle verified to contain the fix). **Owner
+re-confirmed on iOS: banner now clears without reload** — G sub-item
+"network-restoration truthfulness" = **PASS**. (The fix reaching the
+installed PWA via SW refresh also evidences the SW update path working
+for a same-cache-version deploy.)
 
 ## 12. Addendum (2026-12-12, after the gate attempt): test deployment live
 
