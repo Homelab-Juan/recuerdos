@@ -6,7 +6,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 PORT="${AUTH_PORT:-18081}"
-DATA_DIR="$(mktemp -d /tmp/opencode/recuerdos-auth-e2e.XXXXXX)"
+DATA_DIR="$(mktemp -d "${TMPDIR:-/tmp}/recuerdos-auth-e2e.XXXXXX")"  # /tmp/opencode exists locally but not on CI runners
 echo "==> auth e2e data dir: $DATA_DIR"
 
 echo "==> web build"

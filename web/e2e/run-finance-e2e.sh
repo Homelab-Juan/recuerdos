@@ -6,7 +6,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 PORT="${FINANCE_PORT:-18082}"
-DATA_DIR="$(mktemp -d /tmp/opencode/recuerdos-finance-e2e.XXXXXX)"
+DATA_DIR="$(mktemp -d "${TMPDIR:-/tmp}/recuerdos-finance-e2e.XXXXXX")"  # /tmp/opencode exists locally but not on CI runners
 echo "==> finance e2e data dir: $DATA_DIR"
 
 echo "==> web build"
