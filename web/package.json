@@ -11,8 +11,16 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@journeyapps/wa-sqlite": "1.4.1",
     "@mantine/core": "9.9.1",
     "@mantine/hooks": "9.9.1",
+    "@playwright/test": "1.66.0",
+    "@tanstack/browser-db-sqlite-persistence": "1.0.0-rc.1.8",
+    "@tanstack/db": "1.0.0-rc.1.8",
+    "@tanstack/offline-transactions": "1.2.1",
+    "@tanstack/query-core": "5.108.7",
+    "@tanstack/query-db-collection": "1.5.4",
+    "@tanstack/react-db": "1.0.0-rc.1.8",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

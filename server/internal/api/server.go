@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"recuerdos/internal/pocnotes"
 )
 
 //go:embed openapi.yaml
@@ -22,6 +24,12 @@ type Server struct {
 	Logger *slog.Logger
 	Ready  ReadyFunc // nil means always ready
 	Static fs.FS     // embedded web build (server/internal/static/dist)
+
+	// PoC demonstrator (slice 2): when PocEnabled, pocnotes routes are
+	// registered. Requires POC_DEV_MODE=1 at the process level; the
+	// X-Poc-Principal header is a harness, not authentication.
+	PocEnabled bool
+	PocStore   pocnotes.Store
 }
 
 // Handler builds the routed, middleware-wrapped HTTP handler.
@@ -32,6 +40,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/openapi.yaml", s.handleOpenAPI)
 	mux.HandleFunc("GET /api/v1/session", s.handleGetSession)
 	mux.HandleFunc("POST /api/v1/session", s.handleCreateSession)
+	if s.PocEnabled && s.PocStore != nil {
+		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)
+	}
 	mux.HandleFunc("/", s.handleStatic)
 	return securityHeaders(s.Logger, mux)
 }
@@ -108,7 +119,10 @@ func securityHeaders(logger *slog.Logger, next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; connect-src 'self'")
+		// 'wasm-unsafe-eval' is required: the slice-2 browser SQLite
+		// persistence (wa-sqlite) compiles its .wasm module, which
+		// 'script-src self' alone blocks. No 'unsafe-eval' is allowed.
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'")
 		start := time.Now()
 		next.ServeHTTP(w, r)
 		if logger != nil {

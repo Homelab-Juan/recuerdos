@@ -61,8 +61,100 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/poc/notes:
+    get:
+      summary: List PoC notes for a principal (dev demonstrator only)
+      operationId: listPocNotes
+      description: |
+        Only registered when the server runs with POC_DEV_MODE=1. The
+        X-Poc-Principal header is a demonstrator harness, NOT authentication.
+      parameters:
+        - $ref: '#/components/parameters/PocPrincipal'
+      responses:
+        '200':
+          description: Notes scoped to the principal, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes]
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PocNote'
+        '400':
+          $ref: '#/components/responses/PocError'
+    post:
+      summary: Create a PoC note idempotently (dev demonstrator only)
+      operationId: createPocNote
+      parameters:
+        - $ref: '#/components/parameters/PocPrincipal'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, text]
+              properties:
+                id: { type: string, maxLength: 128 }
+                text: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PocNoteResult'
+        '200':
+          description: Idempotent replay of the original creation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PocNoteResult'
+        '409':
+          description: Idempotency key reused with different payload, or note id conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/PocError'
 components:
+  parameters:
+    PocPrincipal:
+      name: X-Poc-Principal
+      in: header
+      required: true
+      description: PoC dev harness only — not authentication.
+      schema: { type: string }
+  responses:
+    PocError:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
+    PocNote:
+      type: object
+      required: [id, text, createdAt]
+      properties:
+        id: { type: string }
+        text: { type: string }
+        createdAt: { type: string, format: date-time }
+    PocNoteResult:
+      allOf:
+        - $ref: '#/components/schemas/PocNote'
+        - type: object
+          required: [replayed]
+          properties:
+            replayed: { type: boolean }
     Status:
       type: object
       required: [status]

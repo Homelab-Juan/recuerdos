@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"recuerdos/internal/api"
+	"recuerdos/internal/pocnotes"
 	"recuerdos/internal/static"
 )
 
@@ -35,9 +36,16 @@ func run() error {
 		return errors.New("PORT must be numeric")
 	}
 
+	pocEnabled := os.Getenv("POC_DEV_MODE") == "1"
+	if pocEnabled {
+		logger.Warn("POC_DEV_MODE=1: demonstrator endpoints enabled; X-Poc-Principal is a harness, not authentication")
+	}
+
 	srv := &api.Server{
-		Logger: logger,
-		Static: static.FS(),
+		Logger:     logger,
+		Static:     static.FS(),
+		PocEnabled: pocEnabled,
+		PocStore:   pocnotes.NewMemoryStore(), // replaced by the SQLite store in slice 3 when DATA_DIR is set
 	}
 
 	httpServer := &http.Server{

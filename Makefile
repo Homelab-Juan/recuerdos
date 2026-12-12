@@ -1,5 +1,5 @@
 .PHONY: help web-install web-dev web-build web-typecheck web-lint web-test \
-	server-build server-test server-vet server-run check cross static-sync
+	server-build server-test server-vet server-run check cross static-sync poc-e2e
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -27,6 +27,7 @@ static-sync: ## Copy web/dist into the Go embed dir (server/internal/static/dist
 	rm -rf server/internal/static/dist
 	mkdir -p server/internal/static/dist
 	cp -R web/dist/. server/internal/static/dist/
+	touch server/internal/static/dist/.gitkeep
 
 # --- Server (server/) ---
 server-build: ## Build the Go server (CGO-free) into server/bin/recuerdos
@@ -45,5 +46,8 @@ server-run: ## Run the Go server locally with a throwaway dev data dir
 cross: ## Build CGO_ENABLED=0 binaries for linux/amd64 and linux/arm64
 	cd server && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o bin/recuerdos-linux-amd64 ./cmd/recuerdos
 	cd server && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o bin/recuerdos-linux-arm64 ./cmd/recuerdos
+
+poc-e2e: ## Slice-2 browser PoC: build+embed+serve, then Playwright (system Chrome)
+	./web/e2e/run-e2e.sh
 
 check: web-typecheck web-lint web-test web-build server-vet server-test ## Full local check suite

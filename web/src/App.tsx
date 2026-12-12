@@ -10,6 +10,7 @@ import {
   Title,
 } from '@mantine/core';
 import { fetchHealth, type HealthState } from './api';
+import PocPanel from './poc/PocPanel';
 
 export default function App() {
   const [health, setHealth] = useState<HealthState>({ kind: 'loading' });
@@ -67,6 +68,7 @@ export default function App() {
                 )}
               </Stack>
             </Card>
+            <PocPanel />
           </Stack>
         </Container>
       </AppShell.Main>

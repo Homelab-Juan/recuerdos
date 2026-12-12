@@ -28,6 +28,10 @@ data/
 *.log
 coverage/
 
+# Playwright output
+web/test-results/
+web/playwright-report/
+
 # Generated web build copied into the Go embed dir (make static-sync);
 /web/dist is ignored above, this keeps only the placeholder file.
 /server/internal/static/dist/*
