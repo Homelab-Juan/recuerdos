@@ -675,7 +675,9 @@ export async function initFinance(
       pending: executor?.getPendingCount() ?? 0,
       running: executor?.getRunningCount() ?? 0,
       isLeader,
-      online: executor ? executor.isOnline() : navigator.onLine,
+      // Live navigator.onLine AND the executor detector (its cached
+      // state only updates on online/offline events).
+      online: navigator.onLine && (executor ? executor.isOnline() : true),
       isOfflineEnabled: executor?.isOfflineEnabled ?? false,
       mode: executor?.mode ?? 'online-only',
       outboxReady,

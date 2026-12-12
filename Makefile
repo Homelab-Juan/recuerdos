@@ -1,5 +1,5 @@
 .PHONY: help web-install web-dev web-build web-typecheck web-lint web-test \
-	server-build server-test server-vet server-run check cross static-sync poc-e2e auth-e2e finance-e2e litestream-poc docs-check
+	server-build server-test server-vet server-run check cross static-sync poc-e2e auth-e2e finance-e2e offline-finance-e2e litestream-poc docs-check
 
 help: ## Show available targets
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -55,6 +55,9 @@ auth-e2e: ## M6 auth e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright 
 
 finance-e2e: ## M7 finance e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright finance spec
 	./web/e2e/run-finance-e2e.sh
+
+offline-finance-e2e: ## M9 offline finance e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright offline spec
+	./web/e2e/run-offline-finance-e2e.sh
 
 litestream-poc: ## Slice-3 Litestream backup/restore demonstrator (local only)
 	./scripts/litestream-poc.sh

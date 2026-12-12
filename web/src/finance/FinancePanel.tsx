@@ -622,7 +622,9 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
 
+  const [submitBusy, setSubmitBusy] = useState(false);
   const submit = async () => {
+    if (submitBusy) return;
     let openingMinor = 0;
     try {
       openingMinor = opening.trim() === '' ? 0 : parseAmountToMinor(opening);
@@ -632,20 +634,30 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
     }
     const submittedName = name.trim();
     const submittedOpening = opening;
-    const ok = await run(
-      ctx,
-      () =>
-        createAccount(
-          { name: submittedName, type: type as FinanceAccount['type'], visibility: visibility as FinanceAccount['visibility'], openingBalanceMinor: openingMinor },
-          idemKey.current,
-        ),
-      'Account created.',
-    );
-    if (ok) {
-      // Clear only fields the user has not edited since submitting.
-      setName((cur) => (cur.trim() === submittedName ? '' : cur));
-      setOpening((cur) => (cur === submittedOpening ? '' : cur));
-      idemKey.current = randomKey();
+    // Capture-and-rotate the idempotency key synchronously: rotating
+    // only after run() returns races the success notice (a fast
+    // second submit would reuse the key with a different payload).
+    // The button is disabled while busy (double-click protection).
+    const key = idemKey.current;
+    idemKey.current = randomKey();
+    setSubmitBusy(true);
+    try {
+      const ok = await run(
+        ctx,
+        () =>
+          createAccount(
+            { name: submittedName, type: type as FinanceAccount['type'], visibility: visibility as FinanceAccount['visibility'], openingBalanceMinor: openingMinor },
+            key,
+          ),
+        'Account created.',
+      );
+      if (ok) {
+        // Clear only fields the user has not edited since submitting.
+        setName((cur) => (cur.trim() === submittedName ? '' : cur));
+        setOpening((cur) => (cur === submittedOpening ? '' : cur));
+      }
+    } finally {
+      setSubmitBusy(false);
     }
   };
 
@@ -740,7 +752,7 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
             ]}
           />
           <TextInput label="Opening balance (€, optional)" value={opening} onChange={(e) => setOpening(e.currentTarget.value)} placeholder="0,00" />
-          <Button onClick={() => void submit()} disabled={!name.trim()} data-testid="create-account-btn">
+          <Button onClick={() => void submit()} disabled={!name.trim() || submitBusy} loading={submitBusy} data-testid="create-account-btn">
             Create account
           </Button>
         </Group>

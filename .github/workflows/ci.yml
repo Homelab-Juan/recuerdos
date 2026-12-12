@@ -59,6 +59,28 @@ jobs:
       - name: Slice-2 browser PoC (offline/persistence/idempotency)
         run: PW_CHANNEL='' ./web/e2e/run-e2e.sh
 
+  offline-finance-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: M9 offline finance workflows (outbox/restart/replay/conflict/logout)
+        run: PW_CHANNEL='' ./web/e2e/run-offline-finance-e2e.sh
+
   server:
     runs-on: ubuntu-latest
     env:
