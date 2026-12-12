@@ -43,16 +43,28 @@ func TestReadyzDefaultAndNotReady(t *testing.T) {
 	}
 }
 
-func TestSessionPlaceholder(t *testing.T) {
+func TestLegacySessionPlaceholderRemoved(t *testing.T) {
+	// M6: the bootstrap placeholder (always unauthenticated / 501) is
+	// gone. Without an identity service the legacy path is a plain 404;
+	// real session behaviour is covered in internal/identity tests.
 	rec := get(t, testServer(), "/api/v1/session")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"authenticated":false`) {
-		t.Fatalf("session GET: %d %s", rec.Code, rec.Body)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("legacy session GET: %d %s", rec.Code, rec.Body)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/session", nil)
 	rec = httptest.NewRecorder()
 	testServer().Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("session POST: %d %s", rec.Code, rec.Body)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("legacy session POST: %d %s", rec.Code, rec.Body)
+	}
+	// X-Poc-Principal grants nothing on a minimal (production-shaped)
+	// server without PoC registration.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/poc/notes", nil)
+	req.Header.Set("X-Poc-Principal", "alice")
+	rec = httptest.NewRecorder()
+	testServer().Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("poc header on production-shaped server: %d %s", rec.Code, rec.Body)
 	}
 }
 

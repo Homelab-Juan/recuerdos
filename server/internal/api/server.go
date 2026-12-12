@@ -1,5 +1,6 @@
 // Package api owns the HTTP surface: thin handlers over services.
-// Bootstrap slice 1: health/readiness/session placeholder + embedded SPA.
+// Health/readiness + embedded SPA here; auth/household routes are
+// registered by the identity package (single principal seam).
 package api
 
 import (
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"recuerdos/internal/identity"
 	"recuerdos/internal/pocnotes"
 )
 
@@ -30,6 +32,10 @@ type Server struct {
 	// X-Poc-Principal header is a harness, not authentication.
 	PocEnabled bool
 	PocStore   pocnotes.Store
+
+	// Identity is the M6 authentication/household service. When nil the
+	// auth routes are not registered (unit-test minimal servers).
+	Identity *identity.Service
 }
 
 // Handler builds the routed, middleware-wrapped HTTP handler.
@@ -38,8 +44,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/healthz", s.handleHealthz)
 	mux.HandleFunc("GET /api/v1/readyz", s.handleReadyz)
 	mux.HandleFunc("GET /api/v1/openapi.yaml", s.handleOpenAPI)
-	mux.HandleFunc("GET /api/v1/session", s.handleGetSession)
-	mux.HandleFunc("POST /api/v1/session", s.handleCreateSession)
+	if s.Identity != nil {
+		(&identity.Handler{Service: s.Identity, PocDevMode: s.PocEnabled}).Register(mux)
+	}
 	if s.PocEnabled && s.PocStore != nil {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)
 	}
@@ -70,19 +77,6 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/yaml")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(openAPISpec)
-}
-
-// handleGetSession is a bootstrap placeholder: it reports unauthenticated and
-// grants nothing. Real sessions land with the authentication milestone.
-func (s *Server) handleGetSession(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
-}
-
-func (s *Server) handleCreateSession(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusNotImplemented, map[string]string{
-		"code":    "not_implemented",
-		"message": "authentication is not implemented in the bootstrap skeleton",
-	})
 }
 
 func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {

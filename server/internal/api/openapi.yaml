@@ -1,10 +1,22 @@
 openapi: 3.1.0
 info:
-  title: Recuerdos API (bootstrap)
-  version: 0.1.0
+  title: Recuerdos API
+  version: 0.2.0
   description: |
-    Bootstrap contract only: health, readiness, and session placeholders.
-    Finance endpoints are intentionally absent until their milestones.
+    M6 contract: health/readiness, opaque-session authentication
+    (Argon2id, HttpOnly cookie, CSRF synchronizer token), household
+    membership/invitations/recovery. Finance endpoints are intentionally
+    absent until their milestones.
+
+    Authentication uses a server-side session cookie
+    (`__Host-recuerdos_session` in production). Mutating authenticated
+    requests require the `X-CSRF-Token` header (obtained from login,
+    `GET /auth/csrf`, or session-establishing responses) and a same-origin
+    `Origin`. Password hashes, token digests and raw session identifiers
+    are never returned. The development-only PoC routes (POC_DEV_MODE=1 in
+    non-production environments only) are listed separately and grant no
+    production identity. Startup with POC_DEV_MODE=1 in production is
+    refused.
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -17,8 +29,7 @@ paths:
           description: Process is up
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Status'
+              schema: { $ref: '#/components/schemas/Status' }
   /api/v1/readyz:
     get:
       summary: Readiness probe
@@ -28,46 +39,301 @@ paths:
           description: Process can serve traffic
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Status'
+              schema: { $ref: '#/components/schemas/Status' }
         '503':
           description: Not ready (e.g. database unavailable)
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Status'
-  /api/v1/session:
-    get:
-      summary: Current session (placeholder — no authentication yet)
-      operationId: getSession
+              schema: { $ref: '#/components/schemas/Status' }
+  /api/v1/auth/login:
+    post:
+      summary: Log in (creates a server-side session)
+      operationId: login
       description: |
-        Bootstrap placeholder: always reports unauthenticated. Real
-        server-managed sessions arrive with the authentication milestone;
-        this grants nothing.
+        Generic `invalid_credentials` for unknown logins, wrong passwords
+        and disabled accounts. Rate-limited per account and source IP
+        (`rate_limited`, 429). Sets the session cookie; returns the
+        initial CSRF token (memory-only on the client).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
       responses:
         '200':
-          description: Session state
+          description: Authenticated session established
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Session'
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/logout:
     post:
-      summary: Create session (not implemented)
-      operationId: createSession
+      summary: Log out (revokes the current session server-side)
+      operationId: logout
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
-        '501':
-          description: Not implemented in bootstrap
+        '200':
+          description: Session revoked, cookie expired
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/auth/session:
+    get:
+      summary: Current session (401 with authenticated=false when none)
+      operationId: getSession
+      responses:
+        '200':
+          description: Authenticated session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401':
+          description: No/invalid/expired session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+  /api/v1/auth/csrf:
+    get:
+      summary: Rotate and return the session CSRF token
+      operationId: rotateCsrf
+      description: The previously issued CSRF token for this session stops working.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: New CSRF token (keep in memory only)
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                type: object
+                required: [csrfToken]
+                properties:
+                  csrfToken: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/auth/password:
+    post:
+      summary: Change password (revokes other sessions, rotates this one)
+      operationId: changePassword
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '200':
+          description: New session cookie + CSRF token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/auth/recovery/redeem:
+    post:
+      summary: Redeem a single-use owner-issued recovery token
+      operationId: redeemRecovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecoveryRedeemRequest' }
+      responses:
+        '200':
+          description: New password set, prior sessions revoked, new session issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/InvalidToken' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/me:
+    get:
+      summary: Authenticated principal (user + household context)
+      operationId: getMe
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Principal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/household:
+    get:
+      summary: Caller's household
+      operationId: getHousehold
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Household
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Household' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/household/members:
+    get:
+      summary: Household members (active and revoked)
+      operationId: listMembers
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items: { $ref: '#/components/schemas/Member' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/household/invitations:
+    get:
+      summary: Household invitations (owner only)
+      operationId: listInvitations
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Invitations (no token material)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Invitation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      summary: Create invitation (owner only); raw token returned once
+      operationId: createInvitation
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '201':
+          description: Created; `token` is shown exactly once
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationCreated' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/household/invitations/{id}:
+    delete:
+      summary: Revoke a pending invitation (owner only)
+      operationId: revokeInvitation
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Revoked (or already revoked)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, state]
+                properties:
+                  id: { type: string }
+                  state: { type: string, example: revoked }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/household/members/{id}:
+    delete:
+      summary: Revoke a membership (owner only, never self/last owner)
+      operationId: revokeMember
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Membership revoked; target's household sessions killed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, state]
+                properties:
+                  id: { type: string }
+                  state: { type: string, example: revoked }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/household/members/{id}/recovery:
+    post:
+      summary: Issue a single-use recovery token for a member (owner only)
+      operationId: issueRecovery
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: Created; raw token returned exactly once
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryIssued' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/invitations/accept:
+    post:
+      summary: Accept an invitation (new account, or token-only when logged in)
+      operationId: acceptInvitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AcceptInvitationRequest' }
+      responses:
+        '201':
+          description: Membership created, invitation redeemed, session issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/InvalidInvitation' }
+        '409':
+          description: Login taken or already a member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Validation' }
   /api/v1/poc/notes:
     get:
       summary: List PoC notes for a principal (dev demonstrator only)
       operationId: listPocNotes
       description: |
-        Only registered when the server runs with POC_DEV_MODE=1. The
-        X-Poc-Principal header is a demonstrator harness, NOT authentication.
+        Only registered with POC_DEV_MODE=1 in a non-production
+        environment. The X-Poc-Principal header is a demonstrator
+        harness, NOT authentication, and is absent from production.
       parameters:
         - $ref: '#/components/parameters/PocPrincipal'
       responses:
@@ -81,10 +347,8 @@ paths:
                 properties:
                   notes:
                     type: array
-                    items:
-                      $ref: '#/components/schemas/PocNote'
-        '400':
-          $ref: '#/components/responses/PocError'
+                    items: { $ref: '#/components/schemas/PocNote' }
+        '400': { $ref: '#/components/responses/PocError' }
     post:
       summary: Create a PoC note idempotently (dev demonstrator only)
       operationId: createPocNote
@@ -109,38 +373,210 @@ paths:
           description: Created
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/PocNoteResult'
+              schema: { $ref: '#/components/schemas/PocNoteResult' }
         '200':
           description: Idempotent replay of the original creation
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/PocNoteResult'
+              schema: { $ref: '#/components/schemas/PocNoteResult' }
         '409':
           description: Idempotency key reused with different payload, or note id conflict
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '422':
-          $ref: '#/components/responses/PocError'
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/PocError' }
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-recuerdos_session
+      description: |
+        Opaque server-side session cookie (HttpOnly, Secure in
+        production, SameSite=Lax, Path=/, no Domain). In non-production
+        local development the cookie is named `recuerdos_session`
+        without Secure.
   parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Session-bound synchronizer token (memory-only on the client; never persisted).
+      schema: { type: string }
     PocPrincipal:
       name: X-Poc-Principal
       in: header
       required: true
-      description: PoC dev harness only — not authentication.
+      description: PoC dev harness only (non-production POC_DEV_MODE=1) — not authentication.
       schema: { type: string }
   responses:
+    BadRequest:
+      description: Malformed request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidCredentials:
+      description: Generic authentication failure (unknown login, wrong password, or disabled account)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthenticated:
+      description: Authentication required / session invalid, expired or revoked
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Not permitted (includes csrf_invalid and origin_invalid codes)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Too many failed login attempts; retry later
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Not found (also used to hide other households' resources)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Invalid state for this operation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Validation:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidInvitation:
+      description: Invitation is invalid, expired, revoked or already redeemed (generic)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidToken:
+      description: Recovery token is invalid, expired or already used (generic)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     PocError:
       description: Error
       content:
         application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
+          schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, example: ok }
+    User:
+      type: object
+      required: [id, loginName]
+      properties:
+        id: { type: string }
+        loginName: { type: string }
+    HouseholdRef:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [owner, member] }
+    Session:
+      type: object
+      required: [authenticated]
+      properties:
+        authenticated: { type: boolean }
+        user: { $ref: '#/components/schemas/User' }
+        household: { $ref: '#/components/schemas/HouseholdRef' }
+        csrfToken:
+          type: string
+          description: Returned only by session-establishing responses (login, password change, recovery redeem, invitation accept). Keep in memory only.
+        pocDevMode:
+          type: boolean
+          description: True only in non-production POC_DEV_MODE=1; informational, grants nothing.
+    LoginRequest:
+      type: object
+      required: [loginName, password]
+      properties:
+        loginName: { type: string }
+        password: { type: string }
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 12, maxLength: 128 }
+    RecoveryRedeemRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token: { type: string }
+        newPassword: { type: string, minLength: 12, maxLength: 128 }
+    AcceptInvitationRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+        loginName:
+          type: string
+          description: Required when unauthenticated; ignored when logged in.
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          description: Required when unauthenticated; ignored when logged in.
+    Household:
+      type: object
+      required: [id, name, yourRole, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        yourRole: { type: string, enum: [owner, member] }
+        createdAt: { type: string, format: date-time }
+    Member:
+      type: object
+      required: [id, userId, loginName, role, state, createdAt]
+      properties:
+        id: { type: string, description: Membership ID }
+        userId: { type: string }
+        loginName: { type: string }
+        role: { type: string, enum: [owner, member] }
+        state: { type: string, enum: [active, revoked] }
+        createdAt: { type: string, format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
+    Invitation:
+      type: object
+      required: [id, state, createdAt, expiresAt]
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [pending, redeemed, revoked, expired] }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        redeemedAt: { type: [string, 'null'], format: date-time }
+    InvitationCreated:
+      type: object
+      required: [id, token, expiresAt, createdAt]
+      properties:
+        id: { type: string }
+        token:
+          type: string
+          description: Raw single-use token, returned exactly once. Only its digest is stored server-side.
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    RecoveryIssued:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Raw single-use recovery token, returned exactly once.
+        expiresAt: { type: string, format: date-time }
     PocNote:
       type: object
       required: [id, text, createdAt]
@@ -155,26 +591,12 @@ components:
           required: [replayed]
           properties:
             replayed: { type: boolean }
-    Status:
-      type: object
-      required: [status]
-      properties:
-        status:
-          type: string
-          example: ok
-    Session:
-      type: object
-      required: [authenticated]
-      properties:
-        authenticated:
-          type: boolean
-          example: false
     Error:
       type: object
       required: [code, message]
       properties:
         code:
           type: string
-          example: not_implemented
-        message:
-          type: string
+          description: Stable machine-readable error code.
+          example: invalid_credentials
+        message: { type: string }

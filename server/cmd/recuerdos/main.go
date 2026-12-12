@@ -1,4 +1,6 @@
 // Command recuerdos is the single Go binary: API + embedded PWA.
+// Subcommands: (none) serve; `admin bootstrap` first-owner provisioning;
+// `admin reset-password <login>` emergency host-local recovery.
 package main
 
 import (
@@ -8,74 +10,192 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
-	"path/filepath"
-
 	"recuerdos/internal/api"
+	"recuerdos/internal/identity"
 	"recuerdos/internal/platform"
 	"recuerdos/internal/pocnotes"
 	"recuerdos/internal/static"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "admin" {
+		if err := runAdmin(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			slog.Error("admin command failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 {
+		slog.Error("unknown command", "usage", "recuerdos [admin bootstrap|admin reset-password <login>]")
+		os.Exit(2)
+	}
 	if err := run(); err != nil {
 		slog.Error("fatal", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	slog.SetDefault(logger)
+// appConfig is the process configuration parsed from the environment.
+type appConfig struct {
+	Port     string
+	DataDir  string
+	Identity identity.Config
+}
 
-	port := os.Getenv("PORT")
+// parseConfig builds and validates the process config from the
+// environment (via lookup, for testability). Production fails closed:
+// POC_DEV_MODE=1 or COOKIE_SECURE=false with APP_ENV=production (the
+// default) refuse startup.
+func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
+	get := func(name string) string {
+		v, _ := lookup(name)
+		return v
+	}
+	getBool := func(name string, def bool) (bool, error) {
+		v, ok := lookup(name)
+		if !ok || strings.TrimSpace(v) == "" {
+			return def, nil
+		}
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "yes":
+			return true, nil
+		case "0", "false", "no":
+			return false, nil
+		default:
+			return def, errors.New(name + " must be a boolean (1/0/true/false)")
+		}
+	}
+	getDur := func(name string, def time.Duration) (time.Duration, error) {
+		v := strings.TrimSpace(get(name))
+		if v == "" {
+			return def, nil
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return def, errors.New(name + " must be a Go duration (e.g. 336h, 24h)")
+		}
+		return d, nil
+	}
+
+	port := get("PORT")
 	if port == "" {
 		port = "8080"
 	}
 	if _, err := strconv.Atoi(port); err != nil {
-		return errors.New("PORT must be numeric")
+		return nil, errors.New("PORT must be numeric")
 	}
+	env := strings.ToLower(strings.TrimSpace(get("APP_ENV")))
+	if env == "" {
+		env = identity.EnvProduction
+	}
+	pocEnabled, err := getBool("POC_DEV_MODE", false)
+	if err != nil {
+		return nil, err
+	}
+	// Cookie Secure defaults to true in production, false in
+	// development/test (explicit COOKIE_SECURE always wins, then
+	// production validation rejects false).
+	isProd := env == identity.EnvProduction
+	cookieSecure, err := getBool("COOKIE_SECURE", isProd)
+	if err != nil {
+		return nil, err
+	}
+	cfg := identity.DefaultConfig()
+	cfg.Environment = env
+	cfg.PocDevMode = pocEnabled
+	cfg.CookieSecure = cookieSecure
+	cfg.AppOrigin = strings.TrimSpace(get("APP_ORIGIN"))
+	cfg.TrustProxy, err = getBool("TRUST_PROXY", false)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.SessionIdleTTL, err = getDur("SESSION_IDLE_TTL", cfg.SessionIdleTTL); err != nil {
+		return nil, err
+	}
+	if cfg.SessionAbsoluteTTL, err = getDur("SESSION_ABSOLUTE_TTL", cfg.SessionAbsoluteTTL); err != nil {
+		return nil, err
+	}
+	if cfg.SessionRotationEvery, err = getDur("SESSION_ROTATION_INTERVAL", cfg.SessionRotationEvery); err != nil {
+		return nil, err
+	}
+	if cfg.InvitationTTL, err = getDur("INVITATION_TTL", cfg.InvitationTTL); err != nil {
+		return nil, err
+	}
+	if cfg.RecoveryTTL, err = getDur("RECOVERY_TTL", cfg.RecoveryTTL); err != nil {
+		return nil, err
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return &appConfig{Port: port, DataDir: get("DATA_DIR"), Identity: cfg}, nil
+}
 
-	pocEnabled := os.Getenv("POC_DEV_MODE") == "1"
-	if pocEnabled {
-		logger.Warn("POC_DEV_MODE=1: demonstrator endpoints enabled; X-Poc-Principal is a harness, not authentication")
+func run() error {
+	cfg, err := parseConfig(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	slog.SetDefault(logger)
+
+	if cfg.Identity.PocDevMode {
+		logger.Warn("POC_DEV_MODE=1 (non-production only): demonstrator endpoints enabled; X-Poc-Principal is a harness, not authentication")
+	}
+	if !cfg.Identity.CookieSecure {
+		logger.Warn("session cookies will NOT have the Secure attribute (non-production config only)")
 	}
 
 	// DATA_DIR set -> durable SQLite store (migrations at startup,
-	// single-instance/single-migrator). Unset -> in-memory dev store.
-	var pocStore pocnotes.Store = pocnotes.NewMemoryStore()
-	var ready api.ReadyFunc
-	if dataDir := os.Getenv("DATA_DIR"); dataDir != "" {
-		dbPath := filepath.Join(dataDir, "recuerdos.sqlite")
-		db, err := platform.OpenSQLite(dbPath)
-		if err != nil {
+	// single-instance/single-migrator). Unset -> ephemeral in-memory
+	// database (auth data lost on restart; bootstrap impossible).
+	dbPath := ":memory:"
+	if cfg.DataDir != "" {
+		if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 			return err
 		}
-		defer db.Close()
-		migrateCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		err = pocnotes.Migrate(migrateCtx, db)
-		cancel()
-		if err != nil {
-			return err
-		}
-		pocStore = pocnotes.NewSQLiteStore(db)
-		ready = func(r *http.Request) bool { return platform.Ping(r.Context(), db) }
-		logger.Info("sqlite store ready", "path", dbPath)
+		dbPath = filepath.Join(cfg.DataDir, "recuerdos.sqlite")
+	} else {
+		logger.Warn("DATA_DIR unset: using ephemeral in-memory database; set DATA_DIR for durable accounts, sessions and households")
 	}
+	db, err := platform.OpenSQLite(dbPath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	migrateCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	err = platform.Migrate(migrateCtx, db)
+	cancel()
+	if err != nil {
+		return err
+	}
+	logger.Info("sqlite store ready", "path", dbPath)
+
+	idSvc := identity.NewService(db, cfg.Identity)
+	_ = idSvc.CleanupExpiredSessions(context.Background())
+
+	var pocStore pocnotes.Store = pocnotes.NewMemoryStore()
+	if cfg.DataDir != "" {
+		pocStore = pocnotes.NewSQLiteStore(db)
+	}
+	ready := func(r *http.Request) bool { return platform.Ping(r.Context(), db) }
 
 	srv := &api.Server{
 		Logger:     logger,
 		Static:     static.FS(),
 		Ready:      ready,
-		PocEnabled: pocEnabled,
+		PocEnabled: cfg.Identity.PocDevMode,
 		PocStore:   pocStore,
+		Identity:   idSvc,
 	}
 
 	httpServer := &http.Server{
-		Addr:              ":" + port,
+		Addr:              ":" + cfg.Port,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -85,7 +205,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("recuerdos listening", "addr", httpServer.Addr)
+		logger.Info("recuerdos listening", "addr", httpServer.Addr, "env", cfg.Identity.Environment)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}

@@ -3,33 +3,18 @@ package pocnotes
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"errors"
 	"fmt"
-	"io/fs"
 	"time"
 
-	"github.com/pressly/goose/v3"
+	"recuerdos/internal/platform"
 )
 
-//go:embed migrations/*.sql
-var migrationsFS embed.FS
-
-// Migrate applies all PoC migrations. The application is single-instance /
-// single-migrator (AGENTS.md), so running this at startup is the policy.
+// Migrate applies the shared migration series (see platform.Migrate).
+// Retained for existing callers/tests; the series now lives in
+// internal/platform/migrations so M6 tables share one goose version line.
 func Migrate(ctx context.Context, db *sql.DB) error {
-	migrationsDir, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		return fmt.Errorf("migration fs: %w", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, migrationsDir)
-	if err != nil {
-		return fmt.Errorf("migration provider: %w", err)
-	}
-	if _, err := provider.Up(ctx); err != nil {
-		return fmt.Errorf("migrate up: %w", err)
-	}
-	return nil
+	return platform.Migrate(ctx, db)
 }
 
 // SQLiteStore is the durable Slice-3 Store implementation.
