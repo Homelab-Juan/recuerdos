@@ -13,8 +13,8 @@ echo "==> sync static embed + build server"
 make static-sync
 (cd server && CGO_ENABLED=0 go build -o bin/recuerdos ./cmd/recuerdos)
 
-echo "==> start server on :$PORT (POC_DEV_MODE=1)"
-POC_DEV_MODE=1 PORT="$PORT" server/bin/recuerdos > /tmp/recuerdos-poc-e2e.log 2>&1 &
+echo "==> start server on :$PORT (APP_ENV=development POC_DEV_MODE=1; refused in production)"
+APP_ENV=development POC_DEV_MODE=1 PORT="$PORT" server/bin/recuerdos > /tmp/recuerdos-poc-e2e.log 2>&1 &
 SERVER_PID=$!
 trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
 
@@ -28,4 +28,4 @@ curl -fs "http://127.0.0.1:$PORT/api/v1/healthz"
 
 echo "==> playwright"
 cd web
-POC_BASE_URL="http://127.0.0.1:$PORT" npx playwright test "$@"
+POC_BASE_URL="http://127.0.0.1:$PORT" npx playwright test e2e/poc.spec.ts "$@"
