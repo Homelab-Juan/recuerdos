@@ -684,7 +684,7 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 		if thisLeg.Revision != expectedRevision {
 			return Transaction{}, &RevisionConflictError{CurrentRevision: thisLeg.Revision}
 		}
-		if err := s.store.voidTransfer(ctx, tx, cur.TransferID, p.UserID, now); err != nil {
+		if err := s.store.voidTransfer(ctx, tx, p.HouseholdID, cur.TransferID, p.UserID, now); err != nil {
 			return Transaction{}, err
 		}
 		if err := s.auditTx(ctx, tx, p, EventTransferVoided, cur.TransferID, cur.AccountVisibility); err != nil {
@@ -700,7 +700,7 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 		return cur, nil
 	}
 	cur.UpdatedBy = p.UserID
-	n, err := s.store.voidTransactionRow(ctx, tx, cur, expectedRevision, now)
+	n, err := s.store.voidTransactionRow(ctx, tx, p.HouseholdID, p.UserID, cur, expectedRevision, now)
 	if err != nil {
 		return Transaction{}, err
 	}

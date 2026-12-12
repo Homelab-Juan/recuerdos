@@ -76,7 +76,7 @@ const accountSelectCols = `a.id, a.household_id, a.name, a.type, a.currency_code
 	COALESCE(a.owner_user_id, ''), a.opening_balance_minor, a.archived_at,
 	a.created_by, a.updated_by, a.created_at, a.updated_at, a.revision,
 	(SELECT COALESCE(SUM(t.amount_minor), 0) FROM finance_transactions t
-	 WHERE t.account_id = a.id AND t.voided_at IS NULL)`
+	 WHERE t.account_id = a.id AND t.household_id = a.household_id AND t.voided_at IS NULL)`
 
 func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	var ac Account
@@ -161,8 +161,12 @@ func (s *Store) updateAccount(ctx context.Context, ex executor, householdID, use
 
 // --- transactions ---
 
+// Payee/category IDs are projected from the authorized join match
+// (p.id/c.id), never raw from the transaction row: a corrupted or
+// cross-household reference yields absent metadata, not a leaked
+// private payee ID/name (ADR 0010 D3).
 const txnSelectCols = `t.id, t.household_id, t.account_id, t.type, t.amount_minor, t.currency_code,
-	t.transaction_date, t.description, COALESCE(t.payee_id, ''), COALESCE(t.category_id, ''),
+	t.transaction_date, t.description, COALESCE(p.id, ''), COALESCE(c.id, ''),
 	t.created_by, t.updated_by, t.created_at, t.updated_at, t.revision, t.voided_at,
 	COALESCE(t.transfer_id, ''), COALESCE(t.voided_by, ''),
 	a.name, a.visibility, COALESCE(p.name, ''), COALESCE(c.name, '')`
@@ -190,12 +194,28 @@ func scanTransaction(row interface{ Scan(...any) error }) (Transaction, error) {
 	return tx, nil
 }
 
-// txnVisibleJoin scopes transactions through their account's visibility.
+// txnVisibleJoin scopes transactions through their account's
+// visibility. The account join ties household_id to the transaction's
+// household; payee/category joins additionally require household
+// agreement, and a payee is matched only when it is shared or is the
+// private payee of the transaction account's owner — so even a
+// corrupted reference cannot surface private/other-household
+// metadata through this query path.
 const txnVisibleJoin = `FROM finance_transactions t
-	JOIN finance_accounts a ON a.id = t.account_id
-	LEFT JOIN finance_payees p ON p.id = t.payee_id
-	LEFT JOIN finance_categories c ON c.id = t.category_id
+	JOIN finance_accounts a ON a.id = t.account_id AND a.household_id = t.household_id
+	LEFT JOIN finance_payees p ON p.id = t.payee_id AND p.household_id = t.household_id
+		AND (p.scope = 'shared' OR (p.scope = 'private' AND a.visibility = 'private' AND p.owner_user_id = a.owner_user_id))
+	LEFT JOIN finance_categories c ON c.id = t.category_id AND c.household_id = t.household_id
 	WHERE ` + visibleAccountWhere
+
+// txnLegJoin is txnVisibleJoin without the visibility predicate, for
+// the internal household-scoped transfer-leg load (the service
+// projection boundary authorizes afterwards and fails closed).
+const txnLegJoin = `FROM finance_transactions t
+	JOIN finance_accounts a ON a.id = t.account_id AND a.household_id = t.household_id
+	LEFT JOIN finance_payees p ON p.id = t.payee_id AND p.household_id = t.household_id
+		AND (p.scope = 'shared' OR (p.scope = 'private' AND a.visibility = 'private' AND p.owner_user_id = a.owner_user_id))
+	LEFT JOIN finance_categories c ON c.id = t.category_id AND c.household_id = t.household_id`
 
 func (s *Store) transactionByID(ctx context.Context, ex executor, householdID, userID, id string) (Transaction, error) {
 	tx, err := scanTransaction(ex.QueryRowContext(ctx,
@@ -250,10 +270,7 @@ type transferRow struct {
 // malformed pairs before anything reaches a DTO.
 func (s *Store) transferLegsInternal(ctx context.Context, ex executor, householdID, transferID string) ([]Transaction, error) {
 	rows, err := ex.QueryContext(ctx,
-		`SELECT `+txnSelectCols+` FROM finance_transactions t
-		 JOIN finance_accounts a ON a.id = t.account_id
-		 LEFT JOIN finance_payees p ON p.id = t.payee_id
-		 LEFT JOIN finance_categories c ON c.id = t.category_id
+		`SELECT `+txnSelectCols+` `+txnLegJoin+`
 		 WHERE t.transfer_id = ? AND t.household_id = ?
 		 ORDER BY t.amount_minor ASC`, transferID, householdID)
 	if err != nil {
@@ -411,6 +428,7 @@ func (s *Store) updateTransaction(ctx context.Context, ex executor, householdID,
 			payee_id = ?, category_id = ?, updated_by = ?, updated_at = ?, revision = revision + 1
 		WHERE id = ? AND household_id = ? AND voided_at IS NULL AND revision = ?
 		  AND EXISTS (SELECT 1 FROM finance_accounts a WHERE a.id = finance_transactions.account_id
+		              AND a.household_id = finance_transactions.household_id
 		              AND a.household_id = ? AND (a.visibility = 'shared' OR a.owner_user_id = ?))`,
 		tx.Type, tx.AmountMinor, tx.TransactionDate, tx.Description,
 		nullStr(tx.PayeeID), nullStr(tx.CategoryID), tx.UpdatedBy, fmtT(tx.UpdatedAt),
@@ -421,27 +439,30 @@ func (s *Store) updateTransaction(ctx context.Context, ex executor, householdID,
 	return res.RowsAffected()
 }
 
-func (s *Store) voidTransactionRow(ctx context.Context, ex executor, tx Transaction, expectedRevision int64, now time.Time) (int64, error) {
+func (s *Store) voidTransactionRow(ctx context.Context, ex executor, householdID, userID string, tx Transaction, expectedRevision int64, now time.Time) (int64, error) {
 	res, err := ex.ExecContext(ctx, `
 		UPDATE finance_transactions
 		SET voided_at = ?, voided_by = ?, updated_by = ?, updated_at = ?, revision = revision + 1
-		WHERE id = ? AND revision = ? AND voided_at IS NULL`,
-		fmtT(now), tx.UpdatedBy, tx.UpdatedBy, fmtT(now), tx.ID, expectedRevision)
+		WHERE id = ? AND household_id = ? AND revision = ? AND voided_at IS NULL
+		  AND EXISTS (SELECT 1 FROM finance_accounts a WHERE a.id = finance_transactions.account_id
+		              AND a.household_id = finance_transactions.household_id
+		              AND a.household_id = ? AND (a.visibility = 'shared' OR a.owner_user_id = ?))`,
+		fmtT(now), tx.UpdatedBy, tx.UpdatedBy, fmtT(now), tx.ID, householdID, expectedRevision, householdID, userID)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-func (s *Store) voidTransfer(ctx context.Context, ex executor, transferID, userID string, now time.Time) error {
+func (s *Store) voidTransfer(ctx context.Context, ex executor, householdID, transferID, userID string, now time.Time) error {
 	if _, err := ex.ExecContext(ctx,
 		`UPDATE finance_transactions SET voided_at = ?, voided_by = ?, updated_by = ?, updated_at = ?, revision = revision + 1
-		 WHERE transfer_id = ? AND voided_at IS NULL`, fmtT(now), userID, userID, fmtT(now), transferID); err != nil {
+		 WHERE transfer_id = ? AND household_id = ? AND voided_at IS NULL`, fmtT(now), userID, userID, fmtT(now), transferID, householdID); err != nil {
 		return err
 	}
 	_, err := ex.ExecContext(ctx,
-		`UPDATE finance_transfers SET voided_at = ?, updated_at = ? WHERE id = ? AND voided_at IS NULL`,
-		fmtT(now), fmtT(now), transferID)
+		`UPDATE finance_transfers SET voided_at = ?, updated_at = ? WHERE id = ? AND household_id = ? AND voided_at IS NULL`,
+		fmtT(now), fmtT(now), transferID, householdID)
 	return err
 }
 
@@ -540,7 +561,11 @@ func scanCategory(row interface{ Scan(...any) error }) (Category, error) {
 	return c, nil
 }
 
-const categoryCols = `id, household_id, COALESCE(group_id, ''), name, kind, sort_order, archived_at,
+// Group ID is projected only when the group belongs to the same
+// household (a corrupted cross-household group reference yields absent).
+const categoryCols = `id, household_id,
+	COALESCE((SELECT g.id FROM finance_category_groups g WHERE g.id = finance_categories.group_id AND g.household_id = finance_categories.household_id), ''),
+	name, kind, sort_order, archived_at,
 	created_by, updated_by, created_at, updated_at, revision`
 
 func (s *Store) listCategories(ctx context.Context, householdID string) ([]Category, error) {
@@ -707,7 +732,7 @@ func (s *Store) balanceTotals(ctx context.Context, householdID, userID string) (
 		  SELECT a.visibility AS visibility,
 		         COALESCE(SUM(t.amount_minor), 0) AS bal
 		  FROM finance_accounts a
-		  LEFT JOIN finance_transactions t ON t.account_id = a.id AND t.voided_at IS NULL
+		  LEFT JOIN finance_transactions t ON t.account_id = a.id AND t.household_id = a.household_id AND t.voided_at IS NULL
 		  WHERE `+visibleAccountWhere+`
 		  GROUP BY a.id, a.visibility
 		)`, householdID, userID).Scan(&t, &sh, &pr)
@@ -740,7 +765,7 @@ func (s *Store) flowTotals(ctx context.Context, householdID, userID, from, to st
 }
 
 func (s *Store) byCategory(ctx context.Context, householdID, userID, from, to string) ([]CategoryTotal, error) {
-	q := `SELECT COALESCE(t.category_id, ''), COALESCE(c.name, ''),
+	q := `SELECT COALESCE(c.id, ''), COALESCE(c.name, ''),
 		COALESCE(c.kind, ''),
 		COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount_minor END), 0),
 		COALESCE(SUM(CASE WHEN t.type = 'expense' THEN -t.amount_minor END), 0)
@@ -754,7 +779,7 @@ func (s *Store) byCategory(ctx context.Context, householdID, userID, from, to st
 		q += ` AND t.transaction_date <= ?`
 		args = append(args, to)
 	}
-	q += ` GROUP BY t.category_id, c.name, c.kind ORDER BY c.name, t.category_id`
+	q += ` GROUP BY c.id, c.name, c.kind ORDER BY c.name, c.id`
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
