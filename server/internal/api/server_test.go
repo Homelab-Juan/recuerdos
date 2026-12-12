@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,6 +87,36 @@ func TestStaticAndSPAFallback(t *testing.T) {
 	}
 	if rec := get(t, s, "/api/v1/unknown"); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown api route: %d", rec.Code)
+	}
+}
+
+// M8: request logs carry the matched route pattern, never raw path
+// values (resource IDs must not enter logs).
+func TestRequestLogUsesRoutePatternNotRawPath(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/finance/transactions/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	handler := securityHeaders(logger, mux)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/finance/transactions/SECRET-PRIVATE-ID?accountId=SECRET2", nil))
+	out := buf.String()
+	if strings.Contains(out, "SECRET") {
+		t.Fatalf("log leaked raw path values: %s", out)
+	}
+	if !strings.Contains(out, "GET /api/v1/finance/transactions/{id}") || !strings.Contains(out, "status=200") {
+		t.Fatalf("log missing route pattern/status: %s", out)
+	}
+
+	buf.Reset()
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/finance/accounts/SECRET-PRIVATE-ID/archive", nil))
+	out = buf.String()
+	if strings.Contains(out, "SECRET") {
+		t.Fatalf("unmatched log leaked raw path: %s", out)
 	}
 }
 

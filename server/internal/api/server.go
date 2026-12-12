@@ -115,7 +115,27 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, s.Static, path)
 }
 
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(b)
+}
+
 // securityHeaders adds baseline headers and logs one line per request.
+// The log line carries the matched route pattern (r.Pattern), never
+// the raw URL path: finance/identity paths contain resource IDs that
+// must not enter logs (SECURITY_AND_PRIVACY §8, ADR 0010 D4).
 func securityHeaders(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -127,9 +147,18 @@ func securityHeaders(logger *slog.Logger, next http.Handler) http.Handler {
 		// 'script-src self' alone blocks. No 'unsafe-eval' is allowed.
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'")
 		start := time.Now()
-		next.ServeHTTP(w, r)
+		rec := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
 		if logger != nil {
-			logger.Debug("http request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(start).String())
+			route := r.Pattern
+			if route == "" {
+				route = "unmatched"
+			}
+			status := rec.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			logger.Debug("http request", "method", r.Method, "route", route, "status", status, "duration", time.Since(start).String())
 		}
 	})
 }

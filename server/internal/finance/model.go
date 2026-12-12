@@ -76,7 +76,11 @@ const (
 	EventTransferCreated    = "finance_transfer_created"
 	EventTransferVoided     = "finance_transfer_voided"
 	EventCategoryCreated    = "finance_category_created"
+	EventCategoryUpdated    = "finance_category_updated"
+	EventGroupCreated       = "finance_category_group_created"
+	EventGroupUpdated       = "finance_category_group_updated"
 	EventPayeeCreated       = "finance_payee_created"
+	EventPayeeUpdated       = "finance_payee_updated"
 )
 
 // Account is a stored finance account row.

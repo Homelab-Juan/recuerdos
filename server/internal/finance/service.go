@@ -1057,6 +1057,9 @@ func (s *Service) UpdateCategory(ctx context.Context, p *identity.Principal, id 
 		}
 		return Category{}, &RevisionConflictError{CurrentRevision: reloaded.Revision}
 	}
+	if err := s.auditTx(ctx, tx, p, EventCategoryUpdated, id, VisibilityShared); err != nil {
+		return Category{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Category{}, err
 	}
@@ -1089,6 +1092,9 @@ func (s *Service) CreateCategoryGroup(ctx context.Context, p *identity.Principal
 	}
 	defer tx.Rollback() //nolint:errcheck
 	if err := s.store.insertGroup(ctx, tx, g); err != nil {
+		return CategoryGroup{}, err
+	}
+	if err := s.auditTx(ctx, tx, p, EventGroupCreated, g.ID, VisibilityShared); err != nil {
 		return CategoryGroup{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1147,6 +1153,9 @@ func (s *Service) UpdateCategoryGroup(ctx context.Context, p *identity.Principal
 			return CategoryGroup{}, ErrNotFound
 		}
 		return CategoryGroup{}, &RevisionConflictError{CurrentRevision: reloaded.Revision}
+	}
+	if err := s.auditTx(ctx, tx, p, EventGroupUpdated, id, VisibilityShared); err != nil {
+		return CategoryGroup{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return CategoryGroup{}, err
@@ -1249,6 +1258,9 @@ func (s *Service) UpdatePayee(ctx context.Context, p *identity.Principal, id str
 			return Payee{}, ErrNotFound
 		}
 		return Payee{}, &RevisionConflictError{CurrentRevision: reloaded.Revision}
+	}
+	if err := s.auditTx(ctx, tx, p, EventPayeeUpdated, id, cur.Scope); err != nil {
+		return Payee{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return Payee{}, err
