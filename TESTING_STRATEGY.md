@@ -102,6 +102,8 @@ the milestone that introduces the capability.
   OPFS/IndexedDB namespace formats (slice-2 `namespaces.test.ts` pattern).
 - SW precache of wasm/worker/lazy chunks (offline cold boot e2e).
 - CSP `wasm-unsafe-eval` requirement (build/e2e boot assertion).
+- Health banner tracks connectivity without reload (online→offline→online
+  e2e; regression for the stale-banner defect found on real iOS, M5 §14).
 - Retry classification table (409/422 permanent; 408/429/5xx transient).
 - Goose/sqlite/libc version-set build (CI arm64+amd64 builds).
 

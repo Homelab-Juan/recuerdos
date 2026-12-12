@@ -337,6 +337,32 @@ recorded. On this evidence the OPFS + IndexedDB-outbox architecture is
 **vindicated for the core iOS offline flows**; ADR 0003's gate narrows to
 the outstanding items above rather than the whole stack.
 
+## 14. Formal C sequence + health-banner defect found and fixed (2026-12-12)
+
+The owner then ran the formal C sequence: load online → radios off →
+save (pending) → close app → reopen **offline: still pending** → go
+online: **synced, pending 0**. Server corroboration: alice holds 5 notes,
+each exactly once, including `Test offline before closing` and
+`Test proline 2`. **C upgraded to formal PASS** (full sequence incl.
+offline relaunch with pending intact).
+
+One defect surfaced (owner screenshot): after reconnect, sync had
+succeeded but the header banner still showed red **"API UNREACHABLE"**
+until reload. Root cause (app defect, all platforms): `App.tsx` fetched
+`/api/v1/healthz` only on mount, so a state captured offline never
+recovered on reconnect (the outbox executor has its own connectivity
+listener; the banner did not). Fix (`66906e3a`): refetch health on
+`online`/`offline` events and on `visibilitychange`→visible (each refetch
+aborts the previous); error-card copy no longer prescribes the dev-server
+command. Regression: new Playwright test *health banner tracks
+connectivity changes without reload* — **failed before the fix**
+(banner stuck), passes after; full suite 5/5, `make check` green.
+Redeployed as `sha-66906e3-poc` (argocd-apps-k8s `72ba04c`,
+Synced/Healthy; live bundle verified to contain the fix). **Banner
+recovery on iOS to be re-confirmed by the owner** (reopen offline → go
+online → banner should clear to green without reload); desktop e2e
+proves the mechanism.
+
 ## 12. Addendum (2026-12-12, after the gate attempt): test deployment live
 
 On the owner's explicit instruction (superseding the original

@@ -62,6 +62,12 @@ Evidence: slice-2 report §§ Requirement results / Findings; Playwright
    `unsafe-eval`; the service worker must precache JS-referenced
    wasm/worker/lazy chunks, not only the shell (`web/public/sw.js` —
    the same rule applies to production SW design).
+7. **Health/connectivity UI must refetch on connectivity change, not only
+   on mount** (real-iOS finding, M5 §14): reopening offline left a stale
+   red "API unreachable" banner after a successful reconnect sync.
+   Fixed by refetching on `online`/`offline`/`visibilitychange`, with an
+   e2e regression test. Note the executor's own connectivity listener
+   does not update unrelated UI state.
 
 ## 3. Two stores, two coordinators (production contract)
 
