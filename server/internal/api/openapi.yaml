@@ -1,13 +1,15 @@
 openapi: 3.1.0
 info:
   title: Recuerdos API
-  version: 0.3.0
+  version: 0.4.0
   description: |
-    M7 contract: health/readiness, opaque-session authentication
+    M8 contract: health/readiness, opaque-session authentication
     (Argon2id, HttpOnly cookie, CSRF synchronizer token), household
-    membership/invitations/recovery, and the finance core (ADR 0009):
+    membership/invitations/recovery, and the finance core (ADR 0009,
+    hardened by ADR 0010):
     shared/private accounts, signed integer-minor transactions,
-    atomic transfers with single-leg-safe projections, categories,
+    atomic transfers with single-leg-safe projections (single-leg
+    rows presented as plain income/expense), categories,
     payees and scoped summaries. Finance mutations are online-only in
     M7 (no offline outbox registration), require an Idempotency-Key,
     and use expected-revision optimistic concurrency.
