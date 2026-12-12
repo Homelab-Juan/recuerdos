@@ -33,8 +33,8 @@
 | Integration originals | Original value/unit/timezone retained beside canonical values (INTEGRATIONS §4) |
 | Training origin (ADR 0012 D2) | `origin_system` (author, e.g. `speediance`) + `acquired_via` (transport: `gmvoice_api | direct_speediance | file_import | manual_entry`) + scoped `source_ref` (`speediance:<external_id>`); `via` is never part of identity. External account refs are server-side only (never DTOs/logs/exports) |
 | Training versions/hashes | `contract_version`, `derivation_version`, list/detail payload hashes — internal change detection (no upstream `updated_at` exists for Speediance); hashes/versions travel in exports as provenance, raw payloads never do (§10) |
-| Health origin (ADR 0013 D2) | `origin_system` (author of the numbers; candidate `okok`, conditional U-40) + `acquired_via` (`native_ios_app \| manual_entry \| file_import \| integration`) + four version axes (`contract_version`, `decoder_version`, `normalization_version`, `derivation_version`, never conflated) + subject-confirmed binding ref; `via` is never part of identity. Binding digests (subject/device/slot refs), device refs, and credentials are server-side only — never DTOs/logs/exports/AI (§§2, 6, 10) |
-| Health values/snapshot | Verbatim original value text + unit beside any normalized value (unknown unit stays unknown); provider-reported estimates labelled as estimates, never renamed observations. Profile snapshot is frozen derivation-input PII (no DOB/name/email stored); current profile never backfills it (§3) |
+| Health origin (ADR 0013 D2, M10.1.1) | `origin_system` (acquisition ecosystem; candidate `okok`, strings U-40) + `acquired_via` (`native_ios_app \| manual_entry \| file_import \| integration`) + **per-value `calculation_location`/`calculator_id`/`decoder_id`** (direct BLE values vs phone-calculated outputs are different authors — never conflated) + version axes (`contract_version`, `normalization_version`, `derivation_version`, never conflated) + subject-confirmed binding ref; `via` is never part of identity. Binding digests (subject/device/slot refs), device refs, and credentials are server-side only — never DTOs/logs/exports/AI (§§2, 6, 10) |
+| Health values/snapshot | Client-delivered original value text + unit beside any normalized value (unknown unit stays unknown); client-calculated estimates labelled as such with calculator provenance, never renamed observations or provider assertions, and never recalculated server-side. Profile snapshot is frozen derivation-input PII (audited content: age/sex/height-cm only; no DOB/name/email); current profile never backfills it, and legacy snapshots stay `missing` (§3) |
 | AI-generated | `source='ai'` + model/provider + cited `source_refs`; never indistinguishable from manual entry |
 
 Provenance is part of the record's API representation (where authorized)
@@ -57,19 +57,25 @@ and of exports. Records without provenance do not exist in v1.
   comparability is bucketed by `(quantity, canonical unit, derivation
   rule incl. bilateral aggregation, origin device class)`
   (DOMAIN_MODEL §5.1/T-8); canonical load representation itself is U-31.
-  **Health (ADR 0013 D2):** canonical values are integer-scaled per
-  metric after exactly one recorded conversion at ingestion, original
-  verbatim value/unit retained beside them (exact scales/rounding/
-  UCUM pinning U-39, refining U-10; blocked on the U-38 audit).
-  Unknown units stay explicitly unknown — never invented; a core kind
-  with an unknown unit rejects the whole event, while extension-surface
-  values store reported-only with canonical NULL. `%`↔fraction
-  conversion is unsafe without evidenced semantics; unitless vendor
-  scores and metabolic age carry canonical unit NULL (no conversion).
-  Health comparability is bucketed by `(metric, value class, origin,
-  method/algorithm or unknown, device class, segment/frequency,
-  normalized unit)` — estimates never trend across providers/
-  algorithms (DOMAIN_MODEL H-8).
+  **Health (ADR 0013 D2, M10.1.1):** units are now evidenced —
+  weight kg, impedance Ω, percentages on a 0–100 scale, bone/lean
+  mass kg, BMR client-reported kcal, visceral/metabolic-age unitless
+  indexes. Canonical values will be integer-scaled per metric after
+  exactly one recorded representation conversion at ingestion, with
+  the client-delivered value/unit retained beside them — but exact
+  scales, `Float`→decimal formatting, and rounding are **not frozen**
+  (U-39, refining U-10; the current client's kg/Ω `Float` values are
+  client-normalized, and its raw frame unit/divider is discarded at
+  parse time). Unknown units stay explicitly unknown — never
+  invented; a core kind with an unknown unit rejects the whole event,
+  while extension-surface values store reported-only with canonical
+  NULL. `%`↔fraction conversion is unsafe without evidenced semantics;
+  indexes carry canonical unit NULL (no conversion). Health
+  comparability is bucketed by `(metric, value class, origin,
+  calculation location/calculator or `unknown_legacy`, decoder,
+  platform × variant, device class, segment/frequency, normalized
+  unit, snapshot disposition)` — estimates never trend across
+  providers/calculators (DOMAIN_MODEL H-8).
 - Dates: business dates are timezone-free `YYYY-MM-DD`; period bucketing
   uses the household IANA timezone (U-8 for per-user override). Training
   sessions instead record the verbatim reported local start + the
@@ -97,13 +103,12 @@ and of exports. Records without provenance do not exist in v1.
 - **Health records + snapshots:** events/values/snapshots retained
   until the owner deletes them (tombstone first; hard purge is
   operator-run, §5). **Raw BLE frames are never transmitted to or
-  stored server-side.** An ingestion-payload archive exists only if
-  a purpose is proven at schema freeze (ADR 0013 D7; **default none
-  in v1**, numbers U-51); if adopted it follows the parent event
-  incl. tombstones, is never exported (§10), and erasure cascades
-  to it with the §5 backup caveat. Profile-snapshot inputs are
-  retained only to the extent re-derivation demonstrably needs
-  them (minimum-necessary, U-47).
+  stored server-side, and there is no ingestion-payload archive in
+  v1 (U-51 closed, M10.1.1)** — the canonical event + client-delivered
+  original metric values + provenance are the preserved record;
+  local diagnostic frames stay bounded/ephemeral on-device.
+  Profile-snapshot inputs are retained only to the extent
+  re-derivation demonstrably needs them (minimum-necessary, U-47).
 - **Audit/security logs:** retained server-side; period *proposed* ≥ 1 year
   online + in backups (U-24). Logs contain no payloads (SECURITY §8) so
   retention risk is low but nonzero (IPs, timings).
@@ -161,8 +166,9 @@ and of exports. Records without provenance do not exist in v1.
   event ID never resurrects it, explicit restore only) ·
   `manual_deleted` (owner deletes a Recuerdos-manual record; manual
   entry deferred past v1, U-49) · `source_retracted` **reserved** —
-  exists only if the native app evidences an explicit
-  credential-bound retraction (U-38/U-58). **Absence never deletes:**
+  exists only if a future client evidences an explicit
+  credential-bound retraction (audit M10.1.1: the current app has
+  none — local hard-delete only, U-58). **Absence never deletes:**
   a push source has no covered-window authority, so a weigh-in
   missing from a device/app, a disconnect, or upstream app deletion
   never tombstones Recuerdos history (deliberate departure from
@@ -181,8 +187,10 @@ and of exports. Records without provenance do not exist in v1.
   Consent state (mapping state, credential issue/revoke) is server-side
   and audited payload-free; revocation/disconnect takes effect for new
   sync immediately (already-imported rows are retained per §5).
-- **Health source-linking consent (ADR 0013 D3):** binding a scale
-  profile/slot to a Recuerdos user is confirmed by the **data
+- **Health source-linking consent (ADR 0013 D3):** binding the
+  acquiring install (its bound profile, plus an opaque device-slot
+  label where the client produces one — the audited app has no
+  slots today) to a Recuerdos user is confirmed by the **data
   subject** in their own session — a distinct act from AI egress
   consent and from household-owner administration. The per-device
   ingestion credential (shown once, digest-at-rest, revocable) is
@@ -217,20 +225,27 @@ and of exports. Records without provenance do not exist in v1.
   are advisory links resolved only by the owner — never auto-merged
   (DOMAIN_MODEL §5.1.7). Re-importing under a different transport is a
   field-identical no-op, not a second record.
-- **Health native-app ingestion (ADR 0013 D3–D5):** attribution
-  derives solely from the subject-confirmed binding bound to the
-  device credential, with an exact slot-ref match; there is no
-  shared/private scope choice and no scope guessing. Ambiguous
-  events (missing/unknown/foreign slot, guest/no-profile, unbound
-  person, non-matching bulk-history events) are **rejected at
-  ingestion — nothing stored, no quarantine copy, no payload
-  archive**. Deferred-kind and non-allowlisted fields are stripped
-  before storage (H-14). Ingestion is idempotent by client event
-  UUID + payload fingerprint (different UUID + same content is a
-  distinct event; possible-duplicate flags are advisory,
-  owner-resolved). Existing local-history migration replays
-  per-event through the same endpoint with original measured
-  times/units (U-45). Manual-duplicate candidates are advisory
+- **Health native-app ingestion (ADR 0013 D3–D5, M10.1.1):**
+  attribution derives solely from the subject-confirmed binding
+  bound to the device credential — exact slot-label match where the
+  client produces one, otherwise the bound-profile assertion
+  (accepted residual for the audited single-profile app); there is
+  no shared/private scope choice and no scope guessing. Ambiguous
+  events (foreign/mismatched slot, guest/no-profile once
+  expressible, unbound person, non-matching bulk-history events)
+  are **rejected at ingestion — nothing stored, no quarantine copy,
+  no payload archive**. Deferred-kind and non-allowlisted fields
+  (incl. raw MAC/`companyID`/raw frames) are stripped before storage
+  (H-14). Ingestion is idempotent by client event UUID (audited:
+  persisted measurement UUID, reused verbatim) + payload fingerprint
+  (different UUID + same content is a distinct event;
+  possible-duplicate flags are advisory, owner-resolved). Existing
+  local-history migration replays per-event through the same
+  endpoint preserving UUIDs, measured instants, and
+  client-normalized values, with degraded provenance (snapshot/
+  timezone/device/calculator `unknown_legacy`, never backfilled) —
+  only after the native persistence fix and explicit subject
+  confirmation (U-45). Manual-duplicate candidates are advisory
   only (DOMAIN_MODEL §5.2.4).
 
 ## 8. AI-generated data
@@ -273,8 +288,9 @@ and of exports. Records without provenance do not exist in v1.
   **never** raw payloads, source credentials, or external account refs.
   A future health export (U-55, rides U-26) carries the requester's
   own normalized + original values with provenance (`origin_system`,
-  `acquired_via`, contract/decoder/normalization/derivation versions,
-  payload hash) — **never** raw BLE frames/payloads, ingestion
+  `acquired_via`, calculation location/calculator/decoder,
+  contract/normalization/derivation versions, payload hash) —
+  **never** raw BLE frames/payloads, ingestion
   credentials or digests, external subject/device/slot refs, or
   other members' data. Ragged body-composition kinds must not be
   lossily flattened. No health export ships before the SECURITY §8
@@ -292,11 +308,13 @@ U-24/U-25 (log/backup retention periods), U-26 (export formats), and —
 for training (ADR 0012) — U-31 (canonical load representation), U-32
 (telemetry persistence), U-34 (payload-archive scope/retention), U-35
 (correction-overlay feature), U-36 (offline working-set sizing), U-37
-(catalogue sync), and — for health (ADR 0013) — U-38 (native-app
-audit), U-39 (canonical representations, refining U-10), U-41
-(pairing/credential mechanics), U-47 (snapshot content), U-48
-(binding physical form), U-50 (correction overlay), U-51 (payload
-archive), U-55 (export), U-57 (idempotency retention) — see
-SPECIFICATION_REVIEW §3g for impact and the milestone each blocks.
+(catalogue sync), and — for health (ADR 0013 as reconciled M10.1.1) —
+U-38 (narrowed; owner-operated checks remain), U-39 (canonical
+representations, refining U-10), U-40 (origin/calculator registry
+strings), U-42 (extensions), U-43 (timestamp rules), U-44 (validation
+bounds), U-47 (snapshot encodings), U-48 (binding physical form),
+U-50 (correction overlay), U-55 (export), U-57 (idempotency retention)
+— see SPECIFICATION_REVIEW §3h for impact and the milestone each
+blocks. U-51 (payload archive) is **closed**: none in v1.
 None of these block authoring the finance core; each blocks its own
 feature.

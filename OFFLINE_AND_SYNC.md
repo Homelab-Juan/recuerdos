@@ -342,13 +342,24 @@ finance outbox (ADR 0011 mutation names, registry key `financeTransactions`,
 fingerprints, CSRF delivery are browser/finance-specific and must
 never be reused unchanged — §12 precedent):
 
-- **Ingestion (native iOS app — its own durable outbox):** the app
-  persists every completed weighing (full payload + client event
-  UUID + owner fingerprint + state + persisted retry count) in a
-  transactional on-device store **before** claiming it saved or
-  attempting upload; storage failure is a visible "unavailable"
-  state, never fake durability (§5 truthful-state rule). Delivery
-  is foreground + reachability-driven, single-flight in creation
+- **Ingestion (native iOS app — its own durable outbox):** *Audited
+  starting point (M10.1.1): the current app has **no** outbox,
+  networking, credential, or background code at all — its only store
+  is a whole-file JSON array (`measurements.json`) whose decode
+  failure silently yields an empty history that the next save
+  overwrites. Fixing that (versioned store, quarantine-on-decode-
+  failure, visible error, never overwrite-with-empty, backup/
+  restore) is a **release-blocker prerequisite that precedes any
+  outbox migration**; the bullets below specify the future client,
+  not the existing one.* The app persists every completed weighing
+  (full payload + client event UUID — audited: the persisted
+  measurement UUID, reused verbatim, never re-minted + owner
+  fingerprint + state + persisted retry count) in a transactional
+  on-device store, separate from any legacy history file, **before**
+  claiming it saved or attempting upload; storage failure is a
+  visible "unavailable" state, never fake durability (§5
+  truthful-state rule). Delivery is foreground + reachability-driven,
+  single-flight in creation
   order, exponential backoff with jitter honouring `429
   Retry-After`; iOS background tasks (`BGAppRefreshTask`/
   background `URLSession`) only where the OS grants them — the
@@ -361,10 +372,18 @@ never be reused unchanged — §12 precedent):
   until re-pairing **the same owner**; per-entry owner fingerprints
   structurally forbid cross-principal delivery (§7 rule) — a device
   re-paired to a different user never delivers the old queue.
-  Upload time never becomes measurement time: the verbatim local
-  time + recorded timezone travel with the payload (ADR 0013 D4).
-  Existing local history migrates by per-event replay through the
-  same path (U-45).
+  Upload time never becomes measurement time. New events carry the
+  verbatim local time + recorded timezone + offset captured at
+  finalization (future-client prerequisite; the current app stores
+  only the processing instant, which travels as the instant basis —
+  ADR 0013 D4). Existing local history migrates by per-event replay
+  through the same path with degraded provenance (snapshot/timezone/
+  device/calculator `unknown`, instant + UUIDs preserved), only
+  after the persistence fix and the subject's explicit confirmation
+  (U-45). Local hard-delete in the current app (no tombstone, no
+  confirmation) must gain sync-aware semantics — pre-upload discard
+  vs post-ack tombstone handling — before sync ships (ADR 0013 D5
+  prerequisites).
 - **Reads (PWA):** principal-scoped persisted collections of a
   bounded working set (sizing U-52 — the finance 200 bound does
   not transfer automatically) via the §4/§10 machinery (pinned

@@ -136,7 +136,10 @@ The model receives two kinds of input, both built server-side:
    range refuses with a labelled reason). **Completeness metadata
    is mandatory on every health tool output:** ingestion snapshot
    time, covered/requested range, point + distinct-day counts,
-   gap summary, the single comparability bucket used,
+   gap summary, the single comparability bucket used (incl. client
+   `calculator_id` or `unknown_legacy` — composition values are
+   frozen client-calculated outputs, audited M10.1.1, never
+   provider-reported or server-recalculated),
    `timezone_basis`, `derivation_version` (H-8/H-12) — quantitative
    claims without it are defects per §1.5. All arithmetic is
    server-side; sparse data is reported as `insufficient_data`,

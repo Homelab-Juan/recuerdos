@@ -254,12 +254,22 @@ for any broader adapter.*
 The evidenced health source for v1 is body-composition weigh-ins
 acquired by an **existing native iOS application** over Bluetooth.
 The rules above apply with these health-specific narrowings
-(ADR 0013 D3–D5; synthesis in
-[health-domain-discovery.md](docs/health-domain-discovery.md)).
-**No OKOK protocol fact is asserted** — BLE services/frames,
-computation location, emitted units/resolutions, and algorithm
-versions are unknown until the U-38 audit; inventing endpoint or
-field names here would fabricate a contract.
+(ADR 0013 D3–D5 as reconciled M10.1.1; synthesis + audit in
+[health-domain-discovery.md](docs/health-domain-discovery.md) §12).
+**Audited facts (openScale @ `d20dffa`, source read):** broadcast-only
+variants C0/V20/V11/VF0; weight carriage + impedance (V20/C0) only;
+parser-level kg/Ω normalization discarding raw unit/divider;
+composition **calculated on the phone** by the `OkOkV2Lib` port from
+weight + impedance + current profile (age/sex/height-cm) — never
+reported by the scale; persisted UUID per measurement; `Date()` at
+processing with no timezone stored; no slots, networking,
+credentials, outbox, or retraction; whole-file JSON with silent
+decode-failure data loss. Still unknown and not asserted: exact
+registry strings/scales (U-39/U-40), deployed-build identity, and
+real-hardware behaviour of the synthetic-test-only variants
+(owner-operated checks, U-38 narrowed). Inventing endpoint or field
+names beyond API_CONTRACT §3.6's proposed shape would fabricate a
+contract.
 
 - **Boundary:** the native app owns BLE discovery/pairing/connection,
   decoding, stable-reading detection, and local persistence. It
@@ -268,17 +278,21 @@ field names here would fabricate a contract.
   history. The PWA never performs Bluetooth. No shared database,
   no OKOK cloud dependency, no separate acquisition service, no
   plugin framework (§6 training note applies verbatim).
-- **Identity mapping (§2 narrowing applies):** a scale profile/slot
-  binds to one Recuerdos user by **subject confirmation only**
-  (IntegrationMapping semantics + health digests, reverse
-  uniqueness per slot). Attribution derives solely from the
-  per-device credential bound to that mapping with an exact slot
-  match — never from email/name/login, payload fields, weight
-  plausibility, or profile similarity. Ambiguous events (guest,
-  unknown/foreign slot, unbound person, non-matching bulk-buffer
-  events) are rejected pre-storage with nothing stored — **no
-  quarantine** (§2 training narrowing). Unmapping stops ingestion
-  and revokes the credential; imported rows stay with their owner.
+- **Identity mapping (§2 narrowing applies):** the acquiring
+  install's bound profile (plus an opaque device-slot label where a
+  future client produces one — the audited app has neither slots nor
+  profile selection) binds to one Recuerdos user by **subject
+  confirmation only** (IntegrationMapping semantics + health
+  digests, reverse uniqueness per slot where one exists).
+  Attribution derives solely from the per-device credential bound
+  to that mapping (exact slot-label match where produced, else
+  bound-profile assertion) — never from email/name/login, payload
+  fields, company ID, weight plausibility, or profile similarity.
+  Ambiguous events (guest, foreign/mismatched slot, unbound person,
+  non-matching bulk-buffer events) are rejected pre-storage with
+  nothing stored — **no quarantine** (§2 training narrowing).
+  Unmapping stops ingestion and revokes the credential; imported
+  rows stay with their owner.
 - **Sync model (§3 differs — push, not pull):** there are no
   cursors and no covered windows. The atomicity/idempotency unit
   is one event, keyed by the app-minted UUID + payload fingerprint
@@ -288,16 +302,25 @@ field names here would fabricate a contract.
   is never a deletion (ADR 0013 D4 `owner_deleted` only). The
   native-side durable outbox is specified in OFFLINE_AND_SYNC §13;
   it is not the browser outbox.
-- **Normalization (§4 applies):** verbatim local time + recorded
-  timezone stored, UTC derived once and nullable while unknown,
-  household timezone fallback only; original value/unit retained
-  beside exactly-one-conversion normalized values (integer-scaled,
-  U-39); unknown units never guessed; vendor estimates labelled as
-  estimates and bucketed (DOMAIN_MODEL H-8). Raw BLE frames are
-  never transmitted server-side; any payload archive defaults to
-  none (U-51).
+- **Normalization (§4 applies, as corrected):** the client delivers
+  client-normalized kg/Ω direct values and **frozen client-calculated**
+  composition outputs (per-value calculator provenance; the server
+  never recalculates them) — there are no vendor-reported estimates
+  in this pipeline. Timestamps: the audited instant travels as-is
+  with local representation `unknown` until a future client captures
+  verbatim local + zone + offset; UTC derived once where basis
+  allows, household timezone fallback only for day attribution.
+  Client-delivered value/unit retained beside exactly-one recorded
+  representation conversion (integer-scaled, U-39 not frozen);
+  unknown units never guessed; estimates bucketed by calculator
+  provenance (DOMAIN_MODEL H-8). Raw BLE frames are never
+  transmitted server-side; **no payload archive in v1 (U-51
+  closed)**.
 - **Failure/compatibility (§5 applies):** closed generic outcome
   taxonomy (API_CONTRACT §3.6); unknown contract major fails
   closed; raw upstream strings never reach storage/UI/logs beyond
   their generic class. The iOS app's own local history migrates by
-  per-event replay preserving original measured times (U-45).
+  per-event replay preserving persisted UUIDs and measured instants
+  with degraded provenance (U-45), only after the native persistence
+  fix (decode-failure data loss is a release blocker) and explicit
+  subject confirmation.

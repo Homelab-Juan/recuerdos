@@ -226,12 +226,21 @@ in this section exists today. *(Training note, ADR 0012:*
 domain/privacy/sync principles, not endpoint names or DTO shapes,
 which land in OpenAPI only with the implementing milestone.)
 
-**Health (ADR 0013 — proposed shapes; none implemented, no OpenAPI
-entry):** the principles below are Accepted/Conditional per ADR 0013;
-field-level DTOs, exact endpoint names beyond the resource shape, and
-validation tables land in OpenAPI only with the implementing milestone,
-after the U-38 native-app audit. Nothing here may be read as an
-existing route.
+**Health (ADR 0013 as reconciled M10.1.1 — proposed shapes; none
+implemented, no OpenAPI entry):** the principles below are
+Accepted/Conditional per ADR 0013; field-level DTOs, exact endpoint
+names beyond the resource shape, and validation tables land in
+OpenAPI only with the implementing milestone, after the remaining
+freeze items close (U-39 scales/formatting, U-40 registry strings,
+U-42 extensions, U-43 timestamp rules, U-44 hard bounds, U-47 snapshot
+encodings, U-48 binding form — the U-38 source audit is done and
+narrows, but does not close, that list). Audited pipeline facts the
+DTO must express: direct weight/impedance arrive client-normalized
+(kg/Ω); every composition value is a **frozen client-calculated**
+output (`calculationLocation=native_client` + `calculatorId` per
+value; legacy = `unknown_legacy`); the server never recalculates
+them. Nothing here may be read as an existing route, and no field is
+mandatory that the current app cannot produce (see below).
 
 - **Ingestion (native app, device credential — ADR 0013 D3/D5):**
   `POST /api/v1/health/measurement-events` — single-event atomic
@@ -243,16 +252,30 @@ existing route.
   (strict decode; decimal-string values, never JSON floats):
   `contractVersion` (required `<major>.<minor>`; unknown major ⇒
   `422 unsupported_contract_version`, ingest nothing),
-  `eventId` (client UUID minted at completion, persisted
-  on-device before upload; doubles as `Idempotency-Key`),
-  `measuredLocal` (verbatim) + `measuredTimezone` (IANA or null) +
-  `measuredOffsetSeconds` (if supplied), `clientCreatedAt`
-  (untrusted hint), `values[]` (`kind`, decimal-string `value`,
-  `unit`), bounded reported-only `extensions`. Payload-borne
-  `userId`/`householdId`/`ownerUserId`/`visibility`/`source` are
-  rejected (strict-decode precedent, §2 finance rows). Attribution
-  derives from credential → binding (exact slot match); ambiguous
-  events store nothing.
+  `eventId` (client UUID — audited: the persisted
+  `OkOkMeasurement.id`, reused verbatim across retries/migration,
+  never re-minted; persisted on-device before upload; doubles as
+  `Idempotency-Key`), **time basis (at least one required, basis
+  recorded)**: `measuredInstant` (RFC 3339 UTC instant — the only
+  basis the current app/legacy history can produce: `Date()` at
+  final-frame processing) and/or `measuredLocal` (verbatim) +
+  `measuredTimezone` (IANA or null) + `measuredOffsetSeconds`
+  (future-client capture; optional until that prerequisite ships —
+  a DTO must not require what the client cannot yet produce),
+  `clientCreatedAt` (untrusted hint), `values[]` (`kind`,
+  decimal-string `value`, `unit`, per-value `calculationLocation` +
+  `calculatorId`/`decoderId` where calculated — `unknown_legacy`
+  for migrated rows, never an invented version), `profileSnapshot`
+  (frozen inputs for new events; legacy replay carries
+  disposition `missing`), bounded reported-only `extensions`.
+  Payload-borne `userId`/`householdId`/`ownerUserId`/`visibility`/
+  `source` are rejected (strict-decode precedent, §2 finance rows).
+  Attribution derives from credential → binding (exact slot-label
+  match where the client produces one, otherwise the bound-profile
+  assertion — accepted residual for the audited single-profile app;
+  legacy replay additionally requires explicit subject confirmation);
+  ambiguous events store nothing. Raw MACs, raw `companyID`, and raw
+  BLE frames are never accepted (variant/device-class only).
 - **Ingestion outcomes (closed taxonomy, ADR 0013 D4):** accepted
   `201 replayed:false` · duplicate `200 replayed:true` (same key +
   same fingerprint; checked before state rejection) · `400`
@@ -268,15 +291,19 @@ existing route.
   `message`, `requestId`, generic `details` only — never values,
   profile fields, refs, or other-principal data). Idempotency
   record `(principal, operation, key)` + fingerprint commits
-  atomically with event + values + snapshot + audit (§1.5);
-  retention indefinite in v1 (U-57). No PATCH/DELETE via the device
-  credential; no batch endpoint in v1.
+  atomically with event + values + snapshot + audit (§1.5;
+  canonical payload serialization for fingerprints to be pinned,
+  U-57); retention indefinite in v1 (U-57). No PATCH/DELETE via the
+  device credential; no batch endpoint in v1; **no raw-payload
+  archive** (U-51 closed).
 - **Reads (PWA, session — `RequirePrincipal`, owner-scoped in SQL,
   hidden ≡ missing):** `GET /api/v1/health/measurement-events`
-  (cursor page, `measured_at_utc`-ordered with the U-43 NULL-UTC
-  rule, default limit 50/max 200 per §1.4), `GET
-  /api/v1/health/measurement-events/{id}` (detail incl. original +
-  canonical values and provenance labels; refs/credentials never
+  (cursor page, ordered by the measured instant when known with the
+  U-43 NULL-UTC rule still to pin, default limit 50/max 200 per
+  §1.4), `GET /api/v1/health/measurement-events/{id}` (detail incl.
+  client-delivered + canonical values and provenance labels —
+  calculation location/calculator, snapshot-or-missing, distinct
+  instant/local/ingested times; refs/credentials never
   serialized), `GET /api/v1/health/measurements` (flat canonical
   series by `kind` for charts; `reported_only` values excluded or
   explicitly flagged, never silently mixed — H-8). Owner
@@ -286,11 +313,14 @@ existing route.
   never tombstone. Server-computed trend/summary reads follow
   AI_ARCHITECTURE §5/D8 definitions (U-52); aggregates are computed
   over the visible set only, never from the PWA-cached subset.
-- **Non-commitments:** exact DTO field names, body-size cap,
-  throttle thresholds, pairing/issuance endpoints, and the
-  extensions-surface contents are U-41/U-42/U-44, frozen only after
-  U-38. Export/SSE/AI health surfaces remain **unimplemented** and
-  gated (SECURITY §8, ADR 0013 D8).
+- **Non-commitments (schema/API NOT freeze-ready, M10.1.1):** exact
+  DTO field names, integer scales/`Float`→decimal formatting
+  (U-39), registry strings (U-40), pairing/issuance endpoints
+  (U-41), extensions surface (U-42), timestamp tolerance/ordering
+  (U-43), hard validation bounds/sentinel freeze (U-44), snapshot
+  encodings (U-47), binding form (U-48), body-size cap and throttle
+  thresholds. Export/SSE/AI health surfaces remain
+  **unimplemented** and gated (SECURITY §8, ADR 0013 D8).
 
 ## 4. SSE events (proposed; not implemented)
 
