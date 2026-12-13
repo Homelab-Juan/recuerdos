@@ -87,6 +87,9 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   });
 
   await test.step('owner enters income and expense; stale edit conflicts', async () => {
+    await page.getByTestId('domain-nav-finance-transactions').click();
+    await page.getByTestId('txn-add-btn').click();
+    await expect(page.getByTestId('txn-amount')).toBeVisible();
     await page.locator('label').filter({ hasText: /^Income$/ }).first().click();
     await page.getByTestId('txn-amount').fill('2500');
     await page.getByLabel('Description', { exact: true }).fill('Salary May');
@@ -95,6 +98,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
       timeout: 15_000,
     });
 
+    await page.getByTestId('txn-add-btn').click();
     await page.locator('label').filter({ hasText: /^Expense$/ }).first().click();
     await page.getByTestId('txn-amount').fill('82,40');
     await page.getByLabel('Description', { exact: true }).fill('Groceries run');
@@ -120,7 +124,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
           accountId: shared.id,
           type: 'expense',
           amountMinor: -1000,
-          transactionDate: '2026-05-10',
+          transactionDate: new Date().toISOString().slice(0, 10),
           description: 'Conflict probe',
         }),
       });
@@ -132,7 +136,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     const conflictRow = page.locator('[data-testid="txn-item"]', { hasText: 'Conflict probe' });
     await expect(conflictRow).toBeVisible({ timeout: 15_000 });
     await conflictRow.getByRole('button', { name: 'Edit' }).click();
-    await expect(page.getByTestId('txn-edit-form')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Edit transaction' })).toBeVisible();
     await page.evaluate(
       async ({ txnId, revision }: { txnId: string; revision: number }) => {
         const csrfRes = await fetch('/api/v1/auth/csrf');
@@ -190,15 +194,17 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   });
 
   await test.step('bob shared expense visible to alice', async () => {
+    await bob.getByTestId('domain-nav-finance-transactions').click();
+    await bob.getByTestId('txn-add-btn').click();
     await bob.getByTestId('txn-amount').fill('3,50');
     await bob.getByLabel('Description', { exact: true }).fill('Bob shared coffee');
     await bob.getByTestId('create-transaction-btn').click();
     await expect(bob.getByTestId('finance-notice')).toContainText('Transaction synchronized.', {
       timeout: 15_000,
     });
-    // Alice is on Summary (task 11); the legacy transactions list
-    // still lives on the panel routes until task 12.
-    await page.getByTestId('domain-nav-finance-accounts').click();
+    // Alice is on Summary (task 11); the transactions list lives
+    // on the Transactions page (task 12).
+    await page.getByTestId('domain-nav-finance-transactions').click();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(
       page.locator('[data-testid="txn-item"]', { hasText: 'Bob shared coffee' }),
@@ -206,10 +212,13 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   });
 
   await test.step('shared->private transfer: bob sees only shared leg', async () => {
+    await page.getByTestId('domain-nav-finance-transactions').click();
+    await page.getByTestId('txn-add-btn').click();
+    await page.locator('label').filter({ hasText: /^Transfer$/ }).first().click();
     await pickSelect(page, 'transfer-from', 'Joint checking (shared)');
     await pickSelect(page, 'transfer-to', 'Owner secret savings (private)');
     await page.getByTestId('transfer-amount').fill('500');
-    await page.getByLabel('Description').nth(1).fill('Savings move');
+    await page.getByLabel('Description (optional)').fill('Savings move');
     await page.getByTestId('create-transfer-btn').click();
     await expect(page.getByTestId('finance-notice')).toContainText('Transfer recorded.', {
       timeout: 15_000,
@@ -454,6 +463,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   });
 
   await test.step('archive flow', async () => {
+    await page.getByTestId('domain-nav-finance-accounts').click();
     await page.getByLabel('Account name').fill('Old cash tin');
     await page.getByTestId('create-account-btn').click();
     await expect(page.getByTestId('finance-notice')).toContainText('Account created.', { timeout: 15_000 });

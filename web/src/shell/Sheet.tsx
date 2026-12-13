@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Drawer } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { t } from '../copy/en';
@@ -29,7 +29,13 @@ export function Sheet({
   footer?: ReactNode;
   testId?: string;
 }) {
-  const isDesktop = useMediaQuery('(min-width: 48em)');
+  // Synchronous first-render breakpoint: flipping Drawer's
+  // position/size after mount wedges its transition state.
+  const mediaQuery = useMediaQuery('(min-width: 48em)');
+  const [initialDesktop] = useState(
+    () => typeof window === 'undefined' || window.matchMedia('(min-width: 48em)').matches,
+  );
+  const isDesktop = mediaQuery ?? initialDesktop;
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {

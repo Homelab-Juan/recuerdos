@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Alert,
   Badge,
@@ -21,6 +21,9 @@ import { AppLink, useRoute } from '../../shell/router';
 import { getSummary, FinanceApiError, type FinanceSummary } from '../api';
 import { formatMinor, todayLocalDate } from '../money';
 import { useFinanceContext } from '../FinanceProvider';
+import { usePrimaryAction, type PrimaryActionDef } from '../../shell/PrimaryAction';
+import { usePanelActions } from '../panelActions';
+import { AddTransactionSheet } from '../AddTransactionSheet';
 import type { FinanceRuntime } from '../store';
 
 /**
@@ -31,8 +34,8 @@ import type { FinanceRuntime } from '../store';
  * and stale labelling preserved (A6). Balance copy keeps the
  * "Shared" / "Your private accounts" semantics (A7): private means
  * private to the viewer, rendered exactly as the API returns it.
- * Interim (until tasks 12/13): Add transaction / New account
- * navigate to their pages, whose inline forms still live there.
+ * Add transaction opens the Add sheet (task 12); New account still
+ * navigates to the Accounts page until its sheet lands (task 13).
  */
 
 type Preset = 'month' | '30d' | 'custom';
@@ -91,8 +94,33 @@ export function FinanceSummaryPage({
   scope: PrincipalScope;
   onSessionExpired: (reason: string) => void;
 }) {
-  const { runtime, initError, pendingOps } = useFinanceContext();
+  const { runtime, initError, diag, pendingOps } = useFinanceContext();
   const { navigate } = useRoute();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const pendingRecordIds = useMemo(
+    () => new Set(pendingOps.flatMap((o) => o.recordIds)),
+    [pendingOps],
+  );
+  const panelCtx = usePanelActions(
+    runtime,
+    scope.userId,
+    pendingRecordIds,
+    diag,
+    onSessionExpired,
+    setNotice,
+    setError,
+  );
+  const fabAction = useMemo<PrimaryActionDef>(
+    () => ({
+      label: t('action.addTransaction'),
+      icon: <Plus size={26} aria-hidden="true" />,
+      onPress: () => setSheetOpen(true),
+    }),
+    [],
+  );
+  usePrimaryAction(fabAction);
   const [preset, setPreset] = useState<Preset>('month');
   const [from, setFrom] = useState(monthStartIso);
   const [to, setTo] = useState(todayLocalDate);
@@ -203,6 +231,16 @@ export function FinanceSummaryPage({
 
   return (
     <Stack gap="lg" data-testid="finance-panel">
+      {notice && (
+        <Alert color="green" data-testid="finance-notice">
+          {notice}
+        </Alert>
+      )}
+      {error && (
+        <Alert color="red" data-testid="finance-error">
+          {error}
+        </Alert>
+      )}
       <Group justify="space-between" align="flex-end" wrap="wrap">
         <Stack gap={0}>
           <Title order={1}>{t('nav.summary')}</Title>
@@ -225,7 +263,8 @@ export function FinanceSummaryPage({
           <Button
             leftSection={<Plus size={18} aria-hidden="true" />}
             data-testid="summary-add-transaction-btn"
-            onClick={() => navigate('/finance/transactions')}
+            disabled={!panelCtx}
+            onClick={() => setSheetOpen(true)}
             style={{ backgroundColor: 'var(--rz-accent)', color: 'var(--rz-accent-fg)' }}
           >
             {t('action.addTransaction')}
@@ -352,7 +391,7 @@ export function FinanceSummaryPage({
                 <Text size="sm" c="dimmed" ta="center">
                   {t('finance.noTransactionsHint')}
                 </Text>
-                <Button variant="light" onClick={() => navigate('/finance/transactions')}>
+                <Button variant="light" disabled={!panelCtx} onClick={() => setSheetOpen(true)}>
                   {t('action.addTransaction')}
                 </Button>
               </Stack>
@@ -397,6 +436,14 @@ export function FinanceSummaryPage({
             </Badge>
           )}
         </Group>
+      )}
+      {panelCtx && (
+        <AddTransactionSheet
+          ctx={panelCtx}
+          opened={sheetOpen}
+          editing={null}
+          onClose={() => setSheetOpen(false)}
+        />
       )}
     </Stack>
   );

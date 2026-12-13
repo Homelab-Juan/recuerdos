@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Alert,
   AppShell,
@@ -22,10 +22,7 @@ import { MobileTabBar } from './shell/MobileTabBar';
 import {
   PrimaryActionFab,
   PrimaryActionProvider,
-  PrimaryActionRegistrar,
-  type PrimaryActionDef,
 } from './shell/PrimaryAction';
-import { Plus } from '@phosphor-icons/react';
 import {
   clearCsrfToken,
   fetchSession,
@@ -41,6 +38,7 @@ import { HealthDataProvider } from './health/HealthDataProvider';
 
 import FinancePanel from './finance/FinancePanel';
 import { FinanceSummaryPage } from './finance/pages/FinanceSummaryPage';
+import { FinanceTransactionsPage } from './finance/pages/FinanceTransactionsPage';
 import { FinanceProvider } from './finance/FinanceProvider';
 import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
@@ -234,20 +232,7 @@ export default function App() {
       setLastDomain(routeMatch.domainKey);
     }
   }, [routeMatch, lastDomain]);
-  // Interim FAB registration (task 08): finance summary registers
-  // Add transaction navigating to the transactions page; the sheet
-  // (tasks 12/13) replaces this registration from the pages.
-  const interimFabAction = useMemo<PrimaryActionDef | null>(
-    () =>
-      routeMatch?.domainKey === 'finance' && routeMatch.section.key === 'summary'
-        ? {
-            label: t('action.addTransaction'),
-            icon: <Plus size={26} aria-hidden="true" />,
-            onPress: () => navigate('/finance/transactions'),
-          }
-        : null,
-    [routeMatch, navigate],
-  );
+
   // Finance sync snapshot (online/queued) reported by FinancePanel;
   // rendered in the household card and the Settings tab, not in Finance.
   const [syncStatus, setSyncStatus] = useState<FinanceSyncStatus | null>(null);
@@ -559,7 +544,17 @@ export default function App() {
               )}
             {principalScope &&
               routeMatch?.domainKey === 'finance' &&
-              routeMatch.section.key !== 'summary' && (
+              routeMatch.section.key === 'transactions' && (
+                <FinanceTransactionsPage
+                  key={principalKey}
+                  scope={principalScope}
+                  onSessionExpired={onSessionExpired}
+                />
+              )}
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key !== 'summary' &&
+              routeMatch.section.key !== 'transactions' && (
                 <FinancePanel
                   key={principalKey}
                   scope={principalScope}
@@ -651,7 +646,6 @@ export default function App() {
         )}
       </Modal>
     </AppShell>
-    <PrimaryActionRegistrar action={interimFabAction} />
     <PrimaryActionFab />
     </PrimaryActionProvider>
     </div>

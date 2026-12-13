@@ -89,7 +89,8 @@ export function PrimaryActionFab() {
         position: 'fixed',
         right: 16,
         bottom: 'calc(68px + env(safe-area-inset-bottom) + 16px)',
-        zIndex: 210,
+        // Below Mantine Drawer's layer (200) so an open sheet covers the FAB.
+        zIndex: 100,
       }}
     >
       <ActionIcon
