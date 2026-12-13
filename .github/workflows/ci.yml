@@ -5,91 +5,6 @@ on:
   pull_request:
 
 jobs:
-  docs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Validate documentation links
-        run: python3 scripts/check_docs.py
-
-  web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Install (pinned lockfile)
-        working-directory: web
-        run: npm ci
-      - name: Typecheck
-        working-directory: web
-        run: npm run typecheck
-      - name: Lint
-        working-directory: web
-        run: npm run lint
-      - name: Test
-        working-directory: web
-        run: npm test
-      - name: Build
-        working-directory: web
-        run: npm run build
-
-  # NOTE: no poc-e2e job (removed 2026-12-13 by owner decision). The
-  # slice-2 PoC spec's two-tab test hits the documented finding-8
-  # coordinator limitation in headless CI (passes locally; repeatedly
-  # failed on runners despite foreground-refetch mitigations) and the
-  # PoC panel is non-production only. Run web/e2e/run-e2e.sh locally
-  # to exercise it; production flows are covered by
-  # offline-finance-e2e below.
-
-  offline-finance-e2e:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
-      - name: Install web dependencies
-        working-directory: web
-        run: npm ci
-      - name: Install Playwright Chromium
-        working-directory: web
-        run: npx playwright install --with-deps chromium
-      - name: M9 offline finance workflows (outbox/restart/replay/conflict/logout)
-        run: PW_CHANNEL='' ./web/e2e/run-offline-finance-e2e.sh
-
-  server:
-    runs-on: ubuntu-latest
-    env:
-      CGO_ENABLED: '0'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
-      - name: Vet
-        working-directory: server
-        run: go vet ./...
-      - name: Test
-        working-directory: server
-        run: go test ./...
-      - name: Build linux/amd64 (CGO-free)
-        working-directory: server
-        run: GOOS=linux GOARCH=amd64 go build -o /tmp/recuerdos-linux-amd64 ./cmd/recuerdos
-      - name: Build linux/arm64 (CGO-free)
-        working-directory: server
-        run: GOOS=linux GOARCH=arm64 go build -o /tmp/recuerdos-linux-arm64 ./cmd/recuerdos
-
   # Production image (M10.10): immutable tag sha-<short7> from the source
   # SHA, pushed to GHCR under the repo-owner namespace
   # (ghcr.io/homelab-juan/recuerdos-web) — the workflow token can only
@@ -97,13 +12,15 @@ jobs:
   # moto999999 POC package returned 403). The package is PRIVATE; the
   # cluster pulls it with the existing ghcr-secret (verified in the
   # M10.10 slice-3 rollout). Push-only (never on PRs) and only from the
-  # production branch 2.0, and only after the production-relevant jobs
-  # pass — a red commit must not publish an image. (No poc-e2e job —
-  # see NOTE above; offline-finance-e2e covers the production flows.)
-  # The printed digest is recorded in
+  # production branch 2.0. The printed digest is recorded in
   # DEPLOYMENT_AND_OPERATIONS.md and pinned in the GitOps values.
+  #
+  # No test jobs (removed 2026-12-13 by owner decision): the full suite
+  # (make check, web/e2e/run-*-e2e.sh) is run locally before rollout;
+  # CI here only builds+publishes the image. The Docker build still
+  # typechecks the web app and compiles the Go binary, so code that
+  # does not compile fails this job.
   image:
-    needs: [docs, web, server, offline-finance-e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/2.0'
     runs-on: ubuntu-latest
     permissions:
