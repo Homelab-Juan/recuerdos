@@ -16,6 +16,7 @@ import {
   useMantineColorScheme,
 } from '@mantine/core';
 import { Gear } from '@phosphor-icons/react';
+import { t } from './copy/en';
 import { fetchHealth, type HealthState } from './api';
 import {
   clearCsrfToken,
@@ -79,11 +80,23 @@ function useHealth(): HealthState {
 function HealthBadge() {
   const health = useHealth();
   return health.kind === 'ok' ? (
-    <Badge color="green">API {health.status}</Badge>
+    <Badge style={{ backgroundColor: 'var(--rz-chip-ok-bg)', color: 'var(--rz-chip-ok-fg)' }}>
+      {t('api.ok')}
+    </Badge>
   ) : health.kind === 'loading' ? (
-    <Badge color="gray">API connecting…</Badge>
+    <Badge style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}>
+      {t('api.connecting')}
+    </Badge>
   ) : (
-    <Badge color="red">API unreachable</Badge>
+    <Badge
+      style={{
+        backgroundColor: 'var(--rz-danger-bg)',
+        color: 'var(--rz-danger-fg)',
+        border: '1px solid var(--rz-danger-border)',
+      }}
+    >
+      {t('api.unreachable')}
+    </Badge>
   );
 }
 
@@ -105,7 +118,7 @@ function HealthCard() {
         )}
         {health.kind === 'loading' && (
           <Text size="sm" c="dimmed">
-            Checking…
+            {t('device.checking')}
           </Text>
         )}
       </Stack>
@@ -119,31 +132,49 @@ function SettingsCard({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) 
     <Card withBorder padding="md" data-testid="settings-panel">
       <Stack gap="sm">
         <Stack gap="xs">
-          <Text fw={600}>Theme</Text>
+          <Text fw={600}>{t('theme.label')}</Text>
           <SegmentedControl
-            aria-label="Theme"
+            aria-label={t('theme.label')}
             data-testid="theme-switch"
             value={colorScheme}
             onChange={(v) => setColorScheme(v as 'light' | 'dark' | 'auto')}
             data={[
-              { value: 'light', label: 'Light' },
-              { value: 'dark', label: 'Dark' },
-              { value: 'auto', label: 'Auto' },
+              { value: 'light', label: t('theme.light') },
+              { value: 'dark', label: t('theme.dark') },
+              { value: 'auto', label: t('theme.auto') },
             ]}
           />
         </Stack>
-        <Text fw={600}>This device</Text>
+        <Text fw={600}>{t('device.thisDevice')}</Text>
         {syncStatus ? (
           <>
             <Group gap="xs" data-testid="settings-sync-status">
-              <Badge color={syncStatus.online ? 'green' : 'red'} data-testid="settings-connectivity">
-                {syncStatus.online ? 'online' : 'offline'}
+              <Badge
+                style={
+                  syncStatus.online
+                    ? { backgroundColor: 'var(--rz-chip-ok-bg)', color: 'var(--rz-chip-ok-fg)' }
+                    : {
+                        backgroundColor: 'var(--rz-danger-bg)',
+                        color: 'var(--rz-danger-fg)',
+                        border: '1px solid var(--rz-danger-border)',
+                      }
+                }
+                data-testid="settings-connectivity"
+              >
+                {syncStatus.online ? t('device.online') : t('device.offline')}
               </Badge>
-              <Badge color="gray" data-testid="settings-pending">
-                {syncStatus.queued} queued on this device
+              <Badge
+                style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
+                data-testid="settings-pending"
+              >
+                {t('device.queued', { count: syncStatus.queued })}
               </Badge>
               {syncStatus.syncInAnotherTab && (
-                <Badge color="orange">sync handled by another tab</Badge>
+                <Badge
+                  style={{ backgroundColor: 'var(--rz-chip-purple-bg)', color: 'var(--rz-chip-purple-fg)' }}
+                >
+                  {t('device.otherTab')}
+                </Badge>
               )}
             </Group>
             {syncStatus.storageWarning && (
@@ -154,7 +185,7 @@ function SettingsCard({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) 
           </>
         ) : (
           <Text size="sm" c="dimmed">
-            Checking…
+            {t('device.checking')}
           </Text>
         )}
       </Stack>
@@ -527,7 +558,11 @@ export default function App() {
             </Button>
             <ActionIcon
               variant={view === 'settings' ? 'filled' : 'subtle'}
-              color="blue"
+              style={
+                view === 'settings'
+                  ? { backgroundColor: 'var(--rz-accent)', color: 'var(--rz-accent-fg)' }
+                  : { color: 'var(--rz-accent)' }
+              }
               aria-label="Settings"
               aria-pressed={view === 'settings'}
               data-testid="settings-btn"
