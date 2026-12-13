@@ -85,9 +85,10 @@ async function apiMutate(page: Page, method: string, path: string, body: unknown
 }
 
 async function openSettings(page: Page) {
-  await expect(page.getByTestId('settings-btn')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('user-menu-btn')).toBeVisible({ timeout: 15_000 });
   if (!(await page.getByTestId('settings-panel').isVisible().catch(() => false))) {
-    await page.getByTestId('settings-btn').click();
+    await page.getByTestId('user-menu-btn').click();
+    await page.getByTestId('user-menu-settings').click();
   }
   await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
 }
@@ -485,7 +486,8 @@ test('principal isolation and logout policy', async ({ page, context, browser })
   await expectPending(page, 1);
   await page.route('**/api/v1/finance/transactions', (route) => route.abort('internetdisconnected'));
   await context.setOffline(false);
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   const modal = page.getByTestId('logout-pending-modal');
   await expect(modal.getByTestId('logout-sync-now')).toBeVisible({ timeout: 15_000 });
   await modal.getByTestId('logout-sync-now').click();
@@ -512,7 +514,8 @@ test('principal isolation and logout policy', async ({ page, context, browser })
 
   // Bob logs out normally (no pending work of his own), Alice returns:
   // her queue is intact and delivers exactly once under her session.
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   await expect(page.getByTestId('login-screen')).toBeVisible({ timeout: 15_000 });
   await ensureLoggedIn(page, OWNER, OWNER_PW);
   await expectDelivered(page, descSecret);
@@ -523,7 +526,8 @@ test('principal isolation and logout policy', async ({ page, context, browser })
   await context.setOffline(true);
   await createTxnUI(page, 'Expense', '9,00', descDiscard);
   await expectPending(page, 1);
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   const modal2 = page.getByTestId('logout-pending-modal');
   await expect(modal2.getByTestId('logout-pending-list')).toContainText('New transaction', { timeout: 15_000 });
   await modal2.getByTestId('logout-discard').click();

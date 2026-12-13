@@ -86,6 +86,9 @@ export function useRoute(): { pathname: string; navigate: (path: string) => void
     if (normalize(path) === normalize(window.location.pathname)) return;
     window.history.pushState({}, '', path);
     setPathname(path);
+    // pushState fires no popstate: broadcast so every useRoute()
+    // instance (App, Topbar, AppLink) stays in sync.
+    window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
   return { pathname, navigate };

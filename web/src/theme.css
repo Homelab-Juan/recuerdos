@@ -25,6 +25,8 @@
 }
 
 [data-mantine-color-scheme="dark"] {
+  --rz-finance: #5FD4B8;
+  --rz-health: #F29B8B;
   --rz-bg: #121416;
   --rz-topbar: #15181B;
   --rz-surface: #1A1D20;
@@ -46,6 +48,8 @@
 }
 
 [data-mantine-color-scheme="light"] {
+  --rz-finance: #0E7A5F;
+  --rz-health: #B84A33;
   --rz-bg: #F6F5F1;
   --rz-topbar: #FBFAF7;
   --rz-surface: #FFFFFF;

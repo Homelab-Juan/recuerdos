@@ -31,6 +31,8 @@ export const en = {
   'nav.healthSettings': 'Health settings',
   'nav.settings': 'Settings',
   'nav.primary': 'Primary navigation',
+  'nav.domains': 'Domains',
+  'auth.logout': 'Log out',
 } as const;
 
 export type CopyKey = keyof typeof en;

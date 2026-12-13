@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  ActionIcon,
   Alert,
   AppShell,
   Badge,
@@ -15,11 +14,11 @@ import {
   Title,
   useMantineColorScheme,
 } from '@mantine/core';
-import { Gear } from '@phosphor-icons/react';
 import { t } from './copy/en';
 import type { DomainKey } from './shell/registry';
 import { navigateTo, useResolvedRoute, useRoute, useShellRouteA11y } from './shell/router';
-import { fetchHealth, type HealthState } from './api';
+import { HealthBadge, useHealth } from './shell/HealthBadge';
+import { Topbar } from './shell/Topbar';
 import {
   clearCsrfToken,
   fetchSession,
@@ -44,65 +43,7 @@ import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
 // breaking offline PWA start (verified by poc-e2e, M6).
 import PocPanel from './poc/PocPanel';
 
-function useHealth(): HealthState {
-  const [health, setHealth] = useState<HealthState>({ kind: 'loading' });
-
-  useEffect(() => {
-    let controller: AbortController | null = null;
-    let cancelled = false;
-    const check = () => {
-      controller?.abort();
-      controller = new AbortController();
-      const signal = controller.signal;
-      void fetchHealth(signal).then((state) => {
-        if (!cancelled && !signal.aborted) setHealth(state);
-      });
-    };
-    // Refetch on connectivity changes and on foreground return: a health
-    // state captured at mount goes stale in both directions (found on
-    // real iOS, M5 §14 — banner stayed "API unreachable" after a
-    // successful reconnect sync until reload).
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') check();
-    };
-    check();
-    window.addEventListener('online', check);
-    window.addEventListener('offline', check);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      cancelled = true;
-      controller?.abort();
-      window.removeEventListener('online', check);
-      window.removeEventListener('offline', check);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, []);
-
-  return health;
-}
-
-function HealthBadge() {
-  const health = useHealth();
-  return health.kind === 'ok' ? (
-    <Badge style={{ backgroundColor: 'var(--rz-chip-ok-bg)', color: 'var(--rz-chip-ok-fg)' }}>
-      {t('api.ok')}
-    </Badge>
-  ) : health.kind === 'loading' ? (
-    <Badge style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}>
-      {t('api.connecting')}
-    </Badge>
-  ) : (
-    <Badge
-      style={{
-        backgroundColor: 'var(--rz-danger-bg)',
-        color: 'var(--rz-danger-fg)',
-        border: '1px solid var(--rz-danger-border)',
-      }}
-    >
-      {t('api.unreachable')}
-    </Badge>
-  );
-}
+// useHealth + HealthBadge live in ./shell/HealthBadge (task 05).
 
 function HealthCard() {
   const health = useHealth();
@@ -593,41 +534,14 @@ export default function App() {
   }
 
   return (
+    <div data-domain={routeMatch?.domainKey ?? 'global'}>
     <AppShell header={{ height: 56 }} padding="md">
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Title order={3}>Recuerdos</Title>
-          <Group gap="sm">
-            <HealthBadge />
-            <Text size="sm" data-testid="current-user">
-              {session.user?.loginName}
-            </Text>
-            <Button
-              size="compact-sm"
-              variant="light"
-              onClick={() => void onLogoutClick()}
-              data-testid="logout-btn"
-            >
-              Log out
-            </Button>
-            <ActionIcon
-              variant={routeMatch?.domainKey === 'global' ? 'filled' : 'subtle'}
-              style={
-                routeMatch?.domainKey === 'global'
-                  ? { backgroundColor: 'var(--rz-accent)', color: 'var(--rz-accent-fg)' }
-                  : { color: 'var(--rz-accent)' }
-              }
-              aria-label={t('nav.settings')}
-              aria-pressed={routeMatch?.domainKey === 'global'}
-              data-testid="settings-btn"
-              onClick={() =>
-                navigate(routeMatch?.domainKey === 'global' ? '/finance/summary' : '/settings')
-              }
-            >
-              <Gear size={20} />
-            </ActionIcon>
-          </Group>
-        </Group>
+        <Topbar
+          loginName={session.user?.loginName ?? ''}
+          domainKey={routeMatch?.domainKey ?? 'global'}
+          onLogoutClick={() => void onLogoutClick()}
+        />
       </AppShell.Header>
       <AppShell.Main>
         <Container size="lg">
@@ -752,5 +666,6 @@ export default function App() {
         )}
       </Modal>
     </AppShell>
+    </div>
   );
 }

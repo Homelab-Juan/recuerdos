@@ -24,7 +24,8 @@ async function loginUI(page: Page, login: string, pw: string) {
 }
 
 async function logoutUI(page: Page) {
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   await expect(page.getByTestId('login-screen')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -150,7 +151,8 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   let bob: Page;
   await test.step('bob joins; private account invisible by UI and API', async () => {
     // Household/invitations live in the Settings tab now.
-    await page.getByTestId('settings-btn').click();
+    await page.getByTestId('user-menu-btn').click();
+    await page.getByTestId('user-menu-settings').click();
     await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('create-invite-btn').click();
     await expect(page.getByTestId('created-invite-token')).toBeVisible();
@@ -498,7 +500,8 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   });
 
   await test.step('settings tab shows sync status', async () => {
-    await page.getByTestId('settings-btn').click();
+    await page.getByTestId('user-menu-btn').click();
+    await page.getByTestId('user-menu-settings').click();
     await expect(page.getByTestId('settings-panel')).toBeVisible();
     await expect(page.getByTestId('settings-pending')).toContainText('0 queued', { timeout: 15_000 });
     // Theme switch: Dark applies immediately (persisted by Mantine's

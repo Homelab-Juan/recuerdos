@@ -14,7 +14,8 @@ const MEMBER = 'member1';
 const MEMBER_PW = 'member-password-123';
 
 async function logoutUI(page: Page) {
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   await expect(page.getByTestId('login-screen')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -26,9 +27,10 @@ async function logoutUI(page: Page) {
 async function openSettings(page: Page) {
   // Wait for the authenticated header (route settled), then only
   // toggle via the gear when not already on /settings.
-  await expect(page.getByTestId('settings-btn')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('user-menu-btn')).toBeVisible({ timeout: 15_000 });
   if (!(await page.getByTestId('household-panel').isVisible().catch(() => false))) {
-    await page.getByTestId('settings-btn').click();
+    await page.getByTestId('user-menu-btn').click();
+    await page.getByTestId('user-menu-settings').click();
   }
   await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
 }
