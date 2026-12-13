@@ -418,3 +418,79 @@ legacy importer (degraded provenance, subject-confirmed). *Parallel:
 backend credential/ingest against a mock client ∥ iOS persistence
 fix → outbox; schema freeze gates both real paths; legacy migration
 last.* Full disposition: SPECIFICATION_REVIEW §3h.
+
+## 13. M10.1.2 freeze resolution (2026-12-13) — ADR 0014
+
+**Method:** four bounded read-only reviews (metric registry U-39/U-40;
+validation/sentinel/wire U-43/U-44/U-47; device binding U-48; API
+U-41/U-42/U-55/U-57) reconciled by the lead, plus one lead documentary
+check (UCUM 2.3 official table). Decision record:
+[ADR 0014](decisions/0014-health-schema-freeze-resolution.md);
+normative tables in DOMAIN_MODEL §5.2 (registry/presence/snapshot/
+binding) and API_CONTRACT §3.6 (wire/fingerprint/outcomes). §§1–12
+above remain the M10.1/M10.1.1 record. No device/app call; U-38 owner
+checks unchanged (§12 list).
+
+**Registry (Conditional-Proposed):** 11 metric IDs as audited
+(`visceral_fat_score`→`visceral_fat_index` corrected; bone/lean in
+`kg`; BMR in `kcal`, never `kcal/d`). Unit strings are verified
+UCUM 2.3 codes `kg`/`Ohm`/`%`/`kcal`, NULL for indexes. Scales:
+×1000 weight/bone/lean/percents/BMR/visceral, ×10 impedance, ×1
+metabolic-age; `round_half_up` on the exact decimal string at the
+normalized layer only (truncation rejected; originals verbatim and
+authoritative, so re-scaling is a `normalization_version` bump).
+Provenance strings: `okok`; `calculation_location ∈
+none|native_client|recuerdos_server|unknown_legacy`; calculator
+`none` (direct) / `okok_v2lib_ios_port`; decoder `okok_parser_ios`;
+legacy `unknown_legacy` pins per ADR 0014 D1.4. Bucket gains
+`normalization_version`. Promotion gates: U-38 owner checks + pinned
+client decimal formatter with golden vectors.
+
+**Validation/wire (sentinel matrix Accepted-evidenced; bounds
+Conditional-Proposed):** three tiers — wire/dimensional impossibility
+rejects whole-event, app clamps/gates are censoring labels only
+(never rejection bounds), surprising-but-representable stores
+flagged. Presence precedes dimensional checks; full variant×age
+matrix in DOMAIN_MODEL §5.2.2. New clients send presence + explicit
+nulls, never `0`-as-absence. Hard rejects (reported): negatives,
+percent `<0`/`>100`, fractional `metabolic_age`, weight not reported.
+Timestamps: `Z`-form instant, verbatim local, IANA + offset
+`[-43200,+50400]`, DST gap/ambiguity ⇒ NULL UTC + status (no
+shifting), offset wins disagreements, minimal impossible-set only,
+skew stored flagged at ingest, NULL-UTC sorts last and is excluded
+from instant-windowed trends. Snapshot encodings pinned (integer age,
+verbatim sex pair, cm decimal-string height, server-derived metres,
+required `profile_config_status`, server-assigned disposition;
+fabricated-default stored flagged, never rejected).
+
+**Device (semantics Accepted; slot/digest Conditional-Proposed):**
+one collapsed slot identity — SHA-256 of a UUIDv4-random on-device
+`deviceSlot` label (MAC on-device lookup key only, never uploaded or
+digested); NULL means not-produced (never the string `"unknown"`).
+Active-only reverse uniqueness; 1 credential ↔ 1 mapping ↔ 1 user;
+rotation/slot-change/replacement consequences and the revocation
+cascade per ADR 0014 D3. Physical table/digest DDL stays Open
+(owner picks) — layer 4 NOT FROZEN.
+
+**API (frozen at HTTP level):** idempotency `(resolved-user,
+health.measurement_event.create, eventId)` body-authoritative;
+precedence auth → decode → fingerprint-before-state → conflict →
+version → attribution → validation; minimal ack
+`{eventId, replayed}`; ambiguous attribution ⇒ generic
+`422 validation_failed` (new pin). Fingerprint: server-defined
+domain-separated SHA-256 over canonical JSON of the decoded DTO
+(verbatim decimal strings — `"72.0" ≠ "72.00"`; `clientCreatedAt`
+excluded; `payload_hash` is the fingerprint). Extensions/minor:
+unknown major fails closed, higher minor only inside `extensions`
+(stored `reported_only`, reserved keys reject). Credential wire:
+Bearer-only ingest seam, byte-identical generic `401`, no-grace
+rotation. Retry classes: success / retryable / permanent-park, with
+`401` pause-until-repair-to-same-owner distinct. U-55 export remains
+principle-only (rides U-26).
+
+**Freeze verdicts:** ① canonical event schema **FROZEN** ·
+② metric registry **CONDITIONAL** (promotion gated) ·
+③ API contract **FROZEN** (ingest; numeric caps deferred) ·
+④ database representation **NOT FROZEN** · ⑤ native iOS payload
+**NOT FROZEN** (target wire spec frozen; audited app produces none of
+it yet). Full disposition: SPECIFICATION_REVIEW §3i. No code changed.

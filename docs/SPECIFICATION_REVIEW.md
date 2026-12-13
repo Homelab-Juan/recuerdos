@@ -73,7 +73,7 @@
 | U-7 | Currency exponent table source/pin | Pin a library/table at implementation | Milestone 5 money handling |
 | U-8 | Per-user timezone override vs household-only | Household IANA zone in v1 | Milestone 5 reporting |
 | U-9 | Attachment binary storage | Filesystem volume beside DB (recommended) | Milestone 5 attachments |
-| U-10 | Canonical health representations/units (UCUM?) | Canonical + original value/unit; integer-scaled requirement Accepted (ADR 0013 D2), exact scales narrowed to U-39 (§3g) | Milestone 10 |
+| U-10 | Canonical health representations/units (UCUM?) | UCUM pin resolved M10.1.2: canonical unit strings are UCUM 2.3 codes `kg/Ohm/%/kcal`/NULL (ADR 0014 D1.2); integer scales/rounding Conditional-Proposed under U-39 (§3i) | Milestone 10 (promotion gates in §3i) |
 | U-11 | Litestream backup backend (S3/object/off-host file) + encryption | Separate storage, encrypted where possible | Milestone 11 |
 | U-12 | Session absolute/idle/rotation values | 30 d / 7 d idle / rotate >24 h activity | Milestone 4 |
 | U-13 | Does the homelab mandate an external IdP? | No (Option A); if yes, re-argue ADR 0006 | Milestone 4 kickoff |
@@ -338,6 +338,48 @@ raw-weight retention, pairing/Keychain) and backend prerequisites
 owner reads, two-principal suites, legacy importer) are listed in
 ADR 0013 D5 and discovery §12, with parallelization boundaries
 (backend ∥ iOS persistence→outbox; migration last). No code changed.
+
+## 3i. M10.1.2 addendum (2026-12-13) — Health schema freeze resolution (ADR 0014)
+
+M10.1.2 resolved the remaining technical decisions blocking Health
+event-schema/ingestion-contract freeze ([ADR 0014](decisions/0014-health-schema-freeze-resolution.md);
+four bounded read-only reviews + lead reconciliation + UCUM 2.3
+lookup; synthesis in [health-domain-discovery.md](health-domain-discovery.md)
+§13). **Partial freeze:** canonical event schema **FROZEN**; API
+contract (ingest) **FROZEN**; metric registry **CONDITIONAL**
+(tables pinned Conditional-Proposed, promotion gated); database
+representation **NOT FROZEN**; native iOS payload **NOT FROZEN**
+(wire spec frozen as target — the audited app produces none of it
+yet). **U-38 is not closed** (owner checks unchanged, below); U-51
+remains closed; ADR 0012 untouched. Dispositions (S = schema, A = API,
+I = implementation):
+
+| ID | Disposition after M10.1.2 | Blocks |
+|---|---|---|
+| U-38 | Narrowed, **not closed** — owner checks: real `measurements.json`, deployed build = `d20dffa`, household variant/unit (V20 assumed-kg), hardware V20/V11/VF0, sideload/backup survival | Accepted promotion of registry (layer 2) + real-device ingestion (layer 5) |
+| U-39 | **Conditional-Proposed-frozen** — scales ×1000 masses/%/BMR/visceral, ×10 impedance, ×1 metabolic-age; half-up decimal rounding at normalized layer only; formatter + golden vectors still to pin | Promotion (not design) |
+| U-10 | UCUM pin **resolved** (UCUM 2.3 codes verified); remainder via U-39 | — |
+| U-40 | **Conditional-Proposed-frozen** strings: `okok`, `none/native_client/recuerdos_server/unknown_legacy`, `okok_v2lib_ios_port`, `okok_parser_ios` | Promotion (deployed-build check) |
+| U-41 | Wire contract **Conditional-Proposed-frozen** (Bearer, generic `401`, seam both ways, no-grace rotation); pairing/issuance/UX + throttle/cap numbers Open → implementation | I |
+| U-42 | **Conditional-Proposed-frozen** policy: unknown major `422` fail-closed; higher minor only via `extensions` (`reported_only`, reserved keys reject); cap numbers → implementation | I |
+| U-43 | **Conditional-Proposed-frozen**: Z-form instant, verbatim local, IANA/offset rules, DST gap/ambiguity (no shifting), offset-wins, minimal impossible-set, NULL-UTC tail ordering + trend exclusion; `measuredLocal` grammar Open | I (grammar) |
+| U-44 | Sentinel/presence table **Accepted (evidenced)**; hard-bound table **Conditional-Proposed-frozen** (negatives, % >100, fractional metabolic-age, weight-required; clamps = censoring labels only) | Promotion |
+| U-45 | Legacy importer zero-mapping rule frozen (mechanism-evidenced only); owner volume/confirmation check Open | I (migration) |
+| U-46 | Granularity Resolved (unchanged); governance **Conditional-Proposed** (immutable entries, versioned change, ADR admission) | I |
+| U-47 | Encodings **Conditional-Proposed-frozen** (sex verbatim pair, server-assigned disposition, fabricated stored-flagged); exact sex-encoding tokens pin with registry | I |
+| U-48 | Semantics Accepted; slot collapse + UUIDv4 label + SHA-256 digest **Conditional-Proposed**; physical table/digest DDL **Open** (owner picks) | Layer-4 (DB) freeze |
+| U-55 | Principle Accepted; contract Open, rides U-26 — does not block ingest/read freeze | Export API only |
+| U-57 | Fingerprint algorithm **Conditional-Proposed-frozen** (server-defined canonical JSON + domain separator; string identity); indefinite retention Conditional-Proposed; background-delivery verification Open | I/governance |
+
+U-49/U-50/U-52/U-53/U-54/U-56/U-58 and U-4/U-8/U-20 unchanged.
+**Remaining owner-operated gates (minimum evidence):** (1) U-38 checks
+above; (2) owner picks on U-48 physical form (shared-core+extension vs
+health-specific; digest byte form at DDL) and remap segment default
+(no default invented — chosen at remap time); (3) native design note
+for ADR 0013 D5 prerequisites 2/3/9/10 incl. pinned decimal formatter
++ golden vectors. Freeze-ready layers (1)+(3) above may be implemented
+against a mock client in parallel; layers 2/4/5 gates stand. No code
+changed.
 
 ## 4. Recommended next milestone
 
