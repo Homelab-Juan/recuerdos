@@ -1,9 +1,12 @@
 # Design — UX and UI principles
 
 - **Status:** principles *Accepted*; screens are **not** designed yet
-  ("do not prematurely design every screen"). The implemented UI today is
-  the slice-1 shell (Mantine `AppShell` + health card in `web/src/App.tsx`)
-  plus the slice-2 PoC panel — neither is a product screen design.
+  ("do not prematurely design every screen"). Implemented UI today:
+  M6 auth screens + M7/M9 finance panel (single-scroll, no client
+  router yet — `web/src/App.tsx`, `web/src/finance/`), plus the
+  dev-only slice-2 PoC panel. Information architecture reconciled
+  M10.2 (2026-12-13): seven destinations (§2); router adoption is a
+  prerequisite shell slice (U-66), not yet implemented.
 - Companions: [PRODUCT.md](PRODUCT.md), [OFFLINE_AND_SYNC.md](OFFLINE_AND_SYNC.md)
   (truthful sync states), [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (visual markers must not leak).
@@ -32,11 +35,20 @@
 - Breakpoints: use Mantine's theme breakpoints (do not invent a parallel
   pixel system); layout switches are component-level, content model is
   identical across sizes.
-- Navigation (proposed IA; M7 shipped a single-scroll finance panel —
-  dedicated routes remain a UX refinement):
-  primary destinations *Overview · Transactions · Accounts · Reports ·
-  (future) Workouts · Health · AI · Settings*; shared/household sections
-  visually distinct from the member's private sections (§4).
+- Navigation (M10.2 IA; M7 shipped a single-scroll finance panel and
+  dedicated routes do **not** exist yet — adopting a client router is
+  a breaking shell migration, U-66): exactly seven primary destinations
+  *Home · Finance · Training · Health · Kitchen · Assistant · Settings*,
+  each domain owning its sub-navigation inside its pages (never an
+  expanding global tree). One nav model, two densities: persistent
+  `AppShell.Navbar` on desktop, off-canvas via header `Burger` on
+  mobile — no separate bottom bar in v1. Domain nav entries are
+  registered statically only when their slice ships (no placeholder
+  destinations); shell aggregates pending/conflict counts across
+  domains without importing domain internals. Shared/household
+  sections remain visually distinct from the member's private sections
+  (§4). Full IA + shell structure: discovery §3
+  ([docs/personal-life-workspace-discovery.md](docs/personal-life-workspace-discovery.md)).
 
 ## 3. Design tokens and theming
 
@@ -84,7 +96,9 @@ Every data surface handles, at minimum:
 | Session expired/revoked | Calm re-login flow that preserves the work-in-progress form where safe, and re-applies the logout-with-pending policy (OFFLINE §7) — never a silent discard or cross-user replay |
 | Offline pending (M9 implemented) | Rows queued offline carry a text "Pending sync" badge (never colour alone); header shows queued count + connectivity; totals are labelled with their last-sync time and "may be stale"; queued changes are explicitly *not* included in totals until synchronized |
 | Conflict (M9 implemented) | Red conflict card showing your intended values vs the current server version (fetched via the authorized endpoint), with Discard / Re-apply-on-latest-revision actions; never a silent overwrite |
-| Logout with pending (M9 implemented) | Online: sync-now/stay modal (logout blocked). Offline: discard modal listing count + operation types with two-step confirmation. No "leave queued" option |
+| Logout with pending (M9 implemented) | Online: sync-now/stay modal (logout blocked). Offline: discard modal listing count + operation types with two-step confirmation. No "leave queued" option. The gate must aggregate **all** domains' queues — finance-only counting becomes a data-loss bug the moment a second offline domain exists (discovery §3.2) |
+| External source stale / unavailable (M10.2 vocabulary; applies when kitchen/training/health projections land) | Every externally sourced card/widget shows *source · as-of · state*: **current**, **stale** (labelled with as-of + age, greyed), **unavailable** (last-known shown with as-of, or honest empty if never synced), **partial**. One source down never blocks Home or another domain; cached stock is never presented as current; unknown quantity ≠ 0. States in text, never colour alone |
+| Planned vs actual (M10.2 vocabulary; post-Training-v1) | Planned, fulfilled, skipped, rescheduled, and *unknown* (e.g. unreadable imported detail) are distinct labelled states; planned-not-observed is never shown as 0 or as failure by implication |
 
 ## 6. Forms and transaction entry
 

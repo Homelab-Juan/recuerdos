@@ -1,6 +1,8 @@
 # Product specification
 
-- **Status:** Authoritative specification, M4 (2026-12-12). Normative language:
+- **Status:** Authoritative specification, M4 (2026-12-12); workspace
+  direction reconciled M10.2 (2026-12-13, discovery only — committed
+  scope unchanged). Normative language:
   **must / must not** = invariant; **will** = committed scope of the named
   release; **proposed** = recommendation awaiting the owner decision named in
   [docs/SPECIFICATION_REVIEW.md](docs/SPECIFICATION_REVIEW.md).
@@ -14,7 +16,13 @@
 Recuerdos is **one responsive PWA** (installable web app) for mobile and
 desktop, homelab-hosted, for a **two-person household**. It is a personal,
 multi-domain life record whose **first major domain is household finance**.
-Future, independent domains are **workouts** and **health**. AI-assisted
+Future, independent domains are **training** (canonical name; formerly
+"workouts") and **health**, with **kitchen** *Proposed* as a fourth
+domain composed over external systems the household already runs —
+Grocy (stock), Mealie (recipes), Cookidoo (Thermomix reference only)
+— whether adopted at all is owner decision U-59 (M10.2 discovery:
+[docs/personal-life-workspace-discovery.md](docs/personal-life-workspace-discovery.md)).
+AI-assisted
 analysis and interaction is a layer over those domains, never a replacement
 for deterministic record-keeping.
 
@@ -90,6 +98,12 @@ defined in [DOMAIN_MODEL.md](DOMAIN_MODEL.md), implementation sequenced in
   Gym Monster 2 adapter over a versioned API, not a dependency for
   reading imported history ([INTEGRATIONS.md](INTEGRATIONS.md),
   [ADR 0012](docs/decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md)).
+  Routine planning/scheduling, exercise knowledge beyond v1 history,
+  manual/local execution logging, and planned-vs-actual analysis are
+  a *Proposed* post-v1 amendment to ADR 0012 (discovery §7) —
+  Recuerdos-authored plans only; Recuerdos never dispatches workouts
+  to the machine. The Option A/B transport calculus is unchanged by
+  planning (discovery §7.4).
 - Health measurements domain (private by default): a native
   Recuerdos Health domain owns permanent body-composition history;
   the existing native iOS OKOK scale app is acquisition-only
@@ -102,7 +116,19 @@ defined in [DOMAIN_MODEL.md](DOMAIN_MODEL.md), implementation sequenced in
   resolved M10.1.2 ([ADR 0014](docs/decisions/0014-health-schema-freeze-resolution.md):
   canonical schema + API FROZEN, registry CONDITIONAL, DB/iOS payload
   NOT FROZEN), no implementation yet).
+- Kitchen domain (*Proposed/Unresolved*, U-59): recipes, stock,
+  shopping, and meal planning composed through Recuerdos **without**
+  rebuilding the external systems that already solve them — Grocy
+  authoritative for stock quantities, Mealie for household recipes,
+  Cookidoo reference-only for catalogue recipes (no public API;
+  adapter *deferred*). Recuerdos owns at most thin cross-system
+  composition artifacts (unified week plan, unified shopping list —
+  single-writer choices U-60/U-61) plus human-confirmed ingredient
+  mappings and stale-labelled projections. No kitchen code exists;
+  an inspection + Kitchen ADR (proposed 0015) gates any adapter
+  (discovery §6, [INTEGRATIONS.md](INTEGRATIONS.md) §10).
 - AI-assisted analysis/interaction over finance, then workouts/health
+  (kitchen tools only after a Kitchen v1 exists; discovery §8)
   ([AI_ARCHITECTURE.md](AI_ARCHITECTURE.md)); local-browser, local-homelab and
   external providers behind one adapter contract.
 - WebAuthn/passkeys as a login enhancement (see AUTHENTICATION_AND_SESSIONS).
@@ -135,6 +161,10 @@ modules, placeholder logic, new databases, or speculative services
 ## 6. Non-goals (initial product)
 
 - Public registration, multi-tenancy, or more than one household per instance.
+- A generic "workspace platform" — plugin frameworks, universal
+  search/sync/calendar/profile layers, event buses, or one merged AI
+  context across domains (M10.2 discovery §1.2/§12). Domains compose
+  through navigation, read-only screens, and per-domain tools only.
 - Public internet exposure as the default deployment assumption (reverse-proxy
   HTTPS on the homelab LAN/VPN is the baseline; see AUTHENTICATION_AND_SESSIONS).
 - Sharing a database or internal packages with GMVoice or any other app.
