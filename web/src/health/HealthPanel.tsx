@@ -392,6 +392,7 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [device, setDevice] = useState<DeviceStatus | null>(null);
+  const [deviceUnknown, setDeviceUnknown] = useState(false);
   const [events, setEvents] = useState<MeasurementEventSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -424,10 +425,12 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
         }
         if (devRes.status === 'fulfilled') {
           setDevice(devRes.value);
+          setDeviceUnknown(false);
         } else if (!signal?.aborted) {
-          // Device summary is supplementary: surface it in the error below
-          // only when nothing else loaded either.
+          // Device summary is supplementary, but never claim "not paired"
+          // when the status fetch itself failed.
           setDevice(null);
+          setDeviceUnknown(true);
         }
         if (weightRes.status === 'fulfilled') setWeightSeries(weightRes.value);
         if (eventsRes.status === 'fulfilled') {
@@ -646,12 +649,18 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
         <Card withBorder padding="md" data-testid="health-empty">
           <Stack gap="xs">
             <Text fw={600}>
-              {device?.paired ? 'Paired — no weigh-ins yet' : 'No device paired yet'}
+              {deviceUnknown
+                ? 'Device status unavailable'
+                : device?.paired
+                  ? 'Paired — no weigh-ins yet'
+                  : 'No device paired yet'}
             </Text>
             <Text size="sm" c="dimmed">
-              {device?.paired
-                ? 'Your account is ready, but no measurements have arrived from the scale app yet. Step on the scale, then sync in the app — weigh-ins appear here after they reach the server.'
-                : 'Connect your scale to start tracking weight and body composition. Pairing happens in the Health device settings below; weigh-ins only appear here after the scale app uploads them.'}
+              {deviceUnknown
+                ? 'We could not check the paired-device status right now. The device settings below show the authoritative status — retry or check there.'
+                : device?.paired
+                  ? 'Your account is ready, but no measurements have arrived from the scale app yet. Step on the scale, then sync in the app — weigh-ins appear here after they reach the server.'
+                  : 'Connect your scale to start tracking weight and body composition. Pairing happens in the Health device settings below; weigh-ins only appear here after the scale app uploads them.'}
             </Text>
             <Group>
               <Button size="sm" variant="light" onClick={gotoDeviceSettings} data-testid="health-empty-device-btn">

@@ -57,14 +57,6 @@ export function formatDateInViewerZone(iso: string | null | undefined): string |
   return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
 
-export function browserTimeZone(): string | null {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export function derivationNote(derivationStatus: string | null | undefined): string | null {
   switch (derivationStatus) {
     case 'dst_gap':

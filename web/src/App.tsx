@@ -280,6 +280,7 @@ export default function App() {
     rememberScope(s);
     setNotice(null);
     setSession(s);
+    setView('finance');
     setMode('authenticated');
   }, []);
 
@@ -292,6 +293,7 @@ export default function App() {
     clearCsrfToken();
     clearScope();
     setSession(null);
+    setView('finance');
     setNotice(reason);
     setMode('login');
   }, []);
