@@ -55,6 +55,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await page.getByTestId('domain-nav-finance-accounts').click();
     await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 
+    await page.getByTestId('new-account-btn').click();
     await page.getByLabel('Account name').fill('Joint checking');
     await page.getByLabel(/Opening balance/).fill('1000');
     await page.getByTestId('create-account-btn').click();
@@ -62,6 +63,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await expect(page.getByTestId('account-list')).toContainText('Joint checking', { timeout: 15_000 });
     await expect(page.getByTestId('account-list')).toContainText('1.000,00');
 
+    await page.getByTestId('new-account-btn').click();
     await page.getByLabel('Account name').fill('Owner secret savings');
     await page.getByTestId('account-visibility').click();
     await page.getByRole('option', { name: 'Private (only me)' }).click();
@@ -464,6 +466,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
 
   await test.step('archive flow', async () => {
     await page.getByTestId('domain-nav-finance-accounts').click();
+    await page.getByTestId('new-account-btn').click();
     await page.getByLabel('Account name').fill('Old cash tin');
     await page.getByTestId('create-account-btn').click();
     await expect(page.getByTestId('finance-notice')).toContainText('Account created.', { timeout: 15_000 });
@@ -479,6 +482,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   });
 
   await test.step('category rename, re-kind, archive and unarchive', async () => {
+    await page.getByTestId('domain-nav-finance-settings').click();
     await page.getByLabel('New category').fill('Temporary cat');
     await page.getByRole('button', { name: 'Add category' }).click();
     await expect(page.getByTestId('finance-notice')).toContainText('Category created.', { timeout: 15_000 });

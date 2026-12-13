@@ -17,13 +17,14 @@ import { useLiveQuery } from '@tanstack/react-db';
 import type { PrincipalScope } from '../../auth/scoped';
 import { scopedNamespace } from '../../auth/scoped';
 import { t } from '../../copy/en';
-import { AppLink, useRoute } from '../../shell/router';
+import { AppLink } from '../../shell/router';
 import { getSummary, FinanceApiError, type FinanceSummary } from '../api';
 import { formatMinor, todayLocalDate } from '../money';
 import { useFinanceContext } from '../FinanceProvider';
 import { usePrimaryAction, type PrimaryActionDef } from '../../shell/PrimaryAction';
 import { usePanelActions } from '../panelActions';
 import { AddTransactionSheet } from '../AddTransactionSheet';
+import { AccountSheet } from '../AccountSheet';
 import type { FinanceRuntime } from '../store';
 
 /**
@@ -34,8 +35,8 @@ import type { FinanceRuntime } from '../store';
  * and stale labelling preserved (A6). Balance copy keeps the
  * "Shared" / "Your private accounts" semantics (A7): private means
  * private to the viewer, rendered exactly as the API returns it.
- * Add transaction opens the Add sheet (task 12); New account still
- * navigates to the Accounts page until its sheet lands (task 13).
+ * Add transaction opens the Add sheet (task 12); New account opens
+ * the account sheet (task 13).
  */
 
 type Preset = 'month' | '30d' | 'custom';
@@ -95,10 +96,10 @@ export function FinanceSummaryPage({
   onSessionExpired: (reason: string) => void;
 }) {
   const { runtime, initError, diag, pendingOps } = useFinanceContext();
-  const { navigate } = useRoute();
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [accountSheetOpen, setAccountSheetOpen] = useState(false);
   const pendingRecordIds = useMemo(
     () => new Set(pendingOps.flatMap((o) => o.recordIds)),
     [pendingOps],
@@ -348,7 +349,8 @@ export function FinanceSummaryPage({
             <Button
               variant="outline"
               data-testid="summary-new-account-btn"
-              onClick={() => navigate('/finance/accounts')}
+              disabled={!panelCtx}
+              onClick={() => setAccountSheetOpen(true)}
               style={{ borderStyle: 'dashed', color: 'var(--rz-text-soft)' }}
             >
               {t('finance.newAccount')}
@@ -443,6 +445,15 @@ export function FinanceSummaryPage({
           opened={sheetOpen}
           editing={null}
           onClose={() => setSheetOpen(false)}
+        />
+      )}
+      {panelCtx && (
+        <AccountSheet
+          ctx={panelCtx}
+          opened={accountSheetOpen}
+          account={null}
+          online={diag?.online ?? true}
+          onClose={() => setAccountSheetOpen(false)}
         />
       )}
     </Stack>

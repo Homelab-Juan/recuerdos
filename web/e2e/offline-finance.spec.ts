@@ -34,6 +34,7 @@ async function ensureLoggedIn(page: Page, login: string, pw: string) {
 async function createAccountUI(page: Page, name: string, visibility: 'shared' | 'private', opening?: string) {
   // Account form still lives on the legacy panel Accounts route (task 13).
   await page.getByTestId('domain-nav-finance-accounts').click();
+  await page.getByTestId('new-account-btn').click();
   await expect(page.getByTestId('create-account-btn')).toBeVisible();
   await page.getByLabel('Account name').fill(name);
   if (visibility === 'private') {

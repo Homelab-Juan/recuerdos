@@ -234,3 +234,23 @@ script. Each script rebuilds the web app, so a stale `web/dist` is never silentl
   mitigation. `data-testid`s are a de-facto contract — preserve names unless the task says why.
 - Bundle is already >1 MB uncompressed with a chunk warning; the redesign must not add libraries
   (D1/D2/D8) and should not lazy-split (SW precache, §6).
+
+## 11. Addendum 2026-12-13 (task 13 Step 0) — admin actions are online-only
+
+Determined from `web/src/finance/store.ts`, `web/src/finance/outbox.ts` and
+`web/e2e/offline-finance.spec.ts` (tasks 13/14 Step 0):
+
+- `FinanceOpKind` is `'create' | 'update' | 'void' | 'transfer-create'` — transaction
+  operations only. The runtime exposes exactly four queue functions
+  (`queueCreateTransaction`, `queueUpdateTransaction`, `queueVoidTransaction`,
+  `queueCreateTransfer`); there is no queue path for accounts, categories, groups or stores.
+- Every administration mutation in the UI (`createAccount`, `updateAccount` rename,
+  `archiveAccount`, category create/update/archive/delete, store create/update/archive)
+  is a direct API call via `run()` in `panelActions.tsx`. Offline, these fail with a
+  network error surfaced to the user; nothing is queued, nothing is claimed saved.
+- The offline e2e exercises account creation only while online (before `setOffline(true)`).
+
+**Consequence for tasks 13/14:** administration actions stay online-only — when offline
+they are disabled with an inline explanation that a connection is required (never queued
+silently). This resolves the A6 contradiction in those task files with evidence; task 14's
+Step 0 is satisfied by this finding and applies the same treatment to taxonomy CRUD.

@@ -106,6 +106,19 @@ export const en = {
   'finance.noTransactionsFilterHint': 'Add one with the button above, or widen the period.',
   'common.cancel': 'Cancel',
   'common.save': 'Save',
+  'finance.accountName': 'Account name',
+  'finance.type': 'Type',
+  'finance.checking': 'Checking',
+  'finance.savings': 'Savings',
+  'finance.cash': 'Cash',
+  'finance.visibility': 'Visibility',
+  'finance.sharedBoth': 'Shared (both members)',
+  'finance.privateOnly': 'Private (only me)',
+  'finance.openingBalance': 'Opening balance (€, optional)',
+  'finance.createAccount': 'Create account',
+  'finance.rename': 'Rename',
+  'finance.archive': 'Archive',
+  'finance.onlineOnlyHint': 'You are offline. This needs a connection.',
 } as const;
 
 export type CopyKey = keyof typeof en;

@@ -6,7 +6,7 @@
  * only shows success after the server confirms. The server remains
  * authoritative for every authorization decision.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -22,23 +22,16 @@ import {
 import { useLiveQuery } from '@tanstack/react-db';
 import type { PrincipalScope } from '../auth/scoped';
 import {
-  archiveAccount,
-  createAccount,
   createCategory,
   createPayee,
   deleteCategory,
-  updateAccount,
   updateCategory,
   updatePayee,
-  type FinanceAccount,
   type FinanceCategory,
 } from './api';
-import { formatMinor, parseAmountToMinor } from './money';
 import { useFinanceContext } from './FinanceProvider';
 import {
   ConflictCard,
-  errText,
-  randomKey,
   run,
   usePanelActions,
   type PanelCtx,
@@ -125,7 +118,6 @@ export default function FinancePanel(props: {
         </Alert>
       )}
 
-      <AccountsSection ctx={panelCtx} />
       <TaxonomySection ctx={panelCtx} />
     </Stack>
   );
@@ -133,161 +125,7 @@ export default function FinancePanel(props: {
 
 // ---------------------------------------------------------------- accounts
 
-function AccountsSection({ ctx }: { ctx: PanelCtx }) {
-  const { data } = useLiveQuery((q) => q.from({ accounts: ctx.runtime.accounts }));
-  const accounts = [...data].sort((a, b) => {
-    if (a.visibility !== b.visibility) return a.visibility === 'shared' ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-  const [name, setName] = useState('');
-  const [type, setType] = useState<string>('checking');
-  const [visibility, setVisibility] = useState<string>('shared');
-  const [opening, setOpening] = useState('');
-  const idemKey = useRef(randomKey());
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState('');
-
-  const [submitBusy, setSubmitBusy] = useState(false);
-  const submit = async () => {
-    if (submitBusy) return;
-    let openingMinor = 0;
-    try {
-      openingMinor = opening.trim() === '' ? 0 : parseAmountToMinor(opening);
-    } catch (e) {
-      ctx.fail(errText(e));
-      return;
-    }
-    const submittedName = name.trim();
-    const submittedOpening = opening;
-    // Capture-and-rotate the idempotency key synchronously: rotating
-    // only after run() returns races the success notice (a fast
-    // second submit would reuse the key with a different payload).
-    // The button is disabled while busy (double-click protection).
-    const key = idemKey.current;
-    idemKey.current = randomKey();
-    setSubmitBusy(true);
-    try {
-      const ok = await run(
-        ctx,
-        () =>
-          createAccount(
-            { name: submittedName, type: type as FinanceAccount['type'], visibility: visibility as FinanceAccount['visibility'], openingBalanceMinor: openingMinor },
-            key,
-          ),
-        'Account created.',
-      );
-      if (ok) {
-        // Clear only fields the user has not edited since submitting.
-        setName((cur) => (cur.trim() === submittedName ? '' : cur));
-        setOpening((cur) => (cur === submittedOpening ? '' : cur));
-      }
-    } finally {
-      setSubmitBusy(false);
-    }
-  };
-
-  return (
-    <Card withBorder padding="md">
-      <Stack gap="sm">
-        <Text fw={600}>Accounts</Text>
-        {accounts.length === 0 ? (
-          <Text size="sm" c="dimmed" data-testid="accounts-empty">
-            No accounts yet. Create your first shared account below.
-          </Text>
-        ) : (
-          <Stack gap="xs" data-testid="account-list">
-            {accounts.map((ac) => (
-              <Group key={ac.id} justify="space-between" data-testid="account-item">
-                <Group gap="xs">
-                  <Text fw={500}>{ac.name}</Text>
-                  <Badge color={ac.visibility === 'shared' ? 'blue' : 'grape'} size="sm">
-                    {ac.visibility === 'shared' ? 'Shared' : 'Private · yours'}
-                  </Badge>
-                  <Badge variant="light" size="sm">{ac.type}</Badge>
-                  {ac.archivedAt && <Badge color="gray" size="sm">Archived</Badge>}
-                </Group>
-                <Group gap="xs">
-                  <Text fw={600}>{formatMinor(ac.balanceMinor, ac.currencyCode)}</Text>
-                  {renaming === ac.id ? (
-                    <>
-                      <TextInput
-                        size="xs"
-                        value={renameValue}
-                        onChange={(e) => setRenameValue(e.currentTarget.value)}
-                        aria-label="New account name"
-                        style={{ flex: 1, minWidth: 140 }}
-                      />
-                      <Button
-                        size="compact-sm"
-                        onClick={() =>
-                          void run(ctx, () => updateAccount(ac.id, renameValue.trim(), ac.revision), 'Account renamed.').then(
-                            (ok) => ok && setRenaming(null),
-                          )
-                        }
-                      >
-                        Save
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      size="compact-sm"
-                      variant="subtle"
-                      onClick={() => {
-                        setRenaming(ac.id);
-                        setRenameValue(ac.name);
-                      }}
-                    >
-                      Rename
-                    </Button>
-                  )}
-                  {!ac.archivedAt && (
-                    <Button
-                      size="compact-sm"
-                      variant="light"
-                      color="gray"
-                      onClick={() => void run(ctx, () => archiveAccount(ac.id, ac.revision), 'Account archived. Its history is kept.')}
-                    >
-                      Archive
-                    </Button>
-                  )}
-                </Group>
-              </Group>
-            ))}
-          </Stack>
-        )}
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
-          <TextInput label="Account name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
-          <Select
-            label="Type"
-            value={type}
-            onChange={(v) => setType(v ?? 'checking')}
-            data={[
-              { value: 'checking', label: 'Checking' },
-              { value: 'savings', label: 'Savings' },
-              { value: 'cash', label: 'Cash' },
-            ]}
-          />
-          <Select
-            label="Visibility"
-            data-testid="account-visibility"
-            value={visibility}
-            onChange={(v) => setVisibility(v ?? 'shared')}
-            data={[
-              { value: 'shared', label: 'Shared (both members)' },
-              { value: 'private', label: 'Private (only me)' },
-            ]}
-          />
-          <TextInput label="Opening balance (€, optional)" value={opening} onChange={(e) => setOpening(e.currentTarget.value)} placeholder="0,00" />
-        </SimpleGrid>
-        <Group grow>
-          <Button onClick={() => void submit()} disabled={!name.trim() || submitBusy} loading={submitBusy} data-testid="create-account-btn">
-            Create account
-          </Button>
-        </Group>
-      </Stack>
-    </Card>
-  );
-}
+// Accounts moved to FinanceAccountsPage/AccountSheet (task 13).
 
 // ------------------------------------------------------------ transactions
 

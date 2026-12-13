@@ -39,6 +39,7 @@ import { HealthDataProvider } from './health/HealthDataProvider';
 import FinancePanel from './finance/FinancePanel';
 import { FinanceSummaryPage } from './finance/pages/FinanceSummaryPage';
 import { FinanceTransactionsPage } from './finance/pages/FinanceTransactionsPage';
+import { FinanceAccountsPage } from './finance/pages/FinanceAccountsPage';
 import { FinanceProvider } from './finance/FinanceProvider';
 import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
@@ -553,8 +554,18 @@ export default function App() {
               )}
             {principalScope &&
               routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key === 'accounts' && (
+                <FinanceAccountsPage
+                  key={principalKey}
+                  scope={principalScope}
+                  onSessionExpired={onSessionExpired}
+                />
+              )}
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
               routeMatch.section.key !== 'summary' &&
-              routeMatch.section.key !== 'transactions' && (
+              routeMatch.section.key !== 'transactions' &&
+              routeMatch.section.key !== 'accounts' && (
                 <FinancePanel
                   key={principalKey}
                   scope={principalScope}
