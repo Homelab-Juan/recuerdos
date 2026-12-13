@@ -25,6 +25,10 @@ async function ensureLoggedIn(page: Page, login: string, pw: string) {
     await page.getByTestId('login-btn').click();
   }
   await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
+  // Landing is the Summary page (task 11); the legacy inline forms
+  // this spec drives still live on the panel routes until task 12.
+  await page.getByTestId('domain-nav-finance-transactions').click();
+  await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 
 async function createAccountUI(page: Page, name: string, visibility: 'shared' | 'private', opening?: string) {
@@ -94,7 +98,17 @@ async function openSettings(page: Page) {
 }
 
 async function openFinance(page: Page) {
-  await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+  // The legacy inline transaction form still lives on the panel
+  // routes until task 12; navigate via the domain navbar when one
+  // is mounted (finance routes), else by URL (from /settings).
+  const nav = page.getByTestId('domain-nav-finance-transactions');
+  if (await nav.isVisible().catch(() => false)) {
+    await nav.click();
+  } else {
+    // From /settings (possibly offline): in-app navigation only.
+    await page.getByTestId('domain-link-finance').click();
+    await page.getByTestId('domain-nav-finance-transactions').click();
+  }
   await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 

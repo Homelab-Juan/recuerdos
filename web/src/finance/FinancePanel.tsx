@@ -29,7 +29,6 @@ import {
   createCategory,
   createPayee,
   deleteCategory,
-  getSummary,
   getTransaction,
   updateAccount,
   updateCategory,
@@ -37,7 +36,6 @@ import {
   FinanceApiError,
   type FinanceAccount,
   type FinanceCategory,
-  type FinanceSummary,
   type FinanceTransaction,
 } from './api';
 import { formatMinor, parseAmountToMinor, todayLocalDate } from './money';
@@ -51,7 +49,6 @@ import {
 } from './store';
 import { useFinanceContext } from './FinanceProvider';
 import { KIND_LABELS, type FinanceFailureRecord } from './outbox';
-import { scopedNamespace } from '../auth/scoped';
 
 function randomKey(): string {
   return crypto.randomUUID();
@@ -313,71 +310,12 @@ export default function FinancePanel(props: {
   onSessionExpired: (reason: string) => void;
 }) {
   // Runtime lifecycle lives in FinanceProvider (task 03); this panel
-  // is a consumer. Summary/messages/period state stays panel-local
-  // until the page splits (tasks 11+).
+  // is a consumer. Summary moved to FinanceSummaryPage (task 11);
+  // messages state stays panel-local until tasks 12–14.
   const { runtime, initError, diag, pendingOps, failures } = useFinanceContext();
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<FinanceSummary | null>(null);
-  const [summaryMeta, setSummaryMeta] = useState<{
-    from: string;
-    to: string;
-    syncedAt: string;
-    stale: boolean;
-  } | null>(null);
-  const [summaryUnavailable, setSummaryUnavailable] = useState(false);
-  const [from, setFrom] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-  });
-  const [to, setTo] = useState(todayLocalDate);
-
-  const summaryCacheKey = `recuerdos-summary-${scopedNamespace(props.scope)}`;
-  const loadSummary = useCallback(async () => {
-    try {
-      const fresh = await getSummary(from || undefined, to || undefined);
-      setSummary(fresh);
-      setSummaryUnavailable(false);
-      const meta = { from, to, syncedAt: new Date().toISOString(), stale: false };
-      setSummaryMeta(meta);
-      try {
-        localStorage.setItem(summaryCacheKey, JSON.stringify({ summary: fresh, ...meta }));
-      } catch {
-        /* cache is best-effort */
-      }
-    } catch (e) {
-      if (e instanceof FinanceApiError && e.status === 401) {
-        props.onSessionExpired('Your session has expired. Please log in again.');
-        return;
-      }
-      // Offline: fall back to the last successful server summary for
-      // this exact period, labelled stale — never subset aggregates.
-      try {
-        const raw = localStorage.getItem(summaryCacheKey);
-        if (raw) {
-          const cached = JSON.parse(raw) as {
-            summary: FinanceSummary;
-            from: string;
-            to: string;
-            syncedAt: string;
-          };
-          if (cached.from === from && cached.to === to) {
-            setSummary(cached.summary);
-            setSummaryMeta({ from: cached.from, to: cached.to, syncedAt: cached.syncedAt, stale: true });
-            setSummaryUnavailable(false);
-            return;
-          }
-        }
-      } catch {
-        /* ignore corrupt cache */
-      }
-      setSummaryUnavailable(true);
-    }
-  }, [from, to, summaryCacheKey]);
-
-  useEffect(() => {
-    if (runtime) void loadSummary();
-  }, [runtime, loadSummary]);
+  // Summary state moved to FinanceSummaryPage (task 11).
 
   // Unconditional bounded-working-set refetch on reconnect/foreground
   // (ADR 0011 D9; executor delivery plus this refetch converge tabs).
@@ -385,7 +323,6 @@ export default function FinancePanel(props: {
     if (!runtime) return;
     const refetch = () => {
       void runtime.refetchAll().catch(() => undefined);
-      void loadSummary();
     };
     const onVisible = () => {
       if (document.visibilityState === 'visible') refetch();
@@ -396,7 +333,7 @@ export default function FinancePanel(props: {
       window.removeEventListener('online', refetch);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [runtime, loadSummary]);
+  }, [runtime]);
 
   const pendingRecordIds = useMemo(
     () => new Set(pendingOps.flatMap((o) => o.recordIds)),
@@ -413,8 +350,7 @@ export default function FinancePanel(props: {
   );
   const refreshAll = useCallback(async () => {
     await runtime?.refetchAll();
-    await loadSummary();
-  }, [runtime, loadSummary]);
+  }, [runtime]);
 
   if (initError) {
     return (
@@ -449,80 +385,6 @@ export default function FinancePanel(props: {
           {error}
         </Alert>
       )}
-
-      <Card withBorder padding="md" data-testid="finance-summary">
-        <Stack gap="xs">
-          <Text fw={600}>Overview</Text>
-          {summary ? (
-            <SimpleGrid cols={{ base: 1, sm: 3 }}>
-              <Stack gap={0}>
-                <Text size="xs" c="dimmed">Total (accounts you can see)</Text>
-                <Text fw={600} data-testid="summary-total">
-                  {formatMinor(summary.totalBalanceMinor, summary.currencyCode)}
-                </Text>
-              </Stack>
-              <Stack gap={0}>
-                <Text size="xs" c="dimmed">Shared accounts</Text>
-                <Text data-testid="summary-shared">
-                  {formatMinor(summary.sharedBalanceMinor, summary.currencyCode)}
-                </Text>
-              </Stack>
-              <Stack gap={0}>
-                <Text size="xs" c="dimmed">Your private accounts</Text>
-                <Text data-testid="summary-private">
-                  {formatMinor(summary.privateBalanceMinor, summary.currencyCode)}
-                </Text>
-              </Stack>
-            </SimpleGrid>
-          ) : summaryUnavailable ? (
-            <Text size="sm" c="dimmed" data-testid="summary-unavailable">
-              Server totals are unavailable right now (you may be offline). Connect to load them —
-              totals are never estimated from the offline subset.
-            </Text>
-          ) : (
-            <Text size="sm" c="dimmed">Loading totals…</Text>
-          )}
-          {summary && summaryMeta && (
-            <Text size="xs" c="dimmed" data-testid="summary-meta">
-              Server totals for {summaryMeta.from} to {summaryMeta.to}, last synchronized{' '}
-              {new Date(summaryMeta.syncedAt).toLocaleString()}
-              {summaryMeta.stale ? ' — may be stale while offline' : ''}.
-              {pendingOps.length > 0
-                ? ' Queued changes are not included until they synchronize.'
-                : ''}
-            </Text>
-          )}
-          <Group grow>
-            <TextInput type="date" label="Period from" value={from} onChange={(e) => setFrom(e.currentTarget.value)} />
-            <TextInput type="date" label="Period to" value={to} onChange={(e) => setTo(e.currentTarget.value)} />
-          </Group>
-          {summary && (
-            <Group gap="lg">
-              <Text size="sm">
-                Income <Text span fw={600}>{formatMinor(summary.incomeMinor, summary.currencyCode)}</Text>
-              </Text>
-              <Text size="sm">
-                Expenses <Text span fw={600}>{formatMinor(-summary.expenseMinor, summary.currencyCode)}</Text>
-              </Text>
-              <Text size="sm">
-                Net <Text span fw={600}>{formatMinor(summary.netMinor, summary.currencyCode)}</Text>
-              </Text>
-            </Group>
-          )}
-          {summary && summary.byCategory.length > 0 && (
-            <Stack gap={2}>
-              <Text size="sm" fw={600}>By category (period)</Text>
-              {summary.byCategory.map((ct) => (
-                <Text size="sm" key={ct.categoryId || ct.categoryName}>
-                  {ct.categoryName || 'Uncategorised'}:{' '}
-                  {ct.incomeMinor > 0 && <>+{formatMinor(ct.incomeMinor, summary.currencyCode)} </>}
-                  {ct.expenseMinor > 0 && <>{formatMinor(-ct.expenseMinor, summary.currencyCode)}</>}
-                </Text>
-              ))}
-            </Stack>
-          )}
-        </Stack>
-      </Card>
 
       <AccountsSection ctx={panelCtx} />
       <TransactionsSection ctx={panelCtx} />

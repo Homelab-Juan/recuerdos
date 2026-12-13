@@ -40,6 +40,7 @@ import { HealthPanel } from './health/HealthPanel';
 import { HealthDataProvider } from './health/HealthDataProvider';
 
 import FinancePanel from './finance/FinancePanel';
+import { FinanceSummaryPage } from './finance/pages/FinanceSummaryPage';
 import { FinanceProvider } from './finance/FinanceProvider';
 import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
@@ -547,15 +548,24 @@ export default function App() {
                 { value: 'health', label: t('nav.health') },
               ]}
             />
-            {principalScope && (
-              <div style={{ display: routeMatch?.domainKey === 'finance' ? undefined : 'none' }}>
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key === 'summary' && (
+                <FinanceSummaryPage
+                  key={principalKey}
+                  scope={principalScope}
+                  onSessionExpired={onSessionExpired}
+                />
+              )}
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key !== 'summary' && (
                 <FinancePanel
                   key={principalKey}
                   scope={principalScope}
                   onSessionExpired={onSessionExpired}
                 />
-              </div>
-            )}
+              )}
             {routeMatch?.domainKey === 'health' && (
               <HealthDataProvider key={principalKey} onSessionExpired={onSessionExpired}>
                 <HealthPanel

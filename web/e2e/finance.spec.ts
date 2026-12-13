@@ -50,6 +50,10 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
 
   await test.step('owner creates shared + private accounts', async () => {
     await loginUI(page, OWNER, OWNER_PW);
+    // Accounts administration lives on the Accounts page (task 11);
+    // the legacy inline form is still there until task 13.
+    await page.getByTestId('domain-nav-finance-accounts').click();
+    await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 
     await page.getByLabel('Account name').fill('Joint checking');
     await page.getByLabel(/Opening balance/).fill('1000');
@@ -168,10 +172,10 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await bob.getByTestId('invite-password').fill(MEMBER_PW);
     await bob.getByTestId('invite-accept-btn').click();
     await expect(bob.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
-
+    await expect(bob.getByTestId('summary-private')).toContainText('0,00');
+    await bob.getByTestId('domain-nav-finance-accounts').click();
     await expect(bob.getByTestId('account-list')).toContainText('Joint checking', { timeout: 15_000 });
     await expect(bob.locator('body')).not.toContainText('Owner secret savings');
-    await expect(bob.getByTestId('summary-private')).toContainText('0,00');
 
     const probe = await bob.evaluate(async (privId: string) => {
       const byId = await fetch(`/api/v1/finance/accounts/${privId}`);
@@ -192,6 +196,9 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await expect(bob.getByTestId('finance-notice')).toContainText('Transaction synchronized.', {
       timeout: 15_000,
     });
+    // Alice is on Summary (task 11); the legacy transactions list
+    // still lives on the panel routes until task 12.
+    await page.getByTestId('domain-nav-finance-accounts').click();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(
       page.locator('[data-testid="txn-item"]', { hasText: 'Bob shared coffee' }),
