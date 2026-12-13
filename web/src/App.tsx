@@ -19,6 +19,7 @@ import type { DomainKey } from './shell/registry';
 import { navigateTo, useResolvedRoute, useRoute, useShellRouteA11y } from './shell/router';
 import { HealthBadge, useHealth } from './shell/HealthBadge';
 import { Topbar } from './shell/Topbar';
+import { DomainNavbar } from './shell/DomainNavbar';
 import {
   clearCsrfToken,
   fetchSession,
@@ -535,13 +536,24 @@ export default function App() {
 
   return (
     <div data-domain={routeMatch?.domainKey ?? 'global'}>
-    <AppShell header={{ height: 56 }} padding="md">
+    <AppShell
+      header={{
+        height:
+          routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
+            ? { base: 56, sm: 104 }
+            : 56,
+      }}
+      padding="md"
+    >
       <AppShell.Header>
         <Topbar
           loginName={session.user?.loginName ?? ''}
           domainKey={routeMatch?.domainKey ?? 'global'}
           onLogoutClick={() => void onLogoutClick()}
         />
+        {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health') && (
+          <DomainNavbar domainKey={routeMatch.domainKey} />
+        )}
       </AppShell.Header>
       <AppShell.Main>
         <Container size="lg">

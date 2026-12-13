@@ -24,9 +24,8 @@ import { HealthBadge } from './HealthBadge';
  * Log out. Mobile (<sm): wordmark, current domain (dot + name) and
  * a 44px kebab opening a scrim panel (DOMAINS with active check,
  * ACCOUNT rows: signed-in user, API status, Global settings,
- * Log out; 52px rows). Domain links' aria-current marks the exact
- * summary route only until the domain navbar lands (task 07), when
- * the section tab owns aria-current per route.
+ * Log out; 52px rows). Domain links carry no aria-current — the
+ * domain navbar tab (task 07) owns it per section route.
  */
 export function Topbar({
   loginName,
@@ -65,7 +64,7 @@ export function Topbar({
 
   return (
     <>
-      <Group h="100%" px="md" justify="space-between" wrap="nowrap" data-testid="topbar">
+      <Group h={56} px="md" justify="space-between" wrap="nowrap" data-testid="topbar">
         {/* Desktop left: wordmark + domain links */}
         <Group gap="lg" wrap="nowrap" visibleFrom="sm">
           <Title order={3}>Recuerdos</Title>
@@ -78,7 +77,6 @@ export function Topbar({
                   key={domain.key}
                   href={to}
                   data-testid={`domain-link-${domain.key}`}
-                  aria-current={pathname === to ? 'page' : undefined}
                   onClick={handleNav(to)}
                   style={{
                     display: 'flex',

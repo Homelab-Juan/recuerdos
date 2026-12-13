@@ -37,6 +37,8 @@ export const en = {
   'menu.account': 'Account',
   'menu.apiStatus': 'API status',
   'account.signedInAs': 'Signed in as {name}',
+  'nav.financeSections': 'Finance sections',
+  'nav.healthSections': 'Health sections',
 } as const;
 
 export type CopyKey = keyof typeof en;
