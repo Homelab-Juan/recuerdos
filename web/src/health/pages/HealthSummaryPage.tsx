@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   Badge,
@@ -11,14 +11,11 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import { ApiError } from '../../auth/client';
 import { t } from '../../copy/en';
 import { AppLink } from '../../shell/router';
-import {
-  fetchMeasurementEventDetail,
-  type MeasurementEventDetail,
-} from '../api';
-import { errMessage, is401, useHealthDataContext } from '../HealthDataProvider';
+import { Sheet } from '../../shell/Sheet';
+
+import { useHealthDataContext, useMeasurementDetail } from '../HealthDataProvider';
 import { MeasurementDetail, MeasurementRow } from '../HealthPanel';
 import {
   METRIC_REGISTRY,
@@ -71,42 +68,10 @@ export function HealthSummaryPage({
   } = useHealthDataContext();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<MeasurementEventDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const detailRef = useRef<HTMLDivElement | null>(null);
-
-  // Detail fetch (on selection only; never N+1 for lists) — interim
-  // inline detail, same semantics as the former panel.
-  useEffect(() => {
-    if (!selectedId) {
-      setDetail(null);
-      setDetailError(null);
-      return;
-    }
-    let cancelled = false;
-    setDetailLoading(true);
-    setDetailError(null);
-    void fetchMeasurementEventDetail(selectedId)
-      .then((d) => { if (!cancelled) setDetail(d); })
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        if (is401(e)) {
-          onSessionExpired('Your session has expired or was revoked. Please log in again.');
-        } else if (e instanceof ApiError && e.status === 404) {
-          setDetailError('This measurement is no longer available.');
-        } else {
-          setDetailError(errMessage(e));
-        }
-      })
-      .finally(() => { if (!cancelled) setDetailLoading(false); });
-    return () => { cancelled = true; };
-  }, [selectedId, onSessionExpired]);
-
-  useEffect(() => {
-    if (selectedId) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [selectedId, detailLoading]);
-
+  const { detail, detailLoading, detailError } = useMeasurementDetail(
+    selectedId,
+    onSessionExpired,
+  );
   if (loading && !ready) {
     return (
       <Card withBorder padding="md" data-testid="health-panel">
@@ -167,16 +132,19 @@ export function HealthSummaryPage({
         </Alert>
       )}
 
-      <div ref={detailRef}>
-        {selectedId && (
-          <MeasurementDetail
-            detail={detail}
-            loading={detailLoading}
-            error={detailError}
-            onBack={() => setSelectedId(null)}
-          />
-        )}
-      </div>
+      <Sheet
+        opened={selectedId !== null}
+        onClose={() => setSelectedId(null)}
+        title={t('health.measurementDetail')}
+        testId="measurement-detail-sheet"
+      >
+        <MeasurementDetail
+          detail={detail}
+          loading={detailLoading}
+          error={detailError}
+          onBack={() => setSelectedId(null)}
+        />
+      </Sheet>
 
       {!hasMeasurements && !error && (
         <Card withBorder padding="md" data-testid="health-empty">

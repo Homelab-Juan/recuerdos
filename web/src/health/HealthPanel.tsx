@@ -22,18 +22,15 @@ import {
   Text,
   Title,
 } from '@mantine/core';
-import { ApiError } from '../auth/client';
 import {
-  fetchMeasurementEventDetail,
   type MeasurementEventDetail,
   type MeasurementEventSummary,
 } from './api';
 import {
   ALL_KINDS,
-  errMessage,
   eventValue,
-  is401,
   useHealthDataContext,
+  useMeasurementDetail,
 } from './HealthDataProvider';
 import {
   METRIC_REGISTRY,
@@ -362,37 +359,11 @@ export function HealthPanel({
   } = useHealthDataContext();
   const { navigate } = useRoute();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<MeasurementEventDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
-
-  // Detail fetch (on selection only; never N+1 for lists).
-  useEffect(() => {
-    if (!selectedId) {
-      setDetail(null);
-      setDetailError(null);
-      return;
-    }
-    let cancelled = false;
-    setDetailLoading(true);
-    setDetailError(null);
-    void fetchMeasurementEventDetail(selectedId)
-      .then((d) => { if (!cancelled) setDetail(d); })
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        if (is401(e)) {
-          onSessionExpired('Your session has expired or was revoked. Please log in again.');
-        } else if (e instanceof ApiError && e.status === 404) {
-          setDetailError('This measurement is no longer available.');
-        } else {
-          setDetailError(errMessage(e));
-        }
-      })
-      .finally(() => { if (!cancelled) setDetailLoading(false); });
-    return () => { cancelled = true; };
-  }, [selectedId, onSessionExpired]);
-
+  const { detail, detailLoading, detailError } = useMeasurementDetail(
+    selectedId,
+    onSessionExpired,
+  );
   useEffect(() => {
     if (selectedId) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [selectedId, detailLoading]);

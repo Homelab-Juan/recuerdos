@@ -10,9 +10,11 @@ import {
 import { ApiError } from '../auth/client';
 import {
   fetchDeviceStatus,
+  fetchMeasurementEventDetail,
   fetchMeasurementEvents,
   fetchMetricSeries,
   type DeviceStatus,
+  type MeasurementEventDetail,
   type MeasurementEventSummary,
   type MetricSeries,
 } from './api';
@@ -87,6 +89,55 @@ export interface HealthData {
    *  links can preselect the Trends page without route params). */
   trendKind: MetricKind;
   setTrendKind: (kind: MetricKind) => void;
+  /** Pagination cursor for measurement-event history (task 17). */
+  eventsNextCursor: string | null;
+  loadMoreEvents: () => Promise<void>;
+}
+
+/**
+ * Shared measurement-detail fetch (task 17): selection-only fetch
+ * (never N+1 for lists), 401 → session-expired, 404 → honest
+ * unavailable message. Used by Summary, Measurements and the
+ * interim legacy panel.
+ */
+export function useMeasurementDetail(
+  selectedId: string | null,
+  onSessionExpired: (reason: string) => void,
+): {
+  detail: MeasurementEventDetail | null;
+  detailLoading: boolean;
+  detailError: string | null;
+} {
+  const [detail, setDetail] = useState<MeasurementEventDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDetail(null);
+      setDetailError(null);
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetailError(null);
+    void fetchMeasurementEventDetail(selectedId)
+      .then((d) => { if (!cancelled) setDetail(d); })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        if (is401(e)) {
+          onSessionExpired('Your session has expired or was revoked. Please log in again.');
+        } else if (e instanceof ApiError && e.status === 404) {
+          setDetailError('This measurement is no longer available.');
+        } else {
+          setDetailError(errMessage(e));
+        }
+      })
+      .finally(() => { if (!cancelled) setDetailLoading(false); });
+    return () => { cancelled = true; };
+  }, [selectedId, onSessionExpired]);
+
+  return { detail, detailLoading, detailError };
 }
 
 export function useHealthData({
@@ -106,6 +157,7 @@ export function useHealthData({
   const [weightSeries, setWeightSeries] = useState<MetricSeries | null>(null);
   const [compSeries, setCompSeries] = useState<Partial<Record<MetricKind, MetricSeries>>>({});
   const [trendKind, setTrendKind] = useState<MetricKind>('weight');
+  const [eventsNextCursor, setEventsNextCursor] = useState<string | null>(null);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -135,6 +187,7 @@ export function useHealthData({
         if (weightRes.status === 'fulfilled') setWeightSeries(weightRes.value);
         if (eventsRes.status === 'fulfilled') {
           setEvents(eventsRes.value.events);
+          setEventsNextCursor(eventsRes.value.nextCursor);
         }
         const hardFailure = weightRes.status === 'rejected' || eventsRes.status === 'rejected';
         if (hardFailure && !signal?.aborted) {
@@ -177,6 +230,22 @@ export function useHealthData({
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
+
+  const loadMoreEvents = useCallback(async () => {
+    if (!eventsNextCursor) return;
+    try {
+      const res = await fetchMeasurementEvents({ limit: 20, cursor: eventsNextCursor });
+      setEvents((prev) => {
+        const seen = new Set(prev.map((e) => e.eventId));
+        return [...prev, ...res.events.filter((e) => !seen.has(e.eventId))];
+      });
+      setEventsNextCursor(res.nextCursor);
+    } catch (e) {
+      if (is401(e)) {
+        onSessionExpired('Your session has expired or was revoked. Please log in again.');
+      }
+    }
+  }, [eventsNextCursor, onSessionExpired]);
 
   const latestW = useMemo(
     () => (weightSeries ? latestPoint(weightSeries.buckets) : null),
@@ -260,6 +329,8 @@ export function useHealthData({
     diffText,
     trendKind,
     setTrendKind,
+    eventsNextCursor,
+    loadMoreEvents,
   };
 }
 

@@ -139,6 +139,9 @@ export const en = {
   'health.notEnoughData': 'Not enough data',
   'health.trendNote':
     'Recorded measurements only. Dates shown in your browser’s timezone; the line breaks across gaps over 90 days.',
+  'health.measurementDetail': 'Measurement',
+  'health.noMeasurements': 'No measurements yet.',
+  'health.loadMore': 'Load more',
 } as const;
 
 export type CopyKey = keyof typeof en;

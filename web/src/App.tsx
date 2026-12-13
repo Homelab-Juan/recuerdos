@@ -36,6 +36,7 @@ import { scopedNamespace } from './auth/scoped';
 import { HealthPanel } from './health/HealthPanel';
 import { HealthSummaryPage } from './health/pages/HealthSummaryPage';
 import { HealthTrendsPage } from './health/pages/HealthTrendsPage';
+import { HealthMeasurementsPage } from './health/pages/HealthMeasurementsPage';
 import { HealthDataProvider } from './health/HealthDataProvider';
 
 import { FinanceSettingsPage } from './finance/pages/FinanceSettingsPage';
@@ -581,6 +582,11 @@ export default function App() {
                   />
                 ) : routeMatch.section.key === 'trends' ? (
                   <HealthTrendsPage key={principalKey} />
+                ) : routeMatch.section.key === 'measurements' ? (
+                  <HealthMeasurementsPage
+                    key={principalKey}
+                    onSessionExpired={onSessionExpired}
+                  />
                 ) : (
                   <HealthPanel
                     key={principalKey}

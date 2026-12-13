@@ -281,7 +281,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
       await page.getByTestId('health-pairing-hide-btn').click();
       await expect(tokenOutput).toHaveCount(0);
     }
-    const panelHtml = (await page.getByTestId('health-panel').innerHTML()) ?? '';
+    const panelHtml = (await page.locator('body').innerHTML()) ?? '';
     for (const secret of [
       credential, pairingToken, ownerScope, 'ownerScope', DEVICE_SLOT,
       'okok_parser_ios', 'okok_v2lib_ios_port',
@@ -289,6 +289,10 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     ]) {
       expect(panelHtml).not.toContain(secret);
     }
+    // Detail now opens in a sheet (task 17): close it so later steps
+    // interact with the page again.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Measurement' })).toBeHidden();
   });
 
   await test.step('mobile viewport: dashboard usable without horizontal overflow', async () => {
