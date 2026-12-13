@@ -336,7 +336,8 @@ func (s *ReadService) EventDetail(ctx context.Context, p Principal, eventID stri
 
 	var snap SnapshotDetail
 	var age, heightMM sql.NullInt64
-	var sexCat, sexEnc, heightText, heightUnit, cfg string
+	// All input columns are NULL for missing/not_applicable snapshots.
+	var sexCat, sexEnc, heightText, heightUnit sql.NullString
 	var cfgNull sql.NullString
 	var unitPref, activity, athlete sql.NullString
 	err = s.DB.QueryRowContext(ctx, `
@@ -347,7 +348,6 @@ func (s *ReadService) EventDetail(ctx context.Context, p Principal, eventID stri
 		eventID, p.HouseholdID,
 	).Scan(&snap.Disposition, &age, &sexCat, &sexEnc, &heightText, &heightUnit,
 		&heightMM, &cfgNull, &unitPref, &activity, &athlete)
-	_ = cfg
 	if err != nil {
 		return EventDetail{}, err
 	}
@@ -355,20 +355,20 @@ func (s *ReadService) EventDetail(ctx context.Context, p Principal, eventID stri
 		v := age.Int64
 		snap.AgeYears = &v
 	}
-	if sexCat != "" {
-		v := sexCat
+	if sexCat.Valid {
+		v := sexCat.String
 		snap.SexCategory = &v
 	}
-	if sexEnc != "" {
-		v := sexEnc
+	if sexEnc.Valid {
+		v := sexEnc.String
 		snap.SexEncoding = &v
 	}
-	if heightText != "" {
-		v := heightText
+	if heightText.Valid {
+		v := heightText.String
 		snap.HeightValue = &v
 	}
-	if heightUnit != "" {
-		v := heightUnit
+	if heightUnit.Valid {
+		v := heightUnit.String
 		snap.HeightUnit = &v
 	}
 	if heightMM.Valid {

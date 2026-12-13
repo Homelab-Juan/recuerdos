@@ -273,6 +273,68 @@ func TestPairingRateLimits(t *testing.T) {
 	}
 }
 
+func TestPairingBurstCannotExceedLimiter(t *testing.T) {
+	_, svc, _ := newDeviceWorld(t)
+	ctx := context.Background()
+	// Concurrent invalid exchanges from one IP: at most the window
+	// budget may reach token validation; the rest are rate-limited
+	// at the gate (record-at-gate, no check-then-record TOCTOU).
+	const n = 24
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	for i := range n {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, errs[i] = svc.ExchangePairingToken(ctx,
+				"hpair_invalidtokeninvalidtokeninvalid12", gv1Slot, "203.0.113.200")
+		}(i)
+	}
+	wg.Wait()
+	invalid, limited := 0, 0
+	for i := range n {
+		switch {
+		case errors.Is(errs[i], ErrInvalidPairing):
+			invalid++
+		case errors.Is(errs[i], ErrRateLimited):
+			limited++
+		default:
+			t.Fatalf("goroutine %d err=%v", i, errs[i])
+		}
+	}
+	if invalid > PairingExchangeMaxPerWindow || limited != n-invalid {
+		t.Fatalf("invalid=%d limited=%d, want invalid<=%d", invalid, limited, PairingExchangeMaxPerWindow)
+	}
+	if invalid == 0 {
+		t.Fatal("no exchange reached validation (limiter over-blocks)")
+	}
+	// Concurrent creates for one owner: at most the budget succeeds.
+	var wg2 sync.WaitGroup
+	errs2 := make([]error, n)
+	for i := range n {
+		wg2.Add(1)
+		go func(i int) {
+			defer wg2.Done()
+			_, errs2[i] = svc.CreatePairingToken(ctx, aliceP)
+		}(i)
+	}
+	wg2.Wait()
+	ok, limited2 := 0, 0
+	for i := range n {
+		switch {
+		case errs2[i] == nil:
+			ok++
+		case errors.Is(errs2[i], ErrRateLimited):
+			limited2++
+		default:
+			t.Fatalf("create goroutine %d err=%v", i, errs2[i])
+		}
+	}
+	if ok > PairingCreateMaxPerWindow || limited2 != n-ok {
+		t.Fatalf("creates ok=%d limited=%d, want ok<=%d", ok, limited2, PairingCreateMaxPerWindow)
+	}
+}
+
 func TestDeviceCredentialResolutionStrictnessAndRevocation(t *testing.T) {
 	w, svc, _ := newDeviceWorld(t)
 	ctx := context.Background()

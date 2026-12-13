@@ -416,7 +416,10 @@ func (h *Handler) mapErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusUnprocessableEntity, "unsupported_contract_version", "unsupported contract version")
 	case errors.Is(err, ErrUnsupportedUnit):
 		writeErr(w, http.StatusUnprocessableEntity, "unsupported_unit", "unsupported unit")
-	case errors.Is(err, ErrValidation):
+	case errors.Is(err, ErrValidation), errors.Is(err, ErrNoBinding):
+		// ErrNoBinding here is the revoke/replace race inside
+		// StoreAccepted: same generic 422 as attribution ambiguity,
+		// never a 500 oracle (zero rows were written).
 		writeErr(w, http.StatusUnprocessableEntity, "validation_failed", "validation failed")
 	case errors.Is(err, ErrIdempotencyReuse):
 		writeErr(w, http.StatusConflict, "idempotency_key_reuse", "idempotency key was already used with a different payload")

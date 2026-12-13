@@ -434,6 +434,52 @@ func TestIntegrationPaginationAndNullUTCOrdering(t *testing.T) {
 	}
 }
 
+func TestIntegrationLegacyDetailMissingSnapshot(t *testing.T) {
+	w := newIntegWorld(t)
+	aCookie, aCSRF := w.login(t, itAliceLogin, itAlicePW)
+	cred := w.pairDevice(t, aCookie, aCSRF, gv1Slot)
+	// GV-2 legacy weight-only event (snapshot missing, all inputs NULL).
+	m := gv1Map()
+	m["eventId"] = "00000000-0000-4000-8000-0000000000b2"
+	m["deviceClassReported"] = "OKOK V11"
+	legacyizeGV1(m, "75", "unsupported", nil)
+	if code, body := w.ingest(t, cred, mustJSON(t, m)); code != 201 {
+		t.Fatalf("legacy ingest = %d %s", code, body)
+	}
+	code, _, detail := w.do(t, "GET", "/api/v1/health/measurement-events/00000000-0000-4000-8000-0000000000b2", "", aCookie, "", nil)
+	if code != 200 {
+		t.Fatalf("legacy detail = %d %s, want 200 (not 500 on NULL snapshot)", code, detail)
+	}
+	for _, want := range []string{
+		`"disposition":"missing"`, `"ageYears":null`, `"snapshot_missing"`,
+		`"legacy_unknown_provenance"`, `"provenanceEpoch":"legacy"`, `"normalizedValueScaled":75000`,
+	} {
+		if !strings.Contains(detail, want) {
+			t.Fatalf("legacy detail missing %s: %s", want, detail)
+		}
+	}
+	if strings.Contains(detail, `"valueScaled":82340`) {
+		t.Fatalf("legacy detail carries wrong scaled value: %s", detail)
+	}
+}
+
+type raceRevokeRepo struct{ *fakeRepo }
+
+func (raceRevokeRepo) StoreAccepted(context.Context, AcceptedEvent) error { return ErrNoBinding }
+
+func TestHTTPStoreRaceNoBindingIs422Not500(t *testing.T) {
+	svc, repo := newService()
+	svc.Repo = raceRevokeRepo{repo}
+	mux := http.NewServeMux()
+	(&Handler{Service: svc, Authenticate: testAuthenticator}).Register(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	code, _, text := post(t, srv, "token-alice", "", mustJSON(t, gv1Map()))
+	if code != http.StatusUnprocessableEntity || !strings.Contains(text, "validation_failed") {
+		t.Fatalf("race revoke = %d %s, want generic 422", code, text)
+	}
+}
+
 func TestIntegrationTombstoneHiddenAndReplayAcks(t *testing.T) {
 	w := newIntegWorld(t)
 	aCookie, aCSRF := w.login(t, itAliceLogin, itAlicePW)

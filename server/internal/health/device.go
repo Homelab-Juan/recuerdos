@@ -118,42 +118,31 @@ func newSlidingLimiter(window time.Duration, max int) *slidingLimiter {
 	return &slidingLimiter{window: window, max: max, hits: map[string][]time.Time{}}
 }
 
-func (l *slidingLimiter) blocked(key string, now time.Time) (bool, time.Duration) {
+// allow atomically records one attempt under the lock when the key
+// is under its limit (record-at-gate): concurrent bursts cannot pass
+// the check before hits are recorded. Blocked attempts are not
+// recorded, so retry-after remains anchored to the oldest hit.
+func (l *slidingLimiter) allow(key string, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	ts, ok := l.hits[key]
-	if !ok {
-		return false, 0
-	}
-	ts = pruneTimes(ts, now.Add(-l.window))
-	if len(ts) == 0 {
-		delete(l.hits, key)
-		return false, 0
-	}
-	l.hits[key] = ts
+	ts := pruneTimes(l.hits[key], now.Add(-l.window))
 	if len(ts) >= l.max {
-		return true, ts[0].Add(l.window).Sub(now)
+		if len(ts) == 0 {
+			delete(l.hits, key)
+		} else {
+			l.hits[key] = ts
+		}
+		return false, ts[0].Add(l.window).Sub(now)
 	}
-	return false, 0
-}
-
-func (l *slidingLimiter) record(key string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.hits[key] = append(pruneTimes(l.hits[key], now.Add(-l.window)), now)
+	l.hits[key] = append(ts, now)
 	if len(l.hits) > 10000 {
-		for k, ts := range l.hits {
-			if len(pruneTimes(ts, now.Add(-l.window))) == 0 {
+		for k, v := range l.hits {
+			if len(pruneTimes(v, now.Add(-l.window))) == 0 {
 				delete(l.hits, k)
 			}
 		}
 	}
-}
-
-func (l *slidingLimiter) clear(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.hits, key)
+	return true, 0
 }
 
 func pruneTimes(ts []time.Time, cutoff time.Time) []time.Time {
@@ -250,7 +239,7 @@ func (s *DeviceService) CreatePairingToken(ctx context.Context, p Principal) (Pa
 	}
 	createLim, _ := s.limiters()
 	now := s.now()
-	if blocked, retry := createLim.blocked("owner:"+p.UserID, now); blocked {
+	if allowed, retry := createLim.allow("owner:"+p.UserID, now); !allowed {
 		return PairingCreated{}, &RateLimitError{RetryAfter: retry}
 	}
 	active, err := s.membershipActive(ctx, s.DB, p.UserID, p.HouseholdID)
@@ -273,10 +262,14 @@ func (s *DeviceService) CreatePairingToken(ctx context.Context, p Principal) (Pa
 	}
 	defer tx.Rollback() //nolint:errcheck
 	nowStr := fmtTime(now)
+	// Revoke by owner only, matching the partial unique index scope
+	// (one active unconsumed token per owner, migration 00005): this
+	// also sweeps expired-but-still-active rows so they can never
+	// block insertion.
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE health_pairing_tokens SET state = 'revoked', revoked_at = ?
-		WHERE owner_user_id = ? AND household_id = ? AND state = 'active'`,
-		nowStr, p.UserID, p.HouseholdID); err != nil {
+		WHERE owner_user_id = ? AND state = 'active'`,
+		nowStr, p.UserID); err != nil {
 		return PairingCreated{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -293,7 +286,6 @@ func (s *DeviceService) CreatePairingToken(ctx context.Context, p Principal) (Pa
 	if err := tx.Commit(); err != nil {
 		return PairingCreated{}, err
 	}
-	createLim.record("owner:"+p.UserID, now)
 	return PairingCreated{ID: id, Token: token, ExpiresAt: expires}, nil
 }
 
@@ -310,14 +302,14 @@ func (s *DeviceService) ExchangePairingToken(ctx context.Context, pairingToken, 
 	now := s.now()
 	ipKey := "ip:" + ip
 	if ip != "" {
-		if blocked, retry := exchangeLim.blocked(ipKey, now); blocked {
+		if allowed, retry := exchangeLim.allow(ipKey, now); !allowed {
 			return ExchangeResult{}, &RateLimitError{RetryAfter: retry}
 		}
 	}
+	// Every attempt past the gate is already recorded; failures are
+	// not refunded (a success from a shared source IP must not reset
+	// an attacker's accumulated failures).
 	fail := func() (ExchangeResult, error) {
-		if ip != "" {
-			exchangeLim.record(ipKey, now)
-		}
 		return ExchangeResult{}, ErrInvalidPairing
 	}
 	if !validSecretFormat(pairingToken, PairingTokenPrefix) {
@@ -427,9 +419,6 @@ func (s *DeviceService) ExchangePairingToken(ctx context.Context, pairingToken, 
 	}
 	if err := tx.Commit(); err != nil {
 		return ExchangeResult{}, err
-	}
-	if ip != "" {
-		exchangeLim.clear(ipKey)
 	}
 	return ExchangeResult{Credential: credential, BindingID: bindingID}, nil
 }
