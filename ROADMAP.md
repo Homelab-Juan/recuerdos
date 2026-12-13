@@ -4,9 +4,14 @@
   Milestone 3 *Complete (owner real-device PASS, M5)*; Milestone 4
   (*M6 in task numbering*) *Complete* (auth/household foundation,
   commits `b1abe096` backend, `0c50f360` frontend/e2e); all later
-  milestones *Planned* with prerequisites and exit criteria (Milestone 12
-  Kitchen added M10.2, gated on its ADR). No milestone
-  is claimed complete beyond the evidence cited. Unresolved decisions
+  milestones *Planned* with prerequisites and exit criteria. Near-term
+  priorities (M10.2.1, 2026-12-13): **Finance**, then **Health**
+  (initially weight tracking/body composition, Milestone 10) and
+  **Training** (workouts, exercise knowledge and planning,
+  Milestone 8) as distinct domains. Kitchen/Grocy/Mealie/Cookidoo
+  were removed from the active roadmap by M10.2.1 (deferred future
+  exploration — see "Deferred" below; no numbered milestone). No
+  milestone is claimed complete beyond the evidence cited. Unresolved decisions
   (U-1…) live in [docs/SPECIFICATION_REVIEW.md](docs/SPECIFICATION_REVIEW.md)
   and block the milestones noted there.
 
@@ -23,7 +28,21 @@
 | 9 | **AI foundation** | 4, 5 (6 for any cross-visibility context) | Provider adapter with capability negotiation; consent-gated egress (U-20 provider choice); authorized deterministic finance tools; structured responses + provenance on saved insights; AI-disable test proves core app unaffected. Workouts/health analytics only after 8 / 10 respectively |
 | 10 | **Health domain** | 4 (workout domain shape per 8 lessons) | **Architecture established (M10.1) and reconciled with the native iOS audit (M10.1.1, 2026-12-12) — [ADR 0013](docs/decisions/0013-canonical-health-domain-and-body-composition-architecture.md) as amended:** Recuerdos is the system of record for permanent body-composition history; the existing native iOS OKOK app is acquisition-only (BLE/decode/stable-reading/local persistence — never PWA Bluetooth), direct single-event ingestion into the monolith behind a per-device credential bound to a subject-confirmed binding; composition outputs are **client-calculated frozen estimates** (phone `OkOkV2Lib`, audited — not provider-reported) in comparability buckets (only weight/impedance direct); frozen profile snapshots required for new events (legacy `missing`); no gateway/plugin framework; **no raw archive (U-51 closed)**. Synthesis + audit: [health-domain-discovery.md](docs/health-domain-discovery.md) §§1–13. **Freeze resolution M10.1.2 ([ADR 0014](docs/decisions/0014-health-schema-freeze-resolution.md), 2026-12-13): canonical event schema + API contract FROZEN; metric registry CONDITIONAL (promotion gated on U-38 owner checks + formatter/golden vectors); database representation + native iOS payload NOT FROZEN.** **No implementation claimed; no migration/API/component.** **Health v1 scope (ADR 0013 D5):** device ingestion, permanent storage, owner-scoped history API, basic weight/composition history UI with deterministic trends/comparisons, owner tombstone/restore; manual entry deferred past v1 (U-49, amends the former "manual entry first" line below); deferred: BP/HR/sleep/nutrition/medication/clinical kinds, goals/zones, diagnostics, shared scope, cross-domain views, AI tools (gated on 9/U-20). Exit (implementation milestone, still gated): registry promotion gates (U-38 owner checks + client formatter/golden vectors) and U-48 physical picks (table form/digest DDL); native prerequisites (persistence fix first, then latch/snapshot/outbox/credential — ADR 0013 D5); two-principal health privacy suites green (release blocker); Recuerdos works fully with the app/scale/vendor gone |
 | 11 | **Production Kubernetes deployment & operational hardening** | 3, 4, 5–7 (usable app), backup backend chosen (U-11) | StatefulSet(1) + local block PVC + Litestream sidecar to separate storage; probes wired; upgrade/rollback rehearsed; restore drill in-cluster recorded; resource limits measured; secrets via K8s Secrets; runbooks in DEPLOYMENT_AND_OPERATIONS completed. Homelab cutover is an owner-scheduled act, not a CI side effect |
-| 12 | **Kitchen domain over Grocy/Mealie (+ deferred Cookidoo pilot)** | 4, 5 (privacy-test patterns); owner adoption + visibility decisions U-59/U-60/U-61; completed instance inspection per INTEGRATIONS §8 checklist | **Discovery complete (M10.2, [discovery §6](docs/personal-life-workspace-discovery.md)) — no implementation claimed; no migration/API/component.** Exit (implementation milestone, still gated): Kitchen ADR Accepted (proposed 0015: field-authority matrix, household-shared vs private-to-author visibility, subject-confirmed per-mapping credentials, evidenced sync/freshness model, single-writer plan/shopping choices); Grocy read-only + Mealie read-only adapters contract-tested against the owner's instances (version-pinned, fail-closed); household-scope privacy suites green (release blocker); Recuerdos kitchen fully usable with every external down (stale-labelled projections); Cookidoo pilot separately gated (U-62) — read-only/on-demand only, no bulk mirror |
+
+**Deferred future exploration (no active milestone, M10.2.1):**
+Kitchen, Grocy, Mealie and Cookidoo are **not** in the active
+roadmap above. The M10.2 Milestone 12 entry is withdrawn: there is
+no Kitchen milestone number, prerequisite set, exit criteria, ADR,
+adapter or Cookidoo pilot in near-term scope, and U-59/U-60/U-61/
+U-62/U-68 no longer gate or sequence any active milestone
+([SPECIFICATION_REVIEW.md](docs/SPECIFICATION_REVIEW.md) §3k). This
+is a deferral, not a permanent exclusion: the M10.2 research
+([discovery §6](docs/personal-life-workspace-discovery.md),
+[INTEGRATIONS.md](INTEGRATIONS.md) §10, [REFERENCES.md](REFERENCES.md)
+§5) is retained as historical/future-reference material. Reopening
+Kitchen would require a fresh owner decision, inspection of the
+owner's real Grocy/Mealie instances, and a Kitchen ADR assigning
+its own milestone/exit criteria at that time.
 
 ## Sequencing notes
 
@@ -44,15 +63,20 @@
   gates (U-38 owner checks, formatter/golden vectors, U-48 picks —
   ADR 0014 D5) and the native prerequisites (M10.1.1), not on
   Training's U-29/V-items.
-- M10.2 fences (discovery §10): Kitchen **implementation** waits for its
-  ADR + instance inspection (a read-only inspection may run earlier);
-  the training planner waits for Training v1 gate-green + U-37/V8 via an
-  ADR 0012 amendment; a shell/router generalisation slice (U-66) is a
-  prerequisite for the first new-domain UI; AI stays finance-first (9)
-  with kitchen tools only after Milestone 12. Health (10) keeps its own
-  gate track — neither serialized behind nor accelerated by workspace
-  work. "Workspace" never licenses a plugin/sync/search/calendar layer
-  (discovery §1.2/§12).
+- M10.2 fences as scope-aligned by M10.2.1 (discovery §10 superseded
+  for Kitchen): Kitchen/Grocy/Mealie/Cookidoo are deferred future
+  exploration (see "Deferred" above) — no Kitchen ADR, inspection,
+  adapter, AI tool or permission scope is sequenced, and no read-only
+  Kitchen inspection is scheduled by this roadmap; the training
+  planner waits for Training v1 gate-green + U-37/V8 via an ADR 0012
+  amendment; a shell/router generalisation slice (U-66) is a
+  prerequisite for the first new-domain UI; AI stays finance-first
+  (9). Health (10 — initially weight tracking/body composition) and
+  Training (8 — workouts, exercise knowledge and planning) are
+  distinct near-term domains, each keeping its own gate track —
+  neither serialized behind nor accelerated by workspace work, and
+  neither merged with the other. "Workspace" never licenses a
+  plugin/sync/search/calendar layer (discovery §1.2/§12).
 - Every milestone: one independently verifiable commit series on `2.0`,
   `make check` (+ milestone suites) green, docs/ADRs updated in the same
   change where evidence shifts a decision, no push without explicit

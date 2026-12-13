@@ -21,6 +21,24 @@
   iOS payload **NOT FROZEN**) are unchanged by M10.2. Anything below
   that needs them changed is recorded as a *proposed amendment* (§7,
   §12), never silently applied.
+- **M10.2.1 scope alignment (2026-12-13, supersedes the near-term
+  Kitchen direction below):** The owner's clarified near-term
+  priorities are **Finance**, **Health** (initially weight tracking/
+  body composition) and **Training** (workouts, exercise knowledge
+  and planning), kept as distinct domains. **Kitchen, Grocy, Mealie
+  and Cookidoo are deferred future exploration** — not near-term
+  scope, and not a permanent exclusion. Accordingly, Kitchen items
+  in this document (§§2–6, §8 kitchen tools/scopes, §§10–12 Kitchen
+  steps/ADR) are retained **as historical/future-reference research
+  only**: they propose no near-term navigation destination, milestone,
+  AI tool, permission scope, integration or adapter, and the M10.2
+  "proposed 0015" Kitchen ADR label reserves nothing. The body below
+  is otherwise unedited M10.2 research; where it says Kitchen is
+  proposed/recommended next, read it subject to this alignment and
+  to [PRODUCT.md](../PRODUCT.md) §1/§4, [ROADMAP.md](../ROADMAP.md)
+  "Deferred", and [SPECIFICATION_REVIEW.md](SPECIFICATION_REVIEW.md)
+  §3k. Training/Health research and the ADR 0012–0014 precedence
+  above are unaffected.
 
 ## 0. Executive summary
 

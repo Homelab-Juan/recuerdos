@@ -60,7 +60,12 @@ tutorials for RC APIs (installed `.d.ts` files are the API truth), and any
 GMVoice internal documentation (does not exist in this repo; INTEGRATIONS
 requires inspecting GMVoice itself at Milestone 8).
 
-## 5. Kitchen external systems (M10.2, verified 2026-12-13)
+## 5. Kitchen external systems (M10.2 research, verified 2026-12-13 — deferred future exploration per M10.2.1)
+
+Retained as historical/future-reference sources only: Kitchen,
+Grocy, Mealie and Cookidoo are not near-term scope (M10.2.1), which
+does not permanently exclude Kitchen. Nothing below authorizes an
+active adapter, milestone or AI scope.
 
 | Topic | Source | Confidence / license |
 |---|---|---|

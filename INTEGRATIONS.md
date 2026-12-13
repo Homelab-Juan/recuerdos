@@ -328,13 +328,26 @@ narrowed — promotion gates, ADR 0014 D5).
   fix (decode-failure data loss is a release blocker) and explicit
   subject confirmation.
 
-## 10. Kitchen: Grocy, Mealie, Cookidoo (M10.2 discovery — proposed, no adapter exists)
+## 10. Kitchen: Grocy, Mealie, Cookidoo (M10.2 discovery — DEFERRED future exploration, M10.2.1; no adapter, no active milestone)
 
-Research 2026-12-13 (discovery §6; sources in
+**Scope status (M10.2.1, owner clarification 2026-12-13):** Kitchen,
+Grocy, Mealie and Cookidoo are **deferred future exploration**, not
+near-term product scope and not part of any active integration
+milestone. This deferral is **not** a decision to permanently
+exclude Kitchen. Everything below is retained M10.2 research,
+reclassified as historical/future-reference material: the verified
+inspection facts remain useful if Kitchen is ever reopened, but the
+proposed adapters, ownership model, Cookidoo pilot and Kitchen ADR
+below are **inactive proposals**, not an active plan, and authorize
+no code, credentials, inspection schedule or endpoint contract.
+Reopening requires a fresh owner decision, inspection of the
+owner's real instances (§8 checklist) and a Kitchen ADR opened at
+that time. Research 2026-12-13 (discovery §6; sources in
 [REFERENCES.md](REFERENCES.md) §5). **No kitchen contract is asserted
-or implemented**; every rule in §§1–6 applies unchanged. Verified
-inspection starting points (re-verify per instance at kickoff,
-§8 checklist):
+or implemented**; every rule in §§1–6 applies unchanged to any
+future reopening. Verified inspection starting points (re-verify
+per instance at any future kickoff, §8 checklist — no kickoff is
+currently scheduled):
 
 - **Grocy (stock candidate):** documented OpenAPI 3.1 in-repo
   (`grocy.openapi.json`); per-user `GROCY-API-KEY` (revocable/
@@ -345,9 +358,10 @@ inspection starting points (re-verify per instance at kickoff,
   `/stock` read + book/consume/transfer, shopping-list helpers,
   recipe fulfillment reads. Grocy products are SKUs, not normalized
   ingredients — Recuerdos mapping table required (§6.3 of discovery).
-  *Proposed minimal v1: read-only* (info/stock/products/locations/
-  units/shopping read) behind a server-side service-user key; writes
-  deferred until idempotency semantics are inspected (unevidenced).
+  *Historical M10.2 proposal, inactive:* a read-only minimal v1
+  (info/stock/products/locations/units/shopping read) behind a
+  server-side service-user key; writes deferred until idempotency
+  semantics are inspected (unevidenced).
 - **Mealie (recipe candidate):** documented OpenAPI 3.1 at
   `<instance>/docs`; long-lived UI-minted Bearer tokens inheriting the
   creating user's permissions (choose token owner deliberately; never
@@ -355,9 +369,10 @@ inspection starting points (re-verify per instance at kickoff,
   import, foods/units masters, household mealplans (today/random/
   reorder-409/rules/iCal), household shopping lists/items, per-recipe
   nutrition, `extras` external-ID hook. **AGPL-3.0: API use only —
-  never copy Mealie code.** No stock concept. *Proposed minimal v1:
-  read-only* (recipes/foods/units/mealplan/shopping reads) + Recuerdos-side
-  mapping. No `/v1` versioning — pin instance version.
+  never copy Mealie code.** No stock concept. *Historical M10.2
+  proposal, inactive:* read-only (recipes/foods/units/mealplan/
+  shopping reads) + Recuerdos-side mapping. No `/v1` versioning —
+  pin instance version.
 - **Cookidoo (reference-only candidate, adapter deferred):** **no
   public API exists** (High). Unofficial clients only
   ([miaucl/cookidoo-api](https://github.com/miaucl/cookidoo-api)
@@ -369,27 +384,34 @@ inspection starting points (re-verify per instance at kickoff,
   client, `.well-known/home` discovery); surfaces are unversioned and
   per-market. En-US TOS prohibits downloading content "by other
   technical means" and transfer to third parties (ES TOS unverified,
-  U-62). *Recommendation (discovery §6.4): defer; if ever pursued,
+  U-62). *Historical recommendation (discovery §6.4), inactive:*
+  defer; if ever pursued after a future reopening decision,
   read-only on-demand slice for ids already in the household plan via
   a fresh minimal fail-closed Go client, browser-OAuth preferred,
   credentials server-side only, no bulk catalogue mirror, no extra
   accounts, no subscription circumvention, no device monitoring.*
 
-Ownership (discovery §6.3, owner decisions U-59…U-61 pending): Grocy
-remains authoritative for stock quantities (Recuerdos holds only a
-stale-labelled projection — never a second ledger); Mealie/source
-remains authoritative for household recipes (Recuerdos: reference +
+Ownership (*historical M10.2 proposal, inactive* — discovery §6.3;
+owner decisions U-59…U-61 superseded by the M10.2.1 deferral,
+SPECIFICATION_REVIEW §3k): Grocy would remain authoritative for
+stock quantities (Recuerdos would hold only a stale-labelled
+projection — never a second ledger); Mealie/source would remain
+authoritative for household recipes (Recuerdos: reference +
 labelled projection, human-confirmed ingredient mappings, never
-auto-fuzzy-merge); Cookidoo remains authoritative for catalogue
-recipes (Recuerdos: reference + on-demand detail only). Recuerdos-
-owned composition artifacts are proposed only for the unified week
-plan and unified shopping list — exactly one writer each, explicit
-user-action push to providers, Recuerdos fully usable with every
-external down. Sync for kitchen is live-read-or-labelled-stale per
-entity (discovery §5.2) — the training window model and health push
-model do not transfer. Kitchen visibility is *proposed*
-household-shared (K1/K2) with private-to-author K3 notes — a new
-consent decision for the Kitchen ADR (proposed 0015), not a copy of
-training/health owner-private rules. No adapter milestone opens before
-that ADR is Accepted and instance inspection (auth/versioning/
-deletion/idempotency on the owner's real deployments) is recorded.
+auto-fuzzy-merge); Cookidoo would remain authoritative for
+catalogue recipes (Recuerdos: reference + on-demand detail only).
+Recuerdos-owned composition artifacts were proposed only for the
+unified week plan and unified shopping list — exactly one writer
+each, explicit user-action push to providers, Recuerdos fully
+usable with every external down. Sync for kitchen was proposed as
+live-read-or-labelled-stale per entity (discovery §5.2) — the
+training window model and health push model do not transfer.
+Kitchen visibility was *proposed* household-shared (K1/K2) with
+private-to-author K3 notes — a new consent decision for a future
+Kitchen ADR, not a copy of training/health owner-private rules,
+and **not** an active permission scope (M10.2.1). No Kitchen ADR
+number is reserved by M10.2/M10.2.1 (the M10.2 "proposed 0015"
+label is historical); no adapter milestone opens before a fresh
+owner reopening decision, that future ADR is Accepted, and instance
+inspection (auth/versioning/deletion/idempotency on the owner's
+real deployments) is recorded.

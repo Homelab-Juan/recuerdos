@@ -411,6 +411,33 @@ nutrition does not inherit ADR 0013's registry). Deferred explicitly
 profile, event bus, bidirectional kitchen sync, bulk Cookidoo
 mirroring, embeddings/RAG. No code changed.
 
+## 3k. M10.2.1 addendum (2026-12-13) — near-term scope alignment (documentation only)
+
+Owner clarification: the near-term product direction prioritizes
+**Finance**, **Health** (initially weight tracking/body
+composition) and **Training** (workouts, exercise knowledge and
+planning), as distinct domains; **Kitchen, Grocy, Mealie and
+Cookidoo are deferred future exploration** — a possible future
+expansion, not a permanent exclusion. This addendum supersedes the
+§3j Kitchen rows above for near-term scope; the §3j text and the
+M10.2 discovery research are retained as history. No ADR 0012,
+0013 or 0014 text or verdict is changed; no code, schema, migration
+or API contract changed.
+
+| Item | State after M10.2.1 | Blocks |
+|---|---|---|
+| U-59 Kitchen adoption + instances + visibility | **Deferred future exploration** (supersedes §3j "Proposed: adopt"): no adoption, visibility model or instance decision is sought or active; M10.2 §6.3 ownership/visibility research retained as historical reference only. Reopening needs a fresh owner decision + instance inspection + Kitchen ADR | Nothing active (future Kitchen ADR only, if reopened) |
+| U-60 meal-plan authority / U-61 shopping-list authority | **Deferred with Kitchen**: single-writer proposals inactive, no longer sequenced | Nothing active |
+| U-62 Cookidoo pilot + ES terms | **Deferred with Kitchen** (pilot already deferred in §3j): no pilot sequenced; ES-TOS/price verification remains open only if reopened | Nothing active |
+| U-68 AI sequencing for kitchen | **Deferred with Kitchen**: kitchen tools and K1/K2/K3 scopes withdrawn from active AI scope (AI_ARCHITECTURE §5); U-20 and U-54 unchanged | Nothing active |
+| U-63 training planner / U-64 exercise knowledge | **Unchanged, near-term Training focus**: still a Proposed post-Training-v1 ADR 0012 amendment path (discovery §7.5), gated as before; not promoted into Training v1 | Planner milestone (as §3j) |
+| U-66 router/shell, U-67 Home role | **Unchanged except navigation count**: near-term destinations are six — Home · Finance · Training · Health · Assistant · Settings; Kitchen is not a near-term destination (DESIGN §2) | As §3j |
+
+All other U-items unchanged. Deferred explicitly in addition:
+Kitchen scope of every kind in near-term planning —
+navigation, milestones, adapters, AI tools and permission scopes —
+until a fresh owner reopening decision. No code changed.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing
