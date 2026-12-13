@@ -119,6 +119,20 @@ export const en = {
   'finance.rename': 'Rename',
   'finance.archive': 'Archive',
   'finance.onlineOnlyHint': 'You are offline. This needs a connection.',
+  'health.subtitle': 'Weight and body composition from your paired scale app.',
+  'health.refresh': 'Refresh',
+  'health.retry': 'Retry',
+  'health.healthError': 'Health data could not be loaded: {error}',
+  'health.trendLink': 'Trend',
+  'health.openTrends': 'Open Trends',
+  'health.weightTrend': 'Weight trend',
+  'health.moreMetrics': 'More metrics',
+  'health.scalePaired': 'Scale paired',
+  'health.activeAt': 'active {when}',
+  'health.noScalePaired': 'No scale paired',
+  'health.repairNeeded': 'Re-pairing needed',
+  'health.deviceStatusUnavailable': 'Device status unavailable',
+  'health.loading': 'Loading your health data…',
 } as const;
 
 export type CopyKey = keyof typeof en;

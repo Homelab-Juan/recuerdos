@@ -83,6 +83,10 @@ export interface HealthData {
   compKindsWithData: MetricKind[];
   latestWeightExact: string | null;
   diffText: string | null;
+  /** Selected trend metric (lifted in task 15 so Summary "Trend"
+   *  links can preselect the Trends page without route params). */
+  trendKind: MetricKind;
+  setTrendKind: (kind: MetricKind) => void;
 }
 
 export function useHealthData({
@@ -101,6 +105,7 @@ export function useHealthData({
   const [events, setEvents] = useState<MeasurementEventSummary[]>([]);
   const [weightSeries, setWeightSeries] = useState<MetricSeries | null>(null);
   const [compSeries, setCompSeries] = useState<Partial<Record<MetricKind, MetricSeries>>>({});
+  const [trendKind, setTrendKind] = useState<MetricKind>('weight');
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -253,6 +258,8 @@ export function useHealthData({
     compKindsWithData,
     latestWeightExact,
     diffText,
+    trendKind,
+    setTrendKind,
   };
 }
 

@@ -129,7 +129,7 @@ const FLAG_LABELS: Record<string, string> = {
 
 // --------------------------------------------------------------------- rows
 
-function MeasurementRow({
+export function MeasurementRow({
   ev,
   onOpen,
 }: {
@@ -181,7 +181,7 @@ function MeasurementRow({
 
 // ------------------------------------------------------------------- detail
 
-function MeasurementDetail({
+export function MeasurementDetail({
   detail,
   loading,
   error,
@@ -364,8 +364,9 @@ export function HealthPanel({
     compKindsWithData,
     latestWeightExact,
     diffText,
+    trendKind,
+    setTrendKind,
   } = useHealthDataContext();
-  const [trendKind, setTrendKind] = useState<MetricKind>('weight');
   const [trendRange, setTrendRange] = useState<RangeKey>('90d');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MeasurementEventDetail | null>(null);

@@ -34,6 +34,7 @@ import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
 import { GlobalSettingsPage } from './settings/GlobalSettingsPage';
 import { scopedNamespace } from './auth/scoped';
 import { HealthPanel } from './health/HealthPanel';
+import { HealthSummaryPage } from './health/pages/HealthSummaryPage';
 import { HealthDataProvider } from './health/HealthDataProvider';
 
 import { FinanceSettingsPage } from './finance/pages/FinanceSettingsPage';
@@ -571,11 +572,19 @@ export default function App() {
               )}
             {routeMatch?.domainKey === 'health' && (
               <HealthDataProvider key={principalKey} onSessionExpired={onSessionExpired}>
-                <HealthPanel
-                  key={principalKey}
-                  onSessionExpired={onSessionExpired}
-                  onOpenSettings={() => navigate('/settings')}
-                />
+                {routeMatch.section.key === 'summary' ? (
+                  <HealthSummaryPage
+                    key={principalKey}
+                    onSessionExpired={onSessionExpired}
+                    onOpenSettings={() => navigate('/settings')}
+                  />
+                ) : (
+                  <HealthPanel
+                    key={principalKey}
+                    onSessionExpired={onSessionExpired}
+                    onOpenSettings={() => navigate('/settings')}
+                  />
+                )}
               </HealthDataProvider>
             )}
             {routeMatch?.domainKey === 'global' && (

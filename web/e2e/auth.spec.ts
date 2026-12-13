@@ -165,6 +165,9 @@ test('mobile kebab: opens panel and navigates to global settings', async ({ page
   await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
   await expect(page.getByTestId('mobile-tab-finance-summary')).toHaveAttribute('aria-current', 'page');
   await page.getByTestId('primary-action-btn').click();
+  await expect(page.getByRole('dialog', { name: 'Add transaction' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('mobile-tab-finance-transactions').click();
   await expect(page).toHaveURL(/\/finance\/transactions$/);
   await page.getByTestId('mobile-tab-finance-accounts').click();
   await expect(page).toHaveURL(/\/finance\/accounts$/);

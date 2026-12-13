@@ -207,7 +207,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     await expect(page.getByTestId('health-latest-weight')).toContainText('81.9 kg');
     await expect(page.getByTestId('health-weight-diff')).toContainText('-0.1 kg');
     await expect(page.getByTestId('health-composition-empty')).toContainText('weight only');
-    await expect(page.getByTestId('trend-point')).toHaveCount(2);
+    await expect(page.getByTestId('health-summary-weight-trend-point')).toHaveCount(2);
   });
 
   await test.step('full series: composition cards, merged trend, ranges, metric select', async () => {
@@ -231,6 +231,11 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');
     await expect(page.getByTestId('health-weight-diff')).toContainText('-0.3 kg');
     await expect(page.getByTestId('health-composition-card-body_fat_percent')).toContainText('21 %');
+
+    // Trends live on their own page (task 16); the summary's compact
+    // chart links there (legacy panel interim still renders the card).
+    await page.getByTestId('health-summary-chart').getByRole('link', { name: 'Open Trends' }).click();
+    await expect(page.getByTestId('health-trend-card')).toBeVisible();
 
     // 90-day default window anchored at the latest weigh-in covers all
     // 25 points (24 in the main bucket + the V11 bucket's single point).
