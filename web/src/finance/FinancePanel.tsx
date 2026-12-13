@@ -42,16 +42,15 @@ import {
 } from './api';
 import { formatMinor, parseAmountToMinor, todayLocalDate } from './money';
 import {
-  initFinance,
   FINANCE_TXN_WORKING_SET,
   FinancePendingRecordError,
   FinanceQueueUnavailableError,
   type FinanceDiagnostics,
   type FinanceRuntime,
-  type FinanceSyncStatus,
   type QueuedFinanceOp,
 } from './store';
-import { KIND_LABELS, type FinanceFailureRecord, type FinancePendingOp } from './outbox';
+import { useFinanceContext } from './FinanceProvider';
+import { KIND_LABELS, type FinanceFailureRecord } from './outbox';
 import { scopedNamespace } from '../auth/scoped';
 
 function randomKey(): string {
@@ -312,11 +311,11 @@ function ConflictCard({ ctx, failure }: { ctx: PanelCtx; failure: FinanceFailure
 export default function FinancePanel(props: {
   scope: PrincipalScope;
   onSessionExpired: (reason: string) => void;
-  onRuntimeReady?: (runtime: FinanceRuntime | null) => void;
-  onSyncStatus?: (status: FinanceSyncStatus | null) => void;
 }) {
-  const [runtime, setRuntime] = useState<FinanceRuntime | null>(null);
-  const [initError, setInitError] = useState<string | null>(null);
+  // Runtime lifecycle lives in FinanceProvider (task 03); this panel
+  // is a consumer. Summary/messages/period state stays panel-local
+  // until the page splits (tasks 11+).
+  const { runtime, initError, diag, pendingOps, failures } = useFinanceContext();
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
@@ -327,83 +326,11 @@ export default function FinancePanel(props: {
     stale: boolean;
   } | null>(null);
   const [summaryUnavailable, setSummaryUnavailable] = useState(false);
-  const [diag, setDiag] = useState<FinanceDiagnostics | null>(null);
-  const [pendingOps, setPendingOps] = useState<FinancePendingOp[]>([]);
-  const [failures, setFailures] = useState<FinanceFailureRecord[]>([]);
   const [from, setFrom] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   });
   const [to, setTo] = useState(todayLocalDate);
-
-  useEffect(() => {
-    let cancelled = false;
-    let rt: FinanceRuntime | null = null;
-    void initFinance(props.scope, { onAuthExpired: props.onSessionExpired })
-      .then((r) => {
-        rt = r;
-        if (!cancelled) setRuntime(r);
-        else void r.dispose();
-      })
-      .catch(() => {
-        if (!cancelled) setInitError('Finance storage could not be initialized on this device.');
-      });
-    return () => {
-      cancelled = true;
-      if (rt) void rt.dispose();
-    };
-  }, [props.scope.userId, props.scope.householdId]);
-
-  // Diagnostics/pending poll (PoC pattern): background timers are
-  // throttled, so also refresh immediately on foreground return.
-  // The sync snapshot is reported to the shell (household card +
-  // Settings tab); Finance itself shows no status chrome.
-  const onSyncStatus = props.onSyncStatus;
-  useEffect(() => {
-    if (!runtime) return;
-    let cancelled = false;
-    const tick = async () => {
-      const d = runtime.diagnostics();
-      setDiag(d);
-      const ops = await runtime.refreshPending().catch(() => []);
-      if (!cancelled) {
-        setPendingOps(ops);
-        onSyncStatus?.({
-          online: d.online,
-          queued: ops.length,
-          syncInAnotherTab: !d.isOfflineEnabled && d.outboxReady,
-          storageWarning: runtime.queueUnavailableReason(),
-        });
-      }
-    };
-    void tick();
-    const id = window.setInterval(() => void tick(), 500);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void tick();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', onVisible);
-      onSyncStatus?.(null);
-    };
-  }, [runtime, onSyncStatus]);
-
-  useEffect(() => {
-    if (!runtime) return;
-    const fn = () => setFailures(runtime.failures());
-    fn();
-    return runtime.subscribeFailures(fn);
-  }, [runtime]);
-
-  // Let App enforce the logout-with-pending policy (ADR 0011 D8):
-  // the runtime is reported upward and cleared on unmount/switch.
-  const onRuntimeReady = props.onRuntimeReady;
-  useEffect(() => {
-    onRuntimeReady?.(runtime);
-    return () => onRuntimeReady?.(null);
-  }, [runtime, onRuntimeReady]);
 
   const summaryCacheKey = `recuerdos-summary-${scopedNamespace(props.scope)}`;
   const loadSummary = useCallback(async () => {

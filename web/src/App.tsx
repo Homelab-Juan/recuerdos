@@ -33,6 +33,7 @@ import { scopedNamespace } from './auth/scoped';
 import { HealthPanel } from './health/HealthPanel';
 import { HealthDeviceSettings } from './health/HealthDevicePanel';
 import FinancePanel from './finance/FinancePanel';
+import { FinanceProvider } from './finance/FinanceProvider';
 import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
 // The PoC panel is only ever MOUNTED in non-production POC_DEV_MODE.
@@ -629,6 +630,12 @@ export default function App() {
       </AppShell.Header>
       <AppShell.Main>
         <Container size="lg">
+          <FinanceProvider
+            scope={principalScope}
+            onSessionExpired={onSessionExpired}
+            onRuntimeReady={onFinanceRuntimeReady}
+            onSyncStatus={onSyncStatus}
+          >
           <Stack gap="md">
             {/* Shell page title (sr-only fallback focus target until pages
                 provide their own <h1> in tasks 11+) + route announcer. */}
@@ -658,8 +665,6 @@ export default function App() {
                   key={principalKey}
                   scope={principalScope}
                   onSessionExpired={onSessionExpired}
-                  onRuntimeReady={onFinanceRuntimeReady}
-                  onSyncStatus={onSyncStatus}
                 />
               </div>
             )}
@@ -682,6 +687,7 @@ export default function App() {
               </Stack>
             )}
           </Stack>
+          </FinanceProvider>
         </Container>
       </AppShell.Main>
       <Modal
