@@ -41,12 +41,14 @@ func DecodeRequest(body []byte) (*MeasureEventRequest, error) {
 	if req.EventID == nil || !isUUID(*req.EventID) {
 		return nil, fmt.Errorf("%w: eventId must be a UUID", ErrMalformed)
 	}
-	if req.ContractVersion == nil || strings.TrimSpace(*req.ContractVersion) == "" {
+	if req.ContractVersion == nil {
 		return nil, fmt.Errorf("%w: contractVersion is required", ErrMalformed)
 	}
-	// A present-but-malformed/overlong version is NOT rejected here:
-	// it falls to the contract gate (422 unsupported_contract_version)
-	// after the fingerprint lookup, per the frozen precedence (GV-6i).
+	// A present-but-malformed/overlong version (including empty or
+	// whitespace-only) is NOT rejected here: it falls to the contract
+	// gate (422 unsupported_contract_version) after the fingerprint
+	// lookup, per the frozen precedence (GV-6i: missing => 400 above,
+	// present-but-bad => 422 at the gate).
 	if req.DeviceSlot != nil && !isUUID(*req.DeviceSlot) {
 		// Covers raw MACs ("0C:11:…"), empty strings, and any other
 		// non-label device identity (GV-6f): 400, never stored.
@@ -67,6 +69,9 @@ func DecodeRequest(body []byte) (*MeasureEventRequest, error) {
 		}
 		req.ProfileSnapshot.HeightText = text
 		req.ProfileSnapshot.HeightNonString = nonString
+	}
+	if err := checkValuesStructure(req.Values); err != nil {
+		return nil, err
 	}
 	if err := checkExtensionsCaps(req.Extensions); err != nil {
 		return nil, err
@@ -142,6 +147,9 @@ func checkExtensionsCaps(raw json.RawMessage) error {
 		return fmt.Errorf("%w: invalid extensions", ErrMalformed)
 	}
 	nodes := 0
+	// Depth counts container nesting only: the root container is
+	// depth 1, so exactly MaxExtensionsDepth nested containers pass
+	// and one more rejects.
 	var walk func(x any, depth int) error
 	walk = func(x any, depth int) error {
 		nodes++
@@ -154,9 +162,6 @@ func checkExtensionsCaps(raw json.RawMessage) error {
 				return validationf("extensions too deep")
 			}
 			for _, e := range t {
-				if depth+1 > MaxExtensionsDepth {
-					return validationf("extensions too deep")
-				}
 				if err := walk(e, depth+1); err != nil {
 					return err
 				}
@@ -166,9 +171,6 @@ func checkExtensionsCaps(raw json.RawMessage) error {
 				return validationf("extensions too deep")
 			}
 			for _, e := range t {
-				if depth+1 > MaxExtensionsDepth {
-					return validationf("extensions too deep")
-				}
 				if err := walk(e, depth+1); err != nil {
 					return err
 				}
@@ -177,6 +179,43 @@ func checkExtensionsCaps(raw json.RawMessage) error {
 		return nil
 	}
 	return walk(v, 1)
+}
+
+// checkValuesStructure enforces the strict-decode completeness rule
+// (API_CONTRACT §3.6: exactly one entry per v1 registry metric for
+// known kinds; omission is malformed 400, never `missing`). It runs
+// at decode time — strict decode/size precedes the fingerprint
+// lookup in the frozen precedence, so structural 400s must not wait
+// behind 409 classification. NormalizeAndValidate re-checks as
+// defense in depth for direct service callers.
+func checkValuesStructure(values []MetricValueInput) error {
+	if len(values) != len(registry) {
+		return fmt.Errorf("%w: values must contain exactly one entry per registry metric", ErrMalformed)
+	}
+	seen := map[string]bool{}
+	for i := range values {
+		v := &values[i]
+		kind := Str(v.Kind)
+		if kind == "" {
+			return fmt.Errorf("%w: value kind is required", ErrMalformed)
+		}
+		if _, ok := LookupMetric(kind); !ok {
+			return fmt.Errorf("%w: unknown metric kind", ErrMalformed)
+		}
+		if seen[kind] {
+			return fmt.Errorf("%w: duplicate metric kind", ErrMalformed)
+		}
+		seen[kind] = true
+		if v.PresenceStatus == nil {
+			return fmt.Errorf("%w: presenceStatus is required", ErrMalformed)
+		}
+	}
+	for _, def := range registry {
+		if !seen[def.Kind] {
+			return fmt.Errorf("%w: missing metric entry", ErrMalformed)
+		}
+	}
+	return nil
 }
 
 // --- raw-body scan: duplicate keys, forbidden keys, depth -----------
@@ -190,10 +229,12 @@ var forbiddenKeyNorms = map[string]bool{}
 func init() {
 	for _, k := range []string{
 		"userId", "householdId", "ownerUserId", "visibility", "source",
+		"ownerId", "principalId", "credentialId", "bindingId",
 		"credential", "credentials", "credentialDigest", "deviceCredential",
+		"token", "accessToken", "authorization", "slotDigest",
 		"mac", "macAddress", "embeddedMac",
 		"companyID", "deviceRef", "slotRef",
-		"sourceAccountId", "bindingId", "externalSubjectRef",
+		"sourceAccountId", "externalSubjectRef",
 	} {
 		forbiddenKeyNorms[strings.ToLower(strings.NewReplacer("_", "", "-", "").Replace(k))] = true
 	}
@@ -239,10 +280,15 @@ func scanValue(dec *json.Decoder, depth int) error {
 				return fmt.Errorf("%w: invalid JSON", ErrMalformed)
 			}
 			key, _ := ktok.(string)
-			if seen[key] {
+			// Case-variant duplicates ("eventId" + "EventID") are
+			// duplicates too: Go's decoder matches field names
+			// case-insensitively, so exact-string tracking would
+			// let two spellings of one identity field through.
+			norm := strings.ToLower(key)
+			if seen[norm] {
 				return fmt.Errorf("%w: duplicate key", ErrMalformed)
 			}
-			seen[key] = true
+			seen[norm] = true
 			if forbiddenKeyNorms[normalizeKey(key)] {
 				return fmt.Errorf("%w: forbidden field", ErrMalformed)
 			}

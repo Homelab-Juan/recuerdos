@@ -1,7 +1,9 @@
 package health
 
 import (
+	"encoding/json"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -14,8 +16,44 @@ func mustDecode(t *testing.T, m map[string]any) *MeasureEventRequest {
 	return req
 }
 
+// decodeLooseForFingerprint decodes raw JSON into the DTO without
+// the strict structural completeness rule, for fingerprint unit
+// tests over partial payloads (the fingerprint must be well-defined
+// even for payloads validation will reject).
+func decodeLooseForFingerprint(t *testing.T, raw []byte) *MeasureEventRequest {
+	t.Helper()
+	var req MeasureEventRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		t.Fatalf("loose decode: %v", err)
+	}
+	for i := range req.Values {
+		text, nonString, err := decodeDecimalToken(req.Values[i].ValueRaw)
+		if err != nil {
+			t.Fatalf("loose decimal: %v", err)
+		}
+		req.Values[i].ValueText = text
+		req.Values[i].ValueNonString = nonString
+	}
+	if req.ProfileSnapshot != nil {
+		text, nonString, err := decodeDecimalToken(req.ProfileSnapshot.HeightValueRaw)
+		if err != nil {
+			t.Fatalf("loose height: %v", err)
+		}
+		req.ProfileSnapshot.HeightText = text
+		req.ProfileSnapshot.HeightNonString = nonString
+	}
+	return &req
+}
+
 func TestFingerprintShapeAndStability(t *testing.T) {
+	// Pinned regression golden for the GV-1 fixture: any canonical-
+	// ization drift (field set, sorting, escaping, separator) must
+	// fail loudly here. The canonical byte form itself is pinned
+	// independently in TestFingerprintGoldenCanonicalBytes.
 	fp := Fingerprint(mustDecode(t, gv1Map()))
+	if fp != "53a2a5d1349b4b67367caa6e51acba40ef3467a4435201b437dc9af1a4d43423" {
+		t.Fatalf("GV-1 fingerprint drifted: %s", fp)
+	}
 	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(fp) {
 		t.Fatalf("fingerprint %q is not lowercase hex sha256", fp)
 	}
@@ -28,10 +66,7 @@ func TestFingerprintShapeAndStability(t *testing.T) {
 // identity is over the decoded DTO, never raw request bytes.
 func TestFingerprintIgnoresKeyOrderAndWhitespace(t *testing.T) {
 	raw := []byte(`{ "values" : [ { "unit":"kg","kind":"weight","value":"82.340","presenceStatus":"reported","decoderId":"okok_parser_ios","calculatorId":"none","calculationLocation":"none" } ], "eventId":"00000000-0000-4000-8000-0000000000a1", "contractVersion":"1.0" }`)
-	req, err := DecodeRequest(raw)
-	if err != nil {
-		t.Fatalf("decode shuffled: %v", err)
-	}
+	req := decodeLooseForFingerprint(t, raw)
 	m := map[string]any{
 		"contractVersion": "1.0",
 		"eventId":         "00000000-0000-4000-8000-0000000000a1",
@@ -40,7 +75,7 @@ func TestFingerprintIgnoresKeyOrderAndWhitespace(t *testing.T) {
 			"calculationLocation": "none", "calculatorId": "none", "decoderId": "okok_parser_ios",
 		}},
 	}
-	if Fingerprint(req) != Fingerprint(mustDecode(t, m)) {
+	if Fingerprint(req) != Fingerprint(decodeLooseForFingerprint(t, mustJSON(t, m))) {
 		t.Fatalf("key order changed fingerprint")
 	}
 }
@@ -132,4 +167,69 @@ func TestFingerprintAbsentEqualsNullAndValueOrder(t *testing.T) {
 	if Fingerprint(mustDecode(t, a)) != Fingerprint(mustDecode(t, gv1Map())) {
 		t.Fatalf("values order changed fingerprint")
 	}
+}
+
+// The canonical byte form is pinned independently of the hash: a
+// hand-written expected string guards key sorting, absent≡null
+// rendering, and value sorting against implementation drift.
+func TestFingerprintGoldenCanonicalBytes(t *testing.T) {
+	raw := []byte(`{"contractVersion":"1.0","eventId":"00000000-0000-4000-8000-0000000000a1","values":[{"kind":"weight","presenceStatus":"reported","value":"72.0","unit":"kg","calculationLocation":"none","calculatorId":"none","decoderId":"okok_parser_ios"}]}`)
+	req := decodeLooseForFingerprint(t, raw)
+	want := `{"contractVersion":"1.0","deviceClassReported":null,"deviceSlot":null,"eventId":"00000000-0000-4000-8000-0000000000a1","extensions":null,"measuredInstant":null,"measuredLocal":null,"measuredOffsetSeconds":null,"measuredTimezone":null,"profileSnapshot":null,"values":[{"calculationLocation":"none","calculatorId":"none","decoderId":"okok_parser_ios","kind":"weight","presenceStatus":"reported","unit":"kg","value":"72.0"}]}`
+	if got := string(encodeCanonical(canonicalRequest(req))); got != want {
+		t.Fatalf("canonical bytes drift:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestCanonicalJSONStringHasNoHTMLEscape(t *testing.T) {
+	if got := string(encodeCanonical(map[string]any{"k": "<>&"})); got != `{"k":"<>&"}` {
+		t.Fatalf("canonical escaping = %s", got)
+	}
+}
+
+func TestFingerprintAbsentSnapshotEqualsEmptySnapshot(t *testing.T) {
+	// Both validate legacy to disposition `missing`; identity must
+	// not split on absent vs present-all-null snapshot objects.
+	a := gv1Map()
+	delete(a, "profileSnapshot")
+	b := gv1Map()
+	b["profileSnapshot"] = map[string]any{}
+	if Fingerprint(mustDecode(t, a)) != Fingerprint(mustDecode(t, b)) {
+		t.Fatalf("absent vs empty snapshot fingerprinted differently")
+	}
+}
+
+func TestFingerprintExtensionsNumberTokenIdentity(t *testing.T) {
+	// Extensions numbers keep verbatim tokens: 1.0 ≠ 1.00 (same
+	// string-identity philosophy as decimal values).
+	a := gv1Map()
+	a["extensions"] = map[string]any{"n": 1.0}
+	b := gv1Map()
+	b["extensions"] = map[string]any{"n": 1.00}
+	// Go map marshaling renders both as 1 -> build raw instead.
+	rawA := replaceExtensions(t, a, "1.0")
+	rawB := replaceExtensions(t, b, "1.00")
+	reqA, err := DecodeRequest(rawA)
+	if err != nil {
+		t.Fatalf("decode A: %v", err)
+	}
+	reqB, err := DecodeRequest(rawB)
+	if err != nil {
+		t.Fatalf("decode B: %v", err)
+	}
+	if Fingerprint(reqA) == Fingerprint(reqB) {
+		t.Fatalf("extensions 1.0 and 1.00 fingerprinted identically")
+	}
+}
+
+func replaceExtensions(t *testing.T, m map[string]any, numToken string) []byte {
+	t.Helper()
+	raw := string(mustJSON(t, m))
+	// Map marshal emits "n":1 for both float spellings; rewrite the
+	// numeric token verbatim for the identity probe.
+	i := strings.Index(raw, `"n":1`)
+	if i < 0 {
+		t.Fatalf("fixture lacks extensions number: %s", raw)
+	}
+	return []byte(raw[:i] + `"n":` + numToken + raw[i+len(`"n":1`):])
 }

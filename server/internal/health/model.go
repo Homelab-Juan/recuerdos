@@ -91,7 +91,9 @@ type MetricDef struct {
 	Percent        bool // 0–100 scale-domain hard bound
 }
 
-var Registry = []MetricDef{
+// registry is the immutable v1 metric table (ADR 0014 D1.6:
+// entries are immutable once used; admission is registry + ADR).
+var registry = []MetricDef{
 	{Kind: KindWeight, Class: ClassDirect, Unit: "kg", Scale: 1000},
 	{Kind: KindImpedance, Class: ClassDirect, Unit: "Ohm", Scale: 10},
 	{Kind: KindBodyFatPercent, Class: ClassClientCalculated, Unit: "%", Scale: 1000, Percent: true},
@@ -106,8 +108,8 @@ var Registry = []MetricDef{
 }
 
 var registryByKind = func() map[string]MetricDef {
-	m := make(map[string]MetricDef, len(Registry))
-	for _, d := range Registry {
+	m := make(map[string]MetricDef, len(registry))
+	for _, d := range registry {
 		m[d.Kind] = d
 	}
 	return m
@@ -145,8 +147,6 @@ const (
 )
 
 const (
-	OriginSystemOkOk = "okok" // acquisition ecosystem for direct values
-
 	CalcNone            = "none"
 	CalcNativeClient    = "native_client"
 	CalcRecuerdosServer = "recuerdos_server"
@@ -184,7 +184,6 @@ const (
 const (
 	TimeBasisInstantReported   = "instant_reported"
 	TimeBasisDerivedFromLocal  = "derived_from_local"
-	TimeBasisNoneKnown         = "none_known"
 	DerivationNone             = "none_known"
 	DerivationDerived          = "derived"
 	DerivationDSTGap           = "dst_gap"
@@ -232,9 +231,10 @@ type ProfileSnapshotInput struct {
 	ActivityLevelReported   *string         `json:"activityLevelReported"`
 	AthleteModeReported     *string         `json:"athleteModeReported"`
 
-	// Decoded views populated by DecodeRequest (not wire fields).
-	HeightText      *string
-	HeightNonString bool
+	// Decoded views populated by DecodeRequest (not wire fields;
+	// json:"-" so case-variant wire keys can never target them).
+	HeightText      *string `json:"-"`
+	HeightNonString bool    `json:"-"`
 }
 
 // MetricValueInput is one presence-explicit registry-metric entry.
@@ -247,9 +247,10 @@ type MetricValueInput struct {
 	CalculatorID        *string         `json:"calculatorId"`
 	DecoderID           *string         `json:"decoderId"`
 
-	// Decoded view populated by DecodeRequest (not a wire field).
-	ValueText      *string
-	ValueNonString bool
+	// Decoded view populated by DecodeRequest (not a wire field;
+	// json:"-" so case-variant wire keys can never target it).
+	ValueText      *string `json:"-"`
+	ValueNonString bool    `json:"-"`
 }
 
 // Str dereferences an optional string ("" when absent/null).

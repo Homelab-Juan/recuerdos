@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
+	"strings"
 )
 
 // Handler serves the single Health ingestion POST over an
@@ -46,7 +48,9 @@ type errBody struct {
 
 // writeErr is the single health error writer: generic codes and
 // fixed messages only — never payload values, profile fields, refs,
-// or another principal's data (§1.3).
+// or another principal's data (§1.3). Bodies deliberately keep the
+// implemented {code,message} shape without requestId: GV-6j requires
+// byte-identical generic 401s, which a per-request ID would break.
 func writeErr(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -98,7 +102,16 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2. Strict decode and size checks.
+	// 2. Strict decode and size checks. A present Content-Type must
+	// be application/json (§1.8); an absent one is tolerated for
+	// non-browser mock clients.
+	if ct := strings.TrimSpace(r.Header.Get("Content-Type")); ct != "" {
+		mt, _, err := mime.ParseMediaType(ct)
+		if err != nil || mt != "application/json" {
+			h.mapErr(w, ErrMalformed)
+			return
+		}
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, MaxBodyBytes+1))
 	if err != nil {
 		h.mapErr(w, err)

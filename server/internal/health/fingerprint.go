@@ -75,7 +75,11 @@ func canonicalRequest(req *MeasureEventRequest) map[string]any {
 	}
 
 	var snapshot any
-	if req.ProfileSnapshot != nil {
+	// A present-but-all-null snapshot object is canonically the
+	// absent snapshot (both validate legacy to disposition
+	// `missing`): absent ≡ null applies at object level too, so a
+	// legacy resubmit cannot split identity on {} vs absent.
+	if req.ProfileSnapshot != nil && !snapshotAllNull(req.ProfileSnapshot) {
 		s := req.ProfileSnapshot
 		snapshot = map[string]any{
 			"activityLevelReported":   strPtr(s.ActivityLevelReported),
@@ -187,8 +191,6 @@ func writeCanonical(buf *bytes.Buffer, v any) {
 		buf.WriteString(strconv.FormatInt(t, 10))
 	case int:
 		buf.WriteString(strconv.Itoa(t))
-	case float64:
-		buf.WriteString(strconv.FormatFloat(t, 'g', -1, 64))
 	case []any:
 		buf.WriteByte('[')
 		for i, e := range t {

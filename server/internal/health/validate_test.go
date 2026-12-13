@@ -340,6 +340,72 @@ func TestPresenceMatrixCells(t *testing.T) {
 	}
 }
 
+// S3 (independent review): evidenced cells contradicted by the
+// payload must reject — unsupported/sentinel claims require their
+// variant evidence, not merely internal consistency.
+func TestPresenceMatrixRequiresVariantEvidence(t *testing.T) {
+	// V20/C0 scale claiming impedance unsupported contradicts the
+	// evidenced impedance channel.
+	m := gv1Map()
+	imp := valueOf(m, "impedance")
+	imp["presenceStatus"] = "unsupported"
+	imp["value"] = nil
+	imp["unit"] = nil
+	for _, v := range m["values"].([]map[string]any) {
+		if v["kind"] != "weight" && v["kind"] != "impedance" {
+			v["presenceStatus"] = "unsupported"
+			v["value"] = nil
+			v["unit"] = nil
+			v["calculationLocation"] = "none"
+			v["calculatorId"] = "none"
+			v["decoderId"] = "okok_parser_ios"
+		}
+	}
+	if _, err := validateMap(t, m); !errors.Is(err, ErrValidation) {
+		t.Fatalf("C0+unsupported err = %v, want ErrValidation", err)
+	}
+	// Absent variant claiming unsupported: mechanism unevidenced.
+	m = gv1Map()
+	m["deviceClassReported"] = nil
+	imp = valueOf(m, "impedance")
+	imp["presenceStatus"] = "unsupported"
+	imp["value"] = nil
+	imp["unit"] = nil
+	for _, v := range m["values"].([]map[string]any) {
+		if v["kind"] != "weight" && v["kind"] != "impedance" {
+			v["presenceStatus"] = "unsupported"
+			v["value"] = nil
+			v["unit"] = nil
+			v["calculationLocation"] = "none"
+			v["calculatorId"] = "none"
+			v["decoderId"] = "okok_parser_ios"
+		}
+	}
+	if _, err := validateMap(t, m); !errors.Is(err, ErrValidation) {
+		t.Fatalf("absent-variant+unsupported err = %v, want ErrValidation", err)
+	}
+	// Absent variant claiming sentinel_missing: unevidenced.
+	m = gv1Map()
+	m["deviceClassReported"] = nil
+	imp = valueOf(m, "impedance")
+	imp["presenceStatus"] = "sentinel_missing"
+	imp["value"] = nil
+	imp["unit"] = nil
+	for _, v := range m["values"].([]map[string]any) {
+		if v["kind"] != "weight" && v["kind"] != "impedance" {
+			v["presenceStatus"] = "missing"
+			v["value"] = nil
+			v["unit"] = nil
+			v["calculationLocation"] = "none"
+			v["calculatorId"] = "none"
+			v["decoderId"] = "okok_parser_ios"
+		}
+	}
+	if _, err := validateMap(t, m); !errors.Is(err, ErrValidation) {
+		t.Fatalf("absent-variant+sentinel err = %v, want ErrValidation", err)
+	}
+}
+
 func TestProvenanceEpochsAndStamps(t *testing.T) {
 	// Mixed epoch rejects.
 	m := gv1Map()
@@ -541,5 +607,85 @@ func TestCheckContractVersion(t *testing.T) {
 	}
 	if err := CheckContractVersion(Str(req.ContractVersion)); !errors.Is(err, ErrUnsupportedContractVersion) {
 		t.Fatalf("overlong version gate err = %v", err)
+	}
+}
+
+func TestTimestampLordHoweThirtyMinuteFold(t *testing.T) {
+	// Australia/Lord_Howe falls back 30 minutes (02:00 -> 01:30) on
+	// 2026-04-05: 01:45 occurs twice. A ±1h probe would miss this.
+	m := gv1Map()
+	m["measuredInstant"] = nil
+	m["measuredLocal"] = "2026-04-05T01:45:00"
+	m["measuredTimezone"] = "Australia/Lord_Howe"
+	n, err := validateMap(t, m)
+	if err != nil {
+		t.Fatalf("Lord Howe fold rejected outright: %v", err)
+	}
+	if n.MeasuredUTC != nil || n.DerivationStatus != DerivationDSTAmbiguous {
+		t.Fatalf("Lord Howe fold outcome utc=%v status=%q, want nil/dst_ambiguous", n.MeasuredUTC, n.DerivationStatus)
+	}
+	// Spring forward 30 minutes on 2026-10-04 (02:00 -> 02:30):
+	// 02:15 never occurs.
+	m["measuredLocal"] = "2026-10-04T02:15:00"
+	n, err = validateMap(t, m)
+	if err != nil {
+		t.Fatalf("Lord Howe gap rejected outright: %v", err)
+	}
+	if n.MeasuredUTC != nil || n.DerivationStatus != DerivationDSTGap {
+		t.Fatalf("Lord Howe gap outcome utc=%v status=%q, want nil/dst_gap", n.MeasuredUTC, n.DerivationStatus)
+	}
+}
+
+func TestTimestampAmbiguousWithMatchingOffsetDerives(t *testing.T) {
+	// NY fall-back 2026-11-01 01:30 occurs at EDT (-14400) and EST
+	// (-18000). An explicit offset matching one occurrence derives
+	// that occurrence (06:30Z for EST).
+	m := gv1Map()
+	m["measuredInstant"] = nil
+	m["measuredLocal"] = "2026-11-01T01:30:00"
+	m["measuredTimezone"] = "America/New_York"
+	m["measuredOffsetSeconds"] = -18000
+	n, err := validateMap(t, m)
+	if err != nil {
+		t.Fatalf("ambiguous+offset rejected: %v", err)
+	}
+	if n.MeasuredUTC == nil || !n.MeasuredUTC.Equal(time.Date(2026, 11, 1, 6, 30, 0, 0, time.UTC)) {
+		t.Fatalf("ambiguous+offset utc=%v, want 06:30Z (EST occurrence)", n.MeasuredUTC)
+	}
+	if n.DerivationStatus != DerivationDerived {
+		t.Fatalf("status = %q, want derived", n.DerivationStatus)
+	}
+}
+
+func TestTimestampDerivedPre1970Rejects(t *testing.T) {
+	// The epoch floor applies to derived instants too (D2.4).
+	m := gv1Map()
+	m["measuredInstant"] = nil
+	m["measuredLocal"] = "1960-01-15T07:30:00"
+	m["measuredTimezone"] = "Europe/Madrid"
+	if _, err := validateMap(t, m); !errors.Is(err, ErrValidation) {
+		t.Fatalf("derived pre-1970 err = %v, want ErrValidation", err)
+	}
+}
+
+func TestTimestampInstantWithLocalGapPreservesFlags(t *testing.T) {
+	// Instant wins, but the local wall time sits in a DST gap: the
+	// dst_gap status and disagreement flag must survive (ingest-time
+	// facts), not be silently dropped.
+	m := gv1Map() // instant 2026-01-15T07:30:00Z
+	m["measuredLocal"] = "2026-03-08T02:30:00"
+	m["measuredTimezone"] = "America/New_York"
+	n, err := validateMap(t, m)
+	if err != nil {
+		t.Fatalf("instant+gap rejected: %v", err)
+	}
+	if n.TimeBasis != TimeBasisInstantReported {
+		t.Fatalf("basis = %q, want instant_reported", n.TimeBasis)
+	}
+	if n.DerivationStatus != DerivationDSTGap {
+		t.Fatalf("status = %q, want dst_gap preserved", n.DerivationStatus)
+	}
+	if !n.TimestampDisagreement {
+		t.Fatalf("disagreement not flagged for gap local")
 	}
 }

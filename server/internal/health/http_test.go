@@ -60,8 +60,10 @@ func TestHTTPHappyPathAndReplay(t *testing.T) {
 	srv, _ := newTestServer(t)
 	body := mustJSON(t, gv1Map())
 	code, _, text := post(t, srv, "token-alice", "", body)
-	if code != http.StatusCreated || !strings.Contains(text, `"replayed":false`) {
-		t.Fatalf("first = %d %s", code, text)
+	// Exact ack shape (frozen): no revision/status/values/timestamps,
+	// and no extra fields.
+	if code != http.StatusCreated || text != "{\"eventId\":\"00000000-0000-4000-8000-0000000000a1\",\"replayed\":false}\n" {
+		t.Fatalf("first = %d %q", code, text)
 	}
 	code, hdr, text := post(t, srv, "token-alice", "", body)
 	if code != http.StatusOK || hdr.Get("Idempotent-Replay") != "true" || !strings.Contains(text, `"replayed":true`) {
@@ -212,6 +214,21 @@ func TestHTTPDecodeAndHeaderTaxonomy(t *testing.T) {
 	code, _, _ = post(t, srv, "token-alice", "", mustJSON(t, m))
 	if code != http.StatusBadRequest {
 		t.Fatalf("missing contractVersion = %d, want 400", code)
+	}
+}
+
+func TestHTTPContentTypeMustBeJSONWhenPresent(t *testing.T) {
+	srv, _ := newTestServer(t)
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/health/measurement-events", strings.NewReader(string(mustJSON(t, gv1Map()))))
+	req.Header.Set("Authorization", "Bearer token-alice")
+	req.Header.Set("Content-Type", "text/plain")
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("text/plain = %d, want 400 malformed", resp.StatusCode)
 	}
 }
 

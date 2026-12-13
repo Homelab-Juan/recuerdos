@@ -15,10 +15,9 @@ import (
 var errDecimalGrammar = errors.New("invalid decimal grammar")
 
 type decimalParts struct {
-	neg      bool
-	digits   *big.Int // magnitude of all digits (integer+fraction)
-	fracLen  int
-	digitStr string // canonical digit string (for zero checks)
+	neg     bool
+	digits  *big.Int // magnitude of all digits (integer+fraction)
+	fracLen int
 }
 
 // parseDecimal validates the frozen grammar: optional '-', digits,
@@ -42,12 +41,10 @@ func parseDecimal(text string, integerGrammar bool) (decimalParts, error) {
 		}
 	}
 	intPart, fracPart := s, ""
-	hasFrac := false
 	if i := strings.IndexByte(s, '.'); i >= 0 {
 		if integerGrammar {
 			return decimalParts{}, errDecimalGrammar
 		}
-		hasFrac = true
 		intPart, fracPart = s[:i], s[i+1:]
 		if fracPart == "" || strings.Contains(fracPart, ".") {
 			return decimalParts{}, errDecimalGrammar
@@ -66,12 +63,11 @@ func parseDecimal(text string, integerGrammar bool) (decimalParts, error) {
 			return decimalParts{}, errDecimalGrammar
 		}
 	}
-	_ = hasFrac
 	n, ok := new(big.Int).SetString(intPart+fracPart, 10)
 	if !ok {
 		return decimalParts{}, errDecimalGrammar
 	}
-	return decimalParts{neg: neg, digits: n, fracLen: len(fracPart), digitStr: intPart + fracPart}, nil
+	return decimalParts{neg: neg, digits: n, fracLen: len(fracPart)}, nil
 }
 
 // NormalizeScaled returns round_half_up(value × scale) as an int64,

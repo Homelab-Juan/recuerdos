@@ -1,6 +1,7 @@
 package health
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -40,9 +41,14 @@ type NormalizedSnapshot struct {
 }
 
 type NormalizedEvent struct {
-	EventID               string
-	ContractVersion       string
-	MeasuredUTC           *time.Time
+	EventID         string
+	ContractVersion string
+	MeasuredUTC     *time.Time
+	// Verbatim delivered time basis, retained byte-for-byte for the
+	// persistence milestone (never rewritten by derivation).
+	MeasuredLocal         *string
+	MeasuredTimezone      *string
+	MeasuredOffsetSeconds *int64
 	TimeBasis             string
 	DerivationStatus      string
 	TimestampDisagreement bool
@@ -53,6 +59,9 @@ type NormalizedEvent struct {
 	Values                []NormalizedValue // registry order, exactly 11
 	Snapshot              NormalizedSnapshot
 	Epoch                 string // "stamped" (new-contract) | "legacy"
+	// Extensions is the bounded reported_only subtree as delivered
+	// (nil when absent/null); it never enters canonical values.
+	Extensions json.RawMessage
 }
 
 const (
@@ -108,10 +117,12 @@ func NormalizeAndValidate(req *MeasureEventRequest, now time.Time) (*NormalizedE
 	}
 	out := &NormalizedEvent{
 		EventID: Str(req.EventID), ContractVersion: Str(req.ContractVersion),
-		DeviceClassReported: req.DeviceClassReported, DeviceSlot: req.DeviceSlot,
-		Epoch: epoch,
+		MeasuredLocal: req.MeasuredLocal, MeasuredTimezone: req.MeasuredTimezone,
+		MeasuredOffsetSeconds: req.MeasuredOffsetSeconds,
+		DeviceClassReported:   req.DeviceClassReported, DeviceSlot: req.DeviceSlot,
+		Epoch: epoch, Extensions: req.Extensions,
 	}
-	for _, def := range Registry {
+	for _, def := range registry {
 		nv, err := normalizeValue(def, byKind[def.Kind])
 		if err != nil {
 			return nil, err
@@ -138,31 +149,14 @@ func NormalizeAndValidate(req *MeasureEventRequest, now time.Time) (*NormalizedE
 }
 
 func indexValues(req *MeasureEventRequest) (map[string]*MetricValueInput, error) {
-	if len(req.Values) != len(Registry) {
-		return nil, fmt.Errorf("%w: values must contain exactly one entry per registry metric", ErrMalformed)
+	// Defense in depth: DecodeRequest already applied this check
+	// before any fingerprint lookup (frozen precedence).
+	if err := checkValuesStructure(req.Values); err != nil {
+		return nil, err
 	}
-	byKind := make(map[string]*MetricValueInput, len(Registry))
+	byKind := make(map[string]*MetricValueInput, len(registry))
 	for i := range req.Values {
-		v := &req.Values[i]
-		kind := Str(v.Kind)
-		if kind == "" {
-			return nil, fmt.Errorf("%w: value kind is required", ErrMalformed)
-		}
-		if _, ok := LookupMetric(kind); !ok {
-			return nil, fmt.Errorf("%w: unknown metric kind", ErrMalformed)
-		}
-		if _, dup := byKind[kind]; dup {
-			return nil, fmt.Errorf("%w: duplicate metric kind", ErrMalformed)
-		}
-		if v.PresenceStatus == nil {
-			return nil, fmt.Errorf("%w: presenceStatus is required", ErrMalformed)
-		}
-		byKind[kind] = v
-	}
-	for _, def := range Registry {
-		if _, ok := byKind[def.Kind]; !ok {
-			return nil, fmt.Errorf("%w: missing metric entry", ErrMalformed)
-		}
+		byKind[Str(req.Values[i].Kind)] = &req.Values[i]
 	}
 	return byKind, nil
 }
@@ -376,15 +370,21 @@ func checkPresenceMatrix(req *MeasureEventRequest, byKind map[string]*MetricValu
 		return nil
 	}
 	if *imp.PresenceStatus == PresenceUnsupported {
-		for _, k := range compositionKinds {
-			if *byKind[k].PresenceStatus != PresenceUnsupported {
-				return validationf("presence matrix mismatch")
-			}
-		}
-		return nil
+		// `unsupported` asserts the variant-unsupported mechanism,
+		// whose only evidenced source is a V11/VF0 device class.
+		// An un-evidenced or contradicted variant (V20/C0, absent,
+		// or unknown) claiming unsupported is a matrix mismatch —
+		// the unsupportedVariant case already returned above.
+		return validationf("presence matrix mismatch")
 	}
 	if *imp.PresenceStatus == PresenceSentinelMissing {
-		// Evidenced cell: composition is all-or-nothing missing.
+		// The sentinel cell is evidenced only on V20/C0 records
+		// (impedance channel present, literal 0 observed); claiming
+		// it without that variant evidence is a mismatch. When
+		// evidenced, composition is all-or-nothing missing.
+		if variant != "OKOK V20" && variant != "OKOK C0" {
+			return validationf("presence matrix mismatch")
+		}
 		for _, k := range compositionKinds {
 			if *byKind[k].PresenceStatus != PresenceMissing {
 				return validationf("presence matrix mismatch")
@@ -443,8 +443,6 @@ func checkPresenceMatrix(req *MeasureEventRequest, byKind map[string]*MetricValu
 var localLayouts = []string{
 	"2006-01-02T15:04:05.999999999",
 	"2006-01-02T15:04:05",
-	"2006-01-02 15:04:05.999999999",
-	"2006-01-02 15:04:05",
 }
 
 var offsetSuffixRe = regexp.MustCompile(`[+-]\d{2}:\d{2}(:\d{2})?$`)
@@ -461,6 +459,11 @@ func parseLocalWall(s string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("unrecognized local layout")
 }
 
+// loadIANA accepts IANA names only: a slash form validated against
+// the tz database, or UTC. Bare abbreviations ("EST", "PST") reject
+// per D2.4 even where the host tz database carries such a zone
+// file; the future client's TimeZone.identifier is expected to emit
+// slash forms (the grammar pin in U-43 may revisit this).
 func loadIANA(name string) (*time.Location, error) {
 	if name == "UTC" {
 		return time.UTC, nil
@@ -469,7 +472,7 @@ func loadIANA(name string) (*time.Location, error) {
 		return nil, fmt.Errorf("timezone is not an IANA name")
 	}
 	loc, err := time.LoadLocation(name)
-	if err != nil || loc == time.Local {
+	if err != nil {
 		return nil, fmt.Errorf("unknown timezone")
 	}
 	return loc, nil
@@ -493,18 +496,36 @@ func deriveFromLocal(wall time.Time, loc *time.Location, offset *int64) (*time.T
 	if loc == nil {
 		return nil, DerivationNone
 	}
-	cand := time.Date(wall.Year(), wall.Month(), wall.Day(),
-		wall.Hour(), wall.Minute(), wall.Second(), wall.Nanosecond(), loc)
-	if !sameWall(cand.In(loc), wall) {
-		return nil, DerivationDSTGap
+	// Enumerate every distinct offset the zone takes near the wall
+	// time and test each candidate instant. This handles transitions
+	// of any size (30-minute Lord Howe shifts included), where a
+	// fixed ±1h probe would miss ambiguity or invent an occurrence.
+	// Zero matching candidates => the wall time never occurred
+	// (DST gap); more than one => it occurred twice (ambiguous);
+	// exactly one => the unique derivation.
+	offsets := map[int]bool{}
+	for d := -48 * time.Hour; d <= 48*time.Hour; d += 30 * time.Minute {
+		_, off := wall.Add(d).In(loc).Zone()
+		offsets[off] = true
 	}
-	for _, d := range []time.Duration{-time.Hour, time.Hour} {
-		if sameWall(cand.Add(d).In(loc), wall) {
-			return nil, DerivationDSTAmbiguous
+	var candidates []time.Time
+	seenInstant := map[int64]bool{}
+	for off := range offsets {
+		cand := wall.Add(-time.Duration(off) * time.Second)
+		if sameWall(cand.In(loc), wall) && !seenInstant[cand.Unix()] {
+			seenInstant[cand.Unix()] = true
+			candidates = append(candidates, cand)
 		}
 	}
-	utc := cand.UTC()
-	return &utc, DerivationDerived
+	switch len(candidates) {
+	case 0:
+		return nil, DerivationDSTGap
+	case 1:
+		utc := candidates[0].UTC()
+		return &utc, DerivationDerived
+	default:
+		return nil, DerivationDSTAmbiguous
+	}
 }
 
 func sameWall(t, wall time.Time) bool {
@@ -567,8 +588,16 @@ func validateTimes(req *MeasureEventRequest, out *NormalizedEvent, now time.Time
 		out.TimeBasis = TimeBasisInstantReported
 		out.DerivationStatus = DerivationNone
 		if hasLocal {
-			if derivedStatus == DerivationOffsetTZMismatch {
-				out.DerivationStatus = DerivationOffsetTZMismatch
+			// A local wall time in a DST gap/ambiguous fold cannot
+			// corroborate the instant: preserve the derivation
+			// flag and record disagreement rather than dropping
+			// them silently (flags are ingest-time facts, D2.4).
+			switch derivedStatus {
+			case DerivationDSTGap, DerivationDSTAmbiguous:
+				out.DerivationStatus = derivedStatus
+				out.TimestampDisagreement = true
+			case DerivationOffsetTZMismatch:
+				out.DerivationStatus = derivedStatus
 			}
 			if derived != nil && !derived.Equal(*instant) {
 				out.TimestampDisagreement = true
@@ -588,6 +617,11 @@ func validateTimes(req *MeasureEventRequest, out *NormalizedEvent, now time.Time
 		return validationf("no usable time basis")
 	}
 	if out.MeasuredUTC != nil {
+		// The pre-1970 floor applies to derived instants exactly as
+		// to reported ones (D2.4 minimal impossible-reject set).
+		if out.MeasuredUTC.Year() < 1970 {
+			return validationf("measured time before epoch floor")
+		}
 		out.FutureAtIngest = out.MeasuredUTC.After(now)
 		out.EpochSuspect = out.MeasuredUTC.Equal(time.Unix(0, 0).UTC())
 	}

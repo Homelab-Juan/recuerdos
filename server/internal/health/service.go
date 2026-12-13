@@ -110,13 +110,15 @@ func (s *IngestService) classifyExisting(ctx context.Context, p Principal, event
 	if !found {
 		return IngestResult{}, false, nil
 	}
-	if rec.OwnerUserID != p.UserID {
+	if rec.OwnerUserID != p.UserID || (rec.HouseholdID != "" && rec.HouseholdID != p.HouseholdID) {
 		return IngestResult{}, true, fmt.Errorf("%w: identifier already exists", ErrIDConflict)
 	}
 	if rec.Fingerprint != fp {
 		return IngestResult{}, true, fmt.Errorf("%w: key reused with a different payload", ErrIdempotencyReuse)
 	}
-	// Exact replay (including tombstoned): ack, never resurrect.
+	// Exact replay: ack, never resurrect. rec.Tombstoned changes
+	// nothing here by design — a tombstoned event's field-identical
+	// replay acks 200 and its rows stay deleted (no Store call).
 	return IngestResult{EventID: eventID, Replayed: true}, true, nil
 }
 

@@ -28,9 +28,13 @@ type Binding struct {
 }
 
 // StoredRecord is the idempotency/identity fact for one eventId,
-// regardless of which principal submitted it.
+// regardless of which principal submitted it. HouseholdID may be
+// "" for records seeded before household capture (test seeds);
+// the service checks it only when present (defense in depth — the
+// authentication seam already guarantees the resolved pair).
 type StoredRecord struct {
 	OwnerUserID string
+	HouseholdID string
 	Fingerprint string
 	Tombstoned  bool
 }
@@ -61,6 +65,9 @@ type Repository interface {
 // SlotDigestHex is the server-side digest of an opaque deviceSlot
 // label (ADR 0014 D3: plain SHA-256 over the 122-bit-random label).
 // A MAC is never digested: decode already rejects non-UUID labels.
+// The hex text form is only this in-memory seam's representation;
+// the DDL milestone still pins the physical column encoding
+// (layer 4 unfrozen) — repositories convert at their boundary.
 func SlotDigestHex(label string) string {
 	sum := sha256.Sum256([]byte(label))
 	return hex.EncodeToString(sum[:])

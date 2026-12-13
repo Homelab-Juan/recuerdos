@@ -70,6 +70,22 @@ func TestLegacySessionPlaceholderRemoved(t *testing.T) {
 	}
 }
 
+// M10.5: the Health ingestion handler exists but is deliberately
+// NOT mounted — production mounting waits for the frozen physical
+// schema (ADR 0014 layer 4) and real credential resolution. The
+// route must 404 on the production-shaped server.
+func TestHealthIngestRouteNotMounted(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/health/measurement-events",
+		strings.NewReader(`{"contractVersion":"1.0","eventId":"00000000-0000-4000-8000-0000000000a1","values":[]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer anything")
+	rec := httptest.NewRecorder()
+	testServer().Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("health ingest on production server: %d %s, want 404 (unmounted in M10.5)", rec.Code, rec.Body)
+	}
+}
+
 func TestOpenAPIServed(t *testing.T) {
 	rec := get(t, testServer(), "/api/v1/openapi.yaml")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "openapi: 3.1.0") {

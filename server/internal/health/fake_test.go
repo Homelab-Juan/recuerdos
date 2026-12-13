@@ -47,7 +47,7 @@ func (f *fakeRepo) StoreAccepted(_ context.Context, a AcceptedEvent) error {
 	if _, exists := f.records[a.EventID]; exists {
 		return ErrEventExists
 	}
-	f.records[a.EventID] = StoredRecord{OwnerUserID: a.Principal.UserID, Fingerprint: a.Fingerprint}
+	f.records[a.EventID] = StoredRecord{OwnerUserID: a.Principal.UserID, HouseholdID: a.Principal.HouseholdID, Fingerprint: a.Fingerprint}
 	f.events[a.EventID] = a
 	f.storeCall++
 	return nil
@@ -65,10 +65,10 @@ func (f *fakeRepo) seedBinding(p Principal, slotLabel string) {
 	f.bindings[p.UserID] = b
 }
 
-func (f *fakeRepo) seedTombstone(eventID, ownerUserID, fingerprint string) {
+func (f *fakeRepo) seedTombstone(eventID string, p Principal, fingerprint string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.records[eventID] = StoredRecord{OwnerUserID: ownerUserID, Fingerprint: fingerprint, Tombstoned: true}
+	f.records[eventID] = StoredRecord{OwnerUserID: p.UserID, HouseholdID: p.HouseholdID, Fingerprint: fingerprint, Tombstoned: true}
 }
 
 func (f *fakeRepo) eventCount() int {

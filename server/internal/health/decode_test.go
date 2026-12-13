@@ -157,3 +157,113 @@ func TestDecodeBodyTooLarge(t *testing.T) {
 		t.Fatalf("err = %v, want ErrPayloadTooLarge", err)
 	}
 }
+
+func TestDecodeRejectsCaseVariantDuplicatesAndDecodedViewKeys(t *testing.T) {
+	// Case-variant duplicate identity keys bypass exact-string
+	// duplicate tracking but hit Go's case-insensitive field
+	// matching; the raw scan must reject them as duplicates.
+	body := []byte(`{"eventId":"00000000-0000-4000-8000-0000000000a1","EventID":"00000000-0000-4000-8000-0000000000a1","contractVersion":"1.0","values":[]}`)
+	if err := decodeErr(t, body); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("case-variant duplicate err = %v, want ErrMalformed", err)
+	}
+	// Decoded-view fields are json:"-": wire keys targeting them
+	// (any case) are unknown fields, never trusted values.
+	m := gv1Map()
+	valueOf(m, "weight")["valueText"] = "999"
+	if err := decodeErr(t, mustJSON(t, m)); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("valueText wire key err = %v, want ErrMalformed", err)
+	}
+	m = gv1Map()
+	valueOf(m, "weight")["ValueNonString"] = true
+	if err := decodeErr(t, mustJSON(t, m)); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("ValueNonString wire key err = %v, want ErrMalformed", err)
+	}
+}
+
+func TestDecodeRejectsRefLikeForbiddenKeys(t *testing.T) {
+	for _, key := range []string{"ownerId", "principalId", "credentialId", "token", "accessToken"} {
+		m := gv1Map()
+		m["extensions"] = map[string]any{"nested": map[string]any{key: "x"}}
+		if err := decodeErr(t, mustJSON(t, m)); !errors.Is(err, ErrMalformed) {
+			t.Fatalf("key %s err = %v, want ErrMalformed", key, err)
+		}
+	}
+}
+
+func TestDecodeStructuralCompletenessIsDecodeStage(t *testing.T) {
+	// Omission is malformed 400 at strict-decode time, BEFORE any
+	// fingerprint lookup (frozen precedence) — not deferred to
+	// tiered validation behind 409 classification.
+	m := gv1Map()
+	m["values"] = m["values"].([]map[string]any)[:10]
+	if err := decodeErr(t, mustJSON(t, m)); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("10-value payload decode err = %v, want ErrMalformed", err)
+	}
+}
+
+func TestDecodeWhitespaceContractVersionPassesToGate(t *testing.T) {
+	// Present-but-malformed (whitespace-only) => gate 422, not
+	// decode 400 (GV-6i). Missing entirely stays decode 400.
+	m := gv1Map()
+	m["contractVersion"] = " "
+	req, err := DecodeRequest(mustJSON(t, m))
+	if err != nil {
+		t.Fatalf("whitespace version rejected at decode: %v", err)
+	}
+	if err := CheckContractVersion(Str(req.ContractVersion)); !errors.Is(err, ErrUnsupportedContractVersion) {
+		t.Fatalf("gate err = %v, want ErrUnsupportedContractVersion", err)
+	}
+}
+
+func TestCapsBoundariesExact(t *testing.T) {
+	// Extensions byte cap: exactly 8192 accepts, 8193 rejects (422).
+	pad := MaxExtensionsBytes - len(`{"k":""}`)
+	m := gv1Map()
+	m["extensions"] = map[string]any{"k": strings.Repeat("x", pad)}
+	if err := decodeErr(t, mustJSON(t, m)); err != nil {
+		t.Fatalf("extensions at %d bytes rejected: %v", MaxExtensionsBytes, err)
+	}
+	m["extensions"] = map[string]any{"k": strings.Repeat("x", pad+1)}
+	if err := decodeErr(t, mustJSON(t, m)); !errors.Is(err, ErrValidation) {
+		t.Fatalf("extensions over cap err = %v, want ErrValidation", err)
+	}
+	// Extensions depth: exactly 8 nested containers accept, 9 reject.
+	nest := func(depth int) any {
+		v := any("x")
+		for range depth {
+			v = map[string]any{"a": v}
+		}
+		return v
+	}
+	m = gv1Map()
+	m["extensions"] = nest(8)
+	if err := decodeErr(t, mustJSON(t, m)); err != nil {
+		t.Fatalf("depth-8 extensions rejected: %v", err)
+	}
+	m["extensions"] = nest(9)
+	if err := decodeErr(t, mustJSON(t, m)); !errors.Is(err, ErrValidation) {
+		t.Fatalf("depth-9 extensions err = %v, want ErrValidation", err)
+	}
+	// Extensions nodes: root map + array + 126 scalars = 128 accepts;
+	// 127 scalars = 129 rejects.
+	arr := make([]any, 126)
+	m = gv1Map()
+	m["extensions"] = map[string]any{"a": arr}
+	if err := decodeErr(t, mustJSON(t, m)); err != nil {
+		t.Fatalf("128-node extensions rejected: %v", err)
+	}
+	m["extensions"] = map[string]any{"a": make([]any, 127)}
+	if err := decodeErr(t, mustJSON(t, m)); !errors.Is(err, ErrValidation) {
+		t.Fatalf("129-node extensions err = %v, want ErrValidation", err)
+	}
+	// Body cap: exactly MaxBodyBytes accepts (whitespace-padded valid
+	// JSON), one more byte is 413-class.
+	valid := mustJSON(t, gv1Map())
+	padded := append([]byte(strings.Repeat(" ", MaxBodyBytes-len(valid))), valid...)
+	if err := decodeErr(t, padded); err != nil {
+		t.Fatalf("body at cap rejected: %v", err)
+	}
+	if err := decodeErr(t, append([]byte(" "), padded...)); !errors.Is(err, ErrPayloadTooLarge) {
+		t.Fatalf("body over cap err = %v, want ErrPayloadTooLarge", err)
+	}
+}

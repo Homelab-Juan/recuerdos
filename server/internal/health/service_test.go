@@ -102,7 +102,7 @@ func TestServiceCrossPrincipalConflictIsGeneric(t *testing.T) {
 func TestServiceTombstonedReplayNeverResurrects(t *testing.T) {
 	svc, repo := newService()
 	req := mustDecode(t, gv1Map())
-	repo.seedTombstone(Str(req.EventID), aliceP.UserID, Fingerprint(req))
+	repo.seedTombstone(Str(req.EventID), aliceP, Fingerprint(req))
 	res, err := svc.Ingest(context.Background(), aliceP, req)
 	if err != nil || !res.Replayed {
 		t.Fatalf("tombstone replay = %+v err=%v, want replayed ack", res, err)
@@ -188,6 +188,20 @@ func TestServiceAttributionSlotMismatchIsAmbiguous(t *testing.T) {
 	svc2, _ := newService()
 	if _, err := ingestMap(t, svc2, Principal{UserID: "ghost", HouseholdID: "hh-1"}, gv1Map()); !errors.Is(err, ErrValidation) {
 		t.Fatalf("no-binding err = %v", err)
+	}
+}
+
+func TestServiceHouseholdMismatchBindingIsAmbiguous(t *testing.T) {
+	svc, repo := newService()
+	repo.bindings[aliceP.UserID] = Binding{
+		OwnerUserID: aliceP.UserID, HouseholdID: "hh-other",
+		SlotDigestHex: SlotDigestHex(gv1Slot),
+	}
+	if _, err := ingestMap(t, svc, aliceP, gv1Map()); !errors.Is(err, ErrValidation) {
+		t.Fatalf("household mismatch err = %v, want generic ErrValidation", err)
+	}
+	if repo.recordCount() != 0 {
+		t.Fatalf("household-mismatched attribution stored a record")
 	}
 }
 
