@@ -355,10 +355,18 @@ func TestDeviceCredentialResolutionStrictnessAndRevocation(t *testing.T) {
 	if _, err := svc.ResolveCredential(ctx, header("bearer "+ex.Credential)); err != nil {
 		t.Fatalf("lowercase bearer rejected: %v", err)
 	}
+	// Tamper the last character deterministically: appending a fixed
+	// "A" is a no-op (and resolves!) whenever the random credential
+	// itself ends in "A" — a ~1/16 flake seen in CI. Pick a different char.
+	tamperedLast := byte('A')
+	if ex.Credential[len(ex.Credential)-1] == 'A' {
+		tamperedLast = 'B'
+	}
+	tampered := ex.Credential[:len(ex.Credential)-1] + string(tamperedLast)
 	bad := []string{
 		"", "Bearer", "Bearer ", "Basic " + ex.Credential,
 		"Bearer  " + ex.Credential, "Bearer " + ex.Credential + " ",
-		"Bearer " + ex.Credential[:len(ex.Credential)-1] + "A",
+		"Bearer " + tampered,
 		"Bearer hpair_" + strings.TrimPrefix(ex.Credential, DeviceCredentialPrefix),
 		"Bearer token-alice", // browser-session-shaped / mock token
 	}
