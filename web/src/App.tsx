@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActionIcon,
   Alert,
   AppShell,
   Badge,
@@ -14,6 +15,7 @@ import {
   Title,
   useMantineColorScheme,
 } from '@mantine/core';
+import { Gear } from '@phosphor-icons/react';
 import { fetchHealth, type HealthState } from './api';
 import {
   clearCsrfToken,
@@ -523,6 +525,16 @@ export default function App() {
             >
               Log out
             </Button>
+            <ActionIcon
+              variant={view === 'settings' ? 'filled' : 'subtle'}
+              color="blue"
+              aria-label="Settings"
+              aria-pressed={view === 'settings'}
+              data-testid="settings-btn"
+              onClick={() => setView(view === 'settings' ? 'finance' : 'settings')}
+            >
+              <Gear size={20} />
+            </ActionIcon>
           </Group>
         </Group>
       </AppShell.Header>
@@ -532,14 +544,13 @@ export default function App() {
             <SegmentedControl
               aria-label="Primary navigation"
               data-testid="app-nav"
-              value={view}
+              value={view === 'settings' ? '' : view}
               onChange={(v) => {
-                if (v === 'health' || v === 'finance' || v === 'settings') setView(v);
+                if (v === 'health' || v === 'finance') setView(v);
               }}
               data={[
                 { value: 'finance', label: 'Finance' },
                 { value: 'health', label: 'Health' },
-                { value: 'settings', label: 'Settings' },
               ]}
             />
             {principalScope && (

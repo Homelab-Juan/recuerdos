@@ -33,7 +33,7 @@ async function openHealth(page: Page) {
 }
 
 async function openSettings(page: Page) {
-  await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+  await page.getByTestId('settings-btn').click();
   await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('health-device-panel')).toBeVisible({ timeout: 15_000 });
 }

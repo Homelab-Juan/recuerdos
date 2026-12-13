@@ -21,7 +21,7 @@ async function logoutUI(page: Page) {
 /** Household management lives in the Settings tab (since the
  * household-card move); navigate there and assert it rendered. */
 async function openSettings(page: Page) {
-  await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+  await page.getByTestId('settings-btn').click();
   await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
 }
 

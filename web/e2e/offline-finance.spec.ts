@@ -85,7 +85,7 @@ async function apiMutate(page: Page, method: string, path: string, body: unknown
 }
 
 async function openSettings(page: Page) {
-  await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+  await page.getByTestId('settings-btn').click();
   await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
 }
 

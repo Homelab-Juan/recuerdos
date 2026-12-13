@@ -150,7 +150,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   let bob: Page;
   await test.step('bob joins; private account invisible by UI and API', async () => {
     // Household/invitations live in the Settings tab now.
-    await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+    await page.getByTestId('settings-btn').click();
     await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('create-invite-btn').click();
     await expect(page.getByTestId('created-invite-token')).toBeVisible();
@@ -498,7 +498,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
   });
 
   await test.step('settings tab shows sync status', async () => {
-    await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+    await page.getByTestId('settings-btn').click();
     await expect(page.getByTestId('settings-panel')).toBeVisible();
     await expect(page.getByTestId('settings-pending')).toContainText('0 queued', { timeout: 15_000 });
     // Theme switch: Dark applies immediately (persisted by Mantine's
