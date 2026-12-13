@@ -40,6 +40,7 @@ export const en = {
   'nav.financeSections': 'Finance sections',
   'nav.healthSections': 'Health sections',
   'action.addTransaction': 'Add transaction',
+  'common.close': 'Close',
 } as const;
 
 export type CopyKey = keyof typeof en;
