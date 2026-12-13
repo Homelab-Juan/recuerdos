@@ -16,6 +16,7 @@ type, visibility, opening balance). The inline create form is removed.
 - `web/src/copy/en.ts`; finance e2e spec updates (D7)
 
 ## Steps
+0. Determine from the code (store.ts and the offline-finance e2e) whether each admin action (create/rename/archive account; category, group and store CRUD) queues offline today. If it queues, keep it queued and show queued state. If it is online-only, disable it offline with an inline explanation. Record the finding in FINDINGS.md. (This Step 0 supersedes the A6 addendum's online-only assertion for this task until the finding is recorded.)
 1. Page: `h1` "Accounts"; list rows (name, chips: visibility Shared/Private as text + type chip
    e.g. Savings when applicable, balance tabular-nums, archived state if shown today); actions
    per row: Rename, Archive (with the existing confirm/feedback semantics — do not silently change
@@ -34,8 +35,10 @@ type, visibility, opening balance). The inline create form is removed.
    (account creation now flows through the sheet).
 
 ## Acceptance criteria
-- Create account (shared/private, opening balance) and rename work online + offline-queued with
-  identical server semantics; archive behavior unchanged; empty list shows the honest empty state.
+- Create account (shared/private, opening balance) and rename work with identical server semantics
+  to today — online, and offline exactly as Step 0 determined (queued with queued state shown, or
+  disabled offline with an inline explanation); archive behavior unchanged; empty list shows the
+  honest empty state. The Step 0 finding is recorded in FINDINGS.md.
 - Chips are text (never color alone) and never leak another member's private accounts (two-user
   finance e2e privacy assertions pass).
 - No inline account form remains; summary "New account" opens the sheet.
@@ -48,12 +51,5 @@ type, visibility, opening balance). The inline create form is removed.
 ## Out of scope
 - Taxonomy (14), transaction sheet changes (12), account API changes, delete-account features
   (none exist today — do not invent).
-
-## Amendment A6 — offline truthfulness (binding)
-
-**A6. Offline truthfulness (tasks 11, 12, 13, 14).** The repo's contract: transaction create, edit, void and transfers queue durably offline and sync with idempotent replay; account, category and payee administration is online-only.
-- Tasks 13 and 14: when offline, administration actions (new, rename, archive, delete, taxonomy CRUD) are disabled with an inline explanation that a connection is required. Never queue them silently.
-
-Acceptance addendum for this task: account administration is **online-only** — when offline, New account (button + sheet Save), Rename and Archive are disabled with an inline explanation that a connection is required; nothing is queued silently and no failure surfaces later as a mystery conflict. (Contrast task 12: transactions/transfers DO queue offline.)
 
 Then update PROGRESS.md, commit, stop.
