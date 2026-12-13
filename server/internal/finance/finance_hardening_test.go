@@ -27,6 +27,14 @@ func TestAggregateDifferentialPrivateMutationsInvisibleToBob(t *testing.T) {
 	_ = bobPriv
 	_, _ = aliceCookie, aliceCSRF
 
+	// Shared vocabulary exists before the snapshot (households start
+	// with no seeded categories since 2026-12-13).
+	food, err := w.svc.CreateCategory(ctx, w.alice, CreateCategoryInput{Name: "Food & drink", Kind: KindExpense})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foodID := food.ID
+
 	paths := []string{
 		"/api/v1/finance/accounts?archived=true",
 		"/api/v1/finance/transactions?limit=200",
@@ -53,16 +61,6 @@ func TestAggregateDifferentialPrivateMutationsInvisibleToBob(t *testing.T) {
 	before := snapshot()
 
 	// Phase A: private-only mutations by Alice and Bob.
-	cats, err := w.svc.ListCategories(ctx, w.alice)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var foodID string
-	for _, c := range cats {
-		if c.Name == "Food & drink" {
-			foodID = c.ID
-		}
-	}
 	privPayee, err := w.svc.CreatePayee(ctx, w.alice, CreatePayeeInput{Name: "Alice secret shop", Scope: VisibilityPrivate})
 	if err != nil {
 		t.Fatal(err)

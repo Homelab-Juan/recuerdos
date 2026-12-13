@@ -977,49 +977,10 @@ func (s *Service) GetTransfer(ctx context.Context, p *identity.Principal, id str
 
 // --- categories / groups ---
 
-var defaultCategories = []struct{ Name, Kind string }{
-	{"Salary", KindIncome},
-	{"Other income", KindIncome},
-	{"Food & drink", KindExpense},
-	{"Groceries", KindExpense},
-	{"Housing", KindExpense},
-	{"Utilities", KindExpense},
-	{"Transport", KindExpense},
-	{"Health", KindExpense},
-	{"Entertainment", KindExpense},
-	{"Shopping", KindExpense},
-	{"Other expense", KindExpense},
-}
-
-// ListCategories seeds household defaults on first use (created_by is
-// the seeding principal; provenance only, rights are household-wide).
+// ListCategories returns the household's categories as-is. There is
+// no seeding: a new household starts with none, and deleting the
+// last one leaves the list empty (owner decision 2026-12-13).
 func (s *Service) ListCategories(ctx context.Context, p *identity.Principal) ([]Category, error) {
-	cats, err := s.store.listCategories(ctx, p.HouseholdID)
-	if err != nil {
-		return nil, err
-	}
-	if len(cats) > 0 {
-		return cats, nil
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback() //nolint:errcheck
-	now := s.now()
-	for i, d := range defaultCategories {
-		c := Category{
-			ID: newID(), HouseholdID: p.HouseholdID, Name: d.Name, Kind: d.Kind,
-			SortOrder: int64(i * 10), CreatedBy: p.UserID, UpdatedBy: p.UserID,
-			CreatedAt: now, UpdatedAt: now, Revision: 1,
-		}
-		if err := s.store.insertCategory(ctx, tx, c); err != nil {
-			return nil, err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
 	return s.store.listCategories(ctx, p.HouseholdID)
 }
 

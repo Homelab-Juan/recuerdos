@@ -307,3 +307,42 @@ func TestUpdateCategoryHTTPArchiveTriState(t *testing.T) {
 		t.Fatalf("renamed DTO: %+v", renamed)
 	}
 }
+
+// No seeded defaults (owner decision 2026-12-13): a fresh household
+// starts with zero categories, and deleting the last one leaves the
+// list empty — listing again must not resurrect defaults.
+func TestCategoriesAreNotSeededAndDoNotResurrect(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		cats, err := w.svc.ListCategories(ctx, w.alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cats) != 0 {
+			t.Fatalf("list %d: fresh household has %d categories, want 0: %+v", i, len(cats), cats)
+		}
+	}
+	cat, err := w.svc.CreateCategory(ctx, w.alice, CreateCategoryInput{Name: "Only one", Kind: KindExpense})
+	if err != nil {
+		t.Fatal(err)
+	}
+	arch, err := w.svc.UpdateCategory(ctx, w.alice, cat.ID, UpdateCategoryInput{
+		Archive: boolPtr(true), ExpectedRevision: cat.Revision,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.DeleteCategory(ctx, w.alice, cat.ID, arch.Revision); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		cats, err := w.svc.ListCategories(ctx, w.bob)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cats) != 0 {
+			t.Fatalf("list %d after deleting the only category: %d resurrected: %+v", i, len(cats), cats)
+		}
+	}
+}

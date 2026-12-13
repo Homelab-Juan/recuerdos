@@ -464,22 +464,19 @@ func TestCategoriesPayeesAndAggregateScoping(t *testing.T) {
 	shared := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Joint", Type: AccountChecking, Visibility: VisibilityShared, OpeningBalanceMinor: 0})
 	alicePriv := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Alice priv", Type: AccountSavings, Visibility: VisibilityPrivate})
 
-	cats, err := w.svc.ListCategories(ctx, w.bob)
-	if err != nil || len(cats) == 0 {
-		t.Fatalf("seeded categories: %v n=%d", err, len(cats))
+	// No seeded defaults: a fresh household starts with no categories.
+	if cats, err := w.svc.ListCategories(ctx, w.bob); err != nil || len(cats) != 0 {
+		t.Fatalf("fresh household categories: %v n=%d", err, len(cats))
 	}
-	var foodID, salaryID string
-	for _, c := range cats {
-		if c.Name == "Food & drink" {
-			foodID = c.ID
-		}
-		if c.Name == "Salary" {
-			salaryID = c.ID
-		}
+	food, err := w.svc.CreateCategory(ctx, w.alice, CreateCategoryInput{Name: "Food & drink", Kind: KindExpense})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if foodID == "" || salaryID == "" {
-		t.Fatalf("default categories missing food/salary: %+v", cats)
+	salary, err := w.svc.CreateCategory(ctx, w.alice, CreateCategoryInput{Name: "Salary", Kind: KindIncome})
+	if err != nil {
+		t.Fatal(err)
 	}
+	foodID, salaryID := food.ID, salary.ID
 	// Kind mismatch rejected.
 	if _, _, err := w.svc.CreateTransaction(ctx, w.alice, CreateTransactionInput{
 		AccountID: shared.ID, Type: TxnIncome, AmountMinor: 1000, TransactionDate: "2026-05-01",

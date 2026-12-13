@@ -710,7 +710,7 @@ paths:
         '422': { $ref: '#/components/responses/Validation' }
   /api/v1/finance/categories:
     get:
-      summary: List household categories (defaults seeded on first use; no usage metadata)
+      summary: List household categories (no seeded defaults; empty list stays empty; no usage metadata)
       operationId: listFinanceCategories
       security: [{ sessionCookie: [] }]
       responses:
