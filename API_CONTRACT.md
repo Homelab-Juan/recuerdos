@@ -151,6 +151,9 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `POST /api/v1/finance/transfers`, `GET /api/v1/finance/transfers/{id}` | M7+M8: atomic two-leg creation (positive magnitude); detail only for both-legs viewers (others `404`, byte-identical to missing); single-leg transaction DTOs omit all counterpart/association fields and show `income`/`expense`; malformed transfers fail closed (`404` on detail) |
 | `GET\|POST\|PATCH /api/v1/finance/categories`, `/category-groups`, `/payees` | M7: household-shared categories/groups (defaults seeded on first list; no usage metadata); scoped payees (private payee unusable on shared accounts); revision-checked updates, archive via `archive:true` |
 | `GET /api/v1/finance/summary?from&to` | M7: viewer-scoped balances (total/shared/own-private), period income/expense/net (transfers/openings/adjustments/voided excluded), by-category totals, recent transactions |
+| `POST /api/v1/health/measurement-events` | M10.6 (ADR 0013/0014): device-credential Bearer only (separate seam; generic byte-identical `401`); strict decode, fingerprint-before-state idempotency scoped to the resolved owner, atomic event+values+snapshot+idempotency+audit in SQLite (migration `00005`); `201`/`200 replayed` minimal ack — see §3.6 for the frozen taxonomy/precedence. No native client exists yet |
+| `POST /api/v1/health/pairing-tokens`, `POST /api/v1/health/pairing-tokens/exchange`, `GET\|DELETE /api/v1/health/device` | M10.6: session+CSRF creation of a one-time 10-minute pairing token (digest-only at rest, shown once, rate-limited); unauthenticated native exchange with an opaque UUID `deviceSlot` atomically creates/replaces the binding + credential (generic `401` on token failure; replacement revokes the old credential only on success); own-device status/revoke (no digests/refs returned) |
+| `GET /api/v1/health/measurement-events` (+`/{id}`), `GET /api/v1/health/measurements?kind=` | M10.6: session, owner-scoped in SQL, tombstoned ≡ missing (`404` byte-identical); cursor list ordered `measured_at_utc DESC, id ASC` (NULL-UTC last); detail with delivered+normalized values/provenance/snapshot-or-missing; series grouped by comparability bucket (NULL-UTC excluded + counted) |
 | `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`, non-production): list for `X-Poc-Principal` principal |
 | `POST /api/v1/poc/notes` | PoC only: idempotent create (see §1.5); `201`/`200 replayed`/`409`/`422` |
 | `GET /*` (static) | Embedded PWA + SPA fallback; unknown `/api/` ⇒ `404 not_found` |
@@ -227,8 +230,10 @@ domain/privacy/sync principles, not endpoint names or DTO shapes,
 which land in OpenAPI only with the implementing milestone.)
 
 **Health (ADR 0013 as reconciled M10.1.1; freeze resolution
-ADR 0014/M10.1.2 — proposed shapes; none implemented, no OpenAPI
-entry):** principles are Accepted per ADR 0013; the registry tables,
+ADR 0014/M10.1.2; M10.6 backend implemented — migration `00005`,
+OpenAPI entries for ingest/pairing/reads below; the native openScale
+client does not exist yet and no real-device ingestion is claimed;
+export/SSE/AI health surfaces remain unimplemented):** principles are Accepted per ADR 0013; the registry tables,
 wire encodings, validation tiers, fingerprint, and outcome taxonomy
 are now pinned Conditional-Proposed in ADR 0014 (DOMAIN_MODEL §5.2
 carries the registry/presence/snapshot tables). Remaining Open items
@@ -400,16 +405,27 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   never tombstone. Server-computed trend/summary reads follow
   AI_ARCHITECTURE §5/D8 definitions (U-52); aggregates are computed
   over the visible set only, never from the PWA-cached subset.
-- **Non-commitments after M10.1.2 (ADR 0014 D5):** OpenAPI field
-  spellings land with the implementing milestone (this section's
-  concepts/encodings are the frozen input); body-size cap, extensions
-  caps, and throttle **numbers**; pairing/issuance endpoints and UX
-  (U-41 mechanics); `measuredLocal` grammar and exact sex-encoding
-  tokens (§above); client `Float`→decimal formatter + golden vectors
-  (promotion gate, ADR 0014 D1.3); physical DDL (layer 4 NOT FROZEN);
-  export contract (U-55 rides U-26 — principle only, no endpoint
-  frozen here). Export/SSE/AI health surfaces remain
-  **unimplemented** and gated (SECURITY §8, ADR 0013 D8).
+- **M10.6 implementation record (2026-12-13):** OpenAPI spellings
+  landed with the routes (`server/internal/api/openapi.yaml`:
+  ingestion, pairing-token creation/exchange, device status/revoke,
+  event list/detail, bucketed series). Implemented constants:
+  body cap 64 KiB (413), extensions caps 8192 B / depth 8 / 128 nodes
+  (422, M10.5), pairing-token creation 5 per owner per 10 min and
+  exchange failures 10 per source IP per 10 min (both 429 +
+  `Retry-After`). Pairing flow: session + CSRF token creation
+  (`POST /api/v1/health/pairing-tokens`, one-time `hpair_` token,
+  10-minute expiry, digest-only at rest), native exchange
+  (`POST /api/v1/health/pairing-tokens/exchange` with a client-minted
+  UUID `deviceSlot`, generic 401 on every token failure, atomic
+  replacement revoking the prior credential only on success),
+  status/revoke (`GET|DELETE /api/v1/health/device`). Physical DDL
+  is frozen (ADR 0014 M10.6 addendum, migration `00005`).
+  Still open: client `Float`→decimal golden vectors from the future
+  native code path and the `measuredLocal` grammar pin with that
+  client (the server's current local layouts are the M10.5 mock
+  grammar); export contract (U-55 rides U-26 — principle only).
+  Export/SSE/AI health surfaces remain **unimplemented** and gated
+  (SECURITY §8, ADR 0013 D8).
 
 ## 4. SSE events (proposed; not implemented)
 

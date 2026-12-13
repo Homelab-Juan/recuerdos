@@ -835,6 +835,142 @@ paths:
         '200': { description: Summary, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceSummary' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/health/measurement-events:
+    post:
+      summary: Ingest one weigh-in event (device credential only, write-only)
+      operationId: createHealthMeasurementEvent
+      description: |
+        Bearer device credential on a separate seam from browser
+        sessions (session credentials here and device credentials on
+        session routes both get the byte-identical generic 401).
+        Frozen precedence: authenticate, strict decode/size,
+        fingerprint lookup, cross-principal conflict, contract gate,
+        attribution, tiered validation, atomic insert. Body is
+        authoritative for idempotency; a differing Idempotency-Key
+        header is 400. No native client exists yet (M10.6 backend;
+        the openScale client follows in its own milestone).
+      security: [{ deviceBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HealthIngestRequest' }
+      responses:
+        '201': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/HealthIngestAck' } } } }
+        '200': { description: Exact replay of a previously accepted fingerprint (Idempotent-Replay header), content: { application/json: { schema: { $ref: '#/components/schemas/HealthIngestAck' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Payload too large, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      summary: List own measurement events (session, owner-scoped in SQL)
+      operationId: listHealthMeasurementEvents
+      description: |
+        Ordered measured_at_utc DESC, id ASC with NULL-UTC rows last
+        (group ordered ingestedAt DESC, id ASC). Tombstoned events
+        are hidden. Cursor pagination: default limit 50, max 200.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Event page, content: { application/json: { schema: { $ref: '#/components/schemas/HealthEventList' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/health/measurement-events/{id}:
+    get:
+      summary: Own measurement event detail (hidden is byte-identical to missing)
+      operationId: getHealthMeasurementEvent
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Event detail, content: { application/json: { schema: { $ref: '#/components/schemas/HealthEventDetail' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/health/measurements:
+    get:
+      summary: Canonical measurement series for one kind, grouped by comparability bucket
+      operationId: listHealthMeasurements
+      description: |
+        Owner-scoped reported points only, grouped by the full
+        comparability bucket (values from different buckets are
+        never silently combined). NULL-UTC points are excluded and
+        counted in excludedNullUtcPoints. Reported-only extensions
+        never appear. Default limit 50, max 200 (most recent points;
+        truncated=true when more exist).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: kind, in: query, required: true, schema: { $ref: '#/components/schemas/HealthMetricKind' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, default: 50 } }
+      responses:
+        '200': { description: Bucketed series, content: { application/json: { schema: { $ref: '#/components/schemas/HealthSeries' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/health/pairing-tokens:
+    post:
+      summary: Create a pairing token for own Health device (session + CSRF); shown once
+      operationId: createHealthPairingToken
+      description: |
+        32 random bytes, URL-safe base64 with `hpair_` prefix,
+        10-minute expiry, single-use, digest-only at rest. Issuing a
+        new token invalidates the previous unconsumed one; it never
+        revokes an existing credential (revocation happens only when
+        the replacement exchange succeeds). Rate-limited per owner.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '201': { description: Token created (shown exactly once), content: { application/json: { schema: { $ref: '#/components/schemas/HealthPairingTokenCreated' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/health/pairing-tokens/exchange:
+    post:
+      summary: Exchange a pairing token for a device credential (native app, no session)
+      operationId: exchangeHealthPairingToken
+      description: |
+        Atomically consumes the one-time token and creates or
+        replaces the owner's active binding + credential, revoking
+        any prior credential in the same transaction. The plaintext
+        credential is returned exactly once (digest-only at rest);
+        the client stores it in platform protected storage. All
+        token failures return the byte-identical generic 401.
+        deviceSlot must be a client-minted opaque UUID label (never
+        a MAC, company ID, email, or profile-derived value).
+        Rate-limited per source IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HealthPairingExchangeRequest' }
+      responses:
+        '201': { description: Credential issued (shown exactly once), content: { application/json: { schema: { $ref: '#/components/schemas/HealthPairingExchangeResponse' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/health/device:
+    get:
+      summary: Own Health device pairing status (session)
+      operationId: getHealthDeviceStatus
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Pairing status (no digests or device refs), content: { application/json: { schema: { $ref: '#/components/schemas/HealthDeviceStatus' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    delete:
+      summary: Revoke/unmap own Health device (session + CSRF)
+      operationId: revokeHealthDevice
+      description: Revokes the active credential immediately and ends the binding; stored history stays owner-readable.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200': { description: Device revoked, content: { application/json: { schema: { $ref: '#/components/schemas/HealthRevokeResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
   securitySchemes:
     sessionCookie:
@@ -846,6 +982,14 @@ components:
         production, SameSite=Lax, Path=/, no Domain). In non-production
         local development the cookie is named `recuerdos_session`
         without Secure.
+    deviceBearer:
+      type: http
+      scheme: bearer
+      description: |
+        Per-device installation credential (`hdev_` prefix, scope:
+        the single Health ingestion POST only, write-only). Digest-
+        only at rest; separate seam from browser sessions in both
+        directions; rotation/revocation has no grace period.
   parameters:
     CsrfToken:
       name: X-CSRF-Token
@@ -1312,3 +1456,206 @@ components:
         recentTransactions: { type: array, items: { $ref: '#/components/schemas/FinanceTransaction' } }
         from: { type: string, format: date }
         to: { type: string, format: date }
+    HealthMetricKind:
+      type: string
+      enum: [weight, impedance, body_fat_percent, water_percent, muscle_percent, protein_percent, bone_mass, lean_body_mass, basal_metabolic_rate, visceral_fat_index, metabolic_age]
+    HealthMetricValueInput:
+      type: object
+      required: [kind, presenceStatus, calculationLocation, calculatorId, decoderId]
+      additionalProperties: false
+      properties:
+        kind: { $ref: '#/components/schemas/HealthMetricKind' }
+        presenceStatus: { type: string, enum: [reported, missing, unsupported, not_applicable, unreadable, sentinel_missing] }
+        value:
+          type: ['string', 'null']
+          description: Decimal string iff reported (JSON numbers are rejected); explicit null otherwise.
+        unit:
+          type: ['string', 'null']
+          description: Verbatim unit iff reported for unit-bearing kinds; null for indexes and all non-reported entries.
+        calculationLocation: { type: string, enum: [none, native_client, recuerdos_server, unknown_legacy] }
+        calculatorId: { type: string }
+        decoderId: { type: string }
+    HealthProfileSnapshotInput:
+      type: object
+      additionalProperties: false
+      properties:
+        ageYears: { type: ['integer', 'null'] }
+        sexCategory: { type: ['string', 'null'], description: 'male | female.' }
+        sexEncoding: { type: ['string', 'null'], description: bool_isMale_v1. }
+        heightValue: { type: ['string', 'null'], description: Decimal string or null (or absent). }
+        heightUnit: { type: ['string', 'null'] }
+        profileConfigStatus: { type: ['string', 'null'], description: 'user_configured | app_default_fabricated | unknown_legacy.' }
+        unitPreferencesReported: { type: ['string', 'null'] }
+        activityLevelReported: { type: ['string', 'null'] }
+        athleteModeReported: { type: ['string', 'null'] }
+    HealthIngestRequest:
+      type: object
+      required: [contractVersion, eventId, values]
+      additionalProperties: false
+      properties:
+        contractVersion: { type: string, description: '<major>.<minor>; unknown major fails closed with 422.' }
+        eventId: { type: string, format: uuid, description: Client UUID; body-authoritative idempotency key. }
+        measuredInstant: { type: ['string', 'null'], format: date-time, description: RFC 3339 UTC ending in Z. }
+        measuredLocal: { type: ['string', 'null'], description: Verbatim local date-time text, no zone/Z/offset inside it. }
+        measuredTimezone: { type: ['string', 'null'], description: IANA name or null. }
+        measuredOffsetSeconds: { type: ['integer', 'null'], minimum: -43200, maximum: 50400 }
+        clientCreatedAt: { type: ['string', 'null'], format: date-time, description: Untrusted hint; excluded from the fingerprint. }
+        deviceSlot: { type: ['string', 'null'], format: uuid, description: Opaque client label; a raw MAC is rejected. }
+        deviceClassReported: { type: ['string', 'null'] }
+        profileSnapshot:
+          anyOf: [{ $ref: '#/components/schemas/HealthProfileSnapshotInput' }, { type: 'null' }]
+        values:
+          type: array
+          description: Exactly one entry per v1 registry metric for known kinds.
+          items: { $ref: '#/components/schemas/HealthMetricValueInput' }
+        extensions:
+          description: Bounded reported-only additive subtree (max 8192 bytes); reserved attribution keys reject with 400.
+    HealthIngestAck:
+      type: object
+      required: [eventId, replayed]
+      properties:
+        eventId: { type: string, format: uuid }
+        replayed: { type: boolean }
+    HealthEventSummary:
+      type: object
+      required: [eventId, timeBasis, derivationStatus, contractVersion, provenanceEpoch, ingestedAt]
+      properties:
+        eventId: { type: string, format: uuid }
+        measuredAtUtc: { type: ['string', 'null'], format: date-time }
+        measuredLocal: { type: ['string', 'null'] }
+        measuredTimezone: { type: ['string', 'null'] }
+        measuredOffsetSeconds: { type: ['integer', 'null'] }
+        timeBasis: { type: string, enum: [instant_reported, derived_from_local] }
+        derivationStatus: { type: string, enum: [none_known, derived, dst_gap, dst_ambiguous, offset_mismatch, offset_timezone_mismatch] }
+        contractVersion: { type: string }
+        provenanceEpoch: { type: string, enum: [stamped, legacy] }
+        deviceClassReported: { type: ['string', 'null'] }
+        ingestedAt: { type: string, format: date-time }
+    HealthEventList:
+      type: object
+      required: [measurementEvents, nextCursor]
+      properties:
+        measurementEvents: { type: array, items: { $ref: '#/components/schemas/HealthEventSummary' } }
+        nextCursor: { type: ['string', 'null'] }
+    HealthMetricValueDetail:
+      type: object
+      required: [kind, valueClass, presenceStatus, normalizationVersion, calculationLocation, calculatorId, decoderId]
+      properties:
+        kind: { $ref: '#/components/schemas/HealthMetricKind' }
+        valueClass: { type: string, enum: [direct, client_calculated, vendor_formula_index] }
+        presenceStatus: { type: string }
+        value: { type: ['string', 'null'] }
+        unit: { type: ['string', 'null'] }
+        normalizedValueScaled: { type: ['integer', 'null'], format: int64 }
+        normalizedUnit: { type: ['string', 'null'] }
+        normalizationVersion: { type: string }
+        calculationLocation: { type: string }
+        calculatorId: { type: string }
+        decoderId: { type: string }
+    HealthProfileSnapshotDetail:
+      type: object
+      required: [disposition]
+      properties:
+        disposition: { type: string, enum: [complete_for_source, missing, not_applicable, partial] }
+        ageYears: { type: ['integer', 'null'] }
+        sexCategory: { type: ['string', 'null'] }
+        sexEncoding: { type: ['string', 'null'] }
+        heightValue: { type: ['string', 'null'] }
+        heightUnit: { type: ['string', 'null'] }
+        heightNormalizedMm: { type: ['integer', 'null'], format: int64 }
+        profileConfigStatus: { type: ['string', 'null'] }
+        unitPreferencesReported: { type: ['string', 'null'] }
+        activityLevelReported: { type: ['string', 'null'] }
+        athleteModeReported: { type: ['string', 'null'] }
+    HealthEventDetail:
+      allOf:
+        - $ref: '#/components/schemas/HealthEventSummary'
+        - type: object
+          required: [originSystem, acquiredVia, attributionStatus, normalizationVersion, derivationVersion, timestampDisagreement, futureAtIngest, epochSuspect, extensionsDisposition, values, snapshot, dataQualityFlags]
+          properties:
+            originSystem: { type: string }
+            acquiredVia: { type: string }
+            attributionStatus: { type: string }
+            normalizationVersion: { type: string }
+            derivationVersion: { type: string }
+            timestampDisagreement: { type: boolean }
+            futureAtIngest: { type: boolean }
+            epochSuspect: { type: boolean }
+            clientCreatedAt: { type: ['string', 'null'] }
+            extensions: { description: Bounded reported-only extensions object, or null. }
+            extensionsDisposition: { type: string, enum: ['', reported_only] }
+            values: { type: array, items: { $ref: '#/components/schemas/HealthMetricValueDetail' } }
+            snapshot: { $ref: '#/components/schemas/HealthProfileSnapshotDetail' }
+            dataQualityFlags: { type: array, items: { type: string } }
+    HealthSeriesPoint:
+      type: object
+      required: [eventId, measuredAtUtc, valueScaled, originalValue]
+      properties:
+        eventId: { type: string, format: uuid }
+        measuredAtUtc: { type: string, format: date-time }
+        valueScaled: { type: integer, format: int64 }
+        originalValue: { type: string }
+        originalUnit: { type: ['string', 'null'] }
+    HealthComparabilityBucket:
+      type: object
+      required: [valueClass, calculationLocation, calculatorId, decoderId, originSystem, normalizationVersion, provenanceEpoch, snapshotDisposition]
+      properties:
+        valueClass: { type: string }
+        calculationLocation: { type: string }
+        calculatorId: { type: string }
+        decoderId: { type: string }
+        originSystem: { type: string }
+        deviceClassReported: { type: ['string', 'null'] }
+        normalizedUnit: { type: ['string', 'null'] }
+        normalizationVersion: { type: string }
+        provenanceEpoch: { type: string }
+        snapshotDisposition: { type: string }
+    HealthBucketSeries:
+      type: object
+      required: [bucket, points]
+      properties:
+        bucket: { $ref: '#/components/schemas/HealthComparabilityBucket' }
+        points: { type: array, items: { $ref: '#/components/schemas/HealthSeriesPoint' } }
+    HealthSeries:
+      type: object
+      required: [kind, buckets, truncated, excludedNullUtcPoints]
+      properties:
+        kind: { $ref: '#/components/schemas/HealthMetricKind' }
+        canonicalUnit: { type: ['string', 'null'] }
+        buckets: { type: array, items: { $ref: '#/components/schemas/HealthBucketSeries' } }
+        truncated: { type: boolean }
+        excludedNullUtcPoints: { type: integer }
+    HealthPairingTokenCreated:
+      type: object
+      required: [id, pairingToken, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        pairingToken: { type: string, description: Shown exactly once; never recoverable afterwards. }
+        expiresAt: { type: string, format: date-time }
+    HealthPairingExchangeRequest:
+      type: object
+      required: [pairingToken, deviceSlot]
+      additionalProperties: false
+      properties:
+        pairingToken: { type: string }
+        deviceSlot: { type: string, format: uuid, description: Client-minted opaque UUIDv4 label. }
+    HealthPairingExchangeResponse:
+      type: object
+      required: [credential]
+      properties:
+        credential: { type: string, description: Long-lived device credential, returned exactly once; store in platform protected storage. }
+    HealthDeviceStatus:
+      type: object
+      required: [paired, originSystem, slotEnrolled, credentialActive]
+      properties:
+        paired: { type: boolean }
+        originSystem: { type: string }
+        slotEnrolled: { type: boolean }
+        credentialActive: { type: boolean }
+        pairedAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+    HealthRevokeResponse:
+      type: object
+      required: [paired]
+      properties:
+        paired: { type: boolean }

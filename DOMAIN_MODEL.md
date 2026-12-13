@@ -466,7 +466,7 @@ in v1**. Cross-transport dedupe is safe only via the D2 natural key.
 Phone-health imports (`belongUserHealth`) are excluded from Training v1
 at ingestion, before any storage (U-33).
 
-### 5.2 Health measurements — canonical body-composition domain (ADR 0013; no implementation yet)
+### 5.2 Health measurements — canonical body-composition domain (ADR 0013/0014; M10.6 persistent backend implemented — migration `00005`, pairing/read APIs, Settings pairing UI; native client and legacy import deferred)
 
 This subsection supersedes the pre-discovery sketch that stood here
 (single `HealthMeasurement{…, kind}` row). Evidence and synthesis:
@@ -483,10 +483,11 @@ composition (`OkOkV2Lib`). *M10.1.2 (ADR 0014):* the registry strings,
 integer scales, and hard validation bounds are now pinned
 Conditional-Proposed (§5.2.2 registry/scales, §5.2.3 snapshot
 encodings, §5.2.4 binding) — the logical canonical schema is FROZEN,
-the metric-registry contents promote to Accepted only when the U-38
-owner checks + client formatter/golden vectors land, and physical DDL
-stays NOT FROZEN. Nothing below asserts a protocol fact beyond the
-audit evidence.
+the metric registry is promoted for new-contract events only
+(ADR 0014 M10.6 gate assessment: installed-binary identity
+unverified, historical rows stay `unknown_legacy`), and physical DDL
+is frozen as health-specific tables (migration `00005`). Nothing
+below asserts a protocol fact beyond the audit evidence.
 
 **Provenance dimensions (do not conflate — ADR 0012 D2 adapted, as
 reconciled M10.1.1):** `origin_system` (acquisition ecosystem for

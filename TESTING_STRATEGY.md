@@ -169,8 +169,13 @@ the milestone that introduces the capability.
     identical payload, re-pair-to-different-owner queue refusal,
     sync-aware deletion (pre-upload vs post-ack), snapshot/
     default-profile capture. No health endpoint is enabled before
-    this gate passes; none of these tests exist yet (no health
-    code, native or server).
+    this gate passes. *M10.6 record:* the server-side suites are
+    implemented and green (SQLite GV-1…GV-6 persistence, rollback,
+    restart/replay, tombstone retention, pairing lifecycle + races,
+    both-ways auth seams, two-principal HTTP differential/hidden≡
+    missing over list/detail/series); the native-side suites remain
+    pending the openScale client milestone and block real-device
+    ingestion, not the mock-client backend.
 
 ## 3. Regression tests for known RC/PoC behaviours (must not regress silently)
 

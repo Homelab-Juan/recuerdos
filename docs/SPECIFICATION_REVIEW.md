@@ -536,6 +536,31 @@ exchanged by the native app with a client-minted UUIDv4 `deviceSlot`
 for a long-lived device credential; replacement pairing revokes the
 prior credential only on successful exchange; no grace period.
 
+## 3o. M10.6 implementation addendum (2026-12-13) — persistent Health backend (no native client)
+
+Implemented on `2.0` (gates in §3n): migration `00005` (health-specific
+bindings/credentials/pairing tokens/events/metric values/snapshots/
+idempotency; 32-byte BLOB digests; active-only partial uniques;
+indefinite idempotency retention; no purge), the atomic SQLite
+repository behind the M10.5 `Repository` seam (GV-1…GV-6 persistence,
+rollback, restart replay, tombstone retention), the pairing/credential
+services (10-minute single-use `hpair_` tokens, domain-separated
+digests, atomic replacement, strict Bearer resolution, per-owner/per-IP
+rate limits), production mounting of ingestion + exchange + session
+management + owner-scoped reads (list/detail/bucketed series), the
+minimal Settings pairing panel (transient token state only), and the
+matching OpenAPI/schemas. Two-principal HTTP integration suites prove
+hidden≡missing, both-ways auth-seam separation, cross-principal
+conflict indistinguishability, replacement/revocation immediacy, and
+NULL-UTC tail ordering. **No U-item beyond §3n is closed:** U-41
+mechanics are implemented server-side (native client pending), U-42
+cap numbers are implemented constants, U-43's `measuredLocal` grammar
+still pins with the future client, U-45 legacy import remains
+deferred, and layer 5 stays NOT FROZEN. No deployment was performed
+and no live personal measurements were accessed (synthetic vectors
+only); production migration remains gated on the backup-before-migrate
+rule (DEPLOYMENT_AND_OPERATIONS §7).
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

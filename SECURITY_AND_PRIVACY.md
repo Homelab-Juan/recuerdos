@@ -378,9 +378,13 @@ authorized mutation path and user confirmation.
   external refs, credential material, or payload hashes (a hash over
   a low-entropy measurement is a dictionary oracle). Ingest security
   rejections audit by generic class only (invalid credential /
-  unmapped / slot mismatch / unknown contract major). Normal accepted
-  ingest is recorded by the event's own provenance, not a separate
-  audit event per weigh-in. Request/route logging follows the M8
+  unmapped / slot mismatch / unknown contract major). *M10.6
+  implementation record:* an accepted ingest writes one payload-free
+  audit row (`health.measurement_event.create`, entity ID + outcome
+  only) atomically in the acceptance transaction — the M10.5/M10.6
+  atomicity contract (ADR 0014 D4) — and pairing create/exchange/
+  revoke write likewise payload-free rows; no secret, fingerprint,
+  slot digest, or measurement value ever enters an audit row. Request/route logging follows the M8
   route-pattern rule (health route patterns only, never IDs/values).
   No member-facing audit route without per-principal authorization.
 - **Health feature gate (release blocker, §10.7):** no health
