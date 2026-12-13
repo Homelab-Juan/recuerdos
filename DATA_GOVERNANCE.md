@@ -62,9 +62,12 @@ and of exports. Records without provenance do not exist in v1.
   mass kg, BMR client-reported kcal, visceral/metabolic-age unitless
   indexes. Canonical values will be integer-scaled per metric after
   exactly one recorded representation conversion at ingestion, with
-  the client-delivered value/unit retained beside them — but exact
-  scales, `Float`→decimal formatting, and rounding are **not frozen**
-  (U-39, refining U-10; the current client's kg/Ω `Float` values are
+  the client-delivered value/unit retained beside them — exact
+  scales/rounding are Conditional-Proposed-frozen (ADR 0014 D1.3:
+  ×1000/×10/×1, half-up at the normalized layer only; U-39, refining
+  U-10 whose UCUM pin is resolved), pending the client
+  `Float`→decimal formatting pin + golden vectors for promotion (the
+  current client's kg/Ω `Float` values are
   client-normalized, and its raw frame unit/divider is discarded at
   parse time). Unknown units stay explicitly unknown — never
   invented; a core kind with an unknown unit rejects the whole event,
@@ -314,7 +317,9 @@ representations, refining U-10), U-40 (origin/calculator registry
 strings), U-42 (extensions), U-43 (timestamp rules), U-44 (validation
 bounds), U-47 (snapshot encodings), U-48 (binding physical form),
 U-50 (correction overlay), U-55 (export), U-57 (idempotency retention)
-— see SPECIFICATION_REVIEW §3h for impact and the milestone each
-blocks. U-51 (payload archive) is **closed**: none in v1.
+— see SPECIFICATION_REVIEW §3i (M10.1.2/ADR 0014) for current
+dispositions; most are now Conditional-Proposed-frozen with promotion
+or implementation gates only. U-51 (payload archive) is **closed**:
+none in v1.
 None of these block authoring the finance core; each blocks its own
 feature.

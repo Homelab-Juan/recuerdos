@@ -264,12 +264,13 @@ weight + impedance + current profile (age/sex/height-cm) — never
 reported by the scale; persisted UUID per measurement; `Date()` at
 processing with no timezone stored; no slots, networking,
 credentials, outbox, or retraction; whole-file JSON with silent
-decode-failure data loss. Still unknown and not asserted: exact
-registry strings/scales (U-39/U-40), deployed-build identity, and
-real-hardware behaviour of the synthetic-test-only variants
-(owner-operated checks, U-38 narrowed). Inventing endpoint or field
-names beyond API_CONTRACT §3.6's proposed shape would fabricate a
-contract.
+decode-failure data loss. Registry strings/scales are now
+Conditional-Proposed-frozen (ADR 0014 D1; exactly one wire shape in
+API_CONTRACT §3.6 — inventing beyond it would fabricate a contract).
+Still unknown and not asserted: deployed-build identity, the pinned
+client decimal formatter/golden vectors, and real-hardware behaviour
+of the synthetic-test-only variants (owner-operated checks, U-38
+narrowed — promotion gates, ADR 0014 D5).
 
 - **Boundary:** the native app owns BLE discovery/pairing/connection,
   decoding, stable-reading detection, and local persistence. It
@@ -311,7 +312,9 @@ contract.
   verbatim local + zone + offset; UTC derived once where basis
   allows, household timezone fallback only for day attribution.
   Client-delivered value/unit retained beside exactly-one recorded
-  representation conversion (integer-scaled, U-39 not frozen);
+  representation conversion (integer-scaled; scales
+  Conditional-Proposed-frozen in ADR 0014 D1.3, promotion gated on the
+  client formatter pin + U-38 owner checks);
   unknown units never guessed; estimates bucketed by calculator
   provenance (DOMAIN_MODEL H-8). Raw BLE frames are never
   transmitted server-side; **no payload archive in v1 (U-51

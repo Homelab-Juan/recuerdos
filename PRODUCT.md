@@ -98,8 +98,10 @@ defined in [DOMAIN_MODEL.md](DOMAIN_MODEL.md), implementation sequenced in
   versioned ingestion contract — the PWA provides history/
   visualization and never performs Bluetooth
   ([ADR 0013](docs/decisions/0013-canonical-health-domain-and-body-composition-architecture.md);
-  architecture established M10.1, reconciled M10.1.1, no
-  implementation yet).
+  architecture established M10.1, reconciled M10.1.1, schema freeze
+  resolved M10.1.2 ([ADR 0014](docs/decisions/0014-health-schema-freeze-resolution.md):
+  canonical schema + API FROZEN, registry CONDITIONAL, DB/iOS payload
+  NOT FROZEN), no implementation yet).
 - AI-assisted analysis/interaction over finance, then workouts/health
   ([AI_ARCHITECTURE.md](AI_ARCHITECTURE.md)); local-browser, local-homelab and
   external providers behind one adapter contract.

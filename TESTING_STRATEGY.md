@@ -157,7 +157,10 @@ the milestone that introduces the capability.
     for the native outbox, and bucket-integrity negatives (no
     aggregate ever mixes providers/calculators/classes or
     `unknown_legacy` rows; server never recalculates
-    client-calculated values). **Native-side suites required before
+    client-calculated values; ADR 0014 frozen-corpus fixtures:
+    scale/rounding + presence-matrix golden vectors, fingerprint
+    vectors incl. `"72.0" ≠ "72.00"`, DST/NULL-UTC ordering, NULL-slot
+    uniqueness). **Native-side suites required before
     real-device ingestion (M10.1.1 audit):** once-per-scan latch
     (duplicate final frames incl. restart-scan and always-final
     variants mint once), corrupt-`measurements.json` quarantine

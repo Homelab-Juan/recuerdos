@@ -9,8 +9,10 @@ Workout material below carries **Accepted principles** (ADR 0012
 D1–D4/D6–D8) with the GMVoice transport conditional-Proposed (D5);
 health material carries **Accepted principles** (ADR 0013 D1–D4/
 D6–D8, as reconciled M10.1.1) with audited native-app facts settled
-and exact registry/scale strings Conditional-Proposed (U-38 narrowed,
-U-39/U-40/U-43/U-44/U-47/U-48 still block schema freeze);
+and registry/scale/validation tables Conditional-Proposed-frozen
+(ADR 0014/M10.1.2: logical canonical schema FROZEN; registry promotion
+gated on U-38 owner checks + formatter/golden vectors; U-48 physical
+DDL still open);
 AI material remains **Proposed**. Where this
 document says *Unresolved*, SPECIFICATION_REVIEW tracks the question;
 M7 closed U-1/U-2/U-5/U-6/U-7 and deferred U-3 (ADR 0009).

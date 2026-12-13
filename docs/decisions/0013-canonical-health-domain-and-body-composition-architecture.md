@@ -709,7 +709,7 @@ freeze (S) / API freeze (A) / implementation only (I):
 | Item | State after M10.1.1 |
 |---|---|
 | U-38 native-app evidence audit | **Narrowed, not closed** — source facts in discovery §12; owner-operated checks remain (actual `measurements.json` volume/variant mix, deployed-build = audited source, real-hardware V20/V11/VF0 behaviour). Blocks S+A until those close |
-| U-39 Canonical representation (integer scales, rounding, UCUM pin; refines U-10) | **Open — blocks S** (units/resolutions now evidenced; scales/`Float` formatting not frozen) |
+| U-39 Canonical representation (integer scales, rounding, UCUM pin; refines U-10) | **Open — blocks S** (units/resolutions now evidenced; scales/`Float` formatting not frozen) *(M10.1.2: Conditional-Proposed-frozen in ADR 0014 D1; UCUM pin resolved)* |
 | U-40 `origin_system` naming / version ownership | Semantics settled (per-value calculation location + calculator/decoder IDs, D2); exact registry strings Conditional-Proposed — **blocks S+A** |
 | U-41 Binding pairing proof + credential lifecycle mechanics (requirement Accepted in D3) | Open — blocks A+I |
 | U-42 Contract-version/extensions disposition | Open — blocks A |

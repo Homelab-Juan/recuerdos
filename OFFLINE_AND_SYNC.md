@@ -365,11 +365,13 @@ never be reused unchanged — §12 precedent):
   background `URLSession`) only where the OS grants them — the
   guarantee is **no loss, never timely background delivery**
   (force-quit disables background work; verification U-57). Retry
-  classification mirrors §5/ADR 0011 D6 (transient: network/408/
-  429/5xx; permanent: 400/401/409/422/413 → visible parked entry
-  with generic class, explicit owner discard, never silent drop
-  or silent re-mint of a UUID). A `401` (revoked credential) pauses
-  until re-pairing **the same owner**; per-entry owner fingerprints
+  classification mirrors §5/ADR 0011 D6 as frozen for health in
+  ADR 0014 D4 (transient: network/408/429/5xx; permanent-park:
+  400/409/422/413 and any other 4xx → visible parked entry with
+  generic class, explicit owner discard, never silent drop or silent
+  re-mint of a UUID). A `401` (revoked credential) is a distinct
+  pause-until-repair state — not permanent-park — pausing until
+  re-pairing **the same owner**; per-entry owner fingerprints
   structurally forbid cross-principal delivery (§7 rule) — a device
   re-paired to a different user never delivers the old queue.
   Upload time never becomes measurement time. New events carry the
