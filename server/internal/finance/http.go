@@ -242,7 +242,10 @@ type categoryDTO struct {
 	Name       string  `json:"name"`
 	Kind       string  `json:"kind"`
 	SortOrder  int64   `json:"sortOrder"`
-	ArchivedAt *string `json:"archivedAt,omitempty"`
+	// Not omitempty: an absent archivedAt key does not clear a stale
+	// value in the client's persisted-collection merge on unarchive;
+	// an explicit null does.
+	ArchivedAt *string `json:"archivedAt"`
 	CreatedBy  string  `json:"createdBy"`
 	CreatedAt  string  `json:"createdAt"`
 	UpdatedAt  string  `json:"updatedAt"`

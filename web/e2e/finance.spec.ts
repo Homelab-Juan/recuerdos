@@ -20,7 +20,7 @@ async function loginUI(page: Page, login: string, pw: string) {
   await page.getByTestId('login-password').fill(pw);
   await page.getByTestId('login-btn').click();
   await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('finance-offline-note')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 
 async function logoutUI(page: Page) {
@@ -161,7 +161,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await bob.getByTestId('invite-password').fill(MEMBER_PW);
     await bob.getByTestId('invite-accept-btn').click();
     await expect(bob.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
-    await expect(bob.getByTestId('finance-offline-note')).toBeVisible({ timeout: 15_000 });
+    await expect(bob.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 
     await expect(bob.getByTestId('account-list')).toContainText('Joint checking', { timeout: 15_000 });
     await expect(bob.locator('body')).not.toContainText('Owner secret savings');
@@ -453,6 +453,45 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await expect(
       page.locator('[data-testid="account-item"]', { hasText: 'Old cash tin' }),
     ).toContainText('Archived');
+  });
+
+  await test.step('category rename, re-kind, archive and unarchive', async () => {
+    await page.getByLabel('New category').fill('Temporary cat');
+    await page.getByRole('button', { name: 'Add category' }).click();
+    await expect(page.getByTestId('finance-notice')).toContainText('Category created.', { timeout: 15_000 });
+    const row = page.locator('[data-testid="category-item"]', { hasText: 'Temporary cat' });
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.getByRole('button', { name: 'Edit' }).click();
+    await expect(page.getByTestId('edit-category-name')).toBeVisible();
+    await page.getByTestId('edit-category-name').fill('Renamed cat');
+    await pickSelect(page, 'edit-category-kind', 'Both');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByTestId('finance-notice')).toContainText('Category updated.', { timeout: 15_000 });
+    const renamed = page.locator('[data-testid="category-item"]', { hasText: 'Renamed cat' });
+    await expect(renamed).toContainText('both');
+    await renamed.getByRole('button', { name: 'Archive' }).click();
+    await expect(page.getByTestId('finance-notice')).toContainText('Category archived.', { timeout: 15_000 });
+    await expect(renamed).toContainText('Archived');
+    await renamed.getByRole('button', { name: 'Unarchive' }).click();
+    await expect(page.getByTestId('finance-notice')).toContainText('Category unarchived.', { timeout: 15_000 });
+    // Server confirms the unarchive immediately; the persisted
+    // collection merge (archivedAt string -> absent) may lag.
+    const serverCat = await page.evaluate(async () => {
+      const cats = (await (await fetch('/api/v1/finance/categories')).json()) as {
+        categories: Array<{ name: string; archivedAt?: string | null }>;
+      };
+      return cats.categories.find((c) => c.name === 'Renamed cat');
+    });
+    expect(serverCat?.archivedAt ?? null).toBeNull();
+    await expect(renamed).not.toContainText('Archived', { timeout: 20_000 });
+  });
+
+  await test.step('settings tab shows sync status', async () => {
+    await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+    await expect(page.getByTestId('settings-panel')).toBeVisible();
+    await expect(page.getByTestId('settings-pending')).toContainText('0 queued', { timeout: 15_000 });
+    await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+    await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
   });
 
   await test.step('logout + re-login isolation for bob', async () => {

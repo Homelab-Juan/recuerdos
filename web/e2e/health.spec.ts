@@ -24,7 +24,7 @@ async function loginUI(page: Page) {
   await page.getByTestId('login-password').fill(OWNER_PW);
   await page.getByTestId('login-btn').click();
   await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('finance-offline-note')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 
 async function openHealth(page: Page) {
@@ -275,7 +275,7 @@ test('health dashboard: empty → paired → weight-only → composition → his
 
   await test.step('Finance is unaffected and Health survives the round trip', async () => {
     await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
-    await expect(page.getByTestId('finance-offline-note')).toBeVisible();
+    await expect(page.getByTestId('finance-panel')).toBeVisible();
     await openHealth(page);
     await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');
   });

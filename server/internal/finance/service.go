@@ -222,7 +222,7 @@ func (s *Service) UpdateAccount(ctx context.Context, p *identity.Principal, id s
 		return Account{}, err
 	}
 	if n == 0 {
-		return Account{}, s.conflictOrNotFoundAccount(ctx, p, id)
+		return Account{}, s.conflictOrNotFoundAccount(ctx, tx, p, id)
 	}
 	if err := s.auditTx(ctx, tx, p, EventAccountUpdated, id, cur.Visibility); err != nil {
 		return Account{}, err
@@ -260,7 +260,7 @@ func (s *Service) ArchiveAccount(ctx context.Context, p *identity.Principal, id 
 		return Account{}, err
 	}
 	if n == 0 {
-		return Account{}, s.conflictOrNotFoundAccount(ctx, p, id)
+		return Account{}, s.conflictOrNotFoundAccount(ctx, tx, p, id)
 	}
 	if err := s.auditTx(ctx, tx, p, EventAccountArchived, id, cur.Visibility); err != nil {
 		return Account{}, err
@@ -272,8 +272,8 @@ func (s *Service) ArchiveAccount(ctx context.Context, p *identity.Principal, id 
 	return next, nil
 }
 
-func (s *Service) conflictOrNotFoundAccount(ctx context.Context, p *identity.Principal, id string) error {
-	cur, err := s.store.accountByID(ctx, s.db, p.HouseholdID, p.UserID, id)
+func (s *Service) conflictOrNotFoundAccount(ctx context.Context, ex executor, p *identity.Principal, id string) error {
+	cur, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, id)
 	if err != nil {
 		return ErrNotFound
 	}
@@ -1071,7 +1071,7 @@ type UpdateCategoryInput struct {
 	Kind             *string `json:"kind"`
 	GroupID          *string `json:"groupId"`
 	SortOrder        *int64  `json:"sortOrder"`
-	Archive          bool    `json:"archive"`
+	Archive          *bool   `json:"archive"`
 	ExpectedRevision int64   `json:"expectedRevision"`
 }
 
@@ -1109,11 +1109,20 @@ func (s *Service) UpdateCategory(ctx context.Context, p *identity.Principal, id 
 		next.SortOrder = *in.SortOrder
 	}
 	now := s.now()
-	if in.Archive {
-		if cur.ArchivedAt != nil {
-			return Category{}, ErrInvalidState
+	// archive is tri-state: omitted leaves the archived state untouched,
+	// true archives, false unarchives.
+	if in.Archive != nil {
+		if *in.Archive {
+			if cur.ArchivedAt != nil {
+				return Category{}, ErrInvalidState
+			}
+			next.ArchivedAt = &now
+		} else {
+			if cur.ArchivedAt == nil {
+				return Category{}, ErrInvalidState
+			}
+			next.ArchivedAt = nil
 		}
-		next.ArchivedAt = &now
 	}
 	next.UpdatedBy = p.UserID
 	next.UpdatedAt = now
@@ -1127,7 +1136,7 @@ func (s *Service) UpdateCategory(ctx context.Context, p *identity.Principal, id 
 		return Category{}, err
 	}
 	if n == 0 {
-		reloaded, rerr := s.store.categoryByID(ctx, s.db, p.HouseholdID, id)
+		reloaded, rerr := s.store.categoryByID(ctx, tx, p.HouseholdID, id)
 		if rerr != nil {
 			return Category{}, ErrNotFound
 		}
@@ -1224,7 +1233,7 @@ func (s *Service) UpdateCategoryGroup(ctx context.Context, p *identity.Principal
 		return CategoryGroup{}, err
 	}
 	if n == 0 {
-		reloaded, rerr := s.store.groupByID(ctx, s.db, p.HouseholdID, id)
+		reloaded, rerr := s.store.groupByID(ctx, tx, p.HouseholdID, id)
 		if rerr != nil {
 			return CategoryGroup{}, ErrNotFound
 		}
@@ -1329,7 +1338,7 @@ func (s *Service) UpdatePayee(ctx context.Context, p *identity.Principal, id str
 		return Payee{}, err
 	}
 	if n == 0 {
-		reloaded, rerr := s.store.payeeByID(ctx, s.db, p.HouseholdID, p.UserID, id)
+		reloaded, rerr := s.store.payeeByID(ctx, tx, p.HouseholdID, p.UserID, id)
 		if rerr != nil {
 			return Payee{}, ErrNotFound
 		}

@@ -741,7 +741,7 @@ paths:
         '422': { $ref: '#/components/responses/Validation' }
   /api/v1/finance/categories/{id}:
     patch:
-      summary: Update/archive a category (expectedRevision required)
+      summary: Update/archive/unarchive a category (expectedRevision required)
       operationId: updateFinanceCategory
       security: [{ sessionCookie: [] }]
       parameters:
@@ -1415,7 +1415,7 @@ components:
         kind: { type: string, enum: [income, expense, both] }
         groupId: { type: ['string', 'null'] }
         sortOrder: { type: integer }
-        archive: { type: boolean, default: false }
+        archive: { type: boolean, description: 'Tri-state: true archives, false unarchives, omitted leaves the archived state unchanged.' }
         expectedRevision: { type: integer, minimum: 1 }
     FinancePayee:
       type: object

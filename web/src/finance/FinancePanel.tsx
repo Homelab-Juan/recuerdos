@@ -47,6 +47,7 @@ import {
   FinanceQueueUnavailableError,
   type FinanceDiagnostics,
   type FinanceRuntime,
+  type FinanceSyncStatus,
   type QueuedFinanceOp,
 } from './store';
 import { KIND_LABELS, type FinanceFailureRecord, type FinancePendingOp } from './outbox';
@@ -311,6 +312,7 @@ export default function FinancePanel(props: {
   scope: PrincipalScope;
   onSessionExpired: (reason: string) => void;
   onRuntimeReady?: (runtime: FinanceRuntime | null) => void;
+  onSyncStatus?: (status: FinanceSyncStatus | null) => void;
 }) {
   const [runtime, setRuntime] = useState<FinanceRuntime | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
@@ -353,13 +355,25 @@ export default function FinancePanel(props: {
 
   // Diagnostics/pending poll (PoC pattern): background timers are
   // throttled, so also refresh immediately on foreground return.
+  // The sync snapshot is reported to the shell (household card +
+  // Settings tab); Finance itself shows no status chrome.
+  const onSyncStatus = props.onSyncStatus;
   useEffect(() => {
     if (!runtime) return;
     let cancelled = false;
     const tick = async () => {
-      setDiag(runtime.diagnostics());
+      const d = runtime.diagnostics();
+      setDiag(d);
       const ops = await runtime.refreshPending().catch(() => []);
-      if (!cancelled) setPendingOps(ops);
+      if (!cancelled) {
+        setPendingOps(ops);
+        onSyncStatus?.({
+          online: d.online,
+          queued: ops.length,
+          syncInAnotherTab: !d.isOfflineEnabled && d.outboxReady,
+          storageWarning: runtime.queueUnavailableReason(),
+        });
+      }
     };
     void tick();
     const id = window.setInterval(() => void tick(), 500);
@@ -371,8 +385,9 @@ export default function FinancePanel(props: {
       cancelled = true;
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisible);
+      onSyncStatus?.(null);
     };
-  }, [runtime]);
+  }, [runtime, onSyncStatus]);
 
   useEffect(() => {
     if (!runtime) return;
@@ -487,28 +502,11 @@ export default function FinancePanel(props: {
 
   const queueBlockReason = panelCtx.runtime.queueUnavailableReason();
   return (
-    <Stack gap="md">
-      <Alert color="blue" data-testid="finance-offline-note">
-        Transactions and transfers are saved on this device first and sync when connected.
-        Account, category and payee changes need a connection.
-      </Alert>
+    <Stack gap="md" data-testid="finance-panel">
       {queueBlockReason && (
         <Alert color="yellow" data-testid="finance-storage-warning">
           {queueBlockReason}
         </Alert>
-      )}
-      {diag && (
-        <Group gap="xs" data-testid="finance-sync-status">
-          <Badge color={diag.online ? 'green' : 'red'} data-testid="finance-connectivity">
-            {diag.online ? 'online' : 'offline'}
-          </Badge>
-          <Badge color="gray" data-testid="finance-pending">
-            {pendingOps.length} queued on this device
-          </Badge>
-          {!diag.isOfflineEnabled && diag.outboxReady && (
-            <Badge color="orange">sync handled by another tab</Badge>
-          )}
-        </Group>
       )}
       {failures.map((f) => (
         <ConflictCard key={f.id} ctx={panelCtx} failure={f} />
@@ -1209,11 +1207,6 @@ function TransferSection({ ctx }: { ctx: PanelCtx }) {
     <Card withBorder padding="md">
       <Stack gap="sm">
         <Text fw={600}>Transfer between accounts</Text>
-        <Alert color="yellow">
-          If a shared account is involved, the other household member will see that
-          shared-account movement (amount and date) but not a private destination or
-          source. Avoid identifying details in the description.
-        </Alert>
         <Group grow align="flex-end">
           <Select label="From" value={fromId ?? accounts[0]?.id ?? null} onChange={setFromId} data-testid="transfer-from" data={options} placeholder="Source" />
           <Select label="To" value={toId ?? accounts[1]?.id ?? null} onChange={setToId} data-testid="transfer-to" data={options} placeholder="Destination" />
@@ -1237,42 +1230,111 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
 
   const [catName, setCatName] = useState('');
   const [catKind, setCatKind] = useState<string>('expense');
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState('');
+  const [editCatKind, setEditCatKind] = useState<string>('expense');
   const [payeeName, setPayeeName] = useState('');
   const [payeeScope, setPayeeScope] = useState<string>('shared');
+
+  const kindOptions = [
+    { value: 'expense', label: 'Expense' },
+    { value: 'income', label: 'Income' },
+    { value: 'both', label: 'Both' },
+  ];
 
   return (
     <SimpleGrid cols={2}>
       <Card withBorder padding="md">
         <Stack gap="xs">
           <Text fw={600}>Categories</Text>
-          {categories.map((c) => (
-            <Group key={c.id} justify="space-between">
-              <Group gap="xs">
-                <Text size="sm">{c.name}</Text>
-                <Badge size="xs" variant="light">{c.kind}</Badge>
-                {c.archivedAt && <Badge size="xs" color="gray">Archived</Badge>}
+          {categories.map((c) =>
+            editingCatId === c.id ? (
+              <Stack key={c.id} gap="xs" data-testid="category-item">
+                <TextInput
+                  size="xs"
+                  value={editCatName}
+                  onChange={(e) => setEditCatName(e.currentTarget.value)}
+                  aria-label="Category name"
+                  data-testid="edit-category-name"
+                />
+                <Select
+                  size="xs"
+                  value={editCatKind}
+                  onChange={(v) => setEditCatKind(v ?? 'expense')}
+                  data={kindOptions}
+                  aria-label="Category kind"
+                  data-testid="edit-category-kind"
+                />
+                <Group gap="xs">
+                  <Button
+                    size="compact-sm"
+                    disabled={!editCatName.trim()}
+                    onClick={() =>
+                      void run(
+                        ctx,
+                        () =>
+                          updateCategory(c.id, {
+                            name: editCatName.trim(),
+                            kind: editCatKind as FinanceCategory['kind'],
+                            expectedRevision: c.revision,
+                          }),
+                        'Category updated.',
+                      ).then((ok) => ok && setEditingCatId(null))
+                    }
+                  >
+                    Save
+                  </Button>
+                  <Button size="compact-sm" variant="subtle" onClick={() => setEditingCatId(null)}>
+                    Cancel
+                  </Button>
+                </Group>
+              </Stack>
+            ) : (
+              <Group key={c.id} justify="space-between" data-testid="category-item">
+                <Group gap="xs">
+                  <Text size="sm">{c.name}</Text>
+                  <Badge size="xs" variant="light">{c.kind}</Badge>
+                  {c.archivedAt && <Badge size="xs" color="gray">Archived</Badge>}
+                </Group>
+                <Group gap="xs">
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    onClick={() => {
+                      setEditingCatId(c.id);
+                      setEditCatName(c.name);
+                      setEditCatKind(c.kind);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  {c.archivedAt ? (
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      onClick={() => void run(ctx, () => updateCategory(c.id, { archive: false, expectedRevision: c.revision }), 'Category unarchived.')}
+                    >
+                      Unarchive
+                    </Button>
+                  ) : (
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      onClick={() => void run(ctx, () => updateCategory(c.id, { archive: true, expectedRevision: c.revision }), 'Category archived.')}
+                    >
+                      Archive
+                    </Button>
+                  )}
+                </Group>
               </Group>
-              {!c.archivedAt && (
-                <Button
-                  size="compact-xs"
-                  variant="subtle"
-                  onClick={() => void run(ctx, () => updateCategory(c.id, { archive: true, expectedRevision: c.revision }), 'Category archived.')}
-                >
-                  Archive
-                </Button>
-              )}
-            </Group>
-          ))}
+            ),
+          )}
           <TextInput label="New category" value={catName} onChange={(e) => setCatName(e.currentTarget.value)} />
           <Select
             label="Kind"
             value={catKind}
             onChange={(v) => setCatKind(v ?? 'expense')}
-            data={[
-              { value: 'expense', label: 'Expense' },
-              { value: 'income', label: 'Income' },
-              { value: 'both', label: 'Both' },
-            ]}
+            data={kindOptions}
           />
           <Button
             disabled={!catName.trim()}

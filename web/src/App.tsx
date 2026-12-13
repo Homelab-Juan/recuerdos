@@ -26,7 +26,7 @@ import { HouseholdPanel } from './auth/HouseholdPanel';
 import { scopedNamespace } from './auth/scoped';
 import { HealthPanel } from './health/HealthPanel';
 import FinancePanel from './finance/FinancePanel';
-import type { FinanceRuntime } from './finance/store';
+import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
 // The PoC panel is only ever MOUNTED in non-production POC_DEV_MODE.
 // It stays in the main bundle (not a lazy chunk): the slice-2 service
@@ -100,6 +100,43 @@ function HealthCard() {
           </Text>
         )}
         {health.kind === 'loading' && (
+          <Text size="sm" c="dimmed">
+            Checking…
+          </Text>
+        )}
+      </Stack>
+    </Card>
+  );
+}
+
+function SettingsCard({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) {
+  return (
+    <Card withBorder padding="md" data-testid="settings-panel">
+      <Stack gap="sm">
+        <Text fw={600}>Settings</Text>
+        <Text fw={600} size="sm">
+          This device
+        </Text>
+        {syncStatus ? (
+          <>
+            <Group gap="xs" data-testid="settings-sync-status">
+              <Badge color={syncStatus.online ? 'green' : 'red'} data-testid="settings-connectivity">
+                {syncStatus.online ? 'online' : 'offline'}
+              </Badge>
+              <Badge color="gray" data-testid="settings-pending">
+                {syncStatus.queued} queued on this device
+              </Badge>
+              {syncStatus.syncInAnotherTab && (
+                <Badge color="orange">sync handled by another tab</Badge>
+              )}
+            </Group>
+            {syncStatus.storageWarning && (
+              <Alert color="yellow" data-testid="settings-storage-warning">
+                {syncStatus.storageWarning}
+              </Alert>
+            )}
+          </>
+        ) : (
           <Text size="sm" c="dimmed">
             Checking…
           </Text>
@@ -211,7 +248,13 @@ export default function App() {
   // default view; Health is a dedicated experience. FinancePanel
   // remains MOUNTED (hidden) while Health is shown so its offline
   // runtime and the logout-with-pending gate keep working.
-  const [view, setView] = useState<'finance' | 'health'>('finance');
+  const [view, setView] = useState<'finance' | 'health' | 'settings'>('finance');
+  // Finance sync snapshot (online/queued) reported by FinancePanel;
+  // rendered in the household card and the Settings tab, not in Finance.
+  const [syncStatus, setSyncStatus] = useState<FinanceSyncStatus | null>(null);
+  const onSyncStatus = useCallback((s: FinanceSyncStatus | null) => {
+    setSyncStatus(s);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -293,6 +336,7 @@ export default function App() {
     clearCsrfToken();
     clearScope();
     setSession(null);
+    setSyncStatus(null);
     setView('finance');
     setNotice(reason);
     setMode('login');
@@ -469,19 +513,20 @@ export default function App() {
         </Group>
       </AppShell.Header>
       <AppShell.Main>
-        <Container size={view === 'health' ? 'md' : 'sm'}>
+        <Container size={view === 'finance' ? 'sm' : 'md'}>
           <Stack gap="md">
-            <HouseholdPanel session={session} onSessionExpired={onSessionExpired} />
+            <HouseholdPanel session={session} onSessionExpired={onSessionExpired} syncStatus={syncStatus} />
             <SegmentedControl
               aria-label="Primary navigation"
               data-testid="app-nav"
               value={view}
               onChange={(v) => {
-                if (v === 'health' || v === 'finance') setView(v);
+                if (v === 'health' || v === 'finance' || v === 'settings') setView(v);
               }}
               data={[
                 { value: 'finance', label: 'Finance' },
                 { value: 'health', label: 'Health' },
+                { value: 'settings', label: 'Settings' },
               ]}
             />
             {principalScope && (
@@ -491,12 +536,14 @@ export default function App() {
                   scope={principalScope}
                   onSessionExpired={onSessionExpired}
                   onRuntimeReady={onFinanceRuntimeReady}
+                  onSyncStatus={onSyncStatus}
                 />
               </div>
             )}
             {view === 'health' && (
               <HealthPanel key={principalKey} onSessionExpired={onSessionExpired} />
             )}
+            {view === 'settings' && <SettingsCard syncStatus={syncStatus} />}
           </Stack>
         </Container>
       </AppShell.Main>

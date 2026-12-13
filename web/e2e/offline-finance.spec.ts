@@ -17,14 +17,14 @@ const uniq = (label: string) => `${label}-${Date.now()}-${Math.floor(Math.random
 
 async function ensureLoggedIn(page: Page, login: string, pw: string) {
   await page.goto('/');
-  const either = page.getByTestId('login-name').or(page.getByTestId('finance-offline-note'));
+  const either = page.getByTestId('login-name').or(page.getByTestId('finance-panel'));
   await expect(either).toBeVisible({ timeout: 15_000 });
   if (await page.getByTestId('login-name').isVisible()) {
     await page.getByTestId('login-name').fill(login);
     await page.getByTestId('login-password').fill(pw);
     await page.getByTestId('login-btn').click();
   }
-  await expect(page.getByTestId('finance-offline-note')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 
 async function createAccountUI(page: Page, name: string, visibility: 'shared' | 'private', opening?: string) {
@@ -118,7 +118,7 @@ test('offline create survives restart and delivers exactly once', async ({ page,
     await mp.getByTestId('invite-login').fill(MEMBER);
     await mp.getByTestId('invite-password').fill(MEMBER_PW);
     await mp.getByTestId('invite-accept-btn').click();
-    await expect(mp.getByTestId('finance-offline-note')).toBeVisible({ timeout: 15_000 });
+    await expect(mp.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
     await memberCtx.close();
   });
 
@@ -162,7 +162,7 @@ test('offline create survives restart and delivers exactly once', async ({ page,
   // page offline. The offline shell restore must show queued rows.
   await page.close();
   await page2.reload();
-  await expect(page2.getByTestId('finance-offline-note')).toBeVisible({ timeout: 15_000 });
+  await expect(page2.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
   await expect(page2.locator('[data-testid="txn-item"]', { hasText: descA })).toBeVisible({ timeout: 30_000 });
   await expect(page2.locator('[data-testid="txn-item"]', { hasText: descB })).toBeVisible({ timeout: 15_000 });
   await expectPending(page2, 2);
@@ -466,7 +466,7 @@ test('principal isolation and logout policy', async ({ page, context, browser })
   const modal = page.getByTestId('logout-pending-modal');
   await expect(modal.getByTestId('logout-sync-now')).toBeVisible({ timeout: 15_000 });
   await modal.getByTestId('logout-sync-now').click();
-  await expect(page.getByTestId('finance-offline-note')).toBeVisible(); // still logged in
+  await expect(page.getByTestId('finance-panel')).toBeVisible(); // still logged in
   await page.unrouteAll({ behavior: 'wait' });
   await expectDelivered(page, descBlocked);
 
