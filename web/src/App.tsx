@@ -35,6 +35,7 @@ import { GlobalSettingsPage } from './settings/GlobalSettingsPage';
 import { scopedNamespace } from './auth/scoped';
 import { HealthPanel } from './health/HealthPanel';
 import { HealthSummaryPage } from './health/pages/HealthSummaryPage';
+import { HealthTrendsPage } from './health/pages/HealthTrendsPage';
 import { HealthDataProvider } from './health/HealthDataProvider';
 
 import { FinanceSettingsPage } from './finance/pages/FinanceSettingsPage';
@@ -578,6 +579,8 @@ export default function App() {
                     onSessionExpired={onSessionExpired}
                     onOpenSettings={() => navigate('/settings')}
                   />
+                ) : routeMatch.section.key === 'trends' ? (
+                  <HealthTrendsPage key={principalKey} />
                 ) : (
                   <HealthPanel
                     key={principalKey}

@@ -247,15 +247,13 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     await page.getByTestId('health-trend-range').locator('label', { hasText: 'All' }).click();
     await expect(page.getByTestId('trend-point')).toHaveCount(25);
 
-    // Merged trend: selecting a composition metric re-charts that series.
-    await page.getByTestId('health-trend-select').click();
-    await page.getByRole('option', { name: 'Body fat' }).click();
+    // Merged trend: selecting a composition metric chip re-charts that series.
+    await page.getByTestId('health-trend-chip-body_fat_percent').click();
     await expect(page.getByTestId('trend-point')).toHaveCount(21);
     const firstPointLabel = await page.getByTestId('trend-point').first().getAttribute('aria-label');
     expect(firstPointLabel).toContain('Body fat');
     // Back to weight for the detail step.
-    await page.getByTestId('health-trend-select').click();
-    await page.getByRole('option', { name: 'Weight', exact: true }).click();
+    await page.getByTestId('health-trend-chip-weight').click();
     await expect(page.getByTestId('trend-point')).toHaveCount(25);
 
     // Measurement lists are gone (graphs + latest card carry the data).
@@ -264,6 +262,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
   });
 
   await test.step('detail: values, human provenance, recorded local time — no secrets', async () => {
+    await page.getByTestId('domain-nav-health-summary').click();
     await page.getByTestId('health-latest-view-btn').click();
     const detail = page.getByTestId('health-detail');
     await expect(detail).toBeVisible({ timeout: 15_000 });

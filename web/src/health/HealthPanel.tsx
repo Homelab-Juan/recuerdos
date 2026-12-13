@@ -17,8 +17,6 @@ import {
   Card,
   Group,
   Loader,
-  SegmentedControl,
-  Select,
   SimpleGrid,
   Stack,
   Text,
@@ -48,14 +46,9 @@ import {
   type MetricDef,
   type MetricKind,
 } from './metrics';
-import {
-  RANGE_OPTIONS,
-  countPoints,
-  latestPoint,
-  type RangeKey,
-} from './series';
+import { latestPoint } from './series';
 import { describeMeasurementTime, formatDateInViewerZone, formatInstantInViewerZone } from './time';
-import { TrendChart } from './TrendChart';
+import { useRoute } from '../shell/router';
 
 // ALL_KINDS, is401, errMessage, eventValue now live in
 // HealthDataProvider (task 04) and are imported above.
@@ -367,7 +360,7 @@ export function HealthPanel({
     trendKind,
     setTrendKind,
   } = useHealthDataContext();
-  const [trendRange, setTrendRange] = useState<RangeKey>('90d');
+  const { navigate } = useRoute();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MeasurementEventDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -404,13 +397,10 @@ export function HealthPanel({
     if (selectedId) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [selectedId, detailLoading]);
 
-  // Merged trend: weight is always selectable; a composition kind is
-  // selectable while it has timestamped data, else fall back to weight.
+  // Trend selection highlight only (the chart itself lives on the
+  // Trends page since task 16).
   const effectiveTrendKind: MetricKind =
     trendKind === 'weight' || compKindsWithData.includes(trendKind) ? trendKind : 'weight';
-  const trendSeries = effectiveTrendKind === 'weight' ? weightSeries : (compSeries[effectiveTrendKind] ?? null);
-  const trendDef = METRIC_REGISTRY[effectiveTrendKind];
-  const trendAnchorMs = trendSeries ? (latestPoint(trendSeries.buckets)?.atMs ?? null) : null;
 
   if (loading && !ready) {
     return (
@@ -610,7 +600,7 @@ export function HealthPanel({
                               variant={active ? 'light' : 'subtle'}
                               aria-label={`Show ${def.label} trend`}
                               aria-pressed={active}
-                              onClick={() => setTrendKind(kind)}
+                              onClick={() => { setTrendKind(kind); navigate('/health/trends'); }}
                             >
                               {active ? 'Showing trend' : 'Show trend'}
                             </Button>
@@ -634,7 +624,7 @@ export function HealthPanel({
                           color={effectiveTrendKind === kind ? 'blue' : 'gray'}
                           data-testid={`health-composition-secondary-${kind}`}
                           aria-pressed={effectiveTrendKind === kind}
-                          onClick={() => setTrendKind(kind)}
+                          onClick={() => { setTrendKind(kind); navigate('/health/trends'); }}
                         >
                           {def.label} {text ?? ''} · {latest ? (formatDateInViewerZone(latest.point.measuredAtUtc) ?? '') : ''}
                         </Button>
@@ -646,65 +636,6 @@ export function HealthPanel({
             )}
           </Stack>
 
-          <Card withBorder padding="md" data-testid="health-trend-card">
-            <Stack gap="sm">
-              <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
-                <Stack gap="xs">
-                  <Text fw={600}>Trend</Text>
-                  <Select
-                    aria-label="Trend metric"
-                    data-testid="health-trend-select"
-                    value={effectiveTrendKind}
-                    onChange={(v) => v && setTrendKind(v as MetricKind)}
-                    data={[
-                      { value: 'weight', label: 'Weight' },
-                      ...compKindsWithData.map((k) => ({
-                        value: k,
-                        label: METRIC_REGISTRY[k].label,
-                      })),
-                    ]}
-                    comboboxProps={{ withinPortal: false }}
-                  />
-                </Stack>
-                <SegmentedControl
-                  aria-label="Trend period"
-                  data-testid="health-trend-range"
-                  value={trendRange}
-                  onChange={(v) => setTrendRange(v as RangeKey)}
-                  data={RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-                  size="xs"
-                />
-              </Group>
-              <Text size="xs" c="dimmed">
-                Recorded measurements only. Dates shown in your browser’s timezone; the line breaks across gaps over 90 days.
-              </Text>
-              {trendSeries ? (
-                <TrendChart
-                  def={trendDef}
-                  buckets={trendSeries.buckets}
-                  range={trendRange}
-                  anchorMs={trendAnchorMs}
-                  testIdPrefix="trend"
-                />
-              ) : (
-                <Text size="sm" c="dimmed" data-testid="trend-empty">No measurements in this period.</Text>
-              )}
-              {trendSeries && countPoints(trendSeries) < 2 && (
-                <Text size="sm" c="dimmed" data-testid="health-trend-sparse">
-                  Only one measurement is recorded so far — a trend needs more history.
-                </Text>
-              )}
-              {trendSeries?.truncated && (
-                <Text size="xs" c="dimmed">Showing the most recent 200 values for this metric.</Text>
-              )}
-              {trendSeries && trendSeries.excludedNullUtcPoints > 0 && (
-                <Text size="xs" c="dimmed" data-testid="health-trend-nullutc-note">
-                  {trendSeries.excludedNullUtcPoints} value(s) without a UTC timestamp are excluded from
-                  this trend and from latest values.
-                </Text>
-              )}
-            </Stack>
-          </Card>
         </>
       )}
 

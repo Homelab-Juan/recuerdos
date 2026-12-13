@@ -133,6 +133,12 @@ export const en = {
   'health.repairNeeded': 'Re-pairing needed',
   'health.deviceStatusUnavailable': 'Device status unavailable',
   'health.loading': 'Loading your health data…',
+  'health.statLatest': 'Latest',
+  'health.statChange': 'Change over range',
+  'health.statCount': 'Measurements in range',
+  'health.notEnoughData': 'Not enough data',
+  'health.trendNote':
+    'Recorded measurements only. Dates shown in your browser’s timezone; the line breaks across gaps over 90 days.',
 } as const;
 
 export type CopyKey = keyof typeof en;
