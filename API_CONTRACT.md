@@ -226,21 +226,26 @@ in this section exists today. *(Training note, ADR 0012:*
 domain/privacy/sync principles, not endpoint names or DTO shapes,
 which land in OpenAPI only with the implementing milestone.)
 
-**Health (ADR 0013 as reconciled M10.1.1 — proposed shapes; none
-implemented, no OpenAPI entry):** the principles below are
-Accepted/Conditional per ADR 0013; field-level DTOs, exact endpoint
-names beyond the resource shape, and validation tables land in
-OpenAPI only with the implementing milestone, after the remaining
-freeze items close (U-39 scales/formatting, U-40 registry strings,
-U-42 extensions, U-43 timestamp rules, U-44 hard bounds, U-47 snapshot
-encodings, U-48 binding form — the U-38 source audit is done and
-narrows, but does not close, that list). Audited pipeline facts the
-DTO must express: direct weight/impedance arrive client-normalized
-(kg/Ω); every composition value is a **frozen client-calculated**
-output (`calculationLocation=native_client` + `calculatorId` per
-value; legacy = `unknown_legacy`); the server never recalculates
-them. Nothing here may be read as an existing route, and no field is
-mandatory that the current app cannot produce (see below).
+**Health (ADR 0013 as reconciled M10.1.1; freeze resolution
+ADR 0014/M10.1.2 — proposed shapes; none implemented, no OpenAPI
+entry):** principles are Accepted per ADR 0013; the registry tables,
+wire encodings, validation tiers, fingerprint, and outcome taxonomy
+are now pinned Conditional-Proposed in ADR 0014 (DOMAIN_MODEL §5.2
+carries the registry/presence/snapshot tables). Remaining Open items
+are implementation/OpenAPI-stage only: numeric limits (body cap,
+extensions caps, throttle values), `measuredLocal` grammar (pins with
+the future client), exact sex-encoding token strings, and promotion of
+the registry contents to Accepted (gated on the U-38 owner checks +
+client formatter/golden vectors). The ingest HTTP contract itself is
+FROZEN at this level (ADR 0014 D5 layer 3); physical DDL and the
+real-client payload are NOT FROZEN (layers 4–5). Audited pipeline
+facts the DTO must express: direct weight/impedance arrive
+client-normalized (kg/Ω); every composition value is a **frozen
+client-calculated** output (`calculationLocation=native_client` +
+`calculatorId` per value; legacy = `unknown_legacy`); the server never
+recalculates them. Nothing here may be read as an existing route, and
+no field is mandatory that the current app cannot produce without the
+ADR 0013 D5 native prerequisites shipping first (see below).
 
 - **Ingestion (native app, device credential — ADR 0013 D3/D5):**
   `POST /api/v1/health/measurement-events` — single-event atomic
@@ -250,24 +255,47 @@ mandatory that the current app cannot produce (see below).
   browser session cookies/CSRF are **not** accepted here and device
   credentials gain nothing on session routes). Request concepts
   (strict decode; decimal-string values, never JSON floats):
-  `contractVersion` (required `<major>.<minor>`; unknown major ⇒
-  `422 unsupported_contract_version`, ingest nothing),
+  `contractVersion` (required `<major>.<minor>`, no `v` prefix;
+  malformed ⇒ `422 unsupported_contract_version` for a present-but-bad
+  value, `400` when missing; unknown major ⇒ ingest nothing — minor
+  policy under *Extensions* below),
   `eventId` (client UUID — audited: the persisted
   `OkOkMeasurement.id`, reused verbatim across retries/migration,
-  never re-minted; persisted on-device before upload; doubles as
-  `Idempotency-Key`), **time basis (at least one required, basis
-  recorded)**: `measuredInstant` (RFC 3339 UTC instant — the only
-  basis the current app/legacy history can produce: `Date()` at
-  final-frame processing) and/or `measuredLocal` (verbatim) +
-  `measuredTimezone` (IANA or null) + `measuredOffsetSeconds`
-  (future-client capture; optional until that prerequisite ships —
-  a DTO must not require what the client cannot yet produce),
-  `clientCreatedAt` (untrusted hint), `values[]` (`kind`,
-  decimal-string `value`, `unit`, per-value `calculationLocation` +
-  `calculatorId`/`decoderId` where calculated — `unknown_legacy`
-  for migrated rows, never an invented version), `profileSnapshot`
-  (frozen inputs for new events; legacy replay carries
-  disposition `missing`), bounded reported-only `extensions`.
+  never re-minted; persisted on-device before upload; **body is
+  authoritative for idempotency**: no `Idempotency-Key` header is
+  required, and a header sent with a differing value ⇒ `400`),
+  **time basis (at least one usable basis required, basis recorded)**:
+  `measuredInstant` (RFC 3339 UTC string ending `Z` — offset forms
+  reject in this field; the only basis the current app/legacy history
+  can produce: `Date()` at final-frame processing) and/or
+  `measuredLocal` (verbatim local date-time, stored byte-for-byte; no
+  zone/`Z`/offset inside it) + `measuredTimezone` (IANA name or null —
+  abbreviations rejected) + `measuredOffsetSeconds` (JSON integer
+  `[-43200, +50400]` or null; future-client capture — optional until
+  that prerequisite ships, a DTO must not require what the client
+  cannot yet produce). Server derivation/flags per ADR 0014 D2.4
+  (instant wins on disagreement; DST gap/ambiguity ⇒ NULL UTC +
+  recorded status, never a shifted guess),
+  `clientCreatedAt` (untrusted hint; stored as provenance diagnostic
+  only — **excluded from the payload fingerprint**, never a conflict
+  input), `deviceSlot` (opaque client label string or null — the
+  ADR 0014 D3 UUIDv4 label; a raw MAC/`companyID` here rejects),
+  `values[]` — **exactly one entry per v1 registry metric for known
+  kinds** (omission is malformed `400`, never `missing`), each:
+  `kind`, required string `presenceStatus`
+  (`reported|missing|unsupported|not_applicable|unreadable|sentinel_missing`),
+  decimal-string `value` (non-null iff `reported`; explicit `null`
+  otherwise; JSON numbers ⇒ `422`), `unit` verbatim (required iff
+  `reported` for unit-bearing kinds; `null` for indexes and for all
+  non-reported entries), per-value `calculationLocation` +
+  `calculatorId`/`decoderId` (direct: `none`/`none`/`okok_parser_ios`;
+  audited composition: `native_client`/`okok_v2lib_ios_port`/
+  `okok_parser_ios`; legacy: `unknown_legacy` per ADR 0014 D1.4,
+  never an invented version; normalized values are server-derived and
+  never client-supplied), `profileSnapshot` (frozen inputs for new
+  events incl. `profile_config_status` and the verbatim sex pair;
+  legacy replay carries server-assigned disposition `missing`),
+  bounded reported-only `extensions`.
   Payload-borne `userId`/`householdId`/`ownerUserId`/`visibility`/
   `source` are rejected (strict-decode precedent, §2 finance rows).
   Attribution derives from credential → binding (exact slot-label
@@ -276,31 +304,90 @@ mandatory that the current app cannot produce (see below).
   legacy replay additionally requires explicit subject confirmation);
   ambiguous events store nothing. Raw MACs, raw `companyID`, and raw
   BLE frames are never accepted (variant/device-class only).
-- **Ingestion outcomes (closed taxonomy, ADR 0013 D4):** accepted
-  `201 replayed:false` · duplicate `200 replayed:true` (same key +
-  same fingerprint; checked before state rejection) · `400`
-  malformed/unknown field · `401 unauthenticated` (invalid/revoked
-  credential, generic) · `422 unsupported_contract_version` /
-  `validation_failed` / `unsupported_unit` (core kind, unknown unit
-  rejects the whole event) · `409 idempotency_key_reuse` (same key,
-  different fingerprint) / `409 id_conflict` (same UUID, different
-  owner scope) · `413 payload_too_large` · `429 rate_limited` +
-  `Retry-After` (retryable) · `5xx` generic (retryable). Permanent
-  (400/401/409/422/413) park visibly on-device; transient retry
-  (OFFLINE_AND_SYNC §5/§13). Error bodies follow §1.3 (`code`,
+- **Ingestion outcomes (closed taxonomy, ADR 0013 D4 + ADR 0014 D4):**
+  accepted `201` · duplicate `200` · `400` malformed/unknown field ·
+  `401 unauthenticated` (missing/malformed/unknown/revoked/rotated-out
+  credential — **byte-identical generic body, no unknown-vs-revoked
+  oracle**; session credentials here and device credentials on session
+  routes both `401`, separate seam both directions) ·
+  `422 unsupported_contract_version` / `validation_failed` (tiered
+  validation, presence/value mismatches, and **ambiguous attribution**
+  — generic body naming no candidates) / `unsupported_unit` (core kind,
+  unknown unit rejects the whole event) · `409
+  idempotency_key_reuse` (same key, different fingerprint) / `409
+  id_conflict` (same UUID, different principal — generic body, no
+  owner/value data) · `413 payload_too_large` · `429 rate_limited` +
+  `Retry-After` · `5xx` generic. Error bodies follow §1.3 (`code`,
   `message`, `requestId`, generic `details` only — never values,
-  profile fields, refs, or other-principal data). Idempotency
-  record `(principal, operation, key)` + fingerprint commits
-  atomically with event + values + snapshot + audit (§1.5;
-  canonical payload serialization for fingerprints to be pinned,
-  U-57); retention indefinite in v1 (U-57). No PATCH/DELETE via the
-  device credential; no batch endpoint in v1; **no raw-payload
-  archive** (U-51 closed).
+  profile fields, refs, or other-principal data).
+  **Precedence (frozen):** authenticate → strict decode/size →
+  fingerprint lookup **before any state rejection** (a tombstoned
+  event's replay acks `200` and never resurrects) → cross-principal PK
+  conflict → contract-version gate → attribution → tiered validation →
+  insert. Rejections write **no** idempotency record (a corrected
+  resubmit is a clean first acceptance).
+  **Ack shape (frozen, deliberately not finance's `omitempty`
+  spelling):** `201 {"eventId": …, "replayed": false}` ·
+  `200 {"eventId": …, "replayed": true}` + `Idempotent-Replay: true`;
+  no `revision`/status/values/timestamps (write-only credential; `200`
+  asserts prior acceptance of this fingerprint, not visibility).
+  **Idempotency (frozen):** record `(principal, operation, key)` with
+  `principal` := the **resolved owner user** (credential → binding),
+  `operation = health.measurement_event.create`, `key = eventId`
+  (body-authoritative, see above), committed atomically with event +
+  values + snapshot + audit (§1.5, H-4); retention indefinite in v1
+  (Conditional-Proposed, U-57 horizon confirmation still governance).
+  **Fingerprint (frozen algorithm, ADR 0014 D4):**
+  `hex_lower(SHA-256("health.measurement_event.create/1\n" ‖ canonical_json))`
+  over the strictly decoded DTO — keys sorted bytewise, absent ≡ null,
+  `values[]` sorted by `(kind, unit, value)`, verbatim decimal strings
+  (`"72.0" ≠ "72.00"`; identity is string-based, numeric equivalence is
+  normalization's business). Included: contractVersion, eventId,
+  time-basis fields as delivered, per-value kind/value/unit/
+  calculation fields, profile snapshot verbatim, capture disposition/
+  device class, `extensions` recursively. Excluded: `clientCreatedAt`,
+  Authorization/credential, request metadata, all server-derived
+  fields. `payload_hash` **is** this fingerprint (one hash). Golden
+  vectors are server-side artifacts confirmed against the first real
+  client payload at implementation.
+  **Retry taxonomy (frozen client classes):** success terminal
+  (`201`/`200`) · retryable (network, `408`, `429` honouring
+  `Retry-After`, `5xx` — same UUID, backoff+jitter, single-flight
+  creation order) · permanent-park (`400`/`409`/`413`/`422` and any
+  other 4xx — visible on-device park, explicit owner discard/repair,
+  never silent retry or UUID re-mint) · **`401` pause-until-repair**
+  (distinct fourth state: entries retained, delivery suspended until
+  re-pairing to the **same owner**; per-entry owner fingerprint
+  forbids cross-owner delivery — OFFLINE_AND_SYNC §13).
+  Atomicity failures (crash/busy/disk) are retryable `5xx` with no ack
+  claimed and nothing half-stored. No PATCH/DELETE via the device
+  credential; no batch endpoint in v1; **no raw-payload archive** (U-51
+  closed). Credential scope is this single POST (`Authorization:
+  Bearer`, digest-at-rest lookup, write-only; rotation revokes the old
+  with no grace).
+- **Extensions / minor versions (U-42, frozen policy):** unknown major
+  fails closed (above). A higher minor is tolerated **only** if all
+  additive content is confined to `extensions`; unknown top-level or
+  in-value fields outside it ⇒ `400` (strict decode preserved —
+  implemented by decoding `extensions` as a bounded raw subtree).
+  Extensions content is stored `reported_only` under the fingerprint
+  (canonical NULL, excluded from canonical aggregates/series, flagged
+  if surfaced in detail), never stripped. Reserved attribution keys
+  (`userId`, `householdId`, `ownerUserId`, `visibility`, `source`,
+  credential/MAC/ref-like) anywhere, recursively, ⇒ `400` rather than
+  strip. Caps are classified now (body ⇒ `413`, logical extensions
+  caps ⇒ `422`); numbers and any key-naming convention are
+  implementation constants with boundary tests. The
+  unsupported-major-vs-replay precedence is a deferred back-compat
+  note (one major in v1).
 - **Reads (PWA, session — `RequirePrincipal`, owner-scoped in SQL,
   hidden ≡ missing):** `GET /api/v1/health/measurement-events`
-  (cursor page, ordered by the measured instant when known with the
-  U-43 NULL-UTC rule still to pin, default limit 50/max 200 per
-  §1.4), `GET /api/v1/health/measurement-events/{id}` (detail incl.
+  (cursor page, ordered `measured_at_utc DESC, id ASC` with NULL-UTC
+  rows last — group ordered `first_seen_at DESC, id ASC`; cursor
+  encodes the null-group discriminator; ADR 0014 D2.4 — default limit
+  50/max 200 per §1.4; read DTOs are additive-tolerant, clients ignore
+  unknowns, so read field freeze may lag the frozen ingest contract),
+  `GET /api/v1/health/measurement-events/{id}` (detail incl.
   client-delivered + canonical values and provenance labels —
   calculation location/calculator, snapshot-or-missing, distinct
   instant/local/ingested times; refs/credentials never
@@ -313,13 +400,15 @@ mandatory that the current app cannot produce (see below).
   never tombstone. Server-computed trend/summary reads follow
   AI_ARCHITECTURE §5/D8 definitions (U-52); aggregates are computed
   over the visible set only, never from the PWA-cached subset.
-- **Non-commitments (schema/API NOT freeze-ready, M10.1.1):** exact
-  DTO field names, integer scales/`Float`→decimal formatting
-  (U-39), registry strings (U-40), pairing/issuance endpoints
-  (U-41), extensions surface (U-42), timestamp tolerance/ordering
-  (U-43), hard validation bounds/sentinel freeze (U-44), snapshot
-  encodings (U-47), binding form (U-48), body-size cap and throttle
-  thresholds. Export/SSE/AI health surfaces remain
+- **Non-commitments after M10.1.2 (ADR 0014 D5):** OpenAPI field
+  spellings land with the implementing milestone (this section's
+  concepts/encodings are the frozen input); body-size cap, extensions
+  caps, and throttle **numbers**; pairing/issuance endpoints and UX
+  (U-41 mechanics); `measuredLocal` grammar and exact sex-encoding
+  tokens (§above); client `Float`→decimal formatter + golden vectors
+  (promotion gate, ADR 0014 D1.3); physical DDL (layer 4 NOT FROZEN);
+  export contract (U-55 rides U-26 — principle only, no endpoint
+  frozen here). Export/SSE/AI health surfaces remain
   **unimplemented** and gated (SECURITY §8, ADR 0013 D8).
 
 ## 4. SSE events (proposed; not implemented)
