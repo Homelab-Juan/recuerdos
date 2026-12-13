@@ -1,0 +1,256 @@
+/**
+ * M10.9 focused SVG trend chart for ONE metric series at a time.
+ * Deliberately not a generic chart framework: points come from the
+ * bucketed series contract and are drawn per comparability bucket
+ * (never connected across buckets), with lines broken across long
+ * gaps. Floats are used only for pixel geometry; every label is
+ * formatted from the exact stored scaled integers.
+ */
+import { useMemo, useState } from 'react';
+import { Stack, Text } from '@mantine/core';
+import type { SeriesBucket } from './api';
+import { formatDecimalText, formatMetricScaled, valueClassLabel, type MetricDef } from './metrics';
+import { pointsInRange, segmentByGap, type RangeKey, type TimedPoint } from './series';
+import { formatDateInViewerZone, formatInstantInViewerZone } from './time';
+
+const W = 640;
+const H = 240;
+const PAD = { left: 52, right: 16, top: 14, bottom: 30 };
+const STROKES = [
+  'var(--mantine-color-blue-6)',
+  'var(--mantine-color-orange-6)',
+  'var(--mantine-color-grape-6)',
+  'var(--mantine-color-teal-6)',
+];
+const DASHES = ['', '7 5', '2 4', '11 4 2 4'];
+
+export function chartDomain(values: number[]): { min: number; max: number } {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min;
+  const pad = span > 0 ? span * 0.15 : Math.abs(max) * 0.05 || 1;
+  return { min: min - pad, max: max + pad };
+}
+
+export function tickValues(min: number, max: number, count = 4): number[] {
+  if (count < 2) return [min];
+  return Array.from({ length: count }, (_, i) => min + ((max - min) * i) / (count - 1));
+}
+
+function tickLabel(def: MetricDef, value: number): string {
+  const decimals = def.scale >= 1000 ? 3 : def.scale >= 10 ? 1 : 0;
+  return formatDecimalText(value.toFixed(decimals)) ?? String(value);
+}
+
+/** Human bucket label from comparability fields (raw ids never shown). */
+export function bucketLabel(bucket: SeriesBucket): string {
+  const parts = [valueClassLabel(bucket.bucket.valueClass)];
+  if (bucket.bucket.calculatorId === 'okok_v2lib_ios_port') parts.push('scale-app calculation');
+  else if (bucket.bucket.calculatorId === 'unknown_legacy') parts.push('legacy record');
+  if (bucket.bucket.provenanceEpoch === 'legacy') parts.push('legacy record');
+  return [...new Set(parts)].join(' · ');
+}
+
+interface Segment {
+  key: string;
+  bucketIndex: number;
+  label: string;
+  points: TimedPoint[];
+}
+
+export interface TrendChartProps {
+  def: MetricDef;
+  buckets: SeriesBucket[];
+  range: RangeKey;
+  /** Latest measurement time overall; ranges anchor here. */
+  anchorMs: number | null;
+  /** Test hook prefix, e.g. "weight-trend". */
+  testIdPrefix: string;
+}
+
+export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: TrendChartProps) {
+  const segments = useMemo<Segment[]>(() => {
+    const out: Segment[] = [];
+    buckets.forEach((bucket, bucketIndex) => {
+      const pts = pointsInRange(bucket, bucketIndex, range, anchorMs);
+      segmentByGap(pts).forEach((seg, si) => {
+        if (seg.length > 0) {
+          out.push({ key: `${bucketIndex}-${si}`, bucketIndex, label: bucketLabel(bucket), points: seg });
+        }
+      });
+    });
+    return out;
+  }, [buckets, range, anchorMs]);
+
+  const allPoints = useMemo(() => segments.flatMap((s) => s.points), [segments]);
+  const latest = useMemo(() => {
+    let best: TimedPoint | null = null;
+    for (const p of allPoints) if (!best || p.atMs > best.atMs) best = p;
+    return best;
+  }, [allPoints]);
+
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selected = useMemo(() => {
+    if (selectedKey) {
+      const found = allPoints.find((p) => `${p.point.eventId}-${p.atMs}` === selectedKey);
+      if (found) return found;
+    }
+    return latest;
+  }, [selectedKey, allPoints, latest]);
+
+  const bucketCount = new Set(allPoints.map((p) => p.bucketIndex)).size;
+
+  const geometry = useMemo(() => {
+    if (allPoints.length === 0) return null;
+    const values = allPoints.map((p) => p.point.valueScaled / def.scale);
+    const yDomain = chartDomain(values);
+    let minAt = Math.min(...allPoints.map((p) => p.atMs));
+    let maxAt = Math.max(...allPoints.map((p) => p.atMs));
+    if (maxAt - minAt < 24 * 60 * 60 * 1000) {
+      const mid = (minAt + maxAt) / 2;
+      minAt = mid - 12 * 60 * 60 * 1000;
+      maxAt = mid + 12 * 60 * 60 * 1000;
+    }
+    const x = (at: number) =>
+      PAD.left + ((at - minAt) / (maxAt - minAt)) * (W - PAD.left - PAD.right);
+    const y = (v: number) =>
+      PAD.top + ((yDomain.max - v) / (yDomain.max - yDomain.min)) * (H - PAD.top - PAD.bottom);
+    return { yDomain, minAt, maxAt, x, y };
+  }, [allPoints, def.scale]);
+
+  if (!geometry || allPoints.length === 0) {
+    return (
+      <Text size="sm" c="dimmed" data-testid={`${testIdPrefix}-empty`}>
+        No measurements in this period.
+      </Text>
+    );
+  }
+
+  const { yDomain, x, y } = geometry;
+  const ticks = tickValues(yDomain.min, yDomain.max, 4);
+  const sorted = [...allPoints].sort((a, b) => a.atMs - b.atMs);
+  const xTicks = [sorted[0], sorted[Math.floor(sorted.length / 2)], sorted[sorted.length - 1]];
+  const uniqueXTicks = xTicks.filter((t, i, arr) => arr.findIndex((o) => o.atMs === t.atMs) === i);
+  const selectedSegment = selected
+    ? segments.find((s) => s.points.includes(selected))
+    : undefined;
+
+  return (
+    <Stack gap="xs">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        width="100%"
+        role="group"
+        aria-label={`${def.label} trend chart, ${allPoints.length} measurements`}
+        data-testid={`${testIdPrefix}-chart`}
+        style={{ display: 'block', overflow: 'visible' }}
+      >
+        {ticks.map((t, i) => (
+          <g key={i}>
+            <line
+              x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)}
+              stroke="var(--mantine-color-gray-3)" strokeWidth={0.5} strokeDasharray="2 3"
+            />
+            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--mantine-color-dimmed)">
+              {tickLabel(def, t)}
+            </text>
+          </g>
+        ))}
+        <line
+          x1={PAD.left} x2={W - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom}
+          stroke="var(--mantine-color-gray-4)" strokeWidth={1}
+        />
+        {uniqueXTicks.map((t) => (
+          <text
+            key={t.atMs} x={x(t.atMs)} y={H - 8} textAnchor="middle" fontSize="11"
+            fill="var(--mantine-color-dimmed)"
+          >
+            {formatDateInViewerZone(t.point.measuredAtUtc) ?? ''}
+          </text>
+        ))}
+        {segments.map((seg) => {
+          const color = STROKES[seg.bucketIndex % STROKES.length];
+          const dash = DASHES[seg.bucketIndex % DASHES.length];
+          const linePoints = seg.points
+            .map((p) => `${x(p.atMs)},${y(p.point.valueScaled / def.scale)}`)
+            .join(' ');
+          return (
+            <g key={seg.key}>
+              {seg.points.length > 1 && (
+                <polyline
+                  points={linePoints} fill="none" stroke={color} strokeWidth={2}
+                  strokeDasharray={dash || undefined} strokeLinejoin="round" strokeLinecap="round"
+                />
+              )}
+              {seg.points.map((p) => {
+                const label = `${def.label} ${formatMetricScaled(def, p.point.valueScaled, p.point.originalValue) ?? ''} on ${formatInstantInViewerZone(p.point.measuredAtUtc) ?? ''}`;
+                const isSelected = selected === p;
+                return (
+                  <circle
+                    key={`${p.point.eventId}-${p.atMs}`}
+                    cx={x(p.atMs)} cy={y(p.point.valueScaled / def.scale)}
+                    r={isSelected ? 6 : 4}
+                    fill={color} stroke="var(--mantine-color-body)" strokeWidth={isSelected ? 2 : 1}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={label}
+                    data-testid={`${testIdPrefix}-point`}
+                    style={{ cursor: 'pointer' }}
+                    onMouseEnter={() => setSelectedKey(`${p.point.eventId}-${p.atMs}`)}
+                    onFocus={() => setSelectedKey(`${p.point.eventId}-${p.atMs}`)}
+                    onClick={() => setSelectedKey(`${p.point.eventId}-${p.atMs}`)}
+                  >
+                    <title>{label}</title>
+                  </circle>
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+
+      {selected && (
+        <Text size="sm" data-testid={`${testIdPrefix}-selected`}>
+          {formatInstantInViewerZone(selected.point.measuredAtUtc) ?? ''} —{' '}
+          <Text span fw={600}>
+            {formatMetricScaled(def, selected.point.valueScaled, selected.point.originalValue) ?? '—'}
+          </Text>
+          {bucketCount > 1 && selectedSegment ? ` · ${selectedSegment.label}` : ''}
+        </Text>
+      )}
+
+      {bucketCount > 1 && (
+        <Stack gap={2} data-testid={`${testIdPrefix}-buckets`}>
+          {buckets.map((b, i) => {
+            const has = segments.some((s) => s.bucketIndex === i);
+            if (!has) return null;
+            return (
+              <Text key={i} size="xs" c="dimmed">
+                <Text span fw={600} style={{ color: STROKES[i % STROKES.length] }}>—</Text>{' '}
+                {bucketLabel(b)} (shown separately, never combined)
+              </Text>
+            );
+          })}
+        </Stack>
+      )}
+
+      <details>
+        <summary aria-label={`Show ${def.label} measurements as a list`}>
+          <Text span size="xs" c="dimmed" style={{ cursor: 'pointer' }}>
+            Show measurements as a list
+          </Text>
+        </summary>
+        <Stack gap={2} mt="xs">
+          {[...allPoints]
+            .sort((a, b) => b.atMs - a.atMs)
+            .map((p) => (
+              <Text key={`${p.point.eventId}-${p.atMs}`} size="xs">
+                {formatInstantInViewerZone(p.point.measuredAtUtc) ?? ''} —{' '}
+                {formatMetricScaled(def, p.point.valueScaled, p.point.originalValue) ?? '—'}
+              </Text>
+            ))}
+        </Stack>
+      </details>
+    </Stack>
+  );
+}
