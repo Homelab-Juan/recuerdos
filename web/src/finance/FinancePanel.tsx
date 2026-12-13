@@ -28,6 +28,7 @@ import {
   createAccount,
   createCategory,
   createPayee,
+  deleteCategory,
   getSummary,
   getTransaction,
   updateAccount,
@@ -1309,13 +1310,24 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
                     Edit
                   </Button>
                   {c.archivedAt ? (
-                    <Button
-                      size="compact-xs"
-                      variant="subtle"
-                      onClick={() => void run(ctx, () => updateCategory(c.id, { archive: false, expectedRevision: c.revision }), 'Category unarchived.')}
-                    >
-                      Unarchive
-                    </Button>
+                    <>
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        onClick={() => void run(ctx, () => updateCategory(c.id, { archive: false, expectedRevision: c.revision }), 'Category unarchived.')}
+                      >
+                        Unarchive
+                      </Button>
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        color="red"
+                        data-testid="delete-category-btn"
+                        onClick={() => void run(ctx, () => deleteCategory(c.id, c.revision), 'Category deleted.')}
+                      >
+                        Delete
+                      </Button>
+                    </>
                   ) : (
                     <Button
                       size="compact-xs"

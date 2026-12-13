@@ -16,6 +16,7 @@ var (
 	ErrInvalidTransfer     = errors.New("invalid transfer")
 	ErrArchivedAccount     = errors.New("account is archived")
 	ErrInvalidState        = errors.New("invalid state for this operation")
+	ErrCategoryInUse       = errors.New("category is used by transactions and cannot be deleted")
 	ErrIdempotencyReuse    = errors.New("idempotency key reused with a different payload")
 	ErrIDConflict          = errors.New("identifier already exists")
 	ErrIdempotencyKeyReq   = errors.New("Idempotency-Key header is required")
@@ -77,6 +78,7 @@ const (
 	EventTransferVoided     = "finance_transfer_voided"
 	EventCategoryCreated    = "finance_category_created"
 	EventCategoryUpdated    = "finance_category_updated"
+	EventCategoryDeleted    = "finance_category_deleted"
 	EventGroupCreated       = "finance_category_group_created"
 	EventGroupUpdated       = "finance_category_group_updated"
 	EventPayeeCreated       = "finance_payee_created"

@@ -763,6 +763,34 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422': { $ref: '#/components/responses/Validation' }
+    delete:
+      summary: Delete an archived category unused by any transaction (expectedRevision required)
+      operationId: deleteFinanceCategory
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedRevision]
+              additionalProperties: false
+              properties:
+                expectedRevision: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Deleted category, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceCategory' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Revision conflict, not archived (invalid_state), or referenced by transactions (category_in_use)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/Validation' }
   /api/v1/finance/payees:
     get:
       summary: List payees visible to the caller (shared + own private)

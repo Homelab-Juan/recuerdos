@@ -312,6 +312,15 @@ export async function updateCategory(id: string, input: {
   });
 }
 
+/** Hard-deletes an ARCHIVED category (server refuses with
+ * category_in_use while any transaction references it). */
+export async function deleteCategory(id: string, expectedRevision: number): Promise<FinanceCategory> {
+  return financeJSON(`${BASE}/categories/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    ...jsonBody({ expectedRevision }),
+  });
+}
+
 export async function listCategoryGroups(): Promise<FinanceCategoryGroup[]> {
   const body = await financeJSON<{ categoryGroups: FinanceCategoryGroup[] }>(`${BASE}/category-groups`);
   return body.categoryGroups;

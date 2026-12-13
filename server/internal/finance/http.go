@@ -49,6 +49,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/finance/categories", auth(http.HandlerFunc(h.listCategories)))
 	mux.Handle("POST /api/v1/finance/categories", origin(auth(csrf(http.HandlerFunc(h.createCategory)))))
 	mux.Handle("PATCH /api/v1/finance/categories/{id}", origin(auth(csrf(http.HandlerFunc(h.updateCategory)))))
+	mux.Handle("DELETE /api/v1/finance/categories/{id}", origin(auth(csrf(http.HandlerFunc(h.deleteCategory)))))
 
 	mux.Handle("GET /api/v1/finance/payees", auth(http.HandlerFunc(h.listPayees)))
 	mux.Handle("POST /api/v1/finance/payees", origin(auth(csrf(http.HandlerFunc(h.createPayee)))))
@@ -115,6 +116,8 @@ func (h *Handler) mapErr(w http.ResponseWriter, err error) {
 		h.writeErr(w, http.StatusUnprocessableEntity, "invalid_transfer", "invalid transfer", nil)
 	case errors.Is(err, ErrArchivedAccount):
 		h.writeErr(w, http.StatusConflict, "archived_account", "account is archived", nil)
+	case errors.Is(err, ErrCategoryInUse):
+		h.writeErr(w, http.StatusConflict, "category_in_use", "category is used by transactions and cannot be deleted", nil)
 	case errors.Is(err, ErrInvalidState):
 		h.writeErr(w, http.StatusConflict, "invalid_state", "operation is not valid for the current state", nil)
 	case errors.Is(err, ErrValidation):
@@ -657,6 +660,19 @@ func (h *Handler) updateCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.Service.UpdateCategory(r.Context(), principal(r), r.PathValue("id"), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toCategoryDTO(c))
+}
+
+func (h *Handler) deleteCategory(w http.ResponseWriter, r *http.Request) {
+	var in expectedRevisionBody
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	c, err := h.Service.DeleteCategory(r.Context(), principal(r), r.PathValue("id"), in.ExpectedRevision)
 	if err != nil {
 		h.mapErr(w, err)
 		return

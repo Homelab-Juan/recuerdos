@@ -484,6 +484,13 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     });
     expect(serverCat?.archivedAt ?? null).toBeNull();
     await expect(renamed).not.toContainText('Archived', { timeout: 20_000 });
+    // Delete: available once archived (this category is unused).
+    await renamed.getByRole('button', { name: 'Archive' }).click();
+    await expect(page.getByTestId('finance-notice')).toContainText('Category archived.', { timeout: 15_000 });
+    await expect(renamed).toContainText('Archived');
+    await renamed.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByTestId('finance-notice')).toContainText('Category deleted.', { timeout: 15_000 });
+    await expect(page.locator('[data-testid="category-item"]', { hasText: 'Renamed cat' })).toHaveCount(0);
   });
 
   await test.step('settings tab shows sync status', async () => {

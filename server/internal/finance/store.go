@@ -605,6 +605,28 @@ func (s *Store) insertCategory(ctx context.Context, ex executor, c Category) err
 	return err
 }
 
+// countTransactionsForCategory counts every transaction row (including
+// voided legs) referencing the category in this household.
+func (s *Store) countTransactionsForCategory(ctx context.Context, ex executor, householdID, categoryID string) (int64, error) {
+	var n int64
+	err := ex.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM finance_transactions WHERE household_id = ? AND category_id = ?`,
+		householdID, categoryID).Scan(&n)
+	return n, err
+}
+
+// deleteCategory hard-deletes a category row, revision-checked.
+func (s *Store) deleteCategory(ctx context.Context, ex executor, householdID, id string, expectedRevision int64) (int64, error) {
+	res, err := ex.ExecContext(ctx, `
+		DELETE FROM finance_categories
+		WHERE id = ? AND household_id = ? AND revision = ?`,
+		id, householdID, expectedRevision)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func (s *Store) updateCategory(ctx context.Context, ex executor, householdID string, c Category, expectedRevision int64) (int64, error) {
 	res, err := ex.ExecContext(ctx, `
 		UPDATE finance_categories SET group_id = ?, name = ?, kind = ?, sort_order = ?, archived_at = ?,

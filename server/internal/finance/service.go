@@ -1152,6 +1152,54 @@ func (s *Service) UpdateCategory(ctx context.Context, p *identity.Principal, id 
 	return next, nil
 }
 
+// DeleteCategory hard-deletes an archived category that no transaction
+// references (archive preferred over delete when referenced —
+// API_CONTRACT §3.4). Revision-checked; returns the deleted row.
+func (s *Service) DeleteCategory(ctx context.Context, p *identity.Principal, id string, expectedRevision int64) (Category, error) {
+	if expectedRevision < 1 {
+		return Category{}, validationf("expectedRevision is required")
+	}
+	cur, err := s.store.categoryByID(ctx, s.db, p.HouseholdID, id)
+	if err != nil {
+		return Category{}, err
+	}
+	if cur.ArchivedAt == nil {
+		return Category{}, ErrInvalidState
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Category{}, err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	refs, err := s.store.countTransactionsForCategory(ctx, tx, p.HouseholdID, id)
+	if err != nil {
+		return Category{}, err
+	}
+	if refs > 0 {
+		return Category{}, ErrCategoryInUse
+	}
+	n, err := s.store.deleteCategory(ctx, tx, p.HouseholdID, id, expectedRevision)
+	if err != nil {
+		return Category{}, err
+	}
+	if n == 0 {
+		// Reload via tx, never s.db: the transaction holds the single
+		// SQLite connection (MaxOpenConns(1)).
+		reloaded, rerr := s.store.categoryByID(ctx, tx, p.HouseholdID, id)
+		if rerr != nil {
+			return Category{}, ErrNotFound
+		}
+		return Category{}, &RevisionConflictError{CurrentRevision: reloaded.Revision}
+	}
+	if err := s.auditTx(ctx, tx, p, EventCategoryDeleted, id, VisibilityShared); err != nil {
+		return Category{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Category{}, err
+	}
+	return cur, nil
+}
+
 func (s *Service) ListCategoryGroups(ctx context.Context, p *identity.Principal) ([]CategoryGroup, error) {
 	return s.store.listGroups(ctx, p.HouseholdID)
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -93,6 +94,155 @@ func TestUpdateCategoryRenameKindArchiveUnarchive(t *testing.T) {
 		Archive: boolPtr(false), ExpectedRevision: back.Revision,
 	}); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("double unarchive: %v", err)
+	}
+}
+
+// DeleteCategory hard-deletes only an archived category that no
+// transaction references, under revision checks.
+func TestDeleteCategoryRequiresArchivedAndUnused(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	shared := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Joint", Type: AccountChecking, Visibility: VisibilityShared})
+
+	used, err := w.svc.CreateCategory(ctx, w.alice, CreateCategoryInput{Name: "Used cat", Kind: KindExpense})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustTxn(t, w, w.alice, CreateTransactionInput{
+		AccountID: shared.ID, Type: TxnExpense, AmountMinor: -100, TransactionDate: "2026-05-01",
+		CategoryID: used.ID,
+	})
+	unused, err := w.svc.CreateCategory(ctx, w.alice, CreateCategoryInput{Name: "Unused cat", Kind: KindExpense})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Active categories cannot be deleted (archive first).
+	if _, err := w.svc.DeleteCategory(ctx, w.alice, unused.ID, unused.Revision); !errors.Is(err, ErrInvalidState) {
+		t.Fatalf("delete active: %v", err)
+	}
+
+	// Archive both.
+	usedArch, err := w.svc.UpdateCategory(ctx, w.alice, used.ID, UpdateCategoryInput{
+		Archive: boolPtr(true), ExpectedRevision: used.Revision,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unusedArch, err := w.svc.UpdateCategory(ctx, w.alice, unused.ID, UpdateCategoryInput{
+		Archive: boolPtr(true), ExpectedRevision: unused.Revision,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Referenced category: delete refused, category survives.
+	if _, err := w.svc.DeleteCategory(ctx, w.alice, used.ID, usedArch.Revision); !errors.Is(err, ErrCategoryInUse) {
+		t.Fatalf("delete used: %v", err)
+	}
+
+	// Stale revision conflicts (and must not deadlock or delete).
+	if _, err := w.svc.DeleteCategory(ctx, w.alice, unused.ID, unused.Revision); !errors.Is(err, ErrRevisionConflict) {
+		t.Fatalf("delete stale revision: %v", err)
+	}
+
+	// Archived + unused + current revision: deleted and gone.
+	deleted, err := w.svc.DeleteCategory(ctx, w.alice, unused.ID, unusedArch.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted.ID != unused.ID || deleted.ArchivedAt == nil {
+		t.Fatalf("deleted row: %+v", deleted)
+	}
+	cats, err := w.svc.ListCategories(ctx, w.alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cats {
+		if c.ID == unused.ID {
+			t.Fatalf("deleted category still listed: %+v", c)
+		}
+	}
+	if _, err := w.svc.UpdateCategory(ctx, w.alice, unused.ID, UpdateCategoryInput{
+		Name: &unused.Name, ExpectedRevision: deleted.Revision,
+	}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update deleted: %v", err)
+	}
+	// Double delete is not-found, never a silent success.
+	if _, err := w.svc.DeleteCategory(ctx, w.alice, unused.ID, deleted.Revision); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("double delete: %v", err)
+	}
+	// The used category is untouched by all of the above.
+	foundUsed := false
+	for _, c := range cats {
+		if c.ID == used.ID && c.ArchivedAt != nil {
+			foundUsed = true
+		}
+	}
+	if !foundUsed {
+		t.Fatal("used archived category should still exist")
+	}
+}
+
+// The HTTP wire shape: DELETE with expectedRevision; in-use categories
+// get 409 category_in_use, unused archived ones delete cleanly.
+func TestDeleteCategoryHTTP(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aliceLogin, alicePW)
+	shared := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Joint", Type: AccountChecking, Visibility: VisibilityShared})
+	used, err := w.svc.CreateCategory(ctx, w.alice, CreateCategoryInput{Name: "HTTP used", Kind: KindExpense})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustTxn(t, w, w.alice, CreateTransactionInput{
+		AccountID: shared.ID, Type: TxnExpense, AmountMinor: -100, TransactionDate: "2026-05-01",
+		CategoryID: used.ID,
+	})
+	unused, err := w.svc.CreateCategory(ctx, w.alice, CreateCategoryInput{Name: "HTTP unused", Kind: KindIncome})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := func(id string, rev int64) {
+		t.Helper()
+		rec := httpDo(t, w.handler, "PATCH", "/api/v1/finance/categories/"+id,
+			`{"archive":true,"expectedRevision":`+strconv.FormatInt(rev, 10)+`}`, aliceCookie, aliceCSRF, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("archive %s: %d %s", id, rec.Code, rec.Body)
+		}
+	}
+	archive(used.ID, used.Revision)
+	archive(unused.ID, unused.Revision)
+
+	// In-use -> 409 category_in_use.
+	rec := httpDo(t, w.handler, "DELETE", "/api/v1/finance/categories/"+used.ID,
+		`{"expectedRevision":2}`, aliceCookie, aliceCSRF, "")
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "category_in_use") {
+		t.Fatalf("delete used over HTTP: %d %s", rec.Code, rec.Body)
+	}
+
+	// Missing CSRF -> 403 (mutation gates intact on DELETE too).
+	rec = httpDo(t, w.handler, "DELETE", "/api/v1/finance/categories/"+unused.ID,
+		`{"expectedRevision":2}`, aliceCookie, "", "")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("delete without CSRF: %d %s", rec.Code, rec.Body)
+	}
+
+	// Unused archived -> 200 with the deleted DTO.
+	rec = httpDo(t, w.handler, "DELETE", "/api/v1/finance/categories/"+unused.ID,
+		`{"expectedRevision":2}`, aliceCookie, aliceCSRF, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete unused over HTTP: %d %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		ID         string  `json:"id"`
+		ArchivedAt *string `json:"archivedAt"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.ID != unused.ID || body.ArchivedAt == nil {
+		t.Fatalf("deleted DTO: %+v body=%s", body, rec.Body)
 	}
 }
 
