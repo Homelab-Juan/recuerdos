@@ -9,7 +9,7 @@
  * (authedFetch + effect state, 401 → session-expired flow); there
  * is no polling — Refresh reloads explicitly.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -26,21 +26,22 @@ import {
 } from '@mantine/core';
 import { ApiError } from '../auth/client';
 import {
-  fetchDeviceStatus,
   fetchMeasurementEventDetail,
-  fetchMeasurementEvents,
-  fetchMetricSeries,
-  type DeviceStatus,
   type MeasurementEventDetail,
   type MeasurementEventSummary,
-  type MetricSeries,
 } from './api';
+import {
+  ALL_KINDS,
+  errMessage,
+  eventValue,
+  is401,
+  useHealthDataContext,
+} from './HealthDataProvider';
 import {
   METRIC_REGISTRY,
   PROMINENT_COMPOSITION,
   formatDecimalText,
   formatMetricScaled,
-  formatScaledDiff,
   metricDef,
   presenceLabel,
   valueClassLabel,
@@ -51,29 +52,13 @@ import {
   RANGE_OPTIONS,
   countPoints,
   latestPoint,
-  previousInBucket,
   type RangeKey,
 } from './series';
 import { describeMeasurementTime, formatDateInViewerZone, formatInstantInViewerZone } from './time';
 import { TrendChart } from './TrendChart';
 
-const ALL_KINDS: MetricKind[] = [
-  'weight', 'impedance', 'body_fat_percent', 'water_percent', 'muscle_percent',
-  'protein_percent', 'bone_mass', 'lean_body_mass', 'basal_metabolic_rate',
-  'visceral_fat_index', 'metabolic_age',
-];
-
-function is401(e: unknown): boolean {
-  return e instanceof ApiError && e.status === 401;
-}
-
-function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Something went wrong.';
-}
-
-function eventValue(ev: MeasurementEventSummary, kind: string) {
-  return ev.values.find((v) => v.kind === kind) ?? null;
-}
+// ALL_KINDS, is401, errMessage, eventValue now live in
+// HealthDataProvider (task 04) and are imported above.
 
 function reportedText(kind: string, value: string | null, scaled: number | null): string | null {
   const def = metricDef(kind);
@@ -353,17 +338,33 @@ export function HealthPanel({
   onSessionExpired: (reason: string) => void;
   onOpenSettings?: () => void;
 }) {
-  const [loading, setLoading] = useState(true);
-  // True after the first load settles: later Refreshes keep the panel
-  // (and the embedded device-settings pairing token) mounted.
-  const [ready, setReady] = useState(false);
-  const [compFailedKinds, setCompFailedKinds] = useState<MetricKind[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [device, setDevice] = useState<DeviceStatus | null>(null);
-  const [deviceUnknown, setDeviceUnknown] = useState(false);
-  const [events, setEvents] = useState<MeasurementEventSummary[]>([]);
-  const [weightSeries, setWeightSeries] = useState<MetricSeries | null>(null);
-  const [compSeries, setCompSeries] = useState<Partial<Record<MetricKind, MetricSeries>>>({});
+  // Dashboard data comes from HealthDataProvider (task 04); trend
+  // selection and measurement-detail view state stay panel-local
+  // until the page splits (tasks 15–17).
+  const {
+    loading,
+    ready,
+    error,
+    device,
+    deviceUnknown,
+    events,
+    weightSeries,
+    compSeries,
+    compFailedKinds,
+    refresh,
+    latestW,
+    prevW,
+    latestEvent,
+    hasMeasurements,
+    nullUtcWeightCount,
+    eventsHaveComposition,
+    prominentCards,
+    secondaryWithData,
+    anyComposition,
+    compKindsWithData,
+    latestWeightExact,
+    diffText,
+  } = useHealthDataContext();
   const [trendKind, setTrendKind] = useState<MetricKind>('weight');
   const [trendRange, setTrendRange] = useState<RangeKey>('90d');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -371,77 +372,6 @@ export function HealthPanel({
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
-
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const [devRes, weightRes, eventsRes] = await Promise.allSettled([
-          fetchDeviceStatus(signal),
-          fetchMetricSeries('weight', 200, signal),
-          fetchMeasurementEvents({ limit: 20 }, signal),
-        ]);
-        for (const r of [devRes, weightRes, eventsRes]) {
-          if (r.status === 'rejected' && is401(r.reason)) {
-            onSessionExpired('Your session has expired or was revoked. Please log in again.');
-            return;
-          }
-        }
-        if (devRes.status === 'fulfilled') {
-          setDevice(devRes.value);
-          setDeviceUnknown(false);
-        } else if (!signal?.aborted) {
-          // Device summary is supplementary, but never claim "not paired"
-          // when the status fetch itself failed.
-          setDevice(null);
-          setDeviceUnknown(true);
-        }
-        if (weightRes.status === 'fulfilled') setWeightSeries(weightRes.value);
-        if (eventsRes.status === 'fulfilled') {
-          setEvents(eventsRes.value.events);
-        }
-        const hardFailure = weightRes.status === 'rejected' || eventsRes.status === 'rejected';
-        if (hardFailure && !signal?.aborted) {
-          const reason = weightRes.status === 'rejected' ? weightRes.reason : eventsRes.status === 'rejected' ? eventsRes.reason : null;
-          setError(reason ? errMessage(reason) : 'Health data could not be loaded.');
-        }
-        // Composition series are supplementary: a failure for one kind
-        // degrades that metric only, never the weight dashboard.
-        const kinds = ALL_KINDS.filter((k) => k !== 'weight');
-        const results = await Promise.allSettled(kinds.map((k) => fetchMetricSeries(k, 200, signal)));
-        const expired = results.find((r) => r.status === 'rejected' && is401(r.reason));
-        if (expired) {
-          onSessionExpired('Your session has expired or was revoked. Please log in again.');
-          return;
-        }
-        // Replace (never merge) so a kind that fails on Refresh cannot
-        // silently keep presenting stale series as current.
-        const nextSeries: Partial<Record<MetricKind, MetricSeries>> = {};
-        const failed: MetricKind[] = [];
-        results.forEach((r, i) => {
-          if (r.status === 'fulfilled') nextSeries[kinds[i]] = r.value;
-          else failed.push(kinds[i]);
-        });
-        setCompSeries(nextSeries);
-        setCompFailedKinds(failed);
-      } catch (e) {
-        if (!signal?.aborted) setError(errMessage(e));
-      } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-          setReady(true);
-        }
-      }
-    },
-    [onSessionExpired],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
-  }, [load]);
 
   // Detail fetch (on selection only; never N+1 for lists).
   useEffect(() => {
@@ -473,53 +403,6 @@ export function HealthPanel({
     if (selectedId) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [selectedId, detailLoading]);
 
-  const latestW = useMemo(
-    () => (weightSeries ? latestPoint(weightSeries.buckets) : null),
-    [weightSeries],
-  );
-  const prevW = useMemo(
-    () => (weightSeries && latestW ? previousInBucket(weightSeries.buckets, latestW) : null),
-    [weightSeries, latestW],
-  );
-  const latestEvent = useMemo(
-    () => (latestW ? events.find((e) => e.eventId === latestW.point.eventId) ?? null : null),
-    [events, latestW],
-  );
-  const hasMeasurements = events.length > 0 || countPoints(weightSeries) > 0;
-  // Series exclude NULL-UTC points by contract; surface that wherever
-  // a "latest" or trend claim is made from series data.
-  const nullUtcWeightCount = weightSeries?.excludedNullUtcPoints ?? 0;
-  const eventsHaveComposition = useMemo(
-    () =>
-      events.some((ev) =>
-        ALL_KINDS.some(
-          (k) => k !== 'weight' && k !== 'impedance' && eventValue(ev, k)?.presenceStatus === 'reported',
-        ),
-      ),
-    [events],
-  );
-
-  const prominentCards = useMemo(
-    () =>
-      PROMINENT_COMPOSITION.flatMap((kind) => {
-        const series = compSeries[kind];
-        const latest = series ? latestPoint(series.buckets) : null;
-        return latest ? [{ kind, def: METRIC_REGISTRY[kind], series: series!, latest }] : [];
-      }),
-    [compSeries],
-  );
-  const secondaryWithData = useMemo(
-    () =>
-      ALL_KINDS.filter(
-        (k) => k !== 'weight' && !PROMINENT_COMPOSITION.includes(k) && countPoints(compSeries[k]) > 0,
-      ),
-    [compSeries],
-  );
-  const anyComposition = prominentCards.length > 0 || secondaryWithData.length > 0;
-  const compKindsWithData = useMemo(
-    () => ALL_KINDS.filter((k) => k !== 'weight' && countPoints(compSeries[k]) > 0),
-    [compSeries],
-  );
   // Merged trend: weight is always selectable; a composition kind is
   // selectable while it has timestamped data, else fall back to weight.
   const effectiveTrendKind: MetricKind =
@@ -527,15 +410,6 @@ export function HealthPanel({
   const trendSeries = effectiveTrendKind === 'weight' ? weightSeries : (compSeries[effectiveTrendKind] ?? null);
   const trendDef = METRIC_REGISTRY[effectiveTrendKind];
   const trendAnchorMs = trendSeries ? (latestPoint(trendSeries.buckets)?.atMs ?? null) : null;
-
-  const weightDef = METRIC_REGISTRY.weight;
-  const latestWeightExact = latestW
-    ? formatMetricScaled(weightDef, latestW.point.valueScaled, latestW.point.originalValue)
-    : null;
-  const diffText =
-    latestW && prevW && latestW.bucketIndex === prevW.bucketIndex
-      ? formatScaledDiff(latestW.point.valueScaled, prevW.point.valueScaled, weightDef.scale)
-      : null;
 
   if (loading && !ready) {
     return (
@@ -555,7 +429,7 @@ export function HealthPanel({
           <Title order={3}>Health</Title>
           <Text size="sm" c="dimmed">Weight and body composition from your paired scale app.</Text>
         </Stack>
-        <Button size="sm" variant="light" loading={loading} onClick={() => void load()} data-testid="health-refresh-btn">
+        <Button size="sm" variant="light" loading={loading} onClick={() => void refresh()} data-testid="health-refresh-btn">
           Refresh
         </Button>
       </Group>
@@ -565,7 +439,7 @@ export function HealthPanel({
           <Stack gap="xs">
             <Text size="sm">Health data could not be loaded: {error}</Text>
             <Group>
-              <Button size="compact-sm" variant="light" onClick={() => void load()} data-testid="health-retry-btn">
+              <Button size="compact-sm" variant="light" onClick={() => void refresh()} data-testid="health-retry-btn">
                 Retry
               </Button>
             </Group>
