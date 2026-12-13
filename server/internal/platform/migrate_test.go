@@ -178,3 +178,98 @@ func TestMigrateFinanceIntegrityPreservesV3Data(t *testing.T) {
 		t.Fatalf("after re-upgrade counts = %d/%d/%d", a, x, tr)
 	}
 }
+
+// M10.6 (migration 00005): health tables appear on upgrade from v4 with
+// existing rows preserved, enforce FK/CHECK/active-only uniqueness, and
+// drop cleanly on downgrade to v4 (temp-database test only — production
+// rollback is restore-from-backup, never live goose-down).
+func TestMigrateHealthPreservesV4Data(t *testing.T) {
+	db, err := OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	dir, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 4); err != nil {
+		t.Fatalf("migrate to v4: %v", err)
+	}
+	ts := "2026-01-01T00:00:00Z"
+	if _, err := db.ExecContext(ctx, `INSERT INTO users (id, login_name, password_hash, created_at, updated_at) VALUES ('u1','alice','x',?,?)`, ts, ts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO households (id, name, created_at, updated_at) VALUES ('h1','Home',?,?)`, ts, ts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO household_memberships (id, user_id, household_id, role, state, created_at, updated_at) VALUES ('m1','u1','h1','owner','active',?,?)`, ts, ts); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatalf("migrate to v5: %v", err)
+	}
+	var v int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&v); err != nil || v != 1 {
+		t.Fatalf("v4 user lost: %d %v", v, err)
+	}
+	for _, table := range []string{"health_bindings", "health_device_credentials", "health_pairing_tokens",
+		"health_measurement_events", "health_metric_values", "health_profile_snapshots", "health_idempotency"} {
+		var name string
+		if err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&name); err != nil {
+			t.Fatalf("health table %s missing: %v", table, err)
+		}
+	}
+	slot := make([]byte, 32)
+	ins := `INSERT INTO health_bindings (id, household_id, owner_user_id, origin_system, slot_digest, state, created_at, updated_at)
+		VALUES (?, 'h1', 'u1', 'okok', ?, 'active', ?, ?)`
+	if _, err := db.ExecContext(ctx, ins, "b1", slot, ts, ts); err != nil {
+		t.Fatalf("binding insert: %v", err)
+	}
+	expectErr := func(name, q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err == nil {
+			t.Fatalf("%s unexpectedly succeeded", name)
+		}
+	}
+	expectErr("second active binding", ins, "b2", make([]byte, 32), ts, ts)
+	expectErr("short slot digest", ins, "b3", []byte("short"), ts, ts)
+	expectErr("non-member binding", `INSERT INTO health_bindings (id, household_id, owner_user_id, origin_system, state, created_at, updated_at)
+		VALUES ('b4','h1','ghost','okok','active',?,?)`, ts, ts)
+	expectErr("bad origin", `INSERT INTO health_bindings (id, household_id, owner_user_id, origin_system, state, created_at, updated_at)
+		VALUES ('b5','h1','u1','other','active',?,?)`, ts, ts)
+	rows, err := db.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := 0
+	for rows.Next() {
+		bad++
+	}
+	rows.Close()
+	if bad != 0 {
+		t.Fatalf("foreign_key_check violations: %d", bad)
+	}
+	provider2, err := goose.NewProvider(goose.DialectSQLite3, db, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider2.DownTo(ctx, 4); err != nil {
+		t.Fatalf("down to v4: %v", err)
+	}
+	var name string
+	if err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name='health_bindings'`).Scan(&name); err == nil {
+		t.Fatal("health table survived downgrade")
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&v); err != nil || v != 1 {
+		t.Fatalf("downgrade lost v4 data: %d %v", v, err)
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatalf("re-upgrade to v5: %v", err)
+	}
+}
