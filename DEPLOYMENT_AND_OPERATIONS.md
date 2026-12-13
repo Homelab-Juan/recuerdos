@@ -205,24 +205,27 @@ this repo's CI. Still **not** claimed:
 
 ## 10. M10.10 deployment record (2026-12-13) + real-device acceptance
 
-- **Source:** `2.0` @ `4bc7c209` deployed (Household card moved into
-  Settings tab `b2ba202b`; Payee→Store UI labels `219de17`; no seeded
-  default categories — emptied list stays empty `4bc7c20`). **Image:**
-  `ghcr.io/homelab-juan/recuerdos-web:sha-4bc7c20@sha256:f1be73d2e9c524bfe4f3884d651a29c3e1abde60638f97781f861bcb526c6976`
+- **Source:** `2.0` @ `c44ce12b` deployed (responsive layout + wider
+  `lg` container, responsive-ui merge `40a44010`; theme switch in
+  Settings `d3ef0bf`; Settings gear button in header, Phosphor icons
+  `c44ce12`). **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-c44ce12@sha256:d364bfb43fbde6ba393471fb1d1d077c3ff8f05c6ddfa1bc39e6e686665165ac`
   (private GHCR package under the repo-owner namespace; cluster pulls via
-  `ghcr-secret`), pinned by `argocd-apps-k8s` `66f99b7`. Supersedes
-  `sha-8bdd114` (Health Settings/trend/2dp + category delete + image-only
-  CI, GitOps `d80126f`), `sha-f4ad62f` (category edit/unarchive), `sha-5b26474`
-  (device-panel refetch fix) and the M10.10 initial `sha-8fd8dbb`. No DB
-  migrations in this release (rollback = previous image). Post-deploy
-  smoke verified: Argo Synced/Healthy, pod 2/2 ready, unauthenticated
+  `ghcr-secret`), pinned by `argocd-apps-k8s` `b06caab`. Supersedes
+  `sha-4bc7c20` (Household-in-Settings + Store labels + no seeded
+  categories, GitOps `66f99b7`), `sha-8bdd114` (Health
+  Settings/trend/2dp + category delete + image-only CI), `sha-f4ad62f`
+  (category edit/unarchive), `sha-5b26474` (device-panel refetch fix)
+  and the M10.10 initial `sha-8fd8dbb`. No DB migrations in this
+  release (rollback = previous image). Post-deploy smoke verified:
+  Argo Synced/Healthy, pod 2/2 ready, unauthenticated
   `/api/v1/auth/session` → 401 `{"authenticated":false}` (no POC
   fields), `/api/v1/healthz` ok, POC notes route → 404, served bundle
-  contains the new UI strings, Litestream `ok`. CI is image-only since
-  `8bdd114` (owner decision: tests run locally before rollout; the
-  Docker build still typechecks/compiles). Later CI-only commits
-  republish inert `sha-…` images that are **not** deployed until GitOps
-  pins them.
+  contains the new UI strings (`settings-btn`, `theme-switch`),
+  Litestream `ok`. CI is image-only since `8bdd114` (owner decision:
+  tests run locally before rollout; the Docker build still
+  typechecks/compiles). Later CI-only commits republish inert `sha-…`
+  images that are **not** deployed until GitOps pins them.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
