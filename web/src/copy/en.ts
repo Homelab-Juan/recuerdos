@@ -20,6 +20,17 @@ export const en = {
   'device.queued': '{count} queued on this device',
   'device.otherTab': 'sync handled by another tab',
   'device.checking': 'Checking…',
+  'nav.finance': 'Finance',
+  'nav.health': 'Health',
+  'nav.summary': 'Summary',
+  'nav.transactions': 'Transactions',
+  'nav.accounts': 'Accounts',
+  'nav.trends': 'Trends',
+  'nav.measurements': 'Measurements',
+  'nav.financeSettings': 'Finance settings',
+  'nav.healthSettings': 'Health settings',
+  'nav.settings': 'Settings',
+  'nav.primary': 'Primary navigation',
 } as const;
 
 export type CopyKey = keyof typeof en;

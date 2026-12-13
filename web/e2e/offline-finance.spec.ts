@@ -85,7 +85,10 @@ async function apiMutate(page: Page, method: string, path: string, body: unknown
 }
 
 async function openSettings(page: Page) {
-  await page.getByTestId('settings-btn').click();
+  await expect(page.getByTestId('settings-btn')).toBeVisible({ timeout: 15_000 });
+  if (!(await page.getByTestId('settings-panel').isVisible().catch(() => false))) {
+    await page.getByTestId('settings-btn').click();
+  }
   await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
 }
 

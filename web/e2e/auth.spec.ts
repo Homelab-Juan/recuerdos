@@ -19,9 +19,17 @@ async function logoutUI(page: Page) {
 }
 
 /** Household management lives in the Settings tab (since the
- * household-card move); navigate there and assert it rendered. */
+ * household-card move); navigate there and assert it rendered.
+ * Idempotent since the router (task 02): after a reload on
+ * `/settings` the gear would toggle away, so only click it when the
+ * panel is not already open. */
 async function openSettings(page: Page) {
-  await page.getByTestId('settings-btn').click();
+  // Wait for the authenticated header (route settled), then only
+  // toggle via the gear when not already on /settings.
+  await expect(page.getByTestId('settings-btn')).toBeVisible({ timeout: 15_000 });
+  if (!(await page.getByTestId('household-panel').isVisible().catch(() => false))) {
+    await page.getByTestId('settings-btn').click();
+  }
   await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
 }
 

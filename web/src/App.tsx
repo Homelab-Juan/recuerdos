@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ActionIcon,
   Alert,
@@ -17,6 +17,8 @@ import {
 } from '@mantine/core';
 import { Gear } from '@phosphor-icons/react';
 import { t } from './copy/en';
+import type { DomainKey } from './shell/registry';
+import { navigateTo, useResolvedRoute, useRoute, useShellRouteA11y } from './shell/router';
 import { fetchHealth, type HealthState } from './api';
 import {
   clearCsrfToken,
@@ -263,10 +265,44 @@ function rememberScope(state: SessionState): void {
 function clearScope(): void {
   try {
     localStorage.removeItem(LAST_SCOPE_KEY);
+    localStorage.removeItem(LAST_DOMAIN_KEY);
   } catch {
     /* ignore */
   }
 }
+
+// Last-used domain for the `/` redirect (redesign D1): a non-secret UI
+// hint like the scope hint above — cleared wherever clearScope() runs.
+const LAST_DOMAIN_KEY = 'recuerdos-last-domain';
+
+function readLastDomain(): DomainKey | null {
+  try {
+    const v = localStorage.getItem(LAST_DOMAIN_KEY);
+    return v === 'finance' || v === 'health' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberDomain(key: DomainKey): void {
+  try {
+    localStorage.setItem(LAST_DOMAIN_KEY, key);
+  } catch {
+    /* storage unavailable: `/` falls back to the finance summary */
+  }
+}
+
+const srOnly: CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
 
 function readScopeHint(): ScopeHint | null {
   try {
@@ -291,11 +327,27 @@ export default function App() {
   const [session, setSession] = useState<SessionState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [inviteToken] = useState(inviteTokenFromUrl);
-  // Authenticated primary navigation (M10.9): Finance stays the
-  // default view; Health is a dedicated experience. FinancePanel
-  // remains MOUNTED (hidden) while Health is shown so its offline
-  // runtime and the logout-with-pending gate keep working.
-  const [view, setView] = useState<'finance' | 'health' | 'settings'>('finance');
+  // Redesign router (task 02): the URL is the navigation state.
+  // Mode (login/poc/invite) stays above the router; `/invite/*`
+  // resolves to the invite sentinel and never reaches the registry
+  // outlet. FinancePanel remains MOUNTED (hidden) off-domain for now
+  // (provider lift is task 03) so its offline runtime and the
+  // logout-with-pending gate keep working.
+  const { pathname, navigate } = useRoute();
+  const [lastDomain, setLastDomain] = useState<DomainKey | null>(readLastDomain);
+  const resolved = useResolvedRoute(pathname, lastDomain);
+  const routeMatch = resolved.kind === 'match' ? resolved.match : null;
+  useShellRouteA11y(mode === 'authenticated' ? routeMatch : null);
+  useEffect(() => {
+    if (
+      routeMatch &&
+      (routeMatch.domainKey === 'finance' || routeMatch.domainKey === 'health') &&
+      routeMatch.domainKey !== lastDomain
+    ) {
+      rememberDomain(routeMatch.domainKey);
+      setLastDomain(routeMatch.domainKey);
+    }
+  }, [routeMatch, lastDomain]);
   // Finance sync snapshot (online/queued) reported by FinancePanel;
   // rendered in the household card and the Settings tab, not in Finance.
   const [syncStatus, setSyncStatus] = useState<FinanceSyncStatus | null>(null);
@@ -370,7 +422,7 @@ export default function App() {
     rememberScope(s);
     setNotice(null);
     setSession(s);
-    setView('finance');
+    if (window.location.pathname.startsWith('/invite')) navigateTo('/finance/summary');
     setMode('authenticated');
   }, []);
 
@@ -384,7 +436,7 @@ export default function App() {
     clearScope();
     setSession(null);
     setSyncStatus(null);
-    setView('finance');
+    navigateTo('/finance/summary');
     setNotice(reason);
     setMode('login');
   }, []);
@@ -557,16 +609,18 @@ export default function App() {
               Log out
             </Button>
             <ActionIcon
-              variant={view === 'settings' ? 'filled' : 'subtle'}
+              variant={routeMatch?.domainKey === 'global' ? 'filled' : 'subtle'}
               style={
-                view === 'settings'
+                routeMatch?.domainKey === 'global'
                   ? { backgroundColor: 'var(--rz-accent)', color: 'var(--rz-accent-fg)' }
                   : { color: 'var(--rz-accent)' }
               }
-              aria-label="Settings"
-              aria-pressed={view === 'settings'}
+              aria-label={t('nav.settings')}
+              aria-pressed={routeMatch?.domainKey === 'global'}
               data-testid="settings-btn"
-              onClick={() => setView(view === 'settings' ? 'finance' : 'settings')}
+              onClick={() =>
+                navigate(routeMatch?.domainKey === 'global' ? '/finance/summary' : '/settings')
+              }
             >
               <Gear size={20} />
             </ActionIcon>
@@ -576,20 +630,30 @@ export default function App() {
       <AppShell.Main>
         <Container size="lg">
           <Stack gap="md">
+            {/* Shell page title (sr-only fallback focus target until pages
+                provide their own <h1> in tasks 11+) + route announcer. */}
+            <h1 id="shell-page-title" tabIndex={-1} style={srOnly}>
+              {routeMatch ? t(routeMatch.section.labelKey) : t('nav.finance')}
+            </h1>
+            <div aria-live="polite" data-testid="route-announcer" style={srOnly} />
             <SegmentedControl
-              aria-label="Primary navigation"
+              aria-label={t('nav.primary')}
               data-testid="app-nav"
-              value={view === 'settings' ? '' : view}
+              value={
+                routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
+                  ? routeMatch.domainKey
+                  : ''
+              }
               onChange={(v) => {
-                if (v === 'health' || v === 'finance') setView(v);
+                if (v === 'health' || v === 'finance') navigate(`/${v}/summary`);
               }}
               data={[
-                { value: 'finance', label: 'Finance' },
-                { value: 'health', label: 'Health' },
+                { value: 'finance', label: t('nav.finance') },
+                { value: 'health', label: t('nav.health') },
               ]}
             />
             {principalScope && (
-              <div style={{ display: view === 'finance' ? undefined : 'none' }}>
+              <div style={{ display: routeMatch?.domainKey === 'finance' ? undefined : 'none' }}>
                 <FinancePanel
                   key={principalKey}
                   scope={principalScope}
@@ -599,14 +663,14 @@ export default function App() {
                 />
               </div>
             )}
-            {view === 'health' && (
+            {routeMatch?.domainKey === 'health' && (
               <HealthPanel
                 key={principalKey}
                 onSessionExpired={onSessionExpired}
-                onOpenSettings={() => setView('settings')}
+                onOpenSettings={() => navigate('/settings')}
               />
             )}
-            {view === 'settings' && (
+            {routeMatch?.domainKey === 'global' && (
               <Stack gap="md">
                 <HouseholdPanel
                   key={principalKey}
