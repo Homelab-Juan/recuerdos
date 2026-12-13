@@ -1,8 +1,9 @@
 # References
 
 Authoritative sources for architecture decisions and external package/API
-claims in this repository. **Access/verification date for all entries:
-2026-12-12** (bootstrap/slice verification), package versions re-verified
+claims in this repository. **Access/verification date: 2026-12-12**
+(bootstrap/slice verification; §§1–4), **2026-12-13** (§5 kitchen
+research, M10.2), package versions re-verified
 against lockfiles at M4 (2026-12-12). Prefer these over memory or blog
 posts; re-verify before upgrading any of them (AGENTS.md §3).
 
@@ -58,3 +59,25 @@ Old Recuerdos code/data (clean rebuild, AGENTS.md §2.1), third-party
 tutorials for RC APIs (installed `.d.ts` files are the API truth), and any
 GMVoice internal documentation (does not exist in this repo; INTEGRATIONS
 requires inspecting GMVoice itself at Milestone 8).
+
+## 5. Kitchen external systems (M10.2, verified 2026-12-13)
+
+| Topic | Source | Confidence / license |
+|---|---|---|
+| Grocy product + API spec (`grocy.openapi.json`, Swagger `/api`, releases) | https://grocy.info · https://github.com/grocy/grocy | High (spec enumerated) · MIT |
+| Mealie docs + demo OpenAPI (`/docs`, API-token usage) | https://mealie.io · https://demo.mealie.io/docs · https://github.com/mealie-recipes/mealie | High (spec enumerated) · AGPL-3.0 (API use only) |
+| Cookidoo official membership / Created Recipes import / ES site | https://cookidoo.thermomix.com/foundation/en-US/membership · https://cookidoo.thermomix.com/foundation/en-US/articles/learn-about-importing-recipes · https://cookidoo.es/foundation/es-ES | High (UI feature; **no public API**) |
+| Cookidoo en-US Terms of Service (§§1.1/1.3/3.4 quoted in discovery §6.4) | https://cookidoo.thermomix.com/consent/web/documents/en-US/latest/tos | High (en-US text); ES terms **not verified** (U-62) |
+| miaucl/cookidoo-api (Python, OAuth2 PKCE, HA-backed) + releases/changelog | https://github.com/miaucl/cookidoo-api | High (code inspected) · MIT |
+| DouweM/cookidoo (Python mobile-gateway SDK claim) | https://github.com/DouweM/cookidoo | Low (README only) · MIT |
+| recode-software/cookidoo-api (TS custom-recipes client) | https://github.com/recode-software/cookidoo-api | Med · MIT |
+| Home Assistant Cookidoo integration (installs, entities) | https://www.home-assistant.io/integrations/cookidoo | High (existence only; not Vorwerk endorsement) |
+
+Claim-to-source additions (M10.2): Grocy API-key auth + unversioned
+spec → fetched `grocy.openapi.json` `info`/`securitySchemes`; Mealie
+long-lived tokens inheriting user permissions → official API-usage
+docs; Cookidoo auth breakage 2026 (password grant disabled → PKCE
+public client) → miaucl releases 0.17.1/0.18.0 + PyPI history;
+Cookidoo catalogue-download prohibition → en-US TOS §1.3.6 fetched
+text; Spain price/TOS mirror → **unverified, deliberately not asserted**
+(U-62). No live authenticated request was made for any system.

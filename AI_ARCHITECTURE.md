@@ -155,6 +155,39 @@ The model receives two kinds of input, both built server-side:
    refused or labelled estimate-only (restating the labelled tool
    value, adding no grading). AI interpretations are never adopted
    as measurements (DATA_GOVERNANCE §8) and never enter trends.
+
+   **Kitchen tool set (Proposed, M10.2 discovery §8; gated on Roadmap 9/U-20
+   AND on a Kitchen v1 existing — none is implemented, no kitchen ADR yet):**
+   `stock_snapshot` (Grocy-projected quantities as reported, source +
+   contract version, `fetched_at`, `source_up`/`last_success_at`),
+   `get_recipe` (ingredients as reported, recipe version/hash, per-ingredient
+   completeness flags), `find_recipes_with_stock` (recipe snapshot per match,
+   match-rule version, matched/missing counts, corpus searched, stock
+   freshness), `meal_suggestions_from_stock` (deterministic server ranking
+   rule + version — the model narrates, never silently ranks), `shopping_gap`
+   (required-vs-on-hand units as reported, conversion version, unknown units
+   preserved). **Stale is a first-class outcome:** stock is
+   external-authoritative and continuously changing (unlike
+   Recuerdos-owned training/health copies), so outputs refuse
+   (`source_unavailable`) or degrade to a snapshot explicitly labelled
+   STALE with age — cached stock is never presented as current, and
+   unknown quantity ≠ 0. Consent scopes (Proposed): **K1** stock/shopping
+   aggregates, **K2** recipe/meal-plan detail (household-shared; both
+   members for external egress), **K3** preferences/free-text notes —
+   excluded from external egress by default, H3-class (dietary/allergy
+   notes can reveal health conditions). Precise kcal/protein totals are
+   refused unless every ingredient carries quantity + known unit + source
+   nutrition; allergen "safe for you" verdicts are refused (restate
+   labelled source data only). Cross-domain composites
+   (`finance_month_summary`, `training_vs_health_period_compare`) present
+   side-by-side panels only (U-54): per-component scopes labelled,
+   unconsented/underivable components omitted-and-labelled, causation
+   narration refused, no merged cross-domain metric and no household
+   training/health aggregate. Meal-plan write proposals confirm through
+   the kitchen provider API after Recuerdos-side preview (offline/
+   idempotency semantics depend on the inspected contract — Kitchen ADR
+   must state them); routine proposals are blocked until a training
+   planning object exists (discovery §7/§8.4).
 2. **Bounded conversational context** — the user's question, prior
    turns within the same consented scope, and tool results. Context is
    assembled fresh per request from the principal's current rights
@@ -170,7 +203,15 @@ normal offline-mutation path — models never mutate directly.
   JSON schema (adapter `structuredOutput` where available); failures
   follow a bounded repair/retry policy, then an honest error state.
 - Every quantitative claim in a saved `AiInsight` carries `source_refs`
-  (entity IDs + tool names + scope digest, DOMAIN_MODEL §5.3). Ephemeral
+  (entity IDs + tool names + scope digest, DOMAIN_MODEL §5.3).
+  *Proposed generalisation (M10.2, discovery §8.3):* `scope_digest`
+  covers per-domain `source_snapshots[]` (domain, tool, scope label,
+  as-of, derivation/normalization version, contract version, snapshot
+  ref, covered range, bucket) invalidated independently per domain —
+  DOMAIN_MODEL §5.3 text itself is unchanged until its own gate, as it
+  today mandates snapshots only for training-citing insights. Kitchen
+  analogues of `derivation_version`: match-rule/conversion versions,
+  stock/recipe snapshot hashes. Ephemeral
   chat answers show citations inline where the provider/UI supports it.
 - **Model limitations are stated in-product:** hallucination risk,
   staleness (context is a snapshot), and "not financial/medical advice"
@@ -186,7 +227,10 @@ The same tool/consent/provenance machinery extends by domain: finance
 trends/anomaly narration first, then workout summaries (over
 Recuerdos-normalized training data, regardless of acquisition source —
 ADR 0012 D1/D5; never over GMVoice-held data directly), then health
-trends (over canonical-unit measurements).
+trends (over canonical-unit measurements), then kitchen tools (§5,
+M10.2 Proposed) only after a Kitchen v1 domain exists. Cross-domain
+questions use side-by-side panels only (U-54) — never a merged metric
+or merged context (discovery §8.1).
 **Explicitly out of scope for the initial AI implementation:** fine-tuning,
 embeddings, vector databases, RAG over raw documents, and any model
 infrastructure beyond calling a provider adapter. Attachments/vision and
