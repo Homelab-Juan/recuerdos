@@ -501,6 +501,11 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
     await expect(page.getByTestId('settings-panel')).toBeVisible();
     await expect(page.getByTestId('settings-pending')).toContainText('0 queued', { timeout: 15_000 });
+    // Theme switch: Dark applies immediately (persisted by Mantine's
+    // localStorage manager); back to Auto for the rest of the run.
+    await page.getByTestId('theme-switch').locator('label', { hasText: 'Dark' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', 'dark');
+    await page.getByTestId('theme-switch').locator('label', { hasText: 'Auto' }).click();
     await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
     await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
   });

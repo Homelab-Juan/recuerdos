@@ -12,6 +12,7 @@ import {
   Stack,
   Text,
   Title,
+  useMantineColorScheme,
 } from '@mantine/core';
 import { fetchHealth, type HealthState } from './api';
 import {
@@ -111,9 +112,24 @@ function HealthCard() {
 }
 
 function SettingsCard({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) {
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
   return (
     <Card withBorder padding="md" data-testid="settings-panel">
       <Stack gap="sm">
+        <Stack gap="xs">
+          <Text fw={600}>Theme</Text>
+          <SegmentedControl
+            aria-label="Theme"
+            data-testid="theme-switch"
+            value={colorScheme}
+            onChange={(v) => setColorScheme(v as 'light' | 'dark' | 'auto')}
+            data={[
+              { value: 'light', label: 'Light' },
+              { value: 'dark', label: 'Dark' },
+              { value: 'auto', label: 'Auto' },
+            ]}
+          />
+        </Stack>
         <Text fw={600}>This device</Text>
         {syncStatus ? (
           <>
