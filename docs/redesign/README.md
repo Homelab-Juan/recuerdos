@@ -44,6 +44,8 @@ Authority and binding inputs, in order:
 
 1. Read this README, [`PROGRESS.md`](PROGRESS.md), and [`DECISIONS.md`](DECISIONS.md) sections your
    task touches. Take the first task with status `todo` whose dependencies are `done`.
+   **Model tiers (D10):** if your session is `standard` tier and the next task's tier is `strong`,
+   stop and report — do not start it. Only a `strong`-tier session runs `strong` tasks.
 2. Read **only** that task file (`tasks/NN-*.md`) and the SPEC sections it references. Do not
    re-explore the repo and do not re-measure baselines (FINDINGS.md has both).
 3. Implement exactly the task scope. Run its gates (D7 fast set; full set if your task is

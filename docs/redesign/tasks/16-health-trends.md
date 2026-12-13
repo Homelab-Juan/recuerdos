@@ -48,4 +48,10 @@ single-measurement state, and three small stats (Latest, Change over range, Meas
 ## Out of scope
 - Measurements page/detail sheet (17), chart library changes, new metrics/ranges, data-layer edits.
 
+## Amendment A9 — health scope restraint (binding)
+
+**A9. Health scope restraint (tasks 15 to 18).** The native iOS payload is not frozen and the Health backend defines what exists. Build UI only from fields the current API returns. A metric the API does not return is absent, not placeholdered. "Show trend" links appear only for metrics with a series. No new Health endpoints.
+
+Acceptance addendum for this task: metric chips appear only for metrics the current API returns a series for (Weight + prominent composition metrics with data, per existing discovery); selecting a metric with no series shows the honest empty state, never a fabricated line; no new Health endpoints.
+
 Then update PROGRESS.md, commit, stop.

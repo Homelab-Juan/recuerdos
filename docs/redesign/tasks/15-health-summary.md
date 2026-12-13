@@ -54,4 +54,10 @@ hero, five composition cards with Trend links, More metrics list, compact weight
 - Trends page (16), Measurements list/detail sheet (17), Health Settings move (18), data/API
   changes, metric/format changes.
 
+## Amendment A9 — health scope restraint (binding)
+
+**A9. Health scope restraint (tasks 15 to 18).** The native iOS payload is not frozen and the Health backend defines what exists. Build UI only from fields the current API returns. A metric the API does not return is absent, not placeholdered. "Show trend" links appear only for metrics with a series. No new Health endpoints.
+
+Acceptance addendum for this task: composition/secondary cards and Trend links render **only** for metrics the current API returns with data/series (per existing `PROMINENT_COMPOSITION`/secondary discovery rules) — absent metrics are absent, never placeholder cards with invented zeros; no new Health endpoints.
+
 Then update PROGRESS.md, commit, stop.

@@ -62,4 +62,13 @@ Category/Store, Cancel/Save footer. Nothing from `TransferSection` is dropped (D
 ## Out of scope
 - Accounts page/sheet (13), taxonomy (14), API/outbox changes, new validation rules.
 
+## Amendments A6 + A7 — offline parity, privacy invariant (binding)
+
+**A6. Offline truthfulness (tasks 11, 12, 13, 14).** The repo's contract: transaction create, edit, void and transfers queue durably offline and sync with idempotent replay; account, category and payee administration is online-only.
+- Task 12: the new Add sheet and Transactions list must keep full parity with today's inline form: create, edit, void and transfer, each with the existing offline queue behavior. Show queued, pending and failed-sync states using the existing runtime status. Never invent a status. Void must remain reachable (row action and detail sheet).
+
+**A7. Privacy invariant (tasks 11, 12).** Read `SECURITY_AND_PRIVACY.md` (transfer projection) before task 12. The UI renders exactly what the API returns for the signed-in viewer and never infers hidden data client-side. Account pickers list only accounts the viewer can access. A shared-to-private transfer viewed by the other member shows only the shared-side leg. Task 12 acceptance includes a test of this using existing fixtures where possible. Keep the current copy semantics for balances: "Shared" and "Your private accounts" (private means private to the viewer).
+
+Acceptance addendum for this task (this is a `strong`-tier task, D10): (1) full parity with today's inline form — create, edit, **void (reachable from the row action and from the detail sheet)**, and transfer, each with the existing durable offline queue + idempotent replay; queued/pending/failed-sync states shown only from existing runtime status, never invented; (2) before implementing, read `SECURITY_AND_PRIVACY.md` transfer projection; the UI renders exactly what the API returns for the signed-in viewer and never infers hidden data client-side; account pickers (create/edit/transfer From-To) list only accounts the viewer can access; (3) a shared-to-private transfer viewed by the other member shows only the shared-side leg — include a test of this using existing fixtures where possible (the two-principal finance e2e privacy assertions are the floor, not the ceiling).
+
 Then update PROGRESS.md, commit, stop.

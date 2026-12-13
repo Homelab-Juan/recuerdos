@@ -52,4 +52,10 @@ the global `/settings` page; Summary/empty-state device buttons now route here.
 ## Out of scope
 - Pairing protocol/API changes, token format/lifetime changes, device-summary derivation changes.
 
+## Amendment A9 — health scope restraint (binding)
+
+**A9. Health scope restraint (tasks 15 to 18).** The native iOS payload is not frozen and the Health backend defines what exists. Build UI only from fields the current API returns. A metric the API does not return is absent, not placeholdered. "Show trend" links appear only for metrics with a series. No new Health endpoints.
+
+Acceptance addendum for this task: paired-scale/latest-measurement fields come only from the current device-status API (unknowns stay honest unknowns, per existing `deviceSummary()` rules); no new Health endpoints and no assumed native-payload fields.
+
 Then update PROGRESS.md, commit, stop.

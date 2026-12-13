@@ -47,4 +47,10 @@ Below 768px (`sm` breakpoint): topbar shows wordmark, current domain (accent dot
 ## Out of scope
 - Bottom tab bar / FAB (08), domain navbar desktop (07), segmented switcher removal (19).
 
+## Amendment A8 — real-device validation (binding)
+
+**A8. Real-device validation (tasks 05 to 09, 20).** The PWA has prior real-iPhone validation (M5, `docs/poc/ios-validation-report.md`). Task 09 (sheet primitive) must also produce `docs/redesign/owner-iphone-checklist.md`: bottom-sheet focus and keyboard behavior with the on-screen keyboard, safe-area insets on the bottom tab bar and kebab panel in standalone PWA mode, scroll lock, and back-gesture behavior. The agent cannot run it. It does not block progress, but task 20 and final sign-off record it as pending until Juan runs it.
+
+Acceptance addendum for this task: kebab panel safe-area inset (standalone PWA, home-indicator clearance), scroll lock while open, and close/back-gesture behavior are validated on a real iPhone via the checklist produced in task 09 — recorded **pending** in task 20/sign-off until Juan runs it; does not block this task. Ensure the panel uses `env(safe-area-inset-*)` so the check can pass.
+
 Then update PROGRESS.md, commit, stop.

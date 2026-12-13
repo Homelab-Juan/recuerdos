@@ -44,4 +44,10 @@ right-side 440px on desktop, bottom sheet on mobile.
 - Any form inside a sheet (12/13/17), modal dialogs for confirmations (existing Mantine `Modal`
   patterns stay), new dependencies.
 
+## Amendment A8 — real-device validation (binding)
+
+**A8. Real-device validation (tasks 05 to 09, 20).** The PWA has prior real-iPhone validation (M5, `docs/poc/ios-validation-report.md`). Task 09 (sheet primitive) must also produce `docs/redesign/owner-iphone-checklist.md`: bottom-sheet focus and keyboard behavior with the on-screen keyboard, safe-area insets on the bottom tab bar and kebab panel in standalone PWA mode, scroll lock, and back-gesture behavior. The agent cannot run it. It does not block progress, but task 20 and final sign-off record it as pending until Juan runs it.
+
+Acceptance addendum for this task: in addition to the primitive, produce **`docs/redesign/owner-iphone-checklist.md`** with runnable checks for Juan on a real iPhone (standalone PWA mode): (1) bottom-sheet focus and keyboard behavior with the on-screen keyboard (field focus, keyboard not covering the active field/footer Save action, dismiss keeps input state sane); (2) safe-area insets on the bottom tab bar and kebab panel; (3) scroll lock (background does not scroll while sheet/kebab open; sheet content scrolls); (4) back-gesture behavior (edge-swipe does not lose an open sheet's close affordance or strand focus). Each item: steps, expected result, pass/fail marker. Include the task 05–08 items (user menu, kebab, sticky navbar, tab bar/FAB) referencing the same checklist. The agent cannot run it; it does not block progress — task 20 and final sign-off record it as pending until Juan runs it. This is a `strong`-tier task (D10).
+
 Then update PROGRESS.md, commit, stop.

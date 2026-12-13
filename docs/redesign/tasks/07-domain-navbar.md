@@ -43,4 +43,10 @@ domain/section is one entry.
 ## Out of scope
 - Mobile tab bar (08), removing the segmented switcher (19), page content changes (11+).
 
+## Amendment A8 — real-device validation (binding)
+
+**A8. Real-device validation (tasks 05 to 09, 20).** The PWA has prior real-iPhone validation (M5, `docs/poc/ios-validation-report.md`). Task 09 (sheet primitive) must also produce `docs/redesign/owner-iphone-checklist.md`: bottom-sheet focus and keyboard behavior with the on-screen keyboard, safe-area insets on the bottom tab bar and kebab panel in standalone PWA mode, scroll lock, and back-gesture behavior. The agent cannot run it. It does not block progress, but task 20 and final sign-off record it as pending until Juan runs it.
+
+Acceptance addendum for this task: sticky-under-topbar behavior in standalone PWA mode (no browser chrome height changes; no content hidden under topbar+navbar) is covered by the task-09 checklist on a real iPhone — recorded **pending** in task 20/sign-off until Juan runs it; does not block this task.
+
 Then update PROGRESS.md, commit, stop.

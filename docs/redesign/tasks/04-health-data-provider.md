@@ -46,4 +46,10 @@ Health Settings/paired pill — without refetch storms or stale-state bugs.
 ## Out of scope
 - Page layout splits (15–18), device-settings relocation (18), any copy/testid changes.
 
+## Amendment D10 — characterization tests first (binding)
+
+**D10. Model tiers.** Set `strong` for the risky tasks: 02 (router and focus), 03 (finance runtime provider), 04 (health provider), 09 (sheet primitive), 12 (transfer privacy and offline parity). Everything else is `standard`. Tasks 03 and 04 start with characterization tests that lock current behavior (logout-with-pending gate, multi-tab dispose, Finance to Health to Finance keeping queued operations, Health load abort and stale-response handling) before any refactor. Those tests must pass before and after the change.
+
+Acceptance addendum for this task: this is a `strong`-tier task. **Before any refactor**, add characterization tests locking current behavior — Health load abort handling and stale-response handling (a superseded/aborted load must not surface its error or data), plus refresh-keeps-panel (`ready` semantics). They must pass on the unmodified code first, then pass unchanged after the extraction.
+
 Then update PROGRESS.md, commit, stop.

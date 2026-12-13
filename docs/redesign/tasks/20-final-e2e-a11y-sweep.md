@@ -53,4 +53,10 @@ PROGRESS note as a follow-up for verification, not a drive-by redesign.
 ## Out of scope
 - New features, visual redesign changes, new dependencies/tooling (axe), VERIFICATION.md, push/merge.
 
+## Amendment A8 — real-device validation pending (binding)
+
+**A8. Real-device validation (tasks 05 to 09, 20).** The PWA has prior real-iPhone validation (M5, `docs/poc/ios-validation-report.md`). Task 09 (sheet primitive) must also produce `docs/redesign/owner-iphone-checklist.md`: bottom-sheet focus and keyboard behavior with the on-screen keyboard, safe-area insets on the bottom tab bar and kebab panel in standalone PWA mode, scroll lock, and back-gesture behavior. The agent cannot run it. It does not block progress, but task 20 and final sign-off record it as pending until Juan runs it.
+
+Acceptance addendum for this task: verify `docs/redesign/owner-iphone-checklist.md` exists (produced in task 09) and covers the 05–09 items; record it in PROGRESS.md as **pending Juan's real-iPhone run** — task 20 does not mark it passed, and final sign-off remains pending on the same item. The agent cannot run it and must not claim it.
+
 Then update PROGRESS.md, commit, stop.

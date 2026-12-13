@@ -49,4 +49,10 @@ hero (task 15 interim inline detail is removed here).
 ## Out of scope
 - Health Settings (18), trends changes (16), detail content/format changes, pagination API changes.
 
+## Amendment A9 — health scope restraint (binding)
+
+**A9. Health scope restraint (tasks 15 to 18).** The native iOS payload is not frozen and the Health backend defines what exists. Build UI only from fields the current API returns. A metric the API does not return is absent, not placeholdered. "Show trend" links appear only for metrics with a series. No new Health endpoints.
+
+Acceptance addendum for this task: list rows and the detail sheet render only fields the current API returns for that event (absent values stay absent — no placeholder zeros or invented metrics); no new Health endpoints, no client-side derivation of unreported values.
+
 Then update PROGRESS.md, commit, stop.

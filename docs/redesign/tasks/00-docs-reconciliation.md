@@ -37,4 +37,10 @@ implement against consistent docs.
 ## Out of scope
 - Any code, theme, or component change. Screen-level design beyond §2/§3 mechanics.
 
+## Amendment A5 — ADR, not a note (binding)
+
+**A5. ADR, not a note (task 00).** The supersession of DESIGN.md §2 and §3 is recorded as a new ADR (0015) in `docs/decisions/` using the repo's ADR template, and added to the root `DECISIONS.md` index. Follow AGENTS.md's ADR rules. `make docs-check` must stay green.
+
+Acceptance addendum for this task: ADR **0015** (next free number — verify at execution) created from the repo ADR template under `docs/decisions/`, linked from the root `DECISIONS.md` index in the same commit; docs-check green including the new index entry.
+
 Then update PROGRESS.md, commit, stop.

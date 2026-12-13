@@ -50,4 +50,11 @@ panel still owned (diagnostics/pending visibility if not already placed by tasks
 ## Out of scope
 - Taxonomy feature additions (new fields, bulk ops), sheet-ifying taxonomy, API changes.
 
+## Amendment A6 — offline truthfulness (binding)
+
+**A6. Offline truthfulness (tasks 11, 12, 13, 14).** The repo's contract: transaction create, edit, void and transfers queue durably offline and sync with idempotent replay; account, category and payee administration is online-only.
+- Tasks 13 and 14: when offline, administration actions (new, rename, archive, delete, taxonomy CRUD) are disabled with an inline explanation that a connection is required. Never queue them silently.
+
+Acceptance addendum for this task: taxonomy administration is **online-only** — when offline, category/store/group create, edit, archive/unarchive and delete actions are disabled with an inline explanation that a connection is required; nothing is queued silently. (Contrast task 12: transactions/transfers DO queue offline.)
+
 Then update PROGRESS.md, commit, stop.

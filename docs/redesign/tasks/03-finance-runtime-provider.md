@@ -44,4 +44,10 @@ the runtime, sync reporting and logout-with-pending gate keep working exactly as
 ## Out of scope
 - Any UI/layout/copy change; page extraction (11+); health provider (04); runtime feature work.
 
+## Amendment D10 — characterization tests first (binding)
+
+**D10. Model tiers.** Set `strong` for the risky tasks: 02 (router and focus), 03 (finance runtime provider), 04 (health provider), 09 (sheet primitive), 12 (transfer privacy and offline parity). Everything else is `standard`. Tasks 03 and 04 start with characterization tests that lock current behavior (logout-with-pending gate, multi-tab dispose, Finance to Health to Finance keeping queued operations, Health load abort and stale-response handling) before any refactor. Those tests must pass before and after the change.
+
+Acceptance addendum for this task: this is a `strong`-tier task. **Before any refactor**, add characterization tests locking current behavior — the logout-with-pending gate, multi-tab dispose, and Finance → Health → Finance navigation keeping queued operations queued (no loss, no replay under another principal). They must pass on the unmodified code first, then pass unchanged after the provider lift. (FINDINGS §10: this lifetime is the critical path.)
+
 Then update PROGRESS.md, commit, stop.

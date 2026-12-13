@@ -50,4 +50,13 @@ routes until tasks 12–14 replace them.
 ## Out of scope
 - Transactions page/sheet (12), Accounts page/sheet (13), taxonomy move (14), data-layer changes.
 
+## Amendments A6 + A7 — offline truthfulness, balance copy (binding)
+
+**A6. Offline truthfulness (tasks 11, 12, 13, 14).** The repo's contract: transaction create, edit, void and transfers queue durably offline and sync with idempotent replay; account, category and payee administration is online-only.
+- Task 11: keep the "server totals ... last synchronized" footer truthful, and show a stale indicator when offline.
+
+**A7. Privacy invariant (tasks 11, 12).** Read `SECURITY_AND_PRIVACY.md` (transfer projection) before task 12. The UI renders exactly what the API returns for the signed-in viewer and never infers hidden data client-side. Account pickers list only accounts the viewer can access. A shared-to-private transfer viewed by the other member shows only the shared-side leg. Task 12 acceptance includes a test of this using existing fixtures where possible. Keep the current copy semantics for balances: "Shared" and "Your private accounts" (private means private to the viewer).
+
+Acceptance addendum for this task: (1) footer stays truthful — server totals labeled with period + last-synchronized time, plus a visible stale indicator when offline/unavailable (never present stale server totals as current); (2) balance split copy reads **"Shared"** and **"Your private accounts"** (supersedes the "Private" wording in Steps above — private means private to the viewer); (3) render exactly what the API returns for the viewer — no client-side inference of hidden accounts/balances.
+
 Then update PROGRESS.md, commit, stop.
