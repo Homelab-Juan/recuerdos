@@ -484,6 +484,69 @@ clarified where the owner pick landed):
 | 4 | Physical database representation | **NOT FROZEN** — owner has selected the health-specific direction (R-1); DDL remains unfrozen and no migration is written in M10.5 |
 | 5 | Native payload | **NOT FROZEN** (unchanged) until the ADR 0013 D5 native prerequisites and client design pins are implemented |
 
+## Owner decisions recorded (M10.6 gate assessment, 2026-12-13)
+
+M10.6 implements persistent Health storage for **new-contract events
+only**. This addendum records the two gates §4 of the M10.6 mission
+required before any migration was written. It does not claim a native
+client exists, does not verify any installed binary, and does not
+implement legacy import.
+
+### Registry promotion — verdict: PROMOTED for new-contract events only
+
+Evidence weighed (U-38): current source implementation (M10.5 contract
+core, GV-1…GV-6); the owner-identified icon-introduction commit
+`d20dffa429251fb59bc46157f93aa1ee6f71fc18` as the **remembered**
+installed build; parser/calculator/composition/BLE files byte-identical
+between that commit and the audited M10.3/M10.4 source; the confirmed
+household `OKOK C0` variant and `kg` display unit; and the rule that
+historical imports retain `unknown_legacy` provenance forever.
+
+- **Promoted:** the D1 registry tables (11 metric IDs, UCUM units,
+  integer scales/rounding, provenance strings, presence matrix, hard
+  bounds, snapshot encodings incl. R-3 sex tokens, R-4 stamp combos,
+  R-2 `String(describing:)` formatter rule) for events delivered under
+  the current pinned contract with explicit build/provenance stamps.
+  The server validates the stamp vocabulary and epoch consistency for
+  every stored row, so a future client cannot smuggle unstamped or
+  mixed-epoch values into the stamped epoch.
+- **Not promoted / not claimed:** the identity or source revision of
+  any installed IPA binary is **not cryptographically proven** and is
+  not represented as verified anywhere. Historical measurements remain
+  legacy (`unknown_legacy` calculator/decoder); no legacy version is
+  invented. Legacy-history import stays deferred (U-45); O-2/O-3
+  diagnostics, historical profile classification, and reinstall/backup
+  acceptance (O-6/O-7) are legacy-migration / release-acceptance
+  concerns and are explicitly **not** blockers for new-event storage.
+
+### Layer 4 physical DDL — verdict: FROZEN as health-specific tables
+
+The owner-selected direction (R-1, health-specific tables, not a
+generic shared core) is frozen with these physical decisions
+(migration `00005_health.sql`, the next number after `00004`):
+
+| Subject | Frozen physical decision |
+|---|---|
+| Tables | `health_bindings`, `health_device_credentials`, `health_pairing_tokens`, `health_measurement_events`, `health_metric_values`, `health_profile_snapshots`, `health_idempotency` (health namespace only; no generic integration core, no raw-payload archive) |
+| Identifiers | Event/binding/credential/pairing IDs are canonical UUID strings (event ID is the client UUID verbatim; server-generated IDs are UUIDv4) |
+| Digests | SHA-256 stored as fixed 32-byte `BLOB` (`CHECK length = 32`): slot digest = plain `SHA-256(deviceSlot label)`; pairing-token and device-credential digests are domain-separated (`recuerdos.health.pairing_token.v1\0‖token`, `recuerdos.health.device_credential.v1\0‖credential`); payload fingerprint `BLOB` is the decoded bytes of the M10.5 hex fingerprint (its own domain separator is inside the fingerprint algorithm) |
+| Timestamps | UTC instants as RFC3339Nano `TEXT` (existing convention); `measured_at_utc` nullable; local/tz/offset verbatim; `time_basis`/`time_derivation_status` constrained `TEXT` vocabularies; disagreement/skew flags as `INTEGER` 0/1 |
+| Vocabularies | Finite status sets (presence, calculation location, calculator/decoder IDs, lifecycle, binding/credential/pairing states, snapshot disposition) are constrained `TEXT` via `CHECK`s; metric rows enforce presence↔value/unit consistency and kind→canonical-unit mapping in `CHECK`s |
+| Cardinality | Active-only partial unique indexes: one active binding per `(household, owner, origin_system)` and per `(household, origin_system, slot_digest)` where a slot exists; one active credential per binding; one active unconsumed pairing token per owner; `UNIQUE(event_id, canonical_metric_id)`; `UNIQUE(event_id)` snapshot; metric/idempotency uniqueness as frozen |
+| Foreign keys | Composite household+owner→membership FKs and household+binding FKs (ADR 0010 D3 pattern); event→values/snapshot FKs |
+| Idempotency | Health-specific table keyed `(resolved_owner, health.measurement_event.create, eventId)` plus global `UNIQUE(event_id)` for cross-principal conflict detection; **retained indefinitely in v1**, including its fingerprint and acceptance/tombstone state, even if event detail is later removed |
+| Extensions | Bounded reported-only canonical JSON `TEXT` (≤8192 bytes) or NULL on the event row; never canonical values |
+| Tombstone/deletion | `lifecycle_state ∈ accepted|owner_deleted|manual_deleted` with `deleted_at`+`deletion_provenance`; non-accepted rows hidden (≡ missing) on every read path but retained for replay classification; **no hard-purge operation in v1** |
+| Atomicity | Event + 11 values + snapshot + idempotency + payload-free audit insert in **one** SQLite transaction; any failure leaves zero rows |
+| Migration safety | Forward migration at startup under the single-instance guarantee; production rule is unchanged — verified Litestream backup **before** applying a migration-bearing release, rollback by restore-previous-DB + previous binary (DEPLOYMENT_AND_OPERATIONS §7), never live goose-down |
+
+Five-layer status after this addendum: layer 1 FROZEN; layer 2
+**PROMOTED for new-contract events** (historical import deferred,
+installed-binary identity unverified); layer 3 FROZEN; layer 4
+**FROZEN** (health-specific DDL above); layer 5 NOT FROZEN (no native
+client exists yet — the next openScale milestone implements pairing
+and synchronization against this backend).
+
 ## Non-decisions / unresolved after M10.1.2
 
 | Item | Disposition |

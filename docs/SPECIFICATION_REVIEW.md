@@ -516,6 +516,26 @@ server-side against mock clients and synthetic vectors GV-1…GV-6;
 it creates no Goose migration, mounts no production endpoint, and
 does not enable real-device ingestion.
 
+## 3n. M10.6 addendum (2026-12-13) — registry/DDL gates resolved for new-contract events
+
+Gate assessment recorded in [ADR 0014](decisions/0014-health-schema-freeze-resolution.md)
+("M10.6 gate assessment") **before** any M10.6 migration was written:
+
+| Gate | Verdict |
+|---|---|
+| Metric registry (U-38/U-39/U-40) | **Promoted for new-contract (stamped) events only.** Basis: M10.5 source implementation, owner-identified `d20dffa` icon commit as the remembered installed build, byte-identical parser/calculator files through the audited build, confirmed household OKOK C0 + kg, R-2/R-3/R-4 owner pins. **Installed-binary identity is not cryptographically proven and is not claimed.** Historical rows stay `unknown_legacy`; legacy import remains deferred (U-45) |
+| O-2/O-3/O-6/O-7 | Legacy-migration / release-acceptance concerns — explicitly not blockers for new-event storage |
+| Physical DDL (U-48, layer 4) | **Frozen**: health-specific tables (bindings, credentials, pairing tokens, events, metric values, snapshots, idempotency); 32-byte BLOB SHA-256 digests (domain-separated for pairing tokens/credentials); constrained TEXT vocabularies; active-only partial unique indexes; indefinite idempotency retention; tombstone-not-purge; backup-before-migrate production rule unchanged |
+
+Layers after M10.6 gates: 1 FROZEN · 2 PROMOTED (new-contract only) ·
+3 FROZEN · 4 FROZEN (health-specific) · 5 NOT FROZEN (native client is
+the next, separate openScale milestone). Pairing flow approved by the
+owner: session-authenticated single-use pairing token (32 random bytes,
+URL-safe base64 with prefix, 10-minute expiry, digest-only at rest)
+exchanged by the native app with a client-minted UUIDv4 `deviceSlot`
+for a long-lived device credential; replacement pairing revokes the
+prior credential only on successful exchange; no grace period.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing
