@@ -381,6 +381,36 @@ for ADR 0013 D5 prerequisites 2/3/9/10 incl. pinned decimal formatter
 against a mock client in parallel; layers 2/4/5 gates stand. No code
 changed.
 
+## 3j. M10.2 addendum (2026-12-13) — personal-life workspace discovery (no implementation)
+
+Synthesis: [personal-life-workspace-discovery.md](personal-life-workspace-discovery.md)
+(five-agent research reconciled by the lead + lead-verified Grocy/
+Mealie/Cookidoo primaries). **No ADR is opened or amended; no U-item
+pre-M10.2 is closed.** ADR 0012 D5 conditions, ADR 0014 freeze
+verdicts, and SECURITY §10 invariants are unchanged. Proposed
+defaults below are recommendations awaiting the owner decisions named.
+
+| Item | State after M10.2 | Blocks |
+|---|---|---|
+| U-59 Kitchen adoption + instances + visibility | **New.** Proposed: adopt; household-shared K1/K2, private-to-author K3; Grocy stock / Mealie recipes / Cookidoo reference-only (discovery §6.3). Owner must confirm which systems run and the visibility model | Kitchen ADR (proposed 0015) |
+| U-60 Meal-plan authority | **New.** Proposed: Recuerdos unified week plan of references + explicit push; alternative Mealie-native (then Recuerdos week view is read-only composite) | Kitchen ADR/v1 |
+| U-61 Shopping-list authority | **New.** Proposed: Recuerdos unified list + explicit push; alternative Grocy-native. Exactly one writer either way | Kitchen ADR/v1 |
+| U-62 Cookidoo pilot + ES terms | **New.** Proposed: defer adapter (no public API; 2026 auth breakage; TOS §1.3.6 bulk-download bar). Owner ES-TOS/price verification open; pilot = read-only/on-demand, no mirror/circumvention | Cookidoo step |
+| U-63 Training planner priority | **New.** Proposed: routines/scheduling/manual/planned-vs-actual as post-Training-v1 ADR 0012 amendment (discovery §7.5); D5 transport unchanged | Planner milestone |
+| U-64 Exercise knowledge model | **New.** Proposed hybrid snapshot+curated (§7.3); instructions/media source + licensing unevidenced today (Speediance supplies none) | U-37 disposition |
+| U-65 Machine publishing of routines | **New.** Proposed: out (GMVoice write/WS path) unless owner explicitly requests a separate ADR programme | §7.4 write scope |
+| U-66 Router/shell generalisation | **New.** Proposed dedicated slice (TanStack Router adoption, static nav registry, generalised logout-pending) before first new-domain UI; Go SPA fallback already serves deep links (lead-verified) | New-domain UI |
+| U-67 Home entry-point role | **New.** Proposed: Home = today strip + fixed domain cards; domains peer destinations (discovery §3.3) | Shell slice |
+| U-68 AI sequencing for kitchen | **New.** U-20 unchanged (no provider selected); kitchen tools (K1/K2/K3, discovery §8.2) only after Kitchen v1; composites side-by-side only (U-54) | AI milestone |
+
+All other U-items unchanged, including U-29…U-37/V1–V12 (training),
+U-38…U-58 promotion gates (health layers 2/4/5), U-20 (AI provider),
+U-54 (separate-panels), U-58 (nutrition-as-health-kind — kitchen
+nutrition does not inherit ADR 0013's registry). Deferred explicitly
+(discovery §12): plugin framework, universal sync/search/calendar/
+profile, event bus, bidirectional kitchen sync, bulk Cookidoo
+mirroring, embeddings/RAG. No code changed.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing
