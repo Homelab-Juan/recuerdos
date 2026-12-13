@@ -33,7 +33,7 @@
 | Integration originals | Original value/unit/timezone retained beside canonical values (INTEGRATIONS §4) |
 | Training origin (ADR 0012 D2) | `origin_system` (author, e.g. `speediance`) + `acquired_via` (transport: `gmvoice_api | direct_speediance | file_import | manual_entry`) + scoped `source_ref` (`speediance:<external_id>`); `via` is never part of identity. External account refs are server-side only (never DTOs/logs/exports) |
 | Training versions/hashes | `contract_version`, `derivation_version`, list/detail payload hashes — internal change detection (no upstream `updated_at` exists for Speediance); hashes/versions travel in exports as provenance, raw payloads never do (§10) |
-| Health origin (ADR 0013 D2, M10.1.1) | `origin_system` (acquisition ecosystem; candidate `okok`, strings U-40) + `acquired_via` (`native_ios_app \| manual_entry \| file_import \| integration`) + **per-value `calculation_location`/`calculator_id`/`decoder_id`** (direct BLE values vs phone-calculated outputs are different authors — never conflated) + version axes (`contract_version`, `normalization_version`, `derivation_version`, never conflated) + subject-confirmed binding ref; `via` is never part of identity. Binding digests (subject/device/slot refs), device refs, and credentials are server-side only — never DTOs/logs/exports/AI (§§2, 6, 10) |
+| Health origin (ADR 0013 D2/M10.1.1; strings ADR 0014 D1.4) | `origin_system` (acquisition ecosystem; Conditional-Proposed `okok`) + `acquired_via` (`native_ios_app \| manual_entry \| file_import \| integration`) + **per-value `calculation_location`/`calculator_id`/`decoder_id`** (`none`/`okok_v2lib_ios_port`/`okok_parser_ios`, legacy `unknown_legacy` pins — direct BLE values vs phone-calculated outputs are different authors, never conflated) + version axes (`contract_version`, `normalization_version`, `derivation_version`, never conflated) + subject-confirmed binding ref; `via` is never part of identity. Binding digests (subject/device/slot refs), device refs, and credentials are server-side only — never DTOs/logs/exports/AI (§§2, 6, 10) |
 | Health values/snapshot | Client-delivered original value text + unit beside any normalized value (unknown unit stays unknown); client-calculated estimates labelled as such with calculator provenance, never renamed observations or provider assertions, and never recalculated server-side. Profile snapshot is frozen derivation-input PII (audited content: age/sex/height-cm only; no DOB/name/email); current profile never backfills it, and legacy snapshots stay `missing` (§3) |
 | AI-generated | `source='ai'` + model/provider + cited `source_refs`; never indistinguishable from manual entry |
 
@@ -77,7 +77,8 @@ and of exports. Records without provenance do not exist in v1.
   comparability is bucketed by `(metric, value class, origin,
   calculation location/calculator or `unknown_legacy`, decoder,
   platform × variant, device class, segment/frequency, normalized
-  unit, snapshot disposition)` — estimates never trend across
+  unit, normalization_version, snapshot disposition)` (ADR 0014
+  D1.5) — estimates never trend across
   providers/calculators (DOMAIN_MODEL H-8).
 - Dates: business dates are timezone-free `YYYY-MM-DD`; period bucketing
   uses the household IANA timezone (U-8 for per-user override). Training

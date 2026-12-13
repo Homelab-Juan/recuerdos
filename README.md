@@ -31,10 +31,10 @@ A private, household-oriented, multi-domain PWA. Finance is the first domain; wo
 | `ROADMAP.md` | Milestones 1–11 with prerequisites and exit criteria | Present (M4) |
 | `REFERENCES.md` | Official sources and claim-to-source map, verified 2026-12-12 | Present (M4) |
 | `ARCHITECTURE.md` | Application architecture, modules and technology choices | Present |
-| `DECISIONS.md` | Index of ADRs 0001–0013 with statuses | Present (M4; updated through M10.1) |
+| `DECISIONS.md` | Index of ADRs 0001–0014 with statuses | Present (M4; updated through M10.1.2) |
 | `AGENTS.md` | Mandatory working rules for coding agents | Present |
-| `docs/decisions/*.md` | Architecture decision records | Present (0001–0013) |
-| `docs/health-domain-discovery.md` | M10.1 Health synthesis + M10.1.1 native-iOS audit reconciliation (§12 with V13–V20 verdicts) | Present (M10.1; §12 M10.1.1) |
+| `docs/decisions/*.md` | Architecture decision records | Present (0001–0014) |
+| `docs/health-domain-discovery.md` | M10.1 Health synthesis + M10.1.1 audit reconciliation (§12, V13–V20) + M10.1.2 freeze resolution (§13) | Present (M10.1; §12 M10.1.1; §13 M10.1.2) |
 | `docs/M8_ATTACK_SURFACE.md` | M8 route/query/audit/logging inventory with findings F-1…F-9 | Present (M8) |
 | `docs/poc/*.md` | Slice-2 (TanStack) and slice-3 (SQLite/Litestream) PoC reports | Present |
 | `docs/SPECIFICATION_REVIEW.md` | Consistency review, unresolved decisions, next milestone | Present (M4) |
