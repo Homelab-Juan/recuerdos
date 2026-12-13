@@ -144,6 +144,22 @@ test('health dashboard: empty → paired → weight-only → composition → his
     expect(ownerScope).toBeTruthy();
   });
 
+  await test.step('device panel refetches on visibility/focus after out-of-band pairing (no reload)', async () => {
+    // The pairing above completed outside the panel; without a
+    // refetch trigger it still shows the pre-pairing text.
+    await expect(page.getByTestId('health-device-status')).toContainText(
+      'No Health device is paired with your account yet.',
+    );
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    await expect(page.getByTestId('health-device-status')).toContainText(
+      'A Health device is paired with your account.',
+    );
+  });
+
   await test.step('paired but no measurements: honest waiting state', async () => {
     await page.getByTestId('health-refresh-btn').click();
     await expect(page.getByTestId('health-device-summary-badge')).toContainText('waiting for measurements');

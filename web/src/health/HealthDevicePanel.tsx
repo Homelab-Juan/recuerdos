@@ -40,16 +40,41 @@ export function HealthDevicePanel({
     [onSessionExpired],
   );
 
-  const reload = useCallback(() => {
-    setLoading(true);
-    void fetchDeviceStatus()
-      .then((s) => {
-        setStatus(s);
-        setError(null);
-      })
-      .catch(handleError)
-      .finally(() => setLoading(false));
-  }, [handleError]);
+  const reload = useCallback(
+    (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) setLoading(true);
+      void fetchDeviceStatus()
+        .then((s) => {
+          setStatus(s);
+          setError(null);
+        })
+        .catch(handleError)
+        .finally(() => {
+          if (!opts?.silent) setLoading(false);
+        });
+    },
+    [handleError],
+  );
+
+  // Pairing completes out-of-band in the native scale app, so the
+  // status can change while this panel stays open. Refetch silently
+  // when the tab becomes visible / the window refocuses / connectivity
+  // returns (same pattern as FinancePanel) instead of forcing a
+  // manual browser refresh to see "paired".
+  useEffect(() => {
+    const refetch = () => reload({ silent: true });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refetch();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', refetch);
+    window.addEventListener('online', refetch);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', refetch);
+      window.removeEventListener('online', refetch);
+    };
+  }, [reload]);
 
   useEffect(() => {
     reload();
