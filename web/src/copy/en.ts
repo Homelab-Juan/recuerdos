@@ -41,6 +41,9 @@ export const en = {
   'nav.healthSections': 'Health sections',
   'action.addTransaction': 'Add transaction',
   'common.close': 'Close',
+  'settings.household': 'Household',
+  'settings.appearance': 'Appearance',
+  'settings.account': 'Account',
 } as const;
 
 export type CopyKey = keyof typeof en;

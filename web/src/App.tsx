@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import {
   Alert,
   AppShell,
-  Badge,
   Button,
   Card,
   Container,
@@ -12,7 +11,6 @@ import {
   Stack,
   Text,
   Title,
-  useMantineColorScheme,
 } from '@mantine/core';
 import { t } from './copy/en';
 import type { DomainKey } from './shell/registry';
@@ -36,11 +34,11 @@ import {
   type SessionState,
 } from './auth/client';
 import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
-import { HouseholdPanel } from './auth/HouseholdPanel';
+import { GlobalSettingsPage } from './settings/GlobalSettingsPage';
 import { scopedNamespace } from './auth/scoped';
 import { HealthPanel } from './health/HealthPanel';
 import { HealthDataProvider } from './health/HealthDataProvider';
-import { HealthDeviceSettings } from './health/HealthDevicePanel';
+
 import FinancePanel from './finance/FinancePanel';
 import { FinanceProvider } from './finance/FinanceProvider';
 import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
@@ -80,72 +78,7 @@ function HealthCard() {
   );
 }
 
-function SettingsCard({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) {
-  const { colorScheme, setColorScheme } = useMantineColorScheme();
-  return (
-    <Card withBorder padding="md" data-testid="settings-panel">
-      <Stack gap="sm">
-        <Stack gap="xs">
-          <Text fw={600}>{t('theme.label')}</Text>
-          <SegmentedControl
-            aria-label={t('theme.label')}
-            data-testid="theme-switch"
-            value={colorScheme}
-            onChange={(v) => setColorScheme(v as 'light' | 'dark' | 'auto')}
-            data={[
-              { value: 'light', label: t('theme.light') },
-              { value: 'dark', label: t('theme.dark') },
-              { value: 'auto', label: t('theme.auto') },
-            ]}
-          />
-        </Stack>
-        <Text fw={600}>{t('device.thisDevice')}</Text>
-        {syncStatus ? (
-          <>
-            <Group gap="xs" data-testid="settings-sync-status">
-              <Badge
-                style={
-                  syncStatus.online
-                    ? { backgroundColor: 'var(--rz-chip-ok-bg)', color: 'var(--rz-chip-ok-fg)' }
-                    : {
-                        backgroundColor: 'var(--rz-danger-bg)',
-                        color: 'var(--rz-danger-fg)',
-                        border: '1px solid var(--rz-danger-border)',
-                      }
-                }
-                data-testid="settings-connectivity"
-              >
-                {syncStatus.online ? t('device.online') : t('device.offline')}
-              </Badge>
-              <Badge
-                style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
-                data-testid="settings-pending"
-              >
-                {t('device.queued', { count: syncStatus.queued })}
-              </Badge>
-              {syncStatus.syncInAnotherTab && (
-                <Badge
-                  style={{ backgroundColor: 'var(--rz-chip-purple-bg)', color: 'var(--rz-chip-purple-fg)' }}
-                >
-                  {t('device.otherTab')}
-                </Badge>
-              )}
-            </Group>
-            {syncStatus.storageWarning && (
-              <Alert color="yellow" data-testid="settings-storage-warning">
-                {syncStatus.storageWarning}
-              </Alert>
-            )}
-          </>
-        ) : (
-          <Text size="sm" c="dimmed">
-            {t('device.checking')}
-          </Text>
-        )}
-      </Stack>
-    </Card>
-  );
-}
+// Theme + This-device settings cards moved to GlobalSettingsPage (task 10).
 
 function inviteTokenFromUrl(): string {
   try {
@@ -633,15 +566,12 @@ export default function App() {
               </HealthDataProvider>
             )}
             {routeMatch?.domainKey === 'global' && (
-              <Stack gap="md">
-                <HouseholdPanel
-                  key={principalKey}
-                  session={session}
-                  onSessionExpired={onSessionExpired}
-                />
-                <SettingsCard syncStatus={syncStatus} />
-                <HealthDeviceSettings key={principalKey} onSessionExpired={onSessionExpired} />
-              </Stack>
+              <GlobalSettingsPage
+                session={session}
+                syncStatus={syncStatus}
+                onLogoutClick={() => void onLogoutClick()}
+                onSessionExpired={onSessionExpired}
+              />
             )}
           </Stack>
           </FinanceProvider>
