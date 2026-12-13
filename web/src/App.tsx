@@ -514,7 +514,7 @@ export default function App() {
         </Group>
       </AppShell.Header>
       <AppShell.Main>
-        <Container size={view === 'finance' ? 'sm' : 'md'}>
+        <Container size="lg">
           <Stack gap="md">
             <HouseholdPanel session={session} onSessionExpired={onSessionExpired} syncStatus={syncStatus} />
             <SegmentedControl

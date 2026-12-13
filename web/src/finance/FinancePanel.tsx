@@ -729,7 +729,7 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
             ))}
           </Stack>
         )}
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
           <TextInput label="Account name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
           <Select
             label="Type"
@@ -926,7 +926,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
       <Stack gap="sm">
         <Text fw={600}>Transactions</Text>
 
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
           <Select
             label="Account"
             value={accountId ?? accounts[0]?.id ?? null}
@@ -976,7 +976,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
               <Text size="sm" fw={600}>
                 Edit transaction · {editing.accountName} · revision {editing.revision}
               </Text>
-              <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
                 <SegmentedControl
                   value={editKind}
                   onChange={setEditKind}
@@ -1215,7 +1215,7 @@ function TransferSection({ ctx }: { ctx: PanelCtx }) {
     <Card withBorder padding="md">
       <Stack gap="sm">
         <Text fw={600}>Transfer between accounts</Text>
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
           <Select label="From" value={fromId ?? accounts[0]?.id ?? null} onChange={setFromId} data-testid="transfer-from" data={options} placeholder="Source" />
           <Select label="To" value={toId ?? accounts[1]?.id ?? null} onChange={setToId} data-testid="transfer-to" data={options} placeholder="Destination" />
           <TextInput label="Amount (€)" value={amount} onChange={(e) => setAmount(e.currentTarget.value)} data-testid="transfer-amount" />
