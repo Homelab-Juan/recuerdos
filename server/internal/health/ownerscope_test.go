@@ -157,6 +157,60 @@ func TestOwnerScopeNeverInAuditOrOtherTables(t *testing.T) {
 	}
 }
 
+// TestIntegrationOwnerScopeQueueSemantics walks the M10.8
+// cross-repository scenario at the HTTP seam: owner A's event is
+// accepted, A's credential rotates (scope unchanged) and an exact
+// replay under the new credential acks 200; owner B (different
+// scope) operates independently and neither list leaks the other
+// owner's event. The native queue half (never sending A's entries
+// under B) is proven in openScale's HealthSyncTests.
+func TestIntegrationOwnerScopeQueueSemantics(t *testing.T) {
+	w := newIntegWorld(t)
+	aCookie, aCSRF := w.login(t, itAliceLogin, itAlicePW)
+	bCookie, bCSRF := w.login(t, itBobLogin, itBobPW)
+
+	credA1, scopeA := w.pairDeviceWithScope(t, aCookie, aCSRF, gv1Slot)
+	if code, _ := w.ingest(t, credA1, mustJSON(t, gv1Map())); code != http.StatusCreated {
+		t.Fatalf("A first ingest = %d", code)
+	}
+	// Rotation: new credential, same scope; old credential dead.
+	credA2, scopeA2 := w.pairDeviceWithScope(t, aCookie, aCSRF, gv1Slot)
+	if scopeA2 != scopeA {
+		t.Fatal("scope changed across credential rotation")
+	}
+	if code, _ := w.ingest(t, credA1, mustJSON(t, gv1Map())); code != http.StatusUnauthorized {
+		t.Fatalf("rotated-out credential ingest = %d, want 401", code)
+	}
+	// Exact replay under the new credential is safe (200 replay).
+	if code, body := w.ingest(t, credA2, mustJSON(t, gv1Map())); code != http.StatusOK || !strings.Contains(body, `"replayed":true`) {
+		t.Fatalf("replay after rotation = %d %s", code, body)
+	}
+	// Owner B: different scope, independent event space.
+	credB, scopeB := w.pairDeviceWithScope(t, bCookie, bCSRF, "11111111-2222-4333-8444-555555555555")
+	if scopeB == scopeA {
+		t.Fatal("owner B scope equals owner A scope")
+	}
+	bobMap := gv1Map()
+	bobMap["eventId"] = "00000000-0000-4000-8000-0000000000b9"
+	bobMap["deviceSlot"] = "11111111-2222-4333-8444-555555555555"
+	if code, _ := w.ingest(t, credB, mustJSON(t, bobMap)); code != http.StatusCreated {
+		t.Fatalf("B ingest = %d", code)
+	}
+	// A's event can never replay into B's space (generic conflict),
+	// and owner lists stay disjoint.
+	if code, _ := w.ingest(t, credB, mustJSON(t, gv1Map())); code != http.StatusConflict {
+		t.Fatalf("cross-owner replay = %d, want 409", code)
+	}
+	_, _, listA := w.do(t, "GET", "/api/v1/health/measurement-events", "", aCookie, "", nil)
+	_, _, listB := w.do(t, "GET", "/api/v1/health/measurement-events", "", bCookie, "", nil)
+	if !strings.Contains(listA, "00000000-0000-4000-8000-0000000000a1") || strings.Contains(listA, "000000000000b9") {
+		t.Fatalf("A list wrong: %s", listA)
+	}
+	if !strings.Contains(listB, "00000000-0000-4000-8000-0000000000b9") || strings.Contains(listB, "000000000000a1") {
+		t.Fatalf("B list wrong: %s", listB)
+	}
+}
+
 func TestOwnerScopeHTTPOnlyOnExchange(t *testing.T) {
 	w := newIntegWorld(t)
 	aCookie, aCSRF := w.login(t, itAliceLogin, itAlicePW)
