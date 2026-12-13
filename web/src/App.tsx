@@ -8,6 +8,7 @@ import {
   Container,
   Group,
   Modal,
+  SegmentedControl,
   Stack,
   Text,
   Title,
@@ -23,7 +24,7 @@ import {
 import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
 import { HouseholdPanel } from './auth/HouseholdPanel';
 import { scopedNamespace } from './auth/scoped';
-import { HealthDevicePanel } from './health/HealthDevicePanel';
+import { HealthPanel } from './health/HealthPanel';
 import FinancePanel from './finance/FinancePanel';
 import type { FinanceRuntime } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
@@ -206,6 +207,11 @@ export default function App() {
   const [session, setSession] = useState<SessionState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [inviteToken] = useState(inviteTokenFromUrl);
+  // Authenticated primary navigation (M10.9): Finance stays the
+  // default view; Health is a dedicated experience. FinancePanel
+  // remains MOUNTED (hidden) while Health is shown so its offline
+  // runtime and the logout-with-pending gate keep working.
+  const [view, setView] = useState<'finance' | 'health'>('finance');
 
   useEffect(() => {
     let cancelled = false;
@@ -461,17 +467,33 @@ export default function App() {
         </Group>
       </AppShell.Header>
       <AppShell.Main>
-        <Container size="sm">
+        <Container size={view === 'health' ? 'md' : 'sm'}>
           <Stack gap="md">
             <HouseholdPanel session={session} onSessionExpired={onSessionExpired} />
-            <HealthDevicePanel onSessionExpired={onSessionExpired} />
+            <SegmentedControl
+              aria-label="Primary navigation"
+              data-testid="app-nav"
+              value={view}
+              onChange={(v) => {
+                if (v === 'health' || v === 'finance') setView(v);
+              }}
+              data={[
+                { value: 'finance', label: 'Finance' },
+                { value: 'health', label: 'Health' },
+              ]}
+            />
             {principalScope && (
-              <FinancePanel
-                key={principalKey}
-                scope={principalScope}
-                onSessionExpired={onSessionExpired}
-                onRuntimeReady={onFinanceRuntimeReady}
-              />
+              <div style={{ display: view === 'finance' ? undefined : 'none' }}>
+                <FinancePanel
+                  key={principalKey}
+                  scope={principalScope}
+                  onSessionExpired={onSessionExpired}
+                  onRuntimeReady={onFinanceRuntimeReady}
+                />
+              </div>
+            )}
+            {view === 'health' && (
+              <HealthPanel key={principalKey} onSessionExpired={onSessionExpired} />
             )}
           </Stack>
         </Container>
