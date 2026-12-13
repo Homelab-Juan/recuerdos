@@ -1,10 +1,13 @@
 # Deployment and operations
 
 - **Status:** local PoC *Implemented and tested* (slice 3); homelab
-  Kubernetes deployment *Proposed/untested*. §2 separates the two
-  rigorously — **no production deployment has been performed from this
-  repository**, and Kubernetes behaviour must not be described as verified
-  until Milestone 11 runs it.
+  Kubernetes **production deployment live since M10.10** (2026-12-13) via
+  Argo CD GitOps (`argocd-apps-k8s`, app `recuerdos`), LAN-only at
+  `https://recuerdos.juancasa.party`. §2 separates local vs Kubernetes
+  evidence; §10 is the M10.10 deployment record. Authenticated end-to-end
+  use still awaits the owner's one-time admin bootstrap (§10) — the
+  deployed login/POC-off state is verified, real-user flows are not yet
+  claimed.
 
 ## 1. Intended production shape
 
@@ -33,16 +36,16 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
   (`server/internal/static/dist`, synced by `make static-sync`) and serves
   `/api/v1` + static from one origin (*Implemented*).
 
-## 2. Verified (local PoC) vs untested (Kubernetes) — evidence table
+## 2. Verified (local PoC) vs Kubernetes (M10.10) — evidence table
 
-| Capability | Local evidence (2026-12-12) | Kubernetes status |
+| Capability | Local evidence (2026-12-12) | Kubernetes status (2026-12-13, M10.10) |
 |---|---|---|
-| Pure-Go SQLite (`modernc.org/sqlite` v1.64.0) build/run | amd64 build+runtime pass; arm64 **build** pass | arm64 runtime on the real node: **untested** |
-| WAL + FK + busy_timeout policy | PRAGMA tests pass (`journal_mode=wal`, `foreign_keys=1` enforced, `busy_timeout=5000`, `synchronous=NORMAL`, `MaxOpenConns(1)`) | same DSN policy intended; PVC behaviour untested |
-| Goose migrations at startup | v1 applied; re-run is a safe no-op; `goose_db_version` verified | single-migrator guarantee under StatefulSet: **untested** |
-| Restart durability | Note survives process restart on same `DATA_DIR` | Pod restart/reschedule: **untested** |
-| Litestream backup/restore | v0.5.20 file replica: WAL-streamed note captured, restore into empty dir, `integrity_check=ok`, served over HTTP (`make litestream-poc` PASS) | Sidecar + real (S3/object) replica, restore onto fresh PVC in-cluster: **untested** |
-| Probes | `/healthz` (process) and `/readyz` (DB ping when `DATA_DIR` set) *Implemented* | Probe wiring in manifests: **untested** (no manifests exist yet) |
+| Pure-Go SQLite (`modernc.org/sqlite` v1.64.0) build/run | amd64 build+runtime pass; arm64 **build** pass | amd64 runtime **verified live** (node `k8s-node-1` amd64); arm64 runtime still **untested** (no arm64 node) |
+| WAL + FK + busy_timeout policy | PRAGMA tests pass (`journal_mode=wal`, `foreign_keys=1` enforced, `busy_timeout=5000`, `synchronous=NORMAL`, `MaxOpenConns(1)`) | same DSN policy live on OpenEBS LVM PVC (local block, never NFS) |
+| Goose migrations at startup | v1 applied; re-run is a safe no-op; `goose_db_version` verified | **Verified**: existing POC DB migrated v1→v6 in place (slice 3), single-migrator under Deployment+Recreate |
+| Restart durability | Note survives process restart on same `DATA_DIR` | **Verified**: GitOps rollout (slice 5) replaced the pod; state intact, same PVC, no second DB file |
+| Litestream backup/restore | v0.5.20 file replica: WAL-streamed note captured, restore into empty dir, `integrity_check=ok`, served over HTTP (`make litestream-poc` PASS) | **Verified live**: sidecar in-pod replicating to separate PVC; restore drills ×3 `integrity_check=ok` (pre-migration v1, post-migration v6, final). S3/off-node replica: **not yet** (same-node bound, §4) |
+| Probes | `/healthz` (process) and `/readyz` (DB ping when `DATA_DIR` set) *Implemented* | **Verified live**: startup `/readyz` (60 s budget) + readiness `/readyz` + liveness `/healthz`, plus sidecar exec `litestream status` liveness |
 
 ## 3. Database operation
 
@@ -70,16 +73,35 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
 
 - **Persistent volume:** one PVC for `DATA_DIR` (DB + WAL/SHM). Sized for
   household data growth; monitored (see §8). No other Pod mounts it live.
-- **Litestream:** runs as a sidecar (or equivalent) replicating the WAL to
-  **separate backup storage** (object/S3 or an off-host file replica —
-  backend *Unresolved* U-11; the local PoC used a `file` replica).
-  Replication lag is a monitored metric; alert on staleness (proposed
-  threshold at implementation).
+- **Litestream (live since M10.10):** sidecar in the app pod
+  (`litestream/litestream:0.5.20`, digest-pinned) replicating the WAL to a
+  `file` replica on a **separate PVC** (`recuerdos-backup`, 2 Gi) mounted
+  only by that pod. Same-pod placement is deliberate: a second pod must
+  never mount the data PVC (the kernel refuses a concurrent mount of the
+  same LV — observed in M10.10). **Honest bound:** single-node cluster —
+  both PVCs are LVs on the same node's disk, so this protects against
+  PVC loss/corruption/bad migrations, **not node/disk loss**. Off-node
+  replica (Garage S3 / NAS) remains U-11 and is the top backup follow-up.
+  Litestream 0.5.20 has no retention config key (LTX level compaction
+  governs; an invalid `retention` key only warns) — no explicit PITR
+  window is claimed; treat the replica as recent-state backup and prove
+  it with drills. Replication-lag/PVC-fill alerting is still proposed
+  (sidecar liveness probe catches a hung daemon, not a full PVC).
 - **Restore drills (mandatory, scheduled):** restore latest replica to a
   scratch location, run `PRAGMA integrity_check`, boot the previous
   binary against it, smoke `/readyz` + a read. Record drill date/result.
   A backup not drill-restored within the drill cadence (proposed: monthly,
   U-25) is treated as broken.
+  *In-cluster drill procedure (M10.10-proven):* the backup PVC is RWO and
+  held by the app pod, so a verify Job cannot mount it second (kernel
+  refuses, exit 32). Instead: (1) copy the replica `ltx/` tree out of the
+  running pod's mount via a short-lived privileged hostPath reader pod in
+  `kube-system` (`kubectl cp` from
+  `/host/var/lib/kubelet/pods/<pod-uid>/volumes/kubernetes.io~csi/<pv>/mount/ltx`),
+  delete the reader immediately; (2) `litestream restore` locally to a
+  disposable file; (3) `PRAGMA integrity_check` + goose version + table
+  presence with python3 `sqlite3`. No live DB is ever mounted by a second
+  pod, and no measurement/personal values are printed.
 - Backup confidentiality: replicas contain the full plaintext DB
   (SECURITY §8). Separate storage must be access-controlled; enable
   backend encryption where available. Litestream credentials (if object
@@ -155,8 +177,70 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
 
 ## 9. Explicit non-claims
 
-No Kubernetes manifests, Helm charts, StatefulSet/PVC, sidecar wiring,
-TLS termination, or in-cluster restore exists in this repository today
-(verified: no deploy manifests under version control). Milestone 10/11
-in ROADMAP own producing and testing them. Local `make cross` /
-`make litestream-poc` success is **not** deployment evidence.
+Deployed since M10.10 (see §10): GitOps Helm chart + PVCs + Litestream
+sidecar + Gateway TLS route in `argocd-apps-k8s`; image publishing in
+this repo's CI. Still **not** claimed:
+
+- Authenticated user flows on the live deployment (login with a real
+  account, Finance UI data, Health pairing) — pending the owner's
+  one-time admin bootstrap (§10); unauthenticated surface is verified.
+- arm64 runtime (build-only evidence; cluster node is amd64).
+- Off-node/off-disk backup (U-11) — replica is same-node (§4).
+- `poc-e2e` CI job green — the slice-2 multi-tab POC test fails at HEAD
+  (pre-existing, unrelated to the production image; `server`, `web`,
+  `offline-finance-e2e` pass and gate image publication).
+- `TRUST_PROXY` uses the **first** `X-Forwarded-For` entry
+  (`identity/principal.go` `ClientIP`); behind Envoy (append semantics)
+  a LAN client could dilute per-IP login throttling (per-account
+  throttling is unaffected). LAN-only deployment bounds this; a
+  rightmost-entry fix is a follow-up code change.
+
+## 10. M10.10 deployment record (2026-12-13) + real-device acceptance
+
+- **Source:** `2.0` @ `8fd8dbb1` deployed (app code = `be9e6e8b` M10.9 +
+  digest-pinned Dockerfile/CI commits). **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-8fd8dbb@sha256:400921f353ab37a7faad28ad846233dfef97c46cac74d3701918952182e360cb`
+  (private GHCR package under the repo-owner namespace; cluster pulls via
+  `ghcr-secret`). Later CI-only commits (`e0cc0752`) republish inert
+  `sha-…` images that are **not** deployed until GitOps pins them.
+- **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
+  values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
+  `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
+  RuntimeDefault, SA automount off, DNS-only egress netpol. Infra:
+  `argocd-infra-k8s` internal-gateway allow-list += `recuerdos`,
+  internet-gateway allow-list -= `recuerdos`.
+- **Route:** `https://recuerdos.juancasa.party` → internal-gateway
+  (LAN-only, wildcard TLS at gateway, external-dns publishes the LAN IP).
+  Config: `APP_ENV=production`, `COOKIE_SECURE=true`,
+  `APP_ORIGIN=https://recuerdos.juancasa.party`, `TRUST_PROXY=true`,
+  no `POC_DEV_MODE`. **PVCs:** `recuerdos-data` 1 Gi (existing POC DB,
+  migrated v1→v6 in place; `users=0` at flip) + `recuerdos-backup` 2 Gi,
+  both default StorageClass `openebs-lvmpv-minipc` (reclaimPolicy
+  **Delete** — guardrail in §4/values: never delete the app/namespace or
+  rename claims without a verified out-of-band copy).
+- **Verified live:** Argo `Synced/Healthy` (all 27 homelab apps);
+  unauthenticated `/auth/session` → 401 `{"authenticated":false}` (no
+  POC fields), POC notes route → 404, login probe → generic 401, `/` +
+  login UI render in a real browser (only console error: the expected
+  session-probe 401); pod restart persistence (slice 5); restore drills
+  ×3 `integrity_check=ok`. Resource use ~2–23 mCPU / 32 Mi pod total.
+- **First admin (owner, one-time):**
+  `kubectl exec -it -n recuerdos deploy/recuerdos -- /recuerdos admin bootstrap`
+  then log in at the URL above. Passwords are interactive-only by design;
+  they never transit chat/argv/env.
+- **Real iPhone + OKOK C0 acceptance checklist (not yet performed —
+  requires the physical devices; do not mark passed without them):**
+  1. Log in (post-bootstrap) → Health device settings → start pairing,
+     copy the single-use token.
+  2. In openScale (iPhone): set server URL `https://recuerdos.juancasa.party`,
+     exchange the pairing token; confirm identity persists in Keychain.
+  3. Weigh in on the OKOK C0; confirm the measurement in native history.
+  4. Confirm upload to Recuerdos; compare weight/composition values,
+     timestamp and provenance on the Health dashboard/detail.
+  5. Airplane-mode a weigh-in → queued locally in openScale; restore
+     connectivity → delivered; exactly one event in Recuerdos (no dupes).
+  6. Record device results here (date, app builds, pass/fail per step).
+- **Inert POC carryover:** the migrated DB still contains the POC-era
+  `poc_notes` table (10 disposable iOS-test rows from 2026-12-12). POC
+  routes are structurally disabled in production; rows are inert.
+  Purge only as a deliberate, backed-up maintenance action.
