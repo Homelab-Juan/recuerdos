@@ -9,7 +9,7 @@ at a strong task (README procedure).
 | ID | Task | Depends on | Tier | Status | Commit | Note |
 |---|---|---|---|---|---|---|
 | 00 | Docs reconciliation (DESIGN.md §2/§3 + ADR) | — | standard | done | 8c399a58 | DESIGN.md §2/§3 patched (registry shell, mobile tab bar, `--font-sans`); ADR 0015 + root index row added. Gate: docs-check PASS. |
-| 01 | Tokens, theme mapping, font token, `t()` copy seam | 00 | standard | done | | createTheme+cssVariablesResolver tokens (dark=SPEC verbatim, light derived ≥4.5:1), `--font-sans`, `--rz-accent` contract, tabular-nums; `t()` seam seeded in App chrome. Gates: typecheck/lint/vitest 66/66, auth e2e 3/3; Playwright screenshots (auto/dark/light/390px) verified. |
+| 01 | Tokens, theme mapping, font token, `t()` copy seam | 00 | standard | done | 65ebde6b | createTheme+cssVariablesResolver tokens (dark=SPEC verbatim, light derived ≥4.5:1), `--font-sans`, `--rz-accent` contract, tabular-nums; `t()` seam seeded in App chrome. Gates: typecheck/lint/vitest 66/66, auth e2e 3/3; Playwright screenshots (auto/dark/light/390px) verified. |
 | 02 | Domain registry, hand-rolled router, redirects | 01 | strong | todo | | |
 | 03 | Finance runtime provider (behavior-preserving) | 02 | strong | todo | | Full gate set (D7) |
 | 04 | Health data provider (behavior-preserving) | 02 | strong | todo | | |
