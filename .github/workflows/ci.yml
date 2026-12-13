@@ -103,3 +103,29 @@ jobs:
       - name: Build linux/arm64 (CGO-free)
         working-directory: server
         run: GOOS=linux GOARCH=arm64 go build -o /tmp/recuerdos-linux-arm64 ./cmd/recuerdos
+
+  # Production image (M10.10): immutable tag sha-<short7> from the source
+  # SHA, pushed to GHCR (the registry the homelab GitOps chart pulls).
+  # Push-only (never on PRs) and only from the production branch 2.0.
+  # The printed digest is recorded in DEPLOYMENT_AND_OPERATIONS.md and
+  # pinned alongside the tag in the GitOps values.
+  image:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/2.0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Immutable image tag from source SHA
+        run: echo "IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+      - name: Log in to GHCR
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build image
+        run: docker build -t "ghcr.io/moto999999/recuerdos-web:${IMAGE_TAG}" .
+      - name: Push image
+        run: docker push "ghcr.io/moto999999/recuerdos-web:${IMAGE_TAG}"
+      - name: Report image digest
+        run: |
+          docker inspect --format='{{index .RepoDigests 0}}' \
+            "ghcr.io/moto999999/recuerdos-web:${IMAGE_TAG}"
