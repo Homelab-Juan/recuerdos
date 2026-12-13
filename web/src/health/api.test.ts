@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearCsrfToken, setCsrfToken } from '../auth/client';
-import { createPairingToken, fetchDeviceStatus, revokeDevice } from './api';
+import {
+  createPairingToken,
+  fetchDeviceStatus,
+  fetchMeasurementEventDetail,
+  fetchMeasurementEvents,
+  fetchMetricSeries,
+  revokeDevice,
+} from './api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -78,5 +85,76 @@ describe('health device api', () => {
     setCsrfToken('csrf-1');
     stubFetch(() => new Response(JSON.stringify({ code: 'rate_limited', message: 'slow down' }), { status: 429 }));
     await expect(createPairingToken()).rejects.toMatchObject({ status: 429, code: 'rate_limited' });
+  });
+});
+
+describe('health read api (M10.9)', () => {
+  it('lists events with limit+cursor and defaults missing values to []', async () => {
+    setCsrfToken('csrf-1');
+    const calls = stubFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            measurementEvents: [
+              { eventId: 'ev-1', measuredAtUtc: '2026-01-15T07:30:00Z', values: [{ kind: 'weight', valueClass: 'direct', presenceStatus: 'reported', value: '82.340', unit: 'kg', normalizedValueScaled: 82340, normalizedUnit: 'kg' }] },
+              { eventId: 'ev-2', measuredAtUtc: null },
+            ],
+            nextCursor: 'cur+/=',
+          }),
+          { status: 200 },
+        ),
+    );
+    const page = await fetchMeasurementEvents({ limit: 20, cursor: 'abc' });
+    expect(calls[0].url).toBe('/api/v1/health/measurement-events?limit=20&cursor=abc');
+    expect(page.nextCursor).toBe('cur+/=');
+    expect(page.events[0].values[0].value).toBe('82.340');
+    expect(page.events[1].values).toEqual([]);
+  });
+
+  it('fetches one event detail by encoded id', async () => {
+    setCsrfToken('csrf-1');
+    const calls = stubFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            eventId: 'ev/1', measuredAtUtc: '2026-01-15T07:30:00Z', values: [],
+            snapshot: { disposition: 'missing' }, dataQualityFlags: [],
+          }),
+          { status: 200 },
+        ),
+    );
+    const detail = await fetchMeasurementEventDetail('ev/1');
+    expect(calls[0].url).toBe('/api/v1/health/measurement-events/ev%2F1');
+    expect(detail.eventId).toBe('ev/1');
+  });
+
+  it('fetches a metric series and rejects unknown kinds without fetching', async () => {
+    setCsrfToken('csrf-1');
+    const calls = stubFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            kind: 'weight', canonicalUnit: 'kg',
+            buckets: [{ bucket: { valueClass: 'direct' }, points: [{ eventId: 'ev-1', measuredAtUtc: '2026-01-15T07:30:00Z', valueScaled: 82340, originalValue: '82.340', originalUnit: 'kg' }] }],
+            truncated: false, excludedNullUtcPoints: 0,
+          }),
+          { status: 200 },
+        ),
+    );
+    const series = await fetchMetricSeries('weight', 200);
+    expect(calls[0].url).toBe('/api/v1/health/measurements?kind=weight&limit=200');
+    expect(series.buckets[0].points[0].valueScaled).toBe(82340);
+    await expect(fetchMetricSeries('blood_pressure')).rejects.toThrow(TypeError);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('surfaces 401s for the session-expired flow and never sends owner ids', async () => {
+    setCsrfToken('csrf-1');
+    const calls = stubFetch(
+      () => new Response(JSON.stringify({ code: 'unauthenticated', message: 'authentication required' }), { status: 401 }),
+    );
+    await expect(fetchMeasurementEvents()).rejects.toMatchObject({ status: 401, code: 'unauthenticated' });
+    expect(calls[0].url).not.toContain('owner');
+    expect(calls[0].url).not.toContain('household');
   });
 });

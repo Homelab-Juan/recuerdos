@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import type { MetricSeries, SeriesBucket } from './api';
+import {
+  latestPoint,
+  pointsInRange,
+  previousInBucket,
+  segmentByGap,
+  type TimedPoint,
+} from './series';
+
+function bucket(calculatorId: string, points: { id: string; at: string; scaled: number }[]): SeriesBucket {
+  return {
+    bucket: {
+      valueClass: 'direct', calculationLocation: 'none', calculatorId, decoderId: 'okok_parser_ios',
+      originSystem: 'okok', deviceClassReported: 'OKOK C0', normalizedUnit: 'kg',
+      normalizationVersion: 'v1', provenanceEpoch: 'stamped', snapshotDisposition: 'complete_for_source',
+    },
+    points: points.map((p) => ({
+      eventId: p.id, measuredAtUtc: p.at, valueScaled: p.scaled,
+      originalValue: String(p.scaled), originalUnit: 'kg',
+    })),
+  };
+}
+
+const twoBuckets: SeriesBucket[] = [
+  bucket('none', [
+    { id: 'e1', at: '2026-01-01T07:00:00Z', scaled: 80000 },
+    { id: 'e2', at: '2026-01-10T07:00:00Z', scaled: 81000 },
+  ]),
+  bucket('other', [
+    { id: 'e3', at: '2026-01-20T07:00:00Z', scaled: 90000 },
+  ]),
+];
+
+describe('series bucket derivations', () => {
+  it('finds the chronological latest point across buckets', () => {
+    const latest = latestPoint(twoBuckets);
+    expect(latest?.point.eventId).toBe('e3');
+    expect(latest?.bucketIndex).toBe(1);
+    expect(latestPoint([])).toBeNull();
+  });
+
+  it('only compares within the same bucket (no cross-bucket baseline)', () => {
+    const latest = latestPoint(twoBuckets)!;
+    // e3 is alone in its bucket: no comparable previous point exists,
+    // even though e2 is earlier in another bucket.
+    expect(previousInBucket(twoBuckets, latest)).toBeNull();
+
+    const e2 = latestPoint([twoBuckets[0]])!.point.eventId;
+    const latest0 = latestPoint([twoBuckets[0]])!;
+    expect(e2).toBe('e2');
+    expect(previousInBucket([twoBuckets[0]], latest0)?.point.eventId).toBe('e1');
+  });
+
+  it('anchors range windows at the latest point, not today', () => {
+    const b = bucket('none', [
+      { id: 'old', at: '2025-01-01T07:00:00Z', scaled: 70000 },
+      { id: 'mid', at: '2026-01-01T07:00:00Z', scaled: 79000 },
+      { id: 'new', at: '2026-01-20T07:00:00Z', scaled: 80000 },
+    ]);
+    const anchor = Date.parse('2026-01-20T07:00:00Z');
+    const ids = (pts: TimedPoint[]) => pts.map((p) => p.point.eventId);
+    expect(ids(pointsInRange(b, 0, '30d', anchor))).toEqual(['mid', 'new']);
+    expect(ids(pointsInRange(b, 0, '1y', anchor))).toEqual(['mid', 'new']);
+    expect(ids(pointsInRange(b, 0, 'all', anchor))).toEqual(['old', 'mid', 'new']);
+    expect(ids(pointsInRange(b, 0, '30d', null))).toEqual(['old', 'mid', 'new']);
+  });
+
+  it('breaks segments at long gaps instead of implying continuity', () => {
+    const b = bucket('none', [
+      { id: 'a', at: '2026-01-01T07:00:00Z', scaled: 1 },
+      { id: 'b', at: '2026-01-15T07:00:00Z', scaled: 2 },
+      { id: 'c', at: '2026-08-01T07:00:00Z', scaled: 3 },
+    ]);
+    const pts = pointsInRange(b, 0, 'all', null);
+    expect(segmentByGap(pts).map((s) => s.map((p) => p.point.eventId))).toEqual([['a', 'b'], ['c']]);
+    expect(segmentByGap([])).toEqual([]);
+  });
+});
+
+describe('series fixtures shape', () => {
+  it('accepts a minimal server-shaped series', () => {
+    const series: MetricSeries = {
+      kind: 'weight', canonicalUnit: 'kg', buckets: twoBuckets, truncated: false,
+      excludedNullUtcPoints: 0,
+    };
+    expect(series.buckets).toHaveLength(2);
+  });
+});
