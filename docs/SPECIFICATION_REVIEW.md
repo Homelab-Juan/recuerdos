@@ -438,6 +438,54 @@ Kitchen scope of every kind in near-term planning —
 navigation, milestones, adapters, AI tools and permission scopes —
 until a fresh owner reopening decision. No code changed.
 
+## 3l. M10.4 addendum (2026-12-13) — Health ingestion readiness & contract closure (documentation only)
+
+Synthesis: [health-ingestion-readiness.md](health-ingestion-readiness.md)
+(U-38…U-58 reconciliation, `OkOkMeasurement`→frozen-event payload
+mapping, synthetic golden vectors GV-1…GV-6, physical-schema
+assessment, eight-step implementation sequence, privacy-preserving
+owner-validation procedure). Evidence base re-verified at Recuerdos
+`421be30e` and openScale `43ffc999` (read-only): parser/calculator/
+composition/BLE sources are byte-identical to the M10.1.1-audited
+`d20dffa`; M10.3 changed only local persistence (`MeasurementHistoryStore`,
+AppModel/ContentView, tests — 42/42 re-run green in M10.4, scratch path
+outside the read-only tree). **No U-item is closed by M10.4.** ADR 0014
+five-layer verdicts are unchanged (canonical schema + API FROZEN;
+registry CONDITIONAL; DB representation + native payload NOT FROZEN);
+no Conditional item is promoted. Reclassifications only, where M10.3 /
+source re-reading changed the evidence:
+
+| ID | State after M10.4 | Blocks |
+|---|---|---|
+| U-38 | Narrowed further in one sub-question: V18 store durability is answered *in source* by M10.3 (hardened versioned store, quarantine-never-empty, 28 tests); deployed-build identity, real-history metadata, household variant/unit, and sideload survival remain owner checks (readiness §8, metadata-only — no values) | Registry promotion + real-device ingestion |
+| U-39 | Unchanged Conditional-Proposed-frozen. New measured evidence: two Float→text grammars already exist client-side (JSON persistence `"70"` vs shortest-round-trip `"70.0"`), so the formatter pin is a real decision, not a formality; legacy tokens survive verbatim only in the on-device legacy-backup bytes | Promotion (formatter pin + vectors) |
+| U-40 | Unchanged Conditional-Proposed-frozen, plus one newly identified unpinned combination: stamps for *non-reported* rows on new-contract events (readiness R-4 proposes `none`/`none`/`okok_parser_ios` for never-calculated rows) | Promotion + contract-freeze stamp table |
+| U-41 | Unchanged: wire Conditional-Proposed-frozen; pairing/issuance mechanics, token encoding, throttle/cap numbers Open → implementation | Server + native implementation |
+| U-42 | Unchanged Conditional-Proposed-frozen policy; cap numbers/key convention remain implementation constants | Contract freeze (numbers) |
+| U-43 | Unchanged Conditional-Proposed-frozen except `measuredLocal` grammar. New precision fact: M10.3 `.iso8601` persistence truncates instants to whole seconds (legacy and current), so the future outbox must pin persisted-instant precision explicitly | Native client (grammar); freeze (rest) |
+| U-44 | Unchanged: presence matrix Accepted-evidenced (re-verified against current sources); hard bounds Conditional-Proposed | Promotion |
+| U-45 | Narrowed: source-side migration safety established by M10.3 (lossless legacy migration, UUID preservation, byte-exact legacy backup, corrupt-never-emptied — tested); owner volume/variant metadata + explicit subject confirmation + verbatim-token import rule remain | Migration step only |
+| U-46 | Unchanged: granularity Resolved; governance Conditional-Proposed | Promotion (governance) |
+| U-47 | Sharpened blocker: encodings Conditional-Proposed-frozen except sex tokens, **and** configured-vs-fabricated is indistinguishable in current code (silent `{30,true,175}` fallback, no persisted flag) — the flag must be built (native prerequisite), not merely encoded; readiness R-3 proposes the sex-token pair for confirmation | Schema freeze (tokens/flag); native client (flag) |
+| U-48 | Unchanged Open physical pick. Readiness §6 recommends health-specific tables (R-1) over a shared generic core, diverging explicitly from ADR 0014 D3's shared-form proposal for the binding — owner confirms or overrides; layer 4 stays NOT FROZEN either way | Layer-4 (DB) freeze |
+| U-49/U-50/U-52/U-53/U-54/U-56 | Unchanged (U-56 narrowed: display-unit set-vs-unset capture specified as a native-design-note item; app `kg` default has the same unset-vs-explicit ambiguity as the profile, era-provenance stakes only) | As §3i |
+| U-51 | **Remains closed** (no server archive in v1; M10.4 re-verified) | — |
+| U-55 | Unchanged: principle Accepted, contract Open rides U-26 | Export API only |
+| U-57 | Fingerprint Conditional-Proposed-frozen (closable at OpenAPI freeze); indefinite-retention adoption still needs the owner governance word; native background-delivery verification remains a real-device step-8 item (no outbox exists yet) | Governance + release acceptance |
+| U-58 | Evidence aspect re-confirmed: no retraction signal and no deferred kinds in the client at `43ffc999`; sync-aware deletion semantics remain an unbuilt native prerequisite; admission stays registry+ADR | Nothing active |
+
+M10.4 also records (readiness §4.7) that of ADR 0013 D5's eleven native
+prerequisites, exactly one — #4 corruption-safe persistence — is now
+satisfied in source; latch, snapshot+flag, `deviceSlot`, outbox,
+ack/retry, sync-aware deletion, stamps, tz capture, raw-unit retention,
+and pairing/Keychain remain unbuilt, so layer 5 (native payload) stays
+NOT FROZEN. Recommended first implementation milestone (readiness
+§7.3, R-5): server-first promotion/DDL/credential/ingest against a mock
+client, native prerequisites in parallel in openScale, legacy migration
+last. ROADMAP Milestone 10's dependency order is unchanged by M10.4
+(the sequence above is its existing gate order made explicit), so
+ROADMAP.md is not amended. No code changed in either repository.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing
