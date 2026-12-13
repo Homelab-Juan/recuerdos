@@ -36,7 +36,7 @@ import { scopedNamespace } from './auth/scoped';
 import { HealthPanel } from './health/HealthPanel';
 import { HealthDataProvider } from './health/HealthDataProvider';
 
-import FinancePanel from './finance/FinancePanel';
+import { FinanceSettingsPage } from './finance/pages/FinanceSettingsPage';
 import { FinanceSummaryPage } from './finance/pages/FinanceSummaryPage';
 import { FinanceTransactionsPage } from './finance/pages/FinanceTransactionsPage';
 import { FinanceAccountsPage } from './finance/pages/FinanceAccountsPage';
@@ -215,9 +215,8 @@ export default function App() {
   // Redesign router (task 02): the URL is the navigation state.
   // Mode (login/poc/invite) stays above the router; `/invite/*`
   // resolves to the invite sentinel and never reaches the registry
-  // outlet. FinancePanel remains MOUNTED (hidden) off-domain for now
-  // (provider lift is task 03) so its offline runtime and the
-  // logout-with-pending gate keep working.
+  // outlet. Finance pages are pure views over FinanceProvider
+  // (task 03), so they mount/unmount freely per route.
   const { pathname, navigate } = useRoute();
   const [lastDomain, setLastDomain] = useState<DomainKey | null>(readLastDomain);
   const resolved = useResolvedRoute(pathname, lastDomain);
@@ -563,10 +562,8 @@ export default function App() {
               )}
             {principalScope &&
               routeMatch?.domainKey === 'finance' &&
-              routeMatch.section.key !== 'summary' &&
-              routeMatch.section.key !== 'transactions' &&
-              routeMatch.section.key !== 'accounts' && (
-                <FinancePanel
+              routeMatch.section.key === 'settings' && (
+                <FinanceSettingsPage
                   key={principalKey}
                   scope={principalScope}
                   onSessionExpired={onSessionExpired}

@@ -1,12 +1,13 @@
 /**
- * Finance panel (M7): accounts, transactions, transfers, taxonomy and
- * scoped summaries. Reads come from principal-scoped TanStack DB
- * collections (server-authorized projections only); writes are
- * ONLINE-ONLY direct API calls in this milestone — the UI says so and
- * only shows success after the server confirms. The server remains
- * authoritative for every authorization decision.
+ * Finance Settings page (redesign task 14): taxonomy moved verbatim
+ * from the legacy panel — categories (create, edit name/kind,
+ * archive/unarchive, delete-archived-unused) and stores (create,
+ * archive), with every testid and message unchanged. Groups have
+ * no UI today (API only) and none is invented here. Administration
+ * is online-only (FINDINGS §11): offline, the whole section is
+ * fieldset-disabled with an inline explanation; nothing queues.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -18,9 +19,11 @@ import {
   Stack,
   Text,
   TextInput,
+  Title,
 } from '@mantine/core';
 import { useLiveQuery } from '@tanstack/react-db';
-import type { PrincipalScope } from '../auth/scoped';
+import type { PrincipalScope } from '../../auth/scoped';
+import { t } from '../../copy/en';
 import {
   createCategory,
   createPayee,
@@ -28,62 +31,19 @@ import {
   updateCategory,
   updatePayee,
   type FinanceCategory,
-} from './api';
-import { useFinanceContext } from './FinanceProvider';
-import {
-  ConflictCard,
-  run,
-  usePanelActions,
-  type PanelCtx,
-} from './panelActions';
+} from '../api';
+import type { FinanceRuntime } from '../store';
+import { useFinanceContext } from '../FinanceProvider';
+import { ConflictCard, run, usePanelActions, type PanelCtx } from '../panelActions';
 
-export default function FinancePanel(props: {
+export function FinanceSettingsPage({
+  scope,
+  onSessionExpired,
+}: {
   scope: PrincipalScope;
   onSessionExpired: (reason: string) => void;
 }) {
-  // Runtime lifecycle lives in FinanceProvider (task 03); this panel
-  // is a consumer. Summary moved to FinanceSummaryPage (task 11);
-  // messages state stays panel-local until tasks 12–14.
-  const { runtime, initError, diag, pendingOps, failures } = useFinanceContext();
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // Summary state moved to FinanceSummaryPage (task 11).
-
-  // Unconditional bounded-working-set refetch on reconnect/foreground
-  // (ADR 0011 D9; executor delivery plus this refetch converge tabs).
-  useEffect(() => {
-    if (!runtime) return;
-    const refetch = () => {
-      void runtime.refetchAll().catch(() => undefined);
-    };
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') refetch();
-    };
-    window.addEventListener('online', refetch);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.removeEventListener('online', refetch);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [runtime]);
-
-  const pendingRecordIds = useMemo(
-    () => new Set(pendingOps.flatMap((o) => o.recordIds)),
-    [pendingOps],
-  );
-  const ctx = usePanelActions(
-    runtime,
-    props.scope.userId,
-    pendingRecordIds,
-    diag,
-    props.onSessionExpired,
-    setNotice,
-    setError,
-  );
-  const refreshAll = useCallback(async () => {
-    await runtime?.refetchAll();
-  }, [runtime]);
-
+  const { runtime, initError } = useFinanceContext();
   if (initError) {
     return (
       <Alert color="red" data-testid="finance-init-error">
@@ -91,21 +51,52 @@ export default function FinancePanel(props: {
       </Alert>
     );
   }
-  if (!ctx) {
+  if (!runtime) {
     return <Text c="dimmed">Loading your finance data…</Text>;
   }
-  const panelCtx: PanelCtx = { ...ctx, refresh: refreshAll };
+  return (
+    <SettingsContent runtime={runtime} scope={scope} onSessionExpired={onSessionExpired} />
+  );
+}
 
-  const queueBlockReason = panelCtx.runtime.queueUnavailableReason();
+function SettingsContent({
+  runtime,
+  scope,
+  onSessionExpired,
+}: {
+  runtime: FinanceRuntime;
+  scope: PrincipalScope;
+  onSessionExpired: (reason: string) => void;
+}) {
+  const { diag, pendingOps, failures } = useFinanceContext();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pendingRecordIds = useMemo(
+    () => new Set(pendingOps.flatMap((o) => o.recordIds)),
+    [pendingOps],
+  );
+  const ctx = usePanelActions(
+    runtime,
+    scope.userId,
+    pendingRecordIds,
+    diag,
+    onSessionExpired,
+    setNotice,
+    setError,
+  );
+  const online = diag?.online ?? true;
+
+  if (!ctx) return null;
+
   return (
     <Stack gap="md" data-testid="finance-panel">
-      {queueBlockReason && (
+      {runtime.queueUnavailableReason() && (
         <Alert color="yellow" data-testid="finance-storage-warning">
-          {queueBlockReason}
+          {runtime.queueUnavailableReason()}
         </Alert>
       )}
       {failures.map((f) => (
-        <ConflictCard key={f.id} ctx={panelCtx} failure={f} />
+        <ConflictCard key={f.id} ctx={ctx} failure={f} />
       ))}
       {notice && (
         <Alert color="green" data-testid="finance-notice">
@@ -117,21 +108,21 @@ export default function FinancePanel(props: {
           {error}
         </Alert>
       )}
-
-      <TaxonomySection ctx={panelCtx} />
+      <Title order={1}>{t('nav.financeSettings')}</Title>
+      {!online && (
+        <Alert color="yellow" data-testid="finance-settings-offline-hint">
+          {t('finance.onlineOnlyHint')}
+        </Alert>
+      )}
+      <fieldset
+        disabled={!online}
+        style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}
+      >
+        <TaxonomySection ctx={ctx} />
+      </fieldset>
     </Stack>
   );
 }
-
-// ---------------------------------------------------------------- accounts
-
-// Accounts moved to FinanceAccountsPage/AccountSheet (task 13).
-
-// ------------------------------------------------------------ transactions
-
-// Transactions + transfer forms moved to FinanceTransactionsPage/AddTransactionSheet (task 12).
-
-// ---------------------------------------------------------------- taxonomy
 
 function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
   const catLive = useLiveQuery((q) => q.from({ categories: ctx.runtime.categories }));
