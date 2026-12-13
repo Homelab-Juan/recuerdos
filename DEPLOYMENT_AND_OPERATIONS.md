@@ -205,14 +205,14 @@ this repo's CI. Still **not** claimed:
 
 ## 10. M10.10 deployment record (2026-12-13) + real-device acceptance
 
-- **Source:** `2.0` @ `8bdd1148` deployed (Health device settings in
-  Settings tab + merged metric trend + 2-decimal display `5b0715f`;
-  category hard-delete when archived+unused `1a26dfb`; image-only CI
-  `8bdd114`). **Image:**
-  `ghcr.io/homelab-juan/recuerdos-web:sha-8bdd114@sha256:921fc68997602224aa06b72b416ea8203ebe6c11d8bcba34b01f80815eaba31d`
+- **Source:** `2.0` @ `4bc7c209` deployed (Household card moved into
+  Settings tab `b2ba202b`; Payee→Store UI labels `219de17`; no seeded
+  default categories — emptied list stays empty `4bc7c20`). **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-4bc7c20@sha256:f1be73d2e9c524bfe4f3884d651a29c3e1abde60638f97781f861bcb526c6976`
   (private GHCR package under the repo-owner namespace; cluster pulls via
-  `ghcr-secret`), pinned by `argocd-apps-k8s` `d80126f`. Supersedes
-  `sha-f4ad62f` (category edit/unarchive, GitOps `8d14977`), `sha-5b26474`
+  `ghcr-secret`), pinned by `argocd-apps-k8s` `66f99b7`. Supersedes
+  `sha-8bdd114` (Health Settings/trend/2dp + category delete + image-only
+  CI, GitOps `d80126f`), `sha-f4ad62f` (category edit/unarchive), `sha-5b26474`
   (device-panel refetch fix) and the M10.10 initial `sha-8fd8dbb`. No DB
   migrations in this release (rollback = previous image). Post-deploy
   smoke verified: Argo Synced/Healthy, pod 2/2 ready, unauthenticated
