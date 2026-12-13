@@ -151,6 +151,25 @@ test('invalid invitation shows clear feedback', async ({ page }) => {
   await expect(page.getByTestId('invite-error')).toContainText('invalid or has expired');
 });
 
+test('mobile kebab: opens panel and navigates to global settings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByTestId('login-screen')).toBeVisible();
+  await page.getByTestId('login-name').fill(OWNER);
+  await page.getByTestId('login-password').fill(OWNER_PW);
+  await page.getByTestId('login-btn').click();
+  await expect(page.getByTestId('mobile-menu-btn')).toBeVisible();
+  await expect(page.getByTestId('mobile-current-domain')).toContainText('Finance');
+  await page.getByTestId('mobile-menu-btn').click();
+  await expect(page.getByTestId('mobile-domain-health')).toBeVisible();
+  await expect(page.getByTestId('mobile-settings-link')).toBeVisible();
+  await page.getByTestId('mobile-settings-link').click();
+  await expect(page.getByTestId('household-panel')).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  // Kebab (not the desktop user menu) is the mobile entry point.
+  await expect(page.getByTestId('user-menu-btn')).toBeHidden();
+});
+
 test('X-Poc-Principal grants no identity in the auth deployment', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('login-screen')).toBeVisible();

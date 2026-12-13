@@ -33,6 +33,10 @@ export const en = {
   'nav.primary': 'Primary navigation',
   'nav.domains': 'Domains',
   'auth.logout': 'Log out',
+  'menu.open': 'Open menu',
+  'menu.account': 'Account',
+  'menu.apiStatus': 'API status',
+  'account.signedInAs': 'Signed in as {name}',
 } as const;
 
 export type CopyKey = keyof typeof en;
