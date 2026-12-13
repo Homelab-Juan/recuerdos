@@ -25,6 +25,7 @@ import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
 import { HouseholdPanel } from './auth/HouseholdPanel';
 import { scopedNamespace } from './auth/scoped';
 import { HealthPanel } from './health/HealthPanel';
+import { HealthDeviceSettings } from './health/HealthDevicePanel';
 import FinancePanel from './finance/FinancePanel';
 import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
@@ -541,9 +542,18 @@ export default function App() {
               </div>
             )}
             {view === 'health' && (
-              <HealthPanel key={principalKey} onSessionExpired={onSessionExpired} />
+              <HealthPanel
+                key={principalKey}
+                onSessionExpired={onSessionExpired}
+                onOpenSettings={() => setView('settings')}
+              />
             )}
-            {view === 'settings' && <SettingsCard syncStatus={syncStatus} />}
+            {view === 'settings' && (
+              <Stack gap="md">
+                <SettingsCard syncStatus={syncStatus} />
+                <HealthDeviceSettings key={principalKey} onSessionExpired={onSessionExpired} />
+              </Stack>
+            )}
           </Stack>
         </Container>
       </AppShell.Main>

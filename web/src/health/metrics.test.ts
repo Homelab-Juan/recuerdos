@@ -46,15 +46,28 @@ describe('health metric registry mirror', () => {
 });
 
 describe('exact decimal formatting', () => {
-  it('formats scaled integers exactly, trimming only redundant zeros', () => {
+  it('formats scaled integers, trimming only redundant zeros', () => {
     expect(formatScaledValue(82340, 1000)).toBe('82.34');
     expect(formatScaledValue(72000, 1000)).toBe('72');
     expect(formatScaledValue(72500, 1000)).toBe('72.5');
-    expect(formatScaledValue(5, 1000)).toBe('0.005');
+    expect(formatScaledValue(5, 1000)).toBe('0.01');
     expect(formatScaledValue(5125, 10)).toBe('512.5');
     expect(formatScaledValue(31, 1)).toBe('31');
     expect(formatScaledValue(-1500, 1000)).toBe('-1.5');
     expect(formatScaledValue(0, 1000)).toBe('0');
+  });
+
+  it('caps display at two decimal places (half-up, integer arithmetic)', () => {
+    expect(formatScaledValue(31294, 1000)).toBe('31.29');
+    expect(formatScaledValue(70904, 1000)).toBe('70.9');
+    expect(formatScaledValue(103200, 1000)).toBe('103.2');
+    expect(formatScaledValue(99999, 1000)).toBe('100');
+    expect(formatScaledValue(2345, 1000)).toBe('2.35');
+    expect(formatScaledValue(2335, 1000)).toBe('2.34');
+    expect(formatScaledValue(-2345, 1000)).toBe('-2.35');
+    expect(formatDecimalText('31.294')).toBe('31.29');
+    expect(formatDecimalText('2.345')).toBe('2.35');
+    expect(formatDecimalText('0.004')).toBe('0');
   });
 
   it('returns null for absent or non-integer scaled values (missing is not zero)', () => {
@@ -65,7 +78,7 @@ describe('exact decimal formatting', () => {
 
   it('formats delivered decimal text without changing its meaning', () => {
     expect(formatDecimalText('82.340')).toBe('82.34');
-    expect(formatDecimalText('21.3750')).toBe('21.375');
+    expect(formatDecimalText('21.3750')).toBe('21.38');
     expect(formatDecimalText('72')).toBe('72');
     expect(formatDecimalText('-0.0')).toBe('0');
     expect(formatDecimalText('007.50')).toBe('7.5');
@@ -87,7 +100,7 @@ describe('exact decimal formatting', () => {
     expect(formatMetricScaled(weight, 82340)).toBe('82.34 kg');
     expect(formatMetricScaled(weight, null, '82.340')).toBe('82.34 kg');
     expect(formatMetricScaled(weight, null, null)).toBeNull();
-    expect(formatMetricText(METRIC_REGISTRY.body_fat_percent, '21.3750')).toBe('21.375 %');
+    expect(formatMetricText(METRIC_REGISTRY.body_fat_percent, '21.3750')).toBe('21.38 %');
     expect(formatMetricText(METRIC_REGISTRY.visceral_fat_index, '7.2500')).toBe('7.25');
     expect(formatMetricText(METRIC_REGISTRY.metabolic_age, '31')).toBe('31');
   });

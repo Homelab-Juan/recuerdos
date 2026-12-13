@@ -1,12 +1,13 @@
 /**
- * M10.9 Health dashboard: latest weigh-in, weight trend, body
- * composition, recent + paginated history, measurement detail and
- * device/sync summary. Owner scoping is entirely server-side (the
- * session principal); this panel never sends owner identifiers and
- * renders only what the authorized reads return. Data loading
- * follows the existing panels' pattern (authedFetch + effect state,
- * 401 → session-expired flow); there is no polling — Refresh and
- * navigation reload explicitly.
+ * M10.9 Health dashboard: latest weigh-in, merged metric trend
+ * (weight + composition, selectable), body-composition latest
+ * values, and measurement detail. Device pairing/arrival summary
+ * lives in Settings (HealthDeviceSettings). Owner scoping is
+ * entirely server-side (the session principal); this panel never
+ * sends owner identifiers and renders only what the authorized
+ * reads return. Data loading follows the existing panels' pattern
+ * (authedFetch + effect state, 401 → session-expired flow); there
+ * is no polling — Refresh reloads explicitly.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -34,7 +35,6 @@ import {
   type MeasurementEventSummary,
   type MetricSeries,
 } from './api';
-import { HealthDevicePanel } from './HealthDevicePanel';
 import {
   METRIC_REGISTRY,
   PROMINENT_COMPOSITION,
@@ -142,59 +142,6 @@ const FLAG_LABELS: Record<string, string> = {
   extensions_reported_only: 'Extra device-reported data was attached to this measurement (not shown).',
 };
 
-// ------------------------------------------------------------------- device
-
-interface DeviceSummary {
-  color: string;
-  title: string;
-  text: string;
-}
-
-function deviceSummary(
-  device: DeviceStatus | null,
-  hasMeasurements: boolean,
-  latestAtIso: string | null,
-  measurementsUnknown = false,
-): DeviceSummary | null {
-  if (!device) return null;
-  if (measurementsUnknown) {
-    return {
-      color: 'gray',
-      title: 'Measurement status unavailable',
-      text: 'Your measurements could not be loaded right now, so arrival status is unknown. Retry or check the error above.',
-    };
-  }
-  if (!device.paired) {
-    return {
-      color: 'gray',
-      title: 'No scale paired',
-      text: 'This account has no paired scale yet. Past measurements, if any, are shown below as recorded.',
-    };
-  }
-  if (!device.credentialActive) {
-    return {
-      color: 'orange',
-      title: 'Re-pairing needed',
-      text: 'A scale is paired, but its credential is no longer active. Generate a new pairing token in device settings and pair the app again.',
-    };
-  }
-  if (!hasMeasurements) {
-    return {
-      color: 'blue',
-      title: 'Paired — waiting for measurements',
-      text: 'No weigh-ins have reached Recuerdos yet. Weigh yourself and sync from the scale app; a measurement appears here only after the app uploads it to the server.',
-    };
-  }
-  const when = latestAtIso ? formatDateInViewerZone(latestAtIso) : null;
-  return {
-    color: 'green',
-    title: 'Scale paired',
-    text: when
-      ? `Measurements are arriving. Latest measurement: ${when}.`
-      : 'Measurements are arriving from the paired scale app.',
-  };
-}
-
 // --------------------------------------------------------------------- rows
 
 function MeasurementRow({
@@ -279,7 +226,7 @@ function MeasurementDetail({
           </Alert>
           <Group>
             <Button size="sm" variant="light" onClick={onBack} data-testid="health-detail-back">
-              ← All measurements
+              ← Back
             </Button>
           </Group>
         </Stack>
@@ -307,7 +254,7 @@ function MeasurementDetail({
             {derivations && <Text size="xs" c="dimmed">{derivations}</Text>}
           </Stack>
           <Button size="sm" variant="subtle" onClick={onBack} data-testid="health-detail-back">
-            ← All measurements
+            ← Back
           </Button>
         </Group>
 
@@ -399,24 +346,26 @@ function MeasurementDetail({
 
 // --------------------------------------------------------------------- panel
 
-export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: string) => void }) {
+export function HealthPanel({
+  onSessionExpired,
+  onOpenSettings,
+}: {
+  onSessionExpired: (reason: string) => void;
+  onOpenSettings?: () => void;
+}) {
   const [loading, setLoading] = useState(true);
   // True after the first load settles: later Refreshes keep the panel
   // (and the embedded device-settings pairing token) mounted.
   const [ready, setReady] = useState(false);
-  const [measurementsUnknown, setMeasurementsUnknown] = useState(false);
   const [compFailedKinds, setCompFailedKinds] = useState<MetricKind[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [device, setDevice] = useState<DeviceStatus | null>(null);
   const [deviceUnknown, setDeviceUnknown] = useState(false);
   const [events, setEvents] = useState<MeasurementEventSummary[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [weightSeries, setWeightSeries] = useState<MetricSeries | null>(null);
   const [compSeries, setCompSeries] = useState<Partial<Record<MetricKind, MetricSeries>>>({});
-  const [weightRange, setWeightRange] = useState<RangeKey>('90d');
-  const [compRange, setCompRange] = useState<RangeKey>('all');
-  const [compKind, setCompKind] = useState<MetricKind>('body_fat_percent');
+  const [trendKind, setTrendKind] = useState<MetricKind>('weight');
+  const [trendRange, setTrendRange] = useState<RangeKey>('90d');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<MeasurementEventDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -451,10 +400,8 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
         if (weightRes.status === 'fulfilled') setWeightSeries(weightRes.value);
         if (eventsRes.status === 'fulfilled') {
           setEvents(eventsRes.value.events);
-          setNextCursor(eventsRes.value.nextCursor);
         }
         const hardFailure = weightRes.status === 'rejected' || eventsRes.status === 'rejected';
-        if (!signal?.aborted) setMeasurementsUnknown(hardFailure);
         if (hardFailure) {
           const reason = weightRes.status === 'rejected' ? weightRes.reason : eventsRes.status === 'rejected' ? eventsRes.reason : null;
           setError(reason ? errMessage(reason) : 'Health data could not be loaded.');
@@ -526,24 +473,6 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
     if (selectedId) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [selectedId, detailLoading]);
 
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const page = await fetchMeasurementEvents({ limit: 20, cursor: nextCursor });
-      setEvents((prev) => {
-        const seen = new Set(prev.map((e) => e.eventId));
-        return [...prev, ...page.events.filter((e) => !seen.has(e.eventId))];
-      });
-      setNextCursor(page.nextCursor);
-    } catch (e) {
-      if (is401(e)) onSessionExpired('Your session has expired or was revoked. Please log in again.');
-      else setError(errMessage(e));
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [nextCursor, loadingMore, onSessionExpired]);
-
   const latestW = useMemo(
     () => (weightSeries ? latestPoint(weightSeries.buckets) : null),
     [weightSeries],
@@ -557,12 +486,6 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
     [events, latestW],
   );
   const hasMeasurements = events.length > 0 || countPoints(weightSeries) > 0;
-  const summary = deviceSummary(
-    device,
-    hasMeasurements,
-    latestW?.point.measuredAtUtc ?? events[0]?.measuredAtUtc ?? null,
-    measurementsUnknown,
-  );
   // Series exclude NULL-UTC points by contract; surface that wherever
   // a "latest" or trend claim is made from series data.
   const nullUtcWeightCount = weightSeries?.excludedNullUtcPoints ?? 0;
@@ -597,13 +520,13 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
     () => ALL_KINDS.filter((k) => k !== 'weight' && countPoints(compSeries[k]) > 0),
     [compSeries],
   );
-  const effectiveCompKind: MetricKind = compKindsWithData.includes(compKind)
-    ? compKind
-    : (compKindsWithData[0] ?? compKind);
-
-  const gotoDeviceSettings = useCallback(() => {
-    document.getElementById('health-device-settings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  // Merged trend: weight is always selectable; a composition kind is
+  // selectable while it has timestamped data, else fall back to weight.
+  const effectiveTrendKind: MetricKind =
+    trendKind === 'weight' || compKindsWithData.includes(trendKind) ? trendKind : 'weight';
+  const trendSeries = effectiveTrendKind === 'weight' ? weightSeries : (compSeries[effectiveTrendKind] ?? null);
+  const trendDef = METRIC_REGISTRY[effectiveTrendKind];
+  const trendAnchorMs = trendSeries ? (latestPoint(trendSeries.buckets)?.atMs ?? null) : null;
 
   const weightDef = METRIC_REGISTRY.weight;
   const latestWeightExact = latestW
@@ -650,30 +573,6 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
         </Alert>
       )}
 
-      {summary && (
-        <Card withBorder padding="md" data-testid="health-device-summary">
-          <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-            <Stack gap={2} style={{ maxWidth: 560 }}>
-              <Group gap="xs">
-                <Badge color={summary.color} variant="light" data-testid="health-device-summary-badge">
-                  {summary.title}
-                </Badge>
-              </Group>
-              <Text size="sm" c="dimmed">{summary.text}</Text>
-              {device?.pairedAt && (
-                <Text size="xs" c="dimmed">
-                  Paired {formatInstantInViewerZone(device.pairedAt) ?? ''}
-                  {device.lastUsedAt ? ` · app last active ${formatInstantInViewerZone(device.lastUsedAt) ?? ''}` : ''}
-                </Text>
-              )}
-            </Stack>
-            <Button size="sm" variant="light" onClick={gotoDeviceSettings} data-testid="health-goto-device-settings">
-              Health device settings
-            </Button>
-          </Group>
-        </Card>
-      )}
-
       <div ref={detailRef}>
         {selectedId && (
           <MeasurementDetail
@@ -699,16 +598,16 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
             </Text>
             <Text size="sm" c="dimmed">
               {deviceUnknown
-                ? 'We could not check the paired-device status right now. The device settings below show the authoritative status — retry or check there.'
+                ? 'We could not check the paired-device status right now. Settings shows the authoritative status — retry or check there.'
                 : device?.paired && !device.credentialActive
-                  ? 'A scale is paired, but its credential is no longer active, so new measurements cannot arrive. Generate a new pairing token in the device settings below and pair the app again.'
+                  ? 'A scale is paired, but its credential is no longer active, so new measurements cannot arrive. Generate a new pairing token in Settings and pair the app again.'
                   : device?.paired
                     ? 'Your account is ready, but no measurements have arrived from the scale app yet. Step on the scale, then sync in the app — weigh-ins appear here after they reach the server.'
-                    : 'Connect your scale to start tracking weight and body composition. Pairing happens in the Health device settings below; weigh-ins only appear here after the scale app uploads them.'}
+                    : 'Connect your scale to start tracking weight and body composition. Pairing happens in Settings; weigh-ins only appear here after the scale app uploads them.'}
             </Text>
             <Group>
-              <Button size="sm" variant="light" onClick={gotoDeviceSettings} data-testid="health-empty-device-btn">
-                Open Health device settings
+              <Button size="sm" variant="light" onClick={() => onOpenSettings?.()} data-testid="health-empty-device-btn">
+                Open Settings
               </Button>
             </Group>
           </Stack>
@@ -721,8 +620,8 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
             <Text fw={600}>Measurements without UTC timestamps</Text>
             <Text size="sm" c="dimmed">
               These weigh-ins were recorded with local times only, so Recuerdos cannot place them on a
-              time-ordered trend or call them the latest by measurement time. They are listed in History
-              below, newest received first.
+              time-ordered trend or call them the latest by measurement time. Open the measurement
+              below to see its values.
             </Text>
             <MeasurementRow ev={events[0]} onOpen={setSelectedId} />
           </Stack>
@@ -780,52 +679,7 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
               )}
               {nullUtcWeightCount > 0 && (
                 <Text size="xs" c="dimmed" data-testid="health-latest-nullutc-note">
-                  {nullUtcWeightCount} weigh-in(s) without a UTC timestamp are not counted here — see
-                  History for those measurements.
-                </Text>
-              )}
-            </Stack>
-          </Card>
-
-          <Card withBorder padding="md" data-testid="health-trend-card">
-            <Stack gap="sm">
-              <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-                <Stack gap={0}>
-                  <Text fw={600}>Weight trend</Text>
-                  <Text size="xs" c="dimmed">
-                    Recorded weigh-ins only. Dates shown in your browser’s timezone; the line breaks across gaps over 90 days.
-                  </Text>
-                </Stack>
-                <SegmentedControl
-                  aria-label="Weight trend period"
-                  data-testid="health-weight-range"
-                  value={weightRange}
-                  onChange={(v) => setWeightRange(v as RangeKey)}
-                  data={RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-                  size="xs"
-                />
-              </Group>
-              <TrendChart
-                def={weightDef}
-                buckets={weightSeries?.buckets ?? []}
-                range={weightRange}
-                anchorMs={latestW.atMs}
-                testIdPrefix="weight-trend"
-              />
-              {countPoints(weightSeries) < 2 && (
-                <Text size="sm" c="dimmed" data-testid="health-trend-sparse">
-                  Only one weigh-in is recorded so far — a trend needs more history.
-                </Text>
-              )}
-              {weightSeries?.truncated && (
-                <Text size="xs" c="dimmed">
-                  Showing the most recent 200 weigh-ins on this chart; older ones remain in History.
-                </Text>
-              )}
-              {weightSeries && weightSeries.excludedNullUtcPoints > 0 && (
-                <Text size="xs" c="dimmed" data-testid="health-trend-nullutc-note">
-                  {weightSeries.excludedNullUtcPoints} weigh-in(s) without a UTC timestamp are listed in
-                  History but cannot be placed on the time chart.
+                  {nullUtcWeightCount} weigh-in(s) without a UTC timestamp are not counted here.
                 </Text>
               )}
             </Stack>
@@ -842,12 +696,12 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
               compFailedKinds.length > 0 ? (
                 <Alert color="yellow" data-testid="health-composition-unavailable">
                   Body-composition data could not be loaded right now, so availability is unknown.
-                  Weight history below is unaffected — try Refresh.
+                  Weight data is unaffected — try Refresh.
                 </Alert>
               ) : eventsHaveComposition ? (
                 <Alert color="gray" data-testid="health-composition-empty">
                   Body composition was reported, but without UTC timestamps, so no timestamped latest
-                  value or trend can be shown. Open a measurement in History to see its values.
+                  value or trend can be shown. Open the measurement below to see its values.
                 </Alert>
               ) : (
                 <Alert color="gray" data-testid="health-composition-empty">
@@ -861,7 +715,7 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
                   <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
                     {prominentCards.map(({ kind, def, latest }) => {
                       const text = formatMetricScaled(def, latest.point.valueScaled, latest.point.originalValue);
-                      const active = effectiveCompKind === kind;
+                      const active = effectiveTrendKind === kind;
                       return (
                         <Card
                           key={kind}
@@ -881,7 +735,7 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
                               variant={active ? 'light' : 'subtle'}
                               aria-label={`Show ${def.label} trend`}
                               aria-pressed={active}
-                              onClick={() => setCompKind(kind)}
+                              onClick={() => setTrendKind(kind)}
                             >
                               {active ? 'Showing trend' : 'Show trend'}
                             </Button>
@@ -901,11 +755,11 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
                         <Button
                           key={kind}
                           size="compact-xs"
-                          variant={effectiveCompKind === kind ? 'filled' : 'light'}
-                          color={effectiveCompKind === kind ? 'blue' : 'gray'}
+                          variant={effectiveTrendKind === kind ? 'filled' : 'light'}
+                          color={effectiveTrendKind === kind ? 'blue' : 'gray'}
                           data-testid={`health-composition-secondary-${kind}`}
-                          aria-pressed={effectiveCompKind === kind}
-                          onClick={() => setCompKind(kind)}
+                          aria-pressed={effectiveTrendKind === kind}
+                          onClick={() => setTrendKind(kind)}
                         >
                           {def.label} {text ?? ''} · {latest ? (formatDateInViewerZone(latest.point.measuredAtUtc) ?? '') : ''}
                         </Button>
@@ -913,103 +767,72 @@ export function HealthPanel({ onSessionExpired }: { onSessionExpired: (reason: s
                     })}
                   </Group>
                 )}
-                {compSeries[effectiveCompKind] && (
-                  <Card withBorder padding="md">
-                    <Stack gap="sm">
-                      <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
-                        <Select
-                          label="Composition trend"
-                          aria-label="Composition trend metric"
-                          data-testid="health-composition-select"
-                          value={effectiveCompKind}
-                          onChange={(v) => v && setCompKind(v as MetricKind)}
-                          data={compKindsWithData.map((k) => ({
-                            value: k,
-                            label: METRIC_REGISTRY[k].label,
-                          }))}
-                          comboboxProps={{ withinPortal: false }}
-                        />
-                        <SegmentedControl
-                          aria-label="Composition trend period"
-                          data-testid="health-composition-range"
-                          value={compRange}
-                          onChange={(v) => setCompRange(v as RangeKey)}
-                          data={RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-                          size="xs"
-                        />
-                      </Group>
-                      <TrendChart
-                        def={METRIC_REGISTRY[effectiveCompKind]}
-                        buckets={compSeries[effectiveCompKind]!.buckets}
-                        range={compRange}
-                        anchorMs={latestPoint(compSeries[effectiveCompKind]!.buckets)?.atMs ?? null}
-                        testIdPrefix="composition-trend"
-                      />
-                      {compSeries[effectiveCompKind]!.truncated && (
-                        <Text size="xs" c="dimmed">Showing the most recent 200 values for this metric.</Text>
-                      )}
-                      {compSeries[effectiveCompKind]!.excludedNullUtcPoints > 0 && (
-                        <Text size="xs" c="dimmed" data-testid="composition-trend-nullutc-note">
-                          {compSeries[effectiveCompKind]!.excludedNullUtcPoints} value(s) without a UTC
-                          timestamp are excluded from this trend and from the latest value above.
-                        </Text>
-                      )}
-                    </Stack>
-                  </Card>
-                )}
               </>
             )}
           </Stack>
 
-          <Card withBorder padding="md" data-testid="health-recent">
+          <Card withBorder padding="md" data-testid="health-trend-card">
             <Stack gap="sm">
-              <Text fw={600}>Recent weigh-ins</Text>
-              {events.length === 0 ? (
-                <Text size="sm" c="dimmed">No measurements received yet.</Text>
-              ) : (
-                <Stack gap="sm">
-                  {events.slice(0, 5).map((ev) => (
-                    <MeasurementRow key={ev.eventId} ev={ev} onOpen={setSelectedId} />
-                  ))}
+              <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
+                <Stack gap="xs">
+                  <Text fw={600}>Trend</Text>
+                  <Select
+                    aria-label="Trend metric"
+                    data-testid="health-trend-select"
+                    value={effectiveTrendKind}
+                    onChange={(v) => v && setTrendKind(v as MetricKind)}
+                    data={[
+                      { value: 'weight', label: 'Weight' },
+                      ...compKindsWithData.map((k) => ({
+                        value: k,
+                        label: METRIC_REGISTRY[k].label,
+                      })),
+                    ]}
+                    comboboxProps={{ withinPortal: false }}
+                  />
                 </Stack>
+                <SegmentedControl
+                  aria-label="Trend period"
+                  data-testid="health-trend-range"
+                  value={trendRange}
+                  onChange={(v) => setTrendRange(v as RangeKey)}
+                  data={RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                  size="xs"
+                />
+              </Group>
+              <Text size="xs" c="dimmed">
+                Recorded measurements only. Dates shown in your browser’s timezone; the line breaks across gaps over 90 days.
+              </Text>
+              {trendSeries ? (
+                <TrendChart
+                  def={trendDef}
+                  buckets={trendSeries.buckets}
+                  range={trendRange}
+                  anchorMs={trendAnchorMs}
+                  testIdPrefix="trend"
+                />
+              ) : (
+                <Text size="sm" c="dimmed" data-testid="trend-empty">No measurements in this period.</Text>
+              )}
+              {trendSeries && countPoints(trendSeries) < 2 && (
+                <Text size="sm" c="dimmed" data-testid="health-trend-sparse">
+                  Only one measurement is recorded so far — a trend needs more history.
+                </Text>
+              )}
+              {trendSeries?.truncated && (
+                <Text size="xs" c="dimmed">Showing the most recent 200 values for this metric.</Text>
+              )}
+              {trendSeries && trendSeries.excludedNullUtcPoints > 0 && (
+                <Text size="xs" c="dimmed" data-testid="health-trend-nullutc-note">
+                  {trendSeries.excludedNullUtcPoints} value(s) without a UTC timestamp are excluded from
+                  this trend and from latest values.
+                </Text>
               )}
             </Stack>
           </Card>
         </>
       )}
 
-      {events.length > 0 && (
-        <Card withBorder padding="md" data-testid="health-history">
-          <Stack gap="sm">
-            <Text fw={600}>All measurements</Text>
-            <Text size="xs" c="dimmed">
-              Newest first. {events.length} loaded{nextCursor ? ' — older measurements can be loaded below.' : '.'}
-            </Text>
-            <Stack gap="sm">
-              {events.map((ev) => (
-                <MeasurementRow key={ev.eventId} ev={ev} onOpen={setSelectedId} />
-              ))}
-            </Stack>
-            {nextCursor && (
-              <Group>
-                <Button
-                  size="sm"
-                  variant="light"
-                  loading={loadingMore}
-                  onClick={() => void loadMore()}
-                  data-testid="health-load-more-btn"
-                >
-                  Load older measurements
-                </Button>
-              </Group>
-            )}
-          </Stack>
-        </Card>
-      )}
-
-      <div id="health-device-settings">
-        <HealthDevicePanel onSessionExpired={onSessionExpired} />
-      </div>
     </Stack>
   );
 }

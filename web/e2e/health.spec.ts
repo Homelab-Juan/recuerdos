@@ -32,6 +32,12 @@ async function openHealth(page: Page) {
   await expect(page.getByTestId('health-panel')).toBeVisible({ timeout: 15_000 });
 }
 
+async function openSettings(page: Page) {
+  await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+  await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('health-device-panel')).toBeVisible({ timeout: 15_000 });
+}
+
 type MetricRow = {
   kind: string; presenceStatus: string; value: string | null; unit: string | null;
   calculationLocation: string; calculatorId: string; decoderId: string;
@@ -105,13 +111,15 @@ function syntheticSeries(): Record<string, unknown>[] {
   return events;
 }
 
-test('health dashboard: empty → paired → weight-only → composition → history → detail', async ({ page }) => {
+test('health dashboard: empty → paired → weight-only → composition → merged trend → detail', async ({ page }) => {
   test.setTimeout(240_000);
 
   await test.step('login lands on Finance; Health shows the no-device empty state', async () => {
     await loginUI(page);
     await openHealth(page);
     await expect(page.getByTestId('health-empty')).toContainText('No device paired yet');
+    // Device arrival summary + pairing live in Settings now.
+    await openSettings(page);
     await expect(page.getByTestId('health-device-summary-badge')).toContainText('No scale paired');
   });
 
@@ -161,9 +169,11 @@ test('health dashboard: empty → paired → weight-only → composition → his
   });
 
   await test.step('paired but no measurements: honest waiting state', async () => {
+    await openHealth(page);
     await page.getByTestId('health-refresh-btn').click();
-    await expect(page.getByTestId('health-device-summary-badge')).toContainText('waiting for measurements');
     await expect(page.getByTestId('health-empty')).toContainText('no weigh-ins yet');
+    await openSettings(page);
+    await expect(page.getByTestId('health-device-summary-badge')).toContainText('waiting for measurements');
   });
 
   const ingest = async (events: Record<string, unknown>[]) => {
@@ -188,14 +198,15 @@ test('health dashboard: empty → paired → weight-only → composition → his
   await test.step('weight-only history: latest + diff + composition-absent note', async () => {
     const [first, second] = syntheticSeries().slice(0, 2);
     await ingest([first, second]);
+    await openHealth(page);
     await page.getByTestId('health-refresh-btn').click();
     await expect(page.getByTestId('health-latest-weight')).toContainText('81.9 kg');
     await expect(page.getByTestId('health-weight-diff')).toContainText('-0.1 kg');
     await expect(page.getByTestId('health-composition-empty')).toContainText('weight only');
-    await expect(page.getByTestId('weight-trend-point')).toHaveCount(2);
+    await expect(page.getByTestId('trend-point')).toHaveCount(2);
   });
 
-  await test.step('full series: composition cards, chart ranges, pagination', async () => {
+  await test.step('full series: composition cards, merged trend, ranges, metric select', async () => {
     const rest = syntheticSeries().slice(2);
     await ingest(rest);
     // Second comparability bucket: an OKOK V11 weight-only weigh-in
@@ -219,20 +230,28 @@ test('health dashboard: empty → paired → weight-only → composition → his
 
     // 90-day default window anchored at the latest weigh-in covers all
     // 25 points (24 in the main bucket + the V11 bucket's single point).
-    await expect(page.getByTestId('weight-trend-point')).toHaveCount(25);
-    await expect(page.getByTestId('weight-trend-buckets')).toContainText('OKOK V11');
-    await expect(page.getByTestId('weight-trend-buckets')).toContainText('never combined');
-    await page.getByTestId('health-weight-range').locator('label', { hasText: '30 days' }).click();
-    await expect(page.getByTestId('weight-trend-point')).toHaveCount(11);
-    await page.getByTestId('health-weight-range').locator('label', { hasText: 'All' }).click();
-    await expect(page.getByTestId('weight-trend-point')).toHaveCount(25);
+    await expect(page.getByTestId('trend-point')).toHaveCount(25);
+    await expect(page.getByTestId('trend-buckets')).toContainText('OKOK V11');
+    await expect(page.getByTestId('trend-buckets')).toContainText('never combined');
+    await page.getByTestId('health-trend-range').locator('label', { hasText: '30 days' }).click();
+    await expect(page.getByTestId('trend-point')).toHaveCount(11);
+    await page.getByTestId('health-trend-range').locator('label', { hasText: 'All' }).click();
+    await expect(page.getByTestId('trend-point')).toHaveCount(25);
 
-    // History: first server page is 20; load-older reveals the rest.
-    const history = page.getByTestId('health-history');
-    await expect(history.getByTestId('health-event-row')).toHaveCount(20);
-    await page.getByTestId('health-load-more-btn').click();
-    await expect(history.getByTestId('health-event-row')).toHaveCount(25);
-    await expect(history.getByTestId('health-event-row').first()).toContainText('80 kg');
+    // Merged trend: selecting a composition metric re-charts that series.
+    await page.getByTestId('health-trend-select').click();
+    await page.getByRole('option', { name: 'Body fat' }).click();
+    await expect(page.getByTestId('trend-point')).toHaveCount(21);
+    const firstPointLabel = await page.getByTestId('trend-point').first().getAttribute('aria-label');
+    expect(firstPointLabel).toContain('Body fat');
+    // Back to weight for the detail step.
+    await page.getByTestId('health-trend-select').click();
+    await page.getByRole('option', { name: 'Weight', exact: true }).click();
+    await expect(page.getByTestId('trend-point')).toHaveCount(25);
+
+    // Measurement lists are gone (graphs + latest card carry the data).
+    await expect(page.getByTestId('health-recent')).toHaveCount(0);
+    await expect(page.getByTestId('health-history')).toHaveCount(0);
   });
 
   await test.step('detail: values, human provenance, recorded local time — no secrets', async () => {

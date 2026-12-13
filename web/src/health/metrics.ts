@@ -138,8 +138,37 @@ export function presenceLabel(presenceStatus: string): string {
 const DECIMAL_RE = /^(-?)(\d+)(?:\.(\d+))?$/;
 
 /**
- * Format a delivered decimal string for display by trimming only
- * redundant trailing zeros (the numeric meaning is unchanged).
+ * Round an exact scaled integer to hundredths (two decimal places,
+ * half-up on magnitude) and format it, trimming redundant trailing
+ * zeros. Integer arithmetic only — binary floating point never
+ * touches a stored value. Display precision is capped at two
+ * decimals by product decision (2026-12-13).
+ */
+function scaledToHundredths(scaled: bigint, scale: number): bigint {
+  const s = BigInt(scale);
+  const neg = scaled < 0n;
+  const abs = neg ? -scaled : scaled;
+  const num = abs * 100n;
+  let q = num / s;
+  const r = num % s;
+  if (r * 2n >= s) q += 1n;
+  return neg ? -q : q;
+}
+
+function formatScaledBigInt(scaled: bigint, scale: number): string {
+  if (!Number.isInteger(scale) || scale < 1) return scaled.toString();
+  const cents = scaledToHundredths(scaled, scale);
+  const neg = cents < 0n;
+  const abs = neg ? -cents : cents;
+  const intPart = (abs / 100n).toString();
+  const fracPart = (abs % 100n).toString().padStart(2, '0').replace(/0+$/, '');
+  const sign = neg && abs !== 0n ? '-' : '';
+  return fracPart ? `${sign}${intPart}.${fracPart}` : `${sign}${intPart}`;
+}
+
+/**
+ * Format a delivered decimal string for display: rounded to at
+ * most two decimal places (half-up), trailing zeros trimmed.
  * Returns null for text outside the server's decimal grammar.
  */
 export function formatDecimalText(text: string | null | undefined): string | null {
@@ -147,29 +176,14 @@ export function formatDecimalText(text: string | null | undefined): string | nul
   const m = DECIMAL_RE.exec(text.trim());
   if (!m) return null;
   const [, neg, intRaw, fracRaw = ''] = m;
-  const intPart = intRaw.replace(/^0+(?=\d)/, '');
-  const fracPart = fracRaw.replace(/0+$/, '');
-  const isZero = intPart === '0' && fracPart === '';
-  const sign = neg === '-' && !isZero ? '-' : '';
-  return fracPart ? `${sign}${intPart}.${fracPart}` : `${sign}${intPart}`;
-}
-
-function formatScaledBigInt(scaled: bigint, scale: number): string {
-  if (!Number.isInteger(scale) || scale < 1) return scaled.toString();
-  const neg = scaled < 0n;
-  const digits = (neg ? -scaled : scaled).toString();
-  if (scale === 1) return `${neg ? '-' : ''}${digits}`;
-  const scaleDigits = String(scale).length - 1; // scales are powers of ten
-  const padded = digits.padStart(scaleDigits + 1, '0');
-  const intPart = padded.slice(0, padded.length - scaleDigits);
-  const fracPart = padded.slice(padded.length - scaleDigits).replace(/0+$/, '');
-  const sign = neg ? '-' : '';
-  return fracPart ? `${sign}${intPart}.${fracPart}` : `${sign}${intPart}`;
+  const scaled = BigInt(intRaw + fracRaw);
+  return formatScaledBigInt(neg === '-' ? -scaled : scaled, 10 ** fracRaw.length);
 }
 
 /**
- * Format a server normalized scaled integer exactly (e.g. 82340 at
- * scale 1000 → "82.34"). Non-integer input yields null.
+ * Format a server normalized scaled integer for display, rounded
+ * to at most two decimal places (e.g. 82340 at scale 1000 →
+ * "82.34"; 31294 → "31.29"). Non-integer input yields null.
  */
 export function formatScaledValue(scaled: number | null | undefined, scale: number): string | null {
   if (scaled == null || !Number.isSafeInteger(scaled)) return null;

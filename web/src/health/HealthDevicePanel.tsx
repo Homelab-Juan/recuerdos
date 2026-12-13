@@ -1,12 +1,142 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Group, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Button, Card, Group, Stack, Text } from '@mantine/core';
 import { ApiError } from '../auth/client';
 import {
   createPairingToken,
   fetchDeviceStatus,
+  fetchMeasurementEvents,
   revokeDevice,
   type DeviceStatus,
 } from './api';
+import { formatDateInViewerZone, formatInstantInViewerZone } from './time';
+
+interface DeviceSummary {
+  color: string;
+  title: string;
+  text: string;
+}
+
+function deviceSummary(
+  device: DeviceStatus | null,
+  hasMeasurements: boolean,
+  latestAtIso: string | null,
+  measurementsUnknown = false,
+): DeviceSummary | null {
+  if (!device) return null;
+  if (measurementsUnknown) {
+    return {
+      color: 'gray',
+      title: 'Measurement status unavailable',
+      text: 'Your measurements could not be loaded right now, so arrival status is unknown. Retry or check the error above.',
+    };
+  }
+  if (!device.paired) {
+    return {
+      color: 'gray',
+      title: 'No scale paired',
+      text: 'This account has no paired scale yet. Past measurements, if any, are shown in Health as recorded.',
+    };
+  }
+  if (!device.credentialActive) {
+    return {
+      color: 'orange',
+      title: 'Re-pairing needed',
+      text: 'A scale is paired, but its credential is no longer active. Generate a new pairing token below and pair the app again.',
+    };
+  }
+  if (!hasMeasurements) {
+    return {
+      color: 'blue',
+      title: 'Paired — waiting for measurements',
+      text: 'No weigh-ins have reached Recuerdos yet. Weigh yourself and sync from the scale app; a measurement appears only after the app uploads it to the server.',
+    };
+  }
+  const when = latestAtIso ? formatDateInViewerZone(latestAtIso) : null;
+  return {
+    color: 'green',
+    title: 'Scale paired',
+    text: when
+      ? `Measurements are arriving. Latest measurement: ${when}.`
+      : 'Measurements are arriving from the paired scale app.',
+  };
+}
+
+/**
+ * Settings surface for the paired scale: arrival summary card plus
+ * the pairing/revocation panel (moved out of the Health dashboard
+ * 2026-12-13 — device management is settings, not dashboard).
+ */
+export function HealthDeviceSettings({ onSessionExpired }: { onSessionExpired: (reason: string) => void }) {
+  const [device, setDevice] = useState<DeviceStatus | null>(null);
+  const [hasMeasurements, setHasMeasurements] = useState(false);
+  const [latestAtIso, setLatestAtIso] = useState<string | null>(null);
+  const [measurementsUnknown, setMeasurementsUnknown] = useState(false);
+
+  const load = useCallback(async () => {
+    const [devRes, evRes] = await Promise.allSettled([
+      fetchDeviceStatus(),
+      fetchMeasurementEvents({ limit: 1 }),
+    ]);
+    for (const r of [devRes, evRes]) {
+      if (r.status === 'rejected' && r.reason instanceof ApiError && r.reason.status === 401) {
+        onSessionExpired('Your session has expired or was revoked. Please log in again.');
+        return;
+      }
+    }
+    if (devRes.status === 'fulfilled') setDevice(devRes.value);
+    else setDevice(null);
+    if (evRes.status === 'fulfilled') {
+      const first = evRes.value.events[0];
+      setHasMeasurements(evRes.value.events.length > 0);
+      setLatestAtIso(first?.measuredAtUtc ?? null);
+      setMeasurementsUnknown(false);
+    } else {
+      setMeasurementsUnknown(true);
+    }
+  }, [onSessionExpired]);
+
+  useEffect(() => {
+    void load();
+    const refetch = () => void load();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refetch();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', refetch);
+    window.addEventListener('online', refetch);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', refetch);
+      window.removeEventListener('online', refetch);
+    };
+  }, [load]);
+
+  const summary = deviceSummary(device, hasMeasurements, latestAtIso, measurementsUnknown);
+
+  return (
+    <Stack gap="md">
+      {summary && (
+        <Card withBorder padding="md" data-testid="health-device-summary">
+          <Stack gap={2}>
+            <Group gap="xs">
+              <Badge color={summary.color} variant="light" data-testid="health-device-summary-badge">
+                {summary.title}
+              </Badge>
+            </Group>
+            <Text size="sm" c="dimmed">{summary.text}</Text>
+            {device?.pairedAt && (
+              <Text size="xs" c="dimmed">
+                Paired {formatInstantInViewerZone(device.pairedAt) ?? ''}
+                {device.lastUsedAt ? ` · app last active ${formatInstantInViewerZone(device.lastUsedAt) ?? ''}` : ''}
+              </Text>
+            )}
+          </Stack>
+        </Card>
+      )}
+      <HealthDevicePanel onSessionExpired={onSessionExpired} />
+    </Stack>
+  );
+}
 
 /**
  * Minimal M10.6 Settings surface for Health device pairing. The

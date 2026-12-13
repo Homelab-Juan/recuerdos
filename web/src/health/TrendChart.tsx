@@ -39,9 +39,10 @@ export function tickValues(min: number, max: number, count = 4): number[] {
   return Array.from({ length: count }, (_, i) => min + ((max - min) * i) / (count - 1));
 }
 
-function tickLabel(def: MetricDef, value: number): string {
-  const decimals = def.scale >= 1000 ? 3 : def.scale >= 10 ? 1 : 0;
-  return formatDecimalText(value.toFixed(decimals)) ?? String(value);
+function tickLabel(value: number): string {
+  // Axis ticks are display-only interpolations: cap at two decimals
+  // like every other metric value (see metrics.ts formatters).
+  return formatDecimalText(value.toFixed(2)) ?? String(value);
 }
 
 /**
@@ -163,7 +164,7 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
               stroke="var(--mantine-color-gray-3)" strokeWidth={0.5} strokeDasharray="2 3"
             />
             <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="13" fill="var(--mantine-color-dimmed)">
-              {tickLabel(def, t)}
+              {tickLabel(t)}
             </text>
           </g>
         ))}
@@ -204,8 +205,7 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
                     fill={color} stroke="var(--mantine-color-body)" strokeWidth={isSelected ? 2 : 1}
                     // Focus selects the point (its label is announced and
                     // shown in the caption). Capped so a 200-point series
-                    // does not create 200 tab stops; the data list below
-                    // is the equivalent representation at that size.
+                    // does not create 200 tab stops.
                     tabIndex={allPoints.length <= 50 ? 0 : -1}
                     aria-label={label}
                     data-testid={`${testIdPrefix}-point`}
@@ -250,23 +250,6 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
         </Stack>
       )}
 
-      <details>
-        <summary aria-label={`Show ${def.label} measurements as a list`}>
-          <Text span size="xs" c="dimmed" style={{ cursor: 'pointer' }}>
-            Show measurements as a list
-          </Text>
-        </summary>
-        <Stack gap={2} mt="xs">
-          {[...allPoints]
-            .sort((a, b) => b.atMs - a.atMs)
-            .map((p) => (
-              <Text key={`${p.point.eventId}-${p.atMs}`} size="xs">
-                {formatInstantInViewerZone(p.point.measuredAtUtc) ?? ''} —{' '}
-                {formatMetricScaled(def, p.point.valueScaled, p.point.originalValue) ?? '—'}
-              </Text>
-            ))}
-        </Stack>
-      </details>
     </Stack>
   );
 }
