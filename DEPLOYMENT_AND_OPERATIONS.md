@@ -190,11 +190,13 @@ this repo's CI. Still **not** claimed:
   two-tab test kept failing on headless runners under the documented
   finding-8 coordinator limitation despite foreground-refetch mitigations
   (passes locally, incl. bundled Chromium: `web/e2e/run-e2e.sh`). The
-  slice-2 demonstrator is non-production only; production flows are
-  covered by `offline-finance-e2e`. `server`, `web`, `offline-finance-e2e`
-  pass and gate image publication. (The offline-finance logout-discard
-  case has also flaked once in CI — passed on rerun of the same SHA;
-  watch for recurrence.)
+  slice-2 demonstrator is non-production only. Since `8bdd114` CI runs
+  **no test jobs at all** (owner decision 2026-12-13: the suite —
+  `make check` + `web/e2e/run-*-e2e.sh` — is run locally before
+  rollout, where these specs pass consistently; on hosted runners the
+  offline multi-tab/discard cases flaked repeatedly under load). CI
+  only builds+publishes the image; the Docker build still
+  typechecks/compiles.
 - `TRUST_PROXY` uses the **first** `X-Forwarded-For` entry
   (`identity/principal.go` `ClientIP`); behind Envoy (append semantics)
   a LAN client could dilute per-IP login throttling (per-account
@@ -203,21 +205,24 @@ this repo's CI. Still **not** claimed:
 
 ## 10. M10.10 deployment record (2026-12-13) + real-device acceptance
 
-- **Source:** `2.0` @ `f4ad62f5` deployed (category edit/unarchive +
-  sync status in household card/Settings tab). **Image:**
-  `ghcr.io/homelab-juan/recuerdos-web:sha-f4ad62f@sha256:a7edeaf0c195bf33fdb98154fe811855602af3ead4dbbfc77d1346b6edfbd1d3`
+- **Source:** `2.0` @ `8bdd1148` deployed (Health device settings in
+  Settings tab + merged metric trend + 2-decimal display `5b0715f`;
+  category hard-delete when archived+unused `1a26dfb`; image-only CI
+  `8bdd114`). **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-8bdd114@sha256:921fc68997602224aa06b72b416ea8203ebe6c11d8bcba34b01f80815eaba31d`
   (private GHCR package under the repo-owner namespace; cluster pulls via
-  `ghcr-secret`), pinned by `argocd-apps-k8s` `8d14977`. Supersedes
-  `sha-5b26474` (device-panel refetch fix, GitOps `75ed87d`) and the M10.10
-  initial `sha-8fd8dbb`. No DB migrations in this release (rollback =
-  previous image). Post-deploy smoke verified: Argo Synced/Healthy, pod
-  2/2 ready, unauthenticated `/api/v1/auth/session` → 401
-  `{"authenticated":false}` (no POC fields), `/api/v1/healthz` ok, POC
-  notes route → 404, served bundle contains the new UI. CI on the source
-  push: `offline-finance-e2e` failed once (discard-race flake, passed on
-  rerun of the same SHA); `poc-e2e` focus-refetch fix followed separately.
-  Later CI-only commits republish inert `sha-…` images that are **not**
-  deployed until GitOps pins them.
+  `ghcr-secret`), pinned by `argocd-apps-k8s` `d80126f`. Supersedes
+  `sha-f4ad62f` (category edit/unarchive, GitOps `8d14977`), `sha-5b26474`
+  (device-panel refetch fix) and the M10.10 initial `sha-8fd8dbb`. No DB
+  migrations in this release (rollback = previous image). Post-deploy
+  smoke verified: Argo Synced/Healthy, pod 2/2 ready, unauthenticated
+  `/api/v1/auth/session` → 401 `{"authenticated":false}` (no POC
+  fields), `/api/v1/healthz` ok, POC notes route → 404, served bundle
+  contains the new UI strings, Litestream `ok`. CI is image-only since
+  `8bdd114` (owner decision: tests run locally before rollout; the
+  Docker build still typechecks/compiles). Later CI-only commits
+  republish inert `sha-…` images that are **not** deployed until GitOps
+  pins them.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
