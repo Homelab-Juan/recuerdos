@@ -6,11 +6,13 @@
   router yet — `web/src/App.tsx`, `web/src/finance/`), M10.9 Health
   dashboard (`web/src/health/`, reached from the authenticated
   Finance|Health sub-navigation; Finance stays mounted underneath),
-  plus the dev-only slice-2 PoC panel. Information architecture reconciled
-  M10.2 (2026-12-13) and scope-aligned M10.2.1 (2026-12-13): six
-  near-term destinations (§2) — Kitchen removed from the near-term
-  navigation (deferred future exploration, §2); router adoption is a
-  prerequisite shell slice (U-66), not yet implemented.
+  plus the dev-only slice-2 PoC panel. Shell/navigation IA is decided
+  by [ADR 0015](docs/decisions/0015-shell-navigation-redesign.md)
+  (registry-driven topbar + domain navbar + mobile bottom tab bar;
+  Finance/Health domains today) and implemented by the task sequence
+  in [docs/redesign/](docs/redesign/README.md) — in progress, not yet
+  shipped. Kitchen stays a deferred future exploration (§2). The
+  client-router prerequisite (U-66) is answered by ADR 0015.
 - Companions: [PRODUCT.md](PRODUCT.md), [OFFLINE_AND_SYNC.md](OFFLINE_AND_SYNC.md)
   (truthful sync states), [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (visual markers must not leak).
@@ -39,36 +41,53 @@
 - Breakpoints: use Mantine's theme breakpoints (do not invent a parallel
   pixel system); layout switches are component-level, content model is
   identical across sizes.
-- Navigation (M10.2 IA as scope-aligned by M10.2.1; M7 shipped a
-  single-scroll finance panel and dedicated routes do **not** exist
-  yet — adopting a client router is a breaking shell migration,
-  U-66): exactly six near-term primary destinations
-  *Home · Finance · Training · Health · Assistant · Settings*.
-  **Kitchen is not a near-term navigation destination** (M10.2.1:
-  Kitchen/Grocy/Mealie/Cookidoo are deferred future exploration, not
-  permanently excluded; no placeholder Kitchen destination is shown).
-  Each domain owning its sub-navigation inside its pages (never an
-  expanding global tree). One nav model, two densities: persistent
-  `AppShell.Navbar` on desktop, off-canvas via header `Burger` on
-  mobile — no separate bottom bar in v1. Domain nav entries are
-  registered statically only when their slice ships (no placeholder
-  destinations); shell aggregates pending/conflict counts across
-  domains without importing domain internals. Shared/household
-  sections remain visually distinct from the member's private sections
-  (§4). Full IA + shell structure: discovery §3
+- Navigation (decided by
+  [ADR 0015](docs/decisions/0015-shell-navigation-redesign.md);
+  implementation sequence: [docs/redesign/](docs/redesign/README.md)):
+  one always-visible topbar holds the domain links; each domain owns
+  a navbar of its sections directly underneath (desktop), and its
+  own Settings section holds only that domain's configuration.
+  Global Settings is a separate page, never mixed into a domain.
+  Below Mantine's `sm` breakpoint the domain navbar becomes a fixed
+  bottom tab bar, and domain/account switching moves to the header
+  kebab panel. Routes and nav render from one typed domain registry
+  (domain key, label, accent token, ordered sections with icon and
+  route): a future domain is one registry entry, registered only
+  when its slice ships (no placeholder destinations). Client routes
+  are param-free; create/edit forms and detail views open in sheets,
+  never inline on overview pages. The shell aggregates
+  pending/conflict counts across domains without importing domain
+  internals. Route navigation uses real anchors with
+  `aria-current="page"` (not panel-tab semantics). **Kitchen is not
+  a near-term navigation destination** (deferred future exploration,
+  not permanently excluded; no placeholder Kitchen destination is
+  shown). Shared/household sections remain visually distinct from
+  the member's private sections (§4). This supersedes the M10.2/
+  M10.2.1 six-destination IA (*Home · Finance · Training · Health ·
+  Assistant · Settings*) and the earlier AppShell.Navbar + Burger
+  shape; discovery §3
   ([docs/personal-life-workspace-discovery.md](docs/personal-life-workspace-discovery.md))
-  — retained as historical research; its Kitchen destination/routes
-  are superseded for the near term by this paragraph (M10.2.1).
+  is retained as historical research.
 
 ## 3. Design tokens and theming
 
-- Tokens come from the Mantine theme (colours, spacing, radii, shadows,
-  font stack). Product tokens are limited to semantic roles (surface,
-  danger, sync-pending, private/shared markers) — no bespoke palette
-  sprawl. Dark mode: Mantine colour-scheme support is the baseline;
-  exact default *Unresolved* (follow system is proposed, U-27).
-- Typography: system font stack via Mantine defaults (no webfont download
-  dependency) unless a future design pass decides otherwise with evidence.
+- Tokens come from the Mantine theme (`createTheme` + CSS variables;
+  colours, spacing, radii, shadows, font stack). Product tokens are
+  limited to semantic roles (bg, topbar/nav, surface, surface-2,
+  border, text/muted/soft, per-domain accent, status/chip/danger,
+  sync-pending, private/shared markers) — no bespoke palette sprawl
+  and no hardcoded hex in components. The active domain accent
+  switches via a `data-domain` attribute on the shell root. Dark
+  values are the redesign spec's; the light theme derives equivalent
+  roles at ≥4.5:1 text contrast. Mantine colour-scheme Light/Dark/
+  Auto is the baseline (default follows system).
+- Typography: one `--font-sans` token holding the system font stack
+  via Mantine defaults (no webfont download dependency; ADR 0015
+  confirms this over the redesign spec's Inter, leaving a one-line
+  swap if self-hosted Inter is ever adopted). Type scale: h1 28/700
+  (24 on mobile), h2 16/600, body 14, label 13 muted. Tabular
+  numerals (`font-variant-numeric: tabular-nums`) for all money and
+  metrics. Radii: card 14, control 10, chip pill.
 
 ## 4. Shared vs private — visual language without leaks
 

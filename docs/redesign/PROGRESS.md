@@ -8,7 +8,7 @@ at a strong task (README procedure).
 
 | ID | Task | Depends on | Tier | Status | Commit | Note |
 |---|---|---|---|---|---|---|
-| 00 | Docs reconciliation (DESIGN.md §2/§3 + ADR) | — | standard | todo | | |
+| 00 | Docs reconciliation (DESIGN.md §2/§3 + ADR) | — | standard | done | | DESIGN.md §2/§3 patched (registry shell, mobile tab bar, `--font-sans`); ADR 0015 + root index row added. Gate: docs-check PASS. |
 | 01 | Tokens, theme mapping, font token, `t()` copy seam | 00 | standard | todo | | |
 | 02 | Domain registry, hand-rolled router, redirects | 01 | strong | todo | | |
 | 03 | Finance runtime provider (behavior-preserving) | 02 | strong | todo | | Full gate set (D7) |
