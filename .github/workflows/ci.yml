@@ -105,7 +105,11 @@ jobs:
         run: GOOS=linux GOARCH=arm64 go build -o /tmp/recuerdos-linux-arm64 ./cmd/recuerdos
 
   # Production image (M10.10): immutable tag sha-<short7> from the source
-  # SHA, pushed to GHCR (the registry the homelab GitOps chart pulls).
+  # SHA, pushed to GHCR under the repo-owner namespace
+  # (ghcr.io/homelab-juan/recuerdos-web) — the workflow token can only
+  # write packages in the owner's namespace linked to this repo (the old
+  # moto999999 POC package returned 403). The repo is public, so the
+  # package is published public and the cluster pulls it without a secret.
   # Push-only (never on PRs) and only from the production branch 2.0.
   # The printed digest is recorded in DEPLOYMENT_AND_OPERATIONS.md and
   # pinned alongside the tag in the GitOps values.
@@ -122,10 +126,10 @@ jobs:
       - name: Log in to GHCR
         run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build image
-        run: docker build -t "ghcr.io/moto999999/recuerdos-web:${IMAGE_TAG}" .
+        run: docker build -t "ghcr.io/homelab-juan/recuerdos-web:${IMAGE_TAG}" .
       - name: Push image
-        run: docker push "ghcr.io/moto999999/recuerdos-web:${IMAGE_TAG}"
+        run: docker push "ghcr.io/homelab-juan/recuerdos-web:${IMAGE_TAG}"
       - name: Report image digest
         run: |
           docker inspect --format='{{index .RepoDigests 0}}' \
-            "ghcr.io/moto999999/recuerdos-web:${IMAGE_TAG}"
+            "ghcr.io/homelab-juan/recuerdos-web:${IMAGE_TAG}"

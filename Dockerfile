@@ -1,5 +1,5 @@
 # Recuerdos single-binary image: web build embedded in the Go server.
-# Build: docker build -t ghcr.io/moto999999/recuerdos-web:<tag> .
+# Build: docker build -t ghcr.io/homelab-juan/recuerdos-web:<tag> .
 # (Works with any Docker-compatible builder, e.g. kiri/docker/podman.)
 # Base images are digest-pinned (M10.10): refresh deliberately, with CI green.
 
