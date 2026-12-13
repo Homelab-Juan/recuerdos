@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"recuerdos/internal/finance"
+	"recuerdos/internal/health"
 	"recuerdos/internal/identity"
 	"recuerdos/internal/pocnotes"
 )
@@ -42,6 +43,14 @@ type Server struct {
 	// non-nil; finance handlers always sit behind the identity
 	// principal seam (real sessions only).
 	Finance *finance.Service
+
+	// Health is the M10.6 health handler (ingestion behind the
+	// device-credential resolver, pairing management/read behind
+	// sessions). Registered only when non-nil and constructed by
+	// main with the production SQLite repository + real credential
+	// resolver; a minimal server without it mounts no health route
+	// (fail closed, never a mock authenticator).
+	Health *health.Handler
 }
 
 // Handler builds the routed, middleware-wrapped HTTP handler.
@@ -55,6 +64,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.Finance != nil && s.Identity != nil {
 		(&finance.Handler{Service: s.Finance, Identity: s.Identity}).Register(mux)
+	}
+	if s.Health != nil {
+		s.Health.Register(mux)
 	}
 	if s.PocEnabled && s.PocStore != nil {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"recuerdos/internal/health"
 )
 
 func testServer() *Server {
@@ -70,19 +72,32 @@ func TestLegacySessionPlaceholderRemoved(t *testing.T) {
 	}
 }
 
-// M10.5: the Health ingestion handler exists but is deliberately
-// NOT mounted — production mounting waits for the frozen physical
-// schema (ADR 0014 layer 4) and real credential resolution. The
-// route must 404 on the production-shaped server.
-func TestHealthIngestRouteNotMounted(t *testing.T) {
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/health/measurement-events",
-		strings.NewReader(`{"contractVersion":"1.0","eventId":"00000000-0000-4000-8000-0000000000a1","values":[]}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer anything")
+// M10.6: the Health route is mounted only with production
+// dependencies. A minimal server (no Health handler) 404s; a handler
+// wired without a real credential resolver fails closed with the
+// byte-identical generic 401 — never a mock-authenticated accept.
+// The fully-wired happy path is covered by health integration tests.
+func TestHealthIngestMountingFailsClosed(t *testing.T) {
+	body := `{"contractVersion":"1.0","eventId":"00000000-0000-4000-8000-0000000000a1","values":[]}`
+	mkReq := func() *http.Request {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/health/measurement-events", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer anything")
+		return req
+	}
+	// No Health handler at all: route absent (404).
 	rec := httptest.NewRecorder()
-	testServer().Handler().ServeHTTP(rec, req)
+	testServer().Handler().ServeHTTP(rec, mkReq())
 	if rec.Code != http.StatusNotFound {
-		t.Fatalf("health ingest on production server: %d %s, want 404 (unmounted in M10.5)", rec.Code, rec.Body)
+		t.Fatalf("health ingest without handler: %d %s, want 404", rec.Code, rec.Body)
+	}
+	// Handler present but no resolver/service: mounted, fails closed 401.
+	s := testServer()
+	s.Health = &health.Handler{}
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, mkReq())
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"code":"unauthenticated"`) {
+		t.Fatalf("health ingest without resolver: %d %s, want generic 401", rec.Code, rec.Body)
 	}
 }
 

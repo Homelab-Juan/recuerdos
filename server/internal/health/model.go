@@ -1,14 +1,15 @@
-// Package health is the M10.5 Health ingestion contract core
-// (ADR 0013/0014, API_CONTRACT §3.6): typed DTOs, strict decoding,
-// deterministic normalization/validation, the canonical fingerprint,
-// and the idempotency/attribution decision service simulated against
-// mock clients with synthetic vectors.
+// Package health is the Health ingestion contract core and M10.6
+// persistent backend (ADR 0013/0014, API_CONTRACT §3.6): typed DTOs,
+// strict decoding, deterministic normalization/validation, the
+// canonical fingerprint, the idempotency/attribution decision
+// service, the atomic SQLite repository, device pairing/credential
+// lifecycle, and owner-scoped reads.
 //
-// M10.5 honesty boundary: this package persists nothing and its HTTP
-// handler is deliberately NOT mounted by api.Server. Production
-// mounting waits for the frozen physical schema (ADR 0014 layer 4,
-// DDL still unfrozen) and real device-credential resolution, both in
-// later milestones. Nothing here accepts data in the running server.
+// M10.6 mounting boundary: api.Server mounts the handler only with
+// the production SQLite repository and the real device-credential
+// resolver. The ingest route fails closed (generic 401) without a
+// resolver; session routes register only with a real identity
+// service. Legacy-history import remains deferred.
 package health
 
 import (

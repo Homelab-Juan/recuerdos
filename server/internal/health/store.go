@@ -42,8 +42,8 @@ type StoredRecord struct {
 // AcceptedEvent is the atomic acceptance unit a production
 // repository must persist in ONE transaction (event + values +
 // snapshot + idempotency record + payload-free audit, ADR 0014 D4).
-// M10.5 provides only the interface and a deterministic fake;
-// the SQLite implementation arrives with the frozen DDL milestone.
+// The production implementation is SQLiteRepository (sqlstore.go);
+// tests additionally use a deterministic in-memory fake.
 type AcceptedEvent struct {
 	Principal   Principal
 	EventID     string
@@ -66,8 +66,8 @@ type Repository interface {
 // label (ADR 0014 D3: plain SHA-256 over the 122-bit-random label).
 // A MAC is never digested: decode already rejects non-UUID labels.
 // The hex text form is only this in-memory seam's representation;
-// the DDL milestone still pins the physical column encoding
-// (layer 4 unfrozen) — repositories convert at their boundary.
+// the physical column is a fixed 32-byte BLOB (migration 00005) —
+// repositories convert at their boundary.
 func SlotDigestHex(label string) string {
 	sum := sha256.Sum256([]byte(label))
 	return hex.EncodeToString(sum[:])

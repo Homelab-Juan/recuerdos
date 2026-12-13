@@ -18,6 +18,7 @@ import (
 
 	"recuerdos/internal/api"
 	"recuerdos/internal/finance"
+	"recuerdos/internal/health"
 	"recuerdos/internal/identity"
 	"recuerdos/internal/platform"
 	"recuerdos/internal/pocnotes"
@@ -180,6 +181,17 @@ func run() error {
 	idSvc := identity.NewService(db, cfg.Identity)
 	_ = idSvc.CleanupExpiredSessions(context.Background())
 	finSvc := finance.NewService(db, idSvc)
+	// M10.6 health: production SQLite repository + real device
+	// credential resolver only (no mock authenticator path exists).
+	healthRepo := health.NewSQLiteRepository(db)
+	healthDeviceSvc := health.NewDeviceService(db)
+	healthHandler := &health.Handler{
+		Service:      &health.IngestService{Repo: healthRepo},
+		Authenticate: healthDeviceSvc.Authenticate,
+		Devices:      healthDeviceSvc,
+		Reads:        health.NewReadService(db),
+		Identity:     idSvc,
+	}
 
 	var pocStore pocnotes.Store = pocnotes.NewMemoryStore()
 	if cfg.DataDir != "" {
@@ -195,6 +207,7 @@ func run() error {
 		PocStore:   pocStore,
 		Identity:   idSvc,
 		Finance:    finSvc,
+		Health:     healthHandler,
 	}
 
 	httpServer := &http.Server{

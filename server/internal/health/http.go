@@ -5,26 +5,32 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
+
+	"recuerdos/internal/identity"
 )
 
-// Handler serves the single Health ingestion POST over an
-// IngestService, behind an Authenticator seam that resolves the
-// already-authenticated owner Principal (in production: per-device
-// credential -> binding -> owner user, ADR 0014 D4; in M10.5 tests:
-// a deterministic mock resolver).
+// Handler serves the Health ingestion POST (device credential seam),
+// the pairing-token exchange (native app, no session), and — only
+// when Identity is wired — the session-authenticated pairing
+// management and owner-scoped read routes (M10.6).
 //
-// M10.5 boundary (deliberate): api.Server does NOT call Register.
-// Mounting this route in the running server waits for the frozen
-// physical schema (layer 4) with an atomic SQLite repository and
-// real credential resolution. Until then the handler exists only
-// behind tests, so no externally usable endpoint accepts Health
-// data without durable, transactionally correct storage. Register
-// fails closed (401) when Authenticate is nil.
+// Mounting boundary: api.Server registers this handler only with the
+// production SQLite repository and the real DeviceService credential
+// resolver. Register fails closed (byte-identical generic 401) when
+// Authenticate is nil; session routes are not registered at all
+// without Identity, so no mock/test authenticator path exists in a
+// production-shaped server.
 type Handler struct {
 	Service      *IngestService
 	Authenticate Authenticator
+	Devices      *DeviceService
+	Reads        *ReadService
+	Identity     *identity.Service
 }
 
 // Authenticator resolves the ingestion principal from the request.
@@ -34,6 +40,338 @@ type Authenticator func(r *http.Request) (Principal, error)
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/health/measurement-events", http.HandlerFunc(h.create))
+	if h.Devices != nil {
+		mux.Handle("POST /api/v1/health/pairing-tokens/exchange", http.HandlerFunc(h.exchangePairing))
+	}
+	if h.Identity != nil {
+		origin := h.Identity.RequireOrigin
+		auth := h.Identity.RequirePrincipal(false)
+		csrf := h.Identity.RequireCSRF
+		if h.Devices != nil {
+			mux.Handle("POST /api/v1/health/pairing-tokens", origin(auth(csrf(http.HandlerFunc(h.createPairingToken)))))
+			mux.Handle("GET /api/v1/health/device", auth(http.HandlerFunc(h.deviceStatus)))
+			mux.Handle("DELETE /api/v1/health/device", origin(auth(csrf(http.HandlerFunc(h.revokeDevice)))))
+		}
+		if h.Reads != nil {
+			mux.Handle("GET /api/v1/health/measurement-events", auth(http.HandlerFunc(h.listEvents)))
+			mux.Handle("GET /api/v1/health/measurement-events/{id}", auth(http.HandlerFunc(h.getEvent)))
+			mux.Handle("GET /api/v1/health/measurements", auth(http.HandlerFunc(h.listMeasurements)))
+		}
+	}
+}
+
+func sessionPrincipal(r *http.Request) (Principal, bool) {
+	p := identity.PrincipalFromContext(r.Context())
+	if p == nil || p.UserID == "" || p.HouseholdID == "" {
+		return Principal{}, false
+	}
+	return Principal{UserID: p.UserID, HouseholdID: p.HouseholdID}, true
+}
+
+func (h *Handler) clientIP(r *http.Request) string {
+	if h.Identity != nil {
+		return h.Identity.ClientIP(r)
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return "unknown"
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.String()
+	}
+	return "unknown"
+}
+
+func parseHealthLimit(raw string) (int, error) {
+	if raw == "" {
+		return 50, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return 0, validationf("limit must be a positive integer")
+	}
+	if n > 200 {
+		n = 200
+	}
+	return n, nil
+}
+
+func rfc3339Opt(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return t.Format(time.RFC3339Nano)
+}
+
+func (h *Handler) mapSessionErr(w http.ResponseWriter, err error) {
+	var rl *RateLimitError
+	switch {
+	case errors.As(err, &rl):
+		if rl.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(rl.RetryAfter.Seconds())+1))
+		}
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "too many requests; try again later")
+	case errors.Is(err, ErrInvalidPairing):
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+	case errors.Is(err, ErrEventNotFound):
+		writeErr(w, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, ErrValidation):
+		writeErr(w, http.StatusUnprocessableEntity, "validation_failed", "validation failed")
+	case errors.Is(err, ErrNoBinding):
+		writeErr(w, http.StatusUnprocessableEntity, "validation_failed", "validation failed")
+	default:
+		h.mapErr(w, err)
+	}
+}
+
+// --- pairing management / exchange ---
+
+func (h *Handler) createPairingToken(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 4096))
+	created, err := h.Devices.CreatePairingToken(r.Context(), p)
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusCreated, map[string]any{
+		"id":           created.ID,
+		"pairingToken": created.Token,
+		"expiresAt":    created.ExpiresAt.Format(time.RFC3339),
+	})
+}
+
+type exchangeRequest struct {
+	PairingToken string `json:"pairingToken"`
+	DeviceSlot   string `json:"deviceSlot"`
+}
+
+func (h *Handler) exchangePairing(w http.ResponseWriter, r *http.Request) {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	dec.DisallowUnknownFields()
+	var req exchangeRequest
+	if err := dec.Decode(&req); err != nil || req.PairingToken == "" || req.DeviceSlot == "" {
+		writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON with known fields")
+		return
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON with known fields")
+		return
+	}
+	res, err := h.Devices.ExchangePairingToken(r.Context(), req.PairingToken, req.DeviceSlot, h.clientIP(r))
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusCreated, map[string]any{"credential": res.Credential})
+}
+
+func (h *Handler) deviceStatus(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	st, err := h.Devices.Status(r.Context(), p)
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	body := map[string]any{
+		"paired":           st.Paired,
+		"originSystem":     st.OriginSystem,
+		"slotEnrolled":     st.SlotEnrolled,
+		"credentialActive": st.CredentialActive,
+	}
+	if st.PairedAt != nil {
+		body["pairedAt"] = st.PairedAt.Format(time.RFC3339)
+	}
+	if st.LastUsedAt != nil {
+		body["lastUsedAt"] = st.LastUsedAt.Format(time.RFC3339)
+	}
+	h.writeJSON(w, http.StatusOK, body)
+}
+
+func (h *Handler) revokeDevice(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	if err := h.Devices.RevokeDevice(r.Context(), p); err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"paired": false})
+}
+
+// --- owner-scoped reads ---
+
+func summaryDTO(s EventSummary) map[string]any {
+	return map[string]any{
+		"eventId":               s.EventID,
+		"measuredAtUtc":         rfc3339Opt(s.MeasuredAtUTC),
+		"measuredLocal":         s.MeasuredLocal,
+		"measuredTimezone":      s.MeasuredTimezone,
+		"measuredOffsetSeconds": s.MeasuredOffsetSeconds,
+		"timeBasis":             s.TimeBasis,
+		"derivationStatus":      s.DerivationStatus,
+		"contractVersion":       s.ContractVersion,
+		"provenanceEpoch":       s.ProvenanceEpoch,
+		"deviceClassReported":   s.DeviceClassReported,
+		"ingestedAt":            s.IngestedAt.Format(time.RFC3339Nano),
+	}
+}
+
+func (h *Handler) listEvents(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	limit, err := parseHealthLimit(r.URL.Query().Get("limit"))
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	page, next, err := h.Reads.ListEvents(r.Context(), p, limit, r.URL.Query().Get("cursor"))
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	out := []map[string]any{}
+	for _, s := range page {
+		out = append(out, summaryDTO(s))
+	}
+	var nextCursor any
+	if next != "" {
+		nextCursor = next
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"measurementEvents": out, "nextCursor": nextCursor})
+}
+
+func (h *Handler) getEvent(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	d, err := h.Reads.EventDetail(r.Context(), p, r.PathValue("id"))
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	values := make([]map[string]any, 0, len(d.Values))
+	for _, v := range d.Values {
+		values = append(values, map[string]any{
+			"kind":                  v.Kind,
+			"valueClass":            v.ValueClass,
+			"presenceStatus":        v.PresenceStatus,
+			"value":                 v.Value,
+			"unit":                  v.Unit,
+			"normalizedValueScaled": v.NormalizedValueScaled,
+			"normalizedUnit":        v.NormalizedUnit,
+			"normalizationVersion":  v.NormalizationVersion,
+			"calculationLocation":   v.CalculationLocation,
+			"calculatorId":          v.CalculatorID,
+			"decoderId":             v.DecoderID,
+		})
+	}
+	var extensions any
+	if d.Extensions != nil {
+		extensions = d.Extensions
+	}
+	body := summaryDTO(d.EventSummary)
+	body["originSystem"] = d.OriginSystem
+	body["acquiredVia"] = d.AcquiredVia
+	body["attributionStatus"] = d.AttributionStatus
+	body["normalizationVersion"] = d.NormalizationVersion
+	body["derivationVersion"] = d.DerivationVersion
+	body["timestampDisagreement"] = d.TimestampDisagreement
+	body["futureAtIngest"] = d.FutureAtIngest
+	body["epochSuspect"] = d.EpochSuspect
+	body["clientCreatedAt"] = d.ClientCreatedAt
+	body["extensions"] = extensions
+	body["extensionsDisposition"] = d.ExtensionsDisposition
+	body["values"] = values
+	body["snapshot"] = map[string]any{
+		"disposition":             d.Snapshot.Disposition,
+		"ageYears":                d.Snapshot.AgeYears,
+		"sexCategory":             d.Snapshot.SexCategory,
+		"sexEncoding":             d.Snapshot.SexEncoding,
+		"heightValue":             d.Snapshot.HeightValue,
+		"heightUnit":              d.Snapshot.HeightUnit,
+		"heightNormalizedMm":      d.Snapshot.HeightNormalizedMM,
+		"profileConfigStatus":     d.Snapshot.ProfileConfigStatus,
+		"unitPreferencesReported": d.Snapshot.UnitPreferencesReported,
+		"activityLevelReported":   d.Snapshot.ActivityLevelReported,
+		"athleteModeReported":     d.Snapshot.AthleteModeReported,
+	}
+	body["dataQualityFlags"] = d.DataQualityFlags
+	h.writeJSON(w, http.StatusOK, body)
+}
+
+func (h *Handler) listMeasurements(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	kind := r.URL.Query().Get("kind")
+	if kind == "" {
+		h.mapSessionErr(w, validationf("kind is required"))
+		return
+	}
+	limit, err := parseHealthLimit(r.URL.Query().Get("limit"))
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	res, err := h.Reads.Series(r.Context(), p, kind, limit)
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	buckets := []map[string]any{}
+	for _, bs := range res.Buckets {
+		points := []map[string]any{}
+		for _, pt := range bs.Points {
+			points = append(points, map[string]any{
+				"eventId":       pt.EventID,
+				"measuredAtUtc": pt.MeasuredAtUTC.Format(time.RFC3339Nano),
+				"valueScaled":   pt.ValueScaled,
+				"originalValue": pt.OriginalValue,
+				"originalUnit":  pt.OriginalUnit,
+			})
+		}
+		buckets = append(buckets, map[string]any{
+			"bucket": map[string]any{
+				"valueClass":           bs.Bucket.ValueClass,
+				"calculationLocation":  bs.Bucket.CalculationLocation,
+				"calculatorId":         bs.Bucket.CalculatorID,
+				"decoderId":            bs.Bucket.DecoderID,
+				"originSystem":         bs.Bucket.OriginSystem,
+				"deviceClassReported":  bs.Bucket.DeviceClassReported,
+				"normalizedUnit":       bs.Bucket.NormalizedUnit,
+				"normalizationVersion": bs.Bucket.NormalizationVersion,
+				"provenanceEpoch":      bs.Bucket.ProvenanceEpoch,
+				"snapshotDisposition":  bs.Bucket.SnapshotDisposition,
+			},
+			"points": points,
+		})
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{
+		"kind":                  res.Kind,
+		"canonicalUnit":         res.CanonicalUnit,
+		"buckets":               buckets,
+		"truncated":             res.Truncated,
+		"excludedNullUtcPoints": res.ExcludedNullUtcPoints,
+	})
 }
 
 type ackBody struct {
