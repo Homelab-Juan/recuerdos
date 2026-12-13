@@ -23,6 +23,7 @@ import {
 import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
 import { HouseholdPanel } from './auth/HouseholdPanel';
 import { scopedNamespace } from './auth/scoped';
+import { HealthDevicePanel } from './health/HealthDevicePanel';
 import FinancePanel from './finance/FinancePanel';
 import type { FinanceRuntime } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
@@ -463,6 +464,7 @@ export default function App() {
         <Container size="sm">
           <Stack gap="md">
             <HouseholdPanel session={session} onSessionExpired={onSessionExpired} />
+            <HealthDevicePanel onSessionExpired={onSessionExpired} />
             {principalScope && (
               <FinancePanel
                 key={principalKey}
