@@ -402,7 +402,7 @@ export function HealthPanel({
           setEvents(eventsRes.value.events);
         }
         const hardFailure = weightRes.status === 'rejected' || eventsRes.status === 'rejected';
-        if (hardFailure) {
+        if (hardFailure && !signal?.aborted) {
           const reason = weightRes.status === 'rejected' ? weightRes.reason : eventsRes.status === 'rejected' ? eventsRes.reason : null;
           setError(reason ? errMessage(reason) : 'Health data could not be loaded.');
         }

@@ -527,7 +527,7 @@ export default function FinancePanel(props: {
         <Stack gap="xs">
           <Text fw={600}>Overview</Text>
           {summary ? (
-            <SimpleGrid cols={3}>
+            <SimpleGrid cols={{ base: 1, sm: 3 }}>
               <Stack gap={0}>
                 <Text size="xs" c="dimmed">Total (accounts you can see)</Text>
                 <Text fw={600} data-testid="summary-total">
@@ -689,6 +689,7 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
                         value={renameValue}
                         onChange={(e) => setRenameValue(e.currentTarget.value)}
                         aria-label="New account name"
+                        style={{ flex: 1, minWidth: 140 }}
                       />
                       <Button
                         size="compact-sm"
@@ -728,7 +729,7 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
             ))}
           </Stack>
         )}
-        <Group grow align="flex-end">
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
           <TextInput label="Account name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
           <Select
             label="Type"
@@ -751,6 +752,8 @@ function AccountsSection({ ctx }: { ctx: PanelCtx }) {
             ]}
           />
           <TextInput label="Opening balance (€, optional)" value={opening} onChange={(e) => setOpening(e.currentTarget.value)} placeholder="0,00" />
+        </SimpleGrid>
+        <Group grow>
           <Button onClick={() => void submit()} disabled={!name.trim() || submitBusy} loading={submitBusy} data-testid="create-account-btn">
             Create account
           </Button>
@@ -923,7 +926,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
       <Stack gap="sm">
         <Text fw={600}>Transactions</Text>
 
-        <Group grow align="flex-end">
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
           <Select
             label="Account"
             value={accountId ?? accounts[0]?.id ?? null}
@@ -960,6 +963,8 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
             placeholder="None"
           />
           <TextInput label="Description" value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+        </SimpleGrid>
+        <Group grow>
           <Button onClick={() => void submitCreate()} disabled={queueBlocked} data-testid="create-transaction-btn">
             Add transaction
           </Button>
@@ -971,7 +976,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
               <Text size="sm" fw={600}>
                 Edit transaction · {editing.accountName} · revision {editing.revision}
               </Text>
-              <Group grow>
+              <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
                 <SegmentedControl
                   value={editKind}
                   onChange={setEditKind}
@@ -985,7 +990,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
                 <Select label="Category" value={editCategory} onChange={setEditCategory} clearable data={categoryOptions(editKind)} placeholder="None" />
                 <Select label="Store" value={editPayee} onChange={setEditPayee} clearable data={payees.map((p) => ({ value: p.id, label: p.name }))} placeholder="None" />
                 <TextInput label="Description" value={editDesc} onChange={(e) => setEditDesc(e.currentTarget.value)} />
-              </Group>
+              </SimpleGrid>
               <Group>
                 <Button size="sm" onClick={() => void submitEdit()} disabled={queueBlocked} data-testid="txn-edit-save">Save changes</Button>
                 <Button size="sm" variant="subtle" onClick={() => setEditing(null)}>Cancel</Button>
@@ -994,7 +999,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
           </Card>
         )}
 
-        <Group grow>
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
           <Select label="Filter account" value={fAccount} onChange={setFAccount} clearable data={accounts.map((a) => ({ value: a.id, label: a.name }))} placeholder="All accounts" />
           <Select label="Filter category" value={fCategory} onChange={setFCategory} clearable data={categories.map((c) => ({ value: c.id, label: c.name }))} placeholder="All categories" />
           <Select
@@ -1011,17 +1016,18 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
           />
           <TextInput type="date" label="From" value={fFrom} onChange={(e) => setFFrom(e.currentTarget.value)} />
           <TextInput type="date" label="To" value={fTo} onChange={(e) => setFTo(e.currentTarget.value)} />
-        </Group>
+        </SimpleGrid>
 
         {filtered.length === 0 ? (
           <Text size="sm" c="dimmed" data-testid="transactions-empty">No transactions match.</Text>
         ) : (
+          <Table.ScrollContainer minWidth={320}>
           <Table>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Date</Table.Th>
                 <Table.Th>Description</Table.Th>
-                <Table.Th>Account</Table.Th>
+                <Table.Th visibleFrom="sm">Account</Table.Th>
                 <Table.Th>Amount</Table.Th>
                 <Table.Th />
               </Table.Tr>
@@ -1029,7 +1035,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
             <Table.Tbody>
               {filtered.map((tx) => (
                 <Table.Tr key={tx.id} data-testid="txn-item">
-                  <Table.Td>{tx.transactionDate}</Table.Td>
+                  <Table.Td style={{ whiteSpace: 'nowrap' }}>{tx.transactionDate}</Table.Td>
                   <Table.Td>
                     {tx.description || tx.payeeName || tx.categoryName || '—'}{' '}
                     {/* type=transfer_leg reaches this client only when
@@ -1048,8 +1054,8 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
                       <Badge size="xs" color="yellow" data-testid="txn-pending-badge">Pending sync</Badge>
                     )}
                   </Table.Td>
-                  <Table.Td>{tx.accountName}</Table.Td>
-                  <Table.Td c={tx.amountMinor < 0 ? 'red' : 'green'} fw={600}>
+                  <Table.Td visibleFrom="sm">{tx.accountName}</Table.Td>
+                  <Table.Td c={tx.amountMinor < 0 ? 'red' : 'green'} fw={600} style={{ whiteSpace: 'nowrap' }}>
                     {formatMinor(tx.amountMinor, tx.currencyCode)}
                   </Table.Td>
                   <Table.Td>
@@ -1096,6 +1102,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
               ))}
             </Table.Tbody>
           </Table>
+          </Table.ScrollContainer>
         )}
         <Text size="xs" c="dimmed" data-testid="txn-working-set-note">
           Showing the latest {FINANCE_TXN_WORKING_SET} movements you can see.
@@ -1208,12 +1215,14 @@ function TransferSection({ ctx }: { ctx: PanelCtx }) {
     <Card withBorder padding="md">
       <Stack gap="sm">
         <Text fw={600}>Transfer between accounts</Text>
-        <Group grow align="flex-end">
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
           <Select label="From" value={fromId ?? accounts[0]?.id ?? null} onChange={setFromId} data-testid="transfer-from" data={options} placeholder="Source" />
           <Select label="To" value={toId ?? accounts[1]?.id ?? null} onChange={setToId} data-testid="transfer-to" data={options} placeholder="Destination" />
           <TextInput label="Amount (€)" value={amount} onChange={(e) => setAmount(e.currentTarget.value)} data-testid="transfer-amount" />
           <TextInput type="date" label="Date" value={date} onChange={(e) => setDate(e.currentTarget.value)} />
           <TextInput label="Description (optional)" value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+        </SimpleGrid>
+        <Group grow>
           <Button onClick={() => void submit()} disabled={ctx.runtime.queueUnavailableReason() !== null} data-testid="create-transfer-btn">Record transfer</Button>
         </Group>
       </Stack>
@@ -1244,7 +1253,7 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
   ];
 
   return (
-    <SimpleGrid cols={2}>
+    <SimpleGrid cols={{ base: 1, sm: 2 }}>
       <Card withBorder padding="md">
         <Stack gap="xs">
           <Text fw={600}>Categories</Text>

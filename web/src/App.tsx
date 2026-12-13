@@ -511,7 +511,7 @@ export default function App() {
         </Group>
       </AppShell.Header>
       <AppShell.Main>
-        <Container size={view === 'finance' ? 'sm' : 'md'}>
+        <Container size="lg">
           <Stack gap="md">
             <SegmentedControl
               aria-label="Primary navigation"
