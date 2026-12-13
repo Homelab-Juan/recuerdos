@@ -466,7 +466,7 @@ in v1**. Cross-transport dedupe is safe only via the D2 natural key.
 Phone-health imports (`belongUserHealth`) are excluded from Training v1
 at ingestion, before any storage (U-33).
 
-### 5.2 Health measurements — canonical body-composition domain (ADR 0013/0014; M10.6 persistent backend implemented — migration `00005`, pairing/read APIs, Settings pairing UI; native client and legacy import deferred)
+### 5.2 Health measurements — canonical body-composition domain (ADR 0013/0014; M10.6 persistent backend implemented — migration `00005`, pairing/read APIs, Settings pairing UI; M10.8 native durable-outbox sync implemented — migration `00006` owner scopes; legacy import still deferred)
 
 This subsection supersedes the pre-discovery sketch that stood here
 (single `HealthMeasurement{…, kind}` row). Evidence and synthesis:
