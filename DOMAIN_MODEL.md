@@ -477,20 +477,25 @@ solely from the persisted event owner (H-1); a future sharing scope
 would be a new consent decision + ADR. *M10.1.1 audit:* the native
 app's pipeline is evidenced (discovery §12) — scale-broadcast
 weight/impedance, client-normalized kg/Ω, then **phone-calculated**
-composition (`OkOkV2Lib`); exact registry strings, integer scales,
-and hard validation bounds remain Conditional-Proposed/open
-(U-39/U-40/U-44) and block schema freeze. Nothing below asserts a
-protocol fact beyond that evidence.
+composition (`OkOkV2Lib`). *M10.1.2 (ADR 0014):* the registry strings,
+integer scales, and hard validation bounds are now pinned
+Conditional-Proposed (§5.2.2 registry/scales, §5.2.3 snapshot
+encodings, §5.2.4 binding) — the logical canonical schema is FROZEN,
+the metric-registry contents promote to Accepted only when the U-38
+owner checks + client formatter/golden vectors land, and physical DDL
+stays NOT FROZEN. Nothing below asserts a protocol fact beyond the
+audit evidence.
 
 **Provenance dimensions (do not conflate — ADR 0012 D2 adapted, as
 reconciled M10.1.1):** `origin_system` (acquisition ecosystem for
-direct values; candidate `okok`, exact strings U-40) ·
+direct values; Conditional-Proposed string `okok`, ADR 0014 D1.4) ·
 `acquired_via` (`native_ios_app | manual_entry | file_import |
 integration`, provenance only, never identity) ·
 `calculation_location` + `calculator_id` **per metric value**
 (`none` for direct BLE values, `native_client` for audited OKOK
 composition, `unknown_legacy` for migrated rows — independent of
-formula version axes) · `contract_version` / `decoder_version` /
+formula version axes; Conditional-Proposed strings `none` /
+`okok_v2lib_ios_port` / `okok_parser_ios`, ADR 0014 D1.4) · `contract_version` / `decoder_version` /
 `normalization_version` / `derivation_version` (separate axes;
 decoder and calculator are different implementations, both distinct
 from Recuerdos derivation) · `source_account_id` (FK to the
@@ -555,8 +560,16 @@ basis, or `unknown`) + `reported_offset_seconds` if supplied ·
 `measured_at_utc` (the client-supplied absolute instant — audited:
 `Date()` at final-frame processing — **or** derived once from
 local+zone; basis recorded (`instant_reported |
-derived_from_local`); NULL only while neither is known; day
-attribution uses the recorded tz, household fallback only, labelled)
+derived_from_local`); NULL only while neither is known, via legacy
+timeless migration, or via failed DST derivation — each recorded by
+`time_derivation_status` (`none_known | derived | dst_gap |
+dst_ambiguous | offset_mismatch | offset_timezone_mismatch`,
+ADR 0014 D2.4; explicit offset wins over tz on disagreement, flagged)
+plus ingest-time flags (`future_at_ingest`, `epoch_suspect`,
+`timestamp_disagreement`) that cannot be recomputed later; day
+attribution uses the recorded tz, household fallback only, labelled;
+NULL-UTC rows sort last in lists and are excluded from
+instant-windowed trends (ADR 0014 D2.4))
 · `captured_at_reported` (provenance only, never substituted for
 measured time) · server `first_seen_at` / `imported_at` (= §1.4
 `created_at`). No `external_updated_at` column exists (H-3/H-9); the
@@ -590,14 +603,20 @@ neutral canonical ID) · `origin_metric_name_reported` (verbatim
 display label; provenance only) · `value_class` + semantic sub-kind
 (taxonomy above; `vendor_formula_index` for visceral/metabolic-age)
 · `calculation_location` + `calculator_id` + `decoder_id` (**per
-value, mandatory for client-calculated rows**: `native_client` +
-registry ID for new events; `unknown_legacy` for migrated rows —
-never an invented vendor version) · `presence_status` (`reported |
+value, mandatory**: direct values `none`/`none`/`okok_parser_ios`;
+audited composition `native_client` + `okok_v2lib_ios_port` +
+`okok_parser_ios`; legacy direct `none`/`none`/`unknown_legacy`,
+legacy composition all-`unknown_legacy` — strings
+Conditional-Proposed, ADR 0014 D1.4; never an invented vendor version)
+· `presence_status` (`reported |
 missing | unsupported | not_applicable | unreadable |
-sentinel_missing`, audited mapping below) · `original_value_text`
-(client-delivered decimal text — for the current client a decimal
-serialization of its `Float` result/formatting rule to be pinned,
-U-39; never lossily float-parsed server-side) ·
+sentinel_missing`, audited mapping below; wire encoding in
+API_CONTRACT §3.6: explicit row per metric, `original_value_text` NULL
+iff not `reported`) · `original_value_text`
+(client-delivered decimal text, retained byte-for-byte and
+authoritative; the future client's one pinned `Float`→decimal
+formatting rule + golden vectors are an implementation prerequisite,
+ADR 0014 D1.3; never lossily float-parsed server-side) ·
 `original_unit_verbatim` + `unit_status` (`unknown` stays unknown —
 never invent) · `normalized_value_scaled` (integer canonical after
 exactly one recorded **representation** conversion of the
@@ -608,39 +627,77 @@ provenance **only if actually supplied** (`method_code_reported?`,
 `frequency_reported?`/`segment_reported?` — absent for this source,
 never fabricated).
 
-V1 canonical metrics (audited inventory; registry strings/scales
-still U-39/U-40): `weight` (kg, direct), `impedance` (Ω, direct,
-V20/C0 only); `body_fat_percent`, `water_percent`, `muscle_percent`,
-`protein_percent` (% on a 0–100 scale), `bone_mass`, `lean_body_mass`
-(**kg**), `basal_metabolic_rate` (client-reported **kcal**;
-Harris-Benedict coefficients in `OkOkV2Lib`, unnamed in source, `/d`
-not client-labelled) — all client-calculated estimates;
-`visceral_fat_index` (unitless `Float` index, clamped 1–60) and
-`metabolic_age` (unitless `Int` index, clamped 18–80) — indexes,
-detail/table-only. Canonical storage is integer-scaled per metric
-(**exact scales/formatting/rounding not frozen**, U-39 refining
-U-10); indexes carry unit NULL; `%`↔fraction conversion is unsafe.
-Exactly one row per `(event, canonical_metric_id)` for this source
-(single impedance value; no frequency/segment channels exist —
-multi-row shapes are future registry work, U-46). Lib-only formulas
-(`getScore`, obesity, ideal weight) are never published by the
-current app and enter only via registry admission. Occurrences are
-never merged at storage; clamp bounds are registry facts (values at
-a bound are potentially censored), not per-value fabrications.
+**V1 metric registry (Conditional-Proposed-frozen, ADR 0014 D1;
+promotion gated on U-38 owner checks + formatter/golden vectors):**
+canonical storage is integer-scaled,
+`scaled = round_half_up(original_decimal × scale)` by exact decimal
+arithmetic on the delivered string (truncation rejected); originals
+retained verbatim make any re-scaling a `normalization_version` bump.
+Unit strings are the UCUM 2.3 codes `kg`/`Ohm`/`%`/`kcal` (checked
+2026-12-13; Ω is display-only) or NULL for indexes; `%`↔fraction
+conversion is unsafe. Exactly one row per
+`(event, canonical_metric_id)` for this source (single impedance
+value; no frequency/segment channels exist — multi-row shapes are
+future registry work, U-46). Lib-only formulas (`getScore`, obesity,
+ideal weight) are never published by the current app and enter only
+via registry admission. Occurrences are never merged at storage;
+clamp bounds are registry facts (values at a bound are potentially
+censored), not per-value fabrications, and **never server rejection
+bounds** (ADR 0014 D2.1: clamps censor, they do not invalidate).
 
-**Presence/sentinel mapping (audited, H-7):** V11/VF0 (no impedance
-channel) ⇒ impedance + all composition metrics `unsupported`;
-V20/C0 impedance `0.0` ⇒ impedance `sentinel_missing`, composition
-`missing` (client publishes all-or-nothing when impedance is absent/
-non-positive or `age ≤ 5`, BMR included); age 6–17 ⇒ water/visceral/
-protein literal `0` = `sentinel_missing`, metabolic-age filtered
-absent = `missing`, other metrics `reported`.
+| `canonical_metric_id` | Class | Canonical unit | Scale | App clamp (label only) |
+|---|---|---|---|---|
+| `weight` | direct, client-normalized | `kg` | ×1000 (g) | save gate 5–400 kg (not a clamp) |
+| `impedance` | direct (V20/C0 only) | `Ohm` | ×10 (0.1 Ω) | — (`0.0` = sentinel, D2.2) |
+| `body_fat_percent` | client-calculated | `%` | ×1000 | 5–45 |
+| `water_percent` | client-calculated | `%` | ×1000 | 20–85 |
+| `muscle_percent` | client-calculated | `%` | ×1000 | unclamped |
+| `protein_percent` | client-calculated | `%` | ×1000 | unclamped |
+| `bone_mass` | client-calculated residual | `kg` | ×1000 | 1–4 |
+| `lean_body_mass` | client-calculated (`weight − fatMass`) | `kg` | ×1000 | — |
+| `basal_metabolic_rate` | client-calculated, Harris-Benedict coefficients unnamed in source; `/d` **not** client-labelled — never stored or displayed as `kcal/d` | `kcal` | ×1000 | unclamped |
+| `visceral_fat_index` | vendor-formula index (`Float`), detail-only | NULL | ×1000 | 1–60 |
+| `metabolic_age` | vendor-formula index (`Int`, not years), detail-only | NULL | ×1 | 18–80 (published 10…99) |
+
+**Hard validation for `reported` values (ADR 0014 D2.3):** negatives
+on all eleven metrics; percent kinds `<0`/`>100` (scale-domain);
+fractional text for `metabolic_age` (strict integer grammar); a
+weigh-in whose `weight` is not `reported` rejects whole-event. Values
+are classified by presence **before** dimensional validation. Scaled
+int64 overflow rejects; excess decimal places on `Float`-origin kinds
+round at the normalized layer only (original untouched).
+
+**Presence/sentinel mapping (audited, H-7; Accepted-evidenced,
+ADR 0014 D2.2):** classification precedes dimensional validation;
+precedence variant-unsupported > impedance-zero > age≤5 > age 6–17.
+
+| Case | weight | impedance | body-fat/muscle/bone/lean/BMR | water/protein | visceral | metabolic-age |
+|---|---|---|---|---|---|---|
+| V11/VF0, any age | reported | `unsupported` | `unsupported` | `unsupported` | `unsupported` | `unsupported` |
+| Impedance > 0, age ≥ 18 | reported | reported | reported | reported | reported | reported |
+| Impedance > 0, age ≤ 5 | reported | reported | `missing` | `missing` | `missing` | `missing` |
+| Impedance > 0, age 6–17 | reported | reported | reported | `sentinel_missing` (literal `0`) | `sentinel_missing` | `missing` (filtered) |
+| Impedance = 0.0 (V20/C0), any age | reported | `sentinel_missing` | `missing` (all-or-nothing, BMR included) | `missing` | `missing` | `missing` |
+
+`not_applicable` has no v1 metric×weigh-in case (reserved);
+`unreadable` is vocabulary-only (unparseable wire text is a Tier-1
+rejection, not a row). New clients must never encode absence as `0`
+— non-reported is `presence_status` + NULL value/unit, and a
+`reported` `"0"` in an evidenced sentinel cell of a new-contract event
+rejects as a presence/value mismatch. Impedance zero is a sentinel
+only on V20/C0-evidenced records; unevidenced zeros are flagged
+reported values. The legacy importer maps a zero to a presence state
+only where the legacy record itself evidences the mechanism (legacy
+age/variant are irrecoverable — snapshot `missing` forever); otherwise
+the zero is retained verbatim as a flagged reported value.
 
 **Comparability (H-8):** bucket = `(canonical_metric_id,
 value_class, origin_system, calculation_location, calculator_id or
 unknown_legacy, decoder_id, platform × variant applicability,
 device class, segment/frequency where applicable, normalized_unit,
-snapshot disposition)`. Unknown calculator is its own bucket value.
+normalization_version, snapshot disposition)` (ADR 0014 D1.5:
+`normalization_version` added M10.1.2 — values normalized under
+different versions never mix until total re-normalization). Unknown calculator is its own bucket value.
 All client-calculated estimates/indexes/impedance must never be
 combined, averaged, or trended across providers/calculators/
 classes/variants/frequencies; a `missing` snapshot is its own
@@ -653,28 +710,40 @@ detail-only in v1.
 
 #### 5.2.3 HealthProfileSnapshot — derivation inputs frozen at measurement time
 
-One immutable row per **device** event (`UNIQUE(event_id)`),
-including legacy migrated events (disposition `missing`, all inputs
-NULL — settled M10.1.1; manual rows use `not_applicable`): `event_id`,
-`owner_user_id` (= event owner) · `age_years_reported` (Int years as
-used; **DOB itself is never stored** — moot for the audited app,
-which stores age directly) · `sex_category_reported` (verbatim as
-delivered with encoding recorded — audited app: male/female flag;
-no canonical ontology in v1) · `height_original_value_text` +
-`height_original_unit_verbatim` (audited app: **cm**),
-`height_normalized_*` (canonical metres only via the pinned U-39
-conversion) · `profile_config_status` (`user_configured |
-app_default_fabricated | unknown_legacy` — the audited app silently
-defaults to age 30/male/175 cm when unset; default-computed
-estimates must be distinguishable) · `unit_preferences_reported`
-(era provenance only — the audited kg/lb display preference is
-display-only, never a formula input or a scale unit) ·
-`activity_level_reported?`, `athlete_mode_reported?` (nullable; the
-audited app has neither — absence never assumed false) ·
-`snapshot_source` (`device_app_profile | manual_entry | unknown`) ·
-`snapshot_disposition` (`complete_for_source | partial | missing |
-not_applicable`) · `app_profile_ref` (opaque, server-side only;
-NULL for the audited single-profile app).
+Exactly one immutable row per event for every v1 source
+(`UNIQUE(event_id)`), including legacy migrated events (disposition
+`missing`, all inputs NULL — settled M10.1.1; manual rows use
+`not_applicable`); row-existence never encodes missingness —
+`snapshot_disposition` + per-field NULLs do (ADR 0014 D2.5):
+`event_id`, `owner_user_id` (= event owner) ·
+`age_years_reported` (JSON integer years as used, `<0` rejects;
+**DOB itself is never stored or sent** — moot for the audited app,
+which stores age directly) · `sex_category_reported` +
+`sex_encoding_reported` (verbatim string pair, both present or both
+NULL, no normalization/ontology — audited app: male/female flag;
+exact encoding token pins with the calculator registry entry,
+ADR 0014 D1.4) · `height_original_value_text` (decimal string) +
+`height_original_unit_verbatim` (audited app: **cm**; unknown unit
+accepted verbatim with normalized NULL),
+`height_normalized_*` (server-derived only, canonical metres ×1000
+scaled integer via the §5.2.2 conversion; never client-supplied) ·
+`profile_config_status` (`user_configured |
+app_default_fabricated | unknown_legacy`, **required on every new
+device event** — the audited app silently defaults to age 30/male/
+175 cm when unset; default-computed estimates are stored flagged,
+never rejected, and must be distinguishable) ·
+`unit_preferences_reported` (verbatim or NULL; era provenance only —
+the audited kg/lb display preference is display-only, never a formula
+input or a scale unit) · `activity_level_reported?`,
+`athlete_mode_reported?` (verbatim token or explicit NULL; the audited
+app has neither — absence never assumed false) · `snapshot_source`
+(`device_app_profile | manual_entry | unknown`, server/importer
+assigned) · `snapshot_disposition` (`complete_for_source | partial |
+missing | not_applicable`, **server-assigned**;
+`missing`/`not_applicable` ⇒ all inputs NULL as a hard invariant;
+incomplete new-device snapshots reject, `partial` reserved for future
+subset-supplying sources) · `app_profile_ref` (opaque, server-side
+only, never a wire field; NULL for the audited single-profile app).
 
 Separation by construction: *current profile* (lives in the
 acquiring app in v1 — there is **no Recuerdos profile entity**) →
@@ -685,26 +754,48 @@ snapshots only; they never recompute, rewrite, or backfill history
 filled from today's profile. The snapshot is restricted
 derivation-input PII: never identity evidence, never in logs,
 excluded from external AI egress by default (SECURITY §7;
-AI_ARCHITECTURE §5). Exact field encodings remain U-47.
+AI_ARCHITECTURE §5). Encodings above are Conditional-Proposed-frozen
+(ADR 0014 D2.5) except the exact sex-encoding token strings.
 
 #### 5.2.4 Binding, credential, manual records
 
 - **Binding** reuses `IntegrationMapping` lifecycle semantics
   (§5.1.6; ADR 0013 D3) with a health extension holding only
   server-side digests/opaque refs (`external_subject_ref_digest`,
-  `device_ref_digest`, `slot_ref_digest` — digests/labels scoped per
-  binding; a raw MAC is never uploaded or stored);
-  `owner_user_id` on the event is snapshotted at ingest and never
-  changes when a binding later changes. One active mapping per
-  `(user, origin_system)` **and** reverse uniqueness per
-  `(origin_system, external_subject_ref)` / `(device_ref, slot_ref)`
-  where a slot exists. Whether the physical table is shared with
-  Training or health-specific is U-48; semantics are settled *as
-  corrected by audit*: the current app has no slots or profile
-  selection, so binding = credential ↔ one user ↔ the install's
-  bound profile, plus the smallest native addition — locally
-  assigned opaque `deviceSlot` labels (C0 MAC used on-device only as
-  a lookup key; `nil`/unknown otherwise and for all legacy rows).
+  `slot_ref_digest` — digests/labels scoped per binding; a raw MAC is
+  never uploaded or stored, in any column). *M10.1.2 collapse
+  (Conditional-Proposed, ADR 0014 D3):* `device_ref`/`slot_ref` are
+  one v1 slot identity — `SHA-256` of a client-generated UUIDv4-random
+  `deviceSlot` label minted per (install × physical scale), persisted
+  on-device and retrieved locally keyed by the C0 MAC (on-device only;
+  a MAC-derived label is prohibited); `(device_ref, slot_ref)`
+  pair-uniqueness vocabulary is reserved for a future multi-slot
+  scale. NULL slot means "not produced" — `""`/`"unknown"` is never a
+  stored slot value. `owner_user_id` on the event is snapshotted at
+  ingest and never changes when a binding later changes. At most one
+  **active** mapping per `(household, user, origin_system)`, per
+  `(household, origin_system, external_subject_ref_digest)` where
+  present (inert in v1 — the audited client has no external subject,
+  never fabricated), and per
+  `(household, origin_system, slot_ref_digest)` where a slot exists;
+  active-only uniqueness (enforced at activation, remap after unmap
+  stays possible) and NULL slots never collide — index DDL is
+  ADR 0014 layer-4 (NOT FROZEN). The physical table split (shared core
+  + 1:1 extension proposed vs health-specific) is the remaining U-48
+  owner pick. Semantics are settled *as corrected by audit*: the
+  current app has no slots or profile selection, so binding =
+  credential ↔ one user ↔ the install's bound profile, plus the
+  smallest native addition above (`nil`/unknown otherwise and for all
+  legacy rows). Slot (re)enrollment requires subject confirmation (no
+  auto-enroll on first sight); a NULL event slot under a slotted
+  binding still attributes by bound-profile assertion. New install ⇒
+  new credential + fresh confirmation, old mapping ends as a segment
+  (explicit retain-vs-tombstone choice, no invented default);
+  scale-only replacement on the same install = slot update, credential
+  unchanged; history continuity is keyed by `owner_user_id`, never
+  device. Binding ⊥ profile trust ⊥ future guest selection:
+  fabricated-default profiles are stored flagged, never rejected, and
+  never read as guest/no-profile (ADR 0014 D3).
   Attribution requires an exact slot-label match where the client
   produces one, otherwise the bound-profile assertion (accepted
   residual, ADR 0013 D3); ambiguous events (foreign/mismatched slot,
@@ -919,13 +1010,18 @@ re-import change invalidates numbers the insight quoted (ADR 0012 D8).
   not_applicable ≠ 0 ≠ unreadable ≠ stale`, via per-metric
   `presence_status` + event disposition and the audited sentinel
   table (§5.2.2: unsupported variants, impedance-0, age≤5 gating,
-  age≤17 zero-suppressions); unevidenced zeros are stored as reported.
+  age≤17 zero-suppressions; precedence variant > impedance-zero >
+  age≤5 > age 6–17); presence classifies before dimensional
+  validation; unevidenced zeros are stored as reported flagged
+  values; new clients never encode absence as `0` (ADR 0014 D2.2).
 - **H-8 Unit integrity & comparability:** normalized values only via
   defined representation conversions applied once, client-delivered
-  originals retained; canonical storage integer-scaled (exact scales
-  U-39, not yet frozen); no float canonical arithmetic once pinned;
-  aggregates only within comparability buckets (§5.2.2) or
-  labelled/excluded; unknown calculator is its own bucket.
+  originals retained byte-for-byte; canonical storage integer-scaled
+  (scales/rounding pinned Conditional-Proposed in §5.2.2/ADR 0014
+  D1.3, promotion gated on formatter/golden vectors); no float
+  canonical arithmetic; aggregates only within comparability buckets
+  (§5.2.2, incl. `normalization_version`) or labelled/excluded;
+  unknown calculator is its own bucket.
 - **H-9 No invented semantics:** absent upstream facts stay absent —
   no fabricated algorithm/device/frequency/unit/profile/timestamp
   facts, sentinel values, or score ranges; unknown contract major
