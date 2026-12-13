@@ -28,17 +28,18 @@ async function loginUI(page: Page) {
 }
 
 async function openHealth(page: Page) {
-  await page.getByTestId('app-nav').locator('label', { hasText: 'Health' }).click();
+  const nav = page.getByTestId('domain-nav-health-summary');
+  if (await nav.isVisible().catch(() => false)) {
+    await nav.click();
+  } else {
+    await page.getByTestId('app-nav').locator('label', { hasText: 'Health' }).click();
+  }
   await expect(page.getByTestId('health-panel')).toBeVisible({ timeout: 15_000 });
 }
 
 async function openSettings(page: Page) {
-  await expect(page.getByTestId('user-menu-btn')).toBeVisible({ timeout: 15_000 });
-  if (!(await page.getByTestId('settings-panel').isVisible().catch(() => false))) {
-    await page.getByTestId('user-menu-btn').click();
-    await page.getByTestId('user-menu-settings').click();
-  }
-  await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
+  // Health device settings live on /health/settings (task 18).
+  await page.getByTestId('domain-nav-health-settings').click();
   await expect(page.getByTestId('health-device-panel')).toBeVisible({ timeout: 15_000 });
 }
 

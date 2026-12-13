@@ -16,7 +16,7 @@ import { AppLink } from '../../shell/router';
 import { Sheet } from '../../shell/Sheet';
 
 import { useHealthDataContext, useMeasurementDetail } from '../HealthDataProvider';
-import { MeasurementDetail, MeasurementRow } from '../HealthPanel';
+import { MeasurementDetail, MeasurementRow } from '../MeasurementDetail';
 import {
   METRIC_REGISTRY,
   formatMetricScaled,

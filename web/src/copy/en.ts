@@ -142,6 +142,10 @@ export const en = {
   'health.measurementDetail': 'Measurement',
   'health.noMeasurements': 'No measurements yet.',
   'health.loadMore': 'Load more',
+  'health.pairNewScale': 'Pair a new scale',
+  'health.dangerZone': 'Danger zone',
+  'health.revokeDescription':
+    'Revoking unpairs the scale app and revokes its credential, so it can no longer upload measurements. Measurements already received are kept.',
 } as const;
 
 export type CopyKey = keyof typeof en;

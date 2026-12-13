@@ -15,7 +15,6 @@ import {
 import { t, type CopyKey } from '../copy/en';
 import type { SessionState } from '../auth/client';
 import { HouseholdPanel } from '../auth/HouseholdPanel';
-import { HealthDeviceSettings } from '../health/HealthDevicePanel';
 import type { FinanceSyncStatus } from '../finance/store';
 
 /**
@@ -189,11 +188,7 @@ export function GlobalSettingsPage({
               </Group>
             </Stack>
           </Card>
-          {/* TODO(task 18): health device settings move to /health/settings. */}
-          <HealthDeviceSettings
-            key={`${session.user?.id ?? ''}:${session.household?.id ?? ''}`}
-            onSessionExpired={onSessionExpired}
-          />
+          {/* Health device settings live on /health/settings (task 18). */}
         </Stack>
       </Group>
     </Stack>

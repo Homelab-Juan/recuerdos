@@ -12,7 +12,7 @@ import {
 import { t } from '../../copy/en';
 import { Sheet } from '../../shell/Sheet';
 import { useHealthDataContext, useMeasurementDetail } from '../HealthDataProvider';
-import { MeasurementDetail, MeasurementRow } from '../HealthPanel';
+import { MeasurementDetail, MeasurementRow } from '../MeasurementDetail';
 
 /**
  * Health Measurements page (redesign task 17): paginated history
