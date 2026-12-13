@@ -167,7 +167,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await page.getByTestId('create-invite-btn').click();
     await expect(page.getByTestId('created-invite-token')).toBeVisible();
     const inviteToken = await extractToken(page, 'created-invite-token');
-    await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+    await page.getByTestId('domain-link-finance').click();
     await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 
     const bobContext: BrowserContext = await browser.newContext();
@@ -530,7 +530,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await page.getByTestId('theme-switch').locator('label', { hasText: 'Dark' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', 'dark');
     await page.getByTestId('theme-switch').locator('label', { hasText: 'Auto' }).click();
-    await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+    await page.getByTestId('domain-link-finance').click();
     await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
   });
 

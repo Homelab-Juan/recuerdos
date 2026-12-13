@@ -7,7 +7,6 @@ import {
   Container,
   Group,
   Modal,
-  SegmentedControl,
   Stack,
   Text,
   Title,
@@ -514,28 +513,7 @@ export default function App() {
             onSyncStatus={onSyncStatus}
           >
           <Stack gap="md">
-            {/* Shell page title (sr-only fallback focus target until pages
-                provide their own <h1> in tasks 11+) + route announcer. */}
-            <h1 id="shell-page-title" tabIndex={-1} style={srOnly}>
-              {routeMatch ? t(routeMatch.section.labelKey) : t('nav.finance')}
-            </h1>
             <div aria-live="polite" data-testid="route-announcer" style={srOnly} />
-            <SegmentedControl
-              aria-label={t('nav.primary')}
-              data-testid="app-nav"
-              value={
-                routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
-                  ? routeMatch.domainKey
-                  : ''
-              }
-              onChange={(v) => {
-                if (v === 'health' || v === 'finance') navigate(`/${v}/summary`);
-              }}
-              data={[
-                { value: 'finance', label: t('nav.finance') },
-                { value: 'health', label: t('nav.health') },
-              ]}
-            />
             {principalScope &&
               routeMatch?.domainKey === 'finance' &&
               routeMatch.section.key === 'summary' && (

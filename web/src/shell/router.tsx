@@ -129,10 +129,9 @@ export function useResolvedRoute(
 
 /**
  * Shell route a11y (D1): on every route change after the first,
- * reset scroll, move focus to the page `<h1>` (a page-provided one
- * wins over the shell's sr-only fallback `#shell-page-title`), and
- * announce the section label through the persistent aria-live
- * region (`[data-testid="route-announcer"]`).
+ * reset scroll, move focus to the page `<h1>`, and announce the
+ * section label through the persistent aria-live region
+ * (`[data-testid="route-announcer"]`).
  */
 export function useShellRouteA11y(match: RouteMatch | null): void {
   const first = useRef(true);
@@ -143,9 +142,7 @@ export function useShellRouteA11y(match: RouteMatch | null): void {
       return;
     }
     window.scrollTo(0, 0);
-    const main = document.querySelector('main');
-    const pageTitle = main?.querySelector<HTMLElement>('h1:not(#shell-page-title)');
-    const target = pageTitle ?? document.getElementById('shell-page-title');
+    const target = document.querySelector<HTMLElement>('main h1');
     target?.focus({ preventScroll: true });
     const live = document.querySelector('[data-testid="route-announcer"]');
     if (live) live.textContent = t(match.section.labelKey);

@@ -32,7 +32,7 @@ async function openHealth(page: Page) {
   if (await nav.isVisible().catch(() => false)) {
     await nav.click();
   } else {
-    await page.getByTestId('app-nav').locator('label', { hasText: 'Health' }).click();
+    await page.getByTestId('domain-link-health').click();
   }
   await expect(page.getByTestId('health-panel')).toBeVisible({ timeout: 15_000 });
 }
@@ -299,14 +299,14 @@ test('health dashboard: empty → paired → weight-only → composition → mer
   await test.step('mobile viewport: dashboard usable without horizontal overflow', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');
-    await expect(page.getByTestId('app-nav')).toBeVisible();
+    await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
     await page.setViewportSize({ width: 1280, height: 900 });
   });
 
   await test.step('Finance is unaffected and Health survives the round trip', async () => {
-    await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+    await page.getByTestId('domain-link-finance').click();
     await expect(page.getByTestId('finance-panel')).toBeVisible();
     await openHealth(page);
     await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');

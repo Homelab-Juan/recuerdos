@@ -30,7 +30,6 @@ export const en = {
   'nav.financeSettings': 'Finance settings',
   'nav.healthSettings': 'Health settings',
   'nav.settings': 'Settings',
-  'nav.primary': 'Primary navigation',
   'nav.domains': 'Domains',
   'auth.logout': 'Log out',
   'menu.open': 'Open menu',
