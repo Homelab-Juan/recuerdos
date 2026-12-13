@@ -23,7 +23,12 @@ import (
 const (
 	PairingTokenPrefix     = "hpair_"
 	DeviceCredentialPrefix = "hdev_"
-	PairingTokenTTL        = 10 * time.Minute
+	// OwnerScopePrefix marks the stable opaque owner identifier
+	// (M10.8): prefix + canonical RawURLEncoding of 32 random bytes,
+	// exactly like the secret tokens above, but it is NOT a secret
+	// and NOT a credential — see ExchangeResult.
+	OwnerScopePrefix = "hscope_"
+	PairingTokenTTL  = 10 * time.Minute
 
 	// Implementation-constant throttles (ADR 0014 D4: numbers are
 	// implementation constants with boundary tests).
@@ -64,6 +69,15 @@ func newSecretToken(prefix string) (string, error) {
 		return "", err
 	}
 	return prefix + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// validOwnerScopeFormat reports whether s is a well-formed owner
+// scope (hscope_ + canonical RawURLEncoding of 32 random bytes). The
+// scope is an opaque identifier, never accepted as a credential:
+// parseBearerCredential requires the hdev_ prefix, so presenting a
+// scope as a Bearer token fails closed like any other bad credential.
+func validOwnerScopeFormat(s string) bool {
+	return validSecretFormat(s, OwnerScopePrefix)
 }
 
 // validSecretFormat reports whether s is prefix + canonical RawURLEncoding
@@ -208,10 +222,22 @@ type DeviceStatus struct {
 	LastUsedAt       *time.Time
 }
 
-// ExchangeResult carries the plaintext credential exactly once.
+// ExchangeResult carries the plaintext credential exactly once,
+// plus the owner's stable opaque scope (M10.8).
+//
+// OwnerScope privacy semantics: a random identifier minted once per
+// (household, owner) and stable across credential rotation and
+// re-pairing; different for different owners/households; never
+// derived from user/household IDs, email, names, or profiles. It is
+// NOT a bearer credential and grants no authorization — it exists
+// only so the native client can bind each queued outbox entry to the
+// owner it was captured for and refuse cross-owner delivery after a
+// re-pair. It is returned ONLY here, on successful exchange; never
+// in device status or measurement reads, and never in audit rows.
 type ExchangeResult struct {
 	Credential string
 	BindingID  string
+	OwnerScope string
 }
 
 func (s *DeviceService) membershipActive(ctx context.Context, ex interface {
@@ -413,6 +439,17 @@ func (s *DeviceService) ExchangePairingToken(ctx context.Context, pairingToken, 
 		newUUIDv4(), householdID, ownerID, bindingID, credentialDigest(credential), nowStr); err != nil {
 		return ExchangeResult{}, err
 	}
+	// Owner scope (M10.8): create on first successful pairing for
+	// this (household, owner), reuse verbatim afterwards. Insert
+	// attempts happen only inside this transaction, after every
+	// token/membership/slot check passed, so a failed exchange can
+	// never mint or reveal a scope; a rollback discards a just-minted
+	// candidate with everything else. The scope is deliberately not
+	// part of the audit row (payload-free audit: entity + outcome).
+	ownerScope, err := ensureOwnerScope(ctx, tx, householdID, ownerID, nowStr)
+	if err != nil {
+		return ExchangeResult{}, err
+	}
 	if err := insertHealthAudit(ctx, tx, ownerID, householdID,
 		"health.device_pair", bindingID, "paired", now); err != nil {
 		return ExchangeResult{}, err
@@ -420,7 +457,37 @@ func (s *DeviceService) ExchangePairingToken(ctx context.Context, pairingToken, 
 	if err := tx.Commit(); err != nil {
 		return ExchangeResult{}, err
 	}
-	return ExchangeResult{Credential: credential, BindingID: bindingID}, nil
+	return ExchangeResult{Credential: credential, BindingID: bindingID, OwnerScope: ownerScope}, nil
+}
+
+// ensureOwnerScope returns the stable scope for (household, owner),
+// minting a random one on first use. Race-safe: the INSERT is
+// conflict-ignored on the primary key and the stored value is then
+// read back inside the same transaction, so concurrent first
+// pairings for one owner converge on a single scope.
+func ensureOwnerScope(ctx context.Context, tx *sql.Tx, householdID, ownerID, nowStr string) (string, error) {
+	candidate, err := newSecretToken(OwnerScopePrefix)
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO health_owner_scopes (household_id, owner_user_id, owner_scope, created_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT (household_id, owner_user_id) DO NOTHING`,
+		householdID, ownerID, candidate, nowStr); err != nil {
+		return "", err
+	}
+	var scope string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT owner_scope FROM health_owner_scopes
+		WHERE household_id = ? AND owner_user_id = ?`,
+		householdID, ownerID).Scan(&scope); err != nil {
+		return "", err
+	}
+	if !validOwnerScopeFormat(scope) {
+		return "", errors.New("health owner scope corrupted")
+	}
+	return scope, nil
 }
 
 // Status reports the owner's own pairing state (no digests or refs).

@@ -273,3 +273,92 @@ func TestMigrateHealthPreservesV4Data(t *testing.T) {
 		t.Fatalf("re-upgrade to v5: %v", err)
 	}
 }
+
+// M10.8 (migration 00006): the owner-scope table appears on upgrade
+// from v5 with existing rows preserved, enforces one scope per
+// (household, owner) plus global scope uniqueness and the membership
+// FK, and drops cleanly on downgrade to v5 (temp DB only).
+func TestMigrateOwnerScopePreservesV5Data(t *testing.T) {
+	db, err := OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	dir, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 5); err != nil {
+		t.Fatalf("migrate to v5: %v", err)
+	}
+	ts := "2026-01-01T00:00:00Z"
+	if _, err := db.ExecContext(ctx, `INSERT INTO users (id, login_name, password_hash, created_at, updated_at) VALUES ('u1','alice','x',?,?),('u2','bob','x',?,?)`, ts, ts, ts, ts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO households (id, name, created_at, updated_at) VALUES ('h1','Home',?,?)`, ts, ts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO household_memberships (id, user_id, household_id, role, state, created_at, updated_at) VALUES ('m1','u1','h1','owner','active',?,?),('m2','u2','h1','member','active',?,?)`, ts, ts, ts, ts); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatalf("migrate to v6: %v", err)
+	}
+	var users int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 2 {
+		t.Fatalf("v5 users lost: %d %v", users, err)
+	}
+	ins := `INSERT INTO health_owner_scopes (household_id, owner_user_id, owner_scope, created_at)
+		VALUES (?, ?, ?, ?)`
+	if _, err := db.ExecContext(ctx, ins, "h1", "u1", "hscope_testscope1", ts); err != nil {
+		t.Fatalf("scope insert: %v", err)
+	}
+	expectErr := func(name, q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err == nil {
+			t.Fatalf("%s unexpectedly succeeded", name)
+		}
+	}
+	expectErr("second scope for owner", ins, "h1", "u1", "hscope_testscope2", ts)
+	expectErr("same scope for other owner", ins, "h1", "u2", "hscope_testscope1", ts)
+	expectErr("non-member scope", ins, "h1", "ghost", "hscope_testscope3", ts)
+	expectErr("empty scope", ins, "h1", "u2", "", ts)
+
+	rows, err := db.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := 0
+	for rows.Next() {
+		bad++
+	}
+	rows.Close()
+	if bad != 0 {
+		t.Fatalf("foreign_key_check violations: %d", bad)
+	}
+	provider2, err := goose.NewProvider(goose.DialectSQLite3, db, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider2.DownTo(ctx, 5); err != nil {
+		t.Fatalf("down to v5: %v", err)
+	}
+	var name string
+	if err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name='health_owner_scopes'`).Scan(&name); err == nil {
+		t.Fatal("owner scope table survived downgrade")
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&users); err != nil || users != 2 {
+		t.Fatalf("downgrade lost v5 data: %d %v", users, err)
+	}
+	if err := Migrate(ctx, db); err != nil {
+		t.Fatalf("re-upgrade to v6: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, ins, "h1", "u1", "hscope_testscope1", ts); err != nil {
+		t.Fatalf("scope insert after re-upgrade: %v", err)
+	}
+}

@@ -847,8 +847,10 @@ paths:
         fingerprint lookup, cross-principal conflict, contract gate,
         attribution, tiered validation, atomic insert. Body is
         authoritative for idempotency; a differing Idempotency-Key
-        header is 400. No native client exists yet (M10.6 backend;
-        the openScale client follows in its own milestone).
+        header is 400. The native client (openScale iOS) uploads
+        from its durable outbox since M10.8, resending the exact
+        persisted body per event UUID so lost responses replay here
+        as exact 200 acknowledgements.
       security: [{ deviceBearer: [] }]
       requestBody:
         required: true
@@ -936,8 +938,18 @@ paths:
         replaces the owner's active binding + credential, revoking
         any prior credential in the same transaction. The plaintext
         credential is returned exactly once (digest-only at rest);
-        the client stores it in platform protected storage. All
-        token failures return the byte-identical generic 401.
+        the client stores it in platform protected storage. The
+        response also carries `ownerScope`: a stable, opaque,
+        random identifier for the (household, owner) pair, minted on
+        first pairing and unchanged across credential rotation and
+        re-pairing. It is NOT a credential and grants no
+        authorization; the native client uses it only to bind queued
+        measurements to their owner so a re-pair to a different owner
+        can never upload another owner's queue. It is returned only
+        on successful exchange — never by device status or
+        measurement read endpoints, and never written to audit
+        records. All token failures return the byte-identical
+        generic 401 and never reveal a scope.
         deviceSlot must be a client-minted opaque UUID label (never
         a MAC, company ID, email, or profile-derived value).
         Rate-limited per source IP.
@@ -1641,11 +1653,13 @@ components:
         deviceSlot: { type: string, format: uuid, description: Client-minted opaque UUIDv4 label. }
     HealthPairingExchangeResponse:
       type: object
-      required: [credential]
+      required: [credential, ownerScope]
       properties:
-        credential: { type: string, description: Long-lived device credential, returned exactly once; store in platform protected storage. }
+        credential: { type: string, description: 'Long-lived device credential, returned exactly once; store in platform protected storage.' }
+        ownerScope: { type: string, description: 'Stable opaque owner identifier (hscope_ prefix), returned only on successful pairing exchange. Random per (household, owner), unchanged across credential rotation/re-pairing, never derived from user IDs, household IDs, or profile data. NOT a bearer credential and grants no authorization; used client-side only to bind queued measurements to their owner. Never returned by device status or measurement reads (M10.8). Older clients that ignore unknown fields remain compatible.' }
     HealthDeviceStatus:
       type: object
+      description: Pairing status only. Deliberately carries no ownerScope (M10.8) — that identifier is returned solely by the pairing exchange.
       required: [paired, originSystem, slotEnrolled, credentialActive]
       properties:
         paired: { type: boolean }

@@ -168,7 +168,13 @@ func (h *Handler) exchangePairing(w http.ResponseWriter, r *http.Request) {
 		h.mapSessionErr(w, err)
 		return
 	}
-	h.writeJSON(w, http.StatusCreated, map[string]any{"credential": res.Credential})
+	// ownerScope is returned ONLY here (successful exchange, M10.8):
+	// never in device status or measurement reads, and it is not a
+	// credential (see ExchangeResult for the privacy semantics).
+	h.writeJSON(w, http.StatusCreated, map[string]any{
+		"credential": res.Credential,
+		"ownerScope": res.OwnerScope,
+	})
 }
 
 func (h *Handler) deviceStatus(w http.ResponseWriter, r *http.Request) {

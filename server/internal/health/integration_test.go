@@ -183,6 +183,10 @@ func (w *integWorld) pairDevice(t *testing.T, cookie, csrf, slot string) string 
 	if cred == "" {
 		t.Fatalf("exchange missing credential: %s", body)
 	}
+	// M10.8: every successful exchange also returns the owner scope.
+	if scope, _ := ex["ownerScope"].(string); scope == "" {
+		t.Fatalf("exchange missing ownerScope: %s", body)
+	}
 	return cred
 }
 
