@@ -37,27 +37,13 @@ jobs:
         working-directory: web
         run: npm run build
 
-  poc-e2e:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
-      - name: Install web dependencies
-        working-directory: web
-        run: npm ci
-      - name: Install Playwright Chromium
-        working-directory: web
-        run: npx playwright install --with-deps chromium
-      - name: Slice-2 browser PoC (offline/persistence/idempotency)
-        run: PW_CHANNEL='' ./web/e2e/run-e2e.sh
+  # NOTE: no poc-e2e job (removed 2026-12-13 by owner decision). The
+  # slice-2 PoC spec's two-tab test hits the documented finding-8
+  # coordinator limitation in headless CI (passes locally; repeatedly
+  # failed on runners despite foreground-refetch mitigations) and the
+  # PoC panel is non-production only. Run web/e2e/run-e2e.sh locally
+  # to exercise it; production flows are covered by
+  # offline-finance-e2e below.
 
   offline-finance-e2e:
     runs-on: ubuntu-latest
@@ -112,10 +98,9 @@ jobs:
   # cluster pulls it with the existing ghcr-secret (verified in the
   # M10.10 slice-3 rollout). Push-only (never on PRs) and only from the
   # production branch 2.0, and only after the production-relevant jobs
-  # pass — a red commit must not publish an image. poc-e2e is excluded:
-  # its slice-2 multi-tab POC test is a pre-existing failure at HEAD
-  # (unrelated to the production image; offline-finance-e2e covers the
-  # production flows). The printed digest is recorded in
+  # pass — a red commit must not publish an image. (No poc-e2e job —
+  # see NOTE above; offline-finance-e2e covers the production flows.)
+  # The printed digest is recorded in
   # DEPLOYMENT_AND_OPERATIONS.md and pinned in the GitOps values.
   image:
     needs: [docs, web, server, offline-finance-e2e]

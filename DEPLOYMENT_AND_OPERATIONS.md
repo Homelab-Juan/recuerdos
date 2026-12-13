@@ -186,13 +186,15 @@ this repo's CI. Still **not** claimed:
   one-time admin bootstrap (§10); unauthenticated surface is verified.
 - arm64 runtime (build-only evidence; cluster node is amd64).
 - Off-node/off-disk backup (U-11) — replica is same-node (§4).
-- `poc-e2e` two-tab test green in CI — flaked at HEAD under the documented
-  finding-8 acquisition window (the panel refetched on `visibilitychange`,
-  which headless CI `bringToFront()` may not fire; it now also refetches on
-  window `focus`). Unrelated to the production image; `server`, `web`,
-  `offline-finance-e2e` pass and gate image publication. (The
-  offline-finance logout-discard case has also flaked once in CI — passed
-  on rerun of the same SHA; watch for recurrence.)
+- `poc-e2e` in CI — job removed 2026-12-13 by owner decision after the
+  two-tab test kept failing on headless runners under the documented
+  finding-8 coordinator limitation despite foreground-refetch mitigations
+  (passes locally, incl. bundled Chromium: `web/e2e/run-e2e.sh`). The
+  slice-2 demonstrator is non-production only; production flows are
+  covered by `offline-finance-e2e`. `server`, `web`, `offline-finance-e2e`
+  pass and gate image publication. (The offline-finance logout-discard
+  case has also flaked once in CI — passed on rerun of the same SHA;
+  watch for recurrence.)
 - `TRUST_PROXY` uses the **first** `X-Forwarded-For` entry
   (`identity/principal.go` `ClientIP`); behind Envoy (append semantics)
   a LAN client could dilute per-IP login throttling (per-account
