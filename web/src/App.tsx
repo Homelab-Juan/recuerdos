@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   Alert,
   AppShell,
@@ -20,6 +20,14 @@ import { navigateTo, useResolvedRoute, useRoute, useShellRouteA11y } from './she
 import { HealthBadge, useHealth } from './shell/HealthBadge';
 import { Topbar } from './shell/Topbar';
 import { DomainNavbar } from './shell/DomainNavbar';
+import { MobileTabBar } from './shell/MobileTabBar';
+import {
+  PrimaryActionFab,
+  PrimaryActionProvider,
+  PrimaryActionRegistrar,
+  type PrimaryActionDef,
+} from './shell/PrimaryAction';
+import { Plus } from '@phosphor-icons/react';
 import {
   clearCsrfToken,
   fetchSession,
@@ -292,6 +300,20 @@ export default function App() {
       setLastDomain(routeMatch.domainKey);
     }
   }, [routeMatch, lastDomain]);
+  // Interim FAB registration (task 08): finance summary registers
+  // Add transaction navigating to the transactions page; the sheet
+  // (tasks 12/13) replaces this registration from the pages.
+  const interimFabAction = useMemo<PrimaryActionDef | null>(
+    () =>
+      routeMatch?.domainKey === 'finance' && routeMatch.section.key === 'summary'
+        ? {
+            label: t('action.addTransaction'),
+            icon: <Plus size={26} aria-hidden="true" />,
+            onPress: () => navigate('/finance/transactions'),
+          }
+        : null,
+    [routeMatch, navigate],
+  );
   // Finance sync snapshot (online/queued) reported by FinancePanel;
   // rendered in the household card and the Settings tab, not in Finance.
   const [syncStatus, setSyncStatus] = useState<FinanceSyncStatus | null>(null);
@@ -536,6 +558,7 @@ export default function App() {
 
   return (
     <div data-domain={routeMatch?.domainKey ?? 'global'}>
+    <PrimaryActionProvider>
     <AppShell
       header={{
         height:
@@ -543,6 +566,11 @@ export default function App() {
             ? { base: 56, sm: 104 }
             : 56,
       }}
+      footer={
+        routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
+          ? { height: { base: 'calc(68px + env(safe-area-inset-bottom))', sm: 0 } }
+          : undefined
+      }
       padding="md"
     >
       <AppShell.Header>
@@ -619,6 +647,11 @@ export default function App() {
           </FinanceProvider>
         </Container>
       </AppShell.Main>
+      {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health') && (
+        <AppShell.Footer hiddenFrom="sm">
+          <MobileTabBar domainKey={routeMatch.domainKey} />
+        </AppShell.Footer>
+      )}
       <Modal
         opened={logoutBlock !== null}
         onClose={() => setLogoutBlock(null)}
@@ -678,6 +711,9 @@ export default function App() {
         )}
       </Modal>
     </AppShell>
+    <PrimaryActionRegistrar action={interimFabAction} />
+    <PrimaryActionFab />
+    </PrimaryActionProvider>
     </div>
   );
 }

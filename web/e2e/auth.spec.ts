@@ -160,8 +160,23 @@ test('mobile kebab: opens panel and navigates to global settings', async ({ page
   await page.getByTestId('login-btn').click();
   await expect(page.getByTestId('mobile-menu-btn')).toBeVisible();
   await expect(page.getByTestId('mobile-current-domain')).toContainText('Finance');
+  // Bottom tab bar + interim FAB on finance summary (task 08;
+  // the FAB opens the Add sheet from task 12).
+  await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
+  await expect(page.getByTestId('mobile-tab-finance-summary')).toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('primary-action-btn').click();
+  await expect(page).toHaveURL(/\/finance\/transactions$/);
+  await page.getByTestId('mobile-tab-finance-accounts').click();
+  await expect(page).toHaveURL(/\/finance\/accounts$/);
+  await page.getByTestId('mobile-tab-finance-summary').click();
+  await expect(page).toHaveURL(/\/finance\/summary$/);
   await page.getByTestId('mobile-menu-btn').click();
   await expect(page.getByTestId('mobile-domain-health')).toBeVisible();
+  await page.getByTestId('mobile-domain-health').click();
+  await expect(page).toHaveURL(/\/health\/summary$/);
+  await expect(page.getByTestId('mobile-tab-health-trends')).toBeVisible();
+  await expect(page.getByTestId('mobile-current-domain')).toContainText('Health');
+  await page.getByTestId('mobile-menu-btn').click();
   await expect(page.getByTestId('mobile-settings-link')).toBeVisible();
   await page.getByTestId('mobile-settings-link').click();
   await expect(page.getByTestId('household-panel')).toBeVisible();

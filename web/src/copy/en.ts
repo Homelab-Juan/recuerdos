@@ -39,6 +39,7 @@ export const en = {
   'account.signedInAs': 'Signed in as {name}',
   'nav.financeSections': 'Finance sections',
   'nav.healthSections': 'Health sections',
+  'action.addTransaction': 'Add transaction',
 } as const;
 
 export type CopyKey = keyof typeof en;

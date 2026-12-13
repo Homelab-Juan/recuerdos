@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 import { t } from '../copy/en';
 import {
   domainByKey,
@@ -82,14 +82,14 @@ export function useRoute(): { pathname: string; navigate: (path: string) => void
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const navigate = (path: string) => {
+  const navigate = useCallback((path: string) => {
     if (normalize(path) === normalize(window.location.pathname)) return;
     window.history.pushState({}, '', path);
     setPathname(path);
     // pushState fires no popstate: broadcast so every useRoute()
     // instance (App, Topbar, AppLink) stays in sync.
     window.dispatchEvent(new PopStateEvent('popstate'));
-  };
+  }, []);
 
   return { pathname, navigate };
 }
