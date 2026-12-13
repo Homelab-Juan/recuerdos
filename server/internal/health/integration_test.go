@@ -536,7 +536,16 @@ func TestIntegrationListCarriesOwnerScopedValues(t *testing.T) {
 		t.Fatalf("bob ingest = %d %s", code, body)
 	}
 
-	// Alice's page: her event with all 11 registry values in order,
+	// Alice ingests a second event with a different weight: the batch
+	// mapping must attach each event its OWN values.
+	alice2 := gv1Map()
+	alice2["eventId"] = "00000000-0000-4000-8000-0000000000a2"
+	valueOf(alice2, "weight")["value"] = "70.250"
+	if code, body := w.ingest(t, aCred, mustJSON(t, alice2)); code != 201 {
+		t.Fatalf("alice second ingest = %d %s", code, body)
+	}
+
+	// Alice's page: her events with all 11 registry values in order,
 	// weight reported with delivered text + scaled + unit.
 	code, _, listA := w.do(t, "GET", "/api/v1/health/measurement-events", "", aCookie, "", nil)
 	if code != 200 {
@@ -547,10 +556,26 @@ func TestIntegrationListCarriesOwnerScopedValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventsA := pageA["measurementEvents"].([]any)
-	if len(eventsA) != 1 {
+	if len(eventsA) != 2 {
 		t.Fatalf("alice events = %d: %s", len(eventsA), listA)
 	}
-	evA := eventsA[0].(map[string]any)
+	var evA, evA2 map[string]any
+	for _, raw := range eventsA {
+		switch raw.(map[string]any)["eventId"] {
+		case "00000000-0000-4000-8000-0000000000a1":
+			evA = raw.(map[string]any)
+		case "00000000-0000-4000-8000-0000000000a2":
+			evA2 = raw.(map[string]any)
+		}
+	}
+	if evA == nil || evA2 == nil {
+		t.Fatalf("alice events missing a1/a2: %s", listA)
+	}
+	valsA2, _ := evA2["values"].([]any)
+	if len(valsA2) != 11 || valsA2[0].(map[string]any)["value"] != "70.250" ||
+		valsA2[0].(map[string]any)["normalizedValueScaled"] != float64(70250) {
+		t.Fatalf("alice second event values mis-mapped: %v", valsA2[0])
+	}
 	valsA, _ := evA["values"].([]any)
 	if len(valsA) != 11 {
 		t.Fatalf("alice values = %d, want 11: %s", len(valsA), listA)

@@ -7,7 +7,10 @@ import { expect, test, type Page } from '@playwright/test';
  * All weigh-ins are synthetic fixtures ingested through the real
  * pairing + device-credential ingestion API — never personal data.
  * The pairing token and device credential live only in this test's
- * memory; the spec asserts they never appear in the rendered page.
+ * memory. The spec asserts the dashboard/detail views never render
+ * the credential, owner scope, device slot, raw provenance ids or
+ * event ids (the pairing token itself is shown once, transiently,
+ * by the pre-existing device panel — the spec hides it first).
  */
 
 const OWNER = 'owner1';
@@ -179,24 +182,40 @@ test('health dashboard: empty → paired → weight-only → composition → his
   await test.step('full series: composition cards, chart ranges, pagination', async () => {
     const rest = syntheticSeries().slice(2);
     await ingest(rest);
+    // Second comparability bucket: an OKOK V11 weight-only weigh-in
+    // (composition unsupported on that variant). It must be charted as
+    // its own group, never merged into the main bucket's line.
+    const v11Rows = metricRows('85.000', null).map((r) =>
+      r.kind === 'weight' ? r : { ...r, presenceStatus: 'unsupported' },
+    );
+    await ingest([
+      {
+        ...syntheticEvent(254, '2026-01-03T07:30:00Z', '85.000', null),
+        deviceClassReported: 'OKOK V11',
+        values: v11Rows,
+      },
+    ]);
     await page.getByTestId('health-refresh-btn').click();
 
     await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');
     await expect(page.getByTestId('health-weight-diff')).toContainText('-0.3 kg');
     await expect(page.getByTestId('health-composition-card-body_fat_percent')).toContainText('21 %');
 
-    // 90-day default window anchored at the latest weigh-in covers all 24.
-    await expect(page.getByTestId('weight-trend-point')).toHaveCount(24);
+    // 90-day default window anchored at the latest weigh-in covers all
+    // 25 points (24 in the main bucket + the V11 bucket's single point).
+    await expect(page.getByTestId('weight-trend-point')).toHaveCount(25);
+    await expect(page.getByTestId('weight-trend-buckets')).toContainText('OKOK V11');
+    await expect(page.getByTestId('weight-trend-buckets')).toContainText('never combined');
     await page.getByTestId('health-weight-range').locator('label', { hasText: '30 days' }).click();
     await expect(page.getByTestId('weight-trend-point')).toHaveCount(11);
     await page.getByTestId('health-weight-range').locator('label', { hasText: 'All' }).click();
-    await expect(page.getByTestId('weight-trend-point')).toHaveCount(24);
+    await expect(page.getByTestId('weight-trend-point')).toHaveCount(25);
 
     // History: first server page is 20; load-older reveals the rest.
     const history = page.getByTestId('health-history');
     await expect(history.getByTestId('health-event-row')).toHaveCount(20);
     await page.getByTestId('health-load-more-btn').click();
-    await expect(history.getByTestId('health-event-row')).toHaveCount(24);
+    await expect(history.getByTestId('health-event-row')).toHaveCount(25);
     await expect(history.getByTestId('health-event-row').first()).toContainText('80 kg');
   });
 
@@ -211,9 +230,21 @@ test('health dashboard: empty → paired → weight-only → composition → his
     await expect(detail).toContainText('Body fat');
     await expect(detail.getByText('Not in this measurement')).toHaveCount(0);
 
-    const panelText = (await page.getByTestId('health-panel').innerText()) ?? '';
-    for (const secret of [credential, pairingToken, ownerScope, 'ownerScope', DEVICE_SLOT]) {
-      expect(panelText).not.toContain(secret);
+    // Hide the transient pairing-token output first (it is meant to be
+    // shown once by the device panel), then assert no secret or raw
+    // identifier appears anywhere in the panel's HTML — text or attrs.
+    const tokenOutput = page.getByTestId('health-pairing-token-output');
+    if (await tokenOutput.count()) {
+      await page.getByTestId('health-pairing-hide-btn').click();
+      await expect(tokenOutput).toHaveCount(0);
+    }
+    const panelHtml = (await page.getByTestId('health-panel').innerHTML()) ?? '';
+    for (const secret of [
+      credential, pairingToken, ownerScope, 'ownerScope', DEVICE_SLOT,
+      'okok_parser_ios', 'okok_v2lib_ios_port',
+      '00000000-0000-4000-8000-000000000017',
+    ]) {
+      expect(panelHtml).not.toContain(secret);
     }
   });
 

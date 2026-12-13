@@ -37,5 +37,10 @@ describe('bucket labels', () => {
     expect(bucketLabel(bucket({ valueClass: 'client_calculated', calculatorId: 'some_new_calc' })))
       .toBe('Calculated by the scale app');
     expect(bucketLabel(bucket({ provenanceEpoch: 'legacy' }))).toContain('legacy');
+    // Buckets differing only by device class / snapshot must not
+    // collapse into identical labels.
+    expect(bucketLabel(bucket({ deviceClassReported: 'OKOK V11' }))).toContain('OKOK V11');
+    expect(bucketLabel(bucket({ snapshotDisposition: 'missing' }))).toContain('no profile snapshot');
+    expect(bucketLabel(bucket({ decoderId: 'unknown_legacy' }))).toContain('legacy');
   });
 });

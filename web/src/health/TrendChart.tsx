@@ -3,8 +3,9 @@
  * Deliberately not a generic chart framework: points come from the
  * bucketed series contract and are drawn per comparability bucket
  * (never connected across buckets), with lines broken across long
- * gaps. Floats are used only for pixel geometry; every label is
- * formatted from the exact stored scaled integers.
+ * gaps. Floats are used only for pixel geometry and interpolated
+ * axis ticks (display only); every data label is formatted from the
+ * exact stored scaled integers.
  */
 import { useMemo, useState } from 'react';
 import { Stack, Text } from '@mantine/core';
@@ -23,6 +24,7 @@ const STROKES = [
   'var(--mantine-color-teal-6)',
 ];
 const DASHES = ['', '7 5', '2 4', '11 4 2 4'];
+const DASH_GLYPHS = ['——', '- - -', '····', '— · — ·'];
 
 export function chartDomain(values: number[]): { min: number; max: number } {
   const min = Math.min(...values);
@@ -42,12 +44,21 @@ function tickLabel(def: MetricDef, value: number): string {
   return formatDecimalText(value.toFixed(decimals)) ?? String(value);
 }
 
-/** Human bucket label from comparability fields (raw ids never shown). */
+/**
+ * Human bucket label from comparability fields (raw ids never
+ * shown). Distinguishes buckets by every field a user can meaningfully
+ * see: value class, known calculator/decoder provenance, device
+ * class, snapshot presence and legacy epoch.
+ */
 export function bucketLabel(bucket: SeriesBucket): string {
-  const parts = [valueClassLabel(bucket.bucket.valueClass)];
-  if (bucket.bucket.calculatorId === 'okok_v2lib_ios_port') parts.push('scale-app calculation');
-  else if (bucket.bucket.calculatorId === 'unknown_legacy') parts.push('legacy record');
-  if (bucket.bucket.provenanceEpoch === 'legacy') parts.push('legacy record');
+  const b = bucket.bucket;
+  const parts = [valueClassLabel(b.valueClass)];
+  if (b.calculatorId === 'okok_v2lib_ios_port') parts.push('scale-app calculation');
+  else if (b.calculatorId === 'unknown_legacy') parts.push('legacy record');
+  if (b.decoderId === 'unknown_legacy') parts.push('legacy record');
+  if (b.deviceClassReported) parts.push(`(${b.deviceClassReported})`);
+  if (b.snapshotDisposition === 'missing') parts.push('no profile snapshot');
+  if (b.provenanceEpoch === 'legacy') parts.push('legacy record');
   return [...new Set(parts)].join(' · ');
 }
 
@@ -151,7 +162,7 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
               x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)}
               stroke="var(--mantine-color-gray-3)" strokeWidth={0.5} strokeDasharray="2 3"
             />
-            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--mantine-color-dimmed)">
+            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="13" fill="var(--mantine-color-dimmed)">
               {tickLabel(def, t)}
             </text>
           </g>
@@ -162,7 +173,7 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
         />
         {uniqueXTicks.map((t) => (
           <text
-            key={t.atMs} x={x(t.atMs)} y={H - 8} textAnchor="middle" fontSize="11"
+            key={t.atMs} x={x(t.atMs)} y={H - 8} textAnchor="middle" fontSize="13"
             fill="var(--mantine-color-dimmed)"
           >
             {formatDateInViewerZone(t.point.measuredAtUtc) ?? ''}
@@ -189,10 +200,13 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
                   <circle
                     key={`${p.point.eventId}-${p.atMs}`}
                     cx={x(p.atMs)} cy={y(p.point.valueScaled / def.scale)}
-                    r={isSelected ? 6 : 4}
+                    r={isSelected ? 6.5 : 4.5}
                     fill={color} stroke="var(--mantine-color-body)" strokeWidth={isSelected ? 2 : 1}
-                    tabIndex={0}
-                    role="button"
+                    // Focus selects the point (its label is announced and
+                    // shown in the caption). Capped so a 200-point series
+                    // does not create 200 tab stops; the data list below
+                    // is the equivalent representation at that size.
+                    tabIndex={allPoints.length <= 50 ? 0 : -1}
                     aria-label={label}
                     data-testid={`${testIdPrefix}-point`}
                     style={{ cursor: 'pointer' }}
@@ -226,7 +240,9 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
             if (!has) return null;
             return (
               <Text key={i} size="xs" c="dimmed">
-                <Text span fw={600} style={{ color: STROKES[i % STROKES.length] }}>—</Text>{' '}
+                <Text span fw={600} style={{ color: STROKES[i % STROKES.length] }}>
+                  {DASH_GLYPHS[i % DASH_GLYPHS.length]}
+                </Text>{' '}
                 {bucketLabel(b)} (shown separately, never combined)
               </Text>
             );

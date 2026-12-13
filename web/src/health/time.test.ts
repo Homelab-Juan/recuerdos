@@ -16,6 +16,8 @@ describe('recorded local time formatting (no reinterpretation)', () => {
     expect(formatRecordedLocal('')).toBeNull();
     expect(formatRecordedLocal('15/01/2026')).toBeNull();
     expect(formatRecordedLocal('2026-13-40T07:30:00')).toBeNull();
+    expect(formatRecordedLocal('2026-02-31T99:99:00')).toBeNull();
+    expect(formatRecordedLocal('2026-01-15T07:60:00')).toBeNull();
   });
 });
 

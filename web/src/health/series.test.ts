@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MetricSeries, SeriesBucket } from './api';
 import {
+  countPoints,
   latestPoint,
   pointsInRange,
   previousInBucket,
@@ -79,11 +80,13 @@ describe('series bucket derivations', () => {
 });
 
 describe('series fixtures shape', () => {
-  it('accepts a minimal server-shaped series', () => {
+  it('counts points across buckets and tolerates absent series', () => {
     const series: MetricSeries = {
       kind: 'weight', canonicalUnit: 'kg', buckets: twoBuckets, truncated: false,
       excludedNullUtcPoints: 0,
     };
-    expect(series.buckets).toHaveLength(2);
+    expect(countPoints(series)).toBe(3);
+    expect(countPoints(null)).toBe(0);
+    expect(countPoints(undefined)).toBe(0);
   });
 });

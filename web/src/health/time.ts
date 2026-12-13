@@ -23,10 +23,14 @@ export function formatRecordedLocal(text: string | null | undefined): string | n
   if (!text) return null;
   const m = LOCAL_RE.exec(text.trim());
   if (!m) return null;
-  const [, y, mo, d, hh, mm] = m;
+  const [, y, mo, d, hh, mm, ss] = m;
   const month = MONTHS[Number(mo) - 1];
   if (!month) return null;
-  return `${Number(d)} ${month} ${y}, ${hh}:${mm}`;
+  const day = Number(d);
+  const hour = Number(hh);
+  const minute = Number(mm);
+  if (day < 1 || day > 31 || hour > 23 || minute > 59 || (ss != null && Number(ss) > 59)) return null;
+  return `${day} ${month} ${y}, ${hh}:${mm}`;
 }
 
 /** Parse a served UTC instant (RFC3339 with Z/offset). Null when invalid/absent. */
