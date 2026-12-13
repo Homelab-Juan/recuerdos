@@ -44,9 +44,9 @@ func DecodeRequest(body []byte) (*MeasureEventRequest, error) {
 	if req.ContractVersion == nil || strings.TrimSpace(*req.ContractVersion) == "" {
 		return nil, fmt.Errorf("%w: contractVersion is required", ErrMalformed)
 	}
-	if len(*req.ContractVersion) > 32 {
-		return nil, validationf("contractVersion too long")
-	}
+	// A present-but-malformed/overlong version is NOT rejected here:
+	// it falls to the contract gate (422 unsupported_contract_version)
+	// after the fingerprint lookup, per the frozen precedence (GV-6i).
 	if req.DeviceSlot != nil && !isUUID(*req.DeviceSlot) {
 		// Covers raw MACs ("0C:11:…"), empty strings, and any other
 		// non-label device identity (GV-6f): 400, never stored.

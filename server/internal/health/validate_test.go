@@ -526,9 +526,20 @@ func TestCheckContractVersion(t *testing.T) {
 			t.Fatalf("%q rejected: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"2.0", "0.9", "v1.0", "1", "1.", ".1", "1.x", "1.0.0", ""} {
+	for _, bad := range []string{"2.0", "0.9", "v1.0", "1", "1.", ".1", "1.x", "1.0.0", "", "111111111111111111111111111111.0", " 1.0"} {
 		if err := CheckContractVersion(bad); !errors.Is(err, ErrUnsupportedContractVersion) {
 			t.Fatalf("%q err = %v, want ErrUnsupportedContractVersion", bad, err)
 		}
+	}
+	// Present-but-malformed versions pass strict decode (so the
+	// fingerprint lookup can precede the gate) and fail at the gate.
+	m := gv1Map()
+	m["contractVersion"] = "111111111111111111111111111111111111.0"
+	req, err := DecodeRequest(mustJSON(t, m))
+	if err != nil {
+		t.Fatalf("overlong version rejected at decode: %v", err)
+	}
+	if err := CheckContractVersion(Str(req.ContractVersion)); !errors.Is(err, ErrUnsupportedContractVersion) {
+		t.Fatalf("overlong version gate err = %v", err)
 	}
 }
