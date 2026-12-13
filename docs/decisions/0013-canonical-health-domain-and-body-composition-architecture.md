@@ -19,7 +19,13 @@ U-47/U-48 and the owner-operated checks in
 [health-domain-discovery.md](../health-domain-discovery.md) §12).
 Conditional-Proposed now applies only to the exact registry strings,
 integer scales, and validation tables listed there — no field is
-frozen on an assumed protocol fact.
+frozen on an assumed protocol fact. **M10.1.2 freeze resolution
+(2026-12-13):** [ADR 0014](0014-health-schema-freeze-resolution.md)
+records the reconciled registry/validation/wire/device/API tables as
+Conditional-Proposed and gives the five-layer verdicts (canonical
+event schema + API contract FROZEN; metric registry CONDITIONAL;
+database representation + native iOS payload NOT FROZEN). D1–D8 above
+are unchanged; U-38 remains narrowed, not closed.
 
 This ADR supersedes the pre-discovery health sketch in
 [DOMAIN_MODEL.md](../../DOMAIN_MODEL.md) §5.2 (single-row
@@ -736,6 +742,16 @@ above close. No schema field may be frozen on the contradicted
 M10.1 assumptions (provider-reported composition, verbatim BLE
 originals from the current client, scale slots, per-measurement
 versions).
+
+**Superseded in part by M10.1.2 ([ADR 0014](0014-health-schema-freeze-resolution.md)):**
+the registry/validation/wire/device/API specifics are now recorded as
+Conditional-Proposed tables there and in DOMAIN_MODEL §5.2 /
+API_CONTRACT §3.6, with five-layer verdicts — canonical event schema
+and API contract FROZEN; metric registry CONDITIONAL (promotion gated
+on the U-38 owner checks + client formatter/golden vectors); database
+representation and native iOS payload NOT FROZEN. The Non-decisions
+table above is the M10.1.1 record; current dispositions are ADR 0014
+and SPECIFICATION_REVIEW §3i.
 
 Day attribution uses the per-record recorded timezone when known
 (verbatim local + recorded assumption; UTC derived once, or the
