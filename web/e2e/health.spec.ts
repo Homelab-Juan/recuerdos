@@ -23,7 +23,7 @@ async function loginUI(page: Page) {
   await page.getByTestId('login-name').fill(OWNER);
   await page.getByTestId('login-password').fill(OWNER_PW);
   await page.getByTestId('login-btn').click();
-  await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 

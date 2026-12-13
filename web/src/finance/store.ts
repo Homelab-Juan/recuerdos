@@ -95,8 +95,8 @@ export interface FinanceDiagnostics {
   outboxReady: boolean;
 }
 
-/** User-facing sync snapshot reported to the shell (household card +
- * Settings tab); the Finance view itself shows no status chrome. */
+/** User-facing sync snapshot reported to the shell (Settings tab);
+ * the Finance view itself shows no status chrome. */
 export interface FinanceSyncStatus {
   online: boolean;
   queued: number;

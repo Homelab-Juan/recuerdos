@@ -84,15 +84,29 @@ async function apiMutate(page: Page, method: string, path: string, body: unknown
   );
 }
 
-async function expectPending(page: Page, n: number) {
-  await expect(page.getByTestId('finance-pending')).toContainText(`${n} queued`, { timeout: 15_000 });
+async function openSettings(page: Page) {
+  await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+  await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
+}
+
+async function openFinance(page: Page) {
+  await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+  await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
+}
+
+/** Sync status (online/queued) lives in the Settings tab now; assert
+ * there and return to the Finance view for subsequent steps. */
+async function expectPending(page: Page, n: number, timeout = 15_000) {
+  await openSettings(page);
+  await expect(page.getByTestId('settings-pending')).toContainText(`${n} queued`, { timeout });
+  await openFinance(page);
 }
 
 async function expectDelivered(page: Page, desc: string) {
   await expect
     .poll(async () => serverCountByDesc(page, desc), { timeout: 90_000, message: `server should hold ${desc} exactly once` })
     .toBe(1);
-  await expect(page.getByTestId('finance-pending')).toContainText('0 queued', { timeout: 60_000 });
+  await expectPending(page, 0, 60_000);
 }
 
 async function extractToken(page: Page, testId: string): Promise<string> {
@@ -109,9 +123,11 @@ test('offline create survives restart and delivers exactly once', async ({ page,
 
   await test.step('member account provisioned for later tests', async () => {
     await ensureLoggedIn(page, OWNER, OWNER_PW);
+    await openSettings(page);
     await page.getByTestId('create-invite-btn').click();
     await expect(page.getByTestId('created-invite-token')).toBeVisible();
     const token = await extractToken(page, 'created-invite-token');
+    await openFinance(page);
     const memberCtx = await browser.newContext();
     const mp = await memberCtx.newPage();
     await mp.goto(`/?invite=${token}`);
@@ -147,7 +163,9 @@ test('offline create survives restart and delivers exactly once', async ({ page,
   );
 
   await context.setOffline(true);
-  await expect(page.getByTestId('finance-connectivity')).toContainText('offline', { timeout: 15_000 });
+  await openSettings(page);
+  await expect(page.getByTestId('settings-connectivity')).toContainText('offline', { timeout: 15_000 });
+  await openFinance(page);
 
   await createTxnUI(page, 'Income', '2500', descA);
   await expect(page.locator('[data-testid="txn-item"]', { hasText: descA })).toBeVisible();
@@ -168,7 +186,9 @@ test('offline create survives restart and delivers exactly once', async ({ page,
   await expectPending(page2, 2);
 
   await context.setOffline(false);
-  await expect(page2.getByTestId('finance-connectivity')).toContainText('online', { timeout: 15_000 });
+  await openSettings(page2);
+  await expect(page2.getByTestId('settings-connectivity')).toContainText('online', { timeout: 15_000 });
+  await openFinance(page2);
   await expectDelivered(page2, descA);
   await expectDelivered(page2, descB);
   await expect(page2.locator('[data-testid="txn-pending-badge"]')).toHaveCount(0);
@@ -224,7 +244,7 @@ test('response loss after server commit replays exactly once (create/update/void
       { timeout: 90_000 },
     )
     .toBe('-4500@2'); // exactly one revision bump despite the dropped response
-  await expect(page.getByTestId('finance-pending')).toContainText('0 queued', { timeout: 60_000 });
+  await expectPending(page, 0, 60_000);
   await page.unrouteAll({ behavior: 'wait' });
 
   // --- void: same treatment on DELETE ---
@@ -254,7 +274,7 @@ test('response loss after server commit replays exactly once (create/update/void
       { timeout: 90_000 },
     )
     .toBe('voided@2');
-  await expect(page.getByTestId('finance-pending')).toContainText('0 queued', { timeout: 60_000 });
+  await expectPending(page, 0, 60_000);
   await page.unrouteAll({ behavior: 'wait' });
 });
 
@@ -293,7 +313,7 @@ test('offline edit conflict: discard and re-apply against latest revision', asyn
   await expect(conflict1).toBeVisible({ timeout: 60_000 });
   await expect(conflict1).toContainText('55,00');
   await expect(conflict1).toContainText('60,00');
-  await expect(page.getByTestId('finance-pending')).toContainText('0 queued', { timeout: 60_000 });
+  await expectPending(page, 0, 60_000);
   // No silent overwrite: server still holds the second session's value.
   let cur1 = (await serverTxns(page)).find((t) => t.id === seed1.id)!;
   expect(cur1.amountMinor).toBe(-6000);
@@ -353,7 +373,7 @@ test('offline transfer is atomic and obeys ADR 0010 projections', async ({ page,
   await expect(pendingRows).toHaveCount(2);
 
   await context.setOffline(false);
-  await expect(page.getByTestId('finance-pending')).toContainText('0 queued', { timeout: 90_000 });
+  await expectPending(page, 0, 90_000);
   await expect
     .poll(async () => serverCountByDesc(page, desc), { timeout: 60_000 })
     .toBe(2); // exactly two legs, one atomic transfer
@@ -508,7 +528,7 @@ test('principal isolation and logout policy', async ({ page, context, browser })
   await expect(page.getByTestId('login-screen')).toBeVisible({ timeout: 15_000 });
   await context.setOffline(false);
   await ensureLoggedIn(page, OWNER, OWNER_PW);
-  await expect(page.getByTestId('finance-pending')).toContainText('0 queued', { timeout: 15_000 });
+  await expectPending(page, 0);
   expect(await serverCountByDesc(page, descDiscard)).toBe(0);
   void browser;
 });
@@ -521,7 +541,9 @@ test('multi-tab: pending is leader-local, follower cannot queue, rows converge',
 
   const page2 = await context.newPage();
   await ensureLoggedIn(page2, OWNER, OWNER_PW);
-  await expect(page2.getByTestId('finance-pending')).toBeVisible({ timeout: 15_000 });
+  await openSettings(page2);
+  await expect(page2.getByTestId('settings-pending')).toBeVisible({ timeout: 15_000 });
+  await openFinance(page2);
 
   const desc = uniq('TwoTab note');
   await context.setOffline(true);
@@ -585,6 +607,6 @@ test('storage failure disables offline writes without false claims', async ({ br
   await page.getByTestId('create-transaction-btn').click();
   await expect(page.getByTestId('finance-error')).toContainText('could not be saved', { timeout: 20_000 });
   await expect(page.locator('[data-testid="txn-item"]', { hasText: desc })).toHaveCount(0);
-  await expect(page.getByTestId('finance-pending')).toContainText('0 queued', { timeout: 15_000 });
+  await expectPending(page, 0);
   await ctx2.close();
 });

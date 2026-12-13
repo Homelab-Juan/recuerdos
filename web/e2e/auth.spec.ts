@@ -18,6 +18,13 @@ async function logoutUI(page: Page) {
   await expect(page.getByTestId('login-screen')).toBeVisible({ timeout: 15_000 });
 }
 
+/** Household management lives in the Settings tab (since the
+ * household-card move); navigate there and assert it rendered. */
+async function openSettings(page: Page) {
+  await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+  await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
+}
+
 async function extractToken(page: Page, testId: string): Promise<string> {
   const text = (await page.getByTestId(testId).innerText()) ?? '';
   const match = text.match(/[A-Za-z0-9_-]{43}/);
@@ -41,7 +48,7 @@ test('full flow: CLI-bootstrapped owner invites member, revokes, sessions die', 
 
   await page.getByTestId('login-password').fill(OWNER_PW);
   await page.getByTestId('login-btn').click();
-  await expect(page.getByTestId('household-panel')).toBeVisible();
+  await openSettings(page);
   await expect(page.getByTestId('current-user')).toContainText(OWNER);
 
   // Session cookie is HttpOnly + SameSite=Lax (name in test env).
@@ -53,7 +60,7 @@ test('full flow: CLI-bootstrapped owner invites member, revokes, sessions die', 
 
   // 3. Session restoration after reload.
   await page.reload();
-  await expect(page.getByTestId('household-panel')).toBeVisible();
+  await openSettings(page);
   await expect(page.getByTestId('current-user')).toContainText(OWNER);
 
   // 4. Owner creates an invitation; raw token shown once in the UI.
@@ -69,7 +76,7 @@ test('full flow: CLI-bootstrapped owner invites member, revokes, sessions die', 
   await memberPage.getByTestId('invite-login').fill(MEMBER);
   await memberPage.getByTestId('invite-password').fill(MEMBER_PW);
   await memberPage.getByTestId('invite-accept-btn').click();
-  await expect(memberPage.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
+  await openSettings(memberPage);
   await expect(memberPage.getByTestId('members-list')).toContainText(OWNER);
   await expect(memberPage.getByTestId('members-list')).toContainText(MEMBER);
 
@@ -92,7 +99,7 @@ test('full flow: CLI-bootstrapped owner invites member, revokes, sessions die', 
   // 7. Owner sees both members (after reload — the owner tab fetched
   // its member list before the invite was accepted in the other context).
   await page.reload();
-  await expect(page.getByTestId('household-panel')).toBeVisible();
+  await openSettings(page);
   await expect(page.getByTestId('members-list')).toContainText(MEMBER);
 
   // 9–10. Owner revokes the member; member's old session dies immediately.

@@ -114,10 +114,7 @@ function SettingsCard({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) 
   return (
     <Card withBorder padding="md" data-testid="settings-panel">
       <Stack gap="sm">
-        <Text fw={600}>Settings</Text>
-        <Text fw={600} size="sm">
-          This device
-        </Text>
+        <Text fw={600}>This device</Text>
         {syncStatus ? (
           <>
             <Group gap="xs" data-testid="settings-sync-status">
@@ -516,7 +513,6 @@ export default function App() {
       <AppShell.Main>
         <Container size={view === 'finance' ? 'sm' : 'md'}>
           <Stack gap="md">
-            <HouseholdPanel session={session} onSessionExpired={onSessionExpired} syncStatus={syncStatus} />
             <SegmentedControl
               aria-label="Primary navigation"
               data-testid="app-nav"
@@ -550,6 +546,11 @@ export default function App() {
             )}
             {view === 'settings' && (
               <Stack gap="md">
+                <HouseholdPanel
+                  key={principalKey}
+                  session={session}
+                  onSessionExpired={onSessionExpired}
+                />
                 <SettingsCard syncStatus={syncStatus} />
                 <HealthDeviceSettings key={principalKey} onSessionExpired={onSessionExpired} />
               </Stack>

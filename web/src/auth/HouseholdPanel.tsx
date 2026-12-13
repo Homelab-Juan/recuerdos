@@ -21,7 +21,6 @@ import {
   type Member,
   type SessionState,
 } from './client';
-import type { FinanceSyncStatus } from '../finance/store';
 
 /**
  * Household management (owner/member). Mounted only for an authenticated
@@ -32,11 +31,9 @@ import type { FinanceSyncStatus } from '../finance/store';
 export function HouseholdPanel({
   session,
   onSessionExpired,
-  syncStatus,
 }: {
   session: SessionState;
   onSessionExpired: (reason: string) => void;
-  syncStatus?: FinanceSyncStatus | null;
 }) {
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -82,29 +79,14 @@ export function HouseholdPanel({
       <Stack gap="md">
         <Group justify="space-between">
           <Text fw={600}>Household</Text>
-          <Group gap="xs">
-            {syncStatus && (
-              <Group gap="xs" data-testid="finance-sync-status">
-                <Badge color={syncStatus.online ? 'green' : 'red'} data-testid="finance-connectivity">
-                  {syncStatus.online ? 'online' : 'offline'}
-                </Badge>
-                <Badge color="gray" data-testid="finance-pending">
-                  {syncStatus.queued} queued on this device
-                </Badge>
-                {syncStatus.syncInAnotherTab && (
-                  <Badge color="orange">sync handled by another tab</Badge>
-                )}
-              </Group>
-            )}
-            {session.household && (
-              <Text size="sm" c="dimmed">
-                {session.household.name} · you are{' '}
-                <Badge size="sm" color={isOwner ? 'blue' : 'gray'}>
-                  {session.household.role}
-                </Badge>
-              </Text>
-            )}
-          </Group>
+          {session.household && (
+            <Text size="sm" c="dimmed">
+              {session.household.name} · you are{' '}
+              <Badge size="sm" color={isOwner ? 'blue' : 'gray'}>
+                {session.household.role}
+              </Badge>
+            </Text>
+          )}
         </Group>
 
         {error && (

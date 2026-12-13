@@ -19,7 +19,7 @@ async function loginUI(page: Page, login: string, pw: string) {
   await page.getByTestId('login-name').fill(login);
   await page.getByTestId('login-password').fill(pw);
   await page.getByTestId('login-btn').click();
-  await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -123,7 +123,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
       return { csrfToken, txnId: txn.id, revision: txn.revision };
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
     const conflictRow = page.locator('[data-testid="txn-item"]', { hasText: 'Conflict probe' });
     await expect(conflictRow).toBeVisible({ timeout: 15_000 });
     await conflictRow.getByRole('button', { name: 'Edit' }).click();
@@ -149,9 +149,14 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
 
   let bob: Page;
   await test.step('bob joins; private account invisible by UI and API', async () => {
+    // Household/invitations live in the Settings tab now.
+    await page.getByTestId('app-nav').locator('label', { hasText: 'Settings' }).click();
+    await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('create-invite-btn').click();
     await expect(page.getByTestId('created-invite-token')).toBeVisible();
     const inviteToken = await extractToken(page, 'created-invite-token');
+    await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+    await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 
     const bobContext: BrowserContext = await browser.newContext();
     bob = await bobContext.newPage();
@@ -160,7 +165,6 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await bob.getByTestId('invite-login').fill(MEMBER);
     await bob.getByTestId('invite-password').fill(MEMBER_PW);
     await bob.getByTestId('invite-accept-btn').click();
-    await expect(bob.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
     await expect(bob.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 
     await expect(bob.getByTestId('account-list')).toContainText('Joint checking', { timeout: 15_000 });
@@ -508,7 +512,7 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
     await bob.getByTestId('login-name').fill(MEMBER);
     await bob.getByTestId('login-password').fill(MEMBER_PW);
     await bob.getByTestId('login-btn').click();
-    await expect(bob.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
+    await expect(bob.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
     await expect(bob.locator('body')).not.toContainText('Owner secret savings');
     await expect(bob.getByTestId('summary-private')).toContainText('0,00');
   });
