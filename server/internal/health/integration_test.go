@@ -513,3 +513,70 @@ func TestIntegrationTombstoneHiddenAndReplayAcks(t *testing.T) {
 		t.Fatalf("lifecycle=%q err=%v", lifecycle, err)
 	}
 }
+
+// M10.9: the list read carries each event's metric values (batched,
+// owner-scoped) so history UIs render weight/composition per row
+// without N+1 detail calls. Values must never cross owners, and the
+// lean summary rows must not carry calculation stamps or digests.
+func TestIntegrationListCarriesOwnerScopedValues(t *testing.T) {
+	w := newIntegWorld(t)
+	aCookie, aCSRF := w.login(t, itAliceLogin, itAlicePW)
+	bCookie, bCSRF := w.login(t, itBobLogin, itBobPW)
+	aCred := w.pairDevice(t, aCookie, aCSRF, gv1Slot)
+	bCred := w.pairDevice(t, bCookie, bCSRF, "11111111-2222-4333-8444-555555555555")
+
+	if code, body := w.ingest(t, aCred, mustJSON(t, gv1Map())); code != 201 {
+		t.Fatalf("alice ingest = %d %s", code, body)
+	}
+	bobMap := gv1Map()
+	bobMap["eventId"] = "00000000-0000-4000-8000-0000000000b9"
+	bobMap["deviceSlot"] = "11111111-2222-4333-8444-555555555555"
+	valueOf(bobMap, "weight")["value"] = "55.500"
+	if code, body := w.ingest(t, bCred, mustJSON(t, bobMap)); code != 201 {
+		t.Fatalf("bob ingest = %d %s", code, body)
+	}
+
+	// Alice's page: her event with all 11 registry values in order,
+	// weight reported with delivered text + scaled + unit.
+	code, _, listA := w.do(t, "GET", "/api/v1/health/measurement-events", "", aCookie, "", nil)
+	if code != 200 {
+		t.Fatalf("alice list = %d %s", code, listA)
+	}
+	var pageA map[string]any
+	if err := json.Unmarshal([]byte(listA), &pageA); err != nil {
+		t.Fatal(err)
+	}
+	eventsA := pageA["measurementEvents"].([]any)
+	if len(eventsA) != 1 {
+		t.Fatalf("alice events = %d: %s", len(eventsA), listA)
+	}
+	evA := eventsA[0].(map[string]any)
+	valsA, _ := evA["values"].([]any)
+	if len(valsA) != 11 {
+		t.Fatalf("alice values = %d, want 11: %s", len(valsA), listA)
+	}
+	weightA := valsA[0].(map[string]any)
+	if weightA["kind"] != "weight" || weightA["value"] != "82.340" ||
+		weightA["unit"] != "kg" || weightA["normalizedValueScaled"] != float64(82340) ||
+		weightA["normalizedUnit"] != "kg" || weightA["presenceStatus"] != "reported" ||
+		weightA["valueClass"] != "direct" {
+		t.Fatalf("alice weight summary = %v", weightA)
+	}
+	// Lean list rows: no per-value stamps, no digests/slots/credentials.
+	for _, leak := range []string{"calculationLocation", "calculatorId", "decoderId",
+		SlotDigestHex(gv1Slot), aCred, gv1Slot, "ownerScope"} {
+		if strings.Contains(listA, leak) {
+			t.Fatalf("alice list leaks %q: %s", leak, listA)
+		}
+	}
+	if strings.Contains(listA, "55.500") || strings.Contains(listA, "0000000000b9") {
+		t.Fatalf("alice list contains bob data: %s", listA)
+	}
+
+	// Bob's page: only his weight value; Alice's never appears.
+	code, _, listB := w.do(t, "GET", "/api/v1/health/measurement-events", "", bCookie, "", nil)
+	if code != 200 || !strings.Contains(listB, `"value":"55.500"`) ||
+		strings.Contains(listB, "82.340") || strings.Contains(listB, "0000000000a1") {
+		t.Fatalf("bob list = %d %s", code, listB)
+	}
+}

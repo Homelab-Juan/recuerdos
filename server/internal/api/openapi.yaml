@@ -873,6 +873,9 @@ paths:
         Ordered measured_at_utc DESC, id ASC with NULL-UTC rows last
         (group ordered ingestedAt DESC, id ASC). Tombstoned events
         are hidden. Cursor pagination: default limit 50, max 200.
+        Each event carries its metric `values` (M10.9 additive,
+        batched owner-scoped with the page) so history UIs need no
+        per-event detail requests.
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, default: 50 } }
@@ -1543,6 +1546,27 @@ components:
         provenanceEpoch: { type: string, enum: [stamped, legacy] }
         deviceClassReported: { type: ['string', 'null'] }
         ingestedAt: { type: string, format: date-time }
+        values:
+          type: array
+          description: |
+            Metric rows for this event (M10.9 additive, batched
+            owner-scoped in the same page query), in registry order.
+            Reported rows carry the delivered decimal string and the
+            normalized scaled value; non-reported rows carry nulls.
+            The detail read returns the same rows plus per-value
+            calculation stamps.
+          items: { $ref: '#/components/schemas/HealthMetricValueSummary' }
+    HealthMetricValueSummary:
+      type: object
+      required: [kind, valueClass, presenceStatus]
+      properties:
+        kind: { $ref: '#/components/schemas/HealthMetricKind' }
+        valueClass: { type: string, enum: [direct, client_calculated, vendor_formula_index] }
+        presenceStatus: { type: string }
+        value: { type: ['string', 'null'] }
+        unit: { type: ['string', 'null'] }
+        normalizedValueScaled: { type: ['integer', 'null'], format: int64 }
+        normalizedUnit: { type: ['string', 'null'] }
     HealthEventList:
       type: object
       required: [measurementEvents, nextCursor]

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -20,7 +21,22 @@ type ReadService struct{ DB *sql.DB }
 
 func NewReadService(db *sql.DB) *ReadService { return &ReadService{DB: db} }
 
-// EventSummary is the list projection (no values, no refs/digests).
+// SummaryValue is the list-projection metric row (M10.9 additive):
+// the delivered value and its provenance class, without the
+// per-value calculation stamps the detail read carries. Values are
+// batched for the whole page in one owner-scoped query so history
+// lists never need one detail request per event.
+type SummaryValue struct {
+	Kind                  string
+	ValueClass            string
+	PresenceStatus        string
+	Value                 *string
+	Unit                  *string
+	NormalizedValueScaled *int64
+	NormalizedUnit        *string
+}
+
+// EventSummary is the list projection (no refs/digests).
 type EventSummary struct {
 	EventID               string
 	MeasuredAtUTC         *time.Time
@@ -33,6 +49,7 @@ type EventSummary struct {
 	ProvenanceEpoch       string
 	DeviceClassReported   *string
 	IngestedAt            time.Time
+	Values                []SummaryValue
 }
 
 // ValueDetail is one stored metric row as delivered + normalized.
@@ -213,7 +230,79 @@ func (s *ReadService) ListEvents(ctx context.Context, p Principal, limit int, cu
 		}
 		next = encodeEventCursor(c)
 	}
+	if err := s.attachSummaryValues(ctx, p, out); err != nil {
+		return nil, "", err
+	}
 	return out, next, nil
+}
+
+// attachSummaryValues fills each summary's Values (registry order)
+// with one batch query scoped exactly like the page query itself:
+// household + owner + accepted lifecycle in SQL, never a post-fetch
+// filter. The event IDs come from the already owner-filtered page.
+func (s *ReadService) attachSummaryValues(ctx context.Context, p Principal, page []EventSummary) error {
+	if len(page) == 0 {
+		return nil
+	}
+	placeholders := make([]string, len(page))
+	args := []any{p.HouseholdID, p.UserID}
+	for i, sum := range page {
+		placeholders[i] = "?"
+		args = append(args, sum.EventID)
+	}
+	q := `SELECT v.event_id, v.canonical_metric_id, v.value_class, v.presence_status,
+		v.original_value_text, v.original_unit, v.normalized_value_scaled, v.normalized_unit
+		FROM health_metric_values v
+		JOIN health_measurement_events e ON e.id = v.event_id AND e.household_id = v.household_id
+		WHERE e.household_id = ? AND e.owner_user_id = ? AND e.lifecycle_state = 'accepted'
+			AND v.event_id IN (` + strings.Join(placeholders, ",") + `)`
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byEvent := map[string]map[string]SummaryValue{}
+	for rows.Next() {
+		var eventID string
+		var v SummaryValue
+		var txt, unit, normUnit sql.NullString
+		var scaled sql.NullInt64
+		if err := rows.Scan(&eventID, &v.Kind, &v.ValueClass, &v.PresenceStatus, &txt, &unit, &scaled, &normUnit); err != nil {
+			return err
+		}
+		if txt.Valid {
+			x := txt.String
+			v.Value = &x
+		}
+		if unit.Valid {
+			x := unit.String
+			v.Unit = &x
+		}
+		if scaled.Valid {
+			n := scaled.Int64
+			v.NormalizedValueScaled = &n
+		}
+		if normUnit.Valid {
+			x := normUnit.String
+			v.NormalizedUnit = &x
+		}
+		if byEvent[eventID] == nil {
+			byEvent[eventID] = map[string]SummaryValue{}
+		}
+		byEvent[eventID][v.Kind] = v
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range page {
+		page[i].Values = []SummaryValue{}
+		for _, def := range registry {
+			if v, ok := byEvent[page[i].EventID][def.Kind]; ok {
+				page[i].Values = append(page[i].Values, v)
+			}
+		}
+	}
+	return nil
 }
 
 // EventDetail returns the full owner-scoped detail. Hidden (tombstoned

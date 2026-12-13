@@ -219,6 +219,18 @@ func (h *Handler) revokeDevice(w http.ResponseWriter, r *http.Request) {
 // --- owner-scoped reads ---
 
 func summaryDTO(s EventSummary) map[string]any {
+	values := make([]map[string]any, 0, len(s.Values))
+	for _, v := range s.Values {
+		values = append(values, map[string]any{
+			"kind":                  v.Kind,
+			"valueClass":            v.ValueClass,
+			"presenceStatus":        v.PresenceStatus,
+			"value":                 v.Value,
+			"unit":                  v.Unit,
+			"normalizedValueScaled": v.NormalizedValueScaled,
+			"normalizedUnit":        v.NormalizedUnit,
+		})
+	}
 	return map[string]any{
 		"eventId":               s.EventID,
 		"measuredAtUtc":         rfc3339Opt(s.MeasuredAtUTC),
@@ -231,6 +243,7 @@ func summaryDTO(s EventSummary) map[string]any {
 		"provenanceEpoch":       s.ProvenanceEpoch,
 		"deviceClassReported":   s.DeviceClassReported,
 		"ingestedAt":            s.IngestedAt.Format(time.RFC3339Nano),
+		"values":                values,
 	}
 }
 
