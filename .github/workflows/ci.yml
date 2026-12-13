@@ -108,12 +108,17 @@ jobs:
   # SHA, pushed to GHCR under the repo-owner namespace
   # (ghcr.io/homelab-juan/recuerdos-web) — the workflow token can only
   # write packages in the owner's namespace linked to this repo (the old
-  # moto999999 POC package returned 403). The repo is public, so the
-  # package is published public and the cluster pulls it without a secret.
-  # Push-only (never on PRs) and only from the production branch 2.0.
-  # The printed digest is recorded in DEPLOYMENT_AND_OPERATIONS.md and
-  # pinned alongside the tag in the GitOps values.
+  # moto999999 POC package returned 403). The package is PRIVATE; the
+  # cluster pulls it with the existing ghcr-secret (verified in the
+  # M10.10 slice-3 rollout). Push-only (never on PRs) and only from the
+  # production branch 2.0, and only after the production-relevant jobs
+  # pass — a red commit must not publish an image. poc-e2e is excluded:
+  # its slice-2 multi-tab POC test is a pre-existing failure at HEAD
+  # (unrelated to the production image; offline-finance-e2e covers the
+  # production flows). The printed digest is recorded in
+  # DEPLOYMENT_AND_OPERATIONS.md and pinned in the GitOps values.
   image:
+    needs: [docs, web, server, offline-finance-e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/2.0'
     runs-on: ubuntu-latest
     permissions:
