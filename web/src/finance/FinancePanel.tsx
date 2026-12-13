@@ -952,7 +952,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
             placeholder="None"
           />
           <Select
-            label="Payee (optional)"
+            label="Store (optional)"
             value={payeeId}
             onChange={setPayeeId}
             clearable
@@ -983,7 +983,7 @@ function TransactionsSection({ ctx }: { ctx: PanelCtx }) {
                 <TextInput label="Amount (€)" value={editAmount} onChange={(e) => setEditAmount(e.currentTarget.value)} />
                 <TextInput type="date" label="Date" value={editDate} onChange={(e) => setEditDate(e.currentTarget.value)} />
                 <Select label="Category" value={editCategory} onChange={setEditCategory} clearable data={categoryOptions(editKind)} placeholder="None" />
-                <Select label="Payee" value={editPayee} onChange={setEditPayee} clearable data={payees.map((p) => ({ value: p.id, label: p.name }))} placeholder="None" />
+                <Select label="Store" value={editPayee} onChange={setEditPayee} clearable data={payees.map((p) => ({ value: p.id, label: p.name }))} placeholder="None" />
                 <TextInput label="Description" value={editDesc} onChange={(e) => setEditDesc(e.currentTarget.value)} />
               </Group>
               <Group>
@@ -1363,7 +1363,7 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
 
       <Card withBorder padding="md">
         <Stack gap="xs">
-          <Text fw={600}>Payees</Text>
+          <Text fw={600}>Stores</Text>
           {payees.map((p) => (
             <Group key={p.id} justify="space-between">
               <Group gap="xs">
@@ -1375,14 +1375,14 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
                 <Button
                   size="compact-xs"
                   variant="subtle"
-                  onClick={() => void run(ctx, () => updatePayee(p.id, { archive: true, expectedRevision: p.revision }), 'Payee archived.')}
+                  onClick={() => void run(ctx, () => updatePayee(p.id, { archive: true, expectedRevision: p.revision }), 'Store archived.')}
                 >
                   Archive
                 </Button>
               )}
             </Group>
           ))}
-          <TextInput label="New payee" value={payeeName} onChange={(e) => setPayeeName(e.currentTarget.value)} />
+          <TextInput label="New store" value={payeeName} onChange={(e) => setPayeeName(e.currentTarget.value)} />
           <Select
             label="Visibility"
             value={payeeScope}
@@ -1398,11 +1398,11 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
               void run(
                 ctx,
                 () => createPayee({ name: payeeName.trim(), scope: payeeScope as 'shared' | 'private' }),
-                'Payee created.',
+                'Store created.',
               ).then((ok) => ok && setPayeeName(''))
             }
           >
-            Add payee
+            Add store
           </Button>
         </Stack>
       </Card>
