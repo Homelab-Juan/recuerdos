@@ -486,6 +486,36 @@ last. ROADMAP Milestone 10's dependency order is unchanged by M10.4
 (the sequence above is its existing gate order made explicit), so
 ROADMAP.md is not amended. No code changed in either repository.
 
+## 3m. M10.5 addendum (2026-12-13) — owner decisions recorded for the Health contract core (mock-client implementation)
+
+The owner approved the M10.4 readiness recommendations (R-1…R-5) for
+the M10.5 server-first Health ingestion contract core, and the choices
+are recorded in [ADR 0014](decisions/0014-health-schema-freeze-resolution.md)
+("Owner decisions recorded (M10.5 addendum)"). Recording a decision
+does not close its U-item or promote any Conditional-Proposed table:
+registry promotion still waits on the U-38 owner checks (O-1…O-7,
+readiness §8 — none supplied yet), formatter golden vectors generated
+from client code, and the `measuredLocal` grammar pin; layer 4 DDL
+stays NOT FROZEN and no migration or production endpoint is created in
+M10.5. **No U-item is closed by this recording.**
+
+| ID | State after the M10.5 owner-decision recording | Blocks |
+|---|---|---|
+| U-39 | R-2 **decision recorded**: Swift shortest-round-trip (`String(describing:)`) is the approved wire formatter rule for `Float`-origin values. Promotion still needs vectors generated from the future client's code path + U-38 | Registry promotion (layer 2) |
+| U-40 | R-4 **adopted**: new-contract non-reported rows use `none`/`none`/`okok_parser_ios`; legacy rows use `unknown_legacy` (D1.4). Deployed-build check (O-1) still gates promotion | Promotion (layer 2) |
+| U-47 | R-3 **pinned by owner decision**: `male`/`female` with `bool_isMale_v1`, both present or both null. The configured-vs-fabricated capture flag remains unbuilt native work | Native client (flag); promotion evidence |
+| U-48 | R-1 **direction selected**: health-specific physical tables, not a shared generic core (binding semantics unchanged). DDL explicitly **not** frozen; no migration in M10.5 | Layer-4 freeze (DDL details) |
+| U-49 | Manual-entry deferral beyond Health v1 **confirmed** by the owner | Nothing active; manual slice whenever scheduled |
+| U-57 | **Indefinite idempotency retention adopted for Health v1** (ADR 0011 D4 pattern). Background-delivery verification remains a real-device item | Release acceptance (verification only) |
+| U-38 / U-41 / U-42 / U-43 / U-44 / U-45 / U-46 / U-50 / U-52…U-56 / U-58 | Unchanged: O-1…O-7 outstanding; pairing/issuance mechanics, cap numbers (implementation constants), and `measuredLocal` grammar still pin with their milestones | As §3i/§3l |
+
+Five-layer status: layer 1 FROZEN; layer 2 CONDITIONAL (promotion
+gates above); layer 3 FROZEN; layer 4 NOT FROZEN (direction selected,
+DDL not frozen); layer 5 NOT FROZEN. M10.5 implements layers 1+3
+server-side against mock clients and synthetic vectors GV-1…GV-6;
+it creates no Goose migration, mounts no production endpoint, and
+does not enable real-device ingestion.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

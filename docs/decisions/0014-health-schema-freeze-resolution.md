@@ -451,6 +451,39 @@ No partial-freeze layer may be read as permission to implement against
 the *current* app behaviour where the frozen contract requires fields
 it cannot yet produce (API_CONTRACT §3.6's producibility rule stands).
 
+## Owner decisions recorded (M10.5 addendum, 2026-12-13)
+
+The owner approved the M10.4 readiness recommendations below for the
+M10.5 server-first, mock-client implementation milestone. Recording a
+choice here does **not** promote any Conditional-Proposed table to
+Accepted, freeze any DDL, or close any U-item: the registry-promotion
+gates (U-38 owner checks O-1…O-7 in
+[health-ingestion-readiness.md](../health-ingestion-readiness.md) §8,
+formatter golden vectors generated from client code, `measuredLocal`
+grammar pin) remain outstanding, and no production migration, endpoint
+mounting, or real-device ingestion is authorized by this addendum.
+
+| Decision | Owner-approved choice (recorded M10.5) | Effect / honest limit |
+|---|---|---|
+| U-48 / R-1 | **Health-specific physical tables** (event / metric-value rows / snapshot / binding / credential / idempotency in the health namespace), not a speculative shared integration core. This explicitly diverges from the shared-core proposal for the *binding* in D3: binding **semantics** (subject-confirmed lifecycle, revocation cascade, active-only reverse uniqueness) are unchanged; only the physical table form departs from that proposal. | Direction selected; **layer 4 DDL is still NOT FROZEN**. Digest byte encodings, timestamp-flag column types, purge policy, and all other DDL details in readiness §6.4 remain for the DDL milestone after registry promotion. No Goose migration is created in M10.5. |
+| U-39 / R-2 | **Swift shortest-round-trip decimal representation** (`String(describing:)` grammar for `Float`-origin values; integer description for `Int` kinds) is the approved wire formatter rule. | The *decision* is recorded; promotion still needs golden vectors **generated from the future client's code path** and the U-38 checks. The server in M10.5 validates delivered decimal strings only and never formats client floats. |
+| U-47 / R-3 | Sex-token pair **`male` / `female`** with `sex_encoding_reported = "bool_isMale_v1"` (both present or both null, no server normalization). | Token pair pinned by owner decision for the mock-client contract core; the configured-vs-fabricated capture flag itself remains unbuilt native work (readiness §4.4). |
+| U-40 / R-4 | Non-reported rows on a **new-contract** event carry `calculation_location=none`, `calculator_id=none`, `decoder_id=okok_parser_ios` when no calculation ran; **legacy** rows use `unknown_legacy` per D1.4 (reported direct legacy values: `none`/`none`/`unknown_legacy`). | Stamp-combination table adopted for server validation; deployed-build confirmation (O-1) still gates registry promotion. |
+| U-49 | **Manual entry remains deferred beyond Health v1** — the deferral is confirmed, not merely proposed. | No manual-entry endpoint or UX in M10.5; scope of any later manual slice is unchanged. |
+| U-57 | **Indefinite idempotency retention adopted for Health v1** (the ADR 0011 D4 pattern). | Governance word recorded; native background-delivery verification remains a real-device step-8 item. |
+| R-5 | **Server-first implementation against mock clients** (M10.5), native prerequisites in parallel in openScale, legacy-history migration last. | M10.5 builds and tests the contract core with synthetic vectors only; it does not enable real-device ingestion. |
+
+Five-layer freeze status after this addendum (unchanged verdicts,
+clarified where the owner pick landed):
+
+| # | Layer | Status after M10.5 recording |
+|---|---|---|
+| 1 | Canonical logical schema | **FROZEN** (unchanged) |
+| 2 | Metric registry | **CONDITIONAL** — tables remain Conditional-Proposed until O-1…O-7 owner evidence and formatter/client vectors satisfy the promotion gates; R-2/R-3/R-4 decisions are recorded but are not themselves promotion evidence |
+| 3 | Ingestion API contract | **FROZEN** (unchanged); M10.5 implements it server-side against mock clients |
+| 4 | Physical database representation | **NOT FROZEN** — owner has selected the health-specific direction (R-1); DDL remains unfrozen and no migration is written in M10.5 |
+| 5 | Native payload | **NOT FROZEN** (unchanged) until the ADR 0013 D5 native prerequisites and client design pins are implemented |
+
 ## Non-decisions / unresolved after M10.1.2
 
 | Item | Disposition |
