@@ -217,6 +217,15 @@ test('health dashboard: empty → paired → weight-only → composition → his
     }
   });
 
+  await test.step('mobile viewport: dashboard usable without horizontal overflow', async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');
+    await expect(page.getByTestId('app-nav')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow).toBe(false);
+    await page.setViewportSize({ width: 1280, height: 900 });
+  });
+
   await test.step('Finance is unaffected and Health survives the round trip', async () => {
     await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
     await expect(page.getByTestId('finance-offline-note')).toBeVisible();

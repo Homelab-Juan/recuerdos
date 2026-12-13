@@ -3,8 +3,10 @@
 - **Status:** principles *Accepted*; screens are **not** designed yet
   ("do not prematurely design every screen"). Implemented UI today:
   M6 auth screens + M7/M9 finance panel (single-scroll, no client
-  router yet — `web/src/App.tsx`, `web/src/finance/`), plus the
-  dev-only slice-2 PoC panel. Information architecture reconciled
+  router yet — `web/src/App.tsx`, `web/src/finance/`), M10.9 Health
+  dashboard (`web/src/health/`, reached from the authenticated
+  Finance|Health sub-navigation; Finance stays mounted underneath),
+  plus the dev-only slice-2 PoC panel. Information architecture reconciled
   M10.2 (2026-12-13) and scope-aligned M10.2.1 (2026-12-13): six
   near-term destinations (§2) — Kitchen removed from the near-term
   navigation (deferred future exploration, §2); router adoption is a
