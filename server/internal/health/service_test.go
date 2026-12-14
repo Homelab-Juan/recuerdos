@@ -193,7 +193,7 @@ func TestServiceAttributionSlotMismatchIsAmbiguous(t *testing.T) {
 
 func TestServiceHouseholdMismatchBindingIsAmbiguous(t *testing.T) {
 	svc, repo := newService()
-	repo.bindings[aliceP.UserID] = Binding{
+	repo.bindings[aliceP.UserID+"|"+OriginOkokIOS] = Binding{
 		OwnerUserID: aliceP.UserID, HouseholdID: "hh-other",
 		SlotDigestHex: SlotDigestHex(gv1Slot),
 	}

@@ -31,10 +31,13 @@ func (f *fakeRepo) Lookup(_ context.Context, eventID string) (StoredRecord, bool
 	return rec, ok, nil
 }
 
-func (f *fakeRepo) Binding(_ context.Context, p Principal) (Binding, error) {
+func (f *fakeRepo) BindingForOrigin(_ context.Context, p Principal, originSystem string) (Binding, error) {
+	if originSystem == "" {
+		originSystem = OriginOkokIOS
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	b, ok := f.bindings[p.UserID]
+	b, ok := f.bindings[p.UserID+"|"+originSystem]
 	if !ok {
 		return Binding{}, ErrNoBinding
 	}
@@ -62,7 +65,13 @@ func (f *fakeRepo) seedBinding(p Principal, slotLabel string) {
 	if slotLabel != "" {
 		b.SlotDigestHex = SlotDigestHex(slotLabel)
 	}
-	f.bindings[p.UserID] = b
+	f.bindings[p.UserID+"|"+OriginOkokIOS] = b
+}
+
+func (f *fakeRepo) seedCloudBinding(p Principal) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.bindings[p.UserID+"|"+OriginOkokCloud] = Binding{OwnerUserID: p.UserID, HouseholdID: p.HouseholdID}
 }
 
 func (f *fakeRepo) seedTombstone(eventID string, p Principal, fingerprint string) {

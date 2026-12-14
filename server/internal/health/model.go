@@ -167,6 +167,7 @@ const (
 // Provider provenance (ADR 0016): the OkOK cloud pull provider
 // beside the openScale iOS push provider.
 const (
+	OriginOkokIOS         = "okok"
 	OriginOkokCloud       = "okok_cloud"
 	AcquiredOkokCloudAPI  = "okok_cloud_api"
 	TimeBasisLocalUnzoned = "local_unzoned"

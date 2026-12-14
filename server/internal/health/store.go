@@ -50,6 +50,10 @@ type AcceptedEvent struct {
 	Fingerprint string
 	Normalized  *NormalizedEvent
 	Request     *MeasureEventRequest
+	// Provider provenance (ADR 0016); empty defaults to the
+	// openScale iOS provider for existing callers/tests.
+	OriginSystem string
+	AcquiredVia  string
 }
 
 // Repository is the narrow Health-specific persistence seam.
@@ -58,7 +62,7 @@ type AcceptedEvent struct {
 // re-reads and classifies the race.
 type Repository interface {
 	Lookup(ctx context.Context, eventID string) (StoredRecord, bool, error)
-	Binding(ctx context.Context, p Principal) (Binding, error)
+	BindingForOrigin(ctx context.Context, p Principal, originSystem string) (Binding, error)
 	StoreAccepted(ctx context.Context, a AcceptedEvent) error
 }
 

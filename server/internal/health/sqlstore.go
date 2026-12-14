@@ -131,16 +131,20 @@ func (r *SQLiteRepository) Lookup(ctx context.Context, eventID string) (StoredRe
 	return rec, true, nil
 }
 
-// Binding returns the active subject-confirmed binding for the
-// resolved principal, or ErrNoBinding. The slot digest BLOB is
-// converted to the hex seam representation at this boundary.
-func (r *SQLiteRepository) Binding(ctx context.Context, p Principal) (Binding, error) {
+// BindingForOrigin returns the active subject-confirmed binding
+// for the resolved principal and provider origin (ADR 0016), or
+// ErrNoBinding. The slot digest BLOB is converted to the hex seam
+// representation at this boundary.
+func (r *SQLiteRepository) BindingForOrigin(ctx context.Context, p Principal, originSystem string) (Binding, error) {
+	if originSystem == "" {
+		originSystem = OriginOkokIOS
+	}
 	var b Binding
 	var slot []byte
 	err := r.DB.QueryRowContext(ctx, `
 		SELECT owner_user_id, household_id, slot_digest FROM health_bindings
-		WHERE owner_user_id = ? AND household_id = ? AND origin_system = 'okok' AND state = 'active'`,
-		p.UserID, p.HouseholdID,
+		WHERE owner_user_id = ? AND household_id = ? AND origin_system = ? AND state = 'active'`,
+		p.UserID, p.HouseholdID, originSystem,
 	).Scan(&b.OwnerUserID, &b.HouseholdID, &slot)
 	if errors.Is(err, errNoRows) {
 		return Binding{}, ErrNoBinding
@@ -156,13 +160,16 @@ func (r *SQLiteRepository) Binding(ctx context.Context, p Principal) (Binding, e
 
 // activeBindingID resolves the active binding row inside a transaction
 // and re-verifies slot attribution atomically with acceptance.
-func activeBindingID(ctx context.Context, tx *sql.Tx, p Principal, deviceSlot *string) (string, string, error) {
+func activeBindingID(ctx context.Context, tx *sql.Tx, p Principal, deviceSlot *string, originSystem string) (string, string, error) {
+	if originSystem == "" {
+		originSystem = OriginOkokIOS
+	}
 	var id string
 	var slot []byte
 	err := tx.QueryRowContext(ctx, `
 		SELECT id, slot_digest FROM health_bindings
-		WHERE owner_user_id = ? AND household_id = ? AND origin_system = 'okok' AND state = 'active'`,
-		p.UserID, p.HouseholdID,
+		WHERE owner_user_id = ? AND household_id = ? AND origin_system = ? AND state = 'active'`,
+		p.UserID, p.HouseholdID, originSystem,
 	).Scan(&id, &slot)
 	if errors.Is(err, errNoRows) {
 		return "", "", ErrNoBinding
@@ -171,6 +178,12 @@ func activeBindingID(ctx context.Context, tx *sql.Tx, p Principal, deviceSlot *s
 		return "", "", err
 	}
 	attribution := "bound_profile_asserted"
+	if originSystem == OriginOkokCloud {
+		if deviceSlot != nil {
+			return "", "", validationf("attribution ambiguous")
+		}
+		return id, attribution, nil
+	}
 	if deviceSlot != nil {
 		presented := SlotDigestHex(*deviceSlot)
 		if len(slot) == 0 || !strings.EqualFold(presented, hex.EncodeToString(slot)) {
@@ -199,7 +212,11 @@ func (r *SQLiteRepository) StoreAccepted(ctx context.Context, a AcceptedEvent) e
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after Commit
 
-	bindingID, attribution, err := activeBindingID(ctx, tx, a.Principal, a.Request.DeviceSlot)
+	originSystem := a.OriginSystem
+	if originSystem == "" {
+		originSystem = OriginOkokIOS
+	}
+	bindingID, attribution, err := activeBindingID(ctx, tx, a.Principal, a.Request.DeviceSlot, originSystem)
 	if err != nil {
 		return err
 	}
@@ -208,7 +225,10 @@ func (r *SQLiteRepository) StoreAccepted(ctx context.Context, a AcceptedEvent) e
 	if epoch == "" {
 		epoch = EpochStamped
 	}
-	acquiredVia := "native_ios_app"
+	acquiredVia := a.AcquiredVia
+	if acquiredVia == "" {
+		acquiredVia = "native_ios_app"
+	}
 	var slotDigest any
 	if a.Request.DeviceSlot != nil {
 		sum := slotDigestBytes(*a.Request.DeviceSlot)
@@ -230,10 +250,10 @@ func (r *SQLiteRepository) StoreAccepted(ctx context.Context, a AcceptedEvent) e
 			client_created_at, device_class_reported, slot_digest,
 			payload_fingerprint, extensions_canonical, lifecycle_state,
 			created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, 'weigh_in', ?, 'okok', ?, ?, NULL, 'v1', 'v1', ?,
+		VALUES (?, ?, ?, ?, 'weigh_in', ?, ?, ?, ?, NULL, 'v1', 'v1', ?,
 			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', ?, ?, 1)`,
 		a.EventID, a.Principal.HouseholdID, a.Principal.UserID, bindingID,
-		attribution, acquiredVia, n.ContractVersion, epoch,
+		attribution, originSystem, acquiredVia, n.ContractVersion, epoch,
 		optTimeStr(n.MeasuredUTC), optStr(n.MeasuredLocal), optStr(n.MeasuredTimezone),
 		optInt64(n.MeasuredOffsetSeconds), n.TimeBasis, n.DerivationStatus,
 		boolInt(n.TimestampDisagreement), boolInt(n.FutureAtIngest), boolInt(n.EpochSuspect),

@@ -35,7 +35,34 @@ type IngestResult struct {
 	Replayed bool
 }
 
+// IngestFromProvider is the server-side provider entry point
+// (ADR 0016 cloud sync): the caller is the trusted sync service,
+// not a device credential, and the provenance origin/via are
+// asserted by the server — validation still requires the payload
+// stamps to match the cloud epoch. The principal is resolved by
+// the session seam (the link owner), never from payload fields.
+func (s *IngestService) IngestFromProvider(ctx context.Context, p Principal, req *MeasureEventRequest, originSystem, acquiredVia string) (IngestResult, error) {
+	return s.ingest(ctx, p, req, originSystem, acquiredVia)
+}
+
 func (s *IngestService) Ingest(ctx context.Context, p Principal, req *MeasureEventRequest) (IngestResult, error) {
+	return s.ingest(ctx, p, req, "", "")
+}
+
+// claimedOrigin derives the binding origin from the payload's
+// decoder vocabulary for the device-credential path. It selects
+// only which binding to look up; full stamp validation still runs
+// in step 4, and the principal was resolved by the credential seam.
+func claimedOrigin(values []MetricValueInput) string {
+	for _, v := range values {
+		if Str(v.DecoderID) == DecoderOkokCloudAPI {
+			return OriginOkokCloud
+		}
+	}
+	return OriginOkokIOS
+}
+
+func (s *IngestService) ingest(ctx context.Context, p Principal, req *MeasureEventRequest, forcedOrigin, forcedVia string) (IngestResult, error) {
 	if p.UserID == "" || p.HouseholdID == "" {
 		return IngestResult{}, validationf("resolved principal required")
 	}
@@ -55,12 +82,17 @@ func (s *IngestService) Ingest(ctx context.Context, p Principal, req *MeasureEve
 		return IngestResult{}, err
 	}
 
-	// 3. Attribution: the credential-resolved principal must own an
-	// active binding; a presented slot label must match the enrolled
-	// slot digest (no auto-enrollment). A null slot attributes by
-	// the bound-profile assertion (accepted T-21 residual). Ambiguity
+	// 3. Attribution: the resolved principal must own an active
+	// binding for the event's provider origin; a presented slot
+	// label must match the enrolled slot digest (no
+	// auto-enrollment). A null slot attributes by the
+	// bound-profile assertion (accepted T-21 residual). Ambiguity
 	// is a generic validation failure naming no candidates.
-	binding, err := s.Repo.Binding(ctx, p)
+	origin := forcedOrigin
+	if origin == "" {
+		origin = claimedOrigin(req.Values)
+	}
+	binding, err := s.Repo.BindingForOrigin(ctx, p, origin)
 	if err != nil {
 		if errors.Is(err, ErrNoBinding) {
 			return IngestResult{}, validationf("attribution ambiguous")
@@ -70,7 +102,12 @@ func (s *IngestService) Ingest(ctx context.Context, p Principal, req *MeasureEve
 	if binding.OwnerUserID != p.UserID || binding.HouseholdID != p.HouseholdID {
 		return IngestResult{}, validationf("attribution ambiguous")
 	}
-	if req.DeviceSlot != nil {
+	if origin == OriginOkokCloud {
+		// Cloud events carry no device slot (ADR 0016 D1).
+		if req.DeviceSlot != nil || binding.SlotDigestHex != "" {
+			return IngestResult{}, validationf("attribution ambiguous")
+		}
+	} else if req.DeviceSlot != nil {
 		if binding.SlotDigestHex == "" ||
 			!strings.EqualFold(SlotDigestHex(*req.DeviceSlot), binding.SlotDigestHex) {
 			return IngestResult{}, validationf("attribution ambiguous")
@@ -82,11 +119,23 @@ func (s *IngestService) Ingest(ctx context.Context, p Principal, req *MeasureEve
 	if err != nil {
 		return IngestResult{}, err
 	}
+	if forcedOrigin == OriginOkokCloud && normalized.Epoch != EpochCloud {
+		return IngestResult{}, validationf("provenance epoch mismatch")
+	}
+	acquiredVia := forcedVia
+	if acquiredVia == "" {
+		if origin == OriginOkokCloud {
+			acquiredVia = AcquiredOkokCloudAPI
+		} else {
+			acquiredVia = "native_ios_app"
+		}
+	}
 
 	// 5. Atomic acceptance (repository transaction in production).
 	err = s.Repo.StoreAccepted(ctx, AcceptedEvent{
 		Principal: p, EventID: eventID, Fingerprint: fp,
 		Normalized: normalized, Request: req,
+		OriginSystem: origin, AcquiredVia: acquiredVia,
 	})
 	if errors.Is(err, ErrEventExists) {
 		// Lost a concurrent race: classify against the winner.

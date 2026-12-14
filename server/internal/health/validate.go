@@ -170,10 +170,13 @@ type stampCombo struct{ loc, calc, dec string }
 // stamped row, nor a stamp fabricated for a legacy row (D1.4, R-4).
 func detectEpoch(values []MetricValueInput) (string, error) {
 	legacy := false
+	cloud := false
 	for _, v := range values {
 		if Str(v.DecoderID) == DecoderUnknownLegacy || Str(v.CalculationLocation) == CalcUnknownLegacy || Str(v.CalculatorID) == CalculatorUnknownLegacy {
 			legacy = true
-			break
+		}
+		if Str(v.DecoderID) == DecoderOkokCloudAPI {
+			cloud = true
 		}
 	}
 	for _, v := range values {
@@ -190,6 +193,21 @@ func detectEpoch(values []MetricValueInput) (string, error) {
 			}
 			if combo != want {
 				return "", validationf("legacy provenance combination mismatch")
+			}
+		} else if cloud {
+			// ADR 0016: OkOK cloud provider stamps. Mixing epochs
+			// in one event rejects through the same mismatch path.
+			var want stampCombo
+			switch {
+			case reported && isDirectKind(kind):
+				want = stampCombo{CalcNone, CalculatorNone, DecoderOkokCloudAPI}
+			case reported:
+				want = stampCombo{CalcVendorCloud, CalculatorOkokCloud, DecoderOkokCloudAPI}
+			default:
+				want = stampCombo{CalcNone, CalculatorNone, DecoderOkokCloudAPI}
+			}
+			if combo != want {
+				return "", validationf("provenance combination mismatch")
 			}
 		} else {
 			var want stampCombo
@@ -208,6 +226,9 @@ func detectEpoch(values []MetricValueInput) (string, error) {
 	}
 	if legacy {
 		return EpochLegacy, nil
+	}
+	if cloud {
+		return EpochCloud, nil
 	}
 	return EpochStamped, nil
 }
@@ -284,6 +305,10 @@ func validateSnapshot(s *ProfileSnapshotInput, epoch string) (NormalizedSnapshot
 		if s != nil && !snapshotAllNull(s) {
 			return NormalizedSnapshot{}, validationf("legacy snapshot must carry no inputs")
 		}
+		return NormalizedSnapshot{Disposition: SnapshotMissing}, nil
+	}
+	if epoch == EpochCloud && (s == nil || snapshotAllNull(s)) {
+		// ADR 0016 D5: incomplete provider profiles honest-missing.
 		return NormalizedSnapshot{Disposition: SnapshotMissing}, nil
 	}
 	if s == nil {
@@ -612,6 +637,11 @@ func validateTimes(req *MeasureEventRequest, out *NormalizedEvent, now time.Time
 		// Failed DST derivation: stored NULL-UTC, flagged (D2.4).
 		out.TimeBasis = TimeBasisDerivedFromLocal
 		out.DerivationStatus = derivedStatus
+	case hasLocal && out.Epoch == EpochCloud && loc == nil && req.MeasuredOffsetSeconds == nil:
+		// ADR 0016 D5: cloud wall text with no evidenced zone.
+		// NULL UTC, recorded basis — never an invented zone.
+		out.TimeBasis = TimeBasisLocalUnzoned
+		out.DerivationStatus = DerivationNone
 	case hasLocal:
 		return validationf("local time without timezone or offset is not a usable basis")
 	default:
