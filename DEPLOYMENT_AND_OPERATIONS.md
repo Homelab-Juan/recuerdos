@@ -256,7 +256,10 @@ this repo's CI. Still **not** claimed:
   `sha-2f7018e`** (summary layout: secondary metric cards below
   weight trend, subtitle/pill/refresh removed, `2f7018e3`;
   homelab pin `f4577a7`): Argo `Synced/Healthy`, gateway serves
-  `index-CYPoljQj.js`.
+  `index-CYPoljQj.js`. **2026-12-14 rollout `sha-4c17746`**
+  (mobile tab touch-start navigation, `4c177466`; homelab pin
+  `870816d`): Argo `Synced/Healthy`, gateway serves
+  `index-BbtiozWE.js`.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
