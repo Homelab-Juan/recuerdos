@@ -266,6 +266,19 @@ this repo's CI. Still **not** claimed:
   removed; iOS momentum behavior accepted per DESIGN.md §2,
   `26c72a2d`+`1912775b`; homelab pin `2ed0e90`): Argo
   `Synced/Healthy`, gateway serves `index-B8I_R_Xk.js`.
+  **2026-12-14 rollout `sha-0f0304a`** (M11 credit accounts &
+  monthly statements, ADR 0017, `a1035571`+`13f69d2f`+`0f0304a1`;
+  homelab pin `9fe487f`): migration-bearing release (00008+00009)
+  — pre-migration Litestream restore drill verified green
+  (`integrity_check=ok` at goose v7, replica txid current) before
+  the pin; migrations applied cleanly at startup (post-deploy
+  restore drill: `integrity_check=ok` at goose v9, pre-existing
+  account preserved, no credit rows fabricated; rollback =
+  previous image `sha-1912775` + restore pre-migration replica).
+  Argo `Synced/Healthy`, pod 2/2 ready, gateway serves
+  `index-L_qS4aMN.js`, `/healthz` ok, unauthenticated
+  `/auth/session` → 401 `{"authenticated":false}`, POC route →
+  404, Litestream `ok`.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
