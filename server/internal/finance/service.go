@@ -839,6 +839,13 @@ func (s *Service) UpdateTransaction(ctx context.Context, p *identity.Principal, 
 		}
 		return Transaction{}, false, &RevisionConflictError{CurrentRevision: reloaded.Revision}
 	}
+	// M12: a linked actual payment that stops being an expense
+	// can no longer evidence a paid occurrence.
+	if next.Type != TxnExpense || next.AmountMinor >= 0 {
+		if _, err := s.store.unlinkOccurrencesForTransaction(ctx, tx, p.HouseholdID, id, p.UserID, next.UpdatedAt); err != nil {
+			return Transaction{}, false, err
+		}
+	}
 	if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.update", in.IdempotencyKey, fp, id, next.UpdatedAt); err != nil {
 		return Transaction{}, false, err
 	}
@@ -986,6 +993,11 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 			return Transaction{}, false, ErrNotFound
 		}
 		return Transaction{}, false, &RevisionConflictError{CurrentRevision: reloaded.Revision}
+	}
+	// M12: voiding the actual payment un-reconciles its occurrence
+	// (a paid occurrence must always have a valid linked transaction).
+	if _, err := s.store.unlinkOccurrencesForTransaction(ctx, tx, p.HouseholdID, id, p.UserID, now); err != nil {
+		return Transaction{}, false, err
 	}
 	if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.void", idempotencyKey, fp, id, now); err != nil {
 		return Transaction{}, false, err

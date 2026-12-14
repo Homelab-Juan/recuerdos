@@ -95,6 +95,12 @@ const (
 	EventStatementAttention = "finance_credit_statement_attention"
 	EventStatementLinked    = "finance_credit_statement_transfer_linked"
 	EventStatementReopened  = "finance_credit_statement_reopened"
+	EventCommitmentCreated  = "finance_commitment_created"
+	EventCommitmentUpdated  = "finance_commitment_updated"
+	EventOccurrenceUpdated  = "finance_commitment_occurrence_updated"
+	EventOccurrenceLinked   = "finance_commitment_occurrence_linked"
+	EventOccurrenceUnlinked = "finance_commitment_occurrence_unlinked"
+	EventOccurrenceResolved = "finance_commitment_occurrence_resolved"
 )
 
 // Account is a stored finance account row.
@@ -466,6 +472,258 @@ type StatementCoverage struct {
 	EarlierObligationsMinor     int64
 	ProjectedRemainingMinor     int64 // balance - earlier - due (may be negative)
 	ShortfallMinor              int64 // max(0, -projected remaining)
+}
+
+// --- Financial commitments (M12, ADR 0018) ---
+
+// Commitment kinds: an ongoing recurring payment or a finite
+// installment plan. Both share one occurrence model; no loan
+// principal is tracked anywhere (ADR 0018).
+const (
+	CommitmentRecurring   = "recurring"
+	CommitmentInstallment = "installment"
+)
+
+// Amount modes (recurring): fixed every occurrence uses the
+// configured default; variable each occurrence carries its own
+// expected amount (possibly unknown until estimated).
+const (
+	AmountFixed    = "fixed"
+	AmountVariable = "variable"
+)
+
+// Recurrence frequencies. Month-based frequencies preserve the
+// anchor day-of-month of FirstDueDate (clamped per month).
+const (
+	FreqWeekly     = "weekly"
+	FreqBiweekly   = "biweekly"
+	FreqMonthly    = "monthly"
+	FreqBimonthly  = "bimonthly"
+	FreqQuarterly  = "quarterly"
+	FreqSemiannual = "semiannual"
+	FreqAnnually   = "annually"
+)
+
+// Weekend policies, configured per commitment. "keep" preserves the
+// nominal calendar date; "next_working_day" moves Sat/Sun to Monday
+// (the same deterministic rule as M11 statement closes). No holiday
+// calendar in v1.
+const (
+	WeekendKeep            = "keep"
+	WeekendNextWorkingDay  = "next_working_day"
+)
+
+// Commitment statuses (stored). Installment completion is derived
+// from its occurrences being all resolved and then stored.
+const (
+	CommitmentActive    = "active"
+	CommitmentInactive  = "inactive"
+	CommitmentCompleted = "completed"
+	CommitmentCancelled = "cancelled"
+)
+
+// Occurrence stored statuses. Display status additionally derives
+// due/overdue/needs_attention from the effective date, unknown
+// amounts and missing funding accounts (see occurrenceDisplayStatus).
+const (
+	OccurrenceUpcoming  = "upcoming"
+	OccurrencePaid      = "paid"
+	OccurrenceSkipped   = "skipped"
+	OccurrenceCancelled = "cancelled"
+)
+
+// Commitment is a recurring payment or installment-plan definition.
+// DefaultPaymentAccountID is internal: DTOs expose it only when the
+// requesting principal can see that account (M11 gating pattern).
+type Commitment struct {
+	ID                       string
+	HouseholdID              string
+	Kind                     string // recurring | installment
+	Name                     string
+	Description              string
+	CategoryID               string // "" when none
+	CurrencyCode             string
+	Visibility               string
+	OwnerUserID              string // "" when shared
+	DefaultPaymentAccountID  string // "" when unassigned (internal; DTO-gated)
+	AmountMode               string // fixed | variable
+	DefaultAmountMinor       *int64 // nil = unknown (variable mode / installment without estimate)
+	Frequency                string
+	FirstDueDate             string // nominal anchor, YYYY-MM-DD
+	EndDate                  *string
+	TotalInstallments        *int
+	WeekendPolicy            string // keep | next_working_day
+	Status                   string // active | inactive | completed | cancelled
+	CreatedBy                string
+	UpdatedBy                string
+	CreatedAt                time.Time
+	UpdatedAt                time.Time
+	Revision                 int64
+	// Projection-only (gated like the internal account id).
+	DefaultPaymentAccountName    string
+	DefaultPaymentAccountVisible bool
+	CategoryName                 string
+}
+
+// Occurrence is one scheduled payment of a commitment. Nominal,
+// policy-adjusted, overridden and effective dates are kept distinct;
+// the forecast always uses EffectiveDueDate. ExpectedAmountMinor is
+// the generation snapshot; ExpectedAmountOverride (when set) wins —
+// the effective expected amount is ExpectedAmount() and may be nil
+// (unknown, never zero).
+type Occurrence struct {
+	ID                      string
+	HouseholdID             string
+	CommitmentID            string
+	SequenceNo              int
+	NominalDueDate          string
+	PolicyAdjustedDate      string
+	DateOverride            *string
+	EffectiveDueDate        string
+	WeekendPolicy           string
+	ExpectedAmountMinor     *int64
+	ExpectedAmountOverride  *int64
+	CurrencyCode            string
+	DefaultPaymentAccountID string // snapshot at generation (internal)
+	PaymentAccountOverrideID string // "" when none (internal)
+	Status                  string // upcoming | paid | skipped | cancelled
+	LinkedTransactionID     string // "" until reconciled
+	ReconciledAt            *time.Time
+	CreatedBy               string
+	UpdatedBy               string
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	Revision                int64
+	// Projection-only fields, set by the service per viewer:
+	CommitmentKind             string
+	CommitmentName             string
+	CategoryID                 string
+	CategoryName               string
+	PaymentAccountID           string // effective, only when visible
+	PaymentAccountName         string
+	PaymentAccountVisible      bool
+	PaymentAccountAssigned     bool // effective account resolves for this viewer
+	DisplayStatus              string // upcoming|due|overdue|paid|skipped|cancelled|needs_attention
+	NeedsAttention             bool
+	AttentionReasons           []string // unknown_amount | unassigned_account | invisible_account
+	ActualAmountMinor          *int64 // magnitude derived from the linked transaction
+	ActualTransactionDate      string
+	ActualDescription          string
+	PotentialMatch             bool
+}
+
+// ExpectedAmount returns the effective expected amount: the
+// per-occurrence override when set, else the generation snapshot.
+// Nil means unknown — never zero.
+func (o Occurrence) ExpectedAmount() *int64 {
+	if o.ExpectedAmountOverride != nil {
+		return o.ExpectedAmountOverride
+	}
+	return o.ExpectedAmountMinor
+}
+
+// EffectivePaymentAccountID returns the funding account: the
+// per-occurrence override when set, else the generation snapshot.
+func (o Occurrence) EffectivePaymentAccountID() string {
+	if strings.TrimSpace(o.PaymentAccountOverrideID) != "" {
+		return o.PaymentAccountOverrideID
+	}
+	return o.DefaultPaymentAccountID
+}
+
+// TxnSuggestion is one ranked actual-transaction candidate for an
+// occurrence. Suggestions only ever propose; linking is always an
+// explicit confirmed action.
+type TxnSuggestion struct {
+	Transaction   Transaction
+	Score         int
+	Reasons       []string
+	AmountMinor   int64 // positive magnitude (spending)
+}
+
+// ForecastItem kinds.
+const (
+	ForecastRecurring       = "recurring"
+	ForecastInstallment     = "installment"
+	ForecastCreditStatement = "credit_statement"
+)
+
+// ForecastCoverage values per item.
+const (
+	CoverageCovered     = "covered"
+	CoveragePartial     = "partial"
+	CoverageUncovered   = "uncovered"
+	CoverageUnknown     = "unknown"    // amount unknown; balance not consumed
+	CoverageUnassigned  = "unassigned" // no visible funding account
+)
+
+// ForecastItem is one projected obligation in the unified cash-flow
+// forecast. AmountMinor is nil when unknown. BalanceBefore/After are
+// set only when the funding account is visible to the viewer and the
+// amount is known.
+type ForecastItem struct {
+	Kind                  string
+	CommitmentID          string
+	OccurrenceID          string
+	StatementID           string
+	Name                  string
+	NominalDate           string
+	EffectiveDate         string
+	DisplayStatus         string
+	AmountMinor           *int64
+	CurrencyCode          string
+	PaymentAccountID      string
+	PaymentAccountName    string
+	PaymentAccountVisible bool
+	Coverage              string
+	BalanceBeforeMinor    *int64
+	BalanceAfterMinor     *int64
+	PotentialMatch        bool
+}
+
+// ForecastAccount is the per-account projection: current derived
+// cash minus known obligations assigned to it within the horizon.
+type ForecastAccount struct {
+	AccountID          string
+	AccountName        string
+	CurrencyCode       string
+	BalanceMinor       int64
+	ObligationsMinor   int64 // known amounts assigned within horizon
+	AvailableMinor     int64 // balance - obligations (may be negative)
+	ShortfallMinor     int64 // max(0, -available)
+	Complete           bool  // false when an unknown-amount item sits on this account
+	Items                []ForecastItem
+}
+
+// Forecast is the unified available-to-spend projection. Complete
+// is false whenever any in-scope obligation has an unknown amount,
+// no visible funding account, or an invisible funding account —
+// the headline figure is then explicitly partial, never fabricated.
+type Forecast struct {
+	From             string
+	To               string
+	CurrencyCode     string
+	Complete         bool
+	Accounts         []ForecastAccount
+	Unassigned       []ForecastItem
+	Items            []ForecastItem // chronological, all sources
+	CashMinor        int64          // visible asset cash (this currency)
+	ObligationsMinor int64          // known assigned obligations
+	AvailableMinor   int64          // cash - obligations
+	UnknownCount     int
+	UnassignedCount  int
+	InvisibleCount   int
+	CurrencyTotals   []CurrencyForecast
+}
+
+// CurrencyForecast is one currency's headline figure. Amounts in
+// different currencies are never added together.
+type CurrencyForecast struct {
+	CurrencyCode     string
+	CashMinor        int64
+	ObligationsMinor int64
+	AvailableMinor   int64
+	Complete         bool
 }
 
 func validKind(k string) bool {

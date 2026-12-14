@@ -70,6 +70,23 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/finance/credit-accounts/{id}/statements", auth(http.HandlerFunc(h.listStatements)))
 	mux.Handle("POST /api/v1/finance/credit-accounts/{id}/reconcile", origin(auth(csrf(http.HandlerFunc(h.reconcileAccount)))))
 	mux.Handle("POST /api/v1/finance/credit/reconcile", origin(auth(csrf(http.HandlerFunc(h.reconcileAll)))))
+
+	// M12 commitments, occurrences, reconciliation & forecast.
+	// Definitions/occurrences are server-authoritative, online-only
+	// mutations (M11 admin convention); reads are read-mirrored
+	// into the OPFS working set by the client.
+	mux.Handle("GET /api/v1/finance/commitments", auth(http.HandlerFunc(h.listCommitments)))
+	mux.Handle("POST /api/v1/finance/commitments", origin(auth(csrf(http.HandlerFunc(h.createCommitment)))))
+	mux.Handle("GET /api/v1/finance/commitments/{id}", auth(http.HandlerFunc(h.getCommitment)))
+	mux.Handle("PATCH /api/v1/finance/commitments/{id}", origin(auth(csrf(http.HandlerFunc(h.updateCommitment)))))
+	mux.Handle("GET /api/v1/finance/commitment-occurrences", auth(http.HandlerFunc(h.listOccurrences)))
+	mux.Handle("GET /api/v1/finance/commitment-occurrences/{id}", auth(http.HandlerFunc(h.getOccurrence)))
+	mux.Handle("GET /api/v1/finance/commitment-occurrences/{id}/matches", auth(http.HandlerFunc(h.occurrenceMatches)))
+	mux.Handle("PATCH /api/v1/finance/commitment-occurrences/{id}", origin(auth(csrf(http.HandlerFunc(h.updateOccurrence)))))
+	mux.Handle("POST /api/v1/finance/commitment-occurrences/{id}/resolve", origin(auth(csrf(http.HandlerFunc(h.resolveOccurrence)))))
+	mux.Handle("POST /api/v1/finance/commitment-occurrences/{id}/link-transaction", origin(auth(csrf(http.HandlerFunc(h.linkOccurrence)))))
+	mux.Handle("POST /api/v1/finance/commitment-occurrences/{id}/unlink-transaction", origin(auth(csrf(http.HandlerFunc(h.unlinkOccurrence)))))
+	mux.Handle("GET /api/v1/finance/forecast", auth(http.HandlerFunc(h.getForecast)))
 }
 
 // --- helpers ---
