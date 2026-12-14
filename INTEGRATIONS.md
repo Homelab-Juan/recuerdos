@@ -277,8 +277,10 @@ narrowed — promotion gates, ADR 0014 D5).
   pushes *completed events* to Recuerdos over the versioned
   ingestion contract (API_CONTRACT §3.6); Recuerdos owns permanent
   history. The PWA never performs Bluetooth. No shared database,
-  no OKOK cloud dependency, no separate acquisition service, no
-  plugin framework (§6 training note applies verbatim).
+  no separate acquisition service, no plugin framework (§6 training
+  note applies verbatim). *(Amended by ADR 0016: a second,
+  server-side OkOK-cloud pull provider now exists beside this push
+  path — see §11. "No OKOK cloud dependency" no longer holds.)*
 - **Identity mapping (§2 narrowing applies):** the acquiring
   install's bound profile (plus an opaque device-slot label where a
   future client produces one — the audited app has neither slots nor
@@ -415,3 +417,39 @@ label is historical); no adapter milestone opens before a fresh
 owner reopening decision, that future ADR is Accepted, and instance
 inspection (auth/versioning/deletion/idempotency on the owner's
 real deployments) is recorded.
+
+## 11. Health: OkOK cloud pull provider (ADR 0016)
+
+ADR 0016 adds a second health acquisition provider beside the §9
+openScale push path: a server-side client for the OkOK cloud API
+(`intl.chips-cloud.com/v3`, semantics audited from GMVoice's retired
+Python client). The §9 rules apply with these narrowings:
+
+- **Identity:** a cloud link binds one OkOK `role_id` to the
+  subject who entered the credentials, explicitly selected when the
+  account has multiple roles. Attribution derives from the link,
+  never from payload fields (§2/§9 narrowing, verbatim).
+- **Credentials:** email/password exist only in a `0600` server-side
+  secret file outside SQLite (keyed by link id; in-memory when no
+  data dir is configured) — never in the DB, logs, or responses.
+  OkOK has no token refresh, so the password is retained for
+  re-login; MD5 is applied at login only.
+- **Sync:** manual-only in v1, owner-triggered from Health
+  Settings; 365-day initial backfill, then a 7-day-overlap refetch;
+  deterministic UUIDv5 event ids keyed by `(role_id, cloud_id)`.
+  Absence is never a deletion; sync mints no tombstones.
+- **Provenance:** `origin_system='okok_cloud'`,
+  `acquired_via='okok_cloud_api'`, `provenance_epoch='cloud'`, and
+  the additive stamp vocabulary of ADR 0016 D2. Recuerdos owns its
+  normalized copy; the cloud remains authoritative only for fields
+  as reported. Unmapped provider fields ride bounded `extensions`;
+  nothing is recalculated server-side.
+- **OpenScale coexistence:** both providers may be active at once;
+  the same weigh-in via both is kept twice and labelled by
+  provenance (owner decision, ADR 0016 D6). Recuerdos remains fully
+  usable with OkOK unreachable; failures park generically (D7).
+- **Residual:** live-account verification of `weight_time` format
+  and units is pending an owner-credential probe (ADR 0016
+  Context); until then the mapper's defensive parsing is the
+  recorded behaviour, and timestamps without an evidenced zone
+  derive no UTC.

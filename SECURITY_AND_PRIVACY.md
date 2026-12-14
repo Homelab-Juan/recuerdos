@@ -336,6 +336,14 @@ authorized mutation path and user confirmation.
   route pattern (`r.Pattern`), status and duration at debug — raw URL
   paths (which contain resource IDs) and query strings are never
   logged, regression-tested in `server/internal/api/server_test.go`.
+- **External-provider credentials (ADR 0016):** OkOK cloud
+  email/password pairs are stored only in `0600` server-side secret
+  files outside SQLite (never digested — OkOK re-login requires the
+  plaintext; MD5 applied at login only), never in the database,
+  logs, metrics, audit records, or any API response. Link/sync
+  errors are generic; upstream codes, tokens, and other roles'
+  identifiers never reach storage or responses. Disconnect deletes
+  the secret file.
 - **Audit trail (M8 record):** every finance mutation (accounts,
   transactions, transfers, categories, category groups, payees —
   create/update/archive/void) appends a payload-free audit row inside
