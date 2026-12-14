@@ -26,7 +26,7 @@ import {
   formatScaledDiff,
   type MetricKind,
 } from './metrics';
-import { countPoints, latestPoint, previousPointOverall } from './series';
+import { countPoints, latestPoint, previousPointOverall, sortEventsNewestFirst } from './series';
 
 /**
  * Shared health data provider (redesign task 04, D6b).
@@ -187,7 +187,7 @@ export function useHealthData({
         }
         if (weightRes.status === 'fulfilled') setWeightSeries(weightRes.value);
         if (eventsRes.status === 'fulfilled') {
-          setEvents(eventsRes.value.events);
+          setEvents(sortEventsNewestFirst(eventsRes.value.events));
           setEventsNextCursor(eventsRes.value.nextCursor);
         }
         const hardFailure = weightRes.status === 'rejected' || eventsRes.status === 'rejected';
@@ -270,7 +270,7 @@ export function useHealthData({
       const res = await fetchMeasurementEvents({ limit: 20, cursor: eventsNextCursor });
       setEvents((prev) => {
         const seen = new Set(prev.map((e) => e.eventId));
-        return [...prev, ...res.events.filter((e) => !seen.has(e.eventId))];
+        return sortEventsNewestFirst([...prev, ...res.events.filter((e) => !seen.has(e.eventId))]);
       });
       setEventsNextCursor(res.nextCursor);
     } catch (e) {

@@ -5,8 +5,38 @@
  * single bucket, and ranges are anchored to the latest measurement
  * (not to today) so a stale series does not render as an empty chart.
  */
-import type { MetricSeries, SeriesBucket, SeriesPoint } from './api';
+import type { MeasurementEventSummary, MetricSeries, SeriesBucket, SeriesPoint } from './api';
 import { parseInstant } from './time';
+
+/**
+ * Newest-first ordering for event lists, mirroring the server
+ * contract (measured_at_utc DESC, NULL-UTC last by ingested_at
+ * DESC, eventId ASC tie-break). Applied client-side as a guarantee
+ * so merged/appended pages can never render oldest-first.
+ */
+export function compareEventsNewestFirst(
+  a: MeasurementEventSummary,
+  b: MeasurementEventSummary,
+): number {
+  const at = parseInstant(a.measuredAtUtc);
+  const bt = parseInstant(b.measuredAtUtc);
+  if (at && bt) {
+    if (at.getTime() !== bt.getTime()) return bt.getTime() - at.getTime();
+  } else if (at && !bt) {
+    return -1;
+  } else if (!at && bt) {
+    return 1;
+  } else {
+    const ai = parseInstant(a.ingestedAt)?.getTime() ?? 0;
+    const bi = parseInstant(b.ingestedAt)?.getTime() ?? 0;
+    if (ai !== bi) return bi - ai;
+  }
+  return a.eventId < b.eventId ? -1 : a.eventId > b.eventId ? 1 : 0;
+}
+
+export function sortEventsNewestFirst<T extends MeasurementEventSummary>(events: T[]): T[] {
+  return [...events].sort(compareEventsNewestFirst);
+}
 
 /** Lines break across gaps longer than this instead of implying continuity. */
 export const MAX_GAP_MS = 90 * 24 * 60 * 60 * 1000;

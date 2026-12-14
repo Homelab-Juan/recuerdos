@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MetricSeries, SeriesBucket } from './api';
+import type { MeasurementEventSummary, MetricSeries, SeriesBucket } from './api';
 import {
   countPoints,
   latestPoint,
@@ -7,6 +7,7 @@ import {
   previousInBucket,
   previousPointOverall,
   segmentByGap,
+  sortEventsNewestFirst,
   type TimedPoint,
 } from './series';
 
@@ -100,5 +101,38 @@ describe('series fixtures shape', () => {
     expect(countPoints(series)).toBe(3);
     expect(countPoints(null)).toBe(0);
     expect(countPoints(undefined)).toBe(0);
+  });
+});
+
+describe('event ordering (newest first)', () => {
+  const ev = (
+    eventId: string,
+    measuredAtUtc: string | null,
+    ingestedAt: string,
+  ): MeasurementEventSummary =>
+    ({
+      eventId,
+      measuredAtUtc,
+      ingestedAt,
+      measuredLocal: null,
+      measuredTimezone: null,
+      measuredOffsetSeconds: null,
+      timeBasis: 'instant_reported',
+      derivationStatus: 'none_known',
+      contractVersion: '1.0',
+      provenanceEpoch: 'cloud',
+      deviceClassReported: null,
+      values: [],
+    }) as MeasurementEventSummary;
+
+  it('sorts by measured time descending, NULL-UTC last by ingest time', () => {
+    const input = [
+      ev('a', '2026-01-10T07:00:00Z', '2026-01-10T08:00:00Z'),
+      ev('b', null, '2026-03-01T08:00:00Z'),
+      ev('c', '2026-02-01T07:00:00Z', '2026-02-01T08:00:00Z'),
+      ev('d', null, '2026-01-15T08:00:00Z'),
+    ];
+    expect(sortEventsNewestFirst(input).map((e) => e.eventId)).toEqual(['c', 'a', 'b', 'd']);
+    expect(input.map((e) => e.eventId)).toEqual(['a', 'b', 'c', 'd']);
   });
 });

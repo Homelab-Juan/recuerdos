@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Button,
   Card,
   Group,
   Loader,
   SegmentedControl,
+  Select,
   SimpleGrid,
   Stack,
   Text,
@@ -12,10 +12,9 @@ import {
 } from '@mantine/core';
 import { t } from '../../copy/en';
 import type { MetricSeries } from '../api';
-import { useHealthDataContext } from '../HealthDataProvider';
+import { ALL_KINDS, useHealthDataContext } from '../HealthDataProvider';
 import {
   METRIC_REGISTRY,
-  PROMINENT_COMPOSITION,
   formatMetricScaled,
   formatScaledDiff,
   type MetricKind,
@@ -30,9 +29,10 @@ import {
 import { TrendChart } from '../TrendChart';
 
 /**
- * Health Trends page (redesign task 16): metric chips (Weight +
- * prominent composition metrics that actually have a series — A9:
- * absent metrics are absent, never placeholdered), the existing
+ * Health Trends page (redesign task 16): metric dropdown over
+ * every kind that actually has a series (Weight first, then all
+ * composition kinds with data — A9: absent metrics are absent,
+ * never placeholdered), the existing
  * range switch (30d/90d/1y/All anchored at the latest measurement),
  * the large chart (same `trend` testid prefix as the former panel
  * card), the recorded-measurements/gap note and sparse/empty
@@ -58,11 +58,11 @@ export function HealthTrendsPage() {
     void refresh();
   }, [refresh]);
 
-  const chipKinds = useMemo<MetricKind[]>(() => {
+  const metricKinds = useMemo<MetricKind[]>(() => {
     const kinds: MetricKind[] = [];
     if (weightSeries && countPoints(weightSeries) > 0) kinds.push('weight');
-    for (const kind of PROMINENT_COMPOSITION) {
-      if (compKindsWithData.includes(kind)) kinds.push(kind);
+    for (const kind of ALL_KINDS) {
+      if (kind !== 'weight' && compKindsWithData.includes(kind)) kinds.push(kind);
     }
     return kinds;
   }, [weightSeries, compKindsWithData]);
@@ -119,30 +119,19 @@ export function HealthTrendsPage() {
       </Stack>
 
       <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
-        <Group gap="xs" wrap="wrap" aria-label={t('health.weightTrend')}>
-          {chipKinds.map((kind) => {
-            const active = effectiveTrendKind === kind;
-            return (
-              <Button
-                key={kind}
-                size="sm"
-                radius="xl"
-                variant="light"
-                aria-pressed={active}
-                data-testid={`health-trend-chip-${kind}`}
-                onClick={() => setTrendKind(kind)}
-                style={{
-                  backgroundColor: active ? 'var(--rz-surface-2)' : 'transparent',
-                  color: active ? 'var(--rz-text)' : 'var(--rz-text-soft)',
-                  border: `1px solid ${active ? 'var(--rz-accent)' : 'var(--rz-border)'}`,
-                  fontWeight: active ? 600 : 500,
-                }}
-              >
-                {METRIC_REGISTRY[kind].label}
-              </Button>
-            );
-          })}
-        </Group>
+        <Select
+          aria-label={t('health.weightTrend')}
+          data-testid="health-trend-metric-select"
+          data={metricKinds.map((kind) => ({ value: kind, label: METRIC_REGISTRY[kind].label }))}
+          value={metricKinds.includes(effectiveTrendKind) ? effectiveTrendKind : null}
+          placeholder={METRIC_REGISTRY.weight.label}
+          onChange={(v) => {
+            if (v) setTrendKind(v as MetricKind);
+          }}
+          allowDeselect={false}
+          maw={240}
+          miw={180}
+        />
         <SegmentedControl
           aria-label="Trend period"
           data-testid="health-trend-range"
