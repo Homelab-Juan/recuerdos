@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 
 	"recuerdos/internal/identity"
 )
@@ -518,6 +519,7 @@ func (s *Service) ensureOccurrencesTx(ctx context.Context, ex executor, p *ident
 		return nil, err
 	}
 	var target int
+	startSeq := 1
 	if c.Kind == CommitmentInstallment {
 		if c.TotalInstallments != nil {
 			target = *c.TotalInstallments
@@ -530,9 +532,14 @@ func (s *Service) ensureOccurrencesTx(ctx context.Context, ex executor, p *ident
 			}
 		}
 		target = nominalOnOrBefore(first, c.Frequency, limit)
-	}
-	if target > maxOccurrenceSteps {
-		target = maxOccurrenceSteps
+		// Bound materialized rows, not the sequence arithmetic: only
+		// sequences from ~400 days ago enter the stored schedule, so
+		// a long-lived weekly commitment anchored years ago still
+		// generates its current/future occurrences (review M12.7 #6).
+		startSeq = firstSequenceOnOrAfter(first, c.Frequency, todayT.AddDate(0, 0, -400))
+		if startSeq > target {
+			startSeq = target + 1
+		}
 	}
 	existing, err := s.store.listOccurrencesForCommitment(ctx, ex, p.HouseholdID, c.ID)
 	if err != nil {
@@ -544,12 +551,23 @@ func (s *Service) ensureOccurrencesTx(ctx context.Context, ex executor, p *ident
 	}
 	now := s.now()
 	generate := c.Status == CommitmentActive
-	for seq := 1; seq <= target; seq++ {
+	for seq := startSeq; seq <= target; seq++ {
 		nominalT := NominalDateForSequence(first, c.Frequency, seq)
 		nominal := FormatCalendarDate(nominalT)
 		adjustedT := AdjustWeekend(nominalT, c.WeekendPolicy)
 		if o, ok := bySeq[seq]; ok {
-			if !generate || occurrenceResolved(o) || !occurrenceMutable(o, today) {
+			// Schedule-cancelled rows (plan shrunk / end moved in)
+			// revive when the schedule grows back over them;
+			// explicit owner cancellations stay permanent.
+			revived := false
+			if occurrenceResolved(o) {
+				if !(generate && o.Status == OccurrenceCancelled && o.ScheduleCancelled) {
+					continue
+				}
+				o.Status = OccurrenceUpcoming
+				o.ScheduleCancelled = false
+				revived = true
+			} else if !generate || !occurrenceMutable(o, today) {
 				continue
 			}
 			// Amount/account snapshots follow the commitment unless
@@ -560,7 +578,8 @@ func (s *Service) ensureOccurrencesTx(ctx context.Context, ex executor, p *ident
 			// revisions (that would conflict with user edits).
 			adjustedStr := FormatCalendarDate(adjustedT)
 			effective := EffectiveDate(adjustedT, o.DateOverride)
-			changed := o.NominalDueDate != nominal ||
+			changed := revived ||
+				o.NominalDueDate != nominal ||
 				o.PolicyAdjustedDate != adjustedStr ||
 				o.WeekendPolicy != c.WeekendPolicy ||
 				o.EffectiveDueDate != effective ||
@@ -610,10 +629,11 @@ func (s *Service) ensureOccurrencesTx(ctx context.Context, ex executor, p *ident
 	// Sequences beyond a shrunken schedule: cancel mutable ones;
 	// resolved/past history is preserved verbatim.
 	for seq, o := range bySeq {
-		if seq <= target || occurrenceResolved(o) || !occurrenceMutable(o, today) {
+		if seq <= target || seq < startSeq || occurrenceResolved(o) || !occurrenceMutable(o, today) {
 			continue
 		}
 		o.Status = OccurrenceCancelled
+		o.ScheduleCancelled = true
 		if _, err := s.updateOccurrence(ctx, ex, o, p); err != nil {
 			return nil, err
 		}
@@ -622,10 +642,12 @@ func (s *Service) ensureOccurrencesTx(ctx context.Context, ex executor, p *ident
 	// Installment completion / recurring end completion: derived
 	// from every scheduled occurrence being resolved, stored once.
 	if c.Status == CommitmentActive && target > 0 {
-		allResolved := true
-		for seq := 1; seq <= target; seq++ {
-			o, ok := bySeq[seq]
-			if !ok || !occurrenceResolved(o) {
+		// Every stored occurrence must be resolved — including
+		// preserved past occurrences beyond a shrunken target,
+		// which are still owed money (review M12.7 #4).
+		allResolved := len(bySeq) > 0
+		for _, o := range bySeq {
+			if !occurrenceResolved(o) {
 				allResolved = false
 				break
 			}
@@ -697,8 +719,8 @@ func (s *Service) maybeCompleteCommitment(ctx context.Context, ex executor, p *i
 		return nil
 	}
 	for _, o := range occs {
-		if o.SequenceNo <= *c.TotalInstallments && !occurrenceResolved(o) {
-			return nil
+		if !occurrenceResolved(o) {
+			return nil // includes preserved past-due rows beyond the total
 		}
 	}
 	updated := c
@@ -741,6 +763,11 @@ func (s *Service) annotateOccurrence(ctx context.Context, ex executor, p *identi
 		} else {
 			pa, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, acctID)
 			switch {
+			case err == nil && pa.IsCredit():
+				// A credit account is never a funding account
+				// (defensive: legacy/corrupt rows annotate as
+				// unassigned instead of vanishing from forecasts).
+				reasons = append(reasons, "unassigned_account")
 			case err == nil && pa.ArchivedAt == nil:
 				o.PaymentAccountAssigned = true
 				o.PaymentAccountVisible = true
@@ -1068,7 +1095,12 @@ func (s *Service) LinkOccurrenceTransaction(ctx context.Context, p *identity.Pri
 	if err != nil {
 		return Occurrence{}, false, validationf("transactionId is unknown")
 	}
-	if ttx.VoidedAt != nil || ttx.Type != TxnExpense || ttx.AmountMinor >= 0 {
+	// The actual payment is normally an expense; a negative
+	// transfer leg is also accepted so a commitment that models a
+	// card payment can reconcile against its settlement transfer
+	// (the forecast still counts the M11 statement itself — do not
+	// model statement payments as commitments, ADR 0018).
+	if ttx.VoidedAt != nil || (ttx.Type != TxnExpense && ttx.Type != TxnTransferLeg) || ttx.AmountMinor >= 0 {
 		return Occurrence{}, false, validationf("transactionId must be a non-voided expense (money out)")
 	}
 	if ttx.CurrencyCode != o.CurrencyCode {
@@ -1091,7 +1123,13 @@ func (s *Service) LinkOccurrenceTransaction(ctx context.Context, p *identity.Pri
 	o.ReconciledAt = &now
 	if effAcct == "" {
 		// Adopt the actual payment's account as this occurrence's
-		// funding override so history records where it was paid from.
+		// funding override so history records where it was paid
+		// from. It must be an eligible asset funding account —
+		// never a credit account (review M12.7 #2).
+		pa, err := s.store.accountByID(ctx, tx, p.HouseholdID, p.UserID, ttx.AccountID)
+		if err != nil || pa.IsCredit() || pa.ArchivedAt != nil {
+			return Occurrence{}, false, validationf("transaction account is not an eligible funding account")
+		}
 		o.PaymentAccountOverrideID = ttx.AccountID
 	}
 	updated, err := s.updateOccurrenceRevisionChecked(ctx, tx, o, expectedRevision, p)
@@ -1169,6 +1207,44 @@ func (s *Service) UnlinkOccurrenceTransaction(ctx context.Context, p *identity.P
 	return updated, nil
 }
 
+// unlinkOccurrencesForTransactionTx un-reconciles any occurrence
+// linked to a transaction that is being voided or changed out of
+// expense shape, and reopens a completed commitment whose paid
+// evidence disappeared — otherwise the obligation would silently
+// leave the forecast (review M12.7 #1). Runs inside the caller's tx.
+func (s *Service) unlinkOccurrencesForTransactionTx(ctx context.Context, ex executor, p *identity.Principal, transactionID string, now time.Time) error {
+	o, found, err := s.store.occurrenceForTransaction(ctx, ex, p.HouseholdID, transactionID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.store.unlinkOccurrencesForTransaction(ctx, ex, p.HouseholdID, transactionID, p.UserID, now); err != nil {
+		return err
+	}
+	if !found {
+		return nil
+	}
+	c, err := s.store.commitmentByIDAny(ctx, ex, p.HouseholdID, o.CommitmentID)
+	if err != nil {
+		return err
+	}
+	if c.Status != CommitmentCompleted {
+		return nil
+	}
+	c.Status = CommitmentActive
+	if _, err := s.store.updateCommitmentRow(ctx, ex, c, c.Revision, p.UserID, now); err != nil {
+		// A racing edit bumped the revision; retry once against the
+		// freshly read row, then leave reopening to the next pass if
+		// it still conflicts (never fail the void over it).
+		cur, rerr := s.store.commitmentByIDAny(ctx, ex, p.HouseholdID, c.ID)
+		if rerr != nil || cur.Status != CommitmentCompleted {
+			return nil
+		}
+		cur.Status = CommitmentActive
+		_, _ = s.store.updateCommitmentRow(ctx, ex, cur, cur.Revision, p.UserID, now)
+	}
+	return nil
+}
+
 // suggestions ranks visible, unlinked expense transactions against
 // an occurrence: funding-account match, amount closeness, date
 // proximity, description/category affinity. It only ever proposes.
@@ -1187,7 +1263,8 @@ func (s *Service) suggestions(ctx context.Context, p *identity.Principal, o Occu
 	nameLower := strings.ToLower(c.Name)
 	out := []TxnSuggestion{}
 	for _, ttx := range page {
-		if ttx.VoidedAt != nil || ttx.Type != TxnExpense || ttx.AmountMinor >= 0 || ttx.CurrencyCode != o.CurrencyCode {
+		isMoneyOut := ttx.Type == TxnExpense || (ttx.Type == TxnTransferLeg && ttx.AmountMinor < 0)
+		if ttx.VoidedAt != nil || !isMoneyOut || ttx.AmountMinor >= 0 || ttx.CurrencyCode != o.CurrencyCode {
 			continue
 		}
 		if _, linked, err := s.store.occurrenceForTransaction(ctx, s.db, p.HouseholdID, ttx.ID); err != nil {

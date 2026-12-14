@@ -116,10 +116,17 @@ func (s *Service) Forecast(ctx context.Context, p *identity.Principal, from, to 
 	itemsByAccount := map[string][]ForecastItem{}
 	var unassigned []ForecastItem
 
+	todayStr := FormatCalendarDate(todayT)
 	for i := range occs {
 		o := occs[i]
 		if o.Status != OccurrenceUpcoming {
 			continue // paid (already in balances), skipped, cancelled
+		}
+		// Window: overdue obligations (due before today) always
+		// remain owed; non-overdue items due before a future `from`
+		// are outside the requested horizon (review M12.7 #8).
+		if o.EffectiveDueDate >= todayStr && o.EffectiveDueDate < from {
+			continue
 		}
 		c := commitByID[o.CommitmentID]
 		if err := s.annotateOccurrence(ctx, s.db, p, &o, c); err != nil {
@@ -184,6 +191,9 @@ func (s *Service) Forecast(ctx context.Context, p *identity.Principal, from, to 
 		if remaining <= 0 || st.ScheduledPaymentDate > to {
 			continue
 		}
+		if st.ScheduledPaymentDate >= todayStr && st.ScheduledPaymentDate < from {
+			continue
+		}
 		stAnn := st
 		if err := s.annotateStatement(ctx, s.db, p, &stAnn); err != nil {
 			return Forecast{}, err
@@ -235,7 +245,9 @@ func (s *Service) Forecast(ctx context.Context, p *identity.Principal, from, to 
 	// Obligations on one account consume cash in due-date order so
 	// two commitments can never independently claim the same funds.
 	var allItems []ForecastItem
+	processedAccts := map[string]bool{}
 	for _, ac := range assetAccounts {
+		processedAccts[ac.ID] = true
 		items := itemsByAccount[ac.ID]
 		sortForecastItems(items)
 		fa := ForecastAccount{
@@ -277,8 +289,25 @@ func (s *Service) Forecast(ctx context.Context, p *identity.Principal, from, to 
 		}
 		fc.Accounts = append(fc.Accounts, fa)
 	}
-	// Accounts with obligations but no asset account row are
-	// impossible above (assignments only target visible assets).
+	// Defensive sweep (review M12.7 #2): an item assigned to an
+	// account that is not a visible asset account (e.g. a corrupt
+	// credit-account funding reference) must surface as unassigned
+	// + incomplete — never silently vanish from the projection.
+	for acctID, items := range itemsByAccount {
+		if processedAccts[acctID] {
+			continue
+		}
+		for _, it := range items {
+			it.Coverage = CoverageUnassigned
+			it.PaymentAccountID = ""
+			it.PaymentAccountName = ""
+			it.PaymentAccountVisible = false
+			unassigned = append(unassigned, it)
+			fc.UnassignedCount++
+			fc.Complete = false
+			ensureCurr(it.CurrencyCode).complete = false
+		}
+	}
 
 	sortForecastItems(unassigned)
 	fc.Unassigned = unassigned

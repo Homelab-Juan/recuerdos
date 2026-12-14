@@ -59,6 +59,9 @@ finance-e2e: ## M7 finance e2e: CLI bootstrap + serve (APP_ENV=test), then Playw
 credit-e2e: ## M11 credit e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright credit spec
 	./web/e2e/run-credit-e2e.sh
 
+commitments-e2e: ## M12 commitments e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright commitments spec
+	./web/e2e/run-commitments-e2e.sh
+
 offline-finance-e2e: ## M9 offline finance e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright offline spec
 	./web/e2e/run-offline-finance-e2e.sh
 

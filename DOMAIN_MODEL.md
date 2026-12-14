@@ -260,6 +260,45 @@ balance minus earlier visible same-account obligations; the payment
 account's identity/balance and the settlement association are exposed
 only to principals who can see that account.
 
+### 4.7a Financial commitments & cash-flow forecast — *Implemented (M12, ADR 0018)*
+`Commitment { id, household_id, kind (recurring | installment), name,
+description, category_id?, currency_code, visibility + owner (server-
+derived, like accounts), default_payment_account_id? (asset account,
+DTO-gated by viewer visibility), amount_mode (fixed | variable),
+default_amount_minor? (>0; null = unknown), frequency (weekly |
+biweekly | monthly | bimonthly | quarterly | semiannual | annually),
+first_due_date (nominal anchor), end_date? (recurring), 
+total_installments? (installment, 1–600), weekend_policy (keep |
+next_working_day), status (active | inactive | completed | cancelled),
+audit fields, revision }` in `finance_commitments` (migration 00010).
+`Occurrence { id (deterministic per commitment+sequence), commitment_id,
+sequence_no, nominal_due_date, policy_adjusted_date, date_override?,
+effective_due_date, weekend_policy (snapshot),
+expected_amount_minor? (generation snapshot; null = unknown),
+expected_amount_override?, currency_code,
+default_payment_account_id? (snapshot), payment_account_override_id?,
+status (upcoming | paid | skipped | cancelled), schedule_cancelled
+(migration 00011: revivable shrink-cancels vs permanent explicit
+cancels), linked_transaction_id? (partial-unique), reconciled_at?,
+audit fields, revision }` in `finance_commitment_occurrences`, unique
+per (household, commitment, sequence). Effective amount =
+override ?? snapshot (null = unknown, never zero); effective account =
+override ?? snapshot. Dates are calendar dates (UTC whole-day math):
+month frequencies preserve the anchor day-of-month clamped per month;
+`next_working_day` moves Sat +2 / Sun +1. Generation is deterministic
+and bounded (installments: exactly N; recurring: nominal dates from
+~400 days ago to today+12mo), reconciled on reads/mutations;
+schedule edits rewrite only mutable (unresolved, not past-due)
+occurrences and preserve overrides, paid/skipped/cancelled and
+past-due history. Linking reconciles an existing visible money-out
+transaction (expense or negative transfer leg) explicitly — expected
+amount frozen, actual derived from the transaction; commitments never
+create transactions. The forecast (ADR 0018 D7) projects derived cash
+minus remaining obligations (occurrences + M11 statement remainders)
+per visible account in due order, per currency, with `complete=false`
+whenever amounts are unknown or funding is unassigned/invisible.
+No loan principal, APR or amortization exists anywhere in this model.
+
 ### 4.8 Attachments
 `Attachment { id, household_id, transaction_id, visibility (inherited),
 file_name, mime_type, size_bytes, sha256, storage_ref, uploaded_by/at }`.

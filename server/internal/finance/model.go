@@ -587,6 +587,7 @@ type Occurrence struct {
 	DefaultPaymentAccountID string // snapshot at generation (internal)
 	PaymentAccountOverrideID string // "" when none (internal)
 	Status                  string // upcoming | paid | skipped | cancelled
+	ScheduleCancelled       bool   // cancelled by schedule reconciliation (revivable); explicit owner cancels are permanent
 	LinkedTransactionID     string // "" until reconciled
 	ReconciledAt            *time.Time
 	CreatedBy               string

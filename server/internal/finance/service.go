@@ -842,7 +842,7 @@ func (s *Service) UpdateTransaction(ctx context.Context, p *identity.Principal, 
 	// M12: a linked actual payment that stops being an expense
 	// can no longer evidence a paid occurrence.
 	if next.Type != TxnExpense || next.AmountMinor >= 0 {
-		if _, err := s.store.unlinkOccurrencesForTransaction(ctx, tx, p.HouseholdID, id, p.UserID, next.UpdatedAt); err != nil {
+		if err := s.unlinkOccurrencesForTransactionTx(ctx, tx, p, id, next.UpdatedAt); err != nil {
 			return Transaction{}, false, err
 		}
 	}
@@ -967,6 +967,13 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 				return Transaction{}, false, err
 			}
 		}
+		// M12: a commitment occurrence may be reconciled against
+		// either leg; voiding the transfer un-reconciles it.
+		for _, legID := range []string{thisLeg.ID, otherLeg.ID} {
+			if err := s.unlinkOccurrencesForTransactionTx(ctx, tx, p, legID, now); err != nil {
+				return Transaction{}, false, err
+			}
+		}
 		if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.void", idempotencyKey, fp, id, now); err != nil {
 			return Transaction{}, false, err
 		}
@@ -996,7 +1003,7 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 	}
 	// M12: voiding the actual payment un-reconciles its occurrence
 	// (a paid occurrence must always have a valid linked transaction).
-	if _, err := s.store.unlinkOccurrencesForTransaction(ctx, tx, p.HouseholdID, id, p.UserID, now); err != nil {
+	if err := s.unlinkOccurrencesForTransactionTx(ctx, tx, p, id, now); err != nil {
 		return Transaction{}, false, err
 	}
 	if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.void", idempotencyKey, fp, id, now); err != nil {

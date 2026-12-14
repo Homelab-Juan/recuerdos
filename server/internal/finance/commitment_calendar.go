@@ -101,17 +101,31 @@ func commitmentHorizonEnd(today time.Time) time.Time {
 
 const maxOccurrenceSteps = 600
 
-// sequenceRange returns the 1-based sequence numbers whose nominal
-// dates fall in [firstDue, limit] for the frequency, bounded by
-// maxOccurrenceSteps. For installments limit is the last nominal
-// date (total-steps bound applies instead); see generateOccurrences.
+// nominalOnOrBefore returns how many nominal sequences (from 1)
+// fall on or before limit, without a row-count cap: a weekly
+// commitment anchored years ago legitimately has a large sequence
+// number today. Generation bounds the ROWS it materializes (see
+// ensureOccurrencesTx), never the arithmetic. The iteration cap
+// only guards pathological anchors; dates are validated to real
+// calendar years by the parser.
 func nominalOnOrBefore(firstDue time.Time, freq string, limit time.Time) int {
 	n := 0
-	for seq := 1; seq <= maxOccurrenceSteps; seq++ {
+	for seq := 1; seq <= 500000; seq++ {
 		if NominalDateForSequence(firstDue, freq, seq).After(limit) {
 			break
 		}
 		n = seq
 	}
 	return n
+}
+
+// firstSequenceOnOrAfter returns the first 1-based sequence whose
+// nominal date is on or after `from` (generation lower bound).
+func firstSequenceOnOrAfter(firstDue time.Time, freq string, from time.Time) int {
+	for seq := 1; seq <= 500000; seq++ {
+		if !NominalDateForSequence(firstDue, freq, seq).Before(from) {
+			return seq
+		}
+	}
+	return 500000
 }

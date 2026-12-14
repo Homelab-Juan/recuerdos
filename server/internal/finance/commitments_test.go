@@ -798,6 +798,222 @@ func TestCommitmentValidationRejectsBadConfigs(t *testing.T) {
 	}
 }
 
+// --- Independent-review regression tests (M12.7) ---
+
+func TestVoidLinkedPaymentReopensCompletedInstallment(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	setClock(w, "2026-12-01")
+	acct := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Main", Type: AccountChecking, Visibility: VisibilityShared, OpeningBalanceMinor: 100000})
+	c := mustCommitment(t, w, w.alice, installmentInput("One-shot plan", acct.ID, 10000, 1))
+	o1 := occOf(t, w, w.alice, c.ID, 1)
+	tx := expense(t, w, w.alice, acct.ID, 10000, "2026-12-20", "One-shot plan")
+	if _, _, err := w.svc.LinkOccurrenceTransaction(ctx, w.alice, o1.ID, tx.ID, "reopen-link", o1.Revision); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.svc.GetCommitment(ctx, w.alice, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != CommitmentCompleted {
+		t.Fatalf("expected completed, got %s", got.Status)
+	}
+	// Void the only payment evidence: the obligation must come back
+	// everywhere, not vanish from the forecast.
+	cur, err := w.svc.GetTransaction(ctx, w.alice, tx.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.svc.VoidTransaction(ctx, w.alice, tx.ID, cur.Revision, "reopen-void"); err != nil {
+		t.Fatal(err)
+	}
+	o1After := occOf(t, w, w.alice, c.ID, 1)
+	if o1After.Status != OccurrenceUpcoming {
+		t.Fatalf("voided linked occurrence must reopen: %+v", o1After)
+	}
+	got, err = w.svc.GetCommitment(ctx, w.alice, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != CommitmentActive {
+		t.Fatalf("completed plan must reopen when its payment is voided, got %s", got.Status)
+	}
+	fc, err := w.svc.Forecast(ctx, w.alice, "2026-12-01", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fc.ObligationsMinor != 10000 {
+		t.Fatalf("reopened obligation missing from forecast: %+v", fc)
+	}
+}
+
+func TestScheduleShrinkRevivesButExplicitCancelIsPermanent(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	setClock(w, "2026-12-01")
+	acct := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Main", Type: AccountChecking, Visibility: VisibilityShared, OpeningBalanceMinor: 100000})
+	c := mustCommitment(t, w, w.alice, installmentInput("Revive plan", acct.ID, 10000, 3))
+
+	setTotal := func(total int) {
+		t.Helper()
+		cur, err := w.svc.GetCommitment(ctx, w.alice, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.svc.UpdateCommitment(ctx, w.alice, c.ID, UpdateCommitmentInput{
+			TotalInstallments: intp(total), ExpectedRevision: cur.Revision,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setTotal(2)
+	if o3 := occOf(t, w, w.alice, c.ID, 3); o3.Status != OccurrenceCancelled || !o3.ScheduleCancelled {
+		t.Fatalf("shrunk occurrence must be schedule-cancelled: %+v", o3)
+	}
+	setTotal(3)
+	o3 := occOf(t, w, w.alice, c.ID, 3)
+	if o3.Status != OccurrenceUpcoming || o3.ScheduleCancelled {
+		t.Fatalf("regrown schedule must revive schedule-cancelled occurrence: %+v", o3)
+	}
+	// Explicit owner cancel is permanent history.
+	if _, err := w.svc.ResolveOccurrence(ctx, w.alice, o3.ID, "cancel", o3.Revision); err != nil {
+		t.Fatal(err)
+	}
+	setTotal(2)
+	setTotal(3)
+	o3 = occOf(t, w, w.alice, c.ID, 3)
+	if o3.Status != OccurrenceCancelled || o3.ScheduleCancelled {
+		t.Fatalf("explicit cancel must survive shrink/regrow: %+v", o3)
+	}
+}
+
+func TestLinkRejectsCreditAccountAdoptionAndAllowsTransferLeg(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	setClock(w, "2026-12-01")
+	pay := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Pay", Type: AccountChecking, Visibility: VisibilityShared, OpeningBalanceMinor: 100000})
+	card := mustCredit(t, w, w.alice, creditInput("CardX", pay.ID))
+
+	// Unassigned occurrence + expense recorded on the credit card:
+	// adopting the card as funding account must be rejected.
+	noAcct := recurringInput("No account bill", "", 5000)
+	nc := mustCommitment(t, w, w.alice, noAcct)
+	no1 := occOf(t, w, w.alice, nc.ID, 1)
+	cardExpense := expense(t, w, w.alice, card.ID, 5000, "2026-12-05", "Card purchase")
+	if _, _, err := w.svc.LinkOccurrenceTransaction(ctx, w.alice, no1.ID, cardExpense.ID, "link-card-adopt", no1.Revision); err == nil {
+		t.Fatal("adopting a credit account as funding account must be rejected")
+	}
+
+	// A commitment modeling a card payment reconciles against the
+	// settlement transfer's from-leg (money out of the funding acct).
+	cc := mustCommitment(t, w, w.alice, recurringInput("Card payment", pay.ID, 5000))
+	co1 := occOf(t, w, w.alice, cc.ID, 1)
+	tr, _, err := w.svc.CreateTransfer(ctx, w.alice, CreateTransferInput{
+		FromAccountID: pay.ID, ToAccountID: card.ID, AmountMinor: 5000,
+		TransactionDate: "2026-12-05", Description: "card payment",
+		IdempotencyKey: "xfer-cardpay",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.FromTransaction == nil {
+		t.Fatal("transfer projection missing from-leg")
+	}
+	linked, _, err := w.svc.LinkOccurrenceTransaction(ctx, w.alice, co1.ID, tr.FromTransaction.ID, "link-xfer", co1.Revision)
+	if err != nil {
+		t.Fatalf("transfer-leg link: %v", err)
+	}
+	if linked.Status != OccurrencePaid || linked.ActualAmountMinor == nil || *linked.ActualAmountMinor != 5000 {
+		t.Fatalf("transfer-linked occurrence: %+v", linked)
+	}
+	// Voiding the transfer un-reconciles and reopens it.
+	cur, err := w.svc.GetTransaction(ctx, w.alice, tr.FromTransaction.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.svc.VoidTransaction(ctx, w.alice, tr.FromTransaction.ID, cur.Revision, "void-xfer"); err != nil {
+		t.Fatal(err)
+	}
+	co1After := occOf(t, w, w.alice, cc.ID, 1)
+	if co1After.Status != OccurrenceUpcoming {
+		t.Fatalf("voided transfer must un-reconcile occurrence: %+v", co1After)
+	}
+}
+
+func TestCompletionBlockedByPreservedPastOccurrenceBeyondTarget(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	setClock(w, "2026-10-01")
+	acct := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Main", Type: AccountChecking, Visibility: VisibilityShared, OpeningBalanceMinor: 100000})
+	in := installmentInput("Past preservation plan", acct.ID, 10000, 3)
+	in.FirstDueDate = "2026-10-10"
+	c := mustCommitment(t, w, w.alice, in)
+	o1 := occOf(t, w, w.alice, c.ID, 1)
+	o2 := occOf(t, w, w.alice, c.ID, 2)
+	tx1 := expense(t, w, w.alice, acct.ID, 10000, "2026-10-10", "plan 1")
+	if _, _, err := w.svc.LinkOccurrenceTransaction(ctx, w.alice, o1.ID, tx1.ID, "past-link1", o1.Revision); err != nil {
+		t.Fatal(err)
+	}
+	tx2 := expense(t, w, w.alice, acct.ID, 10000, "2026-11-10", "plan 2")
+	if _, _, err := w.svc.LinkOccurrenceTransaction(ctx, w.alice, o2.ID, tx2.ID, "past-link2", o2.Revision); err != nil {
+		t.Fatal(err)
+	}
+	// Occurrence 3 (Jan 10) is now past-due and unpaid; shrinking the
+	// total to 2 preserves it (past rows are historical) — the plan
+	// must NOT complete and the €100 must stay in the forecast.
+	setClock(w, "2027-02-01")
+	cur, err := w.svc.GetCommitment(ctx, w.alice, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.UpdateCommitment(ctx, w.alice, c.ID, UpdateCommitmentInput{
+		TotalInstallments: intp(2), ExpectedRevision: cur.Revision,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.svc.GetCommitment(ctx, w.alice, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status == CommitmentCompleted {
+		t.Fatal("plan completed while a preserved past occurrence is still owed")
+	}
+	fc, err := w.svc.Forecast(ctx, w.alice, "2027-02-01", "2027-02-28")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fc.ObligationsMinor != 10000 {
+		t.Fatalf("preserved past occurrence must reserve: %+v", fc)
+	}
+}
+
+func TestWeeklyBackdatedCommitmentStillGeneratesCurrentOccurrences(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	setClock(w, "2026-12-01")
+	acct := mustAccount(t, w, w.alice, CreateAccountInput{Name: "Main", Type: AccountChecking, Visibility: VisibilityShared, OpeningBalanceMinor: 100000})
+	in := recurringInput("Ancient weekly", acct.ID, 1000)
+	in.Frequency = FreqWeekly
+	in.FirstDueDate = "2015-01-05"
+	c := mustCommitment(t, w, w.alice, in)
+	occs, err := w.svc.ListOccurrences(ctx, w.alice, c.ID, "2026-11-01", "2027-01-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, o := range occs {
+		if o.NominalDueDate >= "2026-11-30" && o.Status == OccurrenceUpcoming {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("backdated weekly commitment produced no current occurrences: %d rows", len(occs))
+	}
+	if len(occs) > 200 {
+		t.Fatalf("generation not row-bounded: %d rows", len(occs))
+	}
+}
+
 func TestCommitmentOverdueDisplayAndHorizonBoundaries(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()

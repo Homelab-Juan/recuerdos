@@ -155,7 +155,7 @@ const occurrenceCols = `o.id, o.household_id, o.commitment_id, o.sequence_no,
 	o.nominal_due_date, o.policy_adjusted_date, o.date_override, o.effective_due_date,
 	o.weekend_policy, o.expected_amount_minor, o.expected_amount_override, o.currency_code,
 	COALESCE(o.default_payment_account_id, ''), COALESCE(o.payment_account_override_id, ''),
-	o.status, COALESCE(o.linked_transaction_id, ''), o.reconciled_at,
+	o.status, o.schedule_cancelled, COALESCE(o.linked_transaction_id, ''), o.reconciled_at,
 	o.created_by, o.updated_by, o.created_at, o.updated_at, o.revision`
 
 func scanOccurrence(row interface{ Scan(...any) error }) (Occurrence, error) {
@@ -164,12 +164,14 @@ func scanOccurrence(row interface{ Scan(...any) error }) (Occurrence, error) {
 	var expected, expectedOverride sql.NullInt64
 	var reconciled sql.NullString
 	var ca, ua string
+	var schedCancelled int64
 	err := row.Scan(&o.ID, &o.HouseholdID, &o.CommitmentID, &o.SequenceNo,
 		&o.NominalDueDate, &o.PolicyAdjustedDate, &dateOverride, &o.EffectiveDueDate,
 		&o.WeekendPolicy, &expected, &expectedOverride, &o.CurrencyCode,
 		&o.DefaultPaymentAccountID, &o.PaymentAccountOverrideID,
-		&o.Status, &o.LinkedTransactionID, &reconciled,
+		&o.Status, &schedCancelled, &o.LinkedTransactionID, &reconciled,
 		&o.CreatedBy, &o.UpdatedBy, &ca, &ua, &o.Revision)
+	o.ScheduleCancelled = schedCancelled != 0
 	if err != nil {
 		return Occurrence{}, err
 	}
@@ -265,13 +267,13 @@ func (s *Store) insertOccurrence(ctx context.Context, ex executor, o Occurrence)
 		INSERT INTO finance_commitment_occurrences (id, household_id, commitment_id, sequence_no,
 			nominal_due_date, policy_adjusted_date, date_override, effective_due_date, weekend_policy,
 			expected_amount_minor, expected_amount_override, currency_code,
-			default_payment_account_id, payment_account_override_id, status, linked_transaction_id,
+			default_payment_account_id, payment_account_override_id, status, schedule_cancelled, linked_transaction_id,
 			reconciled_at, created_by, updated_by, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		o.ID, o.HouseholdID, o.CommitmentID, o.SequenceNo,
 		o.NominalDueDate, o.PolicyAdjustedDate, ptrStr(o.DateOverride), o.EffectiveDueDate, o.WeekendPolicy,
 		nullInt64(o.ExpectedAmountMinor), nullInt64(o.ExpectedAmountOverride), o.CurrencyCode,
-		nullStr(o.DefaultPaymentAccountID), nullStr(o.PaymentAccountOverrideID), o.Status, nullStr(o.LinkedTransactionID),
+		nullStr(o.DefaultPaymentAccountID), nullStr(o.PaymentAccountOverrideID), o.Status, boolInt(o.ScheduleCancelled), nullStr(o.LinkedTransactionID),
 		optT(o.ReconciledAt), o.CreatedBy, o.UpdatedBy, fmtT(o.CreatedAt), fmtT(o.UpdatedAt), o.Revision)
 	return err
 }
@@ -283,12 +285,12 @@ func (s *Store) updateOccurrenceRow(ctx context.Context, ex executor, o Occurren
 			nominal_due_date = ?, policy_adjusted_date = ?, date_override = ?, effective_due_date = ?,
 			weekend_policy = ?, expected_amount_minor = ?, expected_amount_override = ?,
 			default_payment_account_id = ?, payment_account_override_id = ?, status = ?,
-			linked_transaction_id = ?, reconciled_at = ?,
+			schedule_cancelled = ?, linked_transaction_id = ?, reconciled_at = ?,
 			updated_by = ?, updated_at = ?, revision = revision + 1
 		WHERE id = ? AND household_id = ? AND revision = ?`,
 		o.NominalDueDate, o.PolicyAdjustedDate, ptrStr(o.DateOverride), o.EffectiveDueDate, o.WeekendPolicy,
 		nullInt64(o.ExpectedAmountMinor), nullInt64(o.ExpectedAmountOverride),
-		nullStr(o.DefaultPaymentAccountID), nullStr(o.PaymentAccountOverrideID), o.Status,
+		nullStr(o.DefaultPaymentAccountID), nullStr(o.PaymentAccountOverrideID), o.Status, boolInt(o.ScheduleCancelled),
 		nullStr(o.LinkedTransactionID), optT(o.ReconciledAt),
 		userID, fmtT(now),
 		o.ID, o.HouseholdID, expectedRevision)
