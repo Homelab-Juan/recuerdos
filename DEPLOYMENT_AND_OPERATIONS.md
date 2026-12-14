@@ -240,7 +240,10 @@ this repo's CI. Still **not** claimed:
   `argocd-apps-k8s` (`6d73501`) with the OkOK egress policy
   (`e4ca0a9`, shape-fixed `8318f28`, CIDR form `c0d9eb0`); Argo
   `Synced/Healthy`, pod on the new image, egress + login verified
-  live from the cluster.
+  live from the cluster. **2026-12-14 rollout `sha-c281de2`**
+  (health refresh-after-sync fix, `c281de24`; homelab pin
+  `1d1b517`): Argo `Synced/Healthy`, gateway serves the new bundle
+  (`index-DIfJR_g4.js`), login verified.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
