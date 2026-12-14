@@ -192,6 +192,7 @@ function TransactionsContent({
       <Group justify="space-between" align="flex-end" wrap="wrap">
         <Title order={1}>{t('nav.transactions')}</Title>
         <Button
+          visibleFrom="sm"
           leftSection={<Plus size={18} aria-hidden="true" />}
           data-testid="txn-add-btn"
           onClick={openCreate}

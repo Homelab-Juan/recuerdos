@@ -5,10 +5,12 @@ import { AppLink, useRoute } from './router';
 
 /**
  * Mobile bottom tab bar (redesign task 08, SPEC Shell): the domain
- * navbar's mobile form — fixed 68px bar (AppShell footer, hidden
- * ≥sm, height includes the safe-area inset in App.tsx) with four
- * registry items, Phosphor icon above an 11px label, active item in
- * the domain accent with `aria-current="page"` (via AppLink).
+ * navbar's mobile form — 68px bar (AppShell footer, hidden ≥sm;
+ * Mantine adds env(safe-area-inset-bottom) to the configured 68px
+ * footer height and pads for it, so this Group must NOT add the
+ * inset again) with four registry items, Phosphor icon above an
+ * 11px label, active item in the domain accent with
+ * `aria-current="page"` (via AppLink).
  */
 export function MobileTabBar({ domainKey }: { domainKey: DomainKey }) {
   const domain = domainByKey(domainKey);
@@ -23,7 +25,6 @@ export function MobileTabBar({ domainKey }: { domainKey: DomainKey }) {
       style={{
         backgroundColor: 'var(--rz-topbar)',
         borderTop: '1px solid var(--rz-border)',
-        paddingBottom: 'env(safe-area-inset-bottom)',
         boxSizing: 'border-box',
       }}
     >

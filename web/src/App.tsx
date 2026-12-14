@@ -489,7 +489,7 @@ export default function App() {
       }}
       footer={
         routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
-          ? { height: { base: 'calc(68px + env(safe-area-inset-bottom))', sm: 0 } }
+          ? { height: { base: 68, sm: 0 } }
           : undefined
       }
       padding="md"
@@ -586,7 +586,7 @@ export default function App() {
         </Container>
       </AppShell.Main>
       {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health') && (
-        <AppShell.Footer hiddenFrom="sm">
+        <AppShell.Footer hiddenFrom="sm" style={{ backgroundColor: 'var(--rz-topbar)' }}>
           <MobileTabBar domainKey={routeMatch.domainKey} />
         </AppShell.Footer>
       )}

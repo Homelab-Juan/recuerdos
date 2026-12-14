@@ -124,6 +124,7 @@ function AccountsContent({
       <Group justify="space-between" align="flex-end" wrap="wrap">
         <Title order={1}>{t('nav.accounts')}</Title>
         <Button
+          visibleFrom="sm"
           leftSection={<Plus size={18} aria-hidden="true" />}
           data-testid="new-account-btn"
           disabled={!online}

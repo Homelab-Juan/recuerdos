@@ -262,6 +262,7 @@ export function FinanceSummaryPage({
             ]}
           />
           <Button
+            visibleFrom="sm"
             leftSection={<Plus size={18} aria-hidden="true" />}
             data-testid="summary-add-transaction-btn"
             disabled={!panelCtx}
