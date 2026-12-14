@@ -4,8 +4,10 @@
  * without the legacy panel). Renders only API-returned fields
  * with their provenance/time context (A9).
  */
+import { useState } from 'react';
 import { Alert, Badge, Button, Card, Group, Loader, Stack, Text, Title } from '@mantine/core';
-import type { MeasurementEventDetail, MeasurementEventSummary } from './api';
+import { ApiError } from '../auth/client';
+import { deleteMeasurementEvent, type MeasurementEventDetail, type MeasurementEventSummary } from './api';
 import { ALL_KINDS, eventValue } from './HealthDataProvider';
 import {
   METRIC_REGISTRY,
@@ -145,12 +147,39 @@ export function MeasurementDetail({
   loading,
   error,
   onBack,
+  onDeleted,
+  onSessionExpired,
 }: {
   detail: MeasurementEventDetail | null;
   loading: boolean;
   error: string | null;
   onBack: () => void;
+  onDeleted?: () => void;
+  onSessionExpired?: (reason: string) => void;
 }) {
+  const [deleteArmed, setDeleteArmed] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const doDelete = async () => {
+    if (!detail) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteMeasurementEvent(detail.eventId);
+      onDeleted?.();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        onSessionExpired?.('Your session has expired or was revoked. Please log in again.');
+      } else if (e instanceof ApiError && e.status === 404) {
+        onDeleted?.(); // already gone — same end state
+      } else {
+        setDeleteError(e instanceof Error ? e.message : 'Delete failed.');
+      }
+    } finally {
+      setDeleting(false);
+    }
+  };
   if (loading) {
     return (
       <Card withBorder padding="md" data-testid="health-detail-loading">
@@ -247,7 +276,9 @@ export function MeasurementDetail({
         <Stack gap="xs">
           <Text fw={600} size="sm">Where it came from</Text>
           <Text size="sm">
-            Recorded by the paired scale app{detail.deviceClassReported ? ` (${detail.deviceClassReported})` : ''}.
+            {detail.originSystem === 'okok_cloud'
+              ? 'Synced from your OKOK cloud account.'
+              : `Recorded by the paired scale app${detail.deviceClassReported ? ` (${detail.deviceClassReported})` : ''}.`}
           </Text>
           <Text size="sm" c="dimmed" data-testid="health-detail-ingested">
             Received by Recuerdos {formatInstantInViewerZone(detail.ingestedAt) ?? ''}.
@@ -283,6 +314,49 @@ export function MeasurementDetail({
             <Text key={f} size="sm" c="dimmed">{f}</Text>
           ))}
         </Stack>
+
+        {onDeleted && (
+          <Stack gap="xs">
+            {deleteError && (
+              <Alert color="red" data-testid="health-detail-delete-error">
+                {deleteError}
+              </Alert>
+            )}
+            {!deleteArmed ? (
+              <Group>
+                <Button
+                  size="sm"
+                  variant="light"
+                  color="red"
+                  data-testid="health-detail-delete-btn"
+                  onClick={() => setDeleteArmed(true)}
+                >
+                  Delete measurement
+                </Button>
+              </Group>
+            ) : (
+              <>
+                <Text size="sm" c="dimmed">
+                  This removes the measurement from your history and trends. It cannot be undone here.
+                </Text>
+                <Group>
+                  <Button
+                    size="sm"
+                    color="red"
+                    loading={deleting}
+                    data-testid="health-detail-delete-confirm-btn"
+                    onClick={() => void doDelete()}
+                  >
+                    Confirm delete
+                  </Button>
+                  <Button size="sm" variant="subtle" onClick={() => setDeleteArmed(false)}>
+                    Keep measurement
+                  </Button>
+                </Group>
+              </>
+            )}
+          </Stack>
+        )}
       </Stack>
     </Card>
   );

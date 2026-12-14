@@ -17,9 +17,46 @@ var ErrEventNotFound = errors.New("event not found")
 // by household + resolved owner + lifecycle='accepted' in SQL —
 // authorization is never a post-fetch filter, and tombstoned/hidden
 // rows behave exactly as missing (SECURITY §10.7).
-type ReadService struct{ DB *sql.DB }
+type ReadService struct {
+	DB  *sql.DB
+	Now func() time.Time // nil => time.Now
+}
 
 func NewReadService(db *sql.DB) *ReadService { return &ReadService{DB: db} }
+
+func (s *ReadService) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// DeleteEvent tombstones one of the principal's own accepted
+// events (owner_deleted; ADR 0013 D4 — the only deletion authority
+// for health records). Cross-principal and already-deleted ids are
+// indistinguishable from missing (ErrEventNotFound), matching the
+// read-side hidden≡missing rule. Ingest replays of a tombstoned
+// event still ack without resurrecting (service.go step 1).
+func (s *ReadService) DeleteEvent(ctx context.Context, p Principal, eventID string) error {
+	nowStr := fmtTime(s.now())
+	res, err := s.DB.ExecContext(ctx, `
+		UPDATE health_measurement_events
+		SET lifecycle_state = 'owner_deleted', deleted_at = ?, deletion_provenance = 'owner_deleted',
+			updated_at = ?, revision = revision + 1
+		WHERE id = ? AND household_id = ? AND owner_user_id = ? AND lifecycle_state = 'accepted'`,
+		nowStr, nowStr, eventID, p.HouseholdID, p.UserID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrEventNotFound
+	}
+	return nil
+}
 
 // SummaryValue is the list-projection metric row (M10.9 additive):
 // the delivered value and its provenance class, without the

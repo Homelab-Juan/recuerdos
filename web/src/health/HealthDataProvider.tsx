@@ -26,7 +26,7 @@ import {
   formatScaledDiff,
   type MetricKind,
 } from './metrics';
-import { countPoints, latestPoint, previousInBucket } from './series';
+import { countPoints, latestPoint, previousPointOverall } from './series';
 
 /**
  * Shared health data provider (redesign task 04, D6b).
@@ -75,7 +75,7 @@ export interface HealthData {
   compFailedKinds: MetricKind[];
   refresh: (signal?: AbortSignal) => Promise<void>;
   latestW: ReturnType<typeof latestPoint>;
-  prevW: ReturnType<typeof previousInBucket>;
+  prevW: ReturnType<typeof previousPointOverall>;
   latestEvent: MeasurementEventSummary | null;
   hasMeasurements: boolean;
   nullUtcWeightCount: number;
@@ -285,7 +285,9 @@ export function useHealthData({
     [weightSeries],
   );
   const prevW = useMemo(
-    () => (weightSeries && latestW ? previousInBucket(weightSeries.buckets, latestW) : null),
+    // Weight is direct: comparable across providers, so the
+    // previous point may come from another bucket (joined line).
+    () => (weightSeries && latestW ? previousPointOverall(weightSeries.buckets, latestW) : null),
     [weightSeries, latestW],
   );
   const latestEvent = useMemo(
@@ -333,7 +335,7 @@ export function useHealthData({
     ? formatMetricScaled(weightDef, latestW.point.valueScaled, latestW.point.originalValue)
     : null;
   const diffText =
-    latestW && prevW && latestW.bucketIndex === prevW.bucketIndex
+    latestW && prevW
       ? formatScaledDiff(latestW.point.valueScaled, prevW.point.valueScaled, weightDef.scale)
       : null;
 

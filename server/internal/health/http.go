@@ -56,6 +56,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 		if h.Reads != nil {
 			mux.Handle("GET /api/v1/health/measurement-events", auth(http.HandlerFunc(h.listEvents)))
 			mux.Handle("GET /api/v1/health/measurement-events/{id}", auth(http.HandlerFunc(h.getEvent)))
+			mux.Handle("DELETE /api/v1/health/measurement-events/{id}", origin(auth(csrf(http.HandlerFunc(h.deleteEvent)))))
 			mux.Handle("GET /api/v1/health/measurements", auth(http.HandlerFunc(h.listMeasurements)))
 		}
 		if h.Cloud != nil {
@@ -484,6 +485,21 @@ func (h *Handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	body["dataQualityFlags"] = d.DataQualityFlags
 	h.writeJSON(w, http.StatusOK, body)
+}
+
+func (h *Handler) deleteEvent(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 4096))
+	id := r.PathValue("id")
+	if err := h.Reads.DeleteEvent(r.Context(), p, id); err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "eventId": id})
 }
 
 func (h *Handler) listMeasurements(w http.ResponseWriter, r *http.Request) {

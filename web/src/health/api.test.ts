@@ -6,6 +6,7 @@ import {
   fetchMeasurementEventDetail,
   fetchMeasurementEvents,
   fetchMetricSeries,
+  deleteMeasurementEvent,
   fetchOkokLinkStatus,
   linkOkok,
   previewOkokRoles,
@@ -209,5 +210,19 @@ describe('health okok cloud api (ADR 0016)', () => {
     await unlinkOkok();
     expect(calls[1].init?.method).toBe('DELETE');
     expect(calls[1].url).toBe('/api/v1/health/okok/link');
+  });
+});
+
+describe('health delete api', () => {
+  it('deletes a measurement via DELETE on the event resource', async () => {
+    setCsrfToken('csrf-1');
+    const calls = stubFetch(
+      () => new Response(JSON.stringify({ deleted: true, eventId: 'ev-9' }), { status: 200 }),
+    );
+    await deleteMeasurementEvent('ev-9');
+    expect(calls[0].url).toBe('/api/v1/health/measurement-events/ev-9');
+    expect(calls[0].init?.method).toBe('DELETE');
+    const headers = new Headers(calls[0].init?.headers);
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-1');
   });
 });

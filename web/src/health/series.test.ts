@@ -5,6 +5,7 @@ import {
   latestPoint,
   pointsInRange,
   previousInBucket,
+  previousPointOverall,
   segmentByGap,
   type TimedPoint,
 } from './series';
@@ -51,6 +52,17 @@ describe('series bucket derivations', () => {
     const latest0 = latestPoint([twoBuckets[0]])!;
     expect(e2).toBe('e2');
     expect(previousInBucket([twoBuckets[0]], latest0)?.point.eventId).toBe('e1');
+  });
+
+  it('finds the previous point across buckets for direct metrics (joined line)', () => {
+    const latest = latestPoint(twoBuckets)!; // e3, alone in bucket 1
+    expect(previousPointOverall(twoBuckets, latest)?.point.eventId).toBe('e2');
+    const latest0 = latestPoint([twoBuckets[0]])!;
+    expect(previousPointOverall([twoBuckets[0]], latest0)?.point.eventId).toBe('e1');
+    const earliest = latestPoint([twoBuckets[0]])!.point.eventId === 'e2'
+      ? { atMs: Date.parse('2026-01-01T07:00:00Z'), bucketIndex: 0, point: twoBuckets[0].points[0] }
+      : null;
+    expect(previousPointOverall(twoBuckets, earliest as TimedPoint)).toBeNull();
   });
 
   it('anchors range windows at the latest point, not today', () => {

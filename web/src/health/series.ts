@@ -50,6 +50,27 @@ export function latestPoint(buckets: SeriesBucket[]): TimedPoint | null {
 }
 
 /**
+ * The chronologically previous point across ALL buckets (direct
+ * metrics only: weight/impedance are comparable across acquisition
+ * paths, so their presentation joins providers into one line —
+ * see TrendChart). Null when there is no earlier point.
+ */
+export function previousPointOverall(buckets: SeriesBucket[], current: TimedPoint): TimedPoint | null {
+  let prev: TimedPoint | null = null;
+  buckets.forEach((bucket, i) => {
+    for (const tp of timedPoints(bucket, i)) {
+      if (
+        (tp.atMs < current.atMs || (tp.atMs === current.atMs && tp.point.eventId < current.point.eventId)) &&
+        (!prev || tp.atMs > prev.atMs || (tp.atMs === prev.atMs && tp.point.eventId > prev.point.eventId))
+      ) {
+        prev = tp;
+      }
+    }
+  });
+  return prev;
+}
+
+/**
  * The chronologically previous point in the SAME bucket as `current`
  * (same comparability + normalized unit by construction). Null when
  * the bucket has no earlier point — callers must not fall back to a

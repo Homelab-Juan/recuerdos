@@ -254,6 +254,13 @@ export async function fetchMeasurementEvents(
   };
 }
 
+export async function deleteMeasurementEvent(eventId: string): Promise<void> {
+  const res = await authedFetch(`/api/v1/health/measurement-events/${encodeURIComponent(eventId)}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw await readError(res);
+}
+
 export async function fetchMeasurementEventDetail(
   eventId: string,
   signal?: AbortSignal,

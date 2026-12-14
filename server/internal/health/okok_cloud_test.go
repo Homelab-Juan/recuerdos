@@ -308,3 +308,51 @@ func TestCloudHTTPPreviewLinkSyncTwoPrincipals(t *testing.T) {
 		t.Fatalf("history after unlink = %d %s", code, listA)
 	}
 }
+
+func TestIntegrationDeleteMeasurementTwoPrincipals(t *testing.T) {
+	w := newIntegWorld(t)
+	aCookie, aCSRF := w.login(t, itAliceLogin, itAlicePW)
+	bCookie, bCSRF := w.login(t, itBobLogin, itBobPW)
+	aCred := w.pairDevice(t, aCookie, aCSRF, gv1Slot)
+	if code, _ := w.ingest(t, aCred, mustJSON(t, gv1Map())); code != 201 {
+		t.Fatalf("ingest = %d, want 201", code)
+	}
+	id := "00000000-0000-4000-8000-0000000000a1"
+	path := "/api/v1/health/measurement-events/" + id
+
+	// Bob cannot delete alice's event (hidden ≡ missing) and it stays intact.
+	if code, _, _ := w.do(t, "DELETE", path, "", bCookie, bCSRF, nil); code != 404 {
+		t.Fatalf("bob delete = %d, want 404", code)
+	}
+	if code, _, _ := w.do(t, "GET", path, "", aCookie, "", nil); code != 200 {
+		t.Fatalf("alice detail after bob delete attempt = %d, want 200", code)
+	}
+	// CSRF is required.
+	if code, _, _ := w.do(t, "DELETE", path, "", aCookie, "", nil); code != 403 {
+		t.Fatalf("delete without CSRF = %d, want 403", code)
+	}
+	// Owner delete succeeds; detail/list/series all exclude it.
+	if code, _, body := w.do(t, "DELETE", path, "", aCookie, aCSRF, nil); code != 200 || !strings.Contains(body, `"deleted":true`) {
+		t.Fatalf("alice delete = %d %s", code, body)
+	}
+	if code, _, _ := w.do(t, "GET", path, "", aCookie, "", nil); code != 404 {
+		t.Fatalf("detail after delete = %d, want 404", code)
+	}
+	if code, _, list := w.do(t, "GET", "/api/v1/health/measurement-events", "", aCookie, "", nil); code != 200 || strings.Contains(list, id) {
+		t.Fatalf("list after delete = %d (contains id=%v)", code, strings.Contains(list, id))
+	}
+	if code, _, series := w.do(t, "GET", "/api/v1/health/measurements?kind=weight", "", aCookie, "", nil); code != 200 || strings.Contains(series, id) {
+		t.Fatalf("series after delete = %d (contains id=%v)", code, strings.Contains(series, id))
+	}
+	// Deleting again is the same 404 as missing.
+	if code, _, _ := w.do(t, "DELETE", path, "", aCookie, aCSRF, nil); code != 404 {
+		t.Fatalf("re-delete = %d, want 404", code)
+	}
+	// Field-identical replay acks but never resurrects.
+	if code, body := w.ingest(t, aCred, mustJSON(t, gv1Map())); code != 200 || !strings.Contains(body, `"replayed":true`) {
+		t.Fatalf("replay after delete = %d %s, want 200 replayed", code, body)
+	}
+	if code, _, _ := w.do(t, "GET", path, "", aCookie, "", nil); code != 404 {
+		t.Fatalf("detail after replay = %d, want still 404 (no resurrection)", code)
+	}
+}

@@ -149,6 +149,11 @@ export function HealthSummaryPage({
           loading={detailLoading}
           error={detailError}
           onBack={() => setSelectedId(null)}
+          onDeleted={() => {
+            setSelectedId(null);
+            void refresh();
+          }}
+          onSessionExpired={onSessionExpired}
         />
       </Sheet>
 

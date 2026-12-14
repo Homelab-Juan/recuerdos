@@ -3,9 +3,13 @@
  * Deliberately not a generic chart framework: points come from the
  * bucketed series contract and are drawn per comparability bucket
  * (never connected across buckets), with lines broken across long
- * gaps. Floats are used only for pixel geometry and interpolated
- * axis ticks (display only); every data label is formatted from the
- * exact stored scaled integers.
+ * gaps. Exception (owner-directed): DIRECT metrics (weight,
+ * impedance) are comparable across acquisition paths, so their
+ * buckets join into ONE line regardless of provider. Calculated
+ * and index metrics stay per-bucket. Floats are used only for
+ * pixel geometry and interpolated axis ticks (display only);
+ * every data label is formatted from the exact stored scaled
+ * integers.
  */
 import { useMemo, useState } from 'react';
 import { Stack, Text } from '@mantine/core';
@@ -81,8 +85,21 @@ export interface TrendChartProps {
 }
 
 export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: TrendChartProps) {
+  const isDirect = def.valueClass === 'direct';
   const segments = useMemo<Segment[]>(() => {
     const out: Segment[] = [];
+    if (isDirect) {
+      // Joined line across providers/buckets for direct metrics.
+      const merged = buckets
+        .flatMap((bucket, bucketIndex) => pointsInRange(bucket, bucketIndex, range, anchorMs))
+        .sort((a, b) => a.atMs - b.atMs || (a.point.eventId < b.point.eventId ? -1 : 1));
+      segmentByGap(merged).forEach((seg, si) => {
+        if (seg.length > 0) {
+          out.push({ key: `direct-${si}`, bucketIndex: 0, label: valueClassLabel(def.valueClass), points: seg });
+        }
+      });
+      return out;
+    }
     buckets.forEach((bucket, bucketIndex) => {
       const pts = pointsInRange(bucket, bucketIndex, range, anchorMs);
       segmentByGap(pts).forEach((seg, si) => {
@@ -92,7 +109,7 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
       });
     });
     return out;
-  }, [buckets, range, anchorMs]);
+  }, [buckets, range, anchorMs, isDirect, def.valueClass]);
 
   const allPoints = useMemo(() => segments.flatMap((s) => s.points), [segments]);
   const latest = useMemo(() => {
@@ -110,7 +127,7 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
     return latest;
   }, [selectedKey, allPoints, latest]);
 
-  const bucketCount = new Set(allPoints.map((p) => p.bucketIndex)).size;
+  const bucketCount = isDirect ? 1 : new Set(allPoints.map((p) => p.bucketIndex)).size;
 
   const geometry = useMemo(() => {
     if (allPoints.length === 0) return null;
