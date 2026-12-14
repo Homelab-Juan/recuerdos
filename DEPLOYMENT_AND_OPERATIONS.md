@@ -259,7 +259,9 @@ this repo's CI. Still **not** claimed:
   `index-CYPoljQj.js`. **2026-12-14 rollout `sha-4c17746`**
   (mobile tab touch-start navigation, `4c177466`; homelab pin
   `870816d`): Argo `Synced/Healthy`, gateway serves
-  `index-BbtiozWE.js`.
+  `index-BbtiozWE.js`. **2026-12-14 rollout `sha-d7d1294`**
+  (mobile domain dropdown, `d7d12943`; homelab pin `00b93f1`):
+  Argo `Synced/Healthy`, gateway serves `index-BJZA6jNN.js`.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
