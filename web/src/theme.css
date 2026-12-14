@@ -105,3 +105,18 @@ body {
 .rz-num {
   font-variant-numeric: tabular-nums;
 }
+
+/* iOS Safari auto-zooms the page when a focused form control's
+   text is below 16px — on touch devices that makes every input
+   focus (e.g. adding a transaction) jump-zoom, which is purely
+   annoying. Raise form-control text to 16px under coarse
+   pointers so focus never zooms. (Viewport maximum-scale is
+   ignored by modern iOS for this and harms accessibility.)
+   !important beats Mantine's class-level --input-fz sizing. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
