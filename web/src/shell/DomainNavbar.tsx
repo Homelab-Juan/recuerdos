@@ -53,6 +53,7 @@ export function DomainNavbar({ domainKey }: { domainKey: DomainKey }) {
               alignItems: 'center',
               gap: 8,
               height: 48,
+              touchAction: 'manipulation',
               padding: '0 14px',
               marginLeft: section.key === 'settings' ? 'auto' : undefined,
               marginBottom: -1,
