@@ -532,6 +532,293 @@ export async function updatePayee(id: string, input: {
   });
 }
 
+// --- M12 commitments, occurrences, reconciliation & forecast ---
+
+export type CommitmentKind = 'recurring' | 'installment';
+export type CommitmentFrequency =
+  | 'weekly' | 'biweekly' | 'monthly' | 'bimonthly' | 'quarterly' | 'semiannual' | 'annually';
+export type WeekendPolicy = 'keep' | 'next_working_day';
+export type CommitmentStatus = 'active' | 'inactive' | 'completed' | 'cancelled';
+export type OccurrenceStatus = 'upcoming' | 'paid' | 'skipped' | 'cancelled';
+export type OccurrenceDisplayStatus =
+  | OccurrenceStatus | 'due' | 'overdue' | 'needs_attention';
+
+export interface FinanceCommitment {
+  id: string;
+  kind: CommitmentKind;
+  name: string;
+  description: string;
+  categoryId?: string;
+  categoryName?: string;
+  currencyCode: string;
+  visibility: Visibility;
+  // Present only when the viewer may see the funding account.
+  defaultPaymentAccountId?: string;
+  defaultPaymentAccountName?: string;
+  defaultPaymentAccountVisible: boolean;
+  amountMode: 'fixed' | 'variable';
+  defaultAmountMinor?: number;
+  frequency: CommitmentFrequency;
+  firstDueDate: string;
+  endDate?: string;
+  totalInstallments?: number;
+  weekendPolicy: WeekendPolicy;
+  status: CommitmentStatus;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  replayed?: boolean;
+}
+
+export interface FinanceOccurrence {
+  id: string;
+  commitmentId: string;
+  commitmentKind: CommitmentKind;
+  commitmentName: string;
+  categoryId?: string;
+  categoryName?: string;
+  sequenceNo: number;
+  nominalDueDate: string;
+  policyAdjustedDate: string;
+  dateOverride?: string;
+  effectiveDueDate: string;
+  weekendPolicy: WeekendPolicy;
+  // Absent when the amount is unknown — never €0.
+  expectedAmountMinor?: number;
+  hasAmountOverride: boolean;
+  currencyCode: string;
+  paymentAccountId?: string;
+  paymentAccountName?: string;
+  paymentAccountVisible: boolean;
+  paymentAccountAssigned: boolean;
+  status: OccurrenceStatus;
+  displayStatus: OccurrenceDisplayStatus;
+  needsAttention: boolean;
+  attentionReasons: string[];
+  linkedTransactionId?: string;
+  actualAmountMinor?: number;
+  actualTransactionDate?: string;
+  actualDescription?: string;
+  potentialMatch: boolean;
+  reconciledAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  replayed?: boolean;
+}
+
+export interface FinanceOccurrenceSuggestion {
+  transactionId: string;
+  accountId: string;
+  amountMinor: number;
+  transactionDate: string;
+  description: string;
+  score: number;
+  reasons: string[];
+}
+
+export type ForecastItemKind = 'recurring' | 'installment' | 'credit_statement';
+export type ForecastCoverage = 'covered' | 'partial' | 'uncovered' | 'unknown' | 'unassigned';
+
+export interface FinanceForecastItem {
+  kind: ForecastItemKind;
+  commitmentId?: string;
+  occurrenceId?: string;
+  statementId?: string;
+  name: string;
+  nominalDate: string;
+  effectiveDate: string;
+  displayStatus: string;
+  amountMinor?: number;
+  currencyCode: string;
+  paymentAccountId?: string;
+  paymentAccountName?: string;
+  paymentAccountVisible: boolean;
+  coverage: ForecastCoverage;
+  balanceBeforeMinor?: number;
+  balanceAfterMinor?: number;
+  potentialMatch: boolean;
+}
+
+export interface FinanceForecastAccount {
+  accountId: string;
+  accountName: string;
+  currencyCode: string;
+  balanceMinor: number;
+  obligationsMinor: number;
+  availableMinor: number;
+  shortfallMinor: number;
+  complete: boolean;
+  items: FinanceForecastItem[];
+}
+
+export interface FinanceCurrencyTotal {
+  currencyCode: string;
+  cashMinor: number;
+  obligationsMinor: number;
+  availableMinor: number;
+  complete: boolean;
+}
+
+export interface FinanceForecast {
+  from: string;
+  to: string;
+  currencyCode: string;
+  complete: boolean;
+  cashMinor: number;
+  obligationsMinor: number;
+  availableMinor: number;
+  unknownCount: number;
+  unassignedCount: number;
+  invisibleCount: number;
+  currencyTotals: FinanceCurrencyTotal[];
+  accounts: FinanceForecastAccount[];
+  unassigned: FinanceForecastItem[];
+  items: FinanceForecastItem[];
+}
+
+export async function listCommitments(): Promise<FinanceCommitment[]> {
+  const body = await financeJSON<{ commitments: FinanceCommitment[] }>(`${BASE}/commitments`);
+  return body.commitments;
+}
+
+export interface CreateCommitmentInput {
+  kind: CommitmentKind;
+  name: string;
+  description?: string;
+  categoryId?: string;
+  visibility: Visibility;
+  defaultPaymentAccountId?: string;
+  amountMode: 'fixed' | 'variable';
+  defaultAmountMinor?: number;
+  frequency: CommitmentFrequency;
+  firstDueDate: string;
+  endDate?: string;
+  totalInstallments?: number;
+  weekendPolicy: WeekendPolicy;
+}
+
+export async function createCommitment(
+  input: CreateCommitmentInput,
+  idempotencyKey: string,
+): Promise<FinanceCommitment> {
+  return financeJSON(`${BASE}/commitments`, {
+    method: 'POST',
+    ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
+  });
+}
+
+export async function updateCommitment(
+  id: string,
+  input: {
+    name?: string;
+    description?: string;
+    categoryId?: string;
+    defaultPaymentAccountId?: string;
+    amountMode?: 'fixed' | 'variable';
+    defaultAmountMinor?: number;
+    clearDefaultAmount?: boolean;
+    frequency?: CommitmentFrequency;
+    firstDueDate?: string;
+    endDate?: string;
+    clearEndDate?: boolean;
+    totalInstallments?: number;
+    weekendPolicy?: WeekendPolicy;
+    status?: 'active' | 'inactive' | 'cancelled';
+    expectedRevision: number;
+  },
+): Promise<FinanceCommitment> {
+  return financeJSON(`${BASE}/commitments/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    ...jsonBody(input),
+  });
+}
+
+export async function listOccurrences(params: {
+  commitmentId?: string;
+  from?: string;
+  to?: string;
+} = {}): Promise<FinanceOccurrence[]> {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== '') q.set(k, String(v));
+  }
+  const suffix = q.toString() ? `?${q.toString()}` : '';
+  const body = await financeJSON<{ occurrences: FinanceOccurrence[] }>(
+    `${BASE}/commitment-occurrences${suffix}`,
+  );
+  return body.occurrences;
+}
+
+export async function getOccurrence(id: string): Promise<FinanceOccurrence> {
+  return financeJSON(`${BASE}/commitment-occurrences/${encodeURIComponent(id)}`);
+}
+
+export async function getOccurrenceMatches(id: string): Promise<FinanceOccurrenceSuggestion[]> {
+  const body = await financeJSON<{ suggestions: FinanceOccurrenceSuggestion[] }>(
+    `${BASE}/commitment-occurrences/${encodeURIComponent(id)}/matches`,
+  );
+  return body.suggestions;
+}
+
+export async function updateOccurrence(
+  id: string,
+  input: {
+    expectedDateOverride?: string;
+    clearDateOverride?: boolean;
+    expectedAmountMinor?: number;
+    clearExpectedAmount?: boolean;
+    paymentAccountId?: string;
+    expectedRevision: number;
+  },
+): Promise<FinanceOccurrence> {
+  return financeJSON(`${BASE}/commitment-occurrences/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    ...jsonBody(input),
+  });
+}
+
+export async function resolveOccurrence(
+  id: string,
+  input: { action: 'skip' | 'cancel'; expectedRevision: number },
+): Promise<FinanceOccurrence> {
+  return financeJSON(`${BASE}/commitment-occurrences/${encodeURIComponent(id)}/resolve`, {
+    method: 'POST',
+    ...jsonBody(input),
+  });
+}
+
+export async function linkOccurrenceTransaction(
+  id: string,
+  input: { transactionId: string; expectedRevision: number },
+  idempotencyKey: string,
+): Promise<FinanceOccurrence> {
+  return financeJSON(`${BASE}/commitment-occurrences/${encodeURIComponent(id)}/link-transaction`, {
+    method: 'POST',
+    ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
+  });
+}
+
+export async function unlinkOccurrenceTransaction(
+  id: string,
+  input: { expectedRevision: number },
+): Promise<FinanceOccurrence> {
+  return financeJSON(`${BASE}/commitment-occurrences/${encodeURIComponent(id)}/unlink-transaction`, {
+    method: 'POST',
+    ...jsonBody(input),
+  });
+}
+
+/** Server-authoritative available-to-spend projection. */
+export async function getForecast(from?: string, to?: string): Promise<FinanceForecast> {
+  const q = new URLSearchParams();
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
+  const suffix = q.toString() ? `?${q.toString()}` : '';
+  return financeJSON(`${BASE}/forecast${suffix}`);
+}
+
 export async function getSummary(from?: string, to?: string): Promise<FinanceSummary> {
   const q = new URLSearchParams();
   if (from) q.set('from', from);

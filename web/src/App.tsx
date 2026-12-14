@@ -42,6 +42,7 @@ import { FinanceSettingsPage } from './finance/pages/FinanceSettingsPage';
 import { FinanceSummaryPage } from './finance/pages/FinanceSummaryPage';
 import { FinanceTransactionsPage } from './finance/pages/FinanceTransactionsPage';
 import { FinanceAccountsPage } from './finance/pages/FinanceAccountsPage';
+import { FinanceCommitmentsPage } from './finance/pages/FinanceCommitmentsPage';
 import { FinanceProvider } from './finance/FinanceProvider';
 import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
@@ -536,6 +537,15 @@ export default function App() {
               routeMatch?.domainKey === 'finance' &&
               routeMatch.section.key === 'accounts' && (
                 <FinanceAccountsPage
+                  key={principalKey}
+                  scope={principalScope}
+                  onSessionExpired={onSessionExpired}
+                />
+              )}
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key === 'commitments' && (
+                <FinanceCommitmentsPage
                   key={principalKey}
                   scope={principalScope}
                   onSessionExpired={onSessionExpired}

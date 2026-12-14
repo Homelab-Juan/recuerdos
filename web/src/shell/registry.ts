@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   ArrowsLeftRight,
+  CalendarCheck,
   ChartLine,
   Gear,
   ListChecks,
@@ -60,6 +61,12 @@ export const DOMAINS: DomainDef[] = [
         icon: ArrowsLeftRight,
       },
       { key: 'accounts', route: '/finance/accounts', labelKey: 'nav.accounts', icon: Wallet },
+      {
+        key: 'commitments',
+        route: '/finance/commitments',
+        labelKey: 'nav.commitments',
+        icon: CalendarCheck,
+      },
       {
         key: 'settings',
         route: '/finance/settings',

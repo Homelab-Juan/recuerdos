@@ -51,13 +51,17 @@ import {
   FinanceApiError,
   listAccounts,
   listCategories,
+  listCommitments,
   listCreditStatements,
+  listOccurrences,
   listPayees,
   listTransactions,
   reconcileCredit as apiReconcileCredit,
   type FinanceAccount,
   type FinanceCategory,
+  type FinanceCommitment,
   type FinanceCreditStatement,
+  type FinanceOccurrence,
   type FinancePayee,
   type FinanceTransaction,
 } from './api';
@@ -80,6 +84,8 @@ export const FINANCE_TRANSACTIONS_COLLECTION_ID = 'recuerdos-finance-transaction
 export const FINANCE_CATEGORIES_COLLECTION_ID = 'recuerdos-finance-categories-v1';
 export const FINANCE_PAYEES_COLLECTION_ID = 'recuerdos-finance-payees-v1';
 export const FINANCE_CREDIT_STATEMENTS_COLLECTION_ID = 'recuerdos-finance-credit-statements-v1';
+export const FINANCE_COMMITMENTS_COLLECTION_ID = 'recuerdos-finance-commitments-v1';
+export const FINANCE_OCCURRENCES_COLLECTION_ID = 'recuerdos-finance-commitment-occurrences-v1';
 // v2 (M8, ADR 0010): single-leg transfer rows are now presented as
 // plain income/expense instead of transfer_leg. Bumping the schema
 // version resets persisted rows so stale pre-M8 rows re-sync from the
@@ -87,7 +93,10 @@ export const FINANCE_CREDIT_STATEMENTS_COLLECTION_ID = 'recuerdos-finance-credit
 // v3 (M11): credit statements join the persisted working set and
 // account rows gain credit fields; the bump re-syncs both cleanly
 // from the server's authorized projections.
-export const FINANCE_SCHEMA_VERSION = 3;
+// v4 (M12): commitments and their occurrences join the read-
+// mirrored working set (offline visibility; mutations stay
+// online-only server actions like statement administration).
+export const FINANCE_SCHEMA_VERSION = 4;
 
 /** Bounded read working set for the transactions collection (ADR 0011 D5, U-18). */
 export const FINANCE_TXN_WORKING_SET = 200;
@@ -156,6 +165,8 @@ export interface FinanceRuntime {
   categories: Collection<FinanceCategory, string>;
   payees: Collection<FinancePayee, string>;
   statements: Collection<FinanceCreditStatement, string>;
+  commitments: Collection<FinanceCommitment, string>;
+  occurrences: Collection<FinanceOccurrence, string>;
   /** Deterministic credit reconciliation (generate elapsed
    * statements, attempt due settlements). Fire-and-forget safe:
    * offline or in-flight calls resolve without side effects. */
@@ -315,6 +326,16 @@ export async function initFinance(
     queryKey: scopedQueryKey(scope, 'finance-credit-statements'),
     queryFn: () => listCreditStatements(),
   });
+  const commitments = withPersistence<FinanceCommitment>({
+    id: FINANCE_COMMITMENTS_COLLECTION_ID,
+    queryKey: scopedQueryKey(scope, 'finance-commitments'),
+    queryFn: () => listCommitments(),
+  });
+  const occurrences = withPersistence<FinanceOccurrence>({
+    id: FINANCE_OCCURRENCES_COLLECTION_ID,
+    queryKey: scopedQueryKey(scope, 'finance-commitment-occurrences'),
+    queryFn: () => listOccurrences(),
+  });
 
   // Request persistent storage opportunistically (diagnostics value
   // only — a grant is not protection against eviction, ADR 0011 D9).
@@ -373,6 +394,8 @@ export async function initFinance(
     void Promise.allSettled([
       transactions.utils.refetch({ throwOnError: false }),
       accounts.utils.refetch({ throwOnError: false }),
+      commitments.utils.refetch({ throwOnError: false }),
+      occurrences.utils.refetch({ throwOnError: false }),
     ]).catch(() => undefined);
     // A synced transaction can change statement proposals (and a
     // due settlement can now succeed); reconcile deterministically.
@@ -554,7 +577,7 @@ export async function initFinance(
 
   // Start synced loads after outbox restore (restored optimistic state
   // is applied by the executor during waitForInit above).
-  for (const c of [accounts, transactions, categories, payees, statements]) {
+  for (const c of [accounts, transactions, categories, payees, statements, commitments, occurrences]) {
     void c.preload().catch(() => {
       /* surfaced via collection health / live query states */
     });
@@ -711,6 +734,8 @@ export async function initFinance(
       categories.utils.refetch({ throwOnError: false }),
       payees.utils.refetch({ throwOnError: false }),
       statements.utils.refetch({ throwOnError: false }),
+      commitments.utils.refetch({ throwOnError: false }),
+      occurrences.utils.refetch({ throwOnError: false }),
     ]);
   };
 
@@ -720,6 +745,8 @@ export async function initFinance(
     categories,
     payees,
     statements,
+    commitments,
+    occurrences,
     reconcileCredit,
     persisted: bundle !== null,
     outboxReady,
@@ -793,6 +820,8 @@ export async function initFinance(
         categories.cleanup(),
         payees.cleanup(),
         statements.cleanup(),
+        commitments.cleanup(),
+        occurrences.cleanup(),
       ]);
       bundle?.coordinator.dispose();
       await bundle?.database.close?.();

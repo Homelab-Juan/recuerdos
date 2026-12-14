@@ -18,7 +18,7 @@ import type { PrincipalScope } from '../../auth/scoped';
 import { scopedNamespace } from '../../auth/scoped';
 import { t } from '../../copy/en';
 import { AppLink } from '../../shell/router';
-import { getSummary, FinanceApiError, type FinanceSummary } from '../api';
+import { getForecast, getSummary, FinanceApiError, type FinanceForecast, type FinanceSummary } from '../api';
 import { formatMinor, todayLocalDate } from '../money';
 import { useFinanceContext } from '../FinanceProvider';
 import { usePrimaryAction, type PrimaryActionDef } from '../../shell/PrimaryAction';
@@ -337,6 +337,8 @@ export function FinanceSummaryPage({
         </Text>
       )}
 
+      <AvailableToSpendCard />
+
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
         <Card withBorder padding="lg" radius="lg">
           <Stack gap="sm">
@@ -458,6 +460,59 @@ export function FinanceSummaryPage({
         />
       )}
     </Stack>
+  );
+}
+
+/**
+ * Available-to-spend headline (M12): the server-authoritative
+ * forecast for the rest of the current month — current cash minus
+ * remaining commitments (recurring, installments and credit
+ * statements). An incomplete projection (unknown amounts,
+ * unassigned or invisible funding) is labelled, never presented
+ * as a clean safe-to-spend figure.
+ */
+function AvailableToSpendCard() {
+  const [forecast, setForecast] = useState<FinanceForecast | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getForecast()
+      .then((f) => { if (!cancelled) setForecast(f); })
+      .catch(() => { /* offline: card shows the unavailable line below */ });
+    return () => { cancelled = true; };
+  }, []);
+  const currency = forecast?.currencyCode ?? 'EUR';
+  return (
+    <Card withBorder padding="lg" radius="lg" data-testid="summary-available-card">
+      <Stack gap={4}>
+        <Group justify="space-between">
+          <Text size="sm" c="dimmed">{t('finance.availableToSpend')}</Text>
+          <AppLink to="/finance/commitments" style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}>
+            {t('finance.upcomingPayments')}
+          </AppLink>
+        </Group>
+        {forecast ? (
+          <>
+            <Text fw={800} size="2xl" data-testid="summary-available">
+              {formatMinor(forecast.availableMinor, currency)}
+            </Text>
+            <Text size="sm" c="dimmed">
+              {t('finance.currentCash')} {formatMinor(forecast.cashMinor, currency)}
+              {' · '}
+              {t('finance.remainingCommitments')} {formatMinor(-forecast.obligationsMinor, currency)}
+            </Text>
+            {!forecast.complete && (
+              <Text size="sm" c="orange" data-testid="summary-available-incomplete">
+                {t('finance.safeToSpendIncomplete')}
+              </Text>
+            )}
+          </>
+        ) : (
+          <Text size="sm" c="dimmed" data-testid="summary-available-unavailable">
+            {t('finance.forecastUnavailable')}
+          </Text>
+        )}
+      </Stack>
+    </Card>
   );
 }
 
