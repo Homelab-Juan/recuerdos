@@ -262,6 +262,10 @@ this repo's CI. Still **not** claimed:
   `index-BbtiozWE.js`. **2026-12-14 rollout `sha-d7d1294`**
   (mobile domain dropdown, `d7d12943`; homelab pin `00b93f1`):
   Argo `Synced/Healthy`, gateway serves `index-BJZA6jNN.js`.
+  **2026-12-14 rollout `sha-1912775`** (pointerdown workaround
+  removed; iOS momentum behavior accepted per DESIGN.md §2,
+  `26c72a2d`+`1912775b`; homelab pin `2ed0e90`): Argo
+  `Synced/Healthy`, gateway serves `index-B8I_R_Xk.js`.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
