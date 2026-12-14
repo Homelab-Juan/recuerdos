@@ -56,6 +56,9 @@ auth-e2e: ## M6 auth e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright 
 finance-e2e: ## M7 finance e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright finance spec
 	./web/e2e/run-finance-e2e.sh
 
+credit-e2e: ## M11 credit e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright credit spec
+	./web/e2e/run-credit-e2e.sh
+
 offline-finance-e2e: ## M9 offline finance e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright offline spec
 	./web/e2e/run-offline-finance-e2e.sh
 

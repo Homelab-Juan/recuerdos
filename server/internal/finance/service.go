@@ -931,12 +931,34 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 		if err := s.store.voidTransfer(ctx, tx, p.HouseholdID, cur.TransferID, p.UserID, now); err != nil {
 			return Transaction{}, false, err
 		}
-		// M11 correction path: voiding a statement's settlement
-		// transfer reopens the statement (membership and totals are
-		// untouched) so reconciliation can settle it again. A paid
-		// statement is never rewritten any other way.
-		if err := s.store.reopenBySettlement(ctx, tx, p.HouseholdID, cur.TransferID, p.UserID, now); err != nil {
+		// M11 correction path: voiding a transfer linked to a
+		// statement (its settlement or a linked manual payment)
+		// reopens affected statements (membership and totals are
+		// untouched) so reconciliation can settle them again. A
+		// paid statement is never rewritten any other way.
+		affected, err := s.store.statementsForTransfer(ctx, tx, p.HouseholdID, cur.TransferID)
+		if err != nil {
 			return Transaction{}, false, err
+		}
+		if len(affected) > 0 {
+			for _, ast := range affected {
+				if ast.Status != StatementPaid {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx, `
+					UPDATE finance_credit_statements
+					SET status = 'awaiting_payment', settlement_transfer_id = NULL, settled_at = NULL,
+						updated_by = ?, updated_at = ?, revision = revision + 1
+					WHERE household_id = ? AND id = ?`, p.UserID, fmtT(now), p.HouseholdID, ast.ID); err != nil {
+					return Transaction{}, false, err
+				}
+				if err := s.auditTx(ctx, tx, p, EventStatementReopened, ast.ID, cur.AccountVisibility); err != nil {
+					return Transaction{}, false, err
+				}
+			}
+			if err := s.store.deletePaymentsForTransfer(ctx, tx, p.HouseholdID, cur.TransferID); err != nil {
+				return Transaction{}, false, err
+			}
 		}
 		if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.void", idempotencyKey, fp, id, now); err != nil {
 			return Transaction{}, false, err

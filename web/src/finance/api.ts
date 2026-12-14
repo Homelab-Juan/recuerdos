@@ -129,11 +129,19 @@ export interface FinanceStatementCoverage {
   paymentAccountVisible: boolean;
   paymentAccountId?: string;
   paymentAccountName?: string;
-  paymentAccountBalanceMinor: number;
+  // Absent (not zero) when the payment account is not visible.
+  paymentAccountBalanceMinor?: number;
   amountDueMinor: number;
   earlierObligationsMinor: number;
-  projectedRemainingMinor: number;
-  shortfallMinor: number;
+  projectedRemainingMinor?: number;
+  shortfallMinor?: number;
+}
+
+export interface FinanceManualCandidate {
+  transferId: string;
+  amountMinor: number;
+  transactionDate: string;
+  description: string;
 }
 
 export interface FinanceStatementDetail {
@@ -142,6 +150,9 @@ export interface FinanceStatementDetail {
   carriedForward: FinanceTransaction[];
   cutoffCandidates: FinanceTransaction[];
   coverage: FinanceStatementCoverage;
+  manualCandidates: FinanceManualCandidate[];
+  linkedPaymentsMinor: number;
+  remainingDueMinor: number;
 }
 
 export interface FinanceCreditOverview {
@@ -366,10 +377,11 @@ export async function adjustStatementCutoff(
 export async function linkStatementTransfer(
   id: string,
   input: { transferId: string; expectedRevision: number },
+  idempotencyKey: string,
 ): Promise<FinanceCreditStatement> {
   return financeJSON(`${BASE}/credit-statements/${encodeURIComponent(id)}/link-transfer`, {
     method: 'POST',
-    ...jsonBody(input),
+    ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
   });
 }
 

@@ -18,18 +18,20 @@ const statementCols = `id, household_id, credit_account_id, period_key,
 	payment_account_id, opening_balance_minor, charges_minor, credits_minor,
 	amount_due_minor, status, COALESCE(settlement_transfer_id, ''), settled_at,
 	COALESCE(cutoff_transaction_id, ''),
-	created_by, updated_by, created_at, updated_at, revision`
+	created_by, updated_by, created_at, updated_at, revision, auto_settle`
 
 func scanStatement(row interface{ Scan(...any) error }) (CreditStatement, error) {
 	var st CreditStatement
 	var settled sql.NullString
 	var ca, ua string
+	var autoSettle int64
 	err := row.Scan(&st.ID, &st.HouseholdID, &st.CreditAccountID, &st.PeriodKey,
 		&st.NominalCloseDate, &st.EffectiveCloseDate, &st.ScheduledPaymentDate,
 		&st.PaymentAccountID, &st.OpeningBalanceMinor, &st.ChargesMinor, &st.CreditsMinor,
 		&st.AmountDueMinor, &st.Status, &st.SettlementTransferID, &settled,
 		&st.CutoffTransactionID,
-		&st.CreatedBy, &st.UpdatedBy, &ca, &ua, &st.Revision)
+		&st.CreatedBy, &st.UpdatedBy, &ca, &ua, &st.Revision, &autoSettle)
+	st.AutoSettle = autoSettle != 0
 	if err != nil {
 		return CreditStatement{}, err
 	}
@@ -89,13 +91,25 @@ func (s *Store) latestStatement(ctx context.Context, ex executor, householdID, a
 	return st, true, nil
 }
 
-// listUnpaidStatements returns every non-paid statement in due
-// order (scheduled date, then effective close, then account, then
-// id) — the deterministic settlement/coverage ordering.
+// listUnpaidStatements returns every non-paid statement with a
+// positive gross due, in due order (scheduled date, then effective
+// close, then account, then id) — the deterministic
+// settlement/coverage ordering.
 func (s *Store) listUnpaidStatements(ctx context.Context, ex executor, householdID string) ([]CreditStatement, error) {
+	return s.listStatementsWhere(ctx, ex, householdID, `status <> 'paid' AND amount_due_minor > 0`)
+}
+
+// listDueStatements returns every non-paid statement (including
+// zero-due ones, which reconciliation marks paid with no transfer)
+// in due order.
+func (s *Store) listDueStatements(ctx context.Context, ex executor, householdID string) ([]CreditStatement, error) {
+	return s.listStatementsWhere(ctx, ex, householdID, `status <> 'paid'`)
+}
+
+func (s *Store) listStatementsWhere(ctx context.Context, ex executor, householdID, where string) ([]CreditStatement, error) {
 	rows, err := ex.QueryContext(ctx,
 		`SELECT `+statementCols+` FROM finance_credit_statements
-		 WHERE household_id = ? AND status <> 'paid' AND amount_due_minor > 0
+		 WHERE household_id = ? AND `+where+`
 		 ORDER BY scheduled_payment_date ASC, effective_close_date ASC, credit_account_id ASC, id ASC`, householdID)
 	if err != nil {
 		return nil, err
@@ -118,13 +132,13 @@ func (s *Store) insertStatement(ctx context.Context, ex executor, st CreditState
 			nominal_close_date, effective_close_date, scheduled_payment_date, payment_account_id,
 			opening_balance_minor, charges_minor, credits_minor, amount_due_minor, status,
 			settlement_transfer_id, settled_at, cutoff_transaction_id,
-			created_by, updated_by, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			created_by, updated_by, created_at, updated_at, revision, auto_settle)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		st.ID, st.HouseholdID, st.CreditAccountID, st.PeriodKey,
 		st.NominalCloseDate, st.EffectiveCloseDate, st.ScheduledPaymentDate, st.PaymentAccountID,
 		st.OpeningBalanceMinor, st.ChargesMinor, st.CreditsMinor, st.AmountDueMinor, st.Status,
 		nullStr(st.SettlementTransferID), optT(st.SettledAt), nullStr(st.CutoffTransactionID),
-		st.CreatedBy, st.UpdatedBy, fmtT(st.CreatedAt), fmtT(st.UpdatedAt), st.Revision)
+		st.CreatedBy, st.UpdatedBy, fmtT(st.CreatedAt), fmtT(st.UpdatedAt), st.Revision, boolInt(st.AutoSettle))
 	return err
 }
 
@@ -267,38 +281,36 @@ func (s *Store) allAccountTxnsOrdered(ctx context.Context, ex executor, househol
 	return out, rows.Err()
 }
 
-type manualCandidate struct {
-	TransferID string
-	CreatedAt  time.Time
-}
-
-// manualCandidates finds non-voided transfers from->to of exactly
-// amountMinor (minor magnitude) dated within [fromDate, toDate]
-// that are not already linked as any statement's settlement.
-func (s *Store) manualCandidates(ctx context.Context, ex executor, householdID, fromAccountID, toAccountID string, amountMinor int64, fromDate, toDate string) ([]manualCandidate, error) {
+// manualCandidates finds every non-voided transfer from->to that
+// is not linked to any statement (neither as a payment nor as a
+// settlement), regardless of date or amount. Any such inbound money
+// freezes automatic settlement until the owner links or voids it —
+// the engine never pays on top of money already sent to the card.
+func (s *Store) manualCandidates(ctx context.Context, ex executor, householdID, fromAccountID, toAccountID string) ([]ManualCandidate, error) {
 	rows, err := ex.QueryContext(ctx, `
-		SELECT tr.id, tr.created_at
+		SELECT tr.id, tr.created_at, tl.amount_minor, tl.transaction_date, tl.description
 		FROM finance_transfers tr
 		JOIN finance_transactions fl ON fl.transfer_id = tr.id AND fl.household_id = tr.household_id
-			AND fl.account_id = ? AND fl.amount_minor = ? AND fl.type = 'transfer_leg' AND fl.voided_at IS NULL
+			AND fl.account_id = ? AND fl.type = 'transfer_leg' AND fl.amount_minor < 0 AND fl.voided_at IS NULL
 		JOIN finance_transactions tl ON tl.transfer_id = tr.id AND tl.household_id = tr.household_id
-			AND tl.account_id = ? AND tl.amount_minor = ? AND tl.type = 'transfer_leg' AND tl.voided_at IS NULL
+			AND tl.account_id = ? AND tl.type = 'transfer_leg' AND tl.amount_minor > 0 AND tl.amount_minor = -fl.amount_minor
+			AND tl.transaction_date = fl.transaction_date AND tl.voided_at IS NULL
 		WHERE tr.household_id = ? AND tr.voided_at IS NULL
-		  AND fl.transaction_date >= ? AND fl.transaction_date <= ?
-		  AND tl.transaction_date = fl.transaction_date
+		  AND NOT EXISTS (SELECT 1 FROM finance_credit_statement_payments p
+		                  WHERE p.household_id = tr.household_id AND p.transfer_id = tr.id)
 		  AND NOT EXISTS (SELECT 1 FROM finance_credit_statements cs
 		                  WHERE cs.household_id = tr.household_id AND cs.settlement_transfer_id = tr.id)
 		ORDER BY tr.created_at ASC, tr.id ASC`,
-		fromAccountID, -amountMinor, toAccountID, amountMinor, householdID, fromDate, toDate)
+		fromAccountID, toAccountID, householdID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []manualCandidate{}
+	out := []ManualCandidate{}
 	for rows.Next() {
-		var c manualCandidate
+		var c ManualCandidate
 		var ca string
-		if err := rows.Scan(&c.TransferID, &ca); err != nil {
+		if err := rows.Scan(&c.TransferID, &ca, &c.AmountMinor, &c.TransactionDate, &c.Description); err != nil {
 			return nil, err
 		}
 		if c.CreatedAt, err = parseT(ca); err != nil {
@@ -307,6 +319,88 @@ func (s *Store) manualCandidates(ctx context.Context, ex executor, householdID, 
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// --- statement payments (M11 review hardening) ---
+
+func (s *Store) insertStatementPayment(ctx context.Context, ex executor, householdID, statementID, transferID string, amountMinor int64, now time.Time) error {
+	_, err := ex.ExecContext(ctx, `
+		INSERT INTO finance_credit_statement_payments (household_id, statement_id, transfer_id, amount_minor, created_at)
+		VALUES (?, ?, ?, ?, ?)`, householdID, statementID, transferID, amountMinor, fmtT(now))
+	return err
+}
+
+// linkedSums returns statement_id -> total linked payment amount.
+func (s *Store) linkedSums(ctx context.Context, ex executor, householdID string) (map[string]int64, error) {
+	rows, err := ex.QueryContext(ctx, `
+		SELECT statement_id, COALESCE(SUM(amount_minor), 0)
+		FROM finance_credit_statement_payments WHERE household_id = ?
+		GROUP BY statement_id`, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var stmtID string
+		var sum int64
+		if err := rows.Scan(&stmtID, &sum); err != nil {
+			return nil, err
+		}
+		out[stmtID] = sum
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) linkedSum(ctx context.Context, ex executor, householdID, statementID string) (int64, error) {
+	var sum sql.NullInt64
+	err := ex.QueryRowContext(ctx, `
+		SELECT SUM(amount_minor) FROM finance_credit_statement_payments
+		WHERE household_id = ? AND statement_id = ?`, householdID, statementID).Scan(&sum)
+	if err != nil {
+		return 0, err
+	}
+	return sum.Int64, nil
+}
+
+func (s *Store) hasStatementPayments(ctx context.Context, ex executor, householdID, statementID string) (bool, error) {
+	var n int
+	err := ex.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM finance_credit_statement_payments
+		WHERE household_id = ? AND statement_id = ?`, householdID, statementID).Scan(&n)
+	return n > 0, err
+}
+
+// statementsForTransfer returns statements touched by a transfer:
+// settled by it or paid (partially) through it.
+func (s *Store) statementsForTransfer(ctx context.Context, ex executor, householdID, transferID string) ([]CreditStatement, error) {
+	rows, err := ex.QueryContext(ctx, `
+		SELECT `+statementCols+` FROM finance_credit_statements st
+		WHERE st.household_id = ? AND (
+			st.settlement_transfer_id = ?
+			OR EXISTS (SELECT 1 FROM finance_credit_statement_payments p
+			           WHERE p.household_id = st.household_id AND p.statement_id = st.id AND p.transfer_id = ?))
+		ORDER BY st.effective_close_date ASC`, householdID, transferID, transferID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []CreditStatement{}
+	for rows.Next() {
+		st, err := scanStatement(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, st)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) deletePaymentsForTransfer(ctx context.Context, ex executor, householdID, transferID string) error {
+	_, err := ex.ExecContext(ctx, `
+		DELETE FROM finance_credit_statement_payments WHERE household_id = ? AND transfer_id = ?`,
+		householdID, transferID)
+	return err
 }
 
 // reopenBySettlement reverts statements settled by a transfer that

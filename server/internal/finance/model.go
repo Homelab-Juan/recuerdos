@@ -20,6 +20,8 @@ var (
 	ErrIdempotencyReuse    = errors.New("idempotency key reused with a different payload")
 	ErrIDConflict          = errors.New("identifier already exists")
 	ErrIdempotencyKeyReq   = errors.New("Idempotency-Key header is required")
+	ErrManualPaymentReview = errors.New("manual payment needs explicit linking")
+	ErrStatementInconsistent = errors.New("statement transactions changed since assignment")
 )
 
 // RevisionConflictError carries the current revision for the
@@ -44,7 +46,7 @@ const (
 )
 
 // Account types: asset accounts (ADR 0009 D4) plus credit (M11,
-// ADR 0015): a liability account on the same signed ledger —
+// ADR 0017): a liability account on the same signed ledger —
 // purchases are expenses (negative), refunds are income (positive),
 // statement repayment is a transfer leg (positive).
 const (
@@ -389,6 +391,7 @@ type CreditStatement struct {
 	EffectiveCloseDate    string
 	ScheduledPaymentDate  string
 	PaymentAccountID      string // captured at generation (internal; DTO-gated)
+	AutoSettle            bool   // captured at generation (M11 review: migration 00009)
 	OpeningBalanceMinor   int64  // signed ledger balance carried into the cycle
 	ChargesMinor          int64  // positive magnitude of negative member amounts
 	CreditsMinor          int64  // positive member amounts (refunds/credits)
@@ -425,6 +428,28 @@ type StatementItem struct {
 	LiveVoided     bool
 	LiveMismatch   bool
 	LiveAmountMinor int64
+}
+
+// StatementPayment is money linked to a statement: the automatic
+// settlement transfer and/or manually recorded transfers (exact or
+// partial) the owner linked. Sum(amount) is what has been paid
+// toward the statement; amount_due - that sum is the remainder an
+// automatic settlement may still pay. Unlinked inbound transfers
+// freeze automatic settlement instead of being paid on top of.
+type StatementPayment struct {
+	TransferID string
+	AmountMinor int64 // snapshot magnitude
+	CreatedAt   time.Time
+}
+
+// ManualCandidate is an unlinked inbound transfer from the captured
+// payment account to the credit account (detail projection).
+type ManualCandidate struct {
+	TransferID      string
+	AmountMinor     int64
+	TransactionDate string
+	Description     string
+	CreatedAt       time.Time
 }
 
 // Coverage is the payment-account funding picture for one statement

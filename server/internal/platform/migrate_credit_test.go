@@ -78,6 +78,24 @@ func TestMigrateCreditPreservesV7Data(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `INSERT INTO finance_accounts (id, household_id, name, type, currency_code, visibility, credit_limit_minor, created_by, updated_by, created_at, updated_at) VALUES ('a-bad','h1','Bad2','checking','EUR','shared',1000,'u1','u1',?,?)`, ts, ts); err == nil {
 		t.Fatal("credit fields on checking account accepted by CHECK")
 	}
+	// Migration 00009: payments relation exists, one transfer can
+	// pay at most one statement, auto_settle backfilled from account.
+	var paymentsTables int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='finance_credit_statement_payments'`).Scan(&paymentsTables); err != nil {
+		t.Fatal(err)
+	}
+	if paymentsTables != 1 {
+		t.Fatalf("payments table missing after 00009")
+	}
+	exec(`INSERT INTO finance_transfers (id, household_id, created_by, created_at, updated_at) VALUES ('tp1','h1','u1',?,?)`, ts, ts)
+	exec(`INSERT INTO finance_credit_statement_payments (household_id, statement_id, transfer_id, amount_minor, created_at) VALUES ('h1','st1','tp1',500,?)`, ts)
+	if _, err := db.ExecContext(ctx, `INSERT INTO finance_credit_statement_payments (household_id, statement_id, transfer_id, amount_minor, created_at) VALUES ('h1','st1','tp1',500,?)`, ts); err == nil {
+		t.Fatal("duplicate statement payment for same transfer accepted")
+	}
+	var stmtAuto int
+	if err := db.QueryRowContext(ctx, `SELECT auto_settle FROM finance_credit_statements WHERE id='st1'`).Scan(&stmtAuto); err != nil || stmtAuto != 1 {
+		t.Fatalf("statement auto_settle backfill = %d (%v), want 1 from account", stmtAuto, err)
+	}
 	// Re-running migrations is a no-op success.
 	if err := Migrate(ctx, db); err != nil {
 		t.Fatalf("re-migrate: %v", err)

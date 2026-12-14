@@ -168,6 +168,16 @@ export const en = {
   'finance.paymentNotVisible': 'Linked payment account is not visible to you.',
   'finance.editCreditSettings': 'Edit billing settings',
   'finance.openingCreditHint': 'For a credit account, a negative opening balance means you already owe money.',
+  'finance.manualCandidatesTitle': 'Money already sent to this card',
+  'finance.linkPayment': 'Link',
+  'finance.linkedPayments': 'Already linked payments',
+  'finance.remainingDue': 'Remaining due',
+  'finance.reviewUpdatedAmounts': 'Review updated amounts',
+  'finance.manualReviewHint':
+    'Money has already been sent to this card but is not linked yet. Link it below (or void it) — automatic payment stays paused until then.',
+  'finance.inconsistentHint':
+    'A transaction in this statement changed after assignment. Review the cutoff below to refresh the statement amounts before paying.',
+  'finance.settleNotPaid': 'Statement was not paid. Review its status and try again.',
   'finance.visibility': 'Visibility',
   'finance.sharedBoth': 'Shared (both members)',
   'finance.privateOnly': 'Private (only me)',

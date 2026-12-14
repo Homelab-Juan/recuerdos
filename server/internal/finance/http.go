@@ -134,6 +134,10 @@ func (h *Handler) mapErr(w http.ResponseWriter, err error) {
 		h.writeErr(w, http.StatusConflict, "category_in_use", "category is used by transactions and cannot be deleted", nil)
 	case errors.Is(err, ErrInvalidState):
 		h.writeErr(w, http.StatusConflict, "invalid_state", "operation is not valid for the current state", nil)
+	case errors.Is(err, ErrManualPaymentReview):
+		h.writeErr(w, http.StatusConflict, "manual_payment_review", "unlinked manual payment must be linked or voided before automatic settlement", nil)
+	case errors.Is(err, ErrStatementInconsistent):
+		h.writeErr(w, http.StatusConflict, "statement_inconsistent", "statement transactions changed since assignment; review and refresh the cutoff first", nil)
 	case errors.Is(err, ErrInsufficientFunds):
 		var ins *InsufficientFundsError
 		details := map[string]any{}
@@ -891,27 +895,39 @@ type coverageDTO struct {
 	PaymentAccountVisible      bool   `json:"paymentAccountVisible"`
 	PaymentAccountID           string `json:"paymentAccountId,omitempty"`
 	PaymentAccountName         string `json:"paymentAccountName,omitempty"`
-	PaymentAccountBalanceMinor int64  `json:"paymentAccountBalanceMinor"`
+	// Pointer money fields: absent (not €0) when the payment account
+	// is not visible to the requesting principal.
+	PaymentAccountBalanceMinor *int64 `json:"paymentAccountBalanceMinor,omitempty"`
 	AmountDueMinor             int64  `json:"amountDueMinor"`
 	EarlierObligationsMinor    int64  `json:"earlierObligationsMinor"`
-	ProjectedRemainingMinor    int64  `json:"projectedRemainingMinor"`
-	ShortfallMinor             int64  `json:"shortfallMinor"`
+	ProjectedRemainingMinor    *int64 `json:"projectedRemainingMinor,omitempty"`
+	ShortfallMinor             *int64 `json:"shortfallMinor,omitempty"`
 }
 
 func toCoverageDTO(c StatementCoverage) coverageDTO {
 	d := coverageDTO{
-		PaymentAccountVisible: c.PaymentAccountVisible,
-		PaymentAccountBalanceMinor: c.PaymentAccountBalanceMinor,
-		AmountDueMinor: c.AmountDueMinor,
+		PaymentAccountVisible:   c.PaymentAccountVisible,
+		AmountDueMinor:          c.AmountDueMinor,
 		EarlierObligationsMinor: c.EarlierObligationsMinor,
-		ProjectedRemainingMinor: c.ProjectedRemainingMinor,
-		ShortfallMinor: c.ShortfallMinor,
 	}
 	if c.PaymentAccountVisible {
 		d.PaymentAccountID = c.PaymentAccountID
 		d.PaymentAccountName = c.PaymentAccountName
+		bal := c.PaymentAccountBalanceMinor
+		d.PaymentAccountBalanceMinor = &bal
+		rem := c.ProjectedRemainingMinor
+		d.ProjectedRemainingMinor = &rem
+		sh := c.ShortfallMinor
+		d.ShortfallMinor = &sh
 	}
 	return d
+}
+
+type manualCandidateDTO struct {
+	TransferID      string `json:"transferId"`
+	AmountMinor     int64  `json:"amountMinor"`
+	TransactionDate string `json:"transactionDate"`
+	Description     string `json:"description"`
 }
 
 type statementItemDTO struct {
@@ -965,12 +981,22 @@ func (h *Handler) getStatementDetail(w http.ResponseWriter, r *http.Request) {
 	for _, tx := range detail.CutoffCandidates {
 		candidates = append(candidates, toTxnDTO(tx))
 	}
+	manual := []manualCandidateDTO{}
+	for _, c := range detail.ManualCandidates {
+		manual = append(manual, manualCandidateDTO{
+			TransferID: c.TransferID, AmountMinor: c.AmountMinor,
+			TransactionDate: c.TransactionDate, Description: c.Description,
+		})
+	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
-		"statement":        toStatementDTO(detail.Statement),
-		"items":            items,
-		"carriedForward":   carried,
-		"cutoffCandidates": candidates,
-		"coverage":         toCoverageDTO(detail.Coverage),
+		"statement":            toStatementDTO(detail.Statement),
+		"items":                items,
+		"carriedForward":       carried,
+		"cutoffCandidates":     candidates,
+		"coverage":             toCoverageDTO(detail.Coverage),
+		"manualCandidates":     manual,
+		"linkedPaymentsMinor":  detail.LinkedPaymentsMinor,
+		"remainingDueMinor":    detail.RemainingDueMinor,
 	})
 }
 
@@ -1010,9 +1036,18 @@ func (h *Handler) adjustCutoff(w http.ResponseWriter, r *http.Request) {
 		candidates = append(candidates, toTxnDTO(tx))
 	}
 	dto.Replayed = replayed
+	manual := []manualCandidateDTO{}
+	for _, c := range detail.ManualCandidates {
+		manual = append(manual, manualCandidateDTO{
+			TransferID: c.TransferID, AmountMinor: c.AmountMinor,
+			TransactionDate: c.TransactionDate, Description: c.Description,
+		})
+	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"statement": dto, "items": items, "carriedForward": carried,
 		"cutoffCandidates": candidates, "coverage": toCoverageDTO(detail.Coverage),
+		"manualCandidates": manual, "linkedPaymentsMinor": detail.LinkedPaymentsMinor,
+		"remainingDueMinor": detail.RemainingDueMinor,
 	})
 }
 
@@ -1041,12 +1076,17 @@ func (h *Handler) linkTransfer(w http.ResponseWriter, r *http.Request) {
 	if !h.decodeStrict(w, r, &in) {
 		return
 	}
-	st, err := h.Service.LinkTransfer(r.Context(), principal(r), r.PathValue("id"), strings.TrimSpace(in.TransferID), in.ExpectedRevision)
+	st, replayed, err := h.Service.LinkTransfer(r.Context(), principal(r), r.PathValue("id"), strings.TrimSpace(in.TransferID), strings.TrimSpace(r.Header.Get("Idempotency-Key")), in.ExpectedRevision)
 	if err != nil {
 		h.mapErr(w, err)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, toStatementDTO(st))
+	dto := toStatementDTO(st)
+	dto.Replayed = replayed
+	if replayed {
+		w.Header().Set("Idempotent-Replay", "true")
+	}
+	h.writeJSON(w, http.StatusOK, dto)
 }
 
 func (h *Handler) creditOverview(w http.ResponseWriter, r *http.Request) {

@@ -9,7 +9,8 @@ import {
   type FinanceCreditOverview,
   type FinanceCreditStatement,
 } from './api';
-import { formatMinor } from './money';
+import { formatMinor, todayLocalDate } from './money';
+import { nextEffectiveCloseOnOrAfter, scheduledPaymentDate } from './creditDates';
 import { errText, run, type PanelCtx } from './panelActions';
 
 /**
@@ -68,6 +69,16 @@ export function CreditAccountPanel({
   };
 
   const ov = overview;
+  // Offline/loading fallback preview from the pure calendar mirror;
+  // the server overview replaces it as soon as it loads.
+  const fallbackNextClose =
+    account.closingDay != null
+      ? nextEffectiveCloseOnOrAfter(todayLocalDate(), account.closingDay)
+      : null;
+  const fallbackNextPay =
+    fallbackNextClose && account.paymentDelayDays != null
+      ? scheduledPaymentDate(fallbackNextClose, account.paymentDelayDays)
+      : null;
   const limit = account.creditLimitMinor ?? ov?.account.creditLimitMinor ?? 0;
   const outstanding = ov?.outstandingMinor ?? account.outstandingMinor ?? 0;
   const available = ov?.availableCreditMinor ?? account.availableCreditMinor ?? Math.max(0, limit - outstanding);
@@ -140,32 +151,38 @@ export function CreditAccountPanel({
             <Table.Tr>
               <Table.Td>{t('finance.unbilledActivity')}</Table.Td>
               <Table.Td ta="right" data-testid="credit-unbilled">
-                {formatMinor(ov?.unbilledChargesMinor ?? 0)}
-                {(ov?.unbilledCreditsMinor ?? 0) > 0 && (
-                  <Text span c="dimmed" size="sm">
-                    {' '}
-                    (−{formatMinor(ov?.unbilledCreditsMinor ?? 0)})
-                  </Text>
+                {ov ? (
+                  <>
+                    {formatMinor(ov.unbilledChargesMinor)}
+                    {ov.unbilledCreditsMinor > 0 && (
+                      <Text span c="dimmed" size="sm">
+                        {' '}
+                        (−{formatMinor(ov.unbilledCreditsMinor)})
+                      </Text>
+                    )}
+                  </>
+                ) : (
+                  '—'
                 )}
               </Table.Td>
             </Table.Tr>
             <Table.Tr>
               <Table.Td>{t('finance.nextClose')}</Table.Td>
-              <Table.Td ta="right">{ov?.nextCloseDate ?? '—'}</Table.Td>
+              <Table.Td ta="right">{ov?.nextCloseDate ?? fallbackNextClose ?? '—'}</Table.Td>
             </Table.Tr>
             <Table.Tr>
               <Table.Td>{t('finance.nextPayment')}</Table.Td>
               <Table.Td ta="right">
                 {latest && latest.status !== 'paid'
                   ? `${formatMinor(latest.amountDueMinor)} · ${latest.scheduledPaymentDate}`
-                  : (ov?.nextScheduledPaymentDate ?? '—')}
+                  : (ov?.nextScheduledPaymentDate ?? fallbackNextPay ?? '—')}
               </Table.Td>
             </Table.Tr>
             <Table.Tr>
               <Table.Td>{t('finance.paymentAccount')}</Table.Td>
               <Table.Td ta="right">
                 {account.paymentAccountVisible
-                  ? (coverage?.paymentAccountName ?? account.name)
+                  ? (coverage?.paymentAccountName ?? '—')
                   : t('finance.paymentNotVisible')}
               </Table.Td>
             </Table.Tr>
@@ -203,15 +220,15 @@ export function CreditAccountPanel({
               </Text>
             </Group>
             {latest.status !== 'paid' && coverage?.paymentAccountVisible && (
-              <Text size="sm" c={coverage.shortfallMinor > 0 ? 'red' : 'dimmed'} data-testid="credit-coverage-line">
-                {t('finance.paymentCoverage')}: {formatMinor(coverage.paymentAccountBalanceMinor)} −{' '}
+              <Text size="sm" c={(coverage.shortfallMinor ?? 0) > 0 ? 'red' : 'dimmed'} data-testid="credit-coverage-line">
+                {t('finance.paymentCoverage')}: {formatMinor(coverage.paymentAccountBalanceMinor ?? 0)} −{' '}
                 {formatMinor(coverage.amountDueMinor)}
                 {coverage.earlierObligationsMinor > 0 &&
                   ` − ${formatMinor(coverage.earlierObligationsMinor)} (${t('finance.earlierObligations')})`}{' '}
                 ={' '}
-                {coverage.shortfallMinor > 0
-                  ? t('finance.shortBy', { amount: formatMinor(coverage.shortfallMinor) })
-                  : `${formatMinor(coverage.projectedRemainingMinor)} · ${t('finance.fullyCovered')}`}
+                {(coverage.shortfallMinor ?? 0) > 0
+                  ? t('finance.shortBy', { amount: formatMinor(coverage.shortfallMinor ?? 0) })
+                  : `${formatMinor(coverage.projectedRemainingMinor ?? 0)} · ${t('finance.fullyCovered')}`}
               </Text>
             )}
             {latest.status !== 'paid' && !coverage?.paymentAccountVisible && (

@@ -7,7 +7,15 @@
   (durable IndexedDB outbox for create/edit/void/transfer,
   principal-scoped OPFS collections unchanged, U-17/U-18/U-19 closed);
   the finance-specific iOS runbook remains NOT RUN — owner verification
-  required. This
+  required. **M11 note:** credit statements join the persisted
+  read-mirrored collections (schema v3), but generation, cutoff,
+  settlement and reconciliation are server actions (online-only,
+  like account administration): they run deterministically on
+  finance init, on visibility return, and after acknowledged
+  transaction mutations sync — never from a timer. A PWA closed at
+  a closing/payment date reconciles on its next execution; while
+  offline, cached statements stay readable and no statement write
+  is claimed durable. See ADR 0017. This
   document separates **verified PoC findings** (§2, evidence:
   [docs/poc/slice2-tanstack-report.md](docs/poc/slice2-tanstack-report.md))
   from the **intended production contract** (§§3–9). Nothing PoC-observed

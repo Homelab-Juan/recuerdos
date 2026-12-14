@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, Group, Select, Stack, Table, Text } from '@mantine/core';
 import { t } from '../copy/en';
 import { Sheet } from '../shell/Sheet';
@@ -6,7 +6,9 @@ import {
   FinanceApiError,
   adjustStatementCutoff,
   getCreditStatementDetail,
+  linkStatementTransfer,
   settleCreditStatement,
+  type FinanceManualCandidate,
   type FinanceStatementDetail,
 } from './api';
 import { formatMinor } from './money';
@@ -47,6 +49,10 @@ export function StatementSheet({
   const [selected, setSelected] = useState<string>('');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Capture-and-rotate idempotency keys (lost-response retries replay).
+  const settleKey = useRef(randomKey());
+  const cutoffKey = useRef(randomKey());
+  const linkKey = useRef(randomKey());
 
   const load = async (id: string) => {
     try {
@@ -54,6 +60,9 @@ export function StatementSheet({
       setDetail(d);
       setSelected(d.statement.cutoffTransactionId ?? '');
       setConfirming(false);
+      settleKey.current = randomKey();
+      cutoffKey.current = randomKey();
+      linkKey.current = randomKey();
     } catch (e) {
       ctx.fail(errText(e));
     }
@@ -83,8 +92,9 @@ export function StatementSheet({
         const d = await adjustStatementCutoff(
           st.id,
           { lastIncludedTransactionId: selected, expectedRevision: st.revision },
-          randomKey(),
+          cutoffKey.current,
         );
+        cutoffKey.current = randomKey();
         setDetail(d);
         setSelected(d.statement.cutoffTransactionId ?? '');
         setConfirming(false);
@@ -99,14 +109,23 @@ export function StatementSheet({
     if (!st || busy) return;
     setBusy(true);
     try {
-      await settleCreditStatement(st.id, randomKey());
-      ctx.notify(t('finance.settleDone'));
+      const result = await settleCreditStatement(st.id, settleKey.current);
+      settleKey.current = randomKey();
+      if (result.status === 'paid') {
+        ctx.notify(t('finance.settleDone'));
+      } else {
+        ctx.fail(t('finance.settleNotPaid'));
+      }
       await ctx.refresh();
       if (statementId) void load(statementId);
     } catch (e) {
       if (e instanceof FinanceApiError && e.code === 'insufficient_funds') {
         const short = typeof e.details?.shortfallMinor === 'number' ? e.details.shortfallMinor : 0;
         ctx.fail(t('finance.settleShortfall', { amount: formatMinor(short) }));
+      } else if (e instanceof FinanceApiError && e.code === 'manual_payment_review') {
+        ctx.fail(t('finance.manualReviewHint'));
+      } else if (e instanceof FinanceApiError && e.code === 'statement_inconsistent') {
+        ctx.fail(t('finance.inconsistentHint'));
       } else {
         ctx.fail(errText(e));
       }
@@ -114,6 +133,33 @@ export function StatementSheet({
     } finally {
       setBusy(false);
     }
+  };
+
+  const linkCandidate = async (c: FinanceManualCandidate) => {
+    if (!st || busy) return;
+    setBusy(true);
+    const ok = await run(
+      ctx,
+      async () => {
+        await linkStatementTransfer(
+          st.id,
+          { transferId: c.transferId, expectedRevision: st.revision },
+          linkKey.current,
+        );
+        linkKey.current = randomKey();
+      },
+      t('finance.settleDone'),
+    );
+    setBusy(false);
+    if (statementId) void load(statementId);
+    void ok;
+  };
+
+  const reviewUpdatedAmounts = () => {
+    if (!detail || !st) return;
+    const inPool = detail.cutoffCandidates.some((c) => c.id === (st.cutoffTransactionId ?? ''));
+    setSelected(inPool ? (st.cutoffTransactionId ?? '') : '');
+    setConfirming(true);
   };
 
   const paid = st?.status === 'paid';
@@ -127,7 +173,7 @@ export function StatementSheet({
       {st && !paid && (
         <Button
           onClick={() => void settle()}
-          disabled={busy || !online}
+          disabled={busy || !online || st.hasInconsistency}
           loading={busy}
           data-testid="statement-settle-btn"
           style={{ backgroundColor: 'var(--rz-accent)', color: 'var(--rz-accent-fg)' }}
@@ -147,8 +193,8 @@ export function StatementSheet({
           </Text>
         )}
         {!st || !detail ? (
-          <Text c="dimmed" size="sm">
-            Loading…
+          <Text c="dimmed" size="sm" data-testid="statement-loading">
+            {online ? 'Loading…' : t('finance.onlineOnlyHint')}
           </Text>
         ) : (
           <>
@@ -205,6 +251,18 @@ export function StatementSheet({
                     {formatMinor(st.amountDueMinor)}
                   </Table.Td>
                 </Table.Tr>
+                {detail.linkedPaymentsMinor > 0 && (
+                  <>
+                    <Table.Tr>
+                      <Table.Td>{t('finance.linkedPayments')}</Table.Td>
+                      <Table.Td ta="right">−{formatMinor(detail.linkedPaymentsMinor)}</Table.Td>
+                    </Table.Tr>
+                    <Table.Tr>
+                      <Table.Td>{t('finance.remainingDue')}</Table.Td>
+                      <Table.Td ta="right">{formatMinor(detail.remainingDueMinor)}</Table.Td>
+                    </Table.Tr>
+                  </>
+                )}
                 <Table.Tr>
                   <Table.Td>{t('finance.paymentAccount')}</Table.Td>
                   <Table.Td ta="right">
@@ -225,7 +283,7 @@ export function StatementSheet({
                   <Table.Tbody>
                     <Table.Tr>
                       <Table.Td>{t('finance.linkedBalance', { account: coverage.paymentAccountName ?? '' })}</Table.Td>
-                      <Table.Td ta="right">{formatMinor(coverage.paymentAccountBalanceMinor)}</Table.Td>
+                      <Table.Td ta="right">{formatMinor(coverage.paymentAccountBalanceMinor ?? 0)}</Table.Td>
                     </Table.Tr>
                     {coverage.earlierObligationsMinor > 0 && (
                       <Table.Tr>
@@ -239,21 +297,21 @@ export function StatementSheet({
                     </Table.Tr>
                     <Table.Tr>
                       <Table.Td fw={600}>
-                        {coverage.shortfallMinor > 0
-                          ? t('finance.shortBy', { amount: formatMinor(coverage.shortfallMinor) })
+                        {(coverage.shortfallMinor ?? 0) > 0
+                          ? t('finance.shortBy', { amount: formatMinor(coverage.shortfallMinor ?? 0) })
                           : t('finance.remainingAfterPayment')}
                       </Table.Td>
                       <Table.Td ta="right" fw={600}>
-                        {coverage.shortfallMinor > 0
-                          ? formatMinor(coverage.shortfallMinor)
-                          : formatMinor(coverage.projectedRemainingMinor)}
+                        {(coverage.shortfallMinor ?? 0) > 0
+                          ? formatMinor(coverage.shortfallMinor ?? 0)
+                          : formatMinor(coverage.projectedRemainingMinor ?? 0)}
                       </Table.Td>
                     </Table.Tr>
                   </Table.Tbody>
                 </Table>
-                <Text size="sm" c={coverage.shortfallMinor > 0 ? 'red' : 'dimmed'}>
-                  {coverage.shortfallMinor > 0
-                    ? t('finance.shortBy', { amount: formatMinor(coverage.shortfallMinor) })
+                <Text size="sm" c={(coverage.shortfallMinor ?? 0) > 0 ? 'red' : 'dimmed'}>
+                  {(coverage.shortfallMinor ?? 0) > 0
+                    ? t('finance.shortBy', { amount: formatMinor(coverage.shortfallMinor ?? 0) })
                     : t('finance.fullyCovered')}
                 </Text>
               </Stack>
@@ -300,6 +358,46 @@ export function StatementSheet({
                   </Group>
                 ))}
               </Stack>
+            )}
+
+            {!paid && detail.manualCandidates.length > 0 && (
+              <Stack gap={4} data-testid="manual-candidates">
+                <Text fw={600} size="sm">
+                  {t('finance.manualCandidatesTitle')}
+                </Text>
+                <Text size="sm" c="dimmed">
+                  {t('finance.manualReviewHint')}
+                </Text>
+                {detail.manualCandidates.map((c) => (
+                  <Group key={c.transferId} justify="space-between" data-testid="manual-candidate">
+                    <Text size="sm">
+                      {c.transactionDate} · {c.description || '—'} · {formatMinor(c.amountMinor)}
+                    </Text>
+                    <Button
+                      size="compact-xs"
+                      variant="light"
+                      disabled={busy || !online}
+                      onClick={() => void linkCandidate(c)}
+                      data-testid="manual-candidate-link"
+                    >
+                      {t('finance.linkPayment')}
+                    </Button>
+                  </Group>
+                ))}
+              </Stack>
+            )}
+
+            {!paid && st.hasInconsistency && (
+              <Group justify="flex-end">
+                <Button
+                  variant="light"
+                  color="yellow"
+                  onClick={reviewUpdatedAmounts}
+                  data-testid="statement-refresh-btn"
+                >
+                  {t('finance.reviewUpdatedAmounts')}
+                </Button>
+              </Group>
             )}
 
             {!paid && (

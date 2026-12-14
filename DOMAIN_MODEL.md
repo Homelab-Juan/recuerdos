@@ -130,16 +130,27 @@ scope column):
 
 ## 4. Finance entities
 
-### 4.1 Account — *Implemented (M7, ADR 0009 D3/D4)*
-`id, household_id, name, type` (`checking | savings | cash` in v1; U-5
-closed — liability/valuation types excluded until their balance semantics
-are designed), `currency_code` (EUR only in v1; U-6 closed for v1),
+### 4.1 Account — *Implemented (M7, ADR 0009 D3/D4; credit extended M11, ADR 0017)*
+`id, household_id, name, type` (`checking | savings | cash | credit`;
+U-5's asset-only v1 was extended by M11 with designed liability
+semantics, below), `currency_code` (EUR only in v1; U-6 closed for v1),
 `visibility, owner_user_id` (NULL iff shared; immutable in v1),
 `opening_balance_minor` (mirrors the `opening` leg created at creation),
 derived balance, `archived_at`, audit fields + `revision`. Archived
 accounts reject new transactions/transfers but remain readable
 historically; there is no hard delete and no visibility-change operation
 in v1. Institution/IBAN labels are not stored in v1.
+
+**Credit accounts (M11, ADR 0017):** additional columns
+`credit_limit_minor` (> 0), `payment_account_id` (same-household FK to an
+eligible cash/bank account — never the credit account itself or another
+credit account), `closing_day` (1–31), `payment_delay_days` (0–60
+calendar days), `auto_settle`. The account lives on the same signed
+ledger: purchases are `expense`, refunds `income`, repayment a
+`transfer_leg`. *Outstanding* = max(0, −derived balance); *available
+credit* = max(0, limit − outstanding); excess over the limit is reported
+as over-limit, never silently blocked. Changing credit configuration
+never rewrites an already-generated statement (D2/D4 below).
 
 ### 4.2 Transaction
 `id, household_id, account_id, type` (`income | expense | transfer_leg |
@@ -221,7 +232,35 @@ No budget arithmetic is specified beyond "actuals = sum of expense
 transaction amounts (plus splits) in scope/period/category" — rollover,
 carry-over and alerting are explicitly future.
 
-### 4.7 Attachments
+### 4.7 Credit statements & settlement — *Implemented (M11, ADR 0017)*
+`CreditStatement { id, household_id, credit_account_id, period_key
+(nominal close), nominal_close_date, effective_close_date,
+scheduled_payment_date, payment_account_id (captured at generation),
+opening_balance_minor (signed balance carried into the cycle),
+charges_minor, credits_minor, amount_due_minor = max(0, charges −
+credits), status (awaiting_payment | paid | attention),
+settlement_transfer_id?, settled_at?, cutoff_transaction_id?, audit
+fields, revision }` — unique per (account, period) and per
+(account, effective close); at most one statement may reference a given
+settlement transfer. `CreditStatementItem { household_id, statement_id,
+transaction_id, amount_minor, transaction_date, txn_created_at,
+description }` (all snapshots) is unique per transaction: membership is
+explicit and frozen, never re-derived from today's transactions.
+Eligible members are the credit account's non-voided
+`income|expense|adjustment` transactions in `(transaction_date,
+created_at, id)` order. Billing calendar: nominal close = configured
+day clamped to month end; Saturday/Sunday roll to the next Monday;
+payment date = effective close + delay calendar days (no further
+adjustment). Generation and settlement happen only during deterministic
+reconciliation (no scheduler): one statement per elapsed cycle,
+settlement = one internal transfer (never an expense) in due order;
+insufficient funds ⇒ `attention`, no partial transfer. Coverage
+projection (§ADR 0017 D7) reads the captured payment account's derived
+balance minus earlier visible same-account obligations; the payment
+account's identity/balance and the settlement association are exposed
+only to principals who can see that account.
+
+### 4.8 Attachments
 `Attachment { id, household_id, transaction_id, visibility (inherited),
 file_name, mime_type, size_bytes, sha256, storage_ref, uploaded_by/at }`.
 The attachment inherits the transaction's visibility exactly: a private

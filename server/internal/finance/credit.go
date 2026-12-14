@@ -64,31 +64,65 @@ func statementTotals(members []Transaction) (charges, credits, due int64) {
 	return charges, credits, due
 }
 
-// segmentStartIdx finds the first eligible index available to a new
-// statement: just after the previous statement's last member (or
-// after the last assigned transaction overall).
-func segmentStartIdx(eligible []Transaction, prev *CreditStatement, prevItems []StatementItem, assigned map[string]string) int {
-	indexOf := func(id string) int {
-		for i, tx := range eligible {
-			if tx.ID == id {
-				return i
+// openingEffectMinor is the liability (positive = owed) carried by
+// the account's opening leg(s): an opening balance of −500 (money
+// already owed at creation) contributes +500 of billable liability,
+// billed exactly once by the cumulative due formula below. Positive
+// openings (credit balance) contribute negatively.
+func (s *Service) openingEffectMinor(ctx context.Context, ex executor, householdID, accountID string) (int64, error) {
+	all, err := s.store.allAccountTxnsOrdered(ctx, ex, householdID, accountID)
+	if err != nil {
+		return 0, err
+	}
+	var effect int64
+	for _, t := range all {
+		if t.Type == TxnOpening {
+			effect += -t.AmountMinor
+		}
+	}
+	return effect, nil
+}
+
+// cumulativeDue computes one statement's gross due under the
+// partition rule (M11 review hardening): liability billed through
+// this cycle = opening effect + Σ(charges − credits) over this and
+// all earlier statements; this statement's due is that liability
+// minus what earlier statements already billed, floored at zero.
+// Excess credits therefore carry forward automatically, and opening
+// debt is billed exactly once. Payments never enter the formula —
+// they settle dues, they do not change them.
+func cumulativeDue(openingEffect int64, earlierNet, earlierBilled, charges, credits int64) int64 {
+	due := openingEffect + earlierNet + (charges - credits) - earlierBilled
+	if due < 0 {
+		return 0
+	}
+	return due
+}
+
+// computeOpeningBalance is the display "balance carried in": the
+// signed ledger sum before the first member, or through the
+// effective close date when the cycle has no members.
+func computeOpeningBalance(all []Transaction, members []Transaction, effectiveClose string) int64 {
+	var opening int64
+	if len(members) > 0 {
+		first := members[0]
+		for _, t := range all {
+			if txnOrderLess(t, first) {
+				opening += t.AmountMinor
 			}
 		}
-		return -1
+		return opening
 	}
-	if prev != nil && len(prevItems) > 0 && prev.CutoffTransactionID != "" {
-		if idx := indexOf(prev.CutoffTransactionID); idx >= 0 {
-			return idx + 1
+	for _, t := range all {
+		if t.TransactionDate <= effectiveClose {
+			opening += t.AmountMinor
 		}
 	}
-	maxAssigned := -1
-	for i, tx := range eligible {
-		if _, ok := assigned[tx.ID]; ok && i > maxAssigned {
-			maxAssigned = i
-		}
-	}
-	return maxAssigned + 1
+	return opening
 }
+
+// (Generation membership is computed from the unassigned pool in
+// createNextStatement; see the orphan-proofing note there.)
 
 // createNextStatement creates the next elapsed statement for an
 // account, if any. Returns (created, done).
@@ -133,50 +167,47 @@ func (s *Service) createNextStatement(ctx context.Context, p *identity.Principal
 	if err != nil {
 		return false, false, err
 	}
-	var prevPtr *CreditStatement
-	var prevItems []StatementItem
-	if hasPrev {
-		prevPtr = &prev
-		prevItems, err = s.store.listStatementItems(ctx, tx, p.HouseholdID, prev.ID)
-		if err != nil {
-			return false, false, err
-		}
-	}
-	start := segmentStartIdx(eligible, prevPtr, prevItems, assigned)
+	// Membership = the unassigned pool in statement order through
+	// the effective close, SKIPPING assigned transactions instead
+	// of stopping at them. A backdated/late-posted transaction
+	// that sorts between two already-billed members, or one freed
+	// by a cutoff shrink above an existing neighbour statement,
+	// is therefore billed by the next generated statement instead
+	// of being orphaned forever.
 	members := []Transaction{}
-	for i := start; i < len(eligible); i++ {
-		txn := eligible[i]
+	for _, txn := range eligible {
 		if _, isAssigned := assigned[txn.ID]; isAssigned {
-			break
+			continue
 		}
 		if txn.TransactionDate > effStr {
 			break
 		}
 		members = append(members, txn)
 	}
-	// Opening balance: signed ledger sum before this cycle's first
-	// member, or through the effective close when the cycle is empty.
 	all, err := s.store.allAccountTxnsOrdered(ctx, tx, p.HouseholdID, accountID)
 	if err != nil {
 		return false, false, err
 	}
-	var opening int64
-	if len(members) > 0 {
-		first := members[0]
-		for _, t := range all {
-			if txnOrderLess(t, first) {
-				opening += t.AmountMinor
-			}
+	opening := computeOpeningBalance(all, members, effStr)
+	now := s.now()
+	charges, credits, _ := statementTotals(members)
+	// Cumulative partition due (see cumulativeDue).
+	var earlierNet, earlierBilled int64
+	if hasPrev {
+		earlier, err := s.store.listStatementsForAccount(ctx, tx, p.HouseholdID, accountID)
+		if err != nil {
+			return false, false, err
 		}
-	} else {
-		for _, t := range all {
-			if t.TransactionDate <= effStr {
-				opening += t.AmountMinor
-			}
+		for _, e := range earlier {
+			earlierNet += e.ChargesMinor - e.CreditsMinor
+			earlierBilled += e.AmountDueMinor
 		}
 	}
-	now := s.now()
-	charges, credits, due := statementTotals(members)
+	openingEffect, err := s.openingEffectMinor(ctx, tx, p.HouseholdID, accountID)
+	if err != nil {
+		return false, false, err
+	}
+	due := cumulativeDue(openingEffect, earlierNet, earlierBilled, charges, credits)
 	st := CreditStatement{
 		ID: newID(), HouseholdID: p.HouseholdID, CreditAccountID: accountID,
 		PeriodKey:            FormatCalendarDate(nominal),
@@ -184,6 +215,7 @@ func (s *Service) createNextStatement(ctx context.Context, p *identity.Principal
 		EffectiveCloseDate:   effStr,
 		ScheduledPaymentDate: FormatCalendarDate(ScheduledPaymentDate(effective, *acct.PaymentDelayDays)),
 		PaymentAccountID:     acct.PaymentAccountID, // captured snapshot
+		AutoSettle:           acct.AutoSettle,       // captured snapshot
 		OpeningBalanceMinor:  opening,
 		ChargesMinor:         charges, CreditsMinor: credits, AmountDueMinor: due,
 		Status: StatementAwaiting,
@@ -243,14 +275,23 @@ func (s *Service) generateDueStatements(ctx context.Context, p *identity.Princip
 
 // --- settlement ---
 
-// attemptSettlement tries to pay one statement in full. It is the
-// single exactly-once path: a paid statement is never re-attempted,
-// an exact manual transfer is linked instead of duplicated, more
-// than one candidate manual transfer freezes the statement for
-// explicit linking (never a blind guess), and insufficient funds
-// leaves the statement unpaid in `attention` with no transfer at
-// all. `force` (explicit user settle) ignores the scheduled date
-// and the auto-settle flag; it never ignores visibility or funds.
+// attemptSettlement is the single exactly-once settlement path.
+// Order of guards: paid statements are never re-attempted; the
+// principal must see both accounts (reconciliation silently skips
+// statements it cannot settle); a statement whose member
+// transactions changed since assignment never settles on stale
+// snapshots; archived accounts freeze it. The amount attempted is
+// the REMAINING due (gross due minus linked payments). Money
+// already sent to the card but not yet linked (any inbound transfer
+// from the captured payment account) freezes automatic settlement:
+// exactly one candidate matching the remaining amount links
+// automatically, anything else requires explicit linking — the
+// engine never pays on top of unlinked money. Non-force attempts
+// also respect due order among the principal's visible obligations
+// on the same payment account. Insufficient funds creates no
+// transfer at all. `force` (explicit pay-now) ignores the
+// scheduled date, the auto-settle flag and due order; it never
+// ignores visibility, consistency, unlinked money, or funds.
 func (s *Service) attemptSettlement(ctx context.Context, p *identity.Principal, statementID string, force bool) (CreditStatement, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -273,7 +314,7 @@ func (s *Service) attemptSettlement(ctx context.Context, p *identity.Principal, 
 		return st, nil
 	}
 	if !force {
-		if !credit.AutoSettle {
+		if !st.AutoSettle {
 			return st, nil
 		}
 		if FormatCalendarDate(s.today()) < st.ScheduledPaymentDate {
@@ -281,29 +322,72 @@ func (s *Service) attemptSettlement(ctx context.Context, p *identity.Principal, 
 		}
 	}
 	now := s.now()
+	// upd applies a statement mutation revision-checked; a lost race
+	// aborts the whole attempt (no transfer may commit on a stale row).
+	upd := func() (CreditStatement, error) {
+		n, err := s.store.updateStatement(ctx, tx, p.HouseholdID, st, st.Revision, p.UserID, now)
+		if err != nil {
+			if isUniqueViolation(err) {
+				return CreditStatement{}, ErrInvalidState
+			}
+			return CreditStatement{}, err
+		}
+		if n == 0 {
+			return CreditStatement{}, ErrInvalidState
+		}
+		st.Revision++
+		return st, nil
+	}
 	setAttention := func() (CreditStatement, error) {
-		if st.Status != StatementAttention {
-			st.Status = StatementAttention
-			if _, err := s.store.updateStatement(ctx, tx, p.HouseholdID, st, st.Revision, p.UserID, now); err != nil {
-				return CreditStatement{}, err
-			}
-			if err := s.auditTx(ctx, tx, p, EventStatementAttention, st.ID, credit.Visibility); err != nil {
-				return CreditStatement{}, err
-			}
-			if err := tx.Commit(); err != nil {
-				return CreditStatement{}, err
-			}
-			st.Revision++
+		if st.Status == StatementAttention {
+			return st, nil
+		}
+		st.Status = StatementAttention
+		if _, err := upd(); err != nil {
+			return CreditStatement{}, err
+		}
+		if err := s.auditTx(ctx, tx, p, EventStatementAttention, st.ID, credit.Visibility); err != nil {
+			return CreditStatement{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return CreditStatement{}, err
 		}
 		return st, nil
 	}
 	if credit.ArchivedAt != nil || payment.ArchivedAt != nil {
-		return setAttention()
+		if _, err := setAttention(); err != nil {
+			return CreditStatement{}, err
+		}
+		return st, ErrArchivedAccount
 	}
-	if st.AmountDueMinor == 0 {
+	// Consistency gate: never settle a stale snapshot total.
+	items, err := s.store.listStatementItems(ctx, tx, p.HouseholdID, st.ID)
+	if err != nil {
+		return CreditStatement{}, err
+	}
+	for _, it := range items {
+		live, err := s.store.txnByIDInternal(ctx, tx, p.HouseholdID, it.TransactionID)
+		if err != nil || live.VoidedAt != nil || live.AmountMinor != it.AmountMinor ||
+			live.TransactionDate != it.TransactionDate || live.Description != it.Description {
+			if _, err := setAttention(); err != nil {
+				return CreditStatement{}, err
+			}
+			return st, ErrStatementInconsistent
+		}
+	}
+	linked, err := s.store.linkedSum(ctx, tx, p.HouseholdID, st.ID)
+	if err != nil {
+		return CreditStatement{}, err
+	}
+	remaining := st.AmountDueMinor - linked
+	if remaining <= 0 {
+		// Zero remainder settles with no transfer (zero-due cycle, or
+		// linked payments already cover the gross due).
 		st.Status = StatementPaid
-		st.SettledAt = &now
-		if _, err := s.store.updateStatement(ctx, tx, p.HouseholdID, st, st.Revision, p.UserID, now); err != nil {
+		if st.SettledAt == nil {
+			st.SettledAt = &now
+		}
+		if _, err := upd(); err != nil {
 			return CreditStatement{}, err
 		}
 		if err := s.auditTx(ctx, tx, p, EventStatementPaid, st.ID, credit.Visibility); err != nil {
@@ -312,54 +396,74 @@ func (s *Service) attemptSettlement(ctx context.Context, p *identity.Principal, 
 		if err := tx.Commit(); err != nil {
 			return CreditStatement{}, err
 		}
-		st.Revision++
-		st.SettlementTransferID = ""
 		return st, nil
 	}
-	// Manual payment recognition: exactly one exact-amount transfer
-	// from the captured payment account to this credit account in
-	// the statement window links as the settlement.
-	cands, err := s.store.manualCandidates(ctx, tx, p.HouseholdID, st.PaymentAccountID, st.CreditAccountID, st.AmountDueMinor, st.EffectiveCloseDate, FormatCalendarDate(s.today()))
+	// Unlinked inbound money freezes automatic payment.
+	cands, err := s.store.manualCandidates(ctx, tx, p.HouseholdID, st.PaymentAccountID, st.CreditAccountID)
 	if err != nil {
 		return CreditStatement{}, err
 	}
-	if len(cands) > 1 {
-		return setAttention() // ambiguous: explicit link required, never guess
-	}
-	if len(cands) == 1 {
-		c := cands[0]
-		st.Status = StatementPaid
-		st.SettlementTransferID = c.TransferID
-		settled := c.CreatedAt
-		st.SettledAt = &settled
-		if _, err := s.store.updateStatement(ctx, tx, p.HouseholdID, st, st.Revision, p.UserID, now); err != nil {
-			if isUniqueViolation(err) {
-				return CreditStatement{}, ErrInvalidState
+	if len(cands) > 0 {
+		var exact []ManualCandidate
+		for _, c := range cands {
+			if c.AmountMinor == remaining {
+				exact = append(exact, c)
 			}
+		}
+		if len(exact) == 1 {
+			c := exact[0]
+			if err := s.store.insertStatementPayment(ctx, tx, p.HouseholdID, st.ID, c.TransferID, c.AmountMinor, now); err != nil {
+				if isUniqueViolation(err) {
+					return CreditStatement{}, ErrInvalidState
+				}
+				return CreditStatement{}, err
+			}
+			st.Status = StatementPaid
+			st.SettlementTransferID = c.TransferID
+			settled := c.CreatedAt
+			st.SettledAt = &settled
+			if _, err := upd(); err != nil {
+				return CreditStatement{}, err
+			}
+			if err := s.auditTx(ctx, tx, p, EventStatementLinked, st.ID, credit.Visibility); err != nil {
+				return CreditStatement{}, err
+			}
+			if err := tx.Commit(); err != nil {
+				return CreditStatement{}, err
+			}
+			return st, nil
+		}
+		// Partial, excess, or ambiguous inbound money: never guess,
+		// never pay on top. The owner links or voids it explicitly.
+		if _, err := setAttention(); err != nil {
 			return CreditStatement{}, err
 		}
-		if err := s.auditTx(ctx, tx, p, EventStatementLinked, st.ID, credit.Visibility); err != nil {
-			return CreditStatement{}, err
-		}
-		if err := tx.Commit(); err != nil {
-			return CreditStatement{}, err
-		}
-		st.Revision++
-		return st, nil
+		return st, ErrManualPaymentReview
 	}
-	if payment.BalanceMinor < st.AmountDueMinor {
+	// Due-order gate for automatic attempts: an earlier visible
+	// obligation on the same payment account that is due and still
+	// unpaid goes first (reconcile-all processes in this order; the
+	// gate protects per-account reconciliation from queue-jumping).
+	if !force {
+		if blocked, err := s.earlierObligationBlocks(ctx, tx, p, st); err != nil {
+			return CreditStatement{}, err
+		} else if blocked {
+			return st, nil
+		}
+	}
+	if payment.BalanceMinor < remaining {
 		ins := &InsufficientFundsError{
-			DueMinor: st.AmountDueMinor, AvailableMinor: payment.BalanceMinor,
-			ShortfallMinor: st.AmountDueMinor - payment.BalanceMinor,
+			DueMinor: remaining, AvailableMinor: payment.BalanceMinor,
+			ShortfallMinor: remaining - payment.BalanceMinor,
 		}
 		if _, err := setAttention(); err != nil {
 			return CreditStatement{}, err
 		}
 		return st, ins
 	}
-	// Automatic full settlement: one internal transfer through the
-	// established transfer representation (never an expense). The
-	// transfer is dated with the actual processing date; the
+	// Automatic settlement of the remainder: one internal transfer
+	// through the established transfer representation (never an
+	// expense), dated with the actual processing date. The
 	// scheduled date stays on the statement.
 	transferID := newID()
 	payDate := FormatCalendarDate(s.today())
@@ -371,24 +475,27 @@ func (s *Service) attemptSettlement(ctx context.Context, p *identity.Principal, 
 	desc := "Credit statement payment (" + st.EffectiveCloseDate + ")"
 	fromLeg := Transaction{
 		ID: newID(), HouseholdID: p.HouseholdID, AccountID: payment.ID, TransferID: transferID,
-		Type: TxnTransferLeg, AmountMinor: -st.AmountDueMinor, CurrencyCode: payment.CurrencyCode,
+		Type: TxnTransferLeg, AmountMinor: -remaining, CurrencyCode: payment.CurrencyCode,
 		TransactionDate: payDate, Description: desc,
 		CreatedBy: p.UserID, UpdatedBy: p.UserID, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	toLeg := fromLeg
 	toLeg.ID = newID()
 	toLeg.AccountID = credit.ID
-	toLeg.AmountMinor = st.AmountDueMinor
+	toLeg.AmountMinor = remaining
 	if err := s.store.insertTransaction(ctx, tx, fromLeg); err != nil {
 		return CreditStatement{}, err
 	}
 	if err := s.store.insertTransaction(ctx, tx, toLeg); err != nil {
 		return CreditStatement{}, err
 	}
+	if err := s.store.insertStatementPayment(ctx, tx, p.HouseholdID, st.ID, transferID, remaining, now); err != nil {
+		return CreditStatement{}, err
+	}
 	st.Status = StatementPaid
 	st.SettlementTransferID = transferID
 	st.SettledAt = &now
-	if _, err := s.store.updateStatement(ctx, tx, p.HouseholdID, st, st.Revision, p.UserID, now); err != nil {
+	if _, err := upd(); err != nil {
 		return CreditStatement{}, err
 	}
 	if err := s.auditTx(ctx, tx, p, EventStatementPaid, st.ID, credit.Visibility); err != nil {
@@ -397,8 +504,56 @@ func (s *Service) attemptSettlement(ctx context.Context, p *identity.Principal, 
 	if err := tx.Commit(); err != nil {
 		return CreditStatement{}, err
 	}
-	st.Revision++
 	return st, nil
+}
+
+// earlierObligationBlocks reports whether a due, unpaid, visible
+// obligation on the same captured payment account precedes st in
+// deterministic due order.
+func (s *Service) earlierObligationBlocks(ctx context.Context, ex executor, p *identity.Principal, st CreditStatement) (bool, error) {
+	unpaid, err := s.store.listUnpaidStatements(ctx, ex, p.HouseholdID)
+	if err != nil {
+		return false, err
+	}
+	linked, err := s.store.linkedSums(ctx, ex, p.HouseholdID)
+	if err != nil {
+		return false, err
+	}
+	today := FormatCalendarDate(s.today())
+	for _, o := range unpaid {
+		if o.ID == st.ID || o.PaymentAccountID != st.PaymentAccountID {
+			continue
+		}
+		if o.ScheduledPaymentDate > today {
+			continue
+		}
+		if o.AmountDueMinor-linked[o.ID] <= 0 {
+			continue
+		}
+		if !dueOrderBefore(o, st) {
+			continue
+		}
+		if _, err := s.visibleCreditAccount(ctx, ex, p, o.CreditAccountID); err != nil {
+			continue
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+// dueOrderBefore is the deterministic (scheduled, effective,
+// account, id) statement ordering.
+func dueOrderBefore(a, b CreditStatement) bool {
+	if a.ScheduledPaymentDate != b.ScheduledPaymentDate {
+		return a.ScheduledPaymentDate < b.ScheduledPaymentDate
+	}
+	if a.EffectiveCloseDate != b.EffectiveCloseDate {
+		return a.EffectiveCloseDate < b.EffectiveCloseDate
+	}
+	if a.CreditAccountID != b.CreditAccountID {
+		return a.CreditAccountID < b.CreditAccountID
+	}
+	return a.ID < b.ID
 }
 
 // SettleStatement is the explicit user settle (pay now / retry).
@@ -408,16 +563,20 @@ func (s *Service) SettleStatement(ctx context.Context, p *identity.Principal, st
 	if strings.TrimSpace(idempotencyKey) == "" {
 		return CreditStatement{}, false, ErrIdempotencyKeyReq
 	}
-	// Existence/visibility gate before any attempt.
-	if _, err := s.store.statementByID(ctx, s.db, p.HouseholdID, statementID); err != nil {
-		return CreditStatement{}, false, err
-	}
+	// Existence/visibility gate before any attempt: an explicit
+	// settle by a principal who cannot see the captured payment
+	// account is an honest error, never a silent no-op success.
 	st0, err := s.store.statementByID(ctx, s.db, p.HouseholdID, statementID)
 	if err != nil {
 		return CreditStatement{}, false, err
 	}
 	if _, err := s.visibleCreditAccount(ctx, s.db, p, st0.CreditAccountID); err != nil {
 		return CreditStatement{}, false, err
+	}
+	if st0.Status != StatementPaid {
+		if _, err := s.store.accountByID(ctx, s.db, p.HouseholdID, p.UserID, st0.PaymentAccountID); err != nil {
+			return CreditStatement{}, false, ErrInvalidState
+		}
 	}
 	fp := fingerprintOf(struct {
 		Statement string `json:"statementId"`
@@ -493,60 +652,121 @@ func (s *Service) finishIdempotent(ctx context.Context, p *identity.Principal, o
 	return tx.Commit()
 }
 
-// LinkTransfer explicitly associates a manually recorded exact
-// payment transfer with an unpaid statement (no second settlement
-// is then created by reconciliation).
-func (s *Service) LinkTransfer(ctx context.Context, p *identity.Principal, statementID, transferID string, expectedRevision int64) (CreditStatement, error) {
-	if expectedRevision < 1 {
-		return CreditStatement{}, validationf("expectedRevision is required")
+// LinkTransfer explicitly links a manually recorded transfer from
+// the captured payment account to this credit account against the
+// statement's remaining due (exact or partial; never more than the
+// remainder). Linking the final amount marks the statement paid;
+// a partial link reduces what automatic settlement may still pay.
+// Idempotent under its key: a lost response replays the statement
+// instead of failing on the revision the first call bumped.
+func (s *Service) LinkTransfer(ctx context.Context, p *identity.Principal, statementID, transferID, idempotencyKey string, expectedRevision int64) (CreditStatement, bool, error) {
+	if strings.TrimSpace(idempotencyKey) == "" {
+		return CreditStatement{}, false, ErrIdempotencyKeyReq
 	}
+	if expectedRevision < 1 {
+		return CreditStatement{}, false, validationf("expectedRevision is required")
+	}
+	transferID = strings.TrimSpace(transferID)
+	if transferID == "" {
+		return CreditStatement{}, false, validationf("transferId is required")
+	}
+	fp := fingerprintOf(struct {
+		Statement  string `json:"statementId"`
+		Transfer   string `json:"transferId"`
+		Expected   int64  `json:"expectedRevision"`
+	}{statementID, transferID, expectedRevision})
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return CreditStatement{}, err
+		return CreditStatement{}, false, err
 	}
 	defer tx.Rollback() //nolint:errcheck
+	if prevFP, prevID, found, err := s.store.idemLookup(ctx, tx, p.UserID, "credit_statement.link", idempotencyKey); err != nil {
+		return CreditStatement{}, false, err
+	} else if found {
+		if prevFP != fp {
+			return CreditStatement{}, false, ErrIdempotencyReuse
+		}
+		st, err := s.store.statementByID(ctx, tx, p.HouseholdID, prevID)
+		if err != nil {
+			return CreditStatement{}, false, err
+		}
+		if err := tx.Commit(); err != nil {
+			return CreditStatement{}, false, err
+		}
+		ann, err := s.statementByIDAnnotated(ctx, s.db, p, st.ID)
+		return ann, err == nil, err
+	}
 	st, err := s.store.statementByID(ctx, tx, p.HouseholdID, statementID)
 	if err != nil {
-		return CreditStatement{}, err
+		return CreditStatement{}, false, err
 	}
 	credit, err := s.visibleCreditAccount(ctx, tx, p, st.CreditAccountID)
 	if err != nil {
-		return CreditStatement{}, err
+		return CreditStatement{}, false, err
+	}
+	if _, err := s.store.accountByID(ctx, tx, p.HouseholdID, p.UserID, st.PaymentAccountID); err != nil {
+		return CreditStatement{}, false, ErrInvalidState
 	}
 	if st.Status == StatementPaid {
-		return CreditStatement{}, ErrInvalidState
+		return CreditStatement{}, false, ErrInvalidState
 	}
 	if st.Revision != expectedRevision {
-		return CreditStatement{}, &RevisionConflictError{CurrentRevision: st.Revision}
+		return CreditStatement{}, false, &RevisionConflictError{CurrentRevision: st.Revision}
 	}
-	if st.AmountDueMinor <= 0 {
-		return CreditStatement{}, validationf("statement has no amount due to link")
+	linked, err := s.store.linkedSum(ctx, tx, p.HouseholdID, st.ID)
+	if err != nil {
+		return CreditStatement{}, false, err
+	}
+	remaining := st.AmountDueMinor - linked
+	if remaining <= 0 {
+		return CreditStatement{}, false, validationf("statement has no remaining amount due to link")
 	}
 	tr, err := s.buildTransferProjection(ctx, tx, p, transferID)
 	if err != nil {
-		return CreditStatement{}, validationf("transferId is unknown")
+		return CreditStatement{}, false, validationf("transferId is unknown")
 	}
-	if tr.VoidedAt != nil || tr.FromAccountID != st.PaymentAccountID || tr.ToAccountID != st.CreditAccountID || tr.AmountMinor != st.AmountDueMinor {
-		return CreditStatement{}, validationf("transfer does not exactly pay this statement from its payment account")
+	if tr.VoidedAt != nil || tr.FromAccountID != st.PaymentAccountID || tr.ToAccountID != st.CreditAccountID {
+		return CreditStatement{}, false, validationf("transfer must pay this credit account from its captured payment account")
+	}
+	if tr.AmountMinor <= 0 || tr.AmountMinor > remaining {
+		return CreditStatement{}, false, validationf("transfer amount exceeds the remaining amount due")
 	}
 	now := s.now()
-	st.Status = StatementPaid
-	st.SettlementTransferID = transferID
-	settled := tr.CreatedAt
-	st.SettledAt = &settled
-	if _, err := s.store.updateStatement(ctx, tx, p.HouseholdID, st, expectedRevision, p.UserID, now); err != nil {
+	if err := s.store.insertStatementPayment(ctx, tx, p.HouseholdID, st.ID, transferID, tr.AmountMinor, now); err != nil {
 		if isUniqueViolation(err) {
-			return CreditStatement{}, ErrInvalidState
+			return CreditStatement{}, false, ErrInvalidState
 		}
-		return CreditStatement{}, err
+		return CreditStatement{}, false, err
+	}
+	if tr.AmountMinor == remaining {
+		st.Status = StatementPaid
+		st.SettlementTransferID = transferID
+		settled := tr.CreatedAt
+		st.SettledAt = &settled
+	} else if st.Status == StatementAttention {
+		st.Status = StatementAwaiting
+	}
+	n, err := s.store.updateStatement(ctx, tx, p.HouseholdID, st, expectedRevision, p.UserID, now)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return CreditStatement{}, false, ErrInvalidState
+		}
+		return CreditStatement{}, false, err
+	}
+	if n == 0 {
+		return CreditStatement{}, false, &RevisionConflictError{CurrentRevision: st.Revision}
+	}
+	if err := s.store.idemInsert(ctx, tx, p.UserID, "credit_statement.link", idempotencyKey, fp, st.ID, now); err != nil {
+		return CreditStatement{}, false, err
 	}
 	if err := s.auditTx(ctx, tx, p, EventStatementLinked, st.ID, credit.Visibility); err != nil {
-		return CreditStatement{}, err
+		return CreditStatement{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return CreditStatement{}, err
+		return CreditStatement{}, false, err
 	}
-	return s.statementByIDAnnotated(ctx, s.db, p, st.ID)
+	ann, err := s.statementByIDAnnotated(ctx, s.db, p, st.ID)
+	return ann, false, err
 }
 
 // --- cutoff adjustment ---
@@ -608,6 +828,15 @@ func (s *Service) AdjustCutoff(ctx context.Context, p *identity.Principal, state
 	if st.Status == StatementPaid {
 		return CreditStatement{}, false, ErrInvalidState
 	}
+	// Linked payments pin the amount: resolve them first (void the
+	// manual transfer) before changing membership.
+	hasPayments, err := s.store.hasStatementPayments(ctx, tx, p.HouseholdID, st.ID)
+	if err != nil {
+		return CreditStatement{}, false, err
+	}
+	if hasPayments {
+		return CreditStatement{}, false, ErrInvalidState
+	}
 	eligible, err := s.store.creditEligibleTxns(ctx, tx, p.HouseholdID, st.CreditAccountID)
 	if err != nil {
 		return CreditStatement{}, false, err
@@ -619,6 +848,13 @@ func (s *Service) AdjustCutoff(ctx context.Context, p *identity.Principal, state
 	allStmts, err := s.store.listStatementsForAccount(ctx, tx, p.HouseholdID, st.CreditAccountID)
 	if err != nil {
 		return CreditStatement{}, false, err
+	}
+	// A later PAID statement's due is frozen history; changing this
+	// statement would cascade into it. Block instead.
+	for _, s2 := range allStmts {
+		if s2.EffectiveCloseDate > st.EffectiveCloseDate && s2.Status == StatementPaid {
+			return CreditStatement{}, false, ErrInvalidState
+		}
 	}
 	effOf := map[string]string{}
 	for _, s2 := range allStmts {
@@ -651,8 +887,10 @@ func (s *Service) AdjustCutoff(ctx context.Context, p *identity.Principal, state
 		}
 		members = append(members, pool[:selIdx+1]...)
 	}
-	charges, credits, due := statementTotals(members)
-	st.ChargesMinor, st.CreditsMinor, st.AmountDueMinor = charges, credits, due
+	// Rebuilding snapshots from the live pool is also the repair
+	// path for a statement flagged inconsistent after a member edit.
+	charges, credits, _ := statementTotals(members)
+	st.ChargesMinor, st.CreditsMinor = charges, credits
 	if len(members) > 0 {
 		st.CutoffTransactionID = members[len(members)-1].ID
 	} else {
@@ -660,6 +898,46 @@ func (s *Service) AdjustCutoff(ctx context.Context, p *identity.Principal, state
 	}
 	if st.Status == StatementAttention {
 		st.Status = StatementAwaiting
+	}
+	// Recompute the displayed opening balance for the new membership.
+	allTxns, err := s.store.allAccountTxnsOrdered(ctx, tx, p.HouseholdID, st.CreditAccountID)
+	if err != nil {
+		return CreditStatement{}, false, err
+	}
+	st.OpeningBalanceMinor = computeOpeningBalance(allTxns, members, st.EffectiveCloseDate)
+	// Cumulative dues (see cumulativeDue): recompute this statement
+	// and cascade through later UNPAID statements in the same tx.
+	openingEffect, err := s.openingEffectMinor(ctx, tx, p.HouseholdID, st.CreditAccountID)
+	if err != nil {
+		return CreditStatement{}, false, err
+	}
+	type dueUpdate struct {
+		stmt CreditStatement
+		due  int64
+	}
+	var chain []dueUpdate
+	var earlierNet, earlierBilled int64
+	for _, s2 := range allStmts {
+		ch, cr := s2.ChargesMinor, s2.CreditsMinor
+		if s2.ID == st.ID {
+			ch, cr = charges, credits
+		}
+		if s2.Status == StatementPaid && s2.ID != st.ID {
+			earlierNet += ch - cr
+			earlierBilled += s2.AmountDueMinor
+			continue
+		}
+		due := cumulativeDue(openingEffect, earlierNet, earlierBilled, ch, cr)
+		earlierNet += ch - cr
+		earlierBilled += due
+		if s2.ID == st.ID {
+			st.AmountDueMinor = due
+			chain = append(chain, dueUpdate{stmt: st, due: due})
+		} else if due != s2.AmountDueMinor {
+			u := s2
+			u.AmountDueMinor = due
+			chain = append(chain, dueUpdate{stmt: u, due: due})
+		}
 	}
 	now := s.now()
 	if err := s.store.deleteStatementItems(ctx, tx, p.HouseholdID, st.ID); err != nil {
@@ -670,16 +948,22 @@ func (s *Service) AdjustCutoff(ctx context.Context, p *identity.Principal, state
 			return CreditStatement{}, false, err
 		}
 	}
-	n, err := s.store.updateStatement(ctx, tx, p.HouseholdID, st, in.ExpectedRevision, p.UserID, now)
-	if err != nil {
-		return CreditStatement{}, false, err
-	}
-	if n == 0 {
-		cur, err := s.store.statementByID(ctx, tx, p.HouseholdID, st.ID)
-		if err != nil {
-			return CreditStatement{}, false, ErrNotFound
+	for _, u := range chain {
+		expected := u.stmt.Revision
+		if u.stmt.ID == st.ID {
+			expected = in.ExpectedRevision
 		}
-		return CreditStatement{}, false, &RevisionConflictError{CurrentRevision: cur.Revision}
+		n, err := s.store.updateStatement(ctx, tx, p.HouseholdID, u.stmt, expected, p.UserID, now)
+		if err != nil {
+			return CreditStatement{}, false, err
+		}
+		if n == 0 {
+			cur, err := s.store.statementByID(ctx, tx, p.HouseholdID, u.stmt.ID)
+			if err != nil {
+				return CreditStatement{}, false, ErrNotFound
+			}
+			return CreditStatement{}, false, &RevisionConflictError{CurrentRevision: cur.Revision}
+		}
 	}
 	if err := s.store.idemInsert(ctx, tx, p.UserID, "credit_statement.cutoff", in.IdempotencyKey, fp, st.ID, now); err != nil {
 		return CreditStatement{}, false, err
@@ -698,27 +982,16 @@ func (s *Service) AdjustCutoff(ctx context.Context, p *identity.Principal, state
 
 func (s *Service) annotateStatement(ctx context.Context, ex executor, p *identity.Principal, st *CreditStatement) error {
 	st.DisplayStatus = s.displayStatus(st)
-	if st.Status == StatementPaid {
-		// Gate the transfer association like transfer projection:
-		// only principals who can see the captured payment account
-		// (and therefore both legs) learn it.
-		st.PaymentAccountVisible = false
-		if _, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, st.PaymentAccountID); err == nil {
-			pa, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, st.PaymentAccountID)
-			if err == nil {
-				st.PaymentAccountVisible = true
-				st.PaymentAccountName = pa.Name
-			}
-		}
-		if !st.PaymentAccountVisible {
-			st.SettlementTransferID = ""
-		}
-		return nil
-	}
-	if pa, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, st.PaymentAccountID); err == nil {
+	pa, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, st.PaymentAccountID)
+	if err == nil {
 		st.PaymentAccountVisible = true
 		st.PaymentAccountName = pa.Name
+		return nil
 	}
+	// Payment-invisible viewers learn neither the account nor the
+	// settlement association (transfer id, settled timestamp).
+	st.SettlementTransferID = ""
+	st.SettledAt = nil
 	return nil
 }
 
@@ -810,11 +1083,14 @@ func (s *Service) ListAllStatements(ctx context.Context, p *identity.Principal) 
 }
 
 type StatementDetail struct {
-	Statement       CreditStatement
-	Items           []StatementItem
-	CarriedForward  []Transaction
-	CutoffCandidates []Transaction
-	Coverage        StatementCoverage
+	Statement            CreditStatement
+	Items                []StatementItem
+	CarriedForward       []Transaction
+	CutoffCandidates     []Transaction
+	Coverage             StatementCoverage
+	ManualCandidates     []ManualCandidate
+	LinkedPaymentsMinor  int64
+	RemainingDueMinor    int64
 }
 
 // GetStatementDetail returns the full review picture: snapshot
@@ -842,7 +1118,7 @@ func (s *Service) GetStatementDetail(ctx context.Context, p *identity.Principal,
 		}
 		items[i].LiveAmountMinor = live.AmountMinor
 		items[i].LiveVoided = live.VoidedAt != nil
-		items[i].LiveMismatch = live.VoidedAt != nil || live.AmountMinor != items[i].AmountMinor || live.TransactionDate != items[i].TransactionDate
+		items[i].LiveMismatch = live.VoidedAt != nil || live.AmountMinor != items[i].AmountMinor || live.TransactionDate != items[i].TransactionDate || live.Description != items[i].Description
 		if items[i].LiveMismatch {
 			inconsistent = true
 		}
@@ -901,14 +1177,33 @@ func (s *Service) GetStatementDetail(ctx context.Context, p *identity.Principal,
 	if err != nil {
 		return StatementDetail{}, err
 	}
+	// Unlinked inbound money (visible only when the payment account
+	// is visible) and the linked/remaining split, for the review UI.
+	var manual []ManualCandidate
+	if _, err := s.store.accountByID(ctx, s.db, p.HouseholdID, p.UserID, st.PaymentAccountID); err == nil {
+		manual, err = s.store.manualCandidates(ctx, s.db, p.HouseholdID, st.PaymentAccountID, st.CreditAccountID)
+		if err != nil {
+			return StatementDetail{}, err
+		}
+	}
+	linkedSum, err := s.store.linkedSum(ctx, s.db, p.HouseholdID, st.ID)
+	if err != nil {
+		return StatementDetail{}, err
+	}
 	if err := s.annotateStatement(ctx, s.db, p, &st); err != nil {
 		return StatementDetail{}, err
 	}
 	// annotateStatement does not touch HasInconsistency; keep the
 	// computed flag (set before annotation above).
+	remaining := st.AmountDueMinor - linkedSum
+	if remaining < 0 {
+		remaining = 0
+	}
 	return StatementDetail{
 		Statement: st, Items: items, CarriedForward: carried,
 		CutoffCandidates: candidates, Coverage: coverage,
+		ManualCandidates: manual, LinkedPaymentsMinor: linkedSum,
+		RemainingDueMinor: remaining,
 	}, nil
 }
 
@@ -934,6 +1229,10 @@ func (s *Service) computeCoverage(ctx context.Context, ex executor, p *identity.
 		AmountDueMinor:        st.AmountDueMinor,
 	}
 	unpaid, err := s.store.listUnpaidStatements(ctx, ex, p.HouseholdID)
+	if err != nil {
+		return StatementCoverage{}, err
+	}
+	linkedSums, err := s.store.linkedSums(ctx, ex, p.HouseholdID)
 	if err != nil {
 		return StatementCoverage{}, err
 	}
@@ -967,10 +1266,16 @@ func (s *Service) computeCoverage(ctx context.Context, ex executor, p *identity.
 		if _, err := s.visibleCreditAccount(ctx, ex, p, o.CreditAccountID); err != nil {
 			continue
 		}
-		earlier += o.AmountDueMinor
+		if rem := o.AmountDueMinor - linkedSums[o.ID]; rem > 0 {
+			earlier += rem
+		}
 	}
 	cov.EarlierObligationsMinor = earlier
-	cov.ProjectedRemainingMinor = payment.BalanceMinor - earlier - st.AmountDueMinor
+	cov.AmountDueMinor = st.AmountDueMinor - linkedSums[st.ID]
+	if cov.AmountDueMinor < 0 {
+		cov.AmountDueMinor = 0
+	}
+	cov.ProjectedRemainingMinor = payment.BalanceMinor - earlier - cov.AmountDueMinor
 	if cov.ProjectedRemainingMinor < 0 {
 		cov.ShortfallMinor = -cov.ProjectedRemainingMinor
 	}
@@ -1107,14 +1412,24 @@ func (s *Service) ReconcileAllCredit(ctx context.Context, p *identity.Principal)
 }
 
 func (s *Service) reconcileAccounts(ctx context.Context, p *identity.Principal, accountIDs []string) ([]CreditStatement, error) {
-	for _, id := range accountIDs {
-		if err := s.generateDueStatements(ctx, p, id); err != nil {
+	// Generate elapsed statements for every visible credit account
+	// first, so due-order decisions see the full visible obligation
+	// set even when only one account is being settled.
+	visible, err := s.store.listAccounts(ctx, p.HouseholdID, p.UserID, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, acct := range visible {
+		if !acct.IsCredit() {
+			continue
+		}
+		if err := s.generateDueStatements(ctx, p, acct.ID); err != nil {
 			return nil, err
 		}
 	}
 	// Collect due candidates across the reconciled accounts.
 	txn := func() ([]CreditStatement, error) {
-		all, err := s.store.listUnpaidStatements(ctx, s.db, p.HouseholdID)
+		all, err := s.store.listDueStatements(ctx, s.db, p.HouseholdID)
 		if err != nil {
 			return nil, err
 		}
@@ -1139,8 +1454,22 @@ func (s *Service) reconcileAccounts(ctx context.Context, p *identity.Principal, 
 	if err != nil {
 		return nil, err
 	}
+	// Due order is enforced per payment account: once a statement
+	// for an account could not be paid in this run (insufficient
+	// funds, frozen manual money, inconsistency), later statements
+	// on the same account are not queue-jumped in this run.
+	failedPayment := map[string]bool{}
 	for _, st := range due {
-		if _, err := s.attemptSettlement(ctx, p, st.ID, false); err != nil && !errors.Is(err, ErrInsufficientFunds) {
+		if failedPayment[st.PaymentAccountID] {
+			continue
+		}
+		if _, err := s.attemptSettlement(ctx, p, st.ID, false); err != nil {
+			if errors.Is(err, ErrInsufficientFunds) || errors.Is(err, ErrManualPaymentReview) ||
+				errors.Is(err, ErrStatementInconsistent) || errors.Is(err, ErrArchivedAccount) ||
+				errors.Is(err, ErrInvalidState) {
+				failedPayment[st.PaymentAccountID] = true
+				continue
+			}
 			return nil, err
 		}
 	}
