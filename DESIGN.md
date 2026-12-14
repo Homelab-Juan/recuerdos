@@ -68,6 +68,17 @@
   shape; discovery §3
   ([docs/personal-life-workspace-discovery.md](docs/personal-life-workspace-discovery.md))
   is retained as historical research.
+- **Accepted platform constraint — iOS momentum scrolling:** iOS
+  WebKit suppresses DOM touch/pointer events when a touch
+  interrupts native momentum scrolling (deliberate since
+  [WebKit bug 174300](https://bugs.webkit.org/show_bug.cgi?id=174300);
+  still open as bugs 191218/251513). A first tap on fixed
+  navigation during deceleration may therefore only stop the
+  scroll; a subsequent tap after scrolling settles activates
+  navigation. Recuerdos deliberately preserves native momentum
+  scrolling (document scroller, no custom scrolling engine)
+  rather than suppressing it, and no event handler can recover
+  an interaction event WebKit never dispatches.
 
 ## 3. Design tokens and theming
 
