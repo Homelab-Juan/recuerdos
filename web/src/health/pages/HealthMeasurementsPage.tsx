@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Button,
@@ -41,6 +41,11 @@ export function HealthMeasurementsPage({
     selectedId,
     onSessionExpired,
   );
+  // Refresh on entry (provider persists across sections; see
+  // HealthSummaryPage) so just-synced weigh-ins appear immediately.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   if (loading && !ready) {
     return (

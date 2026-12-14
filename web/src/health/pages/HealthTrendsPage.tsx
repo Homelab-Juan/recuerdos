@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Card,
@@ -45,12 +45,18 @@ export function HealthTrendsPage() {
   const {
     loading,
     ready,
+    refresh,
     weightSeries,
     compSeries,
     compKindsWithData,
     trendKind,
     setTrendKind,
   } = data;
+  // Refresh on entry (provider persists across sections; see
+  // HealthSummaryPage) so trends include just-synced weigh-ins.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   const chipKinds = useMemo<MetricKind[]>(() => {
     const kinds: MetricKind[] = [];

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -72,6 +72,12 @@ export function HealthSummaryPage({
     selectedId,
     onSessionExpired,
   );
+  // Refresh on entry: the provider persists across health sections,
+  // so data synced/uploaded elsewhere (e.g. OkOK sync in Settings)
+  // must not stay stale until a full page reload.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
   if (loading && !ready) {
     return (
       <Card withBorder padding="md" data-testid="health-panel">

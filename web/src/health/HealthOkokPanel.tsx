@@ -13,6 +13,7 @@ import {
 } from './api';
 import { formatInstantInViewerZone } from './time';
 import { t } from '../copy/en';
+import { useHealthDataContext } from './HealthDataProvider';
 
 /**
  * OkOK cloud settings card (ADR 0016): manual link + sync beside
@@ -28,6 +29,11 @@ export function HealthOkokPanel({
   onSessionExpired: (reason: string) => void;
   onSyncComplete?: () => void;
 }) {
+  // This panel only ever mounts inside HealthDataProvider
+  // (HealthSettingsPage), so the context is always present: after
+  // a sync the provider's events/series must refresh immediately,
+  // or Summary/Measurements/Trends keep showing pre-sync data.
+  const { refresh } = useHealthDataContext();
   const [status, setStatus] = useState<OkokLinkStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -102,6 +108,7 @@ export function HealthOkokPanel({
         setLastSync(counts);
         reload();
         onSyncComplete?.();
+        void refresh();
       })
       .catch(handleError)
       .finally(() => setSyncing(false));

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -159,7 +160,7 @@ export function useHealthData({
   const [trendKind, setTrendKind] = useState<MetricKind>('weight');
   const [eventsNextCursor, setEventsNextCursor] = useState<string | null>(null);
 
-  const load = useCallback(
+  const loadOnce = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
@@ -225,10 +226,42 @@ export function useHealthData({
     [onSessionExpired],
   );
 
+  // In-flight dedupe: the initial mount load, page-mount refreshes
+  // and visibility refetches often coincide; concurrent loads would
+  // race setState with identical sources (wasteful, flickery).
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  const load = useCallback(
+    (signal?: AbortSignal) => {
+      if (inFlightRef.current) return inFlightRef.current;
+      const run = loadOnce(signal);
+      inFlightRef.current = run;
+      void run.finally(() => {
+        if (inFlightRef.current === run) inFlightRef.current = null;
+      });
+      return run;
+    },
+    [loadOnce],
+  );
+
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
+  }, [load]);
+
+  // Refetch when the PWA becomes visible/focused again: weigh-ins
+  // uploaded by the scale app (or synced in another tab/session)
+  // must appear without a full page reload.
+  useEffect(() => {
+    const refetch = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', refetch);
+    window.addEventListener('focus', refetch);
+    return () => {
+      document.removeEventListener('visibilitychange', refetch);
+      window.removeEventListener('focus', refetch);
+    };
   }, [load]);
 
   const loadMoreEvents = useCallback(async () => {
