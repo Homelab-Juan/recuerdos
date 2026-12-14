@@ -21,10 +21,11 @@ import { HealthBadge } from './HealthBadge';
  * Desktop (≥sm): wordmark, registry domain links (accent dot each,
  * active on surface-2), API status pill, and the user menu (initial
  * avatar, username, chevron) holding global Settings and the gated
- * Log out. Mobile (<sm): wordmark, current domain (dot + name) and
- * a 44px kebab opening a scrim panel (DOMAINS with active check,
- * ACCOUNT rows: signed-in user, API status, Global settings,
- * Log out; 52px rows). Domain links carry no aria-current — the
+ * Log out. Mobile (<sm): wordmark, a domain dropdown button (dot +
+ * current domain + chevron) that switches domain directly, and a
+ * 44px kebab opening a scrim panel (ACCOUNT rows only: signed-in
+ * user, API status, Global settings, Log out; 52px rows). Domain
+ * links carry no aria-current — the
  * domain navbar tab (task 07) owns it per section route.
  */
 export function Topbar({
@@ -109,29 +110,74 @@ export function Topbar({
           </Group>
         </Group>
 
-        {/* Mobile left: wordmark + current domain */}
+        {/* Mobile left: wordmark + domain switcher dropdown */}
         <Group gap="sm" wrap="nowrap" hiddenFrom="sm">
           <Title order={3}>Recuerdos</Title>
-          <Group gap={8} wrap="nowrap" data-testid="mobile-current-domain">
-            <span
-              aria-hidden="true"
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                flex: 'none',
-                backgroundColor:
-                  domainKey === 'finance'
-                    ? 'var(--rz-finance)'
-                    : domainKey === 'health'
-                      ? 'var(--rz-health)'
-                      : 'var(--rz-text-muted)',
-              }}
-            />
-            <Text size="sm" c="dimmed">
-              {currentDomain ? t(currentDomain.labelKey) : t('nav.settings')}
-            </Text>
-          </Group>
+          <Menu shadow="md" width={200} position="bottom-start">
+            <Menu.Target>
+              <Button
+                variant="subtle"
+                radius="xl"
+                data-testid="mobile-current-domain"
+                aria-label={t('nav.domains')}
+                leftSection={
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      flex: 'none',
+                      backgroundColor:
+                        domainKey === 'finance'
+                          ? 'var(--rz-finance)'
+                          : domainKey === 'health'
+                            ? 'var(--rz-health)'
+                            : 'var(--rz-text-muted)',
+                    }}
+                  />
+                }
+                rightSection={<CaretDown size={14} aria-hidden="true" />}
+                style={{
+                  height: 36,
+                  padding: '0 8px',
+                  touchAction: 'manipulation',
+                  color: 'var(--rz-text)',
+                }}
+              >
+                <Text span size="sm" inherit>
+                  {currentDomain ? t(currentDomain.labelKey) : t('nav.settings')}
+                </Text>
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {DOMAINS.map((domain) => (
+                <Menu.Item
+                  key={domain.key}
+                  data-testid={`mobile-domain-switch-${domain.key}`}
+                  leftSection={
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        flex: 'none',
+                        backgroundColor:
+                          domain.key === 'finance' ? 'var(--rz-finance)' : 'var(--rz-health)',
+                      }}
+                    />
+                  }
+                  rightSection={
+                    domainKey === domain.key ? <Check size={16} aria-hidden="true" /> : undefined
+                  }
+                  onClick={() => navigate(summaryRoute(domain.key))}
+                >
+                  {t(domain.labelKey)}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
         </Group>
 
         {/* Desktop right: API pill + user menu */}
@@ -216,47 +262,6 @@ export function Topbar({
         styles={{ content: { paddingBottom: 'max(16px, env(safe-area-inset-bottom))' } }}
       >
         <Stack gap={4}>
-          <Text size="xs" fw={600} c="dimmed" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-            {t('nav.domains')}
-          </Text>
-          {DOMAINS.map((domain) => {
-            const to = summaryRoute(domain.key);
-            const active = domainKey === domain.key;
-            return (
-              <a
-                key={domain.key}
-                href={to}
-                data-testid={`mobile-domain-${domain.key}`}
-                onClick={handleNav(to)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  minHeight: 52,
-                  padding: '0 8px',
-                  borderRadius: 8,
-                  textDecoration: 'none',
-                  color: 'var(--rz-text)',
-                  fontWeight: active ? 600 : 500,
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    flex: 'none',
-                    backgroundColor:
-                      domain.key === 'finance' ? 'var(--rz-finance)' : 'var(--rz-health)',
-                  }}
-                />
-                <span style={{ flex: 1 }}>{t(domain.labelKey)}</span>
-                {active && <Check size={20} aria-hidden="true" />}
-              </a>
-            );
-          })}
-
           <Text
             size="xs"
             fw={600}

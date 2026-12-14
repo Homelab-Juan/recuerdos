@@ -173,9 +173,10 @@ test('mobile kebab: opens panel and navigates to global settings', async ({ page
   await expect(page).toHaveURL(/\/finance\/accounts$/);
   await page.getByTestId('mobile-tab-finance-summary').click();
   await expect(page).toHaveURL(/\/finance\/summary$/);
-  await page.getByTestId('mobile-menu-btn').click();
-  await expect(page.getByTestId('mobile-domain-health')).toBeVisible();
-  await page.getByTestId('mobile-domain-health').click();
+  // Domain switching lives on the topbar dropdown, not the kebab.
+  await page.getByTestId('mobile-current-domain').click();
+  await expect(page.getByTestId('mobile-domain-switch-health')).toBeVisible();
+  await page.getByTestId('mobile-domain-switch-health').click();
   await expect(page).toHaveURL(/\/health\/summary$/);
   await expect(page.getByTestId('mobile-tab-health-trends')).toBeVisible();
   await expect(page.getByTestId('mobile-current-domain')).toContainText('Health');
