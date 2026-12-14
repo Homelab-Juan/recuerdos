@@ -250,6 +250,9 @@ this repo's CI. Still **not** claimed:
   **2026-12-14 rollout `sha-8d66e91`** (trends dropdown +
   newest-first guarantee, `8d66e91a`; homelab pin `e5fe363`):
   Argo `Synced/Healthy`, gateway serves `index-UuWNIwsz.js`.
+  **2026-12-14 rollout `sha-84ac6cf`** (iOS input-zoom fix,
+  `84ac6cf2`; homelab pin `952bef8`): Argo `Synced/Healthy`,
+  gateway serves `index-D2zcbAFg.js`.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
