@@ -185,11 +185,24 @@ func run() error {
 	// credential resolver only (no mock authenticator path exists).
 	healthRepo := health.NewSQLiteRepository(db)
 	healthDeviceSvc := health.NewDeviceService(db)
+	healthIngest := &health.IngestService{Repo: healthRepo}
+	// ADR 0016: OkOK cloud secrets live in 0600 files outside
+	// SQLite (data dir); ephemeral in-memory store only when no
+	// data dir is configured (same posture as the DB itself).
+	var healthSecrets health.SecretStore
+	if cfg.DataDir != "" {
+		healthSecrets = &health.FileSecretStore{Dir: filepath.Join(cfg.DataDir, "secrets", "okok")}
+	} else {
+		healthSecrets = health.NewMemorySecretStore()
+		logger.Warn("DATA_DIR unset: OkOK cloud credentials kept in memory only")
+	}
+	healthCloudSvc := health.NewCloudService(db, healthSecrets, healthIngest)
 	healthHandler := &health.Handler{
-		Service:      &health.IngestService{Repo: healthRepo},
+		Service:      healthIngest,
 		Authenticate: healthDeviceSvc.Authenticate,
 		Devices:      healthDeviceSvc,
 		Reads:        health.NewReadService(db),
+		Cloud:        healthCloudSvc,
 		Identity:     idSvc,
 	}
 

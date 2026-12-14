@@ -30,6 +30,7 @@ type Handler struct {
 	Authenticate Authenticator
 	Devices      *DeviceService
 	Reads        *ReadService
+	Cloud        *CloudService
 	Identity     *identity.Service
 }
 
@@ -56,6 +57,13 @@ func (h *Handler) Register(mux *http.ServeMux) {
 			mux.Handle("GET /api/v1/health/measurement-events", auth(http.HandlerFunc(h.listEvents)))
 			mux.Handle("GET /api/v1/health/measurement-events/{id}", auth(http.HandlerFunc(h.getEvent)))
 			mux.Handle("GET /api/v1/health/measurements", auth(http.HandlerFunc(h.listMeasurements)))
+		}
+		if h.Cloud != nil {
+			mux.Handle("POST /api/v1/health/okok/login-preview", origin(auth(csrf(http.HandlerFunc(h.okokPreview)))))
+			mux.Handle("POST /api/v1/health/okok/link", origin(auth(csrf(http.HandlerFunc(h.okokLink)))))
+			mux.Handle("GET /api/v1/health/okok/link", auth(http.HandlerFunc(h.okokStatus)))
+			mux.Handle("DELETE /api/v1/health/okok/link", origin(auth(csrf(http.HandlerFunc(h.okokUnlink)))))
+			mux.Handle("POST /api/v1/health/okok/sync", origin(auth(csrf(http.HandlerFunc(h.okokSync)))))
 		}
 	}
 }
@@ -115,6 +123,12 @@ func (h *Handler) mapSessionErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 	case errors.Is(err, ErrEventNotFound):
 		writeErr(w, http.StatusNotFound, "not_found", "not found")
+	case errors.Is(err, ErrOkokAuth):
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+	case errors.Is(err, ErrOkokUpstream):
+		writeErr(w, http.StatusBadGateway, "upstream_unavailable", "upstream unavailable")
+	case errors.Is(err, ErrSyncBusy):
+		writeErr(w, http.StatusConflict, "sync_in_progress", "sync already in progress")
 	case errors.Is(err, ErrValidation):
 		writeErr(w, http.StatusUnprocessableEntity, "validation_failed", "validation failed")
 	case errors.Is(err, ErrNoBinding):
@@ -214,6 +228,143 @@ func (h *Handler) revokeDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{"paired": false})
+}
+
+// --- OkOK cloud link/sync (ADR 0016) ---
+
+type okokCredsRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	RoleID   int64  `json:"roleId,omitempty"`
+}
+
+func decodeOkokCreds(w http.ResponseWriter, r *http.Request) (okokCredsRequest, bool) {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	dec.DisallowUnknownFields()
+	var req okokCredsRequest
+	if err := dec.Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON with known fields")
+		return req, false
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON with known fields")
+		return req, false
+	}
+	return req, true
+}
+
+func cloudStatusDTO(st CloudStatus) map[string]any {
+	body := map[string]any{"linked": st.Linked}
+	if st.Linked {
+		body["roleId"] = st.RoleID
+		if st.RoleNickname != "" {
+			body["roleNickname"] = st.RoleNickname
+		}
+		if st.LinkedAt != nil {
+			body["linkedAt"] = st.LinkedAt.Format(time.RFC3339)
+		}
+		if st.LastSyncAt != nil {
+			body["lastSyncAt"] = st.LastSyncAt.Format(time.RFC3339)
+		}
+		if st.LastSync != nil {
+			body["lastSync"] = map[string]any{
+				"fetched":  st.LastSync.Fetched,
+				"inserted": st.LastSync.Inserted,
+				"replayed": st.LastSync.Replayed,
+				"skipped":  st.LastSync.Skipped,
+				"failed":   st.LastSync.Failed,
+			}
+		}
+	}
+	return body
+}
+
+func (h *Handler) okokPreview(w http.ResponseWriter, r *http.Request) {
+	if _, ok := sessionPrincipal(r); !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	req, ok := decodeOkokCreds(w, r)
+	if !ok {
+		return
+	}
+	roles, err := h.Cloud.PreviewRoles(r.Context(), req.Email, req.Password)
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(roles))
+	for _, role := range roles {
+		out = append(out, map[string]any{
+			"roleId": role.ID, "nickname": role.Nickname, "heightCm": role.HeightCm,
+		})
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"roles": out})
+}
+
+func (h *Handler) okokLink(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	req, ok := decodeOkokCreds(w, r)
+	if !ok {
+		return
+	}
+	st, err := h.Cloud.Link(r.Context(), p, req.Email, req.Password, req.RoleID)
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusCreated, cloudStatusDTO(st))
+}
+
+func (h *Handler) okokStatus(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	st, err := h.Cloud.Status(r.Context(), p)
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, cloudStatusDTO(st))
+}
+
+func (h *Handler) okokUnlink(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 4096))
+	if err := h.Cloud.Unlink(r.Context(), p); err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"linked": false})
+}
+
+func (h *Handler) okokSync(w http.ResponseWriter, r *http.Request) {
+	p, ok := sessionPrincipal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 4096))
+	counts, err := h.Cloud.Sync(r.Context(), p)
+	if err != nil {
+		h.mapSessionErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{
+		"fetched": counts.Fetched, "inserted": counts.Inserted,
+		"replayed": counts.Replayed, "skipped": counts.Skipped, "failed": counts.Failed,
+	})
 }
 
 // --- owner-scoped reads ---
