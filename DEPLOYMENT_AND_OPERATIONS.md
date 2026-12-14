@@ -278,7 +278,22 @@ this repo's CI. Still **not** claimed:
   Argo `Synced/Healthy`, pod 2/2 ready, gateway serves
   `index-L_qS4aMN.js`, `/healthz` ok, unauthenticated
   `/auth/session` → 401 `{"authenticated":false}`, POC route →
-  404, Litestream `ok`.
+  404, Litestream `ok`. **2026-12-14 rollout `sha-311f463`**
+  (M12 financial commitments, installment plans & cash-flow
+  forecasting, ADR 0018, `d9555940`+`eb6a0ca2`+`311f4632`;
+  homelab pin `27d69be`): migration-bearing release (00010+00011)
+  — pre-migration Litestream restore drill verified green
+  (`integrity_check=ok` at goose v9, replica txid `…135` current)
+  before the pin; migrations applied cleanly at startup
+  (post-deploy restore drill: `integrity_check=ok` at goose v11,
+  both commitment tables present with 0 rows fabricated,
+  pre-existing account/user preserved, `foreign_key_check` clean;
+  rollback = previous image `sha-0f0304a` + restore pre-migration
+  replica). Argo `Synced/Healthy`, pod 2/2 ready on
+  `sha-311f463@sha256:d7e65731…`, gateway serves
+  `index-BPV_4Uac.js`, `/healthz` ok, unauthenticated
+  `/auth/session` → 401 `{"authenticated":false}`, POC route →
+  404, Litestream `ok` (txid `…137`).
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
