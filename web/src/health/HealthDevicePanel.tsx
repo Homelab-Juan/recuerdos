@@ -10,6 +10,7 @@ import {
 } from './api';
 import { formatDateInViewerZone, formatInstantInViewerZone } from './time';
 import { t } from '../copy/en';
+import { HealthOkokPanel } from './HealthOkokPanel';
 
 interface DeviceSummary {
   color: string;
@@ -135,6 +136,7 @@ export function HealthDeviceSettings({ onSessionExpired }: { onSessionExpired: (
         </Card>
       )}
       <HealthDevicePanel onSessionExpired={onSessionExpired} />
+      <HealthOkokPanel onSessionExpired={onSessionExpired} onSyncComplete={() => void load()} />
     </Stack>
   );
 }

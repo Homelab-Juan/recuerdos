@@ -6,7 +6,12 @@ import {
   fetchMeasurementEventDetail,
   fetchMeasurementEvents,
   fetchMetricSeries,
+  fetchOkokLinkStatus,
+  linkOkok,
+  previewOkokRoles,
   revokeDevice,
+  syncOkok,
+  unlinkOkok,
 } from './api';
 
 afterEach(() => {
@@ -156,5 +161,53 @@ describe('health read api (M10.9)', () => {
     await expect(fetchMeasurementEvents()).rejects.toMatchObject({ status: 401, code: 'unauthenticated' });
     expect(calls[0].url).not.toContain('owner');
     expect(calls[0].url).not.toContain('household');
+  });
+});
+
+describe('health okok cloud api (ADR 0016)', () => {
+  it('previews roles without persisting anything client-side', async () => {
+    setCsrfToken('csrf-1');
+    const calls = stubFetch(
+      () =>
+        new Response(JSON.stringify({ roles: [{ roleId: 7, nickname: 'Me', heightCm: 178 }] }), {
+          status: 200,
+        }),
+    );
+    const roles = await previewOkokRoles('owner@example.com', 'secret-pw');
+    expect(roles).toEqual([{ roleId: 7, nickname: 'Me', heightCm: 178 }]);
+    expect(calls[0].url).toBe('/api/v1/health/okok/login-preview');
+    expect(calls[0].init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      email: 'owner@example.com',
+      password: 'secret-pw',
+    });
+  });
+
+  it('links with roleId and syncs with counts', async () => {
+    setCsrfToken('csrf-1');
+    const calls = stubFetch((url) => {
+      if (url.endsWith('/link')) {
+        return new Response(JSON.stringify({ linked: true, roleId: 7 }), { status: 201 });
+      }
+      return new Response(
+        JSON.stringify({ fetched: 3, inserted: 2, replayed: 1, skipped: 0, failed: 0 }),
+        { status: 200 },
+      );
+    });
+    const st = await linkOkok('owner@example.com', 'secret-pw', 7);
+    expect(st.linked).toBe(true);
+    expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({ roleId: 7 });
+    const counts = await syncOkok();
+    expect(counts).toEqual({ fetched: 3, inserted: 2, replayed: 1, skipped: 0, failed: 0 });
+    expect(calls[1].url).toBe('/api/v1/health/okok/sync');
+  });
+
+  it('fetches status and unlinks', async () => {
+    setCsrfToken('csrf-1');
+    const calls = stubFetch(() => new Response(JSON.stringify({ linked: false }), { status: 200 }));
+    expect((await fetchOkokLinkStatus()).linked).toBe(false);
+    await unlinkOkok();
+    expect(calls[1].init?.method).toBe('DELETE');
+    expect(calls[1].url).toBe('/api/v1/health/okok/link');
   });
 });

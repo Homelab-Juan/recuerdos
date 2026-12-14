@@ -57,6 +57,75 @@ export async function revokeDevice(): Promise<void> {
 }
 
 // ----------------------------------------------------------------------
+// OkOK cloud provider (ADR 0016). Credentials are sent exactly
+// once per confirmation and never persisted browser-side; the
+// server keeps them in a secret file outside its database.
+
+export interface OkokRoleInfo {
+  roleId: number;
+  nickname: string;
+  heightCm: number;
+}
+
+export interface OkokSyncCounts {
+  fetched: number;
+  inserted: number;
+  replayed: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface OkokLinkStatus {
+  linked: boolean;
+  roleId?: number;
+  roleNickname?: string;
+  linkedAt?: string;
+  lastSyncAt?: string;
+  lastSync?: OkokSyncCounts;
+}
+
+function okokJSON<T>(path: string, init: RequestInit): Promise<T> {
+  return (async () => {
+    const res = await authedFetch(path, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) },
+    });
+    if (!res.ok) throw await readError(res);
+    return (await res.json()) as T;
+  })();
+}
+
+export async function previewOkokRoles(email: string, password: string): Promise<OkokRoleInfo[]> {
+  const body = await okokJSON<{ roles: OkokRoleInfo[] }>('/api/v1/health/okok/login-preview', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  return body.roles ?? [];
+}
+
+export async function linkOkok(email: string, password: string, roleId: number): Promise<OkokLinkStatus> {
+  return okokJSON<OkokLinkStatus>('/api/v1/health/okok/link', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, roleId }),
+  });
+}
+
+export async function fetchOkokLinkStatus(signal?: AbortSignal): Promise<OkokLinkStatus> {
+  const res = await authedFetch('/api/v1/health/okok/link', { signal });
+  if (!res.ok) throw await readError(res);
+  return (await res.json()) as OkokLinkStatus;
+}
+
+export async function unlinkOkok(): Promise<void> {
+  const res = await authedFetch('/api/v1/health/okok/link', { method: 'DELETE' });
+  if (!res.ok) throw await readError(res);
+}
+
+export async function syncOkok(): Promise<OkokSyncCounts> {
+  return okokJSON<OkokSyncCounts>('/api/v1/health/okok/sync', { method: 'POST', body: '{}' });
+}
+
+// ----------------------------------------------------------------------
 // M10.9 owner-scoped reads. Every request goes through authedFetch
 // (session cookie; 401 surfaces as ApiError for the caller's
 // session-expired flow). No owner/household identifier is ever sent
