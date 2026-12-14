@@ -252,7 +252,11 @@ this repo's CI. Still **not** claimed:
   Argo `Synced/Healthy`, gateway serves `index-UuWNIwsz.js`.
   **2026-12-14 rollout `sha-84ac6cf`** (iOS input-zoom fix,
   `84ac6cf2`; homelab pin `952bef8`): Argo `Synced/Healthy`,
-  gateway serves `index-D2zcbAFg.js`.
+  gateway serves `index-D2zcbAFg.js`. **2026-12-14 rollout
+  `sha-2f7018e`** (summary layout: secondary metric cards below
+  weight trend, subtitle/pill/refresh removed, `2f7018e3`;
+  homelab pin `f4577a7`): Argo `Synced/Healthy`, gateway serves
+  `index-CYPoljQj.js`.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
