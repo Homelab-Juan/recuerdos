@@ -490,9 +490,15 @@ func (s *CloudService) Sync(ctx context.Context, p Principal) (SyncCounts, error
 		return SyncCounts{}, err
 	}
 
+	// Naive vendor wall times derive UTC via the household zone
+	// (recorded basis; ADR 0016 addendum). Unknown/empty zone
+	// leaves them unzoned rather than guessing.
+	var householdTZ string
+	_ = s.DB.QueryRowContext(ctx, `SELECT COALESCE(timezone, '') FROM households WHERE id = ?`, p.HouseholdID).Scan(&householdTZ)
+
 	counts := SyncCounts{Fetched: len(rows)}
 	for _, raw := range rows {
-		req, skip := MapOkokMeasurement(raw, l.roleID)
+		req, skip := MapOkokMeasurement(raw, l.roleID, householdTZ)
 		if skip != "" {
 			counts.Skipped++
 			continue

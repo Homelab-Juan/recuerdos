@@ -448,8 +448,8 @@ Python client). The §9 rules apply with these narrowings:
   the same weigh-in via both is kept twice and labelled by
   provenance (owner decision, ADR 0016 D6). Recuerdos remains fully
   usable with OkOK unreachable; failures park generically (D7).
-- **Residual:** live-account verification of `weight_time` format
-  and units is pending an owner-credential probe (ADR 0016
-  Context); until then the mapper's defensive parsing is the
-  recorded behaviour, and timestamps without an evidenced zone
-  derive no UTC.
+- **Residual (probe done 2026-12-14, ADR 0016 addendum):**
+  `weight_time` is a naive local datetime; cloud wall times carry
+  the household zone for derivation (recorded per event). The
+  stored household zone defaults to `UTC` until a settings surface
+  exists — derivation is transparent either way.

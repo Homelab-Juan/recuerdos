@@ -146,8 +146,11 @@ func formatOkokWall(t time.Time) string {
 
 // MapOkokMeasurement converts one cloud record for the linked role
 // into a canonical ingestion request. A nil request with a reason
-// means "skip and count" (ADR 0016 D6/D7).
-func MapOkokMeasurement(raw OkokRawMeasurement, linkedRoleID int64) (*MeasureEventRequest, OkokSkipReason) {
+// means "skip and count" (ADR 0016 D6/D7). timezone is the linked
+// household's stored IANA zone: naive vendor wall times are
+// attributed to it (recorded basis, ADR 0016 addendum 2026-12-14 —
+// live probe showed naive local datetimes); "" leaves them unzoned.
+func MapOkokMeasurement(raw OkokRawMeasurement, linkedRoleID int64, timezone string) (*MeasureEventRequest, OkokSkipReason) {
 	if raw.ID == 0 {
 		return nil, OkokSkipMissingID
 	}
@@ -176,6 +179,9 @@ func MapOkokMeasurement(raw OkokRawMeasurement, linkedRoleID int64) (*MeasureEve
 	}
 	req.MeasuredLocal = sp(local)
 	req.MeasuredOffsetSeconds = offset
+	if instant == nil && tk == okokTimeNaive && strings.TrimSpace(timezone) != "" {
+		req.MeasuredTimezone = sp(strings.TrimSpace(timezone))
+	}
 
 	// Snapshot: complete provider profile only; otherwise nil
 	// (server assigns the honest `missing` disposition).

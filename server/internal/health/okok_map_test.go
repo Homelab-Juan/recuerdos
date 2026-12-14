@@ -16,7 +16,7 @@ func okokSample() OkokRawMeasurement {
 }
 
 func TestMapOkokMeasurementFull(t *testing.T) {
-	req, skip := MapOkokMeasurement(okokSample(), 7)
+	req, skip := MapOkokMeasurement(okokSample(), 7, "")
 	if skip != "" || req == nil {
 		t.Fatalf("skip=%q req=%v", skip, req)
 	}
@@ -24,7 +24,7 @@ func TestMapOkokMeasurementFull(t *testing.T) {
 		t.Fatalf("eventId not UUID: %q", Str(req.EventID))
 	}
 	// Deterministic: same input -> same id.
-	req2, _ := MapOkokMeasurement(okokSample(), 7)
+	req2, _ := MapOkokMeasurement(okokSample(), 7, "")
 	if Str(req2.EventID) != Str(req.EventID) {
 		t.Fatal("event id not deterministic")
 	}
@@ -86,7 +86,7 @@ func TestMapOkokMeasurementSkips(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := base
 			tc.mut(&r)
-			req, skip := MapOkokMeasurement(r, 7)
+			req, skip := MapOkokMeasurement(r, 7, "")
 			if req != nil || skip != tc.want {
 				t.Fatalf("req=%v skip=%q want %q", req != nil, skip, tc.want)
 			}
@@ -100,7 +100,7 @@ func TestMapOkokMeasurementZonedAndSentinels(t *testing.T) {
 	r.FatPct = 0
 	r.BodyAge = 31.5
 	r.SexKnown = false
-	req, skip := MapOkokMeasurement(r, 7)
+	req, skip := MapOkokMeasurement(r, 7, "")
 	if skip != "" {
 		t.Fatalf("skip=%q", skip)
 	}
@@ -144,5 +144,26 @@ func TestParseOkokSex(t *testing.T) {
 		if m != tc.male || k != tc.ok {
 			t.Errorf("parseOkokSex(%v)=(%v,%v) want (%v,%v)", tc.in, m, k, tc.male, tc.ok)
 		}
+	}
+}
+
+func TestMapOkokMeasurementNaiveWithHouseholdZone(t *testing.T) {
+	req, skip := MapOkokMeasurement(okokSample(), 7, "Europe/Madrid")
+	if skip != "" {
+		t.Fatalf("skip=%q", skip)
+	}
+	if req.MeasuredTimezone == nil || *req.MeasuredTimezone != "Europe/Madrid" {
+		t.Fatalf("tz=%v", req.MeasuredTimezone)
+	}
+	// 2026-01-15 07:30 wall in Europe/Madrid (CET, UTC+1) => 06:30Z.
+	n, err := NormalizeAndValidate(req, testNow)
+	if err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	if n.MeasuredUTC == nil || n.MeasuredUTC.Format(time.RFC3339) != "2026-01-15T06:30:00Z" {
+		t.Fatalf("utc=%v", n.MeasuredUTC)
+	}
+	if n.TimeBasis != TimeBasisDerivedFromLocal || n.Epoch != EpochCloud {
+		t.Fatalf("basis=%q epoch=%q", n.TimeBasis, n.Epoch)
 	}
 }

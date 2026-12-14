@@ -18,7 +18,7 @@ func seedCloudBindingRow(t *testing.T, w *sqlWorld, id string, p Principal) {
 }
 
 func TestCloudEpochNaiveTimeValidates(t *testing.T) {
-	req, skip := MapOkokMeasurement(okokSample(), 7)
+	req, skip := MapOkokMeasurement(okokSample(), 7, "")
 	if skip != "" {
 		t.Fatalf("skip=%q", skip)
 	}
@@ -38,7 +38,7 @@ func TestCloudEpochNaiveTimeValidates(t *testing.T) {
 }
 
 func TestCloudMixedStampsReject(t *testing.T) {
-	req, _ := MapOkokMeasurement(okokSample(), 7)
+	req, _ := MapOkokMeasurement(okokSample(), 7, "")
 	// Forge one row back to iOS stamps: mixing epochs must reject.
 	req.Values[2].DecoderID = sp(DecoderOkOkParserIOS)
 	req.Values[2].CalculatorID = sp(CalculatorOkOkV2LibIOSPort)
@@ -53,7 +53,7 @@ func TestCloudIngestStoresProvenanceAndReplays(t *testing.T) {
 	seedCloudBindingRow(t, w, "33333333-3333-4333-8333-333333333333", aliceP)
 	seedCloudBindingRow(t, w, "44444444-4444-4444-8444-444444444444", bobP)
 
-	req, skip := MapOkokMeasurement(okokSample(), 7)
+	req, skip := MapOkokMeasurement(okokSample(), 7, "")
 	if skip != "" {
 		t.Fatalf("skip=%q", skip)
 	}
@@ -98,7 +98,7 @@ func TestCloudIngestStoresProvenanceAndReplays(t *testing.T) {
 
 func TestCloudIngestWithoutLinkIsAmbiguous(t *testing.T) {
 	w := newSQLWorld(t) // alice has only the iOS binding here
-	req, _ := MapOkokMeasurement(okokSample(), 7)
+	req, _ := MapOkokMeasurement(okokSample(), 7, "")
 	ctx := context.Background()
 	_, err := w.svc.IngestFromProvider(ctx, aliceP, req, OriginOkokCloud, AcquiredOkokCloudAPI)
 	if !errors.Is(err, ErrValidation) {

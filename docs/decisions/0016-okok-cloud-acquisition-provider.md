@@ -168,3 +168,33 @@ no upstream message; validation ⇒ `422`. Unknown contract shapes
 (skip+count) rather than guessing. Nothing about OkOK internals
 (role ids of other people, tokens, upstream codes) reaches logs
 beyond counts, or any response beyond the caller's own link status.
+
+## Addendum 2026-12-14 — live probe results (D5 amended)
+
+The owner ran the first live sync through Health Settings against
+a dev copy of production (53 records fetched, 53 inserted, 0
+skipped/failed — the mapper's defensive parsing matched reality):
+
+- `weight_time` is a **naive local datetime** (`YYYY-MM-DD HH:MM:SS`),
+  never date-only and never zoned in this account's history.
+- All seven mappable metrics were present with sane values;
+  `muscle` (kg)/`bmi`/`score` landed in extensions as designed.
+- Because the original D5 asserted no zone, events imported as
+  NULL-UTC `local_unzoned` — visible in history but **excluded
+  from series/charts**, which breaks the primary-source UX.
+
+**Amended D5:** naive cloud wall times now carry the linked
+household's stored IANA `timezone` as `measuredTimezone`, so the
+canonical derivation yields UTC (`time_basis=derived_from_local`,
+zone recorded per event — never silently guessed beyond the
+household's own configured zone, the same fallback DOMAIN_MODEL
+already sanctions for day attribution). Known residual: households
+bootstrapped before any timezone UI store `UTC`, so their cloud
+times derive as wall-as-UTC (series order/timing-of-day preserved,
+clock shifted by the true offset) until the household zone is set
+correctly; a household-zone settings surface is a separate slice.
+Prod had zero cloud events at probe time (egress was blocked —
+see DEPLOYMENT_AND_OPERATIONS), so no re-derivation migration of
+existing rows arises; future zone changes likewise never rewrite
+imported rows (re-syncs of already-imported events under a new
+zone count as failed/idempotency-reuse rather than overwriting).
