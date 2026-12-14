@@ -238,7 +238,11 @@ this repo's CI. Still **not** claimed:
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
-  RuntimeDefault, SA automount off, DNS-only egress netpol. Infra:
+  RuntimeDefault, SA automount off, DNS-only egress netpol
+  (amended for ADR 0016: FQDN-scoped HTTPS egress to
+  `intl.chips-cloud.com:443` for the OkOK cloud sync — without it
+  the pod's sync calls time out as `502 upstream unavailable`;
+  diagnosed live 2026-12-14 against the sha-876b79a rollout). Infra:
   `argocd-infra-k8s` internal-gateway allow-list += `recuerdos`,
   internet-gateway allow-list -= `recuerdos`.
 - **Route:** `https://recuerdos.juancasa.party` → internal-gateway
