@@ -205,28 +205,33 @@ this repo's CI. Still **not** claimed:
 
 ## 10. M10.10 deployment record (2026-12-13) + real-device acceptance
 
-- **Source:** `2.0` @ `065bd3e0` deployed (shell/domain-navigation
-  redesign merge: registry topbar + domain navbar, mobile kebab +
-  bottom tab bar, hand-rolled router, sheets, per-domain pages,
-  separate global Settings; ADR 0015, tasks 00–20 in
-  `docs/redesign/`). **Image:**
-  `ghcr.io/homelab-juan/recuerdos-web:sha-065bd3e@sha256:4122def3b42b76e5cedf3d799df8e89379245c62d1cf8004f908bb8b4727e5ad`
+- **Source:** `2.0` @ `876b79ae` deployed (iOS standalone safe-area
+  fix: single Mantine footer inset compensation, topbar-coloured
+  footer strip, FAB-only creation actions below `sm`;
+  `98c3cb29` + shell e2e `876b79ae`). The same image also carries
+  the six preceding ADR 0016 OkOK-cloud slices 1–6 (`22110aee`…
+  `4b683824`) and migration `00007`. **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-876b79a@sha256:e36d457d8320d9708055d30f037c1a09a46ba95d6260a435827675e58ef07b63`
   (private GHCR package under the repo-owner namespace; cluster pulls via
-  `ghcr-secret`), pinned by `argocd-apps-k8s` `d0ba6d4`. Supersedes
+  `ghcr-secret`), pinned by `argocd-apps-k8s` `0291312`. Supersedes
+  `sha-065bd3e` (shell/navigation redesign, GitOps `d0ba6d4`),
   `sha-c44ce12` (responsive layout + theme switch + gear button,
   GitOps `b06caab`), `sha-4bc7c20` (Household-in-Settings + Store
   labels + no seeded categories), `sha-8bdd114` (Health
   Settings/trend/2dp + category delete + image-only CI), `sha-f4ad62f`
   (category edit/unarchive), `sha-5b26474` (device-panel refetch fix)
-  and the M10.10 initial `sha-8fd8dbb`. No DB migrations in this
-  release (rollback = previous image). Post-deploy smoke verified:
+  and the M10.10 initial `sha-8fd8dbb`. Migration `00007` applied
+  cleanly at startup (additive cloud-provenance rebuild; rollback =
+  previous image `sha-065bd3e`, noting rows with cloud provenance
+  would not fit the old CHECKs). Post-deploy smoke verified:
   Argo Synced/Healthy, pod 2/2 ready, unauthenticated
   `/api/v1/auth/session` → 401 `{"authenticated":false}` (no POC
   fields), `/api/v1/healthz` ok, POC notes route → 404, served bundle
-  contains the redesign UI strings (`domain-navbar`,
-  `mobile-tab-bar`), Litestream `ok`. Owner real-iPhone validation
-  of the standalone PWA (`docs/redesign/owner-iphone-checklist.md`)
-  is pending post-deploy. CI is image-only since `8bdd114` (owner
+  contains the shell strings (`mobile-tab-bar`,
+  `primary-action-btn`), Litestream `ok`. Owner real-iPhone
+  standalone validation of this fix is pending post-deploy (see
+  §7 checklist in the fix task; a residual WebKit orphan strip, if
+  any, is a separate unmeasured issue). CI is image-only since `8bdd114` (owner
   decision: tests run locally before rollout; the Docker build still
   typechecks/compiles). Later CI-only commits republish inert `sha-…`
   images that are **not** deployed until GitOps pins them.
