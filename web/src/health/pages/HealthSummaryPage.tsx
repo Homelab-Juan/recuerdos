@@ -89,41 +89,9 @@ export function HealthSummaryPage({
     );
   }
 
-  const pillText = deviceUnknown
-    ? t('health.deviceStatusUnavailable')
-    : !device?.paired
-      ? t('health.noScalePaired')
-      : !device.credentialActive
-        ? t('health.repairNeeded')
-        : device.lastUsedAt
-          ? `${t('health.scalePaired')} · ${t('health.activeAt', { when: formatDateInViewerZone(device.lastUsedAt) ?? '' })}`
-          : t('health.scalePaired');
-  const pillActive = Boolean(device?.paired && device.credentialActive && !deviceUnknown);
-
   return (
     <Stack gap="md" data-testid="health-panel">
-      <Group justify="space-between" align="flex-start" wrap="wrap">
-        <Stack gap={0}>
-          <Title order={1}>{t('nav.summary')}</Title>
-          <Text size="sm" c="dimmed">{t('health.subtitle')}</Text>
-        </Stack>
-        <Group gap="sm" align="center">
-          <Badge
-            radius="xl"
-            data-testid="health-device-pill"
-            style={
-              pillActive
-                ? { backgroundColor: 'var(--rz-chip-ok-bg)', color: 'var(--rz-chip-ok-fg)' }
-                : { backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }
-            }
-          >
-            {pillText}
-          </Badge>
-          <Button size="sm" variant="light" loading={loading} onClick={() => void refresh()} data-testid="health-refresh-btn">
-            {t('health.refresh')}
-          </Button>
-        </Group>
-      </Group>
+      <Title order={1}>{t('nav.summary')}</Title>
 
       {error && (
         <Alert color="red" data-testid="health-error">
@@ -316,36 +284,6 @@ export function HealthSummaryPage({
                     })}
                   </SimpleGrid>
                 )}
-                {secondaryWithData.length > 0 && (
-                  <Stack gap={4} data-testid="health-composition-secondary">
-                    <Text size="sm" fw={600}>{t('health.moreMetrics')}</Text>
-                    {secondaryWithData.map((kind) => {
-                      const def = METRIC_REGISTRY[kind];
-                      const latest = compSeries[kind] ? latestPoint(compSeries[kind]!.buckets) : null;
-                      const text = latest ? formatMetricScaled(def, latest.point.valueScaled, latest.point.originalValue) : null;
-                      return (
-                        <Group
-                          key={kind}
-                          justify="space-between"
-                          wrap="nowrap"
-                          data-testid={`health-composition-secondary-${kind}`}
-                        >
-                          <Text size="sm">
-                            {def.label} {text ?? ''}
-                            {latest ? ` · ${formatDateInViewerZone(latest.point.measuredAtUtc) ?? ''}` : ''}
-                          </Text>
-                          <AppLink
-                            to="/health/trends"
-                            onClick={() => setTrendKind(kind)}
-                            style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}
-                          >
-                            {t('health.trendLink')}
-                          </AppLink>
-                        </Group>
-                      );
-                    })}
-                  </Stack>
-                )}
               </>
             )}
           </Stack>
@@ -372,6 +310,41 @@ export function HealthSummaryPage({
                 />
               </Stack>
             </Card>
+          )}
+
+          {secondaryWithData.length > 0 && (
+            <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm" data-testid="health-composition-secondary">
+              {secondaryWithData.map((kind) => {
+                const def = METRIC_REGISTRY[kind];
+                const latest = compSeries[kind] ? latestPoint(compSeries[kind]!.buckets) : null;
+                const text = latest ? formatMetricScaled(def, latest.point.valueScaled, latest.point.originalValue) : null;
+                const active = trendKind === kind;
+                return (
+                  <Card
+                    key={kind}
+                    withBorder
+                    padding="sm"
+                    data-testid={`health-composition-card-${kind}`}
+                    style={active ? { borderColor: 'var(--rz-accent)' } : undefined}
+                  >
+                    <Stack gap={2}>
+                      <Text size="xs" c="dimmed">{def.label}</Text>
+                      <Text fw={700} size="lg">{text ?? '—'}</Text>
+                      <Text size="xs" c="dimmed">
+                        {latest ? formatDateInViewerZone(latest.point.measuredAtUtc) ?? '' : ''}
+                      </Text>
+                      <AppLink
+                        to="/health/trends"
+                        onClick={() => setTrendKind(kind)}
+                        style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}
+                      >
+                        {t('health.trendLink')}
+                      </AppLink>
+                    </Stack>
+                  </Card>
+                );
+              })}
+            </SimpleGrid>
           )}
         </>
       )}

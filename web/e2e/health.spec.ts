@@ -175,7 +175,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
 
   await test.step('paired but no measurements: honest waiting state', async () => {
     await openHealth(page);
-    await page.getByTestId('health-refresh-btn').click();
+    await page.reload();
     await expect(page.getByTestId('health-empty')).toContainText('no weigh-ins yet');
     await openSettings(page);
     await expect(page.getByTestId('health-device-summary-badge')).toContainText('waiting for measurements');
@@ -204,7 +204,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     const [first, second] = syntheticSeries().slice(0, 2);
     await ingest([first, second]);
     await openHealth(page);
-    await page.getByTestId('health-refresh-btn').click();
+    await page.reload();
     await expect(page.getByTestId('health-latest-weight')).toContainText('81.9 kg');
     await expect(page.getByTestId('health-weight-diff')).toContainText('-0.1 kg');
     await expect(page.getByTestId('health-composition-empty')).toContainText('weight only');
@@ -215,8 +215,9 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     const rest = syntheticSeries().slice(2);
     await ingest(rest);
     // Second comparability bucket: an OKOK V11 weight-only weigh-in
-    // (composition unsupported on that variant). It must be charted as
-    // its own group, never merged into the main bucket's line.
+    // (composition unsupported on that variant). Weight is direct, so
+    // its point joins the main line (never combined applies only to
+    // calculated/index metrics).
     const v11Rows = metricRows('85.000', null).map((r) =>
       r.kind === 'weight' ? r : { ...r, presenceStatus: 'unsupported' },
     );
@@ -227,7 +228,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
         values: v11Rows,
       },
     ]);
-    await page.getByTestId('health-refresh-btn').click();
+    await page.reload();
 
     await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');
     await expect(page.getByTestId('health-weight-diff')).toContainText('-0.3 kg');
@@ -241,20 +242,21 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     // 90-day default window anchored at the latest weigh-in covers all
     // 25 points (24 in the main bucket + the V11 bucket's single point).
     await expect(page.getByTestId('trend-point')).toHaveCount(25);
-    await expect(page.getByTestId('trend-buckets')).toContainText('OKOK V11');
-    await expect(page.getByTestId('trend-buckets')).toContainText('never combined');
+    await expect(page.getByTestId('trend-buckets')).toHaveCount(0);
     await page.getByTestId('health-trend-range').locator('label', { hasText: '30 days' }).click();
     await expect(page.getByTestId('trend-point')).toHaveCount(11);
     await page.getByTestId('health-trend-range').locator('label', { hasText: 'All' }).click();
     await expect(page.getByTestId('trend-point')).toHaveCount(25);
 
-    // Merged trend: selecting a composition metric chip re-charts that series.
-    await page.getByTestId('health-trend-chip-body_fat_percent').click();
+    // Selecting a composition metric in the dropdown re-charts that series.
+    await page.getByTestId('health-trend-metric-select').locator('input').click();
+    await page.getByRole('option', { name: 'Body fat' }).click();
     await expect(page.getByTestId('trend-point')).toHaveCount(21);
     const firstPointLabel = await page.getByTestId('trend-point').first().getAttribute('aria-label');
     expect(firstPointLabel).toContain('Body fat');
     // Back to weight for the detail step.
-    await page.getByTestId('health-trend-chip-weight').click();
+    await page.getByTestId('health-trend-metric-select').locator('input').click();
+    await page.getByRole('option', { name: 'Weight', exact: true }).click();
     await expect(page.getByTestId('trend-point')).toHaveCount(25);
 
     // Measurement lists are gone (graphs + latest card carry the data).
