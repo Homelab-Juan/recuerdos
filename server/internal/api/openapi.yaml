@@ -1014,6 +1014,96 @@ paths:
         '200': { description: Device revoked, content: { application/json: { schema: { $ref: '#/components/schemas/HealthRevokeResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/health/okok/login-preview:
+    post:
+      summary: Verify OkOK cloud credentials and list account roles (session + CSRF; persists nothing)
+      operationId: previewOkokRoles
+      description: |
+        ADR 0016. Verifies the submitted email/password against the
+        OkOK cloud and returns its roles for explicit selection.
+        Nothing is stored by this call. Bad credentials return the
+        generic 401; upstream failure returns a generic 502. Neither
+        credentials nor upstream details are echoed.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OkokCredsRequest' }
+      responses:
+        '200': { description: Roles in the OkOK account, content: { application/json: { schema: { $ref: '#/components/schemas/OkokRolesResponse' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '502': { description: Upstream unavailable (generic), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/health/okok/link:
+    post:
+      summary: Link an OkOK cloud role to the session owner (session + CSRF)
+      operationId: linkOkokCloud
+      description: |
+        ADR 0016. Re-verifies credentials, binds the selected role
+        to the session principal (subject-confirmed), stores the
+        credentials in a 0600 server secret file outside SQLite,
+        and creates the `okok_cloud` binding. Replaces any prior
+        link for the owner (revoking its binding + secret). A role
+        already linked to another account returns 422.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OkokLinkRequest' }
+      responses:
+        '201': { description: Link created, content: { application/json: { schema: { $ref: '#/components/schemas/OkokLinkStatus' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '502': { description: Upstream unavailable (generic), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    get:
+      summary: Own OkOK cloud link status (session)
+      operationId: getOkokLinkStatus
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Link status (never credentials), content: { application/json: { schema: { $ref: '#/components/schemas/OkokLinkStatus' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    delete:
+      summary: Disconnect OkOK cloud (session + CSRF)
+      operationId: unlinkOkokCloud
+      description: Revokes the link and its binding and deletes the stored secret; synced measurements stay owner-readable.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200': { description: Disconnected, content: { application/json: { schema: { $ref: '#/components/schemas/OkokLinkStatus' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/health/okok/sync:
+    post:
+      summary: Sync OkOK cloud measurements now (session + CSRF, manual only)
+      operationId: syncOkokCloud
+      description: |
+        ADR 0016. Fetches the bounded window (365-day initial
+        backfill, then 7-day overlap) for the linked role and
+        ingests each record through the canonical health pipeline
+        with deterministic UUIDv5 event ids. Absence of a record
+        is never a deletion. A concurrent sync for the same link
+        returns 409.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200': { description: Sync accounting, content: { application/json: { schema: { $ref: '#/components/schemas/OkokSyncResult' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Sync already in progress (generic), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '502': { description: Upstream unavailable (generic), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 components:
   securitySchemes:
     sessionCookie:
@@ -1725,3 +1815,50 @@ components:
       required: [paired]
       properties:
         paired: { type: boolean }
+    OkokCredsRequest:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email: { type: string }
+        password: { type: string, description: Sent once for verification; stored only in the server-side secret file on link. }
+    OkokLinkRequest:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email: { type: string }
+        password: { type: string }
+        roleId: { type: integer, description: Selected OkOK role; required when the account has multiple roles, defaults to the only role otherwise. }
+    OkokRoleInfo:
+      type: object
+      required: [roleId, nickname, heightCm]
+      properties:
+        roleId: { type: integer }
+        nickname: { type: string }
+        heightCm: { type: integer }
+    OkokRolesResponse:
+      type: object
+      required: [roles]
+      properties:
+        roles: { type: array, items: { $ref: '#/components/schemas/OkokRoleInfo' } }
+    OkokSyncResult:
+      type: object
+      required: [fetched, inserted, replayed, skipped, failed]
+      properties:
+        fetched: { type: integer }
+        inserted: { type: integer }
+        replayed: { type: integer }
+        skipped: { type: integer }
+        failed: { type: integer }
+    OkokLinkStatus:
+      type: object
+      description: Own link status only; never carries credentials or other members' data (ADR 0016).
+      required: [linked]
+      properties:
+        linked: { type: boolean }
+        roleId: { type: integer }
+        roleNickname: { type: string }
+        linkedAt: { type: string, format: date-time }
+        lastSyncAt: { type: string, format: date-time }
+        lastSync: { $ref: '#/components/schemas/OkokSyncResult' }
