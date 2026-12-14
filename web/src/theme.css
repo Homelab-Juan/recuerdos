@@ -1,0 +1,107 @@
+/*
+ * Recuerdos product tokens (redesign task 01, ADR 0015 D5).
+ * Mantine's own variables are mapped in theme.ts (cssVariablesResolver);
+ * this file owns the product (--rz-*) variables components consume via
+ * var(). Hexes mirror rzTokens in theme.ts — keep the two in sync;
+ * contrast ratios are documented there.
+ *
+ * Scheme roles key off Mantine's data-mantine-color-scheme on <html>.
+ * The domain accent keys off [data-domain] on the shell root
+ * (attribute lands with the shell in task 05; until then the global
+ * neutral fallback applies). --font-sans is THE font definition (D2):
+ * system stack today; self-hosted Inter later is a one-line swap here.
+ */
+
+:root {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Global neutral primary, dark-scheme default (pre-resolve fallback). */
+  --rz-accent: #ECEAE4;
+  --rz-accent-fg: #121416;
+}
+
+:root[data-mantine-color-scheme="light"] {
+  --rz-accent: #17191B;
+  --rz-accent-fg: #FFFFFF;
+}
+
+[data-mantine-color-scheme="dark"] {
+  --rz-finance: #5FD4B8;
+  --rz-health: #F29B8B;
+  --rz-bg: #121416;
+  --rz-topbar: #15181B;
+  --rz-surface: #1A1D20;
+  --rz-surface-2: #22262A;
+  --rz-border: #2C3136;
+  --rz-text: #ECEAE4;
+  --rz-text-muted: #9AA1A8;
+  --rz-text-soft: #B3B9BF;
+  --rz-ok: #3DDC97;
+  --rz-chip-info-bg: #16314A;
+  --rz-chip-info-fg: #8CC4F5;
+  --rz-chip-ok-bg: #123D2B;
+  --rz-chip-ok-fg: #5EE0A0;
+  --rz-chip-purple-bg: #2A2540;
+  --rz-chip-purple-fg: #C4B5F5;
+  --rz-danger-bg: #3A1616;
+  --rz-danger-fg: #FFB4B4;
+  --rz-danger-border: #5A2A2A;
+}
+
+[data-mantine-color-scheme="light"] {
+  --rz-finance: #0E7A5F;
+  --rz-health: #B84A33;
+  --rz-bg: #F6F5F1;
+  --rz-topbar: #FBFAF7;
+  --rz-surface: #FFFFFF;
+  --rz-surface-2: #ECE9E1;
+  --rz-border: #D9D5C9;
+  --rz-text: #17191B;
+  --rz-text-muted: #5A6169;
+  --rz-text-soft: #454B52;
+  --rz-ok: #12805C;
+  --rz-chip-info-bg: #E3EEFA;
+  --rz-chip-info-fg: #175A8A;
+  --rz-chip-ok-bg: #DFF5E9;
+  --rz-chip-ok-fg: #116B3F;
+  --rz-chip-purple-bg: #E9E4FA;
+  --rz-chip-purple-fg: #5B3FA8;
+  --rz-danger-bg: #FBE7E7;
+  --rz-danger-fg: #A32727;
+  --rz-danger-border: #E0AEAE;
+}
+
+/* Domain accents (SPEC): fill + on-accent text per scheme. */
+[data-domain="finance"] {
+  --rz-accent: #5FD4B8;
+  --rz-accent-fg: #0B1F1A;
+}
+[data-domain="health"] {
+  --rz-accent: #F29B8B;
+  --rz-accent-fg: #2A1511;
+}
+[data-domain="global"] {
+  --rz-accent: #ECEAE4;
+  --rz-accent-fg: #121416;
+}
+[data-mantine-color-scheme="light"] [data-domain="finance"] {
+  --rz-accent: #0E7A5F;
+  --rz-accent-fg: #FFFFFF;
+}
+[data-mantine-color-scheme="light"] [data-domain="health"] {
+  --rz-accent: #B84A33;
+  --rz-accent-fg: #FFFFFF;
+}
+[data-mantine-color-scheme="light"] [data-domain="global"] {
+  --rz-accent: #17191B;
+  --rz-accent-fg: #FFFFFF;
+}
+
+/* Tabular numerals for all money and metrics (D2). Applied globally so
+   every current and future amount/metric inherits it; .rz-num marks
+   explicit numeric spots. */
+body {
+  font-variant-numeric: tabular-nums;
+}
+.rz-num {
+  font-variant-numeric: tabular-nums;
+}

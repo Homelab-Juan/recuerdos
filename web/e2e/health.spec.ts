@@ -28,13 +28,18 @@ async function loginUI(page: Page) {
 }
 
 async function openHealth(page: Page) {
-  await page.getByTestId('app-nav').locator('label', { hasText: 'Health' }).click();
+  const nav = page.getByTestId('domain-nav-health-summary');
+  if (await nav.isVisible().catch(() => false)) {
+    await nav.click();
+  } else {
+    await page.getByTestId('domain-link-health').click();
+  }
   await expect(page.getByTestId('health-panel')).toBeVisible({ timeout: 15_000 });
 }
 
 async function openSettings(page: Page) {
-  await page.getByTestId('settings-btn').click();
-  await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
+  // Health device settings live on /health/settings (task 18).
+  await page.getByTestId('domain-nav-health-settings').click();
   await expect(page.getByTestId('health-device-panel')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -203,7 +208,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     await expect(page.getByTestId('health-latest-weight')).toContainText('81.9 kg');
     await expect(page.getByTestId('health-weight-diff')).toContainText('-0.1 kg');
     await expect(page.getByTestId('health-composition-empty')).toContainText('weight only');
-    await expect(page.getByTestId('trend-point')).toHaveCount(2);
+    await expect(page.getByTestId('health-summary-weight-trend-point')).toHaveCount(2);
   });
 
   await test.step('full series: composition cards, merged trend, ranges, metric select', async () => {
@@ -228,6 +233,11 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     await expect(page.getByTestId('health-weight-diff')).toContainText('-0.3 kg');
     await expect(page.getByTestId('health-composition-card-body_fat_percent')).toContainText('21 %');
 
+    // Trends live on their own page (task 16); the summary's compact
+    // chart links there (legacy panel interim still renders the card).
+    await page.getByTestId('health-summary-chart').getByRole('link', { name: 'Open Trends' }).click();
+    await expect(page.getByTestId('health-trend-card')).toBeVisible();
+
     // 90-day default window anchored at the latest weigh-in covers all
     // 25 points (24 in the main bucket + the V11 bucket's single point).
     await expect(page.getByTestId('trend-point')).toHaveCount(25);
@@ -238,15 +248,13 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     await page.getByTestId('health-trend-range').locator('label', { hasText: 'All' }).click();
     await expect(page.getByTestId('trend-point')).toHaveCount(25);
 
-    // Merged trend: selecting a composition metric re-charts that series.
-    await page.getByTestId('health-trend-select').click();
-    await page.getByRole('option', { name: 'Body fat' }).click();
+    // Merged trend: selecting a composition metric chip re-charts that series.
+    await page.getByTestId('health-trend-chip-body_fat_percent').click();
     await expect(page.getByTestId('trend-point')).toHaveCount(21);
     const firstPointLabel = await page.getByTestId('trend-point').first().getAttribute('aria-label');
     expect(firstPointLabel).toContain('Body fat');
     // Back to weight for the detail step.
-    await page.getByTestId('health-trend-select').click();
-    await page.getByRole('option', { name: 'Weight', exact: true }).click();
+    await page.getByTestId('health-trend-chip-weight').click();
     await expect(page.getByTestId('trend-point')).toHaveCount(25);
 
     // Measurement lists are gone (graphs + latest card carry the data).
@@ -255,6 +263,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
   });
 
   await test.step('detail: values, human provenance, recorded local time — no secrets', async () => {
+    await page.getByTestId('domain-nav-health-summary').click();
     await page.getByTestId('health-latest-view-btn').click();
     const detail = page.getByTestId('health-detail');
     await expect(detail).toBeVisible({ timeout: 15_000 });
@@ -273,7 +282,7 @@ test('health dashboard: empty → paired → weight-only → composition → mer
       await page.getByTestId('health-pairing-hide-btn').click();
       await expect(tokenOutput).toHaveCount(0);
     }
-    const panelHtml = (await page.getByTestId('health-panel').innerHTML()) ?? '';
+    const panelHtml = (await page.locator('body').innerHTML()) ?? '';
     for (const secret of [
       credential, pairingToken, ownerScope, 'ownerScope', DEVICE_SLOT,
       'okok_parser_ios', 'okok_v2lib_ios_port',
@@ -281,19 +290,23 @@ test('health dashboard: empty → paired → weight-only → composition → mer
     ]) {
       expect(panelHtml).not.toContain(secret);
     }
+    // Detail now opens in a sheet (task 17): close it so later steps
+    // interact with the page again.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Measurement' })).toBeHidden();
   });
 
   await test.step('mobile viewport: dashboard usable without horizontal overflow', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');
-    await expect(page.getByTestId('app-nav')).toBeVisible();
+    await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
     await page.setViewportSize({ width: 1280, height: 900 });
   });
 
   await test.step('Finance is unaffected and Health survives the round trip', async () => {
-    await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+    await page.getByTestId('domain-link-finance').click();
     await expect(page.getByTestId('finance-panel')).toBeVisible();
     await openHealth(page);
     await expect(page.getByTestId('health-latest-weight')).toContainText('80 kg');

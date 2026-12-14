@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
 import '@mantine/core/styles.css';
+import './theme.css';
+import { rzCssVariablesResolver, theme } from './theme';
 import App from './App';
 
 const rootEl = document.getElementById('root');
@@ -17,7 +19,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <MantineProvider defaultColorScheme="auto">
+    <MantineProvider theme={theme} cssVariablesResolver={rzCssVariablesResolver} defaultColorScheme="auto">
       <App />
     </MantineProvider>
   </StrictMode>,

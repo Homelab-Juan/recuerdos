@@ -25,9 +25,17 @@ async function ensureLoggedIn(page: Page, login: string, pw: string) {
     await page.getByTestId('login-btn').click();
   }
   await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
+  // Landing is the Summary page (task 11); the legacy inline forms
+  // this spec drives still live on the panel routes until task 12.
+  await page.getByTestId('domain-nav-finance-transactions').click();
+  await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 
 async function createAccountUI(page: Page, name: string, visibility: 'shared' | 'private', opening?: string) {
+  // Account form still lives on the legacy panel Accounts route (task 13).
+  await page.getByTestId('domain-nav-finance-accounts').click();
+  await page.getByTestId('new-account-btn').click();
+  await expect(page.getByTestId('create-account-btn')).toBeVisible();
   await page.getByLabel('Account name').fill(name);
   if (visibility === 'private') {
     await page.getByTestId('account-visibility').click();
@@ -39,7 +47,21 @@ async function createAccountUI(page: Page, name: string, visibility: 'shared' | 
   await expect(page.getByTestId('account-list')).toContainText(name, { timeout: 15_000 });
 }
 
+async function openTransactions(page: Page) {
+  const nav = page.getByTestId('domain-nav-finance-transactions');
+  if (await nav.isVisible().catch(() => false)) {
+    await nav.click();
+  } else {
+    await page.getByTestId('domain-link-finance').click();
+    await page.getByTestId('domain-nav-finance-transactions').click();
+  }
+  await expect(page.getByTestId('txn-add-btn')).toBeVisible({ timeout: 15_000 });
+}
+
 async function createTxnUI(page: Page, kind: 'Income' | 'Expense', amount: string, description: string) {
+  await openTransactions(page);
+  await page.getByTestId('txn-add-btn').click();
+  await expect(page.getByTestId('txn-amount')).toBeVisible();
   await page.locator('label').filter({ hasText: new RegExp(`^${kind}$`) }).first().click();
   await page.getByTestId('txn-amount').fill(amount);
   await page.getByLabel('Description', { exact: true }).fill(description);
@@ -85,12 +107,26 @@ async function apiMutate(page: Page, method: string, path: string, body: unknown
 }
 
 async function openSettings(page: Page) {
-  await page.getByTestId('settings-btn').click();
+  await expect(page.getByTestId('user-menu-btn')).toBeVisible({ timeout: 15_000 });
+  if (!(await page.getByTestId('settings-panel').isVisible().catch(() => false))) {
+    await page.getByTestId('user-menu-btn').click();
+    await page.getByTestId('user-menu-settings').click();
+  }
   await expect(page.getByTestId('settings-panel')).toBeVisible({ timeout: 15_000 });
 }
 
 async function openFinance(page: Page) {
-  await page.getByTestId('app-nav').locator('label', { hasText: 'Finance' }).click();
+  // The legacy inline transaction form still lives on the panel
+  // routes until task 12; navigate via the domain navbar when one
+  // is mounted (finance routes), else by URL (from /settings).
+  const nav = page.getByTestId('domain-nav-finance-transactions');
+  if (await nav.isVisible().catch(() => false)) {
+    await nav.click();
+  } else {
+    // From /settings (possibly offline): in-app navigation only.
+    await page.getByTestId('domain-link-finance').click();
+    await page.getByTestId('domain-nav-finance-transactions').click();
+  }
   await expect(page.getByTestId('finance-panel')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -233,7 +269,7 @@ test('response loss after server commit replays exactly once (create/update/void
   });
   const row = page.locator('[data-testid="txn-item"]', { hasText: descUpdate });
   await row.getByRole('button', { name: 'Edit' }).click();
-  await page.getByTestId('txn-edit-form').getByLabel('Amount (€)').fill('45');
+  await page.getByTestId('transaction-sheet').getByLabel('Amount (€)').fill('45');
   await page.getByTestId('txn-edit-save').click();
   await expect
     .poll(
@@ -303,7 +339,7 @@ test('offline edit conflict: discard and re-apply against latest revision', asyn
   await context.setOffline(true);
   const row1 = page.locator('[data-testid="txn-item"]', { hasText: desc1 });
   await row1.getByRole('button', { name: 'Edit' }).click();
-  await page.getByTestId('txn-edit-form').getByLabel('Amount (€)').fill('55');
+  await page.getByTestId('transaction-sheet').getByLabel('Amount (€)').fill('55');
   await page.getByTestId('txn-edit-save').click();
   await expectPending(page, 1);
   await bumpViaSecondSession(seed1.id, -6000, uniq('bump1'));
@@ -330,7 +366,7 @@ test('offline edit conflict: discard and re-apply against latest revision', asyn
   await context.setOffline(true);
   const row2 = page.locator('[data-testid="txn-item"]', { hasText: desc2 });
   await row2.getByRole('button', { name: 'Edit' }).click();
-  await page.getByTestId('txn-edit-form').getByLabel('Amount (€)').fill('75');
+  await page.getByTestId('transaction-sheet').getByLabel('Amount (€)').fill('75');
   await page.getByTestId('txn-edit-save').click();
   await expectPending(page, 1);
   await bumpViaSecondSession(seed2.id, -8000, uniq('bump2'));
@@ -361,6 +397,9 @@ test('offline transfer is atomic and obeys ADR 0010 projections', async ({ page,
 
   const desc = uniq('Offline move');
   await context.setOffline(true);
+  await openTransactions(page);
+  await page.getByTestId('txn-add-btn').click();
+  await page.locator('label').filter({ hasText: /^Transfer$/ }).first().click();
   await page.getByTestId('transfer-from').click();
   await page.getByRole('option', { name: `${sharedName} (shared)` }).click();
   await page.getByTestId('transfer-to').click();
@@ -482,7 +521,8 @@ test('principal isolation and logout policy', async ({ page, context, browser })
   await expectPending(page, 1);
   await page.route('**/api/v1/finance/transactions', (route) => route.abort('internetdisconnected'));
   await context.setOffline(false);
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   const modal = page.getByTestId('logout-pending-modal');
   await expect(modal.getByTestId('logout-sync-now')).toBeVisible({ timeout: 15_000 });
   await modal.getByTestId('logout-sync-now').click();
@@ -509,7 +549,8 @@ test('principal isolation and logout policy', async ({ page, context, browser })
 
   // Bob logs out normally (no pending work of his own), Alice returns:
   // her queue is intact and delivers exactly once under her session.
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   await expect(page.getByTestId('login-screen')).toBeVisible({ timeout: 15_000 });
   await ensureLoggedIn(page, OWNER, OWNER_PW);
   await expectDelivered(page, descSecret);
@@ -520,7 +561,8 @@ test('principal isolation and logout policy', async ({ page, context, browser })
   await context.setOffline(true);
   await createTxnUI(page, 'Expense', '9,00', descDiscard);
   await expectPending(page, 1);
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   const modal2 = page.getByTestId('logout-pending-modal');
   await expect(modal2.getByTestId('logout-pending-list')).toContainText('New transaction', { timeout: 15_000 });
   await modal2.getByTestId('logout-discard').click();
@@ -537,7 +579,10 @@ test('multi-tab: pending is leader-local, follower cannot queue, rows converge',
   test.setTimeout(300_000);
   await ensureLoggedIn(page, OWNER, OWNER_PW);
   await createAccountUI(page, uniq('JointTabs'), 'shared', '1000');
+  await page.getByTestId('domain-nav-finance-transactions').click();
+  await page.getByTestId('txn-add-btn').click();
   await expect(page.getByTestId('create-transaction-btn')).toBeEnabled({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
 
   const page2 = await context.newPage();
   await ensureLoggedIn(page2, OWNER, OWNER_PW);
@@ -554,6 +599,7 @@ test('multi-tab: pending is leader-local, follower cannot queue, rows converge',
   // Follower tab: no optimistic row (leader-local by design) and its
   // own queue controls are disabled (another tab owns sync).
   await expect(page2.locator('[data-testid="txn-item"]', { hasText: desc })).toHaveCount(0, { timeout: 5_000 });
+  await page2.getByTestId('txn-add-btn').click();
   await expect(page2.getByTestId('create-transaction-btn')).toBeDisabled({ timeout: 15_000 });
 
   await context.setOffline(false);
@@ -581,7 +627,9 @@ test('storage failure disables offline writes without false claims', async ({ br
   const bad = await ctxBad.newPage();
   await ensureLoggedIn(bad, OWNER, OWNER_PW);
   await expect(bad.getByTestId('finance-storage-warning')).toBeVisible({ timeout: 15_000 });
+  await bad.getByTestId('txn-add-btn').click();
   await expect(bad.getByTestId('create-transaction-btn')).toBeDisabled();
+  await bad.locator('label').filter({ hasText: /^Transfer$/ }).first().click();
   await expect(bad.getByTestId('create-transfer-btn')).toBeDisabled();
   await ctxBad.close();
 
@@ -600,6 +648,8 @@ test('storage failure disables offline writes without false claims', async ({ br
     };
   });
   const desc = uniq('Quota loss');
+  await page.getByTestId('domain-nav-finance-transactions').click();
+  await page.getByTestId('txn-add-btn').click();
   await page.getByTestId('txn-amount').fill('4,00');
   await page.getByLabel('Description', { exact: true }).fill(desc);
   // The create button itself is enabled (storage was healthy at init);
@@ -607,6 +657,7 @@ test('storage failure disables offline writes without false claims', async ({ br
   await page.getByTestId('create-transaction-btn').click();
   await expect(page.getByTestId('finance-error')).toContainText('could not be saved', { timeout: 20_000 });
   await expect(page.locator('[data-testid="txn-item"]', { hasText: desc })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expectPending(page, 0);
   await ctx2.close();
 });

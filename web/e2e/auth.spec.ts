@@ -14,14 +14,24 @@ const MEMBER = 'member1';
 const MEMBER_PW = 'member-password-123';
 
 async function logoutUI(page: Page) {
-  await page.getByTestId('logout-btn').click();
+  await page.getByTestId('user-menu-btn').click();
+  await page.getByTestId('user-menu-logout').click();
   await expect(page.getByTestId('login-screen')).toBeVisible({ timeout: 15_000 });
 }
 
 /** Household management lives in the Settings tab (since the
- * household-card move); navigate there and assert it rendered. */
+ * household-card move); navigate there and assert it rendered.
+ * Idempotent since the router (task 02): after a reload on
+ * `/settings` the gear would toggle away, so only click it when the
+ * panel is not already open. */
 async function openSettings(page: Page) {
-  await page.getByTestId('settings-btn').click();
+  // Wait for the authenticated header (route settled), then only
+  // toggle via the gear when not already on /settings.
+  await expect(page.getByTestId('user-menu-btn')).toBeVisible({ timeout: 15_000 });
+  if (!(await page.getByTestId('household-panel').isVisible().catch(() => false))) {
+    await page.getByTestId('user-menu-btn').click();
+    await page.getByTestId('user-menu-settings').click();
+  }
   await expect(page.getByTestId('household-panel')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -139,6 +149,43 @@ test('invalid invitation shows clear feedback', async ({ page }) => {
   await page.getByTestId('invite-password').fill(MEMBER_PW);
   await page.getByTestId('invite-accept-btn').click();
   await expect(page.getByTestId('invite-error')).toContainText('invalid or has expired');
+});
+
+test('mobile kebab: opens panel and navigates to global settings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByTestId('login-screen')).toBeVisible();
+  await page.getByTestId('login-name').fill(OWNER);
+  await page.getByTestId('login-password').fill(OWNER_PW);
+  await page.getByTestId('login-btn').click();
+  await expect(page.getByTestId('mobile-menu-btn')).toBeVisible();
+  await expect(page.getByTestId('mobile-current-domain')).toContainText('Finance');
+  // Bottom tab bar + interim FAB on finance summary (task 08;
+  // the FAB opens the Add sheet from task 12).
+  await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
+  await expect(page.getByTestId('mobile-tab-finance-summary')).toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('primary-action-btn').click();
+  await expect(page.getByRole('dialog', { name: 'Add transaction' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('mobile-tab-finance-transactions').click();
+  await expect(page).toHaveURL(/\/finance\/transactions$/);
+  await page.getByTestId('mobile-tab-finance-accounts').click();
+  await expect(page).toHaveURL(/\/finance\/accounts$/);
+  await page.getByTestId('mobile-tab-finance-summary').click();
+  await expect(page).toHaveURL(/\/finance\/summary$/);
+  await page.getByTestId('mobile-menu-btn').click();
+  await expect(page.getByTestId('mobile-domain-health')).toBeVisible();
+  await page.getByTestId('mobile-domain-health').click();
+  await expect(page).toHaveURL(/\/health\/summary$/);
+  await expect(page.getByTestId('mobile-tab-health-trends')).toBeVisible();
+  await expect(page.getByTestId('mobile-current-domain')).toContainText('Health');
+  await page.getByTestId('mobile-menu-btn').click();
+  await expect(page.getByTestId('mobile-settings-link')).toBeVisible();
+  await page.getByTestId('mobile-settings-link').click();
+  await expect(page.getByTestId('household-panel')).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  // Kebab (not the desktop user menu) is the mobile entry point.
+  await expect(page.getByTestId('user-menu-btn')).toBeHidden();
 });
 
 test('X-Poc-Principal grants no identity in the auth deployment', async ({ page }) => {

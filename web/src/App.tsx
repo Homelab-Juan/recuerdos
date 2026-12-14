@@ -1,22 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  ActionIcon,
   Alert,
   AppShell,
-  Badge,
   Button,
   Card,
   Container,
   Group,
   Modal,
-  SegmentedControl,
   Stack,
   Text,
   Title,
-  useMantineColorScheme,
 } from '@mantine/core';
-import { Gear } from '@phosphor-icons/react';
-import { fetchHealth, type HealthState } from './api';
+import { t } from './copy/en';
+import type { DomainKey } from './shell/registry';
+import { navigateTo, useResolvedRoute, useRoute, useShellRouteA11y } from './shell/router';
+import { HealthBadge, useHealth } from './shell/HealthBadge';
+import { Topbar } from './shell/Topbar';
+import { DomainNavbar } from './shell/DomainNavbar';
+import { MobileTabBar } from './shell/MobileTabBar';
+import {
+  PrimaryActionFab,
+  PrimaryActionProvider,
+} from './shell/PrimaryAction';
 import {
   clearCsrfToken,
   fetchSession,
@@ -25,11 +30,19 @@ import {
   type SessionState,
 } from './auth/client';
 import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
-import { HouseholdPanel } from './auth/HouseholdPanel';
+import { GlobalSettingsPage } from './settings/GlobalSettingsPage';
 import { scopedNamespace } from './auth/scoped';
-import { HealthPanel } from './health/HealthPanel';
-import { HealthDeviceSettings } from './health/HealthDevicePanel';
-import FinancePanel from './finance/FinancePanel';
+import { HealthSettingsPage } from './health/pages/HealthSettingsPage';
+import { HealthSummaryPage } from './health/pages/HealthSummaryPage';
+import { HealthTrendsPage } from './health/pages/HealthTrendsPage';
+import { HealthMeasurementsPage } from './health/pages/HealthMeasurementsPage';
+import { HealthDataProvider } from './health/HealthDataProvider';
+
+import { FinanceSettingsPage } from './finance/pages/FinanceSettingsPage';
+import { FinanceSummaryPage } from './finance/pages/FinanceSummaryPage';
+import { FinanceTransactionsPage } from './finance/pages/FinanceTransactionsPage';
+import { FinanceAccountsPage } from './finance/pages/FinanceAccountsPage';
+import { FinanceProvider } from './finance/FinanceProvider';
 import type { FinanceRuntime, FinanceSyncStatus } from './finance/store';
 import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
 // The PoC panel is only ever MOUNTED in non-production POC_DEV_MODE.
@@ -39,53 +52,7 @@ import { KIND_LABELS, type FinancePendingOp } from './finance/outbox';
 // breaking offline PWA start (verified by poc-e2e, M6).
 import PocPanel from './poc/PocPanel';
 
-function useHealth(): HealthState {
-  const [health, setHealth] = useState<HealthState>({ kind: 'loading' });
-
-  useEffect(() => {
-    let controller: AbortController | null = null;
-    let cancelled = false;
-    const check = () => {
-      controller?.abort();
-      controller = new AbortController();
-      const signal = controller.signal;
-      void fetchHealth(signal).then((state) => {
-        if (!cancelled && !signal.aborted) setHealth(state);
-      });
-    };
-    // Refetch on connectivity changes and on foreground return: a health
-    // state captured at mount goes stale in both directions (found on
-    // real iOS, M5 §14 — banner stayed "API unreachable" after a
-    // successful reconnect sync until reload).
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') check();
-    };
-    check();
-    window.addEventListener('online', check);
-    window.addEventListener('offline', check);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      cancelled = true;
-      controller?.abort();
-      window.removeEventListener('online', check);
-      window.removeEventListener('offline', check);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, []);
-
-  return health;
-}
-
-function HealthBadge() {
-  const health = useHealth();
-  return health.kind === 'ok' ? (
-    <Badge color="green">API {health.status}</Badge>
-  ) : health.kind === 'loading' ? (
-    <Badge color="gray">API connecting…</Badge>
-  ) : (
-    <Badge color="red">API unreachable</Badge>
-  );
-}
+// useHealth + HealthBadge live in ./shell/HealthBadge (task 05).
 
 function HealthCard() {
   const health = useHealth();
@@ -105,7 +72,7 @@ function HealthCard() {
         )}
         {health.kind === 'loading' && (
           <Text size="sm" c="dimmed">
-            Checking…
+            {t('device.checking')}
           </Text>
         )}
       </Stack>
@@ -113,54 +80,7 @@ function HealthCard() {
   );
 }
 
-function SettingsCard({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) {
-  const { colorScheme, setColorScheme } = useMantineColorScheme();
-  return (
-    <Card withBorder padding="md" data-testid="settings-panel">
-      <Stack gap="sm">
-        <Stack gap="xs">
-          <Text fw={600}>Theme</Text>
-          <SegmentedControl
-            aria-label="Theme"
-            data-testid="theme-switch"
-            value={colorScheme}
-            onChange={(v) => setColorScheme(v as 'light' | 'dark' | 'auto')}
-            data={[
-              { value: 'light', label: 'Light' },
-              { value: 'dark', label: 'Dark' },
-              { value: 'auto', label: 'Auto' },
-            ]}
-          />
-        </Stack>
-        <Text fw={600}>This device</Text>
-        {syncStatus ? (
-          <>
-            <Group gap="xs" data-testid="settings-sync-status">
-              <Badge color={syncStatus.online ? 'green' : 'red'} data-testid="settings-connectivity">
-                {syncStatus.online ? 'online' : 'offline'}
-              </Badge>
-              <Badge color="gray" data-testid="settings-pending">
-                {syncStatus.queued} queued on this device
-              </Badge>
-              {syncStatus.syncInAnotherTab && (
-                <Badge color="orange">sync handled by another tab</Badge>
-              )}
-            </Group>
-            {syncStatus.storageWarning && (
-              <Alert color="yellow" data-testid="settings-storage-warning">
-                {syncStatus.storageWarning}
-              </Alert>
-            )}
-          </>
-        ) : (
-          <Text size="sm" c="dimmed">
-            Checking…
-          </Text>
-        )}
-      </Stack>
-    </Card>
-  );
-}
+// Theme + This-device settings cards moved to GlobalSettingsPage (task 10).
 
 function inviteTokenFromUrl(): string {
   try {
@@ -232,10 +152,44 @@ function rememberScope(state: SessionState): void {
 function clearScope(): void {
   try {
     localStorage.removeItem(LAST_SCOPE_KEY);
+    localStorage.removeItem(LAST_DOMAIN_KEY);
   } catch {
     /* ignore */
   }
 }
+
+// Last-used domain for the `/` redirect (redesign D1): a non-secret UI
+// hint like the scope hint above — cleared wherever clearScope() runs.
+const LAST_DOMAIN_KEY = 'recuerdos-last-domain';
+
+function readLastDomain(): DomainKey | null {
+  try {
+    const v = localStorage.getItem(LAST_DOMAIN_KEY);
+    return v === 'finance' || v === 'health' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberDomain(key: DomainKey): void {
+  try {
+    localStorage.setItem(LAST_DOMAIN_KEY, key);
+  } catch {
+    /* storage unavailable: `/` falls back to the finance summary */
+  }
+}
+
+const srOnly: CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
 
 function readScopeHint(): ScopeHint | null {
   try {
@@ -260,11 +214,27 @@ export default function App() {
   const [session, setSession] = useState<SessionState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [inviteToken] = useState(inviteTokenFromUrl);
-  // Authenticated primary navigation (M10.9): Finance stays the
-  // default view; Health is a dedicated experience. FinancePanel
-  // remains MOUNTED (hidden) while Health is shown so its offline
-  // runtime and the logout-with-pending gate keep working.
-  const [view, setView] = useState<'finance' | 'health' | 'settings'>('finance');
+  // Redesign router (task 02): the URL is the navigation state.
+  // Mode (login/poc/invite) stays above the router; `/invite/*`
+  // resolves to the invite sentinel and never reaches the registry
+  // outlet. Finance pages are pure views over FinanceProvider
+  // (task 03), so they mount/unmount freely per route.
+  const { pathname, navigate } = useRoute();
+  const [lastDomain, setLastDomain] = useState<DomainKey | null>(readLastDomain);
+  const resolved = useResolvedRoute(pathname, lastDomain);
+  const routeMatch = resolved.kind === 'match' ? resolved.match : null;
+  useShellRouteA11y(mode === 'authenticated' ? routeMatch : null);
+  useEffect(() => {
+    if (
+      routeMatch &&
+      (routeMatch.domainKey === 'finance' || routeMatch.domainKey === 'health') &&
+      routeMatch.domainKey !== lastDomain
+    ) {
+      rememberDomain(routeMatch.domainKey);
+      setLastDomain(routeMatch.domainKey);
+    }
+  }, [routeMatch, lastDomain]);
+
   // Finance sync snapshot (online/queued) reported by FinancePanel;
   // rendered in the household card and the Settings tab, not in Finance.
   const [syncStatus, setSyncStatus] = useState<FinanceSyncStatus | null>(null);
@@ -339,7 +309,7 @@ export default function App() {
     rememberScope(s);
     setNotice(null);
     setSession(s);
-    setView('finance');
+    if (window.location.pathname.startsWith('/invite')) navigateTo('/finance/summary');
     setMode('authenticated');
   }, []);
 
@@ -353,7 +323,7 @@ export default function App() {
     clearScope();
     setSession(null);
     setSyncStatus(null);
-    setView('finance');
+    navigateTo('/finance/summary');
     setNotice(reason);
     setMode('login');
   }, []);
@@ -508,83 +478,118 @@ export default function App() {
   }
 
   return (
-    <AppShell header={{ height: 56 }} padding="md">
+    <div data-domain={routeMatch?.domainKey ?? 'global'}>
+    <PrimaryActionProvider>
+    <AppShell
+      header={{
+        height:
+          routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
+            ? { base: 56, sm: 104 }
+            : 56,
+      }}
+      footer={
+        routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
+          ? { height: { base: 'calc(68px + env(safe-area-inset-bottom))', sm: 0 } }
+          : undefined
+      }
+      padding="md"
+    >
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Title order={3}>Recuerdos</Title>
-          <Group gap="sm">
-            <HealthBadge />
-            <Text size="sm" data-testid="current-user">
-              {session.user?.loginName}
-            </Text>
-            <Button
-              size="compact-sm"
-              variant="light"
-              onClick={() => void onLogoutClick()}
-              data-testid="logout-btn"
-            >
-              Log out
-            </Button>
-            <ActionIcon
-              variant={view === 'settings' ? 'filled' : 'subtle'}
-              color="blue"
-              aria-label="Settings"
-              aria-pressed={view === 'settings'}
-              data-testid="settings-btn"
-              onClick={() => setView(view === 'settings' ? 'finance' : 'settings')}
-            >
-              <Gear size={20} />
-            </ActionIcon>
-          </Group>
-        </Group>
+        <Topbar
+          loginName={session.user?.loginName ?? ''}
+          domainKey={routeMatch?.domainKey ?? 'global'}
+          onLogoutClick={() => void onLogoutClick()}
+        />
+        {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health') && (
+          <DomainNavbar domainKey={routeMatch.domainKey} />
+        )}
       </AppShell.Header>
       <AppShell.Main>
         <Container size="lg">
+          <FinanceProvider
+            scope={principalScope}
+            onSessionExpired={onSessionExpired}
+            onRuntimeReady={onFinanceRuntimeReady}
+            onSyncStatus={onSyncStatus}
+          >
           <Stack gap="md">
-            <SegmentedControl
-              aria-label="Primary navigation"
-              data-testid="app-nav"
-              value={view === 'settings' ? '' : view}
-              onChange={(v) => {
-                if (v === 'health' || v === 'finance') setView(v);
-              }}
-              data={[
-                { value: 'finance', label: 'Finance' },
-                { value: 'health', label: 'Health' },
-              ]}
-            />
-            {principalScope && (
-              <div style={{ display: view === 'finance' ? undefined : 'none' }}>
-                <FinancePanel
+            <div aria-live="polite" data-testid="route-announcer" style={srOnly} />
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key === 'summary' && (
+                <FinanceSummaryPage
                   key={principalKey}
                   scope={principalScope}
                   onSessionExpired={onSessionExpired}
-                  onRuntimeReady={onFinanceRuntimeReady}
-                  onSyncStatus={onSyncStatus}
                 />
-              </div>
-            )}
-            {view === 'health' && (
-              <HealthPanel
-                key={principalKey}
-                onSessionExpired={onSessionExpired}
-                onOpenSettings={() => setView('settings')}
-              />
-            )}
-            {view === 'settings' && (
-              <Stack gap="md">
-                <HouseholdPanel
+              )}
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key === 'transactions' && (
+                <FinanceTransactionsPage
                   key={principalKey}
-                  session={session}
+                  scope={principalScope}
                   onSessionExpired={onSessionExpired}
                 />
-                <SettingsCard syncStatus={syncStatus} />
-                <HealthDeviceSettings key={principalKey} onSessionExpired={onSessionExpired} />
-              </Stack>
+              )}
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key === 'accounts' && (
+                <FinanceAccountsPage
+                  key={principalKey}
+                  scope={principalScope}
+                  onSessionExpired={onSessionExpired}
+                />
+              )}
+            {principalScope &&
+              routeMatch?.domainKey === 'finance' &&
+              routeMatch.section.key === 'settings' && (
+                <FinanceSettingsPage
+                  key={principalKey}
+                  scope={principalScope}
+                  onSessionExpired={onSessionExpired}
+                />
+              )}
+            {routeMatch?.domainKey === 'health' && (
+              <HealthDataProvider key={principalKey} onSessionExpired={onSessionExpired}>
+                {routeMatch.section.key === 'summary' ? (
+                  <HealthSummaryPage
+                    key={principalKey}
+                    onSessionExpired={onSessionExpired}
+                    onOpenSettings={() => navigate('/health/settings')}
+                  />
+                ) : routeMatch.section.key === 'trends' ? (
+                  <HealthTrendsPage key={principalKey} />
+                ) : routeMatch.section.key === 'measurements' ? (
+                  <HealthMeasurementsPage
+                    key={principalKey}
+                    onSessionExpired={onSessionExpired}
+                  />
+                ) : (
+                  <HealthSettingsPage
+                    key={principalKey}
+                    onSessionExpired={onSessionExpired}
+                  />
+                )}
+              </HealthDataProvider>
+            )}
+            {routeMatch?.domainKey === 'global' && (
+              <GlobalSettingsPage
+                session={session}
+                syncStatus={syncStatus}
+                onLogoutClick={() => void onLogoutClick()}
+                onSessionExpired={onSessionExpired}
+              />
             )}
           </Stack>
+          </FinanceProvider>
         </Container>
       </AppShell.Main>
+      {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health') && (
+        <AppShell.Footer hiddenFrom="sm">
+          <MobileTabBar domainKey={routeMatch.domainKey} />
+        </AppShell.Footer>
+      )}
       <Modal
         opened={logoutBlock !== null}
         onClose={() => setLogoutBlock(null)}
@@ -644,5 +649,8 @@ export default function App() {
         )}
       </Modal>
     </AppShell>
+    <PrimaryActionFab />
+    </PrimaryActionProvider>
+    </div>
   );
 }
