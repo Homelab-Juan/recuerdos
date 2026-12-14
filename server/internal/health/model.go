@@ -151,14 +151,25 @@ const (
 	CalcNone            = "none"
 	CalcNativeClient    = "native_client"
 	CalcRecuerdosServer = "recuerdos_server"
+	CalcVendorCloud     = "vendor_cloud" // ADR 0016: OkOK cloud-reported composition
 	CalcUnknownLegacy   = "unknown_legacy"
 
 	CalculatorNone             = "none"
 	CalculatorOkOkV2LibIOSPort = "okok_v2lib_ios_port"
+	CalculatorOkokCloud        = "okok_cloud" // ADR 0016
 	CalculatorUnknownLegacy    = "unknown_legacy"
 
 	DecoderOkOkParserIOS = "okok_parser_ios"
+	DecoderOkokCloudAPI  = "okok_cloud_api" // ADR 0016
 	DecoderUnknownLegacy = "unknown_legacy"
+)
+
+// Provider provenance (ADR 0016): the OkOK cloud pull provider
+// beside the openScale iOS push provider.
+const (
+	OriginOkokCloud       = "okok_cloud"
+	AcquiredOkokCloudAPI  = "okok_cloud_api"
+	TimeBasisLocalUnzoned = "local_unzoned"
 )
 
 // Sex-token pair approved by the owner (R-3, ADR 0014 M10.5 addendum).

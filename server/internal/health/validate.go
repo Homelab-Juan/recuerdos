@@ -67,6 +67,7 @@ type NormalizedEvent struct {
 const (
 	EpochStamped = "stamped"
 	EpochLegacy  = "legacy"
+	EpochCloud   = "cloud" // ADR 0016: OkOK cloud provider
 )
 
 // CheckContractVersion is the contract gate (ADR 0014 D4): a present
