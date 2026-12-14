@@ -247,6 +247,9 @@ this repo's CI. Still **not** claimed:
   `sha-32ee8bd`** (measurement delete + joined direct-metric
   trends, `32ee8bdc`; homelab pin `ce28fe6`): Argo
   `Synced/Healthy`, gateway serves `index-B4t7UkQW.js`.
+  **2026-12-14 rollout `sha-8d66e91`** (trends dropdown +
+  newest-first guarantee, `8d66e91a`; homelab pin `e5fe363`):
+  Argo `Synced/Healthy`, gateway serves `index-UuWNIwsz.js`.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
   values `apps/home/recuerdos/`), namespace `recuerdos`, 1 replica,
   `Recreate`, non-root 65534, read-only rootfs, drop ALL caps, seccomp
