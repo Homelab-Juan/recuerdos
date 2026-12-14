@@ -134,6 +134,19 @@ export function FinanceProvider(props: {
     return runtime.subscribeFailures(fn);
   }, [runtime]);
 
+  // M11 deterministic reconciliation points: finance init and
+  // returning to the foreground generate elapsed credit statements
+  // and attempt due settlements (no timers while closed).
+  useEffect(() => {
+    if (!runtime) return;
+    void runtime.reconcileCredit();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void runtime.reconcileCredit();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [runtime]);
+
   // Logout-with-pending gate (ADR 0011 D8): report runtime upward.
   const onRuntimeReady = props.onRuntimeReady;
   useEffect(() => {

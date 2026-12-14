@@ -31,7 +31,9 @@ describe('finance stable on-device names (ADR 0011 D9)', () => {
     expect(FINANCE_MUTATION_FN_VOID).toBe('voidFinanceTransaction');
     expect(FINANCE_MUTATION_FN_CREATE_TRANSFER).toBe('createFinanceTransfer');
     expect(FINANCE_REGISTRY_KEY).toBe('financeTransactions');
-    expect(FINANCE_SCHEMA_VERSION).toBe(2);
+    // v3 (M11): credit statements + credit account fields join the
+    // persisted working set; deliberate bump re-syncs from server.
+    expect(FINANCE_SCHEMA_VERSION).toBe(3);
   });
 
   it('derives disjoint principal namespaces from the session scope', () => {

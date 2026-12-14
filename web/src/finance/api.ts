@@ -49,7 +49,7 @@ function jsonBody(v: unknown, extraHeaders?: Record<string, string>): RequestIni
   };
 }
 
-export type AccountType = 'checking' | 'savings' | 'cash';
+export type AccountType = 'checking' | 'savings' | 'cash' | 'credit';
 export type Visibility = 'shared' | 'private';
 export type TxnType = 'income' | 'expense' | 'transfer_leg' | 'opening' | 'adjustment';
 
@@ -68,6 +68,95 @@ export interface FinanceAccount {
   updatedAt: string;
   revision: number;
   replayed?: boolean;
+  // Credit configuration (M11; credit accounts only). The payment
+  // account id/name are present only when the viewer may see that
+  // account (paymentAccountVisible).
+  creditLimitMinor?: number;
+  paymentAccountId?: string;
+  paymentAccountVisible?: boolean;
+  closingDay?: number;
+  paymentDelayDays?: number;
+  autoSettle?: boolean;
+  outstandingMinor?: number;
+  availableCreditMinor?: number;
+  usedCreditMinor?: number;
+  overLimitMinor?: number;
+}
+
+export type StatementStatus = 'awaiting_payment' | 'paid' | 'attention';
+export type StatementDisplayStatus =
+  | StatementStatus
+  | 'payment_due'
+  | 'payment_overdue';
+
+export interface FinanceCreditStatement {
+  id: string;
+  creditAccountId: string;
+  periodKey: string;
+  nominalCloseDate: string;
+  effectiveCloseDate: string;
+  scheduledPaymentDate: string;
+  paymentAccountId?: string;
+  paymentAccountName?: string;
+  paymentAccountVisible: boolean;
+  openingBalanceMinor: number;
+  chargesMinor: number;
+  creditsMinor: number;
+  amountDueMinor: number;
+  status: StatementStatus;
+  displayStatus: StatementDisplayStatus;
+  settlementTransferId?: string;
+  settledAt?: string;
+  cutoffTransactionId?: string;
+  hasInconsistency: boolean;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  replayed?: boolean;
+}
+
+export interface FinanceStatementItem {
+  transactionId: string;
+  amountMinor: number;
+  transactionDate: string;
+  description: string;
+  liveVoided: boolean;
+  liveMismatch: boolean;
+  liveAmountMinor: number;
+}
+
+export interface FinanceStatementCoverage {
+  paymentAccountVisible: boolean;
+  paymentAccountId?: string;
+  paymentAccountName?: string;
+  paymentAccountBalanceMinor: number;
+  amountDueMinor: number;
+  earlierObligationsMinor: number;
+  projectedRemainingMinor: number;
+  shortfallMinor: number;
+}
+
+export interface FinanceStatementDetail {
+  statement: FinanceCreditStatement;
+  items: FinanceStatementItem[];
+  carriedForward: FinanceTransaction[];
+  cutoffCandidates: FinanceTransaction[];
+  coverage: FinanceStatementCoverage;
+}
+
+export interface FinanceCreditOverview {
+  account: FinanceAccount;
+  outstandingMinor: number;
+  availableCreditMinor: number;
+  usedCreditMinor: number;
+  overLimitMinor: number;
+  nextCloseDate: string;
+  nextScheduledPaymentDate: string;
+  unbilledChargesMinor: number;
+  unbilledCreditsMinor: number;
+  unbilledNetMinor: number;
+  latestStatement?: FinanceCreditStatement;
+  latestCoverage?: FinanceStatementCoverage;
 }
 
 export interface FinanceTransaction {
@@ -182,22 +271,105 @@ export async function listAccounts(includeArchived = false): Promise<FinanceAcco
   return body.accounts;
 }
 
-export async function createAccount(input: {
+export interface CreateAccountInput {
   name: string;
   type: AccountType;
   visibility: Visibility;
   openingBalanceMinor?: number;
-}, idempotencyKey: string): Promise<FinanceAccount> {
+  creditLimitMinor?: number;
+  paymentAccountId?: string;
+  closingDay?: number;
+  paymentDelayDays?: number;
+  autoSettle?: boolean;
+}
+
+export async function createAccount(input: CreateAccountInput, idempotencyKey: string): Promise<FinanceAccount> {
   return financeJSON(`${BASE}/accounts`, {
     method: 'POST',
     ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
   });
 }
 
-export async function updateAccount(id: string, name: string, expectedRevision: number): Promise<FinanceAccount> {
+export interface UpdateAccountInput {
+  name?: string;
+  creditLimitMinor?: number;
+  paymentAccountId?: string;
+  closingDay?: number;
+  paymentDelayDays?: number;
+  autoSettle?: boolean;
+  expectedRevision: number;
+}
+
+export async function updateAccount(id: string, input: UpdateAccountInput): Promise<FinanceAccount> {
   return financeJSON(`${BASE}/accounts/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    ...jsonBody({ name, expectedRevision }),
+    ...jsonBody(input),
+  });
+}
+
+// --- M11 credit statements ---
+
+export async function listCreditStatements(): Promise<FinanceCreditStatement[]> {
+  const body = await financeJSON<{ statements: FinanceCreditStatement[] }>(`${BASE}/credit-statements`);
+  return body.statements;
+}
+
+export async function listAccountStatements(accountId: string): Promise<FinanceCreditStatement[]> {
+  const body = await financeJSON<{ statements: FinanceCreditStatement[] }>(
+    `${BASE}/credit-accounts/${encodeURIComponent(accountId)}/statements`,
+  );
+  return body.statements;
+}
+
+export async function getCreditStatementDetail(id: string): Promise<FinanceStatementDetail> {
+  return financeJSON(`${BASE}/credit-statements/${encodeURIComponent(id)}`);
+}
+
+export async function getCreditOverview(accountId: string): Promise<FinanceCreditOverview> {
+  return financeJSON(`${BASE}/credit-accounts/${encodeURIComponent(accountId)}/overview`);
+}
+
+/** Deterministic reconciliation: generate elapsed statements and
+ * attempt due settlements. Idempotent server-side. */
+export async function reconcileCredit(accountId?: string): Promise<FinanceCreditStatement[]> {
+  const path = accountId
+    ? `${BASE}/credit-accounts/${encodeURIComponent(accountId)}/reconcile`
+    : `${BASE}/credit/reconcile`;
+  const body = await financeJSON<{ statements: FinanceCreditStatement[] }>(path, {
+    method: 'POST',
+    ...jsonBody({}),
+  });
+  return body.statements;
+}
+
+/** Explicit pay-now / retry. Rejects with FinanceApiError
+ * (code insufficient_funds, details.shortfallMinor) when the
+ * payment account cannot cover the full amount. */
+export async function settleCreditStatement(id: string, idempotencyKey: string): Promise<FinanceCreditStatement> {
+  return financeJSON(`${BASE}/credit-statements/${encodeURIComponent(id)}/settle`, {
+    method: 'POST',
+    ...jsonBody({}, { 'Idempotency-Key': idempotencyKey }),
+  });
+}
+
+export async function adjustStatementCutoff(
+  id: string,
+  input: { lastIncludedTransactionId: string; expectedRevision: number },
+  idempotencyKey: string,
+): Promise<FinanceStatementDetail> {
+  return financeJSON(`${BASE}/credit-statements/${encodeURIComponent(id)}/cutoff`, {
+    method: 'PATCH',
+    ...jsonBody(input, { 'Idempotency-Key': idempotencyKey }),
+  });
+}
+
+export async function linkStatementTransfer(
+  id: string,
+  input: { transferId: string; expectedRevision: number },
+): Promise<FinanceCreditStatement> {
+  return financeJSON(`${BASE}/credit-statements/${encodeURIComponent(id)}/link-transfer`, {
+    method: 'POST',
+    ...jsonBody(input),
   });
 }
 

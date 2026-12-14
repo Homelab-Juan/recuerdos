@@ -20,6 +20,8 @@ import type { FinanceRuntime } from '../store';
 import { useFinanceContext } from '../FinanceProvider';
 import { run, usePanelActions } from '../panelActions';
 import { AccountSheet } from '../AccountSheet';
+import { CreditAccountPanel } from '../CreditAccountPanel';
+import { StatementSheet } from '../StatementSheet';
 
 /**
  * Finance Accounts page (redesign task 13): account list with
@@ -65,6 +67,8 @@ function AccountsContent({
   const [error, setError] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetAccount, setSheetAccount] = useState<FinanceAccount | null>(null);
+  const [selectedCreditId, setSelectedCreditId] = useState<string | null>(null);
+  const [openStatementId, setOpenStatementId] = useState<string | null>(null);
 
   const pendingRecordIds = useMemo(
     () => new Set(pendingOps.flatMap((o) => o.recordIds)),
@@ -96,6 +100,16 @@ function AccountsContent({
   usePrimaryAction(fabAction);
 
   const { data } = useLiveQuery((q) => q.from({ accounts: runtime.accounts }));
+  const { data: statementData } = useLiveQuery((q) => q.from({ statements: runtime.statements }));
+  const statementsByAccount = useMemo(() => {
+    const m = new Map<string, typeof statementData>();
+    for (const s of statementData) {
+      const list = m.get(s.creditAccountId) ?? [];
+      list.push(s);
+      m.set(s.creditAccountId, list);
+    }
+    return m;
+  }, [statementData]);
   const accounts = [...data].sort((a, b) => {
     if (a.visibility !== b.visibility) return a.visibility === 'shared' ? -1 : 1;
     return a.name.localeCompare(b.name);
@@ -179,8 +193,22 @@ function AccountsContent({
                         size="sm"
                         style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
                       >
-                        {ac.type}
+                        {ac.type === 'credit' ? t('finance.credit') : ac.type}
                       </Badge>
+                      {ac.type === 'credit' && (
+                        <Text size="xs" c="dimmed" data-testid="credit-available-line">
+                          {t('finance.availableCredit')}:{' '}
+                          {formatMinor(ac.availableCreditMinor ?? 0, ac.currencyCode)}
+                          {(() => {
+                            const due = (statementsByAccount.get(ac.id) ?? [])
+                              .filter((s) => s.status !== 'paid')
+                              .sort((a, b) => a.scheduledPaymentDate.localeCompare(b.scheduledPaymentDate))[0];
+                            return due
+                              ? ` · ${formatMinor(due.amountDueMinor, ac.currencyCode)} · ${due.scheduledPaymentDate}`
+                              : '';
+                          })()}
+                        </Text>
+                      )}
                       {ac.archivedAt && (
                         <Badge
                           size="sm"
@@ -192,7 +220,23 @@ function AccountsContent({
                     </Group>
                   </Stack>
                   <Group gap="xs" wrap="nowrap">
-                    <Text fw={600}>{formatMinor(ac.balanceMinor, ac.currencyCode)}</Text>
+                    <Text fw={600}>
+                      {ac.type === 'credit'
+                        ? formatMinor(ac.outstandingMinor ?? 0, ac.currencyCode)
+                        : formatMinor(ac.balanceMinor, ac.currencyCode)}
+                    </Text>
+                    {ac.type === 'credit' && (
+                      <Button
+                        size="compact-sm"
+                        variant="subtle"
+                        data-testid="account-details-btn"
+                        onClick={() =>
+                          setSelectedCreditId((cur) => (cur === ac.id ? null : ac.id))
+                        }
+                      >
+                        {t('finance.creditDetails')}
+                      </Button>
+                    )}
                     <Button
                       size="compact-sm"
                       variant="subtle"
@@ -202,7 +246,7 @@ function AccountsContent({
                         setSheetOpen(true);
                       }}
                     >
-                      {t('finance.rename')}
+                      {ac.type === 'credit' ? t('finance.editCreditSettings') : t('finance.rename')}
                     </Button>
                     {!ac.archivedAt && (
                       <Button
@@ -225,15 +269,41 @@ function AccountsContent({
         </Stack>
       </Card>
 
+      {selectedCreditId &&
+        (() => {
+          const selected = accounts.find((a) => a.id === selectedCreditId && a.type === 'credit');
+          return selected ? (
+            <CreditAccountPanel
+              key={selected.id}
+              ctx={ctx}
+              account={selected}
+              online={online}
+              onEditSettings={(ac) => {
+                setSheetAccount(ac);
+                setSheetOpen(true);
+              }}
+              onOpenStatement={(id) => setOpenStatementId(id)}
+            />
+          ) : null;
+        })()}
+
       <AccountSheet
         ctx={ctx}
         opened={sheetOpen}
         account={sheetAccount}
         online={online}
+        accounts={accounts}
         onClose={() => {
           setSheetOpen(false);
           setSheetAccount(null);
         }}
+      />
+      <StatementSheet
+        ctx={ctx}
+        opened={openStatementId !== null}
+        statementId={openStatementId}
+        online={online}
+        onClose={() => setOpenStatementId(null)}
       />
     </Stack>
   );

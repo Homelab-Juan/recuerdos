@@ -51,10 +51,13 @@ import {
   FinanceApiError,
   listAccounts,
   listCategories,
+  listCreditStatements,
   listPayees,
   listTransactions,
+  reconcileCredit as apiReconcileCredit,
   type FinanceAccount,
   type FinanceCategory,
+  type FinanceCreditStatement,
   type FinancePayee,
   type FinanceTransaction,
 } from './api';
@@ -76,11 +79,15 @@ export const FINANCE_ACCOUNTS_COLLECTION_ID = 'recuerdos-finance-accounts-v1';
 export const FINANCE_TRANSACTIONS_COLLECTION_ID = 'recuerdos-finance-transactions-v1';
 export const FINANCE_CATEGORIES_COLLECTION_ID = 'recuerdos-finance-categories-v1';
 export const FINANCE_PAYEES_COLLECTION_ID = 'recuerdos-finance-payees-v1';
+export const FINANCE_CREDIT_STATEMENTS_COLLECTION_ID = 'recuerdos-finance-credit-statements-v1';
 // v2 (M8, ADR 0010): single-leg transfer rows are now presented as
 // plain income/expense instead of transfer_leg. Bumping the schema
 // version resets persisted rows so stale pre-M8 rows re-sync from the
 // server's authorized projection instead of lingering offline.
-export const FINANCE_SCHEMA_VERSION = 2;
+// v3 (M11): credit statements join the persisted working set and
+// account rows gain credit fields; the bump re-syncs both cleanly
+// from the server's authorized projections.
+export const FINANCE_SCHEMA_VERSION = 3;
 
 /** Bounded read working set for the transactions collection (ADR 0011 D5, U-18). */
 export const FINANCE_TXN_WORKING_SET = 200;
@@ -148,6 +155,11 @@ export interface FinanceRuntime {
   transactions: Collection<FinanceTransaction, string>;
   categories: Collection<FinanceCategory, string>;
   payees: Collection<FinancePayee, string>;
+  statements: Collection<FinanceCreditStatement, string>;
+  /** Deterministic credit reconciliation (generate elapsed
+   * statements, attempt due settlements). Fire-and-forget safe:
+   * offline or in-flight calls resolve without side effects. */
+  reconcileCredit: () => Promise<void>;
   /** False when OPFS persistence was unavailable and rows are memory-only. */
   persisted: boolean;
   /** True when the IndexedDB outbox initialized successfully. */
@@ -298,6 +310,11 @@ export async function initFinance(
     queryKey: scopedQueryKey(scope, 'finance-payees'),
     queryFn: () => listPayees(),
   });
+  const statements = withPersistence<FinanceCreditStatement>({
+    id: FINANCE_CREDIT_STATEMENTS_COLLECTION_ID,
+    queryKey: scopedQueryKey(scope, 'finance-credit-statements'),
+    queryFn: () => listCreditStatements(),
+  });
 
   // Request persistent storage opportunistically (diagnostics value
   // only — a grant is not protection against eviction, ADR 0011 D9).
@@ -331,11 +348,35 @@ export async function initFinance(
   // Fire-and-forget refetch after server acknowledgement. Awaiting it
   // inside the mutation function deadlocks restored transactions
   // (verified PoC defect, OFFLINE_AND_SYNC §2 finding 1) — never await.
+  let reconcileInFlight: Promise<void> | null = null;
+  const reconcileCredit = (): Promise<void> => {
+    if (disposed || reconcileInFlight) return reconcileInFlight ?? Promise.resolve();
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return Promise.resolve();
+    reconcileInFlight = (async () => {
+      try {
+        await apiReconcileCredit();
+        await Promise.allSettled([
+          statements.utils.refetch({ throwOnError: false }),
+          accounts.utils.refetch({ throwOnError: false }),
+          transactions.utils.refetch({ throwOnError: false }),
+        ]);
+      } catch {
+        /* offline or unauthenticated: reconciliation retries on the
+           next finance init / visibility / acknowledged mutation */
+      } finally {
+        reconcileInFlight = null;
+      }
+    })();
+    return reconcileInFlight;
+  };
   const refetchAfterAck = () => {
     void Promise.allSettled([
       transactions.utils.refetch({ throwOnError: false }),
       accounts.utils.refetch({ throwOnError: false }),
     ]).catch(() => undefined);
+    // A synced transaction can change statement proposals (and a
+    // due settlement can now succeed); reconcile deterministically.
+    void reconcileCredit();
   };
 
   let executor: OfflineExecutor | null = null;
@@ -513,7 +554,7 @@ export async function initFinance(
 
   // Start synced loads after outbox restore (restored optimistic state
   // is applied by the executor during waitForInit above).
-  for (const c of [accounts, transactions, categories, payees]) {
+  for (const c of [accounts, transactions, categories, payees, statements]) {
     void c.preload().catch(() => {
       /* surfaced via collection health / live query states */
     });
@@ -669,6 +710,7 @@ export async function initFinance(
       transactions.utils.refetch({ throwOnError: false }),
       categories.utils.refetch({ throwOnError: false }),
       payees.utils.refetch({ throwOnError: false }),
+      statements.utils.refetch({ throwOnError: false }),
     ]);
   };
 
@@ -677,6 +719,8 @@ export async function initFinance(
     transactions,
     categories,
     payees,
+    statements,
+    reconcileCredit,
     persisted: bundle !== null,
     outboxReady,
     refetchAll,
@@ -748,6 +792,7 @@ export async function initFinance(
         transactions.cleanup(),
         categories.cleanup(),
         payees.cleanup(),
+        statements.cleanup(),
       ]);
       bundle?.coordinator.dispose();
       await bundle?.database.close?.();
