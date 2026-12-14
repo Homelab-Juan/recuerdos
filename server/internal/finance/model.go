@@ -43,11 +43,15 @@ const (
 	VisibilityPrivate = "private"
 )
 
-// Account types v1 (ADR 0009 D4): asset accounts only.
+// Account types: asset accounts (ADR 0009 D4) plus credit (M11,
+// ADR 0015): a liability account on the same signed ledger —
+// purchases are expenses (negative), refunds are income (positive),
+// statement repayment is a transfer leg (positive).
 const (
 	AccountChecking = "checking"
 	AccountSavings  = "savings"
 	AccountCash     = "cash"
+	AccountCredit   = "credit"
 )
 
 // Transaction types.
@@ -83,6 +87,12 @@ const (
 	EventGroupUpdated       = "finance_category_group_updated"
 	EventPayeeCreated       = "finance_payee_created"
 	EventPayeeUpdated       = "finance_payee_updated"
+	EventStatementGenerated = "finance_credit_statement_generated"
+	EventStatementCutoff    = "finance_credit_statement_cutoff_changed"
+	EventStatementPaid      = "finance_credit_statement_paid"
+	EventStatementAttention = "finance_credit_statement_attention"
+	EventStatementLinked    = "finance_credit_statement_transfer_linked"
+	EventStatementReopened  = "finance_credit_statement_reopened"
 )
 
 // Account is a stored finance account row.
@@ -102,6 +112,65 @@ type Account struct {
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	Revision            int64
+	// Credit configuration (M11; nil/zero unless Type == credit).
+	// PaymentAccountID is internal: public DTOs expose it only when
+	// the requesting principal can see that account (see
+	// PaymentAccountVisible, set by the service's public reads).
+	CreditLimitMinor     *int64
+	PaymentAccountID     string
+	ClosingDay           *int
+	PaymentDelayDays     *int
+	AutoSettle           bool
+	PaymentAccountVisible bool
+}
+
+// IsCredit reports whether this is a credit (liability) account.
+func (a Account) IsCredit() bool { return a.Type == AccountCredit }
+
+// OutstandingMinor is the current net liability: purchases are
+// negative ledger amounts, so liability is the negated balance,
+// floored at zero (a positive balance is a credit balance, never
+// negative debt).
+func (a Account) OutstandingMinor() int64 {
+	if a.BalanceMinor >= 0 {
+		return 0
+	}
+	return -a.BalanceMinor
+}
+
+// AvailableCreditMinor is the remaining usable limit.
+func (a Account) AvailableCreditMinor() (int64, bool) {
+	if !a.IsCredit() || a.CreditLimitMinor == nil {
+		return 0, false
+	}
+	avail := *a.CreditLimitMinor - a.OutstandingMinor()
+	if avail < 0 {
+		return 0, true
+	}
+	return avail, true
+}
+
+// UsedCreditMinor is the portion of the limit currently consumed
+// (capped at the limit; the excess is OverLimitMinor).
+func (a Account) UsedCreditMinor() (int64, bool) {
+	if !a.IsCredit() || a.CreditLimitMinor == nil {
+		return 0, false
+	}
+	if a.OutstandingMinor() > *a.CreditLimitMinor {
+		return *a.CreditLimitMinor, true
+	}
+	return a.OutstandingMinor(), true
+}
+
+// OverLimitMinor is the amount outstanding carries above the limit.
+func (a Account) OverLimitMinor() (int64, bool) {
+	if !a.IsCredit() || a.CreditLimitMinor == nil {
+		return 0, false
+	}
+	if a.OutstandingMinor() > *a.CreditLimitMinor {
+		return a.OutstandingMinor() - *a.CreditLimitMinor, true
+	}
+	return 0, true
 }
 
 // CategoryGroup is household-shared vocabulary (ADR 0009 D6).
@@ -293,10 +362,85 @@ func cleanDescription(desc string) (string, error) {
 
 func validAccountType(t string) bool {
 	switch t {
-	case AccountChecking, AccountSavings, AccountCash:
+	case AccountChecking, AccountSavings, AccountCash, AccountCredit:
 		return true
 	}
 	return false
+}
+
+// Statement statuses (stored). Display status derives payment-due /
+// overdue from the scheduled date (see CreditStatement.DisplayStatus).
+const (
+	StatementAwaiting = "awaiting_payment"
+	StatementPaid     = "paid"
+	StatementAttention = "attention"
+)
+
+// CreditStatement is one monthly billing cycle of a credit account.
+// Totals are derived from the membership snapshots at generation /
+// cutoff change and then frozen: this row is the statement, never a
+// live view over today's transactions.
+type CreditStatement struct {
+	ID                    string
+	HouseholdID           string
+	CreditAccountID       string
+	PeriodKey             string // nominal close date YYYY-MM-DD
+	NominalCloseDate      string
+	EffectiveCloseDate    string
+	ScheduledPaymentDate  string
+	PaymentAccountID      string // captured at generation (internal; DTO-gated)
+	OpeningBalanceMinor   int64  // signed ledger balance carried into the cycle
+	ChargesMinor          int64  // positive magnitude of negative member amounts
+	CreditsMinor          int64  // positive member amounts (refunds/credits)
+	AmountDueMinor        int64  // max(0, charges - credits)
+	Status                string
+	SettlementTransferID  string // "" until paid by transfer
+	SettledAt             *time.Time
+	CutoffTransactionID   string // last included transaction, "" = none
+	CreatedBy             string
+	UpdatedBy             string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	Revision              int64
+	// Projection-only, gated like transfers: set only when the
+	// requesting principal can see the captured payment account.
+	PaymentAccountName    string
+	PaymentAccountVisible bool
+	// DisplayStatus is derived per request: awaiting_payment,
+	// payment_due, payment_overdue, paid, attention.
+	DisplayStatus string
+	HasInconsistency bool
+}
+
+// StatementItem is an explicit membership snapshot. Amount/date are
+// frozen at assignment so statements never move retroactively.
+type StatementItem struct {
+	TransactionID   string
+	AmountMinor     int64
+	TransactionDate string
+	TxnCreatedAt    time.Time
+	Description     string
+	// Live-state projection (detail reads): the member transaction
+	// was voided or its amount/date no longer matches the snapshot.
+	LiveVoided     bool
+	LiveMismatch   bool
+	LiveAmountMinor int64
+}
+
+// Coverage is the payment-account funding picture for one statement
+// from the requesting principal's visible set only: the captured
+// payment account's current balance, earlier-or-simultaneous other
+// scheduled obligations on the same account, and the projected
+// remainder / shortfall after this statement is paid in full.
+type StatementCoverage struct {
+	PaymentAccountVisible       bool
+	PaymentAccountID            string
+	PaymentAccountName          string
+	PaymentAccountBalanceMinor  int64
+	AmountDueMinor              int64
+	EarlierObligationsMinor     int64
+	ProjectedRemainingMinor     int64 // balance - earlier - due (may be negative)
+	ShortfallMinor              int64 // max(0, -projected remaining)
 }
 
 func validKind(k string) bool {

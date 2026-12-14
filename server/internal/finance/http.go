@@ -56,6 +56,20 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/v1/finance/payees/{id}", origin(auth(csrf(http.HandlerFunc(h.updatePayee)))))
 
 	mux.Handle("GET /api/v1/finance/summary", auth(http.HandlerFunc(h.summary)))
+
+	// M11 credit accounts & statements. Reconciliation, cutoff and
+	// settlement are explicit POST/PATCH actions (online; the
+	// offline outbox covers transactions, statements reconcile on
+	// sync). All are CSRF/origin-gated mutations except reads.
+	mux.Handle("GET /api/v1/finance/credit-statements", auth(http.HandlerFunc(h.listAllStatements)))
+	mux.Handle("GET /api/v1/finance/credit-statements/{id}", auth(http.HandlerFunc(h.getStatementDetail)))
+	mux.Handle("PATCH /api/v1/finance/credit-statements/{id}/cutoff", origin(auth(csrf(http.HandlerFunc(h.adjustCutoff)))))
+	mux.Handle("POST /api/v1/finance/credit-statements/{id}/settle", origin(auth(csrf(http.HandlerFunc(h.settleStatement)))))
+	mux.Handle("POST /api/v1/finance/credit-statements/{id}/link-transfer", origin(auth(csrf(http.HandlerFunc(h.linkTransfer)))))
+	mux.Handle("GET /api/v1/finance/credit-accounts/{id}/overview", auth(http.HandlerFunc(h.creditOverview)))
+	mux.Handle("GET /api/v1/finance/credit-accounts/{id}/statements", auth(http.HandlerFunc(h.listStatements)))
+	mux.Handle("POST /api/v1/finance/credit-accounts/{id}/reconcile", origin(auth(csrf(http.HandlerFunc(h.reconcileAccount)))))
+	mux.Handle("POST /api/v1/finance/credit/reconcile", origin(auth(csrf(http.HandlerFunc(h.reconcileAll)))))
 }
 
 // --- helpers ---
@@ -120,6 +134,15 @@ func (h *Handler) mapErr(w http.ResponseWriter, err error) {
 		h.writeErr(w, http.StatusConflict, "category_in_use", "category is used by transactions and cannot be deleted", nil)
 	case errors.Is(err, ErrInvalidState):
 		h.writeErr(w, http.StatusConflict, "invalid_state", "operation is not valid for the current state", nil)
+	case errors.Is(err, ErrInsufficientFunds):
+		var ins *InsufficientFundsError
+		details := map[string]any{}
+		if errors.As(err, &ins) {
+			details = map[string]any{
+				"dueMinor": ins.DueMinor, "availableMinor": ins.AvailableMinor, "shortfallMinor": ins.ShortfallMinor,
+			}
+		}
+		h.writeErr(w, http.StatusUnprocessableEntity, "insufficient_funds", "payment account cannot cover the full statement amount", details)
 	case errors.Is(err, ErrValidation):
 		h.writeErr(w, http.StatusUnprocessableEntity, "validation_failed", validationMessage(err), nil)
 	default:
@@ -168,6 +191,19 @@ type accountDTO struct {
 	UpdatedAt           string  `json:"updatedAt"`
 	Revision            int64   `json:"revision"`
 	Replayed            bool    `json:"replayed,omitempty"`
+	// Credit configuration (M11). PaymentAccountId is present only
+	// when the requesting principal can see that account.
+	CreditLimitMinor      *int64 `json:"creditLimitMinor,omitempty"`
+	PaymentAccountID      string `json:"paymentAccountId,omitempty"`
+	PaymentAccountVisible bool   `json:"paymentAccountVisible,omitempty"`
+	ClosingDay            *int   `json:"closingDay,omitempty"`
+	PaymentDelayDays      *int   `json:"paymentDelayDays,omitempty"`
+	AutoSettle            *bool  `json:"autoSettle,omitempty"`
+	// Derived credit figures (credit accounts only).
+	OutstandingMinor  *int64 `json:"outstandingMinor,omitempty"`
+	AvailableCreditMinor *int64 `json:"availableCreditMinor,omitempty"`
+	UsedCreditMinor   *int64 `json:"usedCreditMinor,omitempty"`
+	OverLimitMinor    *int64 `json:"overLimitMinor,omitempty"`
 }
 
 func toAccountDTO(ac Account) accountDTO {
@@ -177,6 +213,28 @@ func toAccountDTO(ac Account) accountDTO {
 		BalanceMinor: ac.BalanceMinor, CreatedBy: ac.CreatedBy,
 		CreatedAt: ac.CreatedAt.Format(time.RFC3339), UpdatedAt: ac.UpdatedAt.Format(time.RFC3339),
 		Revision: ac.Revision,
+	}
+	if ac.IsCredit() {
+		d.CreditLimitMinor = ac.CreditLimitMinor
+		d.ClosingDay = ac.ClosingDay
+		d.PaymentDelayDays = ac.PaymentDelayDays
+		auto := ac.AutoSettle
+		d.AutoSettle = &auto
+		d.PaymentAccountVisible = ac.PaymentAccountVisible
+		if ac.PaymentAccountVisible {
+			d.PaymentAccountID = ac.PaymentAccountID
+		}
+		out := ac.OutstandingMinor()
+		d.OutstandingMinor = &out
+		if v, ok := ac.AvailableCreditMinor(); ok {
+			d.AvailableCreditMinor = &v
+		}
+		if v, ok := ac.UsedCreditMinor(); ok {
+			d.UsedCreditMinor = &v
+		}
+		if v, ok := ac.OverLimitMinor(); ok {
+			d.OverLimitMinor = &v
+		}
 	}
 	if ac.Visibility == VisibilityPrivate {
 		d.OwnerUserID = ac.OwnerUserID
@@ -765,4 +823,273 @@ func (h *Handler) summary(w http.ResponseWriter, r *http.Request) {
 		resp["to"] = to
 	}
 	h.writeJSON(w, http.StatusOK, resp)
+}
+
+// --- M11 credit statements ---
+
+type statementDTO struct {
+	ID                   string  `json:"id"`
+	CreditAccountID      string  `json:"creditAccountId"`
+	PeriodKey            string  `json:"periodKey"`
+	NominalCloseDate     string  `json:"nominalCloseDate"`
+	EffectiveCloseDate   string  `json:"effectiveCloseDate"`
+	ScheduledPaymentDate string  `json:"scheduledPaymentDate"`
+	PaymentAccountID     string  `json:"paymentAccountId,omitempty"`
+	PaymentAccountName   string  `json:"paymentAccountName,omitempty"`
+	PaymentAccountVisible bool   `json:"paymentAccountVisible"`
+	OpeningBalanceMinor  int64   `json:"openingBalanceMinor"`
+	ChargesMinor         int64   `json:"chargesMinor"`
+	CreditsMinor         int64   `json:"creditsMinor"`
+	AmountDueMinor       int64   `json:"amountDueMinor"`
+	Status               string  `json:"status"`
+	DisplayStatus        string  `json:"displayStatus"`
+	SettlementTransferID string  `json:"settlementTransferId,omitempty"`
+	SettledAt            *string `json:"settledAt,omitempty"`
+	CutoffTransactionID  string  `json:"cutoffTransactionId,omitempty"`
+	HasInconsistency     bool    `json:"hasInconsistency"`
+	CreatedAt            string  `json:"createdAt"`
+	UpdatedAt            string  `json:"updatedAt"`
+	Revision             int64   `json:"revision"`
+	Replayed             bool    `json:"replayed,omitempty"`
+}
+
+func toStatementDTO(st CreditStatement) statementDTO {
+	d := statementDTO{
+		ID: st.ID, CreditAccountID: st.CreditAccountID, PeriodKey: st.PeriodKey,
+		NominalCloseDate: st.NominalCloseDate, EffectiveCloseDate: st.EffectiveCloseDate,
+		ScheduledPaymentDate: st.ScheduledPaymentDate,
+		OpeningBalanceMinor: st.OpeningBalanceMinor, ChargesMinor: st.ChargesMinor,
+		CreditsMinor: st.CreditsMinor, AmountDueMinor: st.AmountDueMinor,
+		Status: st.Status, DisplayStatus: st.DisplayStatus,
+		CutoffTransactionID: st.CutoffTransactionID,
+		HasInconsistency: st.HasInconsistency,
+		PaymentAccountVisible: st.PaymentAccountVisible,
+		CreatedAt: st.CreatedAt.Format(time.RFC3339), UpdatedAt: st.UpdatedAt.Format(time.RFC3339),
+		Revision: st.Revision,
+	}
+	if st.PaymentAccountVisible {
+		d.PaymentAccountID = st.PaymentAccountID
+		d.PaymentAccountName = st.PaymentAccountName
+		d.SettlementTransferID = st.SettlementTransferID
+	}
+	if st.SettledAt != nil {
+		s := st.SettledAt.Format(time.RFC3339)
+		d.SettledAt = &s
+	}
+	return d
+}
+
+func statementsDTO(stmts []CreditStatement) []statementDTO {
+	out := []statementDTO{}
+	for _, st := range stmts {
+		out = append(out, toStatementDTO(st))
+	}
+	return out
+}
+
+type coverageDTO struct {
+	PaymentAccountVisible      bool   `json:"paymentAccountVisible"`
+	PaymentAccountID           string `json:"paymentAccountId,omitempty"`
+	PaymentAccountName         string `json:"paymentAccountName,omitempty"`
+	PaymentAccountBalanceMinor int64  `json:"paymentAccountBalanceMinor"`
+	AmountDueMinor             int64  `json:"amountDueMinor"`
+	EarlierObligationsMinor    int64  `json:"earlierObligationsMinor"`
+	ProjectedRemainingMinor    int64  `json:"projectedRemainingMinor"`
+	ShortfallMinor             int64  `json:"shortfallMinor"`
+}
+
+func toCoverageDTO(c StatementCoverage) coverageDTO {
+	d := coverageDTO{
+		PaymentAccountVisible: c.PaymentAccountVisible,
+		PaymentAccountBalanceMinor: c.PaymentAccountBalanceMinor,
+		AmountDueMinor: c.AmountDueMinor,
+		EarlierObligationsMinor: c.EarlierObligationsMinor,
+		ProjectedRemainingMinor: c.ProjectedRemainingMinor,
+		ShortfallMinor: c.ShortfallMinor,
+	}
+	if c.PaymentAccountVisible {
+		d.PaymentAccountID = c.PaymentAccountID
+		d.PaymentAccountName = c.PaymentAccountName
+	}
+	return d
+}
+
+type statementItemDTO struct {
+	TransactionID   string `json:"transactionId"`
+	AmountMinor     int64  `json:"amountMinor"`
+	TransactionDate string `json:"transactionDate"`
+	Description     string `json:"description"`
+	LiveVoided      bool   `json:"liveVoided"`
+	LiveMismatch    bool   `json:"liveMismatch"`
+	LiveAmountMinor int64  `json:"liveAmountMinor"`
+}
+
+func (h *Handler) listAllStatements(w http.ResponseWriter, r *http.Request) {
+	stmts, err := h.Service.ListAllStatements(r.Context(), principal(r))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"statements": statementsDTO(stmts)})
+}
+
+func (h *Handler) listStatements(w http.ResponseWriter, r *http.Request) {
+	stmts, err := h.Service.ListStatements(r.Context(), principal(r), r.PathValue("id"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"statements": statementsDTO(stmts)})
+}
+
+func (h *Handler) getStatementDetail(w http.ResponseWriter, r *http.Request) {
+	detail, err := h.Service.GetStatementDetail(r.Context(), principal(r), r.PathValue("id"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	items := []statementItemDTO{}
+	for _, it := range detail.Items {
+		items = append(items, statementItemDTO{
+			TransactionID: it.TransactionID, AmountMinor: it.AmountMinor,
+			TransactionDate: it.TransactionDate, Description: it.Description,
+			LiveVoided: it.LiveVoided, LiveMismatch: it.LiveMismatch,
+			LiveAmountMinor: it.LiveAmountMinor,
+		})
+	}
+	carried := []txnDTO{}
+	for _, tx := range detail.CarriedForward {
+		carried = append(carried, toTxnDTO(tx))
+	}
+	candidates := []txnDTO{}
+	for _, tx := range detail.CutoffCandidates {
+		candidates = append(candidates, toTxnDTO(tx))
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{
+		"statement":        toStatementDTO(detail.Statement),
+		"items":            items,
+		"carriedForward":   carried,
+		"cutoffCandidates": candidates,
+		"coverage":         toCoverageDTO(detail.Coverage),
+	})
+}
+
+func (h *Handler) adjustCutoff(w http.ResponseWriter, r *http.Request) {
+	var in AdjustCutoffInput
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	in.IdempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	st, replayed, err := h.Service.AdjustCutoff(r.Context(), principal(r), r.PathValue("id"), in)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	dto := toStatementDTO(st)
+	dto.Replayed = replayed
+	// The full detail is what the editor re-reads after a change.
+	detail, err := h.Service.GetStatementDetail(r.Context(), principal(r), st.ID)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	items := []statementItemDTO{}
+	for _, it := range detail.Items {
+		items = append(items, statementItemDTO{
+			TransactionID: it.TransactionID, AmountMinor: it.AmountMinor,
+			TransactionDate: it.TransactionDate, Description: it.Description,
+			LiveVoided: it.LiveVoided, LiveMismatch: it.LiveMismatch, LiveAmountMinor: it.LiveAmountMinor,
+		})
+	}
+	carried := []txnDTO{}
+	for _, tx := range detail.CarriedForward {
+		carried = append(carried, toTxnDTO(tx))
+	}
+	candidates := []txnDTO{}
+	for _, tx := range detail.CutoffCandidates {
+		candidates = append(candidates, toTxnDTO(tx))
+	}
+	dto.Replayed = replayed
+	h.writeJSON(w, http.StatusOK, map[string]any{
+		"statement": dto, "items": items, "carriedForward": carried,
+		"cutoffCandidates": candidates, "coverage": toCoverageDTO(detail.Coverage),
+	})
+}
+
+func (h *Handler) settleStatement(w http.ResponseWriter, r *http.Request) {
+	// Optional empty body; no fields are accepted.
+	st, replayed, err := h.Service.SettleStatement(r.Context(), principal(r), r.PathValue("id"), strings.TrimSpace(r.Header.Get("Idempotency-Key")))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	dto := toStatementDTO(st)
+	dto.Replayed = replayed
+	if replayed {
+		w.Header().Set("Idempotent-Replay", "true")
+	}
+	h.writeJSON(w, http.StatusOK, dto)
+}
+
+type linkTransferBody struct {
+	TransferID       string `json:"transferId"`
+	ExpectedRevision int64  `json:"expectedRevision"`
+}
+
+func (h *Handler) linkTransfer(w http.ResponseWriter, r *http.Request) {
+	var in linkTransferBody
+	if !h.decodeStrict(w, r, &in) {
+		return
+	}
+	st, err := h.Service.LinkTransfer(r.Context(), principal(r), r.PathValue("id"), strings.TrimSpace(in.TransferID), in.ExpectedRevision)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, toStatementDTO(st))
+}
+
+func (h *Handler) creditOverview(w http.ResponseWriter, r *http.Request) {
+	ov, err := h.Service.GetCreditOverview(r.Context(), principal(r), r.PathValue("id"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	resp := map[string]any{
+		"account":                    toAccountDTO(ov.Account),
+		"outstandingMinor":           ov.OutstandingMinor,
+		"availableCreditMinor":       ov.AvailableCreditMinor,
+		"usedCreditMinor":            ov.UsedCreditMinor,
+		"overLimitMinor":             ov.OverLimitMinor,
+		"nextCloseDate":              ov.NextCloseDate,
+		"nextScheduledPaymentDate":   ov.NextScheduledPaymentDate,
+		"unbilledChargesMinor":       ov.UnbilledChargesMinor,
+		"unbilledCreditsMinor":       ov.UnbilledCreditsMinor,
+		"unbilledNetMinor":           ov.UnbilledNetMinor,
+	}
+	if ov.LatestStatement != nil {
+		resp["latestStatement"] = toStatementDTO(*ov.LatestStatement)
+	}
+	if ov.LatestCoverage != nil {
+		resp["latestCoverage"] = toCoverageDTO(*ov.LatestCoverage)
+	}
+	h.writeJSON(w, http.StatusOK, resp)
+}
+
+func (h *Handler) reconcileAccount(w http.ResponseWriter, r *http.Request) {
+	stmts, err := h.Service.ReconcileCreditAccount(r.Context(), principal(r), r.PathValue("id"))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"statements": statementsDTO(stmts)})
+}
+
+func (h *Handler) reconcileAll(w http.ResponseWriter, r *http.Request) {
+	stmts, err := h.Service.ReconcileAllCredit(r.Context(), principal(r))
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"statements": statementsDTO(stmts)})
 }

@@ -76,15 +76,19 @@ const accountSelectCols = `a.id, a.household_id, a.name, a.type, a.currency_code
 	COALESCE(a.owner_user_id, ''), a.opening_balance_minor, a.archived_at,
 	a.created_by, a.updated_by, a.created_at, a.updated_at, a.revision,
 	(SELECT COALESCE(SUM(t.amount_minor), 0) FROM finance_transactions t
-	 WHERE t.account_id = a.id AND t.household_id = a.household_id AND t.voided_at IS NULL)`
+	 WHERE t.account_id = a.id AND t.household_id = a.household_id AND t.voided_at IS NULL),
+	a.credit_limit_minor, COALESCE(a.payment_account_id, ''), a.closing_day, a.payment_delay_days, a.auto_settle`
 
 func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	var ac Account
 	var archived sql.NullString
 	var ca, ua string
+	var limitMinor, closingDay, delayDays sql.NullInt64
+	var autoSettle int64
 	err := row.Scan(&ac.ID, &ac.HouseholdID, &ac.Name, &ac.Type, &ac.CurrencyCode,
 		&ac.Visibility, &ac.OwnerUserID, &ac.OpeningBalanceMinor, &archived,
-		&ac.CreatedBy, &ac.UpdatedBy, &ca, &ua, &ac.Revision, &ac.BalanceMinor)
+		&ac.CreatedBy, &ac.UpdatedBy, &ca, &ua, &ac.Revision, &ac.BalanceMinor,
+		&limitMinor, &ac.PaymentAccountID, &closingDay, &delayDays, &autoSettle)
 	if err != nil {
 		return Account{}, err
 	}
@@ -97,7 +101,33 @@ func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	if ac.UpdatedAt, err = parseT(ua); err != nil {
 		return Account{}, err
 	}
+	if limitMinor.Valid {
+		v := limitMinor.Int64
+		ac.CreditLimitMinor = &v
+	}
+	if closingDay.Valid {
+		v := int(closingDay.Int64)
+		ac.ClosingDay = &v
+	}
+	if delayDays.Valid {
+		v := int(delayDays.Int64)
+		ac.PaymentDelayDays = &v
+	}
+	ac.AutoSettle = autoSettle != 0
 	return ac, nil
+}
+
+// accountByIDInternal loads an account within the household without
+// a visibility predicate. Internal only (service authorization
+// boundary decides afterwards); never serialized directly.
+func (s *Store) accountByIDInternal(ctx context.Context, ex executor, householdID, id string) (Account, error) {
+	ac, err := scanAccount(ex.QueryRowContext(ctx,
+		`SELECT `+accountSelectCols+` FROM finance_accounts a WHERE a.household_id = ? AND a.id = ?`,
+		householdID, id))
+	if errors.Is(err, errNoRows) {
+		return Account{}, ErrNotFound
+	}
+	return ac, err
 }
 
 func (s *Store) accountByID(ctx context.Context, ex executor, householdID, userID, id string) (Account, error) {
@@ -132,15 +162,40 @@ func (s *Store) listAccounts(ctx context.Context, householdID, userID string, in
 	return out, rows.Err()
 }
 
+func nullInt64(p *int64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func nullInt(p *int) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func boolInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func (s *Store) insertAccount(ctx context.Context, ex executor, ac Account) error {
 	_, err := ex.ExecContext(ctx, `
 		INSERT INTO finance_accounts (id, household_id, name, type, currency_code, visibility,
 			owner_user_id, opening_balance_minor, archived_at, created_by, updated_by,
-			created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			created_at, updated_at, revision,
+			credit_limit_minor, payment_account_id, closing_day, payment_delay_days, auto_settle)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			?, ?, ?, ?, ?)`,
 		ac.ID, ac.HouseholdID, ac.Name, ac.Type, ac.CurrencyCode, ac.Visibility,
 		nullStr(ac.OwnerUserID), ac.OpeningBalanceMinor, optT(ac.ArchivedAt),
-		ac.CreatedBy, ac.UpdatedBy, fmtT(ac.CreatedAt), fmtT(ac.UpdatedAt), ac.Revision)
+		ac.CreatedBy, ac.UpdatedBy, fmtT(ac.CreatedAt), fmtT(ac.UpdatedAt), ac.Revision,
+		nullInt64(ac.CreditLimitMinor), nullStr(ac.PaymentAccountID),
+		nullInt(ac.ClosingDay), nullInt(ac.PaymentDelayDays), boolInt(ac.AutoSettle))
 	return err
 }
 
@@ -148,11 +203,15 @@ func (s *Store) insertAccount(ctx context.Context, ex executor, ac Account) erro
 // or invisible).
 func (s *Store) updateAccount(ctx context.Context, ex executor, householdID, userID string, ac Account, expectedRevision int64) (int64, error) {
 	res, err := ex.ExecContext(ctx, `
-		UPDATE finance_accounts SET name = ?, archived_at = ?, updated_by = ?, updated_at = ?, revision = revision + 1
+		UPDATE finance_accounts SET name = ?, archived_at = ?, updated_by = ?, updated_at = ?, revision = revision + 1,
+			credit_limit_minor = ?, payment_account_id = ?, closing_day = ?, payment_delay_days = ?, auto_settle = ?
 		WHERE id = ? AND household_id = ?
 		  AND (visibility = 'shared' OR owner_user_id = ?)
 		  AND revision = ?`,
-		ac.Name, optT(ac.ArchivedAt), ac.UpdatedBy, fmtT(ac.UpdatedAt), ac.ID, householdID, userID, expectedRevision)
+		ac.Name, optT(ac.ArchivedAt), ac.UpdatedBy, fmtT(ac.UpdatedAt),
+		nullInt64(ac.CreditLimitMinor), nullStr(ac.PaymentAccountID),
+		nullInt(ac.ClosingDay), nullInt(ac.PaymentDelayDays), boolInt(ac.AutoSettle),
+		ac.ID, householdID, userID, expectedRevision)
 	if err != nil {
 		return 0, err
 	}

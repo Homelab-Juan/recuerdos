@@ -80,15 +80,109 @@ type CreateAccountInput struct {
 	CurrencyCode        string `json:"currencyCode"`
 	Visibility          string `json:"visibility"`
 	OpeningBalanceMinor int64  `json:"openingBalanceMinor"`
-	IdempotencyKey      string `json:"-"`
+	// Credit configuration (required iff Type == credit; rejected
+	// for asset accounts). AutoSettle nil defaults to true for credit.
+	CreditLimitMinor  *int64 `json:"creditLimitMinor"`
+	PaymentAccountID  string `json:"paymentAccountId"`
+	ClosingDay        *int   `json:"closingDay"`
+	PaymentDelayDays  *int   `json:"paymentDelayDays"`
+	AutoSettle        *bool  `json:"autoSettle"`
+	IdempotencyKey    string `json:"-"`
+}
+
+func (in CreateAccountInput) hasCreditConfig() bool {
+	return in.CreditLimitMinor != nil || strings.TrimSpace(in.PaymentAccountID) != "" ||
+		in.ClosingDay != nil || in.PaymentDelayDays != nil || in.AutoSettle != nil
+}
+
+// annotatePaymentVisibility marks whether the principal may see a
+// credit account's linked payment account. The internal ID stays on
+// the struct; DTOs gate it on this flag (a shared credit account
+// linked to a private payment account must not leak that account's
+// identity to the other member, ADR 0010 applied to M11).
+func (s *Service) annotatePaymentVisibility(ctx context.Context, ex executor, p *identity.Principal, ac *Account) error {
+	if !ac.IsCredit() || strings.TrimSpace(ac.PaymentAccountID) == "" {
+		ac.PaymentAccountVisible = false
+		return nil
+	}
+	if _, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, ac.PaymentAccountID); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			ac.PaymentAccountVisible = false
+			return nil
+		}
+		return err
+	}
+	ac.PaymentAccountVisible = true
+	return nil
 }
 
 func (s *Service) ListAccounts(ctx context.Context, p *identity.Principal, includeArchived bool) ([]Account, error) {
-	return s.store.listAccounts(ctx, p.HouseholdID, p.UserID, includeArchived)
+	out, err := s.store.listAccounts(ctx, p.HouseholdID, p.UserID, includeArchived)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if err := s.annotatePaymentVisibility(ctx, s.db, p, &out[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) GetAccount(ctx context.Context, p *identity.Principal, id string) (Account, error) {
-	return s.store.accountByID(ctx, s.db, p.HouseholdID, p.UserID, id)
+	ac, err := s.store.accountByID(ctx, s.db, p.HouseholdID, p.UserID, id)
+	if err != nil {
+		return Account{}, err
+	}
+	if err := s.annotatePaymentVisibility(ctx, s.db, p, &ac); err != nil {
+		return Account{}, err
+	}
+	return ac, err
+}
+
+// validateCreditConfigFields checks the intrinsic shape of a full
+// credit configuration (create, or the merged update).
+func validateCreditConfigFields(limit *int64, paymentID string, closingDay, delayDays *int) error {
+	if limit == nil || *limit <= 0 || !validMagnitude(*limit) {
+		return validationf("creditLimitMinor must be a positive amount")
+	}
+	if strings.TrimSpace(paymentID) == "" {
+		return validationf("paymentAccountId is required for a credit account")
+	}
+	if closingDay == nil {
+		return validationf("closingDay is required for a credit account")
+	}
+	if err := ValidateClosingDay(*closingDay); err != nil {
+		return err
+	}
+	if delayDays == nil {
+		return validationf("paymentDelayDays is required for a credit account")
+	}
+	return ValidatePaymentDelayDays(*delayDays)
+}
+
+// validatePaymentAccount checks a linked payment account inside a
+// transaction: visible to the principal, an eligible asset account,
+// not the credit account itself, same currency, not archived.
+func (s *Service) validatePaymentAccount(ctx context.Context, ex executor, p *identity.Principal, creditID, paymentID, currency string) (Account, error) {
+	paymentID = strings.TrimSpace(paymentID)
+	if paymentID == "" || paymentID == creditID {
+		return Account{}, validationf("paymentAccountId must be a different account")
+	}
+	pa, err := s.store.accountByID(ctx, ex, p.HouseholdID, p.UserID, paymentID)
+	if err != nil {
+		return Account{}, validationf("paymentAccountId is unknown")
+	}
+	if pa.Type == AccountCredit {
+		return Account{}, validationf("paymentAccountId must be a cash/bank account, not a credit account")
+	}
+	if pa.ArchivedAt != nil {
+		return Account{}, validationf("payment account is archived")
+	}
+	if pa.CurrencyCode != currency {
+		return Account{}, validationf("payment account currency must match the credit account currency")
+	}
+	return pa, nil
 }
 
 // CreateAccount creates an account (+ opening leg when opening != 0)
@@ -102,7 +196,18 @@ func (s *Service) CreateAccount(ctx context.Context, p *identity.Principal, in C
 		return Account{}, false, err
 	}
 	if !validAccountType(in.Type) {
-		return Account{}, false, validationf("type must be one of checking, savings, cash")
+		return Account{}, false, validationf("type must be one of checking, savings, cash, credit")
+	}
+	autoSettle := true
+	if in.AutoSettle != nil {
+		autoSettle = *in.AutoSettle
+	}
+	if in.Type == AccountCredit {
+		if err := validateCreditConfigFields(in.CreditLimitMinor, in.PaymentAccountID, in.ClosingDay, in.PaymentDelayDays); err != nil {
+			return Account{}, false, err
+		}
+	} else if in.hasCreditConfig() {
+		return Account{}, false, validationf("credit configuration fields require type credit")
 	}
 	currency := strings.ToUpper(strings.TrimSpace(in.CurrencyCode))
 	if currency == "" {
@@ -128,7 +233,13 @@ func (s *Service) CreateAccount(ctx context.Context, p *identity.Principal, in C
 		Currency string `json:"currencyCode"`
 		Visib    string `json:"visibility"`
 		Opening  int64  `json:"openingBalanceMinor"`
-	}{strings.TrimSpace(in.ID), name, in.Type, currency, in.Visibility, in.OpeningBalanceMinor}
+		Limit    *int64 `json:"creditLimitMinor"`
+		Payment  string `json:"paymentAccountId"`
+		Closing  *int   `json:"closingDay"`
+		Delay    *int   `json:"paymentDelayDays"`
+		Auto     *bool  `json:"autoSettle"`
+	}{strings.TrimSpace(in.ID), name, in.Type, currency, in.Visibility, in.OpeningBalanceMinor,
+		in.CreditLimitMinor, strings.TrimSpace(in.PaymentAccountID), in.ClosingDay, in.PaymentDelayDays, in.AutoSettle}
 	fp := fingerprintOf(fpPayload)
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -146,7 +257,15 @@ func (s *Service) CreateAccount(ctx context.Context, p *identity.Principal, in C
 		if err != nil {
 			return Account{}, false, err
 		}
+		if err := s.annotatePaymentVisibility(ctx, tx, p, &ac); err != nil {
+			return Account{}, false, err
+		}
 		return ac, true, nil
+	}
+	if in.Type == AccountCredit {
+		if _, err := s.validatePaymentAccount(ctx, tx, p, id, in.PaymentAccountID, currency); err != nil {
+			return Account{}, false, err
+		}
 	}
 	now := s.now()
 	ac := Account{
@@ -158,6 +277,13 @@ func (s *Service) CreateAccount(ctx context.Context, p *identity.Principal, in C
 	}
 	if in.Visibility == VisibilityPrivate {
 		ac.OwnerUserID = p.UserID
+	}
+	if in.Type == AccountCredit {
+		ac.CreditLimitMinor = in.CreditLimitMinor
+		ac.PaymentAccountID = strings.TrimSpace(in.PaymentAccountID)
+		ac.ClosingDay = in.ClosingDay
+		ac.PaymentDelayDays = in.PaymentDelayDays
+		ac.AutoSettle = autoSettle
 	}
 	if err := s.store.insertAccount(ctx, tx, ac); err != nil {
 		if isUniqueViolation(err) {
@@ -186,12 +312,26 @@ func (s *Service) CreateAccount(ctx context.Context, p *identity.Principal, in C
 		return Account{}, false, err
 	}
 	ac.BalanceMinor = in.OpeningBalanceMinor
+	ac.PaymentAccountVisible = in.Type == AccountCredit // creator just validated visibility
 	return ac, false, nil
 }
 
 type UpdateAccountInput struct {
 	Name             *string `json:"name"`
 	ExpectedRevision int64   `json:"expectedRevision"`
+	// Credit configuration (credit accounts only; partial — omitted
+	// fields keep their current values). Existing statements are
+	// snapshots and are never rewritten by a config change.
+	CreditLimitMinor *int64  `json:"creditLimitMinor"`
+	PaymentAccountID *string `json:"paymentAccountId"`
+	ClosingDay       *int    `json:"closingDay"`
+	PaymentDelayDays *int    `json:"paymentDelayDays"`
+	AutoSettle       *bool   `json:"autoSettle"`
+}
+
+func (in UpdateAccountInput) hasCreditConfig() bool {
+	return in.CreditLimitMinor != nil || in.PaymentAccountID != nil || in.ClosingDay != nil ||
+		in.PaymentDelayDays != nil || in.AutoSettle != nil
 }
 
 func (s *Service) UpdateAccount(ctx context.Context, p *identity.Principal, id string, in UpdateAccountInput) (Account, error) {
@@ -210,6 +350,29 @@ func (s *Service) UpdateAccount(ctx context.Context, p *identity.Principal, id s
 		}
 		next.Name = name
 	}
+	if in.hasCreditConfig() {
+		if !cur.IsCredit() {
+			return Account{}, validationf("credit configuration fields require a credit account")
+		}
+		if in.CreditLimitMinor != nil {
+			next.CreditLimitMinor = in.CreditLimitMinor
+		}
+		if in.PaymentAccountID != nil {
+			next.PaymentAccountID = strings.TrimSpace(*in.PaymentAccountID)
+		}
+		if in.ClosingDay != nil {
+			next.ClosingDay = in.ClosingDay
+		}
+		if in.PaymentDelayDays != nil {
+			next.PaymentDelayDays = in.PaymentDelayDays
+		}
+		if in.AutoSettle != nil {
+			next.AutoSettle = *in.AutoSettle
+		}
+		if err := validateCreditConfigFields(next.CreditLimitMinor, next.PaymentAccountID, next.ClosingDay, next.PaymentDelayDays); err != nil {
+			return Account{}, err
+		}
+	}
 	next.UpdatedBy = p.UserID
 	next.UpdatedAt = s.now()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -217,6 +380,11 @@ func (s *Service) UpdateAccount(ctx context.Context, p *identity.Principal, id s
 		return Account{}, err
 	}
 	defer tx.Rollback() //nolint:errcheck
+	if in.PaymentAccountID != nil {
+		if _, err := s.validatePaymentAccount(ctx, tx, p, id, next.PaymentAccountID, cur.CurrencyCode); err != nil {
+			return Account{}, err
+		}
+	}
 	n, err := s.store.updateAccount(ctx, tx, p.HouseholdID, p.UserID, next, in.ExpectedRevision)
 	if err != nil {
 		return Account{}, err
@@ -231,6 +399,9 @@ func (s *Service) UpdateAccount(ctx context.Context, p *identity.Principal, id s
 		return Account{}, err
 	}
 	next.Revision = cur.Revision + 1
+	if err := s.annotatePaymentVisibility(ctx, s.db, p, &next); err != nil {
+		return Account{}, err
+	}
 	return next, nil
 }
 
@@ -269,6 +440,9 @@ func (s *Service) ArchiveAccount(ctx context.Context, p *identity.Principal, id 
 		return Account{}, err
 	}
 	next.Revision = cur.Revision + 1
+	if err := s.annotatePaymentVisibility(ctx, s.db, p, &next); err != nil {
+		return Account{}, err
+	}
 	return next, nil
 }
 
@@ -755,6 +929,13 @@ func (s *Service) VoidTransaction(ctx context.Context, p *identity.Principal, id
 			return Transaction{}, false, &RevisionConflictError{CurrentRevision: thisLeg.Revision}
 		}
 		if err := s.store.voidTransfer(ctx, tx, p.HouseholdID, cur.TransferID, p.UserID, now); err != nil {
+			return Transaction{}, false, err
+		}
+		// M11 correction path: voiding a statement's settlement
+		// transfer reopens the statement (membership and totals are
+		// untouched) so reconciliation can settle it again. A paid
+		// statement is never rewritten any other way.
+		if err := s.store.reopenBySettlement(ctx, tx, p.HouseholdID, cur.TransferID, p.UserID, now); err != nil {
 			return Transaction{}, false, err
 		}
 		if err := s.store.idemInsert(ctx, tx, p.UserID, "transaction.void", idempotencyKey, fp, id, now); err != nil {
