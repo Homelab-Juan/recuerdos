@@ -14,7 +14,7 @@ import { AppLink, useRoute } from './router';
  */
 export function MobileTabBar({ domainKey }: { domainKey: DomainKey }) {
   const domain = domainByKey(domainKey);
-  const { pathname, navigate } = useRoute();
+  const { pathname } = useRoute();
 
   return (
     <Group
@@ -36,18 +36,6 @@ export function MobileTabBar({ domainKey }: { domainKey: DomainKey }) {
             key={section.key}
             to={section.route}
             data-testid={`mobile-tab-${domainKey}-${section.key}`}
-            // iOS momentum scrolling swallows the first tap's click
-            // (the tap only stops the scroll), so a tap during
-            // scrolling would need a second tap to navigate.
-            // Navigate on touch/pen pointerdown (touch-start fires
-            // even mid-momentum); the trailing click then hits the
-            // router's same-route no-op. Mouse/keyboard keep the
-            // normal click path in AppLink.
-            onPointerDown={(e) => {
-              if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-                navigate(section.route);
-              }
-            }}
             style={{
               flex: 1,
               display: 'flex',
