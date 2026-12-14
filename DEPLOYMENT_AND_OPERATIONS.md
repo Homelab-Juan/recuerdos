@@ -205,15 +205,17 @@ this repo's CI. Still **not** claimed:
 
 ## 10. M10.10 deployment record (2026-12-13) + real-device acceptance
 
-- **Source:** `2.0` @ `c44ce12b` deployed (responsive layout + wider
-  `lg` container, responsive-ui merge `40a44010`; theme switch in
-  Settings `d3ef0bf`; Settings gear button in header, Phosphor icons
-  `c44ce12`). **Image:**
-  `ghcr.io/homelab-juan/recuerdos-web:sha-c44ce12@sha256:d364bfb43fbde6ba393471fb1d1d077c3ff8f05c6ddfa1bc39e6e686665165ac`
+- **Source:** `2.0` @ `065bd3e0` deployed (shell/domain-navigation
+  redesign merge: registry topbar + domain navbar, mobile kebab +
+  bottom tab bar, hand-rolled router, sheets, per-domain pages,
+  separate global Settings; ADR 0015, tasks 00–20 in
+  `docs/redesign/`). **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-065bd3e@sha256:4122def3b42b76e5cedf3d799df8e89379245c62d1cf8004f908bb8b4727e5ad`
   (private GHCR package under the repo-owner namespace; cluster pulls via
-  `ghcr-secret`), pinned by `argocd-apps-k8s` `b06caab`. Supersedes
-  `sha-4bc7c20` (Household-in-Settings + Store labels + no seeded
-  categories, GitOps `66f99b7`), `sha-8bdd114` (Health
+  `ghcr-secret`), pinned by `argocd-apps-k8s` `d0ba6d4`. Supersedes
+  `sha-c44ce12` (responsive layout + theme switch + gear button,
+  GitOps `b06caab`), `sha-4bc7c20` (Household-in-Settings + Store
+  labels + no seeded categories), `sha-8bdd114` (Health
   Settings/trend/2dp + category delete + image-only CI), `sha-f4ad62f`
   (category edit/unarchive), `sha-5b26474` (device-panel refetch fix)
   and the M10.10 initial `sha-8fd8dbb`. No DB migrations in this
@@ -221,9 +223,11 @@ this repo's CI. Still **not** claimed:
   Argo Synced/Healthy, pod 2/2 ready, unauthenticated
   `/api/v1/auth/session` → 401 `{"authenticated":false}` (no POC
   fields), `/api/v1/healthz` ok, POC notes route → 404, served bundle
-  contains the new UI strings (`settings-btn`, `theme-switch`),
-  Litestream `ok`. CI is image-only since `8bdd114` (owner decision:
-  tests run locally before rollout; the Docker build still
+  contains the redesign UI strings (`domain-navbar`,
+  `mobile-tab-bar`), Litestream `ok`. Owner real-iPhone validation
+  of the standalone PWA (`docs/redesign/owner-iphone-checklist.md`)
+  is pending post-deploy. CI is image-only since `8bdd114` (owner
+  decision: tests run locally before rollout; the Docker build still
   typechecks/compiles). Later CI-only commits republish inert `sha-…`
   images that are **not** deployed until GitOps pins them.
 - **GitOps:** `argocd-apps-k8s` (app chart `charts/recuerdos` 0.2.0,
