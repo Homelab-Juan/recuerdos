@@ -135,3 +135,21 @@ At the end of each milestone report:
 - Known limitations and risks.
 - Commit hashes created.
 - Explicit confirmation that nothing was pushed.
+
+## 12. Continuity across harnesses
+
+When the owner asks `what's next`, `and now what?`, `que sigue` or `continue`
+in this repository, the request may refer to the cross-project Homelab Operator
+loop rather than this app's roadmap. Before answering:
+
+1. For Recuerdos work, read `ROADMAP.md`, `DECISIONS.md` and
+   `docs/SPECIFICATION_REVIEW.md`.
+2. For homelab/operator work, read
+   `/home/juanr/Proyectos/homelab/homelab-operator/docs/HANDOFF.md` and
+   `docs/NEXT.md` in that repository.
+3. Choose exactly one highest-value next action; report evidence, blockers,
+   cost and the smallest safe command. Do not reconstruct from chat history.
+
+Respect the Homelab Operator repository's safety contract (read-only default,
+approval-gated mutations). This section does not change the engineering
+contract above.
