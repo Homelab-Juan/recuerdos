@@ -32,6 +32,8 @@ data/
 *.log
 coverage/
 
+speediance/
+
 # Playwright output
 web/test-results/
 web/playwright-report/
