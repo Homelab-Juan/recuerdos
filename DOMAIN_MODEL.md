@@ -6,7 +6,8 @@ and the **M7 finance core** (§§4.1–4.5 as narrowed by ADR 0009:
 asset account types, EUR-only, shared categories/scoped payees, no
 splits/tags/budgets yet), all in code (`server/internal/api/openapi.yaml`).
 Workout material below carries **Accepted principles** (ADR 0012
-D1–D4/D6–D8) with the GMVoice transport conditional-Proposed (D5);
+D1–D4/D6–D8) and the M13 owner-private Speediance implementation
+(ADR 0021; live-account/GM2 validation remains open; see §5.1);
 health material carries **Accepted principles** (ADR 0013 D1–D4/
 D6–D8, as reconciled M10.1.1) with audited native-app facts settled
 and registry/scale/validation tables Conditional-Proposed-frozen
@@ -308,9 +309,9 @@ Binary storage location/format is *Unresolved* (U-9) — candidates:
 single-instance filesystem volume beside the SQLite DB (recommended for
 v1 simplicity), object storage later. Metadata model is fixed either way.
 
-## 5. Workouts and health (future domains, model owned now)
+## 5. Workouts and health
 
-### 5.1 Workouts — canonical training domain (ADR 0012; no implementation yet)
+### 5.1 Workouts — canonical training domain (ADR 0012, M13 implementation)
 
 This subsection supersedes the pre-discovery sketch that stood here
 (single `Workout` row + `ExternalWorkoutRef`, `external_system =
@@ -322,6 +323,21 @@ soft tombstones, provenance), with training-specific semantics below.
 Training has **no `visibility` column in v1**: visibility is derived
 solely from the persisted session owner (T-1); a future sharing scope
 would be a new consent decision + ADR.
+
+**M13 implementation boundary (2026-12-26, ADR 0021):** migration
+`00012_training.sql` and `server/internal/training/` implement one
+owner-bound Speediance cloud connection, monthly covered-window history
+sync, normalized workout/session details with retained internal provider
+archives, separate annotations, structured preferences, and Recuerdos-owned
+plan revisions. The PWA has principal-scoped persisted workout-summary and
+plan collections; detail is fetched on demand. No Training mutation is in
+the offline outbox. The typed tool registry is a read-only seam, not an AI
+runtime. The published-plan capability only creates a future template after
+preview and explicit confirmation; editing/deleting remote templates and
+physical-device communication are absent. No live Speediance call or GM2
+validation has occurred; account-local timezone and reported load units
+remain unverified. These implementation facts do not close U-31/U-34/U-36/U-37
+or the V2′ real-account gate.
 
 **Provenance dimensions (do not conflate them into one enum):**
 `origin_system` (author of the record; `speediance` here) ·

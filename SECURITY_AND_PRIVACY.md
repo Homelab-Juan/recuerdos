@@ -372,11 +372,18 @@ authorized mutation path and user confirmation.
   routes specifically, whose query strings carry exercise names/dates).
   No member-facing audit route may be added without per-principal
   authorization (as M8).
-- **Training feature gate (release blocker):** no Training endpoint is
-  enabled until two-principal differential + hidden≡missing suites
-  pass for list/detail/search/aggregates/export/AI-tools, including
-  catalogue-differential and raw-payload containment (no archived
-  payload field beyond the authorized projection on any path).
+- **Training implementation/release gate (M13, ADR 0021):** owner-session
+  routes are implemented but not deployed. SQL paths
+  scope by the resolved owner and household; the Go suite now checks
+  two-principal list/detail/plan isolation, hidden≡missing HTTP responses,
+  and raw-archive non-exposure on current workout DTOs. The tool registry is
+  allowlisted read-only; there is no search/export/SSE endpoint or live AI
+  orchestrator. Before any real-account production use, complete the remaining
+  owner-supervised GM2/V2′ session-slot checks and review the HTTP/security
+  coverage against the actual deployed configuration. No live Speediance
+  request or production deployment has occurred. New search, aggregate,
+  export, SSE, or conversational AI paths still require their own two-principal
+  and raw-payload containment tests before they are added.
 - **Health audit/logs (ADR 0013):** audit payload-free events for
   binding create/confirm/unmap/revoke, credential issue/rotate/
   revoke and generic auth-failure parks, tombstone/restore,

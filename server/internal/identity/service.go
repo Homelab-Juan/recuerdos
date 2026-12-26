@@ -40,12 +40,13 @@ var (
 )
 
 type Service struct {
-	store *Store
-	db    *sql.DB
-	cfg   Config
-	lim   *loginLimiter
-	dummy string
-	now   func() time.Time
+	store               *Store
+	db                  *sql.DB
+	cfg                 Config
+	lim                 *loginLimiter
+	dummy               string
+	now                 func() time.Time
+	OnMembershipRevoked func(context.Context, string, string) error
 }
 
 func NewService(db *sql.DB, cfg Config) *Service {

@@ -1,9 +1,12 @@
 # AI architecture
 
-- **Status:** *Proposed*. No AI code, provider, model, or dependency exists
-  in the repository today (verified: `web/package.json`, `server/go.mod`
-  contain no AI packages). This document fixes the boundaries so a future
-  AI milestone cannot accidentally widen data access.
+- **Status:** *Proposed*. No conversational AI runtime, provider, model,
+  or AI dependency exists in the repository (verified: `web/package.json`,
+  `server/go.mod`). M13 adds a typed, owner-bound Training `ToolRegistry`
+  seam in `server/internal/training/`; its positive allowlist is read-only
+  (including dry-run publish preview), is not mounted as an AI endpoint,
+  and is not invoked by a model. This document fixes the boundaries so a
+  future AI milestone cannot accidentally widen data access.
 - **Proposed companion ADRs (drafted 2026-12-25, not Accepted):**
   [ADR 0019](docs/decisions/0019-proposed-ai-foundation-and-provider-classes.md)
   splits U-20 so the local AI foundation (`DeterministicPlanner` + operator-configured
@@ -109,31 +112,28 @@ The model receives two kinds of input, both built server-side:
    — the model may format totals it was given; it must not invent or
    recompute them in prose arithmetic.
 
-   **Training tool set (Proposed, ADR 0012 D8; gated on Roadmap 9 provider
-   class + principal-derived scope authorization per Proposed ADR 0019 D1/D3;
-   external egress additionally gated on U-20 + explicit consent — none is
-   implemented):** `list_workouts` (date range → bounded session
-   summaries), `get_workout` (session id → exercises/sets; reported vs
-   derived labelled, hidden≡missing, **no telemetry in v1**),
-   `exercise_progression` (catalogue key preferred; name-based lookup
-   labelled fuzzy — name strings have no stable identity; Recuerdos-
-   calculated PRs included here, always labelled apart from
-   device-reported PR flags), `weekly_summary` (week in the recorded
-   per-record timezone), `muscle_distribution` (catalogue-gated —
-   unavailable until ADR 0012 D7's catalogue milestone; attribution
-   version + snapshot pinned), `compare_periods` (deterministic deltas
-   of the above over two ranges), `get_feedback` (owner-only; notes
-   egress per §4 scopes above). **Completeness metadata is mandatory on
-   every training tool output:** sync snapshot time, covered range,
-   unreadable-session count, `derivation_version`, and catalogue
-   snapshot when used — without it, progression/weekly claims silently
-   undercount (e.g. deleted-template sessions) and are defects per §1.5.
-   Saved-insight `scope_digest` (DOMAIN_MODEL §5.3) must carry that
-   derivation/sync snapshot so derivation changes invalidate stale
-   numbers. Un-citable training questions (injury prediction, medical
-   diagnosis, precise recovery scores, exact 1RM as measurement,
-   causation) are refused or labelled estimates-only, never narrated
-   as facts (discovery §11).
+   **Training tool set (target remains Proposed under ADR 0012 D8; a
+   read-only seam is implemented in M13, but no AI runtime is connected):**
+   `list_workouts` (bounded summaries), `get_workout` (normalized
+   exercises/sets and allowlisted reported fields; archived raw payloads
+   excluded), `exercise_progression`, `weekly_summary`, `compare_periods`,
+   `list_plans`, `list_plan_versions`, `list_preferences`, `list_exercises`,
+   and `preview_plan_publish` (dry run only). The registry derives scope
+   from the server-resolved principal and applies the same owner SQL checks
+   as the API. It intentionally does not expose plan create/update,
+   annotations, preference writes, or remote publication to a model; those
+   remain explicit user/API flows. The planned catalogue-gated
+   `muscle_distribution`, feedback consent scopes, model citations, and
+   complete AI orchestration are not implemented. **Completeness metadata is
+   returned on current tool results:** last-sync snapshot, covered windows,
+   owner session count, unreadable count, derivation/contract versions, and
+   UTC timestamp basis; bounded list/progression summaries also label
+   truncation. These summaries do not claim account-local timezone or verified
+   load units. The fuller metadata contract
+   remains mandatory before quantitative tools are connected to a model.
+   Un-citable training questions (injury prediction, medical diagnosis,
+   precise recovery scores, exact 1RM as measurement, causation) are refused
+   or labelled estimates-only, never narrated as facts (discovery §11).
 
    **Health tool set (Proposed, ADR 0013 D8; gated on Roadmap 9 provider
    class + principal-derived scope authorization per Proposed ADR 0019 D1/D3

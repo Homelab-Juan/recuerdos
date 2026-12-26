@@ -1104,6 +1104,244 @@ paths:
         '409': { description: Sync already in progress (generic), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Validation' }
         '502': { description: Upstream unavailable (generic), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/training/status:
+    get:
+      summary: Owner's Speediance connection and synchronization status
+      operationId: getTrainingStatus
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Owner-scoped status, no external account identifier or token, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingStatus' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/training/connect:
+    post:
+      summary: Provision a Speediance account token and bind it to the current Recuerdos user
+      operationId: connectSpeediance
+      description: Credentials are forwarded once to a fixed provisioning binary over stdin. Passwords are never stored or logged. The resulting token is stored outside SQLite in a per-connection 0600 file.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrainingConnectRequest' }
+      responses:
+        '200': { description: Connected account metadata (external user id and token are not returned), content: { application/json: { schema: { $ref: '#/components/schemas/TrainingConnection' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { description: Provisioning rate limit; `Retry-After` is returned, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '502': { description: Generic provisioning failure, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/training/reconnect:
+    post:
+      summary: Explicitly re-provision an expired Speediance session
+      operationId: reconnectSpeediance
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrainingConnectRequest' }
+      responses:
+        '200': { description: Reconnected account metadata, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingConnection' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { description: Provisioning rate limit; `Retry-After` is returned, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '502': { description: Generic provisioning failure, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/training/connection:
+    delete:
+      summary: Disconnect the owner's Speediance connection and delete its token
+      operationId: disconnectSpeediance
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      responses:
+        '200': { description: Disconnected; imported history and plans remain, content: { application/json: { schema: { type: object, required: [disconnected], properties: { disconnected: { type: boolean, const: true } } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/training/sync:
+    post:
+      summary: Synchronize a bounded overlapping history window
+      operationId: syncTraining
+      description: API failure or authentication expiry never marks a window covered. Exit 2 parks for reconnect; exit 4 is failed/uncovered and non-retriable by default.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { days: { type: integer, minimum: 1, maximum: 3650, default: 7 } } }
+      responses:
+        '200': { description: Successful sync counts and covered range, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingSyncResult' } } } }
+        '401': { description: Session expired or Speediance reconnect required, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: No active connection, sync already running, or rate-spacing window not elapsed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '502': { description: Upstream response incomplete; window remains uncovered, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/training/library:
+    get:
+      summary: Fetch the linked account's exercise catalogue
+      operationId: listTrainingExercises
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Catalogue for configured cloud device type, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TrainingLibraryExercise' } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { description: Catalogue unavailable or incomplete, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/training/workouts:
+    get:
+      summary: List the current user's immutable workout history
+      operationId: listTrainingWorkouts
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200': { description: Owner-scoped workout summaries, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TrainingWorkout' } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/training/workouts/{id}:
+    get:
+      summary: Get an owner-scoped workout, normalized details, annotations, and allowlisted provider-reported fields
+      operationId: getTrainingWorkout
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Workout detail; internal source-payload archives are never returned, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingWorkout' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/training/workouts/{id}/annotations:
+    post:
+      summary: Add a user annotation without editing the completed workout
+      operationId: annotateTrainingWorkout
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [body], additionalProperties: false, properties: { body: { type: string, minLength: 1, maxLength: 2000 } } }
+      responses:
+        '201': { description: Annotation created, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingAnnotation' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/training/plans:
+    get:
+      summary: List the user's Recuerdos-owned future plans
+      operationId: listTrainingPlans
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Owner-scoped plans, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TrainingPlan' } } } } }
+    post:
+      summary: Create a plan in Recuerdos (local only)
+      operationId: createTrainingPlan
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TrainingPlanInput' }
+      responses:
+        '201': { description: Plan created locally, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingPlan' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/training/plans/{id}:
+    put:
+      summary: Update a future plan with revision checking
+      operationId: updateTrainingPlan
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { allOf: [{ $ref: '#/components/schemas/TrainingPlanInput' }, { type: object, required: [revision], properties: { revision: { type: integer, minimum: 1 } } }] }
+      responses:
+        '200': { description: Updated plan, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingPlan' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      summary: Delete a Recuerdos plan (does not edit completed sessions or remote templates)
+      operationId: deleteTrainingPlan
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [revision], additionalProperties: false, properties: { revision: { type: integer, minimum: 1 } } }
+      responses:
+        '200': { description: Plan soft-deleted, content: { application/json: { schema: { type: object, required: [deleted], properties: { deleted: { type: boolean, const: true } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/training/plans/{id}/versions:
+    get:
+      summary: List immutable owner-scoped plan revisions
+      operationId: listTrainingPlanVersions
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Plan version history, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TrainingPlanVersion' } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/training/plans/{id}/preview:
+    post:
+      summary: Build an exact Speediance create payload without remote writes
+      operationId: previewTrainingPlanPublish
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { date: { type: string, format: date } } }
+      responses:
+        '200': { description: Exact preview only; no provider write, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingPublishPreview' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '502': { description: Preview could not be built, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/training/plans/{id}/publish:
+    post:
+      summary: Explicitly publish a future plan to Speediance
+      operationId: publishTrainingPlan
+      description: Creates a remote template and optionally reserves its date. It does not edit completed workout history. User confirmation is required in the PWA; no AI tool exposes this write.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/CsrfToken' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [expected_revision,authorize], additionalProperties: false, properties: { date: { type: string, format: date }, expected_revision: { type: integer, minimum: 1 }, authorize: { type: boolean, const: true } } }
+      responses:
+        '200': { description: Published provider template, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingPublishResult' } } } }
+        '400': { description: Explicit authorization required }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Stale revision, prior publish outcome unknown, or conflicting attempt, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '502': { description: Provider write failed or calendar reservation failed; reservation failures include the created template result, content: { application/json: { schema: { oneOf: [{ $ref: '#/components/schemas/Error' }, { $ref: '#/components/schemas/TrainingPublishReservationFailure' }] } } } }
+  /api/v1/training/preferences:
+    get:
+      summary: List structured owner-specific training preferences
+      operationId: listTrainingPreferences
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Owner preferences, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TrainingPreference' } } } } }
+    post:
+      summary: Save a structured training preference or restriction
+      operationId: setTrainingPreference
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [kind,subject], additionalProperties: false, properties: { kind: { type: string, enum: [avoid_exercise,equipment,note] }, subject: { type: string, maxLength: 200 }, value: { type: string, maxLength: 1000 } } }
+      responses:
+        '200': { description: Preference saved, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingPreference' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
 components:
   securitySchemes:
     sessionCookie:
@@ -1862,3 +2100,203 @@ components:
         linkedAt: { type: string, format: date-time }
         lastSyncAt: { type: string, format: date-time }
         lastSync: { $ref: '#/components/schemas/OkokSyncResult' }
+    TrainingConnectRequest:
+      type: object
+      required: [email, password, region]
+      additionalProperties: false
+      properties:
+        email: { type: string, maxLength: 254 }
+        password: { type: string, maxLength: 256, writeOnly: true }
+        region: { type: string, enum: [Global, EU] }
+        device_type: { type: integer, minimum: 1, maximum: 99, default: 1, description: Cloud catalogue/publish metadata only; history calls are account scoped. }
+    TrainingConnection:
+      type: object
+      required: [region, device_type, state, sync_state, last_sync_at, last_error_class, created_at]
+      properties:
+        region: { type: string, enum: [Global, EU] }
+        device_type: { type: integer }
+        state: { type: string, enum: [active, disconnected] }
+        sync_state: { type: string, enum: [idle, running, auth_expired, failed] }
+        last_sync_at: { type: [string, 'null'], format: date-time }
+        last_error_class: { type: string, description: Generic class only; never upstream detail. }
+        created_at: { type: string, format: date-time }
+    TrainingStatus:
+      type: object
+      required: [connected, connection, last_sync_at, sync_state, session_count, covered_windows, plan_count, last_fetched, last_imported, last_updated, last_failed]
+      properties:
+        connected: { type: boolean }
+        connection: { oneOf: [{ $ref: '#/components/schemas/TrainingConnection' }, { type: 'null' }] }
+        last_sync_at: { type: [string, 'null'], format: date-time }
+        sync_state: { type: string }
+        requires_action: { type: string, enum: [reconnect] }
+        session_count: { type: integer }
+        covered_windows: { type: integer }
+        plan_count: { type: integer }
+        last_fetched: { type: integer }
+        last_imported: { type: integer }
+        last_updated: { type: integer }
+        last_failed: { type: integer }
+    TrainingSyncResult:
+      type: object
+      required: [imported, updated, replayed, details, covered_from, covered_to, last_sync_at, status]
+      properties:
+        imported: { type: integer }
+        updated: { type: integer }
+        replayed: { type: integer }
+        details: { type: integer }
+        covered_from: { type: string, format: date }
+        covered_to: { type: string, format: date }
+        last_sync_at: { type: string, format: date-time }
+        status: { type: string }
+    TrainingWorkout:
+      type: object
+      description: Owner-scoped normalized workout summary/detail. Internal source-payload archives are never serialized.
+      required: [id, external_id, session_type, kind, title, workout_type, start_ts, end_ts, start_time, end_time, duration_secs, calories, volume, local_date, detail_state, exercises, annotations]
+      properties:
+        id: { type: string, format: uuid }
+        external_id: { type: string }
+        session_type: { type: integer }
+        kind: { type: string }
+        title: { type: string }
+        workout_type: { type: string }
+        start_ts: { type: integer, format: int64 }
+        end_ts: { type: integer, format: int64 }
+        start_time: { type: [string, 'null'], format: date-time, description: UTC interpretation; account-local timezone is unverified. }
+        end_time: { type: [string, 'null'], format: date-time }
+        duration_secs: { type: integer, format: int64 }
+        calories: { type: integer, format: int64, description: Provider-reported; unit is unverified. }
+        volume: { type: string, description: Provider-reported load/volume value; unit is unverified. }
+        local_date: { type: [string, 'null'], format: date }
+        detail_state: { type: string, enum: [pending,stored,unreadable,summary_only_manual,failed] }
+        exercises: { type: array, items: { $ref: '#/components/schemas/TrainingExercise' } }
+        annotations: { type: array, items: { $ref: '#/components/schemas/TrainingAnnotation' } }
+    TrainingExercise:
+      type: object
+      required: [id,position,external_group_id,name,muscle,sets]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer }
+        external_group_id: { type: string }
+        name: { type: string }
+        muscle: { type: string }
+        provider_reported: { type: object, description: Allowlisted provider-reported fields only; raw payload archives are excluded., additionalProperties: true }
+        sets: { type: array, items: { $ref: '#/components/schemas/TrainingSet' } }
+    TrainingSet:
+      type: object
+      required: [position,target_reps,reps,weight,weight_reported,weight_unit,weight_unit_status,seconds,completion_method,rest_secs]
+      properties:
+        position: { type: integer }
+        target_reps: { type: [integer, 'null'] }
+        reps: { type: [integer, 'null'] }
+        weight: { type: [number, 'null'] }
+        weight_reported: { type: [string, 'null'] }
+        weight_unit: { type: [string, 'null'] }
+        weight_unit_status: { type: string, enum: [unknown] }
+        seconds: { type: [integer, 'null'] }
+        completion_method: { type: [integer, 'null'] }
+        rest_secs: { type: [integer, 'null'] }
+        provider_reported: { type: object, description: Allowlisted provider-reported fields only; raw payload archives are excluded., additionalProperties: true }
+    TrainingAnnotation:
+      type: object
+      required: [id,body,created_at]
+      properties:
+        id: { type: string, format: uuid }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+    TrainingPreference:
+      type: object
+      required: [id,kind,subject,value,created_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [avoid_exercise,equipment,note] }
+        subject: { type: string, maxLength: 200 }
+        value: { type: string, maxLength: 1000 }
+        created_at: { type: string, format: date-time }
+    TrainingPublishPreview:
+      type: object
+      required: [payload,plan_id,revision]
+      properties:
+        payload: { type: object, description: Exact provider create payload shown before the user's confirmation., additionalProperties: true }
+        plan_id: { type: string, format: uuid }
+        revision: { type: integer, minimum: 1 }
+        date: { type: string, format: date }
+    TrainingPublishResult:
+      type: object
+      required: [template_code,scheduled_date,revision]
+      properties:
+        template_code: { type: string }
+        scheduled_date: { type: [string, 'null'], format: date }
+        revision: { type: integer, minimum: 1 }
+    TrainingPublishReservationFailure:
+      type: object
+      required: [code,message,result]
+      properties:
+        code: { type: string, const: reservation_failed }
+        message: { type: string }
+        result: { $ref: '#/components/schemas/TrainingPublishResult' }
+    TrainingLibraryExercise:
+      type: object
+      required: [id,name,muscle,tab]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        muscle: { type: string }
+        tab: { type: string }
+    TrainingPlanInput:
+      type: object
+      required: [name,exercises]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        exercises:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/TrainingPlanExercise' }
+    TrainingPlanExercise:
+      type: object
+      required: [id,title,sets]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        objective: { type: string, maxLength: 500 }
+        sets:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/TrainingPlanSet' }
+    TrainingPlanSet:
+      type: object
+      required: [reps,weight]
+      additionalProperties: false
+      properties:
+        reps: { type: integer, minimum: 0 }
+        weight: { type: number, minimum: 0, description: CLI plan input uses kilograms; imported workout load units remain unverified. }
+        mode: { type: [integer, 'null'], enum: [1,2,3,4,5,null] }
+        rest: { type: [integer, 'null'], minimum: 0, maximum: 86400 }
+        seconds: { type: integer, minimum: 1 }
+    TrainingPlan:
+      allOf:
+        - $ref: '#/components/schemas/TrainingPlanInput'
+        - type: object
+          required: [id,source,revision,published_revision,published_template_code,published_at,publish_state,created_at,updated_at]
+          properties:
+            id: { type: string, format: uuid }
+            source: { type: string, enum: [user,ai] }
+            revision: { type: integer, minimum: 1 }
+            published_revision: { type: [integer, 'null'] }
+            published_template_code: { type: [string, 'null'] }
+            published_at: { type: [string, 'null'], format: date-time }
+            publish_state: { type: string, enum: ['',publishing,published,failed,unknown] }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+    TrainingPlanVersion:
+      type: object
+      required: [revision,name,exercises,source,created_at]
+      properties:
+        revision: { type: integer }
+        name: { type: string }
+        exercises: { type: array, items: { $ref: '#/components/schemas/TrainingPlanExercise' } }
+        source: { type: string, enum: [user,ai] }
+        created_at: { type: string, format: date-time }

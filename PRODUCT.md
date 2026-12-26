@@ -124,6 +124,17 @@ defined in [DOMAIN_MODEL.md](DOMAIN_MODEL.md), implementation sequenced in
   Recuerdos-authored plans only; Recuerdos never dispatches workouts
   to the machine. The Option A/B transport calculus is unchanged by
   planning (discovery §7.4).
+
+  **M13 implementation status (ADR 0021):** M13 implements an owner-private
+  Speediance cloud account link,
+  bounded history synchronization, normalized workout history/details,
+  online-only annotations/preferences, Recuerdos-owned plan revisions,
+  and separately confirmed create-only publication of future templates.
+  This is not deployed or validated against a live Speediance/Gym Monster 2
+  account; V2′ session non-displacement and the other owner-supervised
+  compatibility checks remain production-use gates. The implementation does
+  not communicate with a physical machine, edit/delete existing cloud
+  templates, or provide a live AI assistant.
 - Health domain (near-term priority, initially weight tracking and
   body composition; distinct from Training; private by default): a
   native Recuerdos Health domain owns permanent body-composition

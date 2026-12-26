@@ -1,16 +1,18 @@
 # System architecture
 
-> **Status note (M4, 2026-12-12):** the full specification set now lives in
+> **Status note (M4, updated M13):** the full specification set now lives in
 > `PRODUCT.md`, `DOMAIN_MODEL.md`, `SECURITY_AND_PRIVACY.md`,
 > `AUTHENTICATION_AND_SESSIONS.md`, `API_CONTRACT.md`, `OFFLINE_AND_SYNC.md`,
 > `AI_ARCHITECTURE.md`, `INTEGRATIONS.md`, `DATA_GOVERNANCE.md`,
 > `DEPLOYMENT_AND_OPERATIONS.md`, `DESIGN.md`, `TESTING_STRATEGY.md`,
 > `ROADMAP.md`, `REFERENCES.md`, and `DECISIONS.md` (index of ADRs
-> 0001–0008). This file remains the system-shape overview; where a detail
+> 0001–0021). This file remains the system-shape overview; where a detail
 > here and a specification document disagree, fix the discrepancy and
-> record it in `docs/SPECIFICATION_REVIEW.md`. Nothing below labelled
-> future/proposed is implemented yet — see `API_CONTRACT.md` §2 for the
-> exact implemented surface.
+> record it in `docs/SPECIFICATION_REVIEW.md`. M13 adds a not-deployed
+> Training implementation: owner-private Speediance cloud
+> history/plans and separately confirmed create-only publishing (ADR 0021).
+> No live account or Gym Monster 2 validation has been performed. See
+> `API_CONTRACT.md` §2 for the exact implemented surface and limitations.
 
 ## 1. Architectural style
 
@@ -113,7 +115,7 @@ This is a conceptual organization. Do not create empty packages for every future
 | Users, households, memberships | Go server / SQLite | Minimal session-derived client state |
 | Finance accounts and entries | Go server / SQLite | Authorized scoped TanStack DB collections |
 | Pending finance mutations | Server after acceptance | TanStack offline outbox in IndexedDB until acknowledged |
-| Workout records | Go server — canonical system of record after ingestion from any provider (GMVoice conditional, ADR 0012 D1/D5) | Authorized owner-scoped collections (bounded summaries; OFFLINE_AND_SYNC §12) |
+| Workout records | Go server — canonical system of record after ingestion from the selected Speediance CLI cloud provider (ADR 0012 + 0021); GM2 account/session behavior remains unverified | Authorized owner-scoped persisted summaries/plans; details fetched on demand; no offline write outbox (OFFLINE_AND_SYNC §12) |
 | Health observations (body-composition events/values/snapshots) | Go server / SQLite — canonical system of record after ingestion from the native iOS acquisition app (ADR 0013 D1/D5 as reconciled M10.1.1: composition values are frozen client-calculated outputs, never server-recalculated; direct monolith ingestion, no gateway, no raw archive) | Authorized owner-scoped collections, bounded working set (OFFLINE_AND_SYNC §13); no PWA writes in v1 |
 | Model configuration | Server-side settings plus explicit client choice | No secrets in browser storage |
 | AI model weights in browser | User device/browser | Browser-managed model cache if enabled |

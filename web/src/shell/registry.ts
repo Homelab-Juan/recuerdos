@@ -5,6 +5,7 @@ import {
   ChartLine,
   Gear,
   ListChecks,
+  Barbell,
   SquaresFour,
   Wallet,
   type IconProps,
@@ -18,7 +19,7 @@ import type { CopyKey } from '../copy/en';
  * dictionary keys (D3), never raw strings. Routes are param-free:
  * detail views open as sheets.
  */
-export type DomainKey = 'finance' | 'health';
+export type DomainKey = 'finance' | 'health' | 'training';
 
 export type NavIcon = ComponentType<IconProps>;
 
@@ -89,6 +90,17 @@ export const DOMAINS: DomainDef[] = [
         icon: ListChecks,
       },
       { key: 'settings', route: '/health/settings', labelKey: 'nav.healthSettings', icon: Gear },
+    ],
+  },
+  {
+    key: 'training',
+    labelKey: 'nav.training',
+    accentVar: '--rz-accent',
+    sections: [
+      { key: 'summary', route: '/training/summary', labelKey: 'nav.summary', icon: SquaresFour },
+      { key: 'workouts', route: '/training/workouts', labelKey: 'nav.workouts', icon: Barbell },
+      { key: 'plans', route: '/training/plans', labelKey: 'nav.plans', icon: CalendarCheck },
+      { key: 'settings', route: '/training/settings', labelKey: 'nav.trainingSettings', icon: Gear },
     ],
   },
 ];

@@ -16,6 +16,11 @@
   a closing/payment date reconciles on its next execution; while
   offline, cached statements stay readable and no statement write
   is claimed durable. See ADR 0017. This
+  **M13 Training note:** principal-scoped OPFS collections now cache up to
+  200 workout summaries and owner plans; refresh metadata is principal-scoped.
+  These are read mirrors only. Plan, annotation, preference, sync, and publish
+  operations are online-only and no Training outbox is registered. Real
+  Speediance authentication and GM2 behavior remain unverified (ADR 0021).
   document separates **verified PoC findings** (§2, evidence:
   [docs/poc/slice2-tanstack-report.md](docs/poc/slice2-tanstack-report.md))
   from the **intended production contract** (§§3–9). Nothing PoC-observed
@@ -304,44 +309,33 @@ runbook ([docs/poc/ios-finance-validation-runbook.md](docs/poc/ios-finance-valid
 is **NOT RUN — owner verification required**; M5's PoC PASS does not
 cover finance edit/void/transfer on iOS.
 
-## 12. Training offline posture (proposed, ADR 0012 D6 — no implementation yet)
+## 12. Training offline posture (implemented read mirror; ADR 0012 D6, ADR 0021)
 
-Training v1 is **read-mostly offline**, staged like finance M7
-(ADR 0009 D7) was. The finance outbox, its mutation-function names,
-registry key (`financeTransactions`), fingerprints and logout counting
-are **not reused unchanged** for training; only ADR 0011's patterns
-transfer (principal-scoped namespaces from the server session, bounded
-working sets, truthful states, stable pinned names).
+Training uses the finance offline **patterns**, not its outbox implementation:
+principal-scoped namespaces, persisted bounded reads, truthful stale state,
+and stable collection IDs. It does not register Training mutations with the
+finance executor or any other outbox.
 
-- **Reads:** principal-scoped persisted collections of **session
-  summaries** (bounded working set; sizing — count and
-  detail-fetch-on-demand vs denormalized nested — is U-36, built on
-  payload-size evidence; the finance 200-transaction bound does not
-  transfer). Offline summaries render the last synchronized rows
-  labelled stale; overview aggregates offline are the last successful
-  **server** values with sync timestamp, never computed from the cached
-  subset (§4 rule). Session detail is fetched on demand (online) in v1.
-  Absence from the cached working set is never presented as
-  non-existence, and never as a deletion (§6: client absence carries no
-  tombstone authority — server covered windows do, ADR 0012 D4).
-- **Writes:** feedback is **online-only in v1**; no training mutation is
-  registered with any outbox, and the UI must not imply offline
-  durability for feedback or manual entry. Manual workout creation is
-  excluded from Training v1 (ADR 0012 D6). If a later milestone adds
-  offline feedback, it requires its own amendment: new stable
-  mutation-function names + registry key (renames orphan outbox
-  entries, §4), own idempotency operations + retention decision,
-  logout-with-pending (§7) counting **both** queues, conflict rules,
-  and the full offline test list (restart, response-drop, multi-tab,
-  stale edit, queue replay, principal isolation).
-- **Names/resync:** training collection IDs and namespaces are new
-  pinned names (`recuerdos-training-…`, via the §10 scoped-name
-  machinery incl. the ≤56-char OPFS limit), principal-scoped from day
-  one. A server `derivation_version` bump is a defined resync trigger
-  for persisted derived values; §2's verified PoC limits (leader-local
-  pending state, settled-follower refetch contract) apply unchanged in
-  kind. No training offline claim exceeds the ADR 0011 D10 evidence
-  boundary (finance iPhone runbook NOT RUN).
+- **Reads:** the current PWA persists up to 200 owner-scoped workout summaries
+  and owner plans in OPFS SQLite through TanStack Query Collections. It persists
+  a last-successful-server-refresh timestamp per principal. Offline summaries
+  and plans are explicitly labelled cached/stale. Session detail is fetched
+  from the server on demand; if offline, the UI does not claim that detail is
+  available. Absence from the bounded cache is never presented as non-existence
+  or deletion. U-36 remains open: 200 is the current implementation bound, not
+  a measured final sizing decision, and no subset-derived aggregate is used.
+- **Writes:** annotations, plan create/edit/delete, preferences, Speediance
+  sync, connection changes, preview, and publication all require a connection.
+  Unsaved editor text is tab-local and is not described as durable. No feedback
+  or plan write is queued offline; the finance outbox is not reused.
+- **Names/resync:** collection IDs are pinned in
+  `web/src/training/store.ts` (`recuerdos-training-workouts-v1`,
+  `recuerdos-training-plans-v1`) with schema version 1 and principal-scoped
+  query/database/coordinator namespaces. A stored-row shape change requires a
+  schema version bump. Refresh events on reconnect/visibility follow the
+  production pattern; settled-follower and eviction behavior remains subject
+  to the desktop/iOS evidence limits in §2/§10. No Training iPhone test has
+  been run.
 
 ## 13. Health offline posture (proposed, ADR 0013 D6 — no implementation yet)
 

@@ -49,7 +49,7 @@ function toMatch(
 /**
  * Pure resolution: pathname → invite sentinel or registry match,
  * applying the redirect map (`/` → last-used domain summary via the
- * offline hint, else finance summary; `/finance`|`/health` → their
+ * offline hint, else finance summary; `/finance`|`/health`|`/training` → their
  * summary; unknown → finance summary).
  */
 export function resolvePathname(
@@ -66,6 +66,9 @@ export function resolvePathname(
   }
   if (path === '/health') {
     return { kind: 'match', match: toMatch(summaryRoute('health'), '/health') };
+  }
+  if (path === '/training') {
+    return { kind: 'match', match: toMatch(summaryRoute('training'), '/training') };
   }
   if (matchSection(path)) return { kind: 'match', match: toMatch(path) };
   return { kind: 'match', match: toMatch(summaryRoute('finance'), path) };

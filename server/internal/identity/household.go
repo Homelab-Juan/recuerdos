@@ -401,7 +401,13 @@ func (s *Service) RevokeMember(ctx context.Context, p *Principal, membershipID, 
 	}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if s.OnMembershipRevoked != nil {
+		return s.OnMembershipRevoked(ctx, targetUserID, p.HouseholdID)
+	}
+	return nil
 }
 
 // --- Password recovery (owner-issued, single-use) ---

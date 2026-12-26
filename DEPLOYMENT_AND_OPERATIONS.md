@@ -145,6 +145,21 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
 - `DATA_DIR` unset ⇒ ephemeral in-memory database (dev/tests only, loud
   startup warning; accounts/sessions do not survive restart). Production
   manifests must set it.
+- **Training / Speediance (M13, implemented but not deployed):** the service
+  and routes are disabled when `DATA_DIR` is unset.
+  The container defaults to `/usr/local/bin/recuerdos-provision`,
+  `/usr/local/bin/speediance-sync`, and `/usr/local/bin/recuerdos-publish`;
+  deployments may override them with `SPEEDIANCE_PROVISION_BIN`,
+  `SPEEDIANCE_SYNC_BIN`, and `SPEEDIANCE_PUBLISH_BIN` (absolute paths only).
+  `SPEEDIANCE_SYNC_INTERVAL` defaults to `6h`; a newly connected account is
+  queued for an immediate read-only initial backfill. Tokens live outside
+  SQLite at `DATA_DIR/secrets/speediance/<connection-id>/token.json` with
+  restrictive directory/file permissions; passwords are never retained.
+  Litestream currently replicates SQLite, not these token files. Include the
+  secret subtree in a separately protected backup/restore plan or require an
+  explicit owner reconnect after restoring the database. No real account may
+  be connected before the owner-supervised GM2/V2′ checks in ADR 0021 pass;
+  authentication and session-slot behavior remain unverified.
 
 ## 7. Upgrade and rollback
 

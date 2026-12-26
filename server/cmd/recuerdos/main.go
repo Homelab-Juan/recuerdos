@@ -23,6 +23,7 @@ import (
 	"recuerdos/internal/platform"
 	"recuerdos/internal/pocnotes"
 	"recuerdos/internal/static"
+	"recuerdos/internal/training"
 )
 
 func main() {
@@ -45,9 +46,11 @@ func main() {
 
 // appConfig is the process configuration parsed from the environment.
 type appConfig struct {
-	Port     string
-	DataDir  string
-	Identity identity.Config
+	Port                 string
+	DataDir              string
+	Identity             identity.Config
+	TrainingBinaries     training.Binaries
+	TrainingSyncInterval time.Duration
 }
 
 // parseConfig builds and validates the process config from the
@@ -135,7 +138,26 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	return &appConfig{Port: port, DataDir: get("DATA_DIR"), Identity: cfg}, nil
+	pathOr := func(key, fallback string) string {
+		v := strings.TrimSpace(get(key))
+		if v == "" {
+			return fallback
+		}
+		return v
+	}
+	trainingInterval, err := getDur("SPEEDIANCE_SYNC_INTERVAL", 6*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	return &appConfig{
+		Port: port, DataDir: get("DATA_DIR"), Identity: cfg,
+		TrainingBinaries: training.Binaries{
+			Provision: pathOr("SPEEDIANCE_PROVISION_BIN", "/usr/local/bin/recuerdos-provision"),
+			Sync:      pathOr("SPEEDIANCE_SYNC_BIN", "/usr/local/bin/speediance-sync"),
+			Publish:   pathOr("SPEEDIANCE_PUBLISH_BIN", "/usr/local/bin/recuerdos-publish"),
+		},
+		TrainingSyncInterval: trainingInterval,
+	}, nil
 }
 
 func run() error {
@@ -206,6 +228,20 @@ func run() error {
 		Identity:     idSvc,
 	}
 
+	var trainingSvc *training.Service
+	var trainingHandler *training.Handler
+	if cfg.DataDir != "" {
+		trainingSvc, err = training.NewService(db, &training.TokenStore{Dir: filepath.Join(cfg.DataDir, "secrets")}, cfg.TrainingBinaries)
+		if err != nil {
+			return err
+		}
+		trainingSvc.Logger = logger
+		idSvc.OnMembershipRevoked = trainingSvc.RevokeOwner
+		trainingHandler = &training.Handler{Service: trainingSvc, Identity: idSvc}
+	} else {
+		logger.Warn("DATA_DIR unset: Speediance connection and Training persistence disabled")
+	}
+
 	var pocStore pocnotes.Store = pocnotes.NewMemoryStore()
 	if cfg.DataDir != "" {
 		pocStore = pocnotes.NewSQLiteStore(db)
@@ -221,6 +257,7 @@ func run() error {
 		Identity:   idSvc,
 		Finance:    finSvc,
 		Health:     healthHandler,
+		Training:   trainingHandler,
 	}
 
 	httpServer := &http.Server{
@@ -231,6 +268,9 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if trainingSvc != nil {
+		trainingSvc.StartBackground(ctx, cfg.TrainingSyncInterval, logger)
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

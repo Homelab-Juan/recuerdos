@@ -1,0 +1,965 @@
+package training
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Service owns the owner-scoped training domain and the Speediance boundary.
+type Service struct {
+	DB       *sql.DB
+	Secrets  *TokenStore
+	Binaries Binaries
+	Logger   *slog.Logger
+	Now      func() time.Time
+	Run      func(context.Context, string, []string, []string, []byte, time.Duration) (runResult, error)
+
+	mu                sync.Mutex
+	planMu            sync.Mutex
+	provisionMu       sync.Mutex
+	provisionAttempts map[string][]time.Time
+	backgroundMu      sync.RWMutex
+	backgroundCtx     context.Context
+}
+
+func NewService(db *sql.DB, secrets *TokenStore, bins Binaries) (*Service, error) {
+	if db == nil || secrets == nil {
+		return nil, fmt.Errorf("%w: database and secret store required", ErrValidation)
+	}
+	if err := bins.validate(); err != nil {
+		return nil, err
+	}
+	return &Service{DB: db, Secrets: secrets, Binaries: bins, Now: time.Now, provisionAttempts: map[string][]time.Time{}}, nil
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s *Service) run(ctx context.Context, binary string, args, env []string, stdin []byte, timeout time.Duration) (runResult, error) {
+	if s.Run != nil {
+		return s.Run(ctx, binary, args, env, stdin, timeout)
+	}
+	return run(ctx, binary, args, env, stdin, timeout)
+}
+
+func (s *Service) allowProvision(userID string) bool {
+	now := s.now()
+	s.provisionMu.Lock()
+	defer s.provisionMu.Unlock()
+	cutoff := now.Add(-15 * time.Minute)
+	old := s.provisionAttempts[userID]
+	kept := old[:0]
+	for _, attempt := range old {
+		if attempt.After(cutoff) {
+			kept = append(kept, attempt)
+		}
+	}
+	if len(kept) >= 5 {
+		s.provisionAttempts[userID] = kept
+		return false
+	}
+	s.provisionAttempts[userID] = append(kept, now)
+	return true
+}
+
+func (s *Service) scheduleSync(p Principal, days int) {
+	s.backgroundMu.RLock()
+	ctx := s.backgroundCtx
+	s.backgroundMu.RUnlock()
+	if ctx == nil {
+		return
+	}
+	go func() {
+		if _, err := s.Sync(ctx, p, days); err != nil && s.Logger != nil {
+			s.Logger.Warn("initial training sync failed", "error_class", errorClass(err))
+		}
+	}()
+}
+
+func newID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	raw := hex.EncodeToString(b)
+	return raw[:8] + "-" + raw[8:12] + "-" + raw[12:16] + "-" + raw[16:20] + "-" + raw[20:]
+}
+
+func fmtTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+type auditExec interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func auditWith(ctx context.Context, ex auditExec, actor, household, event string, at time.Time) error {
+	_, err := ex.ExecContext(ctx, `
+		INSERT INTO audit_events (id,event_type,actor_user_id,subject_user_id,household_id,details,created_at)
+		VALUES (?,?,?,?,?,'{}',?)`, newID(), event, actor, actor, household, fmtTime(at))
+	return err
+}
+
+func (s *Service) audit(ctx context.Context, actor, household, event string) error {
+	return auditWith(ctx, s.DB, actor, household, event, s.now())
+}
+
+func parseTime(raw string) *time.Time {
+	if raw == "" {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Service) activeConnection(ctx context.Context, p Principal) (*Connection, error) {
+	var c Connection
+	var lastSync sql.NullString
+	var lastError sql.NullString
+	var created string
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT c.id, c.region, c.device_type, c.external_user_id, c.state, c.sync_state, c.last_sync_at, c.last_error_class, c.created_at
+		FROM training_connections c
+		JOIN household_memberships m ON m.user_id=c.owner_user_id AND m.household_id=c.household_id AND m.state='active'
+		JOIN users u ON u.id=c.owner_user_id AND u.state='active'
+		WHERE c.household_id = ? AND c.owner_user_id = ? AND c.state = 'active'`,
+		p.HouseholdID, p.UserID).
+		Scan(&c.ID, &c.Region, &c.DeviceType, &c.ExternalUserID, &c.State, &c.SyncState, &lastSync, &lastError, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if (c.Region != "Global" && c.Region != "EU") || c.DeviceType < 1 || c.DeviceType > 99 {
+		return nil, fmt.Errorf("%w: stored Speediance region or device type is invalid", ErrValidation)
+	}
+	if lastSync.Valid {
+		c.LastSyncAt = parseTime(lastSync.String)
+	}
+	if lastError.Valid {
+		c.LastErrorClass = lastError.String
+	}
+	if t := parseTime(created); t != nil {
+		c.CreatedAt = *t
+	}
+	return &c, nil
+}
+
+// RevokeOwner is called synchronously after a household membership revocation.
+// It makes the connection unusable first, then deletes the protected token.
+func (s *Service) RevokeOwner(ctx context.Context, userID, householdID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id FROM training_connections WHERE household_id=? AND owner_user_id=?`, householdID, userID)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	_ = rows.Close()
+	if _, err := s.DB.ExecContext(ctx, `
+		UPDATE training_connections SET state='disconnected',sync_state='idle',last_error_class='revoked',updated_at=?
+		WHERE household_id=? AND owner_user_id=? AND state='active'`, fmtTime(s.now()), householdID, userID); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.Secrets.Delete(id); err != nil {
+			return err
+		}
+	}
+	return auditWith(ctx, s.DB, userID, householdID, "training.speediance.membership_revoked", s.now())
+}
+
+// Connect authenticates once via the capability-restricted provisioning binary,
+// stores only the resulting token, and binds external_user_id to this owner.
+// Email/password never leave this process and are never logged or persisted.
+func (s *Service) Connect(ctx context.Context, p Principal, email, password, region string, deviceType int) (*Connection, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p.UserID == "" || p.HouseholdID == "" {
+		return nil, fmt.Errorf("%w: resolved principal required", ErrValidation)
+	}
+	email = strings.TrimSpace(email)
+	if email == "" || len(email) > 254 || !strings.Contains(email, "@") ||
+		password == "" || len(password) > 256 || (region != "Global" && region != "EU") || deviceType < 1 || deviceType > 99 {
+		return nil, fmt.Errorf("%w: email, password, exact region and valid cloud device type are required", ErrValidation)
+	}
+	if !s.allowProvision(p.UserID) {
+		return nil, ErrProvisionLimited
+	}
+	req, err := json.Marshal(map[string]string{
+		"email": email, "password": password, "region": region,
+	})
+	password = ""
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		for i := range req {
+			req[i] = 0
+		}
+	}()
+	controlled, err := os.MkdirTemp("", "speediance-env-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(controlled) }()
+	env := strictEnv("", "", "", controlled)
+	res, err := s.run(ctx, s.Binaries.Provision, nil, env, req, defaultCommandTimeout)
+	if err != nil {
+		return nil, err
+	}
+	if codeErr := classifyExit(res.Code); codeErr != nil {
+		return nil, codeErr
+	}
+	var provisioned struct {
+		Token  string `json:"token"`
+		UserID string `json:"user_id"`
+		Region string `json:"region"`
+	}
+	if err := json.Unmarshal(res.Stdout, &provisioned); err != nil ||
+		provisioned.Token == "" || provisioned.UserID == "" {
+		return nil, fmt.Errorf("%w: incomplete provisioning response", ErrAPI)
+	}
+	if provisioned.Region != region {
+		return nil, fmt.Errorf("%w: provisioning region mismatch", ErrValidation)
+	}
+
+	// One Speediance account belongs to at most one active Recuerdos owner.
+	var other int
+	if err := s.DB.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM training_connections
+		WHERE external_user_id = ? AND state = 'active'
+		  AND NOT (household_id = ? AND owner_user_id = ?)`,
+		provisioned.UserID, p.HouseholdID, p.UserID).Scan(&other); err != nil {
+		return nil, err
+	}
+	if other > 0 {
+		return nil, fmt.Errorf("%w: external account already linked", ErrConflict)
+	}
+
+	old, err := s.activeConnection(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if old != nil && old.ExternalUserID == provisioned.UserID {
+		if err := s.Secrets.Put(old.ID, Token{Token: provisioned.Token, UserID: provisioned.UserID}); err != nil {
+			return nil, err
+		}
+		now := fmtTime(s.now())
+		if _, err := s.DB.ExecContext(ctx, `
+			UPDATE training_connections SET region=?, device_type=?, sync_state='idle', last_error_class=NULL, updated_at=?
+			WHERE id=? AND household_id=? AND owner_user_id=? AND state='active'`,
+			region, deviceType, now, old.ID, p.HouseholdID, p.UserID); err != nil {
+			return nil, err
+		}
+		old.Region = region
+		old.DeviceType = deviceType
+		old.SyncState = "idle"
+		old.LastErrorClass = ""
+		old.LastSyncAt = nil
+		if err := s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.reconnect"); err != nil {
+			return nil, err
+		}
+		s.scheduleSync(p, 3650)
+		return old, nil
+	}
+	id := newID()
+	if err := s.Secrets.Put(id, Token{Token: provisioned.Token, UserID: provisioned.UserID}); err != nil {
+		return nil, err
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = s.Secrets.Delete(id)
+		}
+	}()
+
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := fmtTime(s.now())
+	if old != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE training_connections SET state='disconnected', updated_at=? WHERE id=?`,
+			now, old.ID); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO training_connections
+			(id, household_id, owner_user_id, region, device_type, external_user_id, state, sync_state, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 'active', 'idle', ?, ?)`,
+		id, p.HouseholdID, p.UserID, region, deviceType, provisioned.UserID, now, now); err != nil {
+		return nil, err
+	}
+	if err := auditWith(ctx, tx, p.UserID, p.HouseholdID, "training.speediance.connect", s.now()); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if old != nil {
+		_ = s.Secrets.Delete(old.ID)
+	}
+	cleanup = false
+	s.scheduleSync(p, 3650)
+	return &Connection{
+		ID: id, Region: region, DeviceType: deviceType, ExternalUserID: provisioned.UserID,
+		State: "active", SyncState: "idle", CreatedAt: s.now(),
+	}, nil
+}
+
+// Disconnect stops sync and deletes the protected token while retaining
+// imported canonical history under its owner (ADR 0012 D3).
+func (s *Service) Disconnect(ctx context.Context, p Principal) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.activeConnection(ctx, p)
+	if err != nil || c == nil {
+		return err
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE training_connections SET state='disconnected', sync_state='idle', last_error_class=NULL, updated_at=?
+		WHERE id=? AND household_id=? AND owner_user_id=?`,
+		fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	if err := auditWith(ctx, tx, p.UserID, p.HouseholdID, "training.speediance.disconnect", s.now()); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.Secrets.Delete(c.ID)
+}
+
+func (s *Service) Status(ctx context.Context, p Principal) (Status, error) {
+	c, err := s.activeConnection(ctx, p)
+	if err != nil {
+		return Status{}, err
+	}
+	st := Status{SyncState: "idle"}
+	if c == nil {
+		return st, nil
+	}
+	st.Connected = true
+	st.Connection = c
+	st.LastSyncAt = c.LastSyncAt
+	st.SyncState = c.SyncState
+	if c.SyncState == "auth_expired" {
+		st.RequiresAction = "reconnect"
+	}
+	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM training_sessions WHERE household_id=? AND owner_user_id=?`,
+		p.HouseholdID, p.UserID).Scan(&st.SessionCount)
+	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM training_covered_windows WHERE connection_id=?`, c.ID).Scan(&st.CoveredWindows)
+	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM training_plans WHERE household_id=? AND owner_user_id=?`,
+		p.HouseholdID, p.UserID).Scan(&st.PlanCount)
+	_ = s.DB.QueryRowContext(ctx, `SELECT last_fetched,last_imported,last_updated,last_failed FROM training_connections WHERE id=? AND household_id=? AND owner_user_id=?`,
+		c.ID, p.HouseholdID, p.UserID).Scan(&st.LastFetched, &st.LastImported, &st.LastUpdated, &st.LastFailed)
+	return st, nil
+}
+
+func (s *Service) CoverageWindows(ctx context.Context, p Principal) ([]CoveredWindow, error) {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT w.start_date,w.end_date FROM training_covered_windows w
+		JOIN training_connections c ON c.id=w.connection_id
+		WHERE c.household_id=? AND c.owner_user_id=?
+		ORDER BY w.start_date,w.end_date`, p.HouseholdID, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []CoveredWindow
+	for rows.Next() {
+		var w CoveredWindow
+		if err := rows.Scan(&w.From, &w.To); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) UnreadableSessionCount(ctx context.Context, p Principal) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM training_sessions WHERE household_id=? AND owner_user_id=? AND detail_disposition='unreadable'`, p.HouseholdID, p.UserID).Scan(&n)
+	return n, err
+}
+
+type cliSummary struct {
+	TrainingID     json.Number `json:"trainingId"`
+	ID             json.Number `json:"id"`
+	Title          string      `json:"title"`
+	CourseTypeStr  string      `json:"courseTypeStr"`
+	CategoryName   string      `json:"courseCategoryName"`
+	StartTimestamp json.Number `json:"startTimestamp"`
+	EndTimestamp   json.Number `json:"endTimestamp"`
+	TrainingTime   json.Number `json:"trainingTime"`
+	Calories       json.Number `json:"calorie"`
+	Volume         json.Number `json:"totalCapacity"`
+	SessionType    json.Number `json:"type"`
+}
+
+func (s *Service) Library(ctx context.Context, p Principal) ([]LibraryExercise, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.activeConnection(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		return nil, ErrNotConnected
+	}
+	tok, err := s.Secrets.Get(c.ID)
+	if err != nil || tok.UserID != c.ExternalUserID {
+		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		return nil, ErrAuthExpired
+	}
+	controlled, err := os.MkdirTemp("", "speediance-library-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(controlled) }()
+	tokenPath := filepath.Join(controlled, "token.json")
+	if err := (&TokenStore{}).putAt(tokenPath, tok); err != nil {
+		return nil, err
+	}
+	env := strictEnv(tokenPath, c.Region, strconv.Itoa(c.DeviceType), controlled)
+	res, err := s.run(ctx, s.Binaries.Sync, []string{"library", "--json", "--out", filepath.Join(controlled, "library.json")}, env, nil, timeoutExtended)
+	if err != nil {
+		return nil, err
+	}
+	if codeErr := classifyExit(res.Code); codeErr != nil {
+		if errors.Is(codeErr, ErrAuthExpired) {
+			_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		}
+		return nil, codeErr
+	}
+	var rows []LibraryExercise
+	if err := json.Unmarshal(res.Stdout, &rows); err != nil {
+		return nil, fmt.Errorf("%w: malformed library response", ErrAPI)
+	}
+	return rows, nil
+}
+
+// Sync performs a bounded, idempotent, covered-window import for the owner's
+// active connection. A failed or incomplete call never records coverage.
+func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, error) {
+	if days < 1 {
+		days = 7
+	}
+	if days > 3650 {
+		days = 3650
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	c, err := s.activeConnection(ctx, p)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	if c == nil {
+		return SyncResult{}, ErrNotConnected
+	}
+	tok, err := s.Secrets.Get(c.ID)
+	if err != nil {
+		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.auth_parked")
+		return SyncResult{}, ErrAuthExpired
+	}
+	if tok.UserID != c.ExternalUserID {
+		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "identity_mismatch")
+		_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.auth_parked")
+		return SyncResult{}, ErrAuthExpired
+	}
+	if c.LastSyncAt != nil && s.now().Sub(*c.LastSyncAt) < time.Minute {
+		return SyncResult{}, ErrSyncBusy
+	}
+	leaseUntil := s.now().Add(15 * time.Minute)
+	lease, err := s.DB.ExecContext(ctx, `
+		UPDATE training_connections SET sync_state='running',sync_lease_until=?,last_error_class=NULL,last_attempt_at=?,last_fetched=0,last_imported=0,last_updated=0,updated_at=?
+		WHERE id=? AND household_id=? AND owner_user_id=? AND state='active'
+		AND (sync_state!='running' OR sync_lease_until IS NULL OR sync_lease_until < ?)`,
+		fmtTime(leaseUntil), fmtTime(s.now()), fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID, fmtTime(s.now()))
+	if err != nil {
+		return SyncResult{}, err
+	}
+	leaseCount, _ := lease.RowsAffected()
+	if leaseCount != 1 {
+		return SyncResult{}, ErrSyncBusy
+	}
+	completed := false
+	defer func() {
+		if !completed {
+			_, _ = s.DB.ExecContext(context.Background(), `
+			UPDATE training_connections SET sync_state='failed',sync_lease_until=NULL,last_error_class='internal',updated_at=?
+				WHERE id=? AND household_id=? AND owner_user_id=? AND sync_state='running'`,
+				fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID)
+		}
+	}()
+
+	out := SyncResult{Status: "idle"}
+	now := s.now()
+	start := now.AddDate(0, 0, -days+1).Format(time.DateOnly)
+	end := now.Format(time.DateOnly)
+	out.CoveredFrom, out.CoveredTo = start, end
+	controlled, err := os.MkdirTemp("", "speediance-env-*")
+	if err != nil {
+		return SyncResult{}, err
+	}
+	defer func() { _ = os.RemoveAll(controlled) }()
+	tokenPath := filepath.Join(controlled, "token.json")
+	if err := (&TokenStore{}).putAt(tokenPath, tok); err != nil {
+		return SyncResult{}, err
+	}
+	env := strictEnv(tokenPath, c.Region, strconv.Itoa(c.DeviceType), controlled)
+	windows, err := monthlyWindows(start, end)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	for _, window := range windows {
+		if err := s.renewLease(ctx, c.ID, p); err != nil {
+			return out, err
+		}
+		listArgs := []string{"workouts", "--from", window[0], "--to", window[1], "--provider-raw", "--json"}
+		res, err := s.run(ctx, s.Binaries.Sync, listArgs, env, nil, timeoutExtended)
+		if err != nil {
+			_ = s.setSyncState(ctx, c.ID, p, "failed", "internal")
+			return out, err
+		}
+		if codeErr := classifyExit(res.Code); codeErr != nil {
+			state, class := "failed", "api"
+			if errors.Is(codeErr, ErrAuthExpired) {
+				state, class = "auth_expired", "auth"
+				_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.auth_parked")
+			}
+			_ = s.setSyncState(ctx, c.ID, p, state, class)
+			return out, codeErr
+		}
+		var rawRows []json.RawMessage
+		if err := json.Unmarshal(res.Stdout, &rawRows); err != nil {
+			_ = s.setSyncState(ctx, c.ID, p, "failed", "api")
+			return out, fmt.Errorf("%w: malformed list response", ErrAPI)
+		}
+		if len(rawRows) > 5000 {
+			_ = s.setSyncState(ctx, c.ID, p, "failed", "oversized")
+			return out, fmt.Errorf("%w: window exceeds import safety cap", ErrAPI)
+		}
+		fetched, imported, updated, replayed, details := 0, 0, 0, 0, 0
+		for _, rawRow := range rawRows {
+			var row cliSummary
+			if err := json.Unmarshal(rawRow, &row); err != nil {
+				_ = s.setSyncState(ctx, c.ID, p, "failed", "contract")
+				return out, fmt.Errorf("%w: malformed list row", ErrAPI)
+			}
+			externalID := parseNumber(row.TrainingID)
+			if externalID == 0 {
+				externalID = parseNumber(row.ID)
+			}
+			if externalID <= 0 {
+				_ = s.setSyncState(ctx, c.ID, p, "failed", "contract")
+				return out, fmt.Errorf("%w: list row missing provider id", ErrAPI)
+			}
+			row.TrainingID = json.Number(strconv.FormatInt(externalID, 10))
+			listHash := sha256Hex(rawRow)
+			inserted, changed, err := s.upsertSession(ctx, p, c.ID, row, listHash, rawRow)
+			if err != nil {
+				_ = s.setSyncState(ctx, c.ID, p, "failed", "api")
+				return out, err
+			}
+			fetched++
+			if inserted {
+				imported++
+			} else if changed {
+				updated++
+			} else {
+				replayed++
+			}
+			detailArgs := []string{"session", strconv.FormatInt(externalID, 10), "--json"}
+			if err := s.renewLease(ctx, c.ID, p); err != nil {
+				return out, err
+			}
+			dres, err := s.run(ctx, s.Binaries.Sync, detailArgs, env, nil, defaultCommandTimeout)
+			if err != nil {
+				_ = s.setSyncState(ctx, c.ID, p, "failed", "api")
+				return out, err
+			}
+			if codeErr := classifyExit(dres.Code); codeErr != nil {
+				state, class := "failed", "api"
+				if errors.Is(codeErr, ErrAuthExpired) {
+					state, class = "auth_expired", "auth"
+				}
+				_ = s.setSyncState(ctx, c.ID, p, state, class)
+				return out, codeErr
+			}
+			if err := s.storeDetail(ctx, p, c.ID, externalID, dres.Stdout); err != nil {
+				_ = s.setSyncState(ctx, c.ID, p, "failed", "api")
+				return out, err
+			}
+			details++
+		}
+		tx, err := s.DB.BeginTx(ctx, nil)
+		if err != nil {
+			return out, err
+		}
+		if _, err := tx.ExecContext(ctx, `
+		INSERT OR IGNORE INTO training_covered_windows (connection_id, start_date, end_date, created_at)
+		VALUES (?, ?, ?, ?)`, c.ID, window[0], window[1], fmtTime(s.now())); err != nil {
+			_ = tx.Rollback()
+			return out, err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE training_connections SET last_sync_at=?,last_fetched=?,last_imported=last_imported+?,last_updated=last_updated+?,sync_lease_until=?,updated_at=?
+			WHERE id=? AND household_id=? AND owner_user_id=?`,
+			fmtTime(s.now()), fetched, imported, updated, fmtTime(s.now().Add(15*time.Minute)), fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID); err != nil {
+			_ = tx.Rollback()
+			return out, err
+		}
+		if err := auditWith(ctx, tx, p.UserID, p.HouseholdID, "training.sync.window_complete", s.now()); err != nil {
+			_ = tx.Rollback()
+			return out, err
+		}
+		if err := tx.Commit(); err != nil {
+			return out, err
+		}
+		out.Imported += imported
+		out.Updated += updated
+		out.Replayed += replayed
+		out.Details += details
+		out.LastSyncAt = s.now()
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE training_connections SET sync_state='idle',last_error_class=NULL,sync_lease_until=NULL,last_fetched=?,last_imported=?,last_updated=?,last_failed=0,updated_at=? WHERE id=? AND household_id=? AND owner_user_id=?`,
+		out.Imported+out.Updated+out.Replayed, out.Imported, out.Updated, fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID); err != nil {
+		return out, err
+	}
+	completed = true
+	return out, nil
+}
+
+func monthlyWindows(start, end string) ([][2]string, error) {
+	from, err := time.Parse(time.DateOnly, start)
+	if err != nil {
+		return nil, err
+	}
+	through, err := time.Parse(time.DateOnly, end)
+	if err != nil {
+		return nil, err
+	}
+	if through.Before(from) {
+		return nil, fmt.Errorf("%w: invalid date range", ErrValidation)
+	}
+	var windows [][2]string
+	for !from.After(through) {
+		monthEnd := time.Date(from.Year(), from.Month()+1, 0, 0, 0, 0, 0, time.UTC)
+		if monthEnd.After(through) {
+			monthEnd = through
+		}
+		windows = append(windows, [2]string{from.Format(time.DateOnly), monthEnd.Format(time.DateOnly)})
+		from = monthEnd.AddDate(0, 0, 1)
+	}
+	return windows, nil
+}
+
+func (s *Service) renewLease(ctx context.Context, connID string, p Principal) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE training_connections SET sync_lease_until=?,updated_at=? WHERE id=? AND household_id=? AND owner_user_id=? AND state='active' AND sync_state='running'`,
+		fmtTime(s.now().Add(15*time.Minute)), fmtTime(s.now()), connID, p.HouseholdID, p.UserID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrSyncBusy
+	}
+	return nil
+}
+
+func (s *Service) setSyncState(ctx context.Context, connID string, p Principal, state, class string) error {
+	_, err := s.DB.ExecContext(ctx, `
+		UPDATE training_connections SET sync_state=?,last_error_class=?,sync_lease_until=CASE WHEN ?='running' THEN sync_lease_until ELSE NULL END,last_failed=CASE WHEN ? IN ('failed','auth_expired') THEN last_failed+1 ELSE last_failed END,updated_at=?
+		WHERE id=? AND household_id=? AND owner_user_id=? AND state='active'`,
+		state, nullStr(class), state, state, fmtTime(s.now()), connID, p.HouseholdID, p.UserID)
+	return err
+}
+
+func (s *Service) upsertSession(ctx context.Context, p Principal, connID string, row cliSummary, listHash string, listJSON []byte) (bool, bool, error) {
+	if !s.connectionOwnedAndActive(ctx, p, connID) {
+		return false, false, ErrNotConnected
+	}
+	extID := strconv.FormatInt(parseNumber(row.TrainingID), 10)
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return false, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var existingID, existingHash string
+	err = tx.QueryRowContext(ctx, `
+		SELECT id, raw_list_hash FROM training_sessions
+		WHERE household_id=? AND owner_user_id=? AND connection_id=? AND external_id=?`,
+		p.HouseholdID, p.UserID, connID, extID).Scan(&existingID, &existingHash)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, false, err
+	}
+	now := fmtTime(s.now())
+	if err == nil {
+		if existingHash != listHash {
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE training_sessions SET session_type=?, title=?, workout_type=?, kind=?, start_ts=?, end_ts=?,
+					duration_secs=?, calories=?, volume=?, local_date=NULL, raw_list_hash=?, detail_disposition='pending', updated_at=?
+				WHERE id=? AND household_id=? AND owner_user_id=?`,
+				int(parseNumber(row.SessionType)), row.Title, workoutType(row), kindForType(int(parseNumber(row.SessionType))),
+				epochSeconds(row.StartTimestamp), epochSeconds(row.EndTimestamp), parseNumber(row.TrainingTime),
+				parseNumber(row.Calories), volumeString(row.Volume), listHash, now,
+				existingID, p.HouseholdID, p.UserID); err != nil {
+				return false, false, err
+			}
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO training_raw_payloads (id,household_id,owner_user_id,session_id,kind,schema_version,sha256,payload,created_at)
+				VALUES (?,?,?,?,'list',1,?,?,?)
+				ON CONFLICT(session_id,kind) DO UPDATE SET sha256=excluded.sha256,payload=excluded.payload,created_at=excluded.created_at`,
+				newID(), p.HouseholdID, p.UserID, existingID, listHash, string(listJSON), now); err != nil {
+				return false, false, err
+			}
+			if err := tx.Commit(); err != nil {
+				return false, false, err
+			}
+			return false, true, nil
+		}
+		// Repair an archive row missing from an older interrupted import even
+		// when the normalized list hash already matches.
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO training_raw_payloads (id,household_id,owner_user_id,session_id,kind,schema_version,sha256,payload,created_at)
+			VALUES (?,?,?,?,'list',1,?,?,?)
+			ON CONFLICT(session_id,kind) DO NOTHING`,
+			newID(), p.HouseholdID, p.UserID, existingID, listHash, string(listJSON), now); err != nil {
+			return false, false, err
+		}
+		if err := tx.Commit(); err != nil {
+			return false, false, err
+		}
+		return false, false, nil
+	}
+	id := newID()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO training_sessions
+		(id, household_id, owner_user_id, connection_id, source_account_id, origin_system, acquired_via, contract_version, external_id, source_ref, session_type, kind, title, workout_type,
+		 start_ts, end_ts, duration_secs, calories, volume, local_date, raw_list_hash, detail_disposition, first_seen_at, updated_at)
+	VALUES (?, ?, ?, ?, ?, 'speediance', 'speediance_cli', 'speediance-cli/a4b5ed2f219f863145c590563d56765b6a052763', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'pending', ?, ?)`,
+		id, p.HouseholdID, p.UserID, connID, connID, extID, "speediance:"+extID, int(parseNumber(row.SessionType)),
+		kindForType(int(parseNumber(row.SessionType))), row.Title, workoutType(row),
+		epochSeconds(row.StartTimestamp), epochSeconds(row.EndTimestamp), parseNumber(row.TrainingTime),
+		parseNumber(row.Calories), volumeString(row.Volume), listHash, now, now); err != nil {
+		return false, false, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO training_raw_payloads (id, household_id, owner_user_id, session_id, kind, schema_version, sha256, payload, created_at)
+		VALUES (?, ?, ?, ?, 'list', 1, ?, ?, ?)`,
+		newID(), p.HouseholdID, p.UserID, id, listHash, string(listJSON), now); err != nil {
+		return false, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, false, err
+	}
+	return true, false, nil
+}
+
+func (s *Service) connectionOwnedAndActive(ctx context.Context, p Principal, connID string) bool {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM training_connections c
+		JOIN household_memberships m ON m.household_id=c.household_id AND m.user_id=c.owner_user_id AND m.state='active'
+	JOIN users u ON u.id=c.owner_user_id AND u.state='active'
+	WHERE c.id=? AND c.household_id=? AND c.owner_user_id=? AND c.state='active'`,
+		connID, p.HouseholdID, p.UserID).Scan(&n)
+	return err == nil && n == 1
+}
+
+func parseNumber(n json.Number) int64 {
+	if n == "" {
+		return 0
+	}
+	if i, err := n.Int64(); err == nil {
+		return i
+	}
+	if f, err := n.Float64(); err == nil {
+		return int64(f)
+	}
+	return 0
+}
+
+func epochSeconds(n json.Number) int64 {
+	value := parseNumber(n)
+	if value > 1_000_000_000_000 {
+		return value / 1000
+	}
+	return value
+}
+
+func volumeString(n json.Number) string {
+	if n == "" {
+		return "0.0"
+	}
+	return n.String()
+}
+
+func workoutType(row cliSummary) string {
+	if row.CourseTypeStr != "" {
+		return row.CourseTypeStr
+	}
+	return row.CategoryName
+}
+
+func kindForType(n int) string {
+	switch {
+	case n == 5:
+		return "program"
+	case n == 2 || n == 6:
+		return "course"
+	case n >= 1:
+		return "free"
+	default:
+		return ""
+	}
+}
+
+// StartBackground synchronizes all active connections on a fixed interval.
+func (s *Service) StartBackground(ctx context.Context, interval time.Duration, logger *slog.Logger) {
+	if interval <= 0 {
+		return
+	}
+	s.backgroundMu.Lock()
+	s.backgroundCtx = ctx
+	s.backgroundMu.Unlock()
+	go func() {
+		runCycle := func() {
+			rows, err := s.DB.QueryContext(ctx, `
+				SELECT c.household_id,c.owner_user_id,c.last_sync_at FROM training_connections c
+				JOIN household_memberships m ON m.user_id=c.owner_user_id AND m.household_id=c.household_id AND m.state='active'
+				JOIN users u ON u.id=c.owner_user_id AND u.state='active'
+				WHERE c.state='active' AND c.sync_state='idle'`)
+			if err != nil {
+				return
+			}
+			type pending struct {
+				principal Principal
+				initial   bool
+			}
+			var owners []pending
+			for rows.Next() {
+				var item pending
+				var last sql.NullString
+				if rows.Scan(&item.principal.HouseholdID, &item.principal.UserID, &last) == nil {
+					item.initial = !last.Valid
+					owners = append(owners, item)
+				}
+			}
+			_ = rows.Close()
+			for _, item := range owners {
+				days := 7
+				if item.initial {
+					days = 3650
+				}
+				if _, err := s.Sync(ctx, item.principal, days); err != nil && logger != nil {
+					logger.Warn("background training sync failed", "error_class", errorClass(err))
+				}
+			}
+		}
+		runCycle() // initial backfill begins automatically after server startup.
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				runCycle()
+			}
+		}
+	}()
+}
+
+func errorClass(err error) string {
+	switch {
+	case errors.Is(err, ErrAuthExpired):
+		return "auth"
+	case errors.Is(err, ErrAPI):
+		return "api"
+	default:
+		return "internal"
+	}
+}
+
+func nullStr(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// sortedDates returns the owner's distinct local dates for coverage reporting.
+func (s *Service) sortedDates(ctx context.Context, p Principal) []string {
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT DISTINCT local_date FROM training_sessions
+		WHERE household_id=? AND owner_user_id=? AND local_date IS NOT NULL
+		ORDER BY local_date`, p.HouseholdID, p.UserID)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var d string
+		if rows.Scan(&d) == nil {
+			out = append(out, d)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

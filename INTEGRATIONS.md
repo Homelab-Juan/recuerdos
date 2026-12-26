@@ -1,6 +1,8 @@
 # Integrations — GMVoice and future services
 
-- **Status:** contract *Proposed*; **no integration is implemented**.
+- **Status:** the GMVoice API contract remains *Proposed* and GMVoice is not
+  integrated. The M13 direct Speediance cloud account implementation is
+  recorded in §12 (ADR 0021); it is not deployed or live-validated.
   GMVoice is an **independent application with its own repository/API**.
   This document defines how Recuerdos will consume it — and what must be
   inspected before any code is written. **M10.0 discovery (2026-12-12)
@@ -14,9 +16,10 @@
   (field-level authority matrix, ADR 0012 D1); external systems are
   replaceable acquisition providers. §§1–6 below are narrowed for
   training wherever they conflict with ADR 0012 and the discovery —
-  each narrowing is marked *(training, ADR 0012)*. The GMVoice transport
-  itself remains conditional-Proposed (ADR 0012 D5, U-29); Speediance
-  authentication is not validated.**
+  each narrowing is marked *(training, ADR 0012)*. GMVoice remains a
+  conditional future transport (ADR 0012 D5); the CLI fork used by M13 is
+  separately selected by ADR 0021, but Speediance authentication is not
+  validated.**
 - **No endpoints, fields, or behaviours of GMVoice are asserted here.**
   At integration-kickoff the implementer must inspect the current
   GMVoice repository/API (its OpenAPI spec if one exists, its auth model,
@@ -231,30 +234,27 @@ offline posture — decidable without the transport) and
 which still requires U-29, V1/V2/V11 and GMVoice maintainer approval.
 "Owner-confirmed" mapping above is narrowed to *subject-confirmed*
 (ADR 0012 D3). Speediance authentication remains **not validated**.
-*2026-12-25, Proposed only:* ADR 0012 **D5′** recommends conditional Option B′
-(`SpeedianceCLIAdapter` over the independently available
-`speediance/speediance-cli` v2.2.0, `acquired_via='speediance_cli'`) for MVP instead of
-Option A; this is **not Accepted** and U-29 remains Open. It requires per-mapping
-secret/CLI-cache isolation and a reliable machine signal for the CLI's soft-fail empty
-result (otherwise warning-bearing sync calls fail closed as uncovered; no fabricated
-tombstones). Publishing via `push` remains excluded (W-7/U-65). The proposal is
-conditional on the owner's U-29 decision, GM2 checks V1/V3–V10/V12, a CLI GM2 dry run,
-and new V2′ verification of software-slot non-displacement plus supported no-auto-reauth
-behavior. CLI v2.2.0 currently sends `App_type: SOFTWARE` and reauthenticates/retries on
-code 91; it does not satisfy the no-auto-reauth gate as-is. ADR 0012 **D5″** (also
-Proposed) specifies that mode as a **minimal maintained fork** with an explicit
-read-only/no-login behavior; the fork is not implemented and leaves the
-GM2/session-slot gates unverified. Failed checks block
-acquisition and do not auto-select Option A. No live call is claimed and no implementation
-is authorized by this note; see
-`docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md` §§1.3/9.2.
+*2026-12-25 proposal, amended by ADR 0021 (2026-12-26):* the owner selected
+Option B′ (`SpeedianceCLIAdapter`, `acquired_via='speediance_cli'`) for
+implementation instead of Option A. Recuerdos pins the maintained fork at
+`a4b5ed2f219f863145c590563d56765b6a052763`, isolates per-connection token
+files, and fails incomplete reads as uncovered with no tombstones. Its sync
+binary is read-only/no-login; provisioning and create-only plan publishing
+use separate binaries. The separate publisher is outside the history
+transport and requires exact preview + explicit PWA confirmation; remote
+template edits/deletes and machine control remain excluded. **No live call or
+GM2 validation is claimed.** Owner-supervised V1/V3–V10/V12, CLI GM2 dry run,
+and V2′ software-slot non-displacement still gate real-account production use;
+failure blocks use and does not auto-select Option A. The fork's source-level
+no-auto-reauth tests do not prove official-app session non-displacement.
 
 ## 8. Kickoff checklist for any GMVoice adapter beyond the training slice
 
 *(Retitled by ADR 0012: the training-history slice is governed by
-discovery §§5–6 + ADR 0012 D5 conditions; this broader checklist is
-**not** authorization for templates publishing, scheduling, WS control,
-or Coach scope — all GMVoice's, all excluded (discovery §12).)*
+discovery §§5–6 + ADR 0012/0021. This broader GMVoice checklist is not
+authorization for GMVoice template writes, scheduling, WS control, or Coach
+scope — all GMVoice capabilities remain excluded (discovery §12). ADR 0021's
+Recuerdos-owned create-only publisher is a separate capability.)*
 
 Inspect GMVoice repo/API → record base URL/versioning/auth → entity list
 (workouts first) → external ID + updated_at semantics → deletion semantics
@@ -470,3 +470,40 @@ Python client). The §9 rules apply with these narrowings:
   the household zone for derivation (recorded per event). The
   stored household zone defaults to `UTC` until a settings surface
   exists — derivation is transparent either way.
+
+## 12. M13 Speediance account/cloud Training integration (ADR 0021)
+
+M13 implements the owner-requested account/cloud-only integration. This is a
+source-code status record, **not**
+a claim of live compatibility or deployment:
+
+- **Source and capability split:** `tools/speediance-cli` is pinned at
+  `a4b5ed2f219f863145c590563d56765b6a052763`. Docker builds distinct
+  provisioning, read-only sync (`recuerdos_readonly`), and publishing
+  executables and verifies their hashes. Provisioning is explicit user action;
+  sync never logs in or performs remote writes. No physical Gym Monster
+  communication exists.
+- **Connection and attribution:** credentials arrive only for provisioning,
+  are cleared from request state, and are not persisted. The resulting token
+  is stored in a per-connection restrictive secret file outside SQLite; the
+  external account ID and pinned region are bound to the owner-scoped
+  connection row. Household member access to another owner's connection or
+  history is hidden by server queries.
+- **Synchronization:** raw list responses are read in inclusive monthly
+  windows with per-session detail fetches. Owner-scoped natural-key upserts
+  are idempotent. Windows are covered only after complete list/detail
+  processing and commit; failed windows remain uncovered. Full list/detail
+  archives stay internal and are excluded from API/tool results. No
+  account-local timezone or load-unit inference is claimed.
+- **Plans and publishing:** Recuerdos owns editable local plan revisions.
+  A separate publisher previews a create-only future template. The PWA
+  requires the exact preview to match the selected schedule date and an
+  explicit confirmation. No AI tool can publish; no remote template update,
+  delete, or machine control is supported. A possibly completed remote write
+  is parked and cannot be blindly retried or locally deleted; manual
+  verification is required.
+- **Validation boundary:** no Speediance login, live API call, credentials,
+  or physical device was used. GM2 compatibility, account region/device
+  assumptions, and V2′ software-login session non-displacement are
+  unverified. These owner-supervised checks gate real-account production use.
+  The feature has not been deployed.

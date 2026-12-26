@@ -37,6 +37,8 @@ import { HealthSummaryPage } from './health/pages/HealthSummaryPage';
 import { HealthTrendsPage } from './health/pages/HealthTrendsPage';
 import { HealthMeasurementsPage } from './health/pages/HealthMeasurementsPage';
 import { HealthDataProvider } from './health/HealthDataProvider';
+import { TrainingPage } from './training/TrainingPage';
+import { TrainingDataProvider } from './training/TrainingDataProvider';
 
 import { FinanceSettingsPage } from './finance/pages/FinanceSettingsPage';
 import { FinanceSummaryPage } from './finance/pages/FinanceSummaryPage';
@@ -166,7 +168,7 @@ const LAST_DOMAIN_KEY = 'recuerdos-last-domain';
 function readLastDomain(): DomainKey | null {
   try {
     const v = localStorage.getItem(LAST_DOMAIN_KEY);
-    return v === 'finance' || v === 'health' ? v : null;
+    return v === 'finance' || v === 'health' || v === 'training' ? v : null;
   } catch {
     return null;
   }
@@ -228,7 +230,7 @@ export default function App() {
   useEffect(() => {
     if (
       routeMatch &&
-      (routeMatch.domainKey === 'finance' || routeMatch.domainKey === 'health') &&
+      (routeMatch.domainKey === 'finance' || routeMatch.domainKey === 'health' || routeMatch.domainKey === 'training') &&
       routeMatch.domainKey !== lastDomain
     ) {
       rememberDomain(routeMatch.domainKey);
@@ -484,12 +486,12 @@ export default function App() {
     <AppShell
       header={{
         height:
-          routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
+          routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health' || routeMatch?.domainKey === 'training'
             ? { base: 56, sm: 104 }
             : 56,
       }}
       footer={
-        routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health'
+        routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health' || routeMatch?.domainKey === 'training'
           ? { height: { base: 68, sm: 0 } }
           : undefined
       }
@@ -501,7 +503,7 @@ export default function App() {
           domainKey={routeMatch?.domainKey ?? 'global'}
           onLogoutClick={() => void onLogoutClick()}
         />
-        {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health') && (
+        {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health' || routeMatch?.domainKey === 'training') && (
           <DomainNavbar domainKey={routeMatch.domainKey} />
         )}
       </AppShell.Header>
@@ -583,6 +585,11 @@ export default function App() {
                 )}
               </HealthDataProvider>
             )}
+            {routeMatch?.domainKey === 'training' && (
+              <TrainingDataProvider key={principalKey} scope={principalScope} onSessionExpired={onSessionExpired}>
+                <TrainingPage section={routeMatch.section.key} onSessionExpired={onSessionExpired} />
+              </TrainingDataProvider>
+            )}
             {routeMatch?.domainKey === 'global' && (
               <GlobalSettingsPage
                 session={session}
@@ -595,7 +602,7 @@ export default function App() {
           </FinanceProvider>
         </Container>
       </AppShell.Main>
-      {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health') && (
+      {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health' || routeMatch?.domainKey === 'training') && (
         <AppShell.Footer hiddenFrom="sm" style={{ backgroundColor: 'var(--rz-topbar)' }}>
           <MobileTabBar domainKey={routeMatch.domainKey} />
         </AppShell.Footer>

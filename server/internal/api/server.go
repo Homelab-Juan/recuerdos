@@ -16,6 +16,7 @@ import (
 	"recuerdos/internal/health"
 	"recuerdos/internal/identity"
 	"recuerdos/internal/pocnotes"
+	"recuerdos/internal/training"
 )
 
 //go:embed openapi.yaml
@@ -51,6 +52,9 @@ type Server struct {
 	// resolver; a minimal server without it mounts no health route
 	// (fail closed, never a mock authenticator).
 	Health *health.Handler
+
+	// Training is the owner-private Speediance account integration.
+	Training *training.Handler
 }
 
 // Handler builds the routed, middleware-wrapped HTTP handler.
@@ -67,6 +71,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.Health != nil {
 		s.Health.Register(mux)
+	}
+	if s.Training != nil {
+		s.Training.Register(mux)
 	}
 	if s.PocEnabled && s.PocStore != nil {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)

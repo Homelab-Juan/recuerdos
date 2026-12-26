@@ -1,0 +1,114 @@
+# ADR 0021 — Speediance cloud history and confirmed plan publishing
+
+## Status
+
+**Accepted for implementation by the owner's feature request (2026-12-26).**
+Production use is **not yet validated or deployed**. Before connecting a real
+Gym Monster 2 account or publishing a template, the owner must supervise the
+remaining device/account checks below, especially V2′ (software-login session
+non-displacement). No live Speediance request, credential, or physical-device
+communication was used to implement or test this decision.
+
+This ADR amends only the transport-selection and publishing boundaries in
+[ADR 0012](0012-canonical-training-domain-and-provider-neutral-architecture.md):
+the maintained CLI fork is selected for implementation, and template creation
+is allowed as a separate, explicit PWA capability. It does not change ADR 0012
+D1–D4 or D6–D8, introduce GMVoice, or authorize machine control. The
+unimplemented AI runtime remains outside scope.
+
+## Context
+
+GMVoice does not expose a usable history API. The owner requested an
+account/cloud-only Speediance integration using the existing `speediance-cli`
+fork, with owner-private imported history, Recuerdos-authored plans, and
+explicitly confirmed publishing. Physical Gym Monster communication remains
+out of scope. ADR 0012 D5′/D5″ provide the narrow read-only fork behavior but
+previously left the transport Proposed and excluded the CLI `push` capability.
+
+## Decisions
+
+### D1. Select the pinned CLI fork for account-cloud acquisition
+
+- The vendored source is pinned at
+  `tools/speediance-cli` revision
+  `a4b5ed2f219f863145c590563d56765b6a052763`.
+- Recuerdos builds three separate capabilities: explicit provisioning,
+  read-only synchronization (`recuerdos_readonly`), and plan publishing.
+  The sync executable cannot log in or make provider writes. Sync uses only
+  the owner-bound token previously created by an explicit connection action.
+- The Recuerdos API remains the canonical store. Monthly date windows are
+  listed as raw provider rows; each session detail is fetched and retained
+  internally. A window is covered only after complete listing, detail
+  processing, and database commit. Failed/incomplete windows do not advance
+  coverage.
+- Provisioning credentials are ephemeral. Recuerdos stores only the
+  provider token and external account identity per connection, outside
+  SQLite, under restrictive file permissions. Region is pinned per
+  connection. Reconnect is an explicit user action; no background login or
+  sync-triggered reauthentication is allowed.
+
+### D2. Preserve owner-private history and honest data semantics
+
+- Training records, annotations, plans, preferences, status, and provider
+  identity are scoped to the authenticated owner in server queries. A
+  household member receives the same hidden-resource response as for a
+  missing resource.
+- Completed sessions remain immutable source records. Recuerdos annotations
+  and plans are separate owner-authored records.
+- Provider payload archives stay internal. Owner-facing summaries/details
+  and typed tool results expose only the normalized DTO and allowlisted
+  reported fields, not the archived list/detail JSON.
+- Provider timezone and reported load units are not currently reliable
+  enough to infer: timestamps are treated/labeled as UTC and load units are
+  shown as unverified. No physical-device path, local workout dispatch, or
+  completion-history mutation is implemented.
+
+### D3. Permit only previewed, explicit future-template publication
+
+- Publishing is a separate capability from read-only history sync and uses
+  the dedicated `recuerdos-publish` executable. It may create a future
+  provider template and optionally reserve a calendar date. It cannot edit
+  or delete an existing remote template and cannot change completed history.
+- The PWA first requests a dry-run preview, displays the exact payload, and
+  requires a separate confirmation action. If the optional schedule date is
+  changed, the PWA must refresh the preview before confirmation. The server
+  checks the expected local plan revision and requires explicit
+  authorization on the authenticated, CSRF-protected request.
+- Publishing is not exposed as an AI tool. The current typed Training tool
+  registry is a read-only seam; no conversational AI provider/orchestrator
+  is implemented.
+- Publish attempts are persisted before the remote call. A known auth
+  rejection may be retried only after the owner reconnects. A possibly
+  completed/unknown outcome blocks another remote create and blocks local
+  deletion; it requires manual verification. There is no automated
+  duplicate retry. Existing-template update/delete and automated recovery
+  are deferred.
+
+### D4. Production claims remain gated on owner validation
+
+This implementation does not prove that `App_type: SOFTWARE` authentication
+preserves the official Gym Monster 2 session, that the selected region/device
+settings match the owner's account, or that published templates are
+compatible with the owner's equipment/catalogue. Before real-account use or
+deployment, record owner-supervised results for V1, V3–V10, V12, the CLI
+GM2 dry run, and V2′ session non-displacement. A failed gate blocks use; it
+does not trigger an automatic GMVoice fallback. No such checks have been
+performed as part of this implementation.
+
+## Consequences
+
+- ADR 0012 D5′ remains the history-transport boundary; its old publishing
+  exclusion now means publishing is outside that transport. This ADR is the
+  separate authorization for a narrowly scoped plan-create capability.
+- Implemented code and migration `00012` do not imply successful real-account
+  authentication, production deployment, or Gym Monster 2 compatibility.
+- Training collections are principal-scoped OPFS mirrors. Reads may show
+  stale cached summaries/plans offline; workout detail is fetched on demand.
+  Plan/annotation/preference mutations are online-only and are not registered
+  in an offline outbox.
+- The release checklist must keep the unknown-publication/manual-verification
+  procedure visible. Never retry a remote create merely because the client
+  did not receive a response.
+- Any expansion to remote template edits/deletes, automatic plan publishing,
+  device control, AI-triggered writes, or household-shared training data
+  requires another ADR.

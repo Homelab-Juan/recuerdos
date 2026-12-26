@@ -579,6 +579,28 @@ created**:
 implementation status, and recorded the Proposed ADR 0019/0020 rows. `AI_ARCHITECTURE.md`,
 `ROADMAP.md` and `INTEGRATIONS.md` received matching consequential references only.
 
+## 3q. M13 addendum (2026-12-26) — Training cloud implementation and ADR 0021
+
+The owner requested an account/cloud-only Speediance implementation using the
+maintained CLI fork, owner-private workout history/plans, and explicitly confirmed
+future-template publishing. [ADR 0021](decisions/0021-speediance-cloud-history-and-confirmed-plan-publishing.md)
+records the narrow implementation decision and amends ADR 0012's separate
+publishing exclusion. The M13 implementation includes migration
+`00012_training.sql`, owner-scoped service/HTTP routes, pinned capability binaries,
+and the PWA read-mirror/plans UI. This does **not** close the real-account gate:
+no Speediance credentials or live request were used; GM2 compatibility and V2′
+software-slot non-displacement remain unverified; no deployment occurred.
+
+| Item | M13 disposition | Remaining gate |
+|---|---|---|
+| U-29 / B′ transport | B′ selected for implementation by ADR 0021; the fork's read-only/no-login sync mode is source/test verified | Owner-supervised V1/V3–V10/V12, CLI GM2 dry run, and V2′ session non-displacement before real-account production use; no fallback to Option A |
+| W-7 / U-65 publishing scope | Narrow Recuerdos-owned create-only publisher accepted by ADR 0021, separate from read-only history sync; preview + explicit PWA confirmation; no AI publish tool | Owner-supervised device/catalogue/account checks before real publish; remote update/delete and machine control remain excluded |
+| U-36 Training offline set | Implemented collection bound is 200 workout summaries plus owner plans; details are fetched on demand; no offline write outbox | Sizing remains provisional pending payload evidence; no Training iPhone test |
+| API / privacy status | Training routes and OpenAPI entries exist; Go race suite has principal-isolation, hidden≡missing, archive-containment, and no-store assertions | Local API/schema/build checks pass; no search/export/SSE/conversational AI endpoint exists |
+
+No live call, credentials, or production rollout is claimed in this addendum.
+Re-evaluate the exact test/build outcomes in the M13 completion report.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

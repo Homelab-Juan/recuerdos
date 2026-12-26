@@ -1,0 +1,468 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useLiveQuery } from '@tanstack/react-db';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Code,
+  Group,
+  Modal,
+  NumberInput,
+  PasswordInput,
+  Select,
+  SimpleGrid,
+  Stack,
+  Table,
+  Text,
+  TextInput,
+  Textarea,
+  Title,
+} from '@mantine/core';
+import { AppLink } from '../shell/router';
+import { ApiError } from '../auth/client';
+import {
+  annotateWorkout,
+  connectSpeediance,
+  createPlan,
+  deletePlan,
+  disconnectSpeediance,
+  getTrainingStatus,
+  getWorkout,
+  listExerciseLibrary,
+	listPlanVersions,
+	listPreferences,
+  previewPlan,
+  publishPlan,
+  readableTrainingError,
+  setPreference,
+  syncTraining,
+  updatePlan,
+  type PlanExercise,
+  type LibraryExercise,
+  type PublishPreview,
+  type TrainingPlan,
+  type TrainingPlanVersion,
+  type TrainingPreference,
+  type TrainingStatus,
+  type Workout,
+} from './api';
+import { useTrainingData } from './TrainingDataProvider';
+
+export function TrainingPage({
+  section,
+  onSessionExpired,
+}: {
+  section: string;
+  onSessionExpired: (reason: string) => void;
+}) {
+  switch (section) {
+    case 'workouts':
+      return <WorkoutsPage onSessionExpired={onSessionExpired} />;
+    case 'plans':
+      return <PlansPage onSessionExpired={onSessionExpired} />;
+    case 'settings':
+      return <TrainingSettingsPage onSessionExpired={onSessionExpired} />;
+    default:
+      return <TrainingSummaryPage onSessionExpired={onSessionExpired} />;
+  }
+}
+
+function useStatus(onSessionExpired: (reason: string) => void) {
+  const [status, setStatus] = useState<TrainingStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const current = await getTrainingStatus();
+      setStatus(current);
+      if (current.requires_action === 'reconnect') {
+        setError('Speediance authentication expired. Reconnect to resume synchronization.');
+      }
+    } catch (e) {
+      setError(readableTrainingError(e));
+      if (e instanceof Error && 'code' in e && e.code === 'unauthenticated') {
+        onSessionExpired('Your session has expired or was revoked. Please log in again.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [onSessionExpired]);
+  useEffect(() => {
+    void reload();
+    const refetch = () => {
+      if (document.visibilityState === 'visible' || navigator.onLine) void reload();
+    };
+    window.addEventListener('online', refetch);
+    document.addEventListener('visibilitychange', refetch);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void reload(); }, 30_000);
+    return () => {
+      window.removeEventListener('online', refetch);
+      document.removeEventListener('visibilitychange', refetch);
+      window.clearInterval(timer);
+    };
+  }, [reload]);
+  return { status, error, loading, reload, setError };
+}
+
+function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: string) => void }) {
+  const { status, error, loading, reload } = useStatus(onSessionExpired);
+  return (
+    <Stack gap="md" data-testid="training-summary">
+      <Group justify="space-between" align="center">
+        <Title order={1}>Training</Title>
+        <Button variant="light" onClick={() => void reload()} loading={loading}>Refresh</Button>
+      </Group>
+      {error && <Alert color={status?.requires_action === 'reconnect' ? 'yellow' : 'red'}>{error}</Alert>}
+      {loading && !status ? <Text c="dimmed">Loading training status…</Text> : null}
+      {status?.connected ? (
+        <>
+          <Text c="dimmed">Your Speediance account is connected in {status.connection?.region}. Historical sessions are stored in Recuerdos; source data is not treated as a performance diagnosis.</Text>
+          <SimpleGrid cols={{ base: 1, sm: 3 }}>
+            <MetricCard label="Workout sessions" value={status.session_count} />
+            <MetricCard label="Covered sync windows" value={status.covered_windows} />
+            <MetricCard label="Plans" value={status.plan_count} />
+          </SimpleGrid>
+          <Text size="sm" c="dimmed">
+            Last successful sync: {status.last_sync_at ? new Date(status.last_sync_at).toLocaleString() : 'Not synchronized yet'} · Status: {status.sync_state}
+          </Text>
+          <Group>
+            <AppLink to="/training/workouts">View workouts</AppLink>
+            <AppLink to="/training/plans">Manage plans</AppLink>
+            <AppLink to="/training/settings">Connection & sync</AppLink>
+          </Group>
+        </>
+      ) : !loading ? (
+        <Card withBorder><Stack><Text>Connect a Speediance account to import your workout history.</Text><AppLink to="/training/settings">Connect account</AppLink></Stack></Card>
+      ) : null}
+    </Stack>
+  );
+}
+
+function MetricCard({ label, value }: { label: string; value: number }) {
+  return <Card withBorder><Text size="sm" c="dimmed">{label}</Text><Text fw={700} size="xl">{value}</Text></Card>;
+}
+
+function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason: string) => void }) {
+  const { status, error, loading, reload, setError } = useStatus(onSessionExpired);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [region, setRegion] = useState<string | null>('Global');
+  const [deviceType, setDeviceType] = useState<number>(1);
+  const [working, setWorking] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [days, setDays] = useState<number>(7);
+  const [preferences, setPreferences] = useState<TrainingPreference[]>([]);
+  const [prefKind, setPrefKind] = useState<string | null>('avoid_exercise');
+  const [prefSubject, setPrefSubject] = useState('');
+  const [prefValue, setPrefValue] = useState('');
+  const connected = Boolean(status?.connected);
+
+  useEffect(() => {
+    if (status?.connection) {
+      setRegion(status.connection.region);
+      setDeviceType(status.connection.device_type || 1);
+    }
+  }, [status?.connection?.region, status?.connection?.device_type]);
+
+  const reloadPreferences = useCallback(async () => {
+    try { setPreferences(await listPreferences()); } catch { setPreferences([]); }
+  }, []);
+  useEffect(() => { void reloadPreferences(); }, [reloadPreferences]);
+
+  const connect = async () => {
+    if (!region || !email.trim() || !password) return;
+    setWorking(true); setError(null); setNotice(null);
+    try {
+      await connectSpeediance(email, password, region as 'Global' | 'EU', deviceType);
+      setEmail(''); setPassword('');
+      setNotice('Account connected. Initial historical synchronization has started automatically in the background.');
+      await reload();
+    } catch (e) {
+      setError(readableTrainingError(e));
+    } finally {
+      setPassword(''); setWorking(false);
+    }
+  };
+
+  const sync = async () => {
+    setWorking(true); setError(null); setNotice(null);
+    try {
+      const result = await syncTraining(days);
+      setNotice(`Sync complete: ${result.imported} imported, ${result.updated} updated, ${result.replayed} unchanged. Covered ${result.covered_from} through ${result.covered_to}.`);
+      await reload();
+    } catch (e) {
+      setError(readableTrainingError(e));
+      await reload();
+    } finally { setWorking(false); }
+  };
+
+  const disconnect = async () => {
+    if (!window.confirm('Disconnect Speediance? Imported history and Recuerdos plans will remain. The saved token will be deleted.')) return;
+    setWorking(true); setError(null);
+    try {
+      await disconnectSpeediance();
+      setNotice('Disconnected. Imported workout history remains in Recuerdos.');
+      await reload();
+    } catch (e) { setError(readableTrainingError(e)); }
+    finally { setWorking(false); }
+  };
+
+  const savePreference = async () => {
+    if (!prefKind || !prefSubject.trim()) return;
+    setWorking(true); setError(null);
+    try {
+      await setPreference({ kind: prefKind as TrainingPreference['kind'], subject: prefSubject, value: prefValue });
+      setPrefSubject(''); setPrefValue('');
+      await reloadPreferences();
+    } catch (e) { setError(readableTrainingError(e)); }
+    finally { setWorking(false); }
+  };
+
+  return (
+    <Stack gap="md" data-testid="training-settings">
+      <Title order={1}>Training settings</Title>
+      {error && <Alert color="red" data-testid="training-error">{error}</Alert>}
+      {notice && <Alert color="green">{notice}</Alert>}
+      {loading && <Text c="dimmed">Loading connection status…</Text>}
+      {connected ? (
+        <Card withBorder>
+          <Stack>
+            <Group justify="space-between"><Title order={3}>Speediance account</Title><Badge color={status?.sync_state === 'auth_expired' ? 'yellow' : 'green'}>{status?.sync_state}</Badge></Group>
+            <Text size="sm">Connected · Region {status?.connection?.region} · Cloud catalogue/publish device type {status?.connection?.device_type}. Account identity is bound privately to your Recuerdos user.</Text>
+            <Text size="sm" c="dimmed">Last success: {status?.last_sync_at ? new Date(status.last_sync_at).toLocaleString() : 'Never'}. Last run counts: fetched {status?.last_fetched ?? 0}, imported {status?.last_imported ?? 0}, updated {status?.last_updated ?? 0}, failed {status?.last_failed ?? 0}.</Text>
+            {status?.requires_action === 'reconnect' && <Alert color="yellow">The saved session token expired. Reconnect manually; unattended password login is never attempted.</Alert>}
+            <Group align="end">
+              <NumberInput label="History window (days)" min={1} max={3650} value={days} onChange={(v) => setDays(typeof v === 'number' ? v : 7)} />
+              <Button onClick={() => void sync()} loading={working} disabled={!navigator.onLine}>Sync now</Button>
+              <Button variant="light" color="red" onClick={() => void disconnect()} loading={working} disabled={!navigator.onLine}>Disconnect</Button>
+            </Group>
+          </Stack>
+        </Card>
+      ) : (
+        <Card withBorder>
+          <Stack>
+            <Title order={3}>Connect Speediance</Title>
+            <Alert color="yellow">Connecting performs an explicit Speediance software login. It may affect the official app session; Gym Monster 2 and session-slot behavior have not been validated. Do not connect a real account until the owner-supervised checks in ADR 0021 are complete.</Alert>
+            <Text size="sm" c="dimmed">Credentials are sent over HTTPS for one provisioning request. Recuerdos stores only the resulting session token and account identity in protected per-connection storage.</Text>
+            <TextInput label="Speediance email" autoComplete="username" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
+            <PasswordInput label="Speediance password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+            <Select label="Account region" data={['Global', 'EU']} value={region} onChange={setRegion} allowDeselect={false} />
+            <NumberInput label="Cloud catalogue device type" min={1} max={99} value={deviceType} onChange={(v) => setDeviceType(typeof v === 'number' ? v : 1)} description="Used only for the exercise catalogue and publishing. History retrieval is account-scoped and does not send this value." />
+            <Group>
+              <Button onClick={() => void connect()} loading={working} disabled={!navigator.onLine || !email.trim() || !password || !region}>Connect</Button>
+              {status?.requires_action === 'reconnect' && <Text size="sm">Reconnect uses an explicit account login; it may affect the Speediance app session. This cloud behavior has not been validated.</Text>}
+            </Group>
+          </Stack>
+        </Card>
+      )}
+      {connected && status?.requires_action === 'reconnect' && (
+        <Card withBorder><Stack>
+          <Title order={3}>Reconnect account</Title>
+          <TextInput label="Speediance email" autoComplete="username" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
+          <PasswordInput label="Speediance password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+          <Select label="Account region" data={['Global', 'EU']} value={region} onChange={setRegion} allowDeselect={false} />
+          <NumberInput label="Cloud catalogue device type" min={1} max={99} value={deviceType} onChange={(v) => setDeviceType(typeof v === 'number' ? v : 1)} />
+          <Button onClick={() => void connect()} loading={working} disabled={!navigator.onLine || !email.trim() || !password || !region}>Reconnect</Button>
+          <Text size="xs" c="dimmed">A fresh cloud login uses App_type SOFTWARE; whether that affects the official app session remains unverified.</Text>
+        </Stack></Card>
+      )}
+      <Card withBorder>
+        <Stack>
+          <Title order={3}>Exercise preferences and restrictions</Title>
+          <Text size="sm" c="dimmed">Stored as structured Training context, not only chat history. Pain notes are not a diagnosis.</Text>
+          <Group align="end" grow>
+            <Select label="Type" data={[{ value: 'avoid_exercise', label: 'Avoid exercise' }, { value: 'equipment', label: 'Available equipment' }, { value: 'note', label: 'Preference note' }]} value={prefKind} onChange={setPrefKind} />
+            <TextInput label="Exercise or subject" value={prefSubject} onChange={(e) => setPrefSubject(e.currentTarget.value)} />
+            <TextInput label="Details" value={prefValue} onChange={(e) => setPrefValue(e.currentTarget.value)} />
+            <Button onClick={() => void savePreference()} loading={working} disabled={!navigator.onLine || !prefSubject.trim()}>Save</Button>
+          </Group>
+          {preferences.length > 0 && <Stack gap="xs">{preferences.map((pref) => <Text key={pref.id} size="sm"><b>{pref.kind}</b> · {pref.subject}{pref.value ? ` — ${pref.value}` : ''}</Text>)}</Stack>}
+        </Stack>
+      </Card>
+    </Stack>
+  );
+}
+
+function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string) => void }) {
+	const { runtime, refreshing, lastRefreshed, refreshError, refresh, persisted } = useTrainingData();
+	const live = useLiveQuery((q) => q.from({ workouts: runtime.workouts }));
+	const rows = [...live.data];
+	const [selected, setSelected] = useState<Workout | null>(null);
+	const [annotation, setAnnotation] = useState('');
+	const [error, setError] = useState<string | null>(null);
+	useEffect(() => { if (refreshError) setError(refreshError); }, [refreshError]);
+	const handleError = (e: unknown) => {
+		if (e instanceof ApiError && e.status === 401 && e.code === 'unauthenticated') {
+			onSessionExpired('Your Recuerdos session has expired or was revoked. Please log in again.');
+		}
+		setError(readableTrainingError(e));
+	};
+	const open = async (row: Workout) => {
+		try { setSelected(await getWorkout(row.id)); }
+		catch (e) { handleError(e); }
+	};
+  const addAnnotation = async () => {
+    if (!selected || !annotation.trim()) return;
+    try {
+      await annotateWorkout(selected.id, annotation);
+      setAnnotation(''); setSelected(await getWorkout(selected.id));
+	    } catch (e) { handleError(e); }
+	  };
+  return (
+    <Stack gap="md" data-testid="training-workouts">
+	      <Group justify="space-between"><Title order={1}>Workout history</Title><Button variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group>
+      {error && <Alert color="red">{error}</Alert>}
+      <Text size="sm" c="dimmed">Completed sessions are immutable source records. Recuerdos annotations are stored separately.</Text>
+      <Text size="xs" c="dimmed">Workout dates are shown in this browser's timezone; the Speediance account timezone is not available in imported data.</Text>
+	      {!navigator.onLine && <Alert color="yellow">Showing cached workout summaries, which may be stale. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
+	      {!persisted && <Alert color="yellow">Browser offline storage is unavailable; training history is memory-only in this tab.</Alert>}
+	      {rows.length === 0 && !refreshing ? <Text c="dimmed">No synchronized workouts yet. Connect and sync your Speediance account in Training settings.</Text> : (
+        <Table.ScrollContainer minWidth={560}><Table striped highlightOnHover><Table.Thead><Table.Tr><Table.Th>Date</Table.Th><Table.Th>Workout</Table.Th><Table.Th>Type</Table.Th><Table.Th>Duration</Table.Th><Table.Th>Detail</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
+          {rows.map((row) => <Table.Tr key={row.id} onClick={() => void open(row)} style={{ cursor: 'pointer' }}><Table.Td>{row.start_time ? new Date(row.start_time).toLocaleDateString() : 'Date unavailable'}</Table.Td><Table.Td>{row.title || 'Workout'}</Table.Td><Table.Td>{row.workout_type || row.kind || 'Unknown'}</Table.Td><Table.Td>{Math.round(row.duration_secs / 60)} min</Table.Td><Table.Td><Badge variant="light">{row.detail_state}</Badge></Table.Td></Table.Tr>)}
+        </Table.Tbody></Table></Table.ScrollContainer>
+      )}
+      <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.title || 'Workout detail'} size="lg">
+        {selected && <Stack>
+          <Text size="sm">Provider session ID {selected.external_id} · {selected.kind || 'unclassified'} · detail {selected.detail_state}</Text>
+          {selected.exercises?.map((exercise) => <Card withBorder key={exercise.id}><Stack gap="xs"><Text fw={600}>{exercise.position + 1}. {exercise.name || 'Exercise'} {exercise.muscle ? `· ${exercise.muscle}` : ''}</Text>{Object.keys(exercise.provider_reported ?? {}).length > 0 && <Text size="xs" c="dimmed">Provider performance fields preserved: {Object.keys(exercise.provider_reported ?? {}).join(', ')}</Text>}{exercise.sets.map((set) => <Text size="sm" key={set.position}>Set {set.position + 1}: {set.reps ?? '—'} reps (target {set.target_reps ?? '—'}) · {set.weight_reported ?? set.weight ?? '—'} load ({set.weight_unit ?? 'unit unverified'}) · {set.seconds ?? '—'} sec · rest {set.rest_secs ?? '—'} sec {Object.keys(set.provider_reported ?? {}).length > 0 ? `· ${Object.keys(set.provider_reported ?? {}).join(', ')}` : ''}</Text>)}</Stack></Card>)}
+          <Textarea label="Add a separate note or feedback" value={annotation} onChange={(e) => setAnnotation(e.currentTarget.value)} />
+          <Button onClick={() => void addAnnotation()} disabled={!navigator.onLine || !annotation.trim()}>Save annotation</Button>
+          {selected.annotations?.map((a) => <Text size="sm" c="dimmed" key={a.id}>{new Date(a.created_at).toLocaleString()}: {a.body}</Text>)}
+        </Stack>}
+      </Modal>
+    </Stack>
+  );
+}
+
+function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) => void }) {
+	const { runtime, refresh, refreshing, lastRefreshed, refreshError, persisted } = useTrainingData();
+	const live = useLiveQuery((q) => q.from({ plans: runtime.plans }));
+	const plans = [...live.data];
+  const [library, setLibrary] = useState<LibraryExercise[]>([]);
+  const [libraryFilter, setLibraryFilter] = useState('');
+  const [editing, setEditing] = useState<TrainingPlan | null>(null);
+  const [name, setName] = useState('');
+  const [exerciseJSON, setExerciseJSON] = useState('[\n  {"id":"434","title":"Seated Dual-Handle Lat Pulldown","objective":"Horizontal pull; upper back","sets":[{"reps":12,"weight":20,"mode":1,"rest":75}]}\n]');
+  const [preview, setPreview] = useState<{ plan: TrainingPlan; value: PublishPreview } | null>(null);
+  const [history, setHistory] = useState<{ plan: TrainingPlan; versions: TrainingPlanVersion[] } | null>(null);
+  const [publishDate, setPublishDate] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+	useEffect(() => { if (refreshError) setError(refreshError); }, [refreshError]);
+	const handleError = (e: unknown) => {
+		if (e instanceof ApiError && e.status === 401 && e.code === 'unauthenticated') {
+			onSessionExpired('Your Recuerdos session has expired or was revoked. Please log in again.');
+		}
+		setError(readableTrainingError(e));
+	};
+  const loadLibrary = async () => {
+    setBusy(true); setError(null);
+    try { setLibrary(await listExerciseLibrary()); }
+    catch (e) { handleError(e); }
+    finally { setBusy(false); }
+  };
+  const beginEdit = (plan: TrainingPlan) => {
+    setEditing(plan); setName(plan.name); setExerciseJSON(JSON.stringify(plan.exercises, null, 2));
+  };
+  const save = async () => {
+    if (!navigator.onLine) {
+      setError('Connect to the server before saving a plan. Unsaved editor text is only held in this tab.');
+      return;
+    }
+    let exercises: PlanExercise[];
+    try { exercises = JSON.parse(exerciseJSON) as PlanExercise[]; }
+    catch { setError('Exercises must be valid JSON.'); return; }
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      if (editing) await updatePlan(editing.id, { name, exercises, revision: editing.revision });
+      else await createPlan({ name, exercises });
+      setEditing(null); setName('');
+      setNotice('Plan saved in Recuerdos. It has not been published to Speediance.');
+      await refresh();
+    } catch (e) { handleError(e); }
+    finally { setBusy(false); }
+  };
+  const doPreview = async (plan: TrainingPlan, date = '') => {
+    if (!navigator.onLine) return;
+    setBusy(true); setError(null); setPublishDate(date);
+    try { setPreview({ plan, value: await previewPlan(plan.id, date) }); }
+    catch (e) { handleError(e); }
+    finally { setBusy(false); }
+  };
+  const showHistory = async (plan: TrainingPlan) => {
+    if (!navigator.onLine) return;
+    setBusy(true); setError(null);
+    try { setHistory({ plan, versions: await listPlanVersions(plan.id) }); }
+    catch (e) { handleError(e); }
+    finally { setBusy(false); }
+  };
+  const doPublish = async () => {
+    if (!navigator.onLine || !preview || !window.confirm(`Publish “${preview.plan.name}” to your Speediance account? This creates a future workout template; it does not edit completed sessions.`)) return;
+    setBusy(true); setError(null);
+    try {
+      const result = await publishPlan(preview.plan.id, publishDate, preview.value.revision);
+      setNotice(`Published plan revision ${result.revision} as Speediance template ${result.template_code}.`);
+      setPreview(null); await refresh();
+    } catch (e) { handleError(e); await refresh(); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Stack gap="md" data-testid="training-plans">
+      <Title order={1}>Workout plans</Title>
+      {error && <Alert color="red">{error}</Alert>}{notice && <Alert color="green">{notice}</Alert>}
+      <Text size="sm" c="dimmed">Plans are Recuerdos-owned and editable. Publishing creates a future Speediance program; it never changes completed workout history.</Text>
+      <Alert color="yellow">Real-account publishing compatibility is not validated for Gym Monster 2. Do not publish until the owner-supervised checks in ADR 0021 pass.</Alert>
+      {!navigator.onLine && <Alert color="yellow">Plans are cached for reading. Creating or editing plans requires a connection. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
+      {!persisted && <Alert color="yellow">Browser offline storage is unavailable; cached plans are memory-only in this tab.</Alert>}
+      <Group justify="flex-end"><Button size="xs" variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group>
+      <Card withBorder><Stack gap="xs">
+        <Group justify="space-between"><Title order={3}>Exercise catalogue</Title><Button size="xs" variant="light" onClick={() => void loadLibrary()} loading={busy} disabled={!navigator.onLine}>Load catalogue</Button></Group>
+        {library.length > 0 && <>
+          <TextInput label="Filter exercises" value={libraryFilter} onChange={(e) => setLibraryFilter(e.currentTarget.value)} />
+          <Text size="xs" c="dimmed">Catalogue uses the selected cloud device type ({library.length} entries). Compatibility with each Gym Monster model is not inferred.</Text>
+          {library.filter((e) => `${e.name} ${e.muscle}`.toLowerCase().includes(libraryFilter.toLowerCase())).slice(0, 20).map((exercise) => (
+            <Group key={exercise.id} justify="space-between">
+              <Text size="sm">{exercise.name} · {exercise.muscle || 'muscle unavailable'} · ID {exercise.id}</Text>
+              <Button size="xs" variant="subtle" onClick={() => {
+                try {
+                  const parsed = JSON.parse(exerciseJSON) as PlanExercise[];
+                parsed.push({ id: String(exercise.id), title: exercise.name, objective: '', sets: [{ reps: 10, weight: 0, mode: 1, rest: 60 }] });
+                  setExerciseJSON(JSON.stringify(parsed, null, 2));
+                } catch { setError('Fix the plan JSON before adding an exercise.'); }
+              }}>Add to plan</Button>
+            </Group>
+          ))}
+        </>}
+      </Stack></Card>
+      <Card withBorder><Stack>
+        <Title order={3}>{editing ? 'Edit plan' : 'Create plan'}</Title>
+        <TextInput label="Plan name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
+        <Textarea label="Exercises and sets (JSON)" minRows={8} autosize value={exerciseJSON} onChange={(e) => setExerciseJSON(e.currentTarget.value)} description="Exercise IDs come from the Speediance library; plan weights use the CLI's kilogram input contract. Imported workout load units and device compatibility remain unverified." />
+        <Group><Button onClick={() => void save()} loading={busy} disabled={!navigator.onLine || !name.trim()}>{editing ? 'Save revision' : 'Create plan'}</Button>{editing && <Button variant="default" onClick={() => setEditing(null)}>Cancel edit</Button>}</Group>
+      </Stack></Card>
+      {plans.map((plan) => <Card withBorder key={plan.id}><Stack gap="xs">
+        <Group justify="space-between"><Text fw={600}>{plan.name}</Text><Badge variant="light">Revision {plan.revision}</Badge></Group>
+        <Text size="sm">{plan.exercises.length} exercises · {plan.publish_state === 'unknown' || plan.publish_state === 'publishing' ? 'Remote publish outcome needs manual verification' : plan.published_revision === plan.revision ? `Published ${plan.published_template_code ?? ''}` : plan.published_revision ? 'Local changes not yet published' : 'Local only'}</Text>
+        {plan.publish_state === 'unknown' && <Alert color="yellow">A previous remote publish may have completed. Verify the Speediance account before attempting another publication.</Alert>}
+        <Group><Button size="xs" variant="light" onClick={() => beginEdit(plan)} disabled={!navigator.onLine}>Edit</Button><Button size="xs" variant="light" onClick={() => void showHistory(plan)} loading={busy} disabled={!navigator.onLine}>Version history</Button><Button size="xs" variant="light" onClick={() => void doPreview(plan)} loading={busy} disabled={!navigator.onLine || plan.publish_state === 'unknown' || plan.publish_state === 'publishing'}>Preview publish</Button><Button size="xs" variant="subtle" color="red" onClick={async () => { if (window.confirm(`Delete plan “${plan.name}” from Recuerdos?`)) { try { await deletePlan(plan.id, plan.revision); await refresh(); } catch (e) { handleError(e); } } }} disabled={!navigator.onLine || plan.publish_state === 'unknown' || plan.publish_state === 'publishing'}>Delete</Button></Group>
+      </Stack></Card>)}
+      <Modal opened={preview !== null} onClose={() => setPreview(null)} title="Preview Speediance publication" size="lg">
+        {preview && <Stack>
+          <Alert color="yellow">Review this exact remote payload. Changing the schedule date requires a refreshed preview before publishing.</Alert>
+          <Text>Plan: {preview.plan.name} · Recuerdos revision {preview.value.revision}</Text>
+          <TextInput label="Optional future calendar date (YYYY-MM-DD)" value={publishDate} onChange={(e) => setPublishDate(e.currentTarget.value)} placeholder="Leave blank to create without scheduling" />
+          {publishDate !== (preview.value.date ?? '') && <Button variant="light" onClick={() => void doPreview(preview.plan, publishDate)} loading={busy} disabled={!navigator.onLine}>Refresh exact preview</Button>}
+          <Code block>{JSON.stringify(preview.value.payload, null, 2)}</Code>
+          <Group justify="flex-end"><Button variant="default" onClick={() => setPreview(null)}>Cancel</Button><Button color="blue" onClick={() => void doPublish()} loading={busy} disabled={!navigator.onLine || publishDate !== (preview.value.date ?? '')}>Confirm publish</Button></Group>
+        </Stack>}
+      </Modal>
+      <Modal opened={history !== null} onClose={() => setHistory(null)} title={`${history?.plan.name ?? 'Plan'} · revision history`} size="lg">
+        {history && <Stack>{history.versions.map((version) => <Card withBorder key={version.revision}><Stack gap="xs"><Group justify="space-between"><Text fw={600}>Revision {version.revision}</Text><Badge>{version.source}</Badge></Group><Text size="sm">Saved {new Date(version.created_at).toLocaleString()} · {version.exercises.length} exercises</Text><Code block>{JSON.stringify(version.exercises, null, 2)}</Code></Stack></Card>)}</Stack>}
+      </Modal>
+    </Stack>
+  );
+}

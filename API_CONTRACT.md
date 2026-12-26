@@ -1,12 +1,14 @@
 # API contract
 
-- **Status:** conventions + *Proposed* endpoints. The **only implemented**
-  HTTP surface today is listed in §2, exactly as in
+- **Status:** conventions + *Proposed* endpoints. The implemented HTTP
+  surface is listed in §2, exactly as in
   `server/internal/api/openapi.yaml` (embedded and served at
   `GET /api/v1/openapi.yaml`). M7 implemented the finance core (§2 rows
   `/finance/*`: online-only mutations, idempotency keys, expected-revision
   concurrency, cursor pagination, single-leg-safe transfer projections).
-  No SSE, budgets, splits/tags, attachments or export endpoint exists yet.
+  M13 (ADR 0021) adds the owner-private Training/Speediance routes in §2,
+  including explicit create-only plan publishing. No SSE, budgets,
+  splits/tags, attachments or export endpoint exists yet.
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -165,6 +167,11 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `POST /api/v1/health/pairing-tokens`, `POST /api/v1/health/pairing-tokens/exchange`, `GET\|DELETE /api/v1/health/device` | M10.6: session+CSRF creation of a one-time 10-minute pairing token (digest-only at rest, shown once, rate-limited); unauthenticated native exchange with an opaque UUID `deviceSlot` atomically creates/replaces the binding + credential (generic `401` on token failure; replacement revokes the old credential only on success) and returns, only on success, the stable opaque `ownerScope` for the (household, owner) pair (M10.8: random, rotation-stable, not a credential, grants no authorization, never in status/reads/audit — binds native outbox entries to their owner); own-device status/revoke (no digests/refs returned) |
 | `POST /api/v1/health/okok/login-preview`, `POST /api/v1/health/okok/link`, `GET\|DELETE /api/v1/health/okok/link`, `POST /api/v1/health/okok/sync` | ADR 0016 (OkOK cloud pull provider, MIGRATION `00007`): all session+CSRF+origin, owner-scoped. `login-preview` `{email,password}` verifies against OkOK and returns the account's roles (`[{roleId,nickname,heightCm}]`) persisting nothing (`401` generic on bad credentials, `502` generic on upstream failure); `link` `{email,password,roleId}` re-verifies, stores credentials in a `0600` server secret file (never DB/logs/responses), creates the `okok_cloud` binding + link row, replaces any prior link for the owner; `GET link` returns own status only (`{linked,roleId,roleNickname,linkedAt,lastSyncAt,lastSyncCounts}` — never credentials); `DELETE link` revokes link+binding and deletes the secret (imported rows stay); `sync` (manual only) fetches the bounded window, maps to canonical events with deterministic UUIDv5 ids and cloud stamps (ADR 0016 D2/D4), ingests via the canonical pipeline, returns `{fetched,inserted,replayed,skipped,failed}` counts; `409` if a sync is already running for the link. OpenScale pairing/read rows above are unchanged |
 | `GET /api/v1/health/measurement-events` (+`/{id}`), `GET /api/v1/health/measurements?kind=` | M10.6: session, owner-scoped in SQL, tombstoned ≡ missing (`404` byte-identical); cursor list ordered `measured_at_utc DESC, id ASC` (NULL-UTC last); detail with delivered+normalized values/provenance/snapshot-or-missing; series grouped by comparability bucket (NULL-UTC excluded + counted). M10.9 additive: list items carry batched per-event metric `values` (one owner-scoped query per page, registry order, no calculation stamps) so history UIs need no per-event detail calls |
+| `GET /api/v1/training/status`, `POST /api/v1/training/connect|reconnect`, `DELETE /api/v1/training/connection`, `POST /api/v1/training/sync` | M13 (ADR 0021): authenticated owner-scoped Speediance cloud account link; connect/reconnect explicitly provisions a token, while sync is read-only and never logs in or writes remotely. Region/device type are pinned per connection. Sync uses inclusive monthly raw-history windows and covers only completely fetched/committed windows; credentials are not returned. Real-account/GM2 session-slot behavior remains unverified and is a production-use gate |
+| `GET /api/v1/training/library`, `GET /api/v1/training/workouts?limit=`, `GET /api/v1/training/workouts/{id}`, `POST /api/v1/training/workouts/{id}/annotations` | M13: owner-private normalized workout summaries/details and owner-authored annotations; hidden detail IDs return generic `404`. Internal provider archives are not serialized; no completed session is mutable. Units/timezone are honestly labelled as unverified/UTC where applicable |
+| `GET|POST /api/v1/training/plans`, `PUT|DELETE /api/v1/training/plans/{id}`, `GET /api/v1/training/plans/{id}/versions` | M13: owner-private Recuerdos plans with immutable revisions and optimistic revision checks; mutations are online-only. An unresolved remote publication outcome blocks another publish and local plan deletion |
+| `POST /api/v1/training/plans/{id}/preview`, `POST /api/v1/training/plans/{id}/publish` | ADR 0021: separate publisher previews an exact create-only future-template payload. PWA must refresh the preview after a schedule-date change and obtain explicit confirmation; server requires CSRF and authorization. No remote template update/delete, machine control, or AI publish tool. Reservation failure is `502 reservation_failed` with the created template code; uncertain outcomes are `409 publish_outcome_unknown` and must not be blindly retried |
+| `GET|POST /api/v1/training/preferences` | M13: owner-scoped structured exercise/equipment preferences; online-only writes |
 | `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`, non-production): list for `X-Poc-Principal` principal |
 | `POST /api/v1/poc/notes` | PoC only: idempotent create (see §1.5); `201`/`200 replayed`/`409`/`422` |
 | `GET /*` (static) | Embedded PWA + SPA fallback; unknown `/api/` ⇒ `404 not_found` |
@@ -232,13 +239,11 @@ Budgets: `GET|POST /budgets`, `GET /budgets/{id}` (actuals vs allocations)
 
 ### 3.6 Health, workouts, AI, integrations
 
-Proposed shapes live in their documents and are **not** API commitments
-until their milestones open OpenAPI entries: `GET /workouts`,
-`GET /health/measurements` (AI_ARCHITECTURE, INTEGRATIONS). No endpoint
-in this section exists today. *(Training note, ADR 0012:*
-`GET /workouts` remains a non-commitment — ADR 0012 fixes the canonical
-domain/privacy/sync principles, not endpoint names or DTO shapes,
-which land in OpenAPI only with the implementing milestone.)
+Health and Training route shapes are listed in §2 and the embedded
+OpenAPI spec. AI conversational endpoints, exports, SSE, and richer
+search/aggregate surfaces remain unimplemented. ADR 0012 fixes the
+canonical Training domain/privacy/sync principles; migration 00012 and
+the M13 OpenAPI entries implement only the bounded surfaces listed in §2.
 
 **Health (ADR 0013 as reconciled M10.1.1; freeze resolution
 ADR 0014/M10.1.2; M10.6 backend implemented — migration `00005`,
