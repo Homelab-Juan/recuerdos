@@ -46,11 +46,10 @@ func main() {
 
 // appConfig is the process configuration parsed from the environment.
 type appConfig struct {
-	Port                 string
-	DataDir              string
-	Identity             identity.Config
-	TrainingBinaries     training.Binaries
-	TrainingSyncInterval time.Duration
+	Port             string
+	DataDir          string
+	Identity         identity.Config
+	TrainingBinaries training.Binaries
 }
 
 // parseConfig builds and validates the process config from the
@@ -145,10 +144,6 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 		}
 		return v
 	}
-	trainingInterval, err := getDur("SPEEDIANCE_SYNC_INTERVAL", 6*time.Hour)
-	if err != nil {
-		return nil, err
-	}
 	return &appConfig{
 		Port: port, DataDir: get("DATA_DIR"), Identity: cfg,
 		TrainingBinaries: training.Binaries{
@@ -156,7 +151,6 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 			Sync:      pathOr("SPEEDIANCE_SYNC_BIN", "/usr/local/bin/speediance-sync"),
 			Publish:   pathOr("SPEEDIANCE_PUBLISH_BIN", "/usr/local/bin/recuerdos-publish"),
 		},
-		TrainingSyncInterval: trainingInterval,
 	}, nil
 }
 
@@ -235,7 +229,6 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		trainingSvc.Logger = logger
 		idSvc.OnMembershipRevoked = trainingSvc.RevokeOwner
 		trainingHandler = &training.Handler{Service: trainingSvc, Identity: idSvc}
 	} else {
@@ -268,10 +261,6 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	if trainingSvc != nil {
-		trainingSvc.StartBackground(ctx, cfg.TrainingSyncInterval, logger)
-	}
-
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("recuerdos listening", "addr", httpServer.Addr, "env", cfg.Identity.Environment)

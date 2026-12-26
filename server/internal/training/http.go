@@ -176,7 +176,7 @@ func (h *Handler) sync(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
-	days := 7
+	days := defaultTrainingSyncDays
 	if r.Body != nil {
 		var req struct {
 			Days int `json:"days"`

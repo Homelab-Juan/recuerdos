@@ -178,7 +178,7 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
     try {
       await connectSpeediance(email, password, region as 'Global' | 'EU', deviceType);
       setEmail(''); setPassword('');
-      setNotice('Account connected. Initial historical synchronization has started automatically in the background.');
+      setNotice('Account connected. Choose a history range and select Sync now to import workouts.');
       await reload();
     } catch (e) {
       setError(readableTrainingError(e));

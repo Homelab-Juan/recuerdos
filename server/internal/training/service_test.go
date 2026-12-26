@@ -192,6 +192,22 @@ func TestMonthlyWindowsAreInclusiveAndNonOverlapping(t *testing.T) {
 	}
 }
 
+func TestConnectAndReconnectDoNotStartAutomaticSync(t *testing.T) {
+	w := newTestWorld(t)
+	for i := 1; i <= 2; i++ {
+		if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1); err != nil {
+			t.Fatal(err)
+		}
+		w.mu.Lock()
+		commands := len(w.commands)
+		provisions := w.provision
+		w.mu.Unlock()
+		if commands != i || provisions != i {
+			t.Fatalf("connect #%d issued %d CLI commands (%d provisioning), want only one explicit provisioning call each time", i, commands, provisions)
+		}
+	}
+}
+
 func TestConnectSyncReplayAuthParkingAndDisconnect(t *testing.T) {
 	w := newTestWorld(t)
 	conn, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "EU", 2)

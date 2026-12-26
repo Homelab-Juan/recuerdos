@@ -151,8 +151,10 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
   `/usr/local/bin/speediance-sync`, and `/usr/local/bin/recuerdos-publish`;
   deployments may override them with `SPEEDIANCE_PROVISION_BIN`,
   `SPEEDIANCE_SYNC_BIN`, and `SPEEDIANCE_PUBLISH_BIN` (absolute paths only).
-  `SPEEDIANCE_SYNC_INTERVAL` defaults to `6h`; a newly connected account is
-  queued for an immediate read-only initial backfill. Tokens live outside
+  Training sync is manual-only: connecting, reconnecting, process startup,
+  and timers never trigger a provider sync. Only the authenticated owner's
+  explicit **Sync now** action starts a read-only import for the selected
+  range (up to 3,650 days). Tokens live outside
   SQLite at `DATA_DIR/secrets/speediance/<connection-id>/token.json` with
   restrictive directory/file permissions; passwords are never retained.
   Litestream currently replicates SQLite, not these token files. Include the

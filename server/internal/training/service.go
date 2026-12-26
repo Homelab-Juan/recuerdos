@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,12 +18,16 @@ import (
 	"time"
 )
 
+const (
+	defaultTrainingSyncDays = 7
+	maxTrainingSyncDays     = 3650
+)
+
 // Service owns the owner-scoped training domain and the Speediance boundary.
 type Service struct {
 	DB       *sql.DB
 	Secrets  *TokenStore
 	Binaries Binaries
-	Logger   *slog.Logger
 	Now      func() time.Time
 	Run      func(context.Context, string, []string, []string, []byte, time.Duration) (runResult, error)
 
@@ -32,8 +35,6 @@ type Service struct {
 	planMu            sync.Mutex
 	provisionMu       sync.Mutex
 	provisionAttempts map[string][]time.Time
-	backgroundMu      sync.RWMutex
-	backgroundCtx     context.Context
 }
 
 func NewService(db *sql.DB, secrets *TokenStore, bins Binaries) (*Service, error) {
@@ -78,20 +79,6 @@ func (s *Service) allowProvision(userID string) bool {
 	}
 	s.provisionAttempts[userID] = append(kept, now)
 	return true
-}
-
-func (s *Service) scheduleSync(p Principal, days int) {
-	s.backgroundMu.RLock()
-	ctx := s.backgroundCtx
-	s.backgroundMu.RUnlock()
-	if ctx == nil {
-		return
-	}
-	go func() {
-		if _, err := s.Sync(ctx, p, days); err != nil && s.Logger != nil {
-			s.Logger.Warn("initial training sync failed", "error_class", errorClass(err))
-		}
-	}()
 }
 
 func newID() string {
@@ -299,7 +286,6 @@ func (s *Service) Connect(ctx context.Context, p Principal, email, password, reg
 		if err := s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.reconnect"); err != nil {
 			return nil, err
 		}
-		s.scheduleSync(p, 3650)
 		return old, nil
 	}
 	id := newID()
@@ -342,7 +328,6 @@ func (s *Service) Connect(ctx context.Context, p Principal, email, password, reg
 		_ = s.Secrets.Delete(old.ID)
 	}
 	cleanup = false
-	s.scheduleSync(p, 3650)
 	return &Connection{
 		ID: id, Region: region, DeviceType: deviceType, ExternalUserID: provisioned.UserID,
 		State: "active", SyncState: "idle", CreatedAt: s.now(),
@@ -491,10 +476,10 @@ func (s *Service) Library(ctx context.Context, p Principal) ([]LibraryExercise, 
 // active connection. A failed or incomplete call never records coverage.
 func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, error) {
 	if days < 1 {
-		days = 7
+		days = defaultTrainingSyncDays
 	}
-	if days > 3650 {
-		days = 3650
+	if days > maxTrainingSyncDays {
+		days = maxTrainingSyncDays
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -866,73 +851,6 @@ func kindForType(n int) string {
 		return "free"
 	default:
 		return ""
-	}
-}
-
-// StartBackground synchronizes all active connections on a fixed interval.
-func (s *Service) StartBackground(ctx context.Context, interval time.Duration, logger *slog.Logger) {
-	if interval <= 0 {
-		return
-	}
-	s.backgroundMu.Lock()
-	s.backgroundCtx = ctx
-	s.backgroundMu.Unlock()
-	go func() {
-		runCycle := func() {
-			rows, err := s.DB.QueryContext(ctx, `
-				SELECT c.household_id,c.owner_user_id,c.last_sync_at FROM training_connections c
-				JOIN household_memberships m ON m.user_id=c.owner_user_id AND m.household_id=c.household_id AND m.state='active'
-				JOIN users u ON u.id=c.owner_user_id AND u.state='active'
-				WHERE c.state='active' AND c.sync_state='idle'`)
-			if err != nil {
-				return
-			}
-			type pending struct {
-				principal Principal
-				initial   bool
-			}
-			var owners []pending
-			for rows.Next() {
-				var item pending
-				var last sql.NullString
-				if rows.Scan(&item.principal.HouseholdID, &item.principal.UserID, &last) == nil {
-					item.initial = !last.Valid
-					owners = append(owners, item)
-				}
-			}
-			_ = rows.Close()
-			for _, item := range owners {
-				days := 7
-				if item.initial {
-					days = 3650
-				}
-				if _, err := s.Sync(ctx, item.principal, days); err != nil && logger != nil {
-					logger.Warn("background training sync failed", "error_class", errorClass(err))
-				}
-			}
-		}
-		runCycle() // initial backfill begins automatically after server startup.
-		t := time.NewTicker(interval)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				runCycle()
-			}
-		}
-	}()
-}
-
-func errorClass(err error) string {
-	switch {
-	case errors.Is(err, ErrAuthExpired):
-		return "auth"
-	case errors.Is(err, ErrAPI):
-		return "api"
-	default:
-		return "internal"
 	}
 }
 

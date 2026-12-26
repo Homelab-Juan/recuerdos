@@ -493,7 +493,9 @@ source/deployment status record, **not** a claim of live compatibility:
   windows with per-session detail fetches. Owner-scoped natural-key upserts
   are idempotent. Windows are covered only after complete list/detail
   processing and commit; failed windows remain uncovered. Full list/detail
-  archives stay internal and are excluded from API/tool results. No
+  archives stay internal and are excluded from API/tool results. Sync is
+  manual-only: the owner-selected range is fetched only after **Sync now**;
+  connect, reconnect, startup, and periodic timers never initiate a sync. No
   account-local timezone or load-unit inference is claimed.
 - **Plans and publishing:** Recuerdos owns editable local plan revisions.
   A separate publisher previews a create-only future template. The PWA
