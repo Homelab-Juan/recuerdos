@@ -24,6 +24,24 @@ cooperation stays Proposed/Unresolved below. **Speediance authentication
 is not validated by this ADR**; the GMVoice login-slot question (discovery
 §3.1, V2) remains unverified on a live account.
 
+**Proposed amendment (D5′, D2/D3/D4 vocabulary — 2026-12-25, U-29):**
+[docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](../AI_PERSONAL_TRAINER_ARCHITECTURE.md)
+§§1.3/9.2 and the decision review following commit `4b06baaa` propose a conditional
+**Option B′ (`SpeedianceCLIAdapter`)** as the MVP acquisition transport, using the
+independently available `speediance/speediance-cli` v2.2.0 behind this ADR's single
+internal transport port (D2). This amendment is **Proposed, not Accepted**: U-29 stays
+Open, GM2 checks V1/V3–V10/V12, CLI GM2 dry run, and the proposed CLI-specific V2′
+login-slot/no-reauth gate remain unverified, and Speediance authentication is still
+**not validated**. Accepted D1–D4 and D6–D8 principles are unchanged; only B′-specific
+transport vocabulary/rules are proposed. A refinement **D5″** (below) specifies that
+no-auto-reauth mode as a **minimal maintained fork** of the pinned CLI with an explicit
+read-only/no-login mode (preloaded token, no lazy login, code 91 fatal, no automatic
+re-auth, frozen headers/JSON preserved, negative-assertion login tests); it is also
+**Proposed** and leaves the GM2/session-slot gates unresolved. Companion
+Proposed ADRs: [ADR 0019](0019-proposed-ai-foundation-and-provider-classes.md)
+(U-20 split) and [ADR 0020](0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
+(U-54 side-by-side bundles).
+
 Normative companions: [SECURITY_AND_PRIVACY.md](../../SECURITY_AND_PRIVACY.md)
 (wins on any access conflict), [DOMAIN_MODEL.md](../../DOMAIN_MODEL.md)
 §5.1 (training entities/invariants, as rewritten by this ADR),
@@ -107,8 +125,9 @@ Source identity (supersedes INTEGRATIONS §2's `gmvoice` keying):
 - `origin_system` = the system that authored the record
   (`speediance` for this domain). `via` = acquisition path that
   delivered a given fetch (`gmvoice_api | direct_speediance |
-  file_import | manual_entry`), provenance only — **never part of
-  identity**, so an A↔B switch re-keys nothing.
+  file_import | manual_entry`; **Proposed D5′ additive value:**
+  `speediance_cli`), provenance only — **never part of
+  identity**, so an A↔B/B′ switch re-keys nothing.
 - External IDs are stored as **TEXT verbatim** (never coerced through a
   numeric type). The session natural key is scoped
   `(household_id, source_account_id, origin_system, external_id)`;
@@ -189,6 +208,19 @@ different methods/providers is not thereby comparable.
     Bike-slot login discipline and no auto-relogin on displacement are
     security requirements (discovery §3.1/§4.8; threat T-20 in
     SECURITY_AND_PRIVACY).
+  - *Option B′ (`SpeedianceCLIAdapter`, Proposed D5′):* same reversible
+    per-mapping secret custody rule; each active mapping gets its own
+    `0600` secret file and isolated CLI config/token-cache path. The
+    CLI's shared default `~/.cache/speediance/token.json` is never
+    reused across mapped users. **Current CLI auth behavior is a gate, not
+    an accepted fit:** v2.2.0 sends `App_type: SOFTWARE`
+    (`internal/api/client.go:setHeaders`), lazily logs in when no token
+    exists, and logs in again/retries once after code 91
+    (`Client.request`). A new CLI-specific V2′ check must establish that
+    this does not displace the official app; and before production use,
+    a supported mode/version must park on auth expiry/displacement rather
+    than silently re-authenticate. Until both hold, B′ is not safe to
+    enable. Do not claim bike-slot behavior for the CLI without evidence.
 
 ### D4. Synchronization principles (transport-independent)
 
@@ -272,6 +304,134 @@ If any condition fails, Option B stands pre-designed (discovery §5.2)
 with identical normalization/sync semantics; Recuerdos never reads
 GMVoice's database/files, and never depends on GMVoice's gateway, WS
 control path, Android path, templates, or Coach.
+
+#### D5′. PROPOSED amendment: select conditional Option B′ (`SpeedianceCLIAdapter`) for MVP
+
+**Status: Proposed, not Accepted; U-29 remains Open.** A locally cloned, independent
+Go CLI (`speediance/speediance-cli` v2.2.0, `main` @ `c48c5a8`) provides read-only
+`--json` verbatim workouts/detail (`workouts --days`, `today --date`, `session <id>`),
+exit-code discipline and documented wire traps (`docs/API_NOTES.md`). It is a candidate
+Option B′ implementation of the pre-designed Option B transport; it is **not** an
+authority, **not** GMVoice, and is verified for Gym Monster 1 (`device_type=1`) only.
+
+**Proposed U-29 choice:** select B′ over Option A for the MVP transport, conditional on
+the owner's explicit decision, **owner-supervised GM2 checks** (V1, V3–V10, V12 plus a
+CLI GM2 dry run), and a new **V2′ CLI login-slot / no-reauth check**. The CLI avoids a
+GMVoice maintainer dependency, but its own login-slot behavior is not known to be safer:
+v2.2.0 sends `App_type: SOFTWARE` and automatically logs in on first use and after code
+91. The current CLI version therefore does **not** satisfy the required no-auto-relogin
+behavior without a supported CLI change/mode. If any required check or behavior fails,
+Training acquisition stays blocked; there is **no automatic fallback** to Option A.
+Option A remains a possible later transport if the owner reopens that choice. None of
+the checks is claimed passed, and Speediance authentication stays **unvalidated**.
+If the owner selects B′ under U-29, the following are the minimum binding rules:
+
+1. One static server-side implementation behind the D2 port (pinned CLI binary invoked
+   via `os/exec` with `context` timeout; `--json` stdout only; stderr captured only as
+   a fail-closed diagnostic signal, never parsed as payload or forwarded raw into logs).
+   CLI exit codes map to D4's closed generic error taxonomy; raw upstream codes/messages
+   never reach storage or UI. The selected CLI release must support the no-auto-reauth
+   behavior in V2′; unmodified v2.2.0 is not yet eligible.
+2. Additive provenance vocabulary only: `acquired_via = 'speediance_cli'`, with the D2
+   natural key and A↔B′ field-identical no-op re-import unchanged.
+3. Per-mapping subject-confirmed binding and isolated `0600` secret + CLI cache paths
+   (D3/B′ above); no inference from email/login/name, no shared token cache.
+4. **CLI soft-fail coverage safeguard:** `fetchRecords` in the CLI turns any non-zero
+   API code into an empty JSON list plus a stderr warning, while the command may still
+   exit successfully. Therefore the adapter must capture stdout and stderr separately;
+   an empty list accompanied by a warning, or any result for which the soft-fail cannot
+   be ruled out, is **failed/uncovered**, never a covered window, and generates **zero
+   tombstones**. Do not forward raw stderr upstream messages into logs or UI. The current
+   human-warning output is not itself a stable machine error contract: before Option B′
+   is enabled, either the wrapper must conservatively fail closed on warning-bearing
+   sync calls, or the pinned CLI contract must provide a stable machine-readable
+   success/error signal. A window is covered only after that signal confirms a complete
+   bounded listing and all session upserts commit (D4). Adapter owns bounded chunking
+   (`today --date` / `workouts --days`), ≥60 s spacing and the persisted concurrency-1
+   lease; backfill budget is re-checked against multi-probe detail cost (V9).
+5. CLI verbatim `info`/`detail` is normalized once by Recuerdos under a versioned
+   `derivation_version` (D1/D4/D7): `completionMethod`, Vita `level`, side-array loads,
+   ragged telemetry deferred (U-32), account-native kg/lb with no upstream conversion
+   (V1), unverified reported units (V10), and load comparability buckets (T-8). The
+   static GM1 `library.json` snapshot and `Versioncode` gating never imply catalogue
+   deletion (D7/U-37).
+6. **Publishing is explicitly excluded:** CLI `push` (program creation/calendar
+   reservation) is outside the history transport and outside MVP; machine control
+   requires its own ADR (W-7/U-65; discovery §7.4). Recuerdos never reads GMVoice's
+   database/files or depends on GMVoice's gateway, WS control path, Android path,
+   templates or Coach.
+
+#### D5″. PROPOSED amendment: the B′ transport is a minimal maintained fork with an explicit read-only / no-login mode
+
+**Status: Proposed, not Accepted; U-29 remains Open.** This amendment refines D5′: it
+specifies *how* the required no-auto-reauth behavior is obtained. D5′ left the "supported
+CLI change/mode" open and recorded that unmodified v2.2.0 is not eligible. The read-only
+investigation at pinned `c48c5a8` (`git describe` = `v2.2.0-3-gc48c5a8`) confirms an
+external wrapper alone cannot guarantee it: code 91 is handled inside `Client.request`
+before the command returns, and lazy login fires whenever the cached token is empty, so no
+existing flag/config/env suppresses either (`internal/api/client.go:217-237`;
+`internal/cli/client.go:30-32`; `internal/config/config.go:15-23`). The smallest change
+that yields a *guarantee* is a **minimal maintained fork** of the pinned CLI — not the
+unmodified binary, and not a from-scratch direct API adapter.
+
+**Required fork behavior (read-only / no-login mode), all Proposed:**
+
+1. **Preloaded-token requirement — no lazy login.** The mode requires a preloaded cached
+   token and never lazily logs in. A missing, corrupt or empty token cache is a hard
+   config/auth failure (exit 2 auth / 78 config), never a silent `Login()`. Upstream logs in
+   whenever `c.token == ""` (`internal/api/client.go:217-222`); the fork removes that path.
+2. **Code 91 is a fatal, non-retriable auth error.** On `codeTokenExpired` (`91`,
+   `internal/api/types.go:51-53`) the fork surfaces an auth-parked error and stops — it never
+   calls `Login()` and never retries. Upstream re-authenticates and retries the same request
+   once for both GET and POST (`internal/api/client.go:227-237`, pinned by
+   `internal/api/client_test.go` `TestCode91TriggersReLogin`); the fork inverts this.
+3. **No automatic re-authentication anywhere.** No lazy login, no code-91 re-login, no
+   background token refresh. There is no refresh-token mechanism upstream — "refresh" is
+   password re-login (`Token` is only `{token, user_id}`, `internal/auth/tokencache.go:12-16`)
+   — and the fork performs none of it. Auth failure parks sync with a generic error (D3/D4),
+   never a fallback credential and never a silent re-login.
+4. **Frozen wire contract unchanged.** The fork preserves every request header byte-for-byte
+   — including the hardcoded `App_type: SOFTWARE` (`internal/api/client.go:143`, pinned by
+   `internal/api/client_test.go:139`), `Versioncode: 40400`, `Mobiledevices`, and the
+   two-step login endpoints — plus the `--json` stdout contract, exit-code discipline and
+   stderr separation (`CONTRIBUTING.md:11-15`; `GOAL.md` §2/§8). `App_type` is **not** made
+   configurable; changing it would violate the frozen Android-parity contract.
+5. **Regression tests proving no login on read.** Negative-assertion tests must prove the read
+   commands (`workouts`, `today`, `session`, `library`, `push --dry-run` catalog resolution)
+   issue **no** `/app/v2/login/verifyIdentity` or `/app/v2/login/byPass` call when a valid
+   cached token is present, and that missing/corrupt/expired token fails safely without
+   writing credentials or logging secrets. These are release blockers before acquisition is
+   enabled.
+
+**Preserved from D5′ (unchanged by this amendment):**
+
+- **Per-mapping credential/cache isolation** (D3/B′): each active mapping keeps its own
+  `0600` secret file and isolated CLI config/token-cache path; the shared default
+  `~/.cache/speediance/token.json` is never reused across mapped users; no inference from
+  email/login/name; unmapped/mismatched records rejected at ingestion.
+- **Coverage safeguards** (D5′ rule 4): stdout/stderr captured separately; a soft-failed
+  empty result or any result whose soft-fail cannot be ruled out is failed/uncovered, never a
+  covered window, and generates zero tombstones; bounded chunking, ≥60 s spacing and the
+  persisted concurrency-1 lease. The fork does not weaken this.
+- **Publishing exclusion** (D5′ rule 6): CLI `push` (program creation / calendar reservation)
+  stays outside the history transport and outside MVP; machine control requires its own ADR
+  (W-7/U-65). The read-only fork mode must not enable or imply `push`.
+
+**Mandatory unverified gates (unchanged; block enabling acquisition):** GM2 compatibility and
+**mobile session-slot non-displacement remain unverified.** A source-level no-login mode
+removes the CLI's *automatic* re-login vector, but it does **not** prove that a software login
+(`App_type: SOFTWARE`) — even an explicitly user-run `login` — avoids displacing or invalidating
+the official Gym Monster 2 mobile-app session. Owner-supervised V2′ (software-slot
+non-displacement) plus GM2 checks V1/V3–V10/V12 and the CLI GM2 dry run must still pass on the
+real account before B′ is enabled. Speediance authentication stays **unvalidated**. This
+amendment refines D5′ only; it does not close U-29, does not validate GM2, and changes none of
+the Accepted D1–D4/D6–D8 principles.
+
+**Alternatives rejected here:** (a) the unmodified CLI — cannot guarantee no unexpected login
+(§ above); (b) a from-scratch direct API adapter — strongest control but duplicates the frozen
+wire behavior, headers, endpoint dispatch and parsing, with the highest maintenance burden;
+reserved for the case where upstream integration is unacceptable. The minimal fork is the
+smallest change that yields the guarantee while preserving the frozen contract.
 
 ### D6. Offline posture for Training v1 (staged; finance outbox not reused unchanged)
 
@@ -410,7 +570,7 @@ derivation/sync snapshot so derivation changes invalidate them.
 
 | Item | State after this ADR |
 |---|---|
-| U-29 transport A vs B | **Open** — D5 conditional; blocks implementation, not these principles |
+| U-29 transport A vs B / B′ | **Open** — D5 Option A conditional; Proposed D5′ recommends B′ (`speediance_cli`) for MVP, conditional on owner decision + GM2 V1/V3–V10/V12 + CLI dry run + V2′ login-slot/no-reauth gate + reliable soft-fail signal; Proposed D5″ specifies the no-auto-reauth mode as a minimal maintained fork (read-only/no-login); failed checks block acquisition and do not auto-select A; blocks implementation, not D1–D4/D6–D8 |
 | U-30 credential + contract shape (per-mapping requirement Accepted; mechanism, rotation/expiry, transport security open) | Open, V11-gated |
 | U-21 mapping mechanism (subject-confirmation principle Accepted; pairing/token-issuance shape open) | Open (refined) |
 | U-22 local-override semantics Accepted (D4); confirmation/restore UX open | Narrowed |
@@ -422,7 +582,7 @@ derivation/sync snapshot so derivation changes invalidate them.
 | U-36 training offline working-set sizing / detail-on-demand vs nested | **New**, blocks Training v1 UI milestone |
 | U-37 catalogue sync ownership + snapshot supersession | **New**, gated on V8 |
 | U-4 revoked-user end-state, U-8 per-user timezone, U-10/V10 units, U-20 AI provider | Unchanged, still open |
-| V1–V12 (discovery §10) | All still open; V1/V2/V11 gate D5/U-31; none upgraded by this ADR — no live call was made |
+| V1–V12 (discovery §10) | All still open; V1/V2/V11 gate D5/U-31, V1/V3–V10/V12 + CLI GM2 dry run gate Proposed D5′; **V2′ (new, Proposed):** CLI software-slot non-displacement + no-auto-reauth behavior; Proposed D5″ specifies no-auto-reauth as a minimal maintained fork (read-only/no-login) but does **not** verify software-slot non-displacement; none upgraded by this ADR — no live call was made |
 
 Day/week attribution uses the per-record recorded timezone (verbatim
 local start + recorded assumption; derived UTC nullable until known);
@@ -450,4 +610,12 @@ U-8 (per-user override) stays open.
   snapshot attribution and never delete on absence; unmapping must
   never re-attribute rows silently.
 - If D5's conditions fail, nothing in D1–D4/D6–D8 changes: that is the
-  point of the split status.
+  point of the split status. Proposed D5′ changes only the transport
+  (additive `acquired_via='speediance_cli'`, isolated per-mapping secret/
+  cache, CLI soft-fail coverage guardrail and V2′ auth behavior gate); it
+  does not close U-29 or validate GM2 authentication. Proposed D5″ further specifies the
+  no-auto-reauth mode as a **minimal maintained fork** (read-only/no-login, frozen contract
+  preserved, negative-assertion login tests) — still Proposed, still gated on the same
+  unverified GM2/session-slot checks. Two-principal differential + hidden≡missing
+  suites remain a release blocker before any Training endpoint is enabled;
+  `push` publishing stays excluded unless a separate ADR (W-7/U-65) is accepted.

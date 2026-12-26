@@ -231,6 +231,23 @@ offline posture — decidable without the transport) and
 which still requires U-29, V1/V2/V11 and GMVoice maintainer approval.
 "Owner-confirmed" mapping above is narrowed to *subject-confirmed*
 (ADR 0012 D3). Speediance authentication remains **not validated**.
+*2026-12-25, Proposed only:* ADR 0012 **D5′** recommends conditional Option B′
+(`SpeedianceCLIAdapter` over the independently available
+`speediance/speediance-cli` v2.2.0, `acquired_via='speediance_cli'`) for MVP instead of
+Option A; this is **not Accepted** and U-29 remains Open. It requires per-mapping
+secret/CLI-cache isolation and a reliable machine signal for the CLI's soft-fail empty
+result (otherwise warning-bearing sync calls fail closed as uncovered; no fabricated
+tombstones). Publishing via `push` remains excluded (W-7/U-65). The proposal is
+conditional on the owner's U-29 decision, GM2 checks V1/V3–V10/V12, a CLI GM2 dry run,
+and new V2′ verification of software-slot non-displacement plus supported no-auto-reauth
+behavior. CLI v2.2.0 currently sends `App_type: SOFTWARE` and reauthenticates/retries on
+code 91; it does not satisfy the no-auto-reauth gate as-is. ADR 0012 **D5″** (also
+Proposed) specifies that mode as a **minimal maintained fork** with an explicit
+read-only/no-login behavior; the fork is not implemented and leaves the
+GM2/session-slot gates unverified. Failed checks block
+acquisition and do not auto-select Option A. No live call is claimed and no implementation
+is authorized by this note; see
+`docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md` §§1.3/9.2.
 
 ## 8. Kickoff checklist for any GMVoice adapter beyond the training slice
 

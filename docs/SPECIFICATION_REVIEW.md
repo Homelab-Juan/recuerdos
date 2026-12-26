@@ -83,7 +83,7 @@
 | U-17 | Tombstone/idempotency retention horizon | ≥ offline retry horizon; exact period TBD | Milestone 5/7 |
 | U-18 | Offline bounded working-set sizes | Recent-N + all taxonomy (sizes TBD) | Milestone 7 |
 | U-19 | Logout-with-pending: offer "leave queued on this device" (option c)? | Offer with warning, or drop on shared device | Milestone 7 |
-| U-20 | AI provider(s), homelab endpoint, costs, provider training terms | None selected; consent default-off | Milestone 9 |
+| U-20 | AI provider(s), homelab endpoint, costs, provider training terms | **Proposed split ([ADR 0019](decisions/0019-proposed-ai-foundation-and-provider-classes.md), not Accepted):** local foundation (`DeterministicPlanner` + LAN homelab LLM, no external egress) unblocks AI tools/citations/plans; external provider identity, costs/latency budgets, failover and training terms remain Open, fail-closed on operator config + consent default-off | External egress only (foundation unblocked once ADR 0019 Accepted) |
 | U-21 | GMVoice user-mapping mechanism + credentials model | Owner-confirmed link, TBD after API inspection | Milestone 8 |
 | U-22 | Local delete of integration-owned records: reject vs override | TBD at GMVoice inspection | Milestone 8 |
 | U-23 | File-import formats (statements/CSV) | None in v1 scope | Future milestone |
@@ -197,7 +197,7 @@ confirmation. New items:
 
 | ID | Decision | Proposal in discovery | Blocks |
 |---|---|---|---|
-| U-29 | Acquisition path: (A) narrow GMVoice read-only history API vs (B) independent Recuerdos Speediance connector | A preferred (§5.1 conditions incl. V2 login-slot verification); B fully designed fallback; C rejected, D manual-only | Milestone 8 implementation + ADR |
+| U-29 | Acquisition path: (A) narrow GMVoice read-only history API vs (B/B′) independent Recuerdos Speediance connector | A remains the existing conditional candidate (D5); **Proposed D5′ in ADR 0012 recommends B′ `SpeedianceCLIAdapter` for MVP**, conditional on owner decision + GM2 V1/V3–V10/V12 + CLI dry run + V2′ software-slot/no-reauth gate + reliable CLI soft-fail signal; current CLI v2.2.0 does not meet the no-auto-reauth gate (ADR 0012 D5″, Proposed, specifies that mode as a minimal maintained fork — read-only/no-login — not implemented); failed checks block acquisition, no automatic A fallback; publishing excluded; C rejected, D manual-only | Milestone 8 implementation + ADR (U-29 Open) |
 | U-30 | GMVoice→Recuerdos service credential + contract versioning shape | Dedicated revocable hash-stored token bound to mapped user; pinned `v1`; fail closed on unknown major | Option A |
 | U-31 | Canonical load representation (milli-units vs decimal string) + account-unit confirmation (V1) | Integer milli-units of canonical unit, original account-unit value retained as provenance | Training schema (Milestone 8) |
 | U-32 | Per-rep telemetry persistence timing | v1 on-demand/fetch-by-detail; stored series in v1.1 | Telemetry charts |
@@ -220,7 +220,7 @@ are narrowed and four items are added:
 
 | ID | Decision | Proposal in ADR 0012 | Blocks |
 |---|---|---|---|
-| U-29 | Acquisition: (A) GMVoice history API vs (B) Recuerdos connector | A preferred **conditionally** (D5); B pre-designed fallback | Training implementation |
+| U-29 | Acquisition: (A) GMVoice history API vs (B/B′) Recuerdos connector | A remains the existing conditional candidate (D5); **Proposed D5′ recommends conditional B′** `SpeedianceCLIAdapter` (`speediance_cli`) for MVP, pending GM2 checks + V2′ login-slot/no-reauth gate + reliable soft-fail signal; D5″ (Proposed) specifies the no-reauth mode as a minimal maintained fork; publishing excluded | Training implementation (U-29 Open) |
 | U-30 | Per-mapping credential + contract versioning (requirement Accepted) | Mechanism/transport security open; V11-gated | Option A |
 | U-21 | Mapping mechanism (subject-confirmation principle Accepted) | Pairing/token-issuance shape open | Option A acceptance |
 | U-22 | Local tombstone-override semantics Accepted (D4) | Confirmation/restore UX open | Training v1 UX |
@@ -274,8 +274,8 @@ renumbered once here):
 | U-50 | Correction-overlay feature (wrong-person/profile/typo beyond tombstone) | Storage rule Accepted (overlay only, D7); feature deferred | Future correction UX |
 | U-51 | Payload-archive scope/cap/retention (health analogue of U-34) | Default **none** in v1 Accepted (D7); numbers + purpose proof open | Health schema freeze |
 | U-52 | PWA working-set sizing, trend definitions sign-off (windows/thresholds/gap breaks), chart-eligible metric set, event-note UX timing | D6 posture + detail-only scores Accepted; numbers open | Health UI milestone |
-| U-53 | AI health consent granularity (H1/H2/H3; profile/raw never-egress default) | Defaults proposed (D8); jointly with U-20 | Roadmap 9 health tools |
-| U-54 | Cross-domain Health×Training displays | Separate-panels-only, both-domains-exist gate Accepted in principle | Post-v1 views |
+| U-53 | AI health consent granularity (H1/H2/H3; profile/raw never-egress default) | Defaults proposed (D8); **Proposed ADR 0019 clarification (not Accepted):** U-53 applies to external egress and does not block local health tools; granular defaults remain open | Roadmap 9 external health egress |
+| U-54 | Cross-domain Health×Training displays | Separate-panels-only, both-domains-exist gate Accepted in principle; **Proposed amendment ([ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md), not Accepted)** adds independent Training + Health side-by-side bundles (own metrics/provenance/completeness + date alignment only), retaining all metric-mixing and causality prohibitions | Post-v1 cross-domain AI views (U-54 Open) |
 | U-55 | Health export scope/format (owner-only canonical+provenance; never raw/refs/secrets) | Principle Accepted; rides U-26 | Export endpoint |
 | U-56 | Display-unit preference (kg/lb over canonical) + per-user vs household setting | Open (interacts U-8) | UI milestone |
 | U-57 | Health idempotency-retention confirmation (adopt ADR 0011 D4 indefinite?) + native-queue background-delivery verification detail | Indefinite proposed (D4); device verification open | Governance + offline claims |
@@ -323,8 +323,8 @@ ready to freeze** (event-envelope principles are). **U-51 is closed**
 | U-50 | Storage rule Accepted; feature Open | I |
 | U-51 | **Closed — no archive in v1 (decision Accepted)** | — |
 | U-52 | Open (sizing/trends/notes) | I (trend endpoints A) |
-| U-53 | Open, U-20-gated | I |
-| U-54 | Open, post-v1 | I |
+| U-53 | Open, **external-egress only** (narrowed U-20 / Proposed ADR 0019); does not block local health AI tools | I (external egress) |
+| U-54 | Open, post-v1; **Proposed amendment ([ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md), not Accepted)**: deterministic independent Training + Health side-by-side bundle with date alignment only; merged metrics/context and causality still banned | Post-v1 cross-domain AI views (pending owner decision) |
 | U-55 | Open, rides U-26 | export API only |
 | U-56 | Open (display unit is display-only in audited app) | I |
 | U-57 | Open (indefinite proposed; + fingerprint canonicalization) | I |
@@ -560,6 +560,24 @@ deferred, and layer 5 stays NOT FROZEN. No deployment was performed
 and no live personal measurements were accessed (synthetic vectors
 only); production migration remains gated on the backup-before-migrate
 rule (DEPLOYMENT_AND_OPERATIONS §7).
+
+## 3p. Documentation addendum (2026-12-25) — Proposed AI Personal Trainer decisions (no implementation)
+
+Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](AI_PERSONAL_TRAINER_ARCHITECTURE.md)
+(committed at `4b06baaa`). Three decision records/amendments have been **drafted as
+Proposed**, following the decision review; **no U-item is closed, no GM2 verification or
+external-provider choice is Accepted, and no code, migration, endpoint or UI was
+created**:
+
+| Item | Document | Proposed effect | Status |
+|---|---|---|---|
+| U-29 | [ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md) D5′ (Proposed) | Conditional Option B′ `SpeedianceCLIAdapter` (`acquired_via='speediance_cli'`), per-mapping `0600` secret + isolated CLI token cache, CLI soft-fail uncovered-window safeguard, GM2 V1/V3–V10/V12 + CLI dry run + V2′ software-slot/no-reauth gate, `push` excluded; current v2.2.0 does not meet no-auto-reauth; D5″ (Proposed) specifies that mode as a minimal maintained fork (read-only/no-login), not implemented | **Proposed**; U-29 Open; auth unvalidated |
+| U-20 | [ADR 0019](decisions/0019-proposed-ai-foundation-and-provider-classes.md) | Split into local foundation (`DeterministicPlanner` + LAN homelab LLM, no external egress) and still-open external provider selection/costs/training terms; **if Accepted**, reword ADR 0012/0013 D8 to gate on provider class + principal-derived scope authorization, with U-20 + explicit consent additionally required for external egress | **Proposed**; narrowed U-20 Open |
+| U-54 | [ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md) | Deterministic Training + Health side-by-side bundle with independent metrics/provenance/completeness and date alignment only; both-domains-exist gate and all metric-mixing/causality bans preserved; Kitchen stays withdrawn (U-68) | **Proposed**; U-54 Open |
+
+`DECISIONS.md` gained the previously missing ADR 0016 row, corrected ADR 0015's
+implementation status, and recorded the Proposed ADR 0019/0020 rows. `AI_ARCHITECTURE.md`,
+`ROADMAP.md` and `INTEGRATIONS.md` received matching consequential references only.
 
 ## 4. Recommended next milestone
 

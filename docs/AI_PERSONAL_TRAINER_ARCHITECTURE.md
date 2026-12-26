@@ -95,16 +95,22 @@ Verified CLI surface (`speediance/speediance-cli/README.md`, `docs/MACHINE_CONTR
 Adapter mechanics:
 
 1. **Process boundary:** pinned CLI binary version, `os/exec.CommandContext` with
-   per-call timeout, `--json` on stdout only; stderr is never parsed as data and never
-   forwarded raw into logs (which use matched route patterns only, ADR 0010 D4).
+   per-call timeout, `--json` on stdout only; capture stderr separately as a
+   fail-closed diagnostic signal, never parse it as payload or forward raw text into logs
+   (which use matched route patterns only, ADR 0010 D4).
    Exit codes classify into ADR 0012 D4's closed generic taxonomy: `2` → auth-parked,
    `78`/config → parked visible, other → transient/permanent by class. Raw upstream
    codes/messages never reach storage or UI.
 2. **Coverage honesty (critical):** `fetchRecords` in `internal/api/endpoints.go:59-72`
-   turns any non-zero API code into an **empty list plus stderr warning**. The adapter
-   must treat that as a *failed/uncovered window*, never as "no workouts" and never
-   generate tombstones from it. A window is marked covered only after the CLI call
-   succeeds and all session upserts commit (ADR 0012 D4).
+    turns any non-zero API code into an **empty list plus stderr warning**, while command
+    exit may still be successful. The adapter captures stdout/stderr separately; an empty
+    list accompanied by a warning, or any result for which soft-fail cannot be ruled out,
+    is *failed/uncovered*, never "no workouts", and generates no tombstones. Current CLI
+    warning output is not a stable machine error contract: before B′ is enabled, the
+    wrapper must conservatively fail closed on warning-bearing sync calls or the pinned
+    CLI contract must provide a stable machine-readable success/error signal. A window
+    is covered only after the signal confirms a complete listing and all session upserts
+    commit (ADR 0012 D4).
 3. **Credentials and mapping:** per-mapping subject-confirmed binding
    (`training_mappings`); reversible Speediance secret stored in a `0600` server-side
    secret file outside SQLite, following `health.FileSecretStore`
@@ -120,9 +126,16 @@ Adapter mechanics:
    over top-level `weights` on dual-cable, ragged telemetry arrays (deferred, U-32),
    account-native kg/lb with no upstream conversion (V1), unverified `calorie`/`totalCapacity`
    units displayed as reported (V10), and load comparability buckets (T-8).
-5. **GM2 gate:** CLI is verified for Gym Monster 1 (`device_type = 1`); GM2 is explicitly
-   untested. Owner-supervised checks (V1/V3–V10/V12 plus CLI GM2 dry-run) gate
-   backfill and load rules. No live call is implied by this design.
+5. **GM2/auth gate:** CLI is verified for Gym Monster 1 (`device_type = 1`); GM2 is
+   explicitly untested. Source also shows CLI v2.2.0 sends `App_type: SOFTWARE`
+   (`internal/api/client.go:setHeaders`), logs in lazily if no token exists, and logs in
+   again/retries after code 91 (`Client.request`). Therefore B′ does not yet establish
+   safety from login-slot displacement: owner-supervised V1/V3–V10/V12, CLI GM2 dry-run,
+   and new V2′ checks (software-slot non-displacement and a supported no-auto-reauth-on-
+   expiry/displacement behavior) gate backfill. The unmodified v2.2.0 CLI does not meet
+   the no-auto-reauth requirement (ADR 0012 D5″, Proposed, specifies that mode as a
+   minimal maintained fork — read-only/no-login — not implemented); until a supported
+   mode/version and the checks exist, acquisition remains blocked. No live call is implied by this design.
 
 **Why this is not "Speediance as source of truth":** the CLI only supplies bytes for
 a date window; Recuerdos stores canonical rows keyed by
@@ -452,6 +465,16 @@ AI-disabled core-app test; plan revision/conflict and no-direct-mutation tests.
 
 ## 9. ADRs and decisions that need reconsideration
 
+**Status of the three proposals (2026-12-25, documentation only):** the proposals below
+have been drafted for owner decision as **Proposed, not Accepted** records —
+[ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md)
+D5′ (U-29 Option B′), [ADR 0019](decisions/0019-proposed-ai-foundation-and-provider-classes.md)
+(U-20 split) and [ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
+(U-54 side-by-side bundles), with consequential updates in `AI_ARCHITECTURE.md`,
+`DECISIONS.md`, `SPECIFICATION_REVIEW.md`, `ROADMAP.md` and `INTEGRATIONS.md`.
+U-29, U-20 (external provider), U-54, GM2 checks and external-provider selection all
+remain **Open**; no implementation is authorized.
+
 ### 9.1 U-20 — AI provider is blocking the entire AI milestone (reconsider)
 
 - **Current:** `SPECIFICATION_REVIEW.md:86` U-20 ("AI provider(s), homelab endpoint,
@@ -465,26 +488,35 @@ AI-disabled core-app test; plan revision/conflict and no-direct-mutation tests.
   (a) *AI foundation provider class* — resolved by choosing `DeterministicPlanner` +
   operator-configured LAN `HomelabLLMProvider`, with **no external egress**, and
   (b) *external provider selection* — U-20 remains open for provider identity, cost/
-  latency budgets, failover order and train-on-your-data terms. Reword ADR 0012/0013 D8
-  from "gated on U-20" to "gated on provider class + consent".
+  latency budgets, failover order and train-on-your-data terms. Proposed ADR 0019 would
+  reword ADR 0012/0013 D8 from "gated on U-20" to "gated on provider class +
+  principal-derived scope authorization"; external egress additionally requires U-20
+  and explicit consent. U-20 is not resolved by selecting the local foundation.
 
-### 9.2 U-29 — GMVoice Option A vs Recuerdos connector (reconsider with CLI evidence)
+### 9.2 U-29 — GMVoice Option A vs Recuerdos connector (reconsider; do not close yet)
 
 - **Current:** ADR 0012 D5 marks GMVoice Option A "preferred conditionally"
   (U-29, V1/V2/V11, GMVoice maintainer approval), with Option B pre-designed;
   `INTEGRATIONS.md` §7 and `ROADMAP.md:27` state Speediance authentication is not
   validated and no implementation is claimed.
-- **New evidence:** `speediance/speediance-cli` v2.2.0 is a working, independent,
-  unofficially reverse-engineered Go CLI with `--json` verbatim reads, 0600 token cache,
-  exit-code discipline and documented wire traps. It is an immediately testable Option B
-  transport — *not* an authority, *not* GMVoice, and GM1-only tested.
-- **Proposal (ADR amending ADR 0012 D5 / closing U-29):** recast U-29 as
-  **A (GMVoice API) vs B′ (Recuerdos `SpeedianceCLIAdapter`)**. Recommend B′ for MVP
-  conditional on GM2 live verification (V1/V3–V10/V12 + CLI GM2 dry run), because it
-  avoids the GMVoice login-slot V2 risk and maintainer dependency while preserving
-  D1–D4/D6–D8 unchanged. Explicitly record CLI constraints: soft-fail on non-zero API
-  code, no covered-window echo, no cursor/`updated_at`, static GM1 catalogue,
-  per-mapping secret isolation required, and `push` excluded.
+- **New evidence:** `speediance/speediance-cli` v2.2.0 is an independent,
+  unofficially reverse-engineered Go CLI with `--json` reads, 0600 token cache,
+  exit-code discipline and documented wire traps; it is **GM1-only tested**. Source
+  shows `App_type: SOFTWARE`, lazy login and automatic login/retry on API code 91
+  (`internal/api/client.go:setHeaders` / `Client.request`). It is therefore a candidate
+  Option B′ transport, not yet a safe or validated one and not evidence that login-slot
+  displacement is avoided.
+- **Proposal (amend ADR 0012 D5; U-29 stays Open):** recast the candidate comparison as
+  **A (GMVoice API) vs B′ (Recuerdos `SpeedianceCLIAdapter`)** and recommend B′ for MVP
+  only after owner decision, GM2 checks V1/V3–V10/V12 + CLI GM2 dry run, new V2′
+  non-displacement/no-reauth verification, and a reliable CLI soft-fail signal.
+  Current v2.2.0 does not meet the no-auto-reauth requirement without a supported CLI
+  mode/version (ADR 0012 D5″, Proposed, specifies that mode as a minimal maintained fork —
+  read-only/no-login — not implemented). If any gate fails, acquisition stays blocked;
+  there is no automatic fallback to A. This avoids GMVoice maintainer dependency, **not** a proven login-slot
+  risk. D1–D4/D6–D8 principles remain unchanged. Other CLI constraints: no covered-window
+  echo, no cursor/`updated_at`, static GM1 catalogue, per-mapping secret/cache isolation,
+  and `push` excluded.
 
 ### 9.3 U-54 — Cross-domain Health×Training is currently display-only (reconsider)
 
