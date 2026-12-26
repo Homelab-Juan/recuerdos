@@ -157,9 +157,11 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
   restrictive directory/file permissions; passwords are never retained.
   Litestream currently replicates SQLite, not these token files. Include the
   secret subtree in a separately protected backup/restore plan or require an
-  explicit owner reconnect after restoring the database. No real account may
-  be connected before the owner-supervised GM2/V2′ checks in ADR 0021 pass;
-  authentication and session-slot behavior remain unverified.
+  explicit owner reconnect after restoring the database. The owner has
+  authorized a single-user test rollout and will operate any account login;
+  this does not satisfy the still-open GM2/V2′ checks in ADR 0021 or establish
+  compatibility. The implementation agent will not use credentials or make
+  live Speediance requests.
 
 ## 7. Upgrade and rollback
 

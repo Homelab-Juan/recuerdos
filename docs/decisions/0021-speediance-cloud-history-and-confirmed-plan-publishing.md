@@ -3,11 +3,12 @@
 ## Status
 
 **Accepted for implementation by the owner's feature request (2026-12-26).**
-Production use is **not yet validated or deployed**. Before connecting a real
-Gym Monster 2 account or publishing a template, the owner must supervise the
-remaining device/account checks below, especially V2′ (software-login session
-non-displacement). No live Speediance request, credential, or physical-device
-communication was used to implement or test this decision.
+Provider behavior is **not validated**. On 2026-12-26 the owner explicitly
+authorized a single-user test rollout and their own account-login test before
+the remaining checks below. This is a risk acceptance for self-testing, not
+compatibility evidence or a production-support claim. No agent has used
+Speediance credentials, made a live request, or communicated with a physical
+device.
 
 This ADR amends only the transport-selection and publishing boundaries in
 [ADR 0012](0012-canonical-training-domain-and-provider-neutral-architecture.md):
@@ -84,16 +85,21 @@ previously left the transport Proposed and excluded the CLI `push` capability.
   duplicate retry. Existing-template update/delete and automated recovery
   are deferred.
 
-### D4. Production claims remain gated on owner validation
+### D4. Validation gate and owner-authorized self-test exception
 
 This implementation does not prove that `App_type: SOFTWARE` authentication
 preserves the official Gym Monster 2 session, that the selected region/device
 settings match the owner's account, or that published templates are
-compatible with the owner's equipment/catalogue. Before real-account use or
-deployment, record owner-supervised results for V1, V3–V10, V12, the CLI
-GM2 dry run, and V2′ session non-displacement. A failed gate blocks use; it
-does not trigger an automatic GMVoice fallback. No such checks have been
-performed as part of this implementation.
+compatible with the owner's equipment/catalogue. The owner has overridden the
+original pre-deployment gate for a single-user test of this Recuerdos instance,
+including an owner-operated cloud login. The owner accepts the unresolved
+possibility that `App_type: SOFTWARE` may affect the official app session.
+This exception is not validation and does not authorize claims of GM2
+compatibility or broad production support. V1, V3–V10, V12, the CLI GM2 dry
+run, and V2′ session non-displacement remain open; a failed check does not
+trigger an automatic GMVoice fallback. The implementation agent must not
+enter credentials or initiate live Speediance calls. Publishing still
+requires the PWA's exact preview and explicit user confirmation.
 
 ## Consequences
 
