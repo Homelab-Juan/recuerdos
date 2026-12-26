@@ -130,9 +130,10 @@ defined in [DOMAIN_MODEL.md](DOMAIN_MODEL.md), implementation sequenced in
   bounded history synchronization, normalized workout history/details,
   online-only annotations/preferences, Recuerdos-owned plan revisions,
   and separately confirmed create-only publication of future templates.
-  This is not deployed or validated against a live Speediance/Gym Monster 2
-  account; V2′ session non-displacement and the other owner-supervised
-  compatibility checks remain production-use gates. The implementation does
+  The owner-authorized self-test deployment is live, but it has not been
+  validated against a live Speediance/Gym Monster 2 account by the implementation
+  agent; V2′ session non-displacement and the other owner-supervised
+  compatibility checks remain open. The implementation does
   not communicate with a physical machine, edit/delete existing cloud
   templates, or provide a live AI assistant.
 - Health domain (near-term priority, initially weight tracking and

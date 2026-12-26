@@ -145,8 +145,8 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
 - `DATA_DIR` unset ⇒ ephemeral in-memory database (dev/tests only, loud
   startup warning; accounts/sessions do not survive restart). Production
   manifests must set it.
-- **Training / Speediance (M13, implemented but not deployed):** the service
-  and routes are disabled when `DATA_DIR` is unset.
+- **Training / Speediance (M13, deployed 2026-12-26 for owner self-testing):**
+  the service and routes are disabled when `DATA_DIR` is unset.
   The container defaults to `/usr/local/bin/recuerdos-provision`,
   `/usr/local/bin/speediance-sync`, and `/usr/local/bin/recuerdos-publish`;
   deployments may override them with `SPEEDIANCE_PROVISION_BIN`,
@@ -162,6 +162,11 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
   this does not satisfy the still-open GM2/V2′ checks in ADR 0021 or establish
   compatibility. The implementation agent will not use credentials or make
   live Speediance requests.
+  At the owner's later request, Recuerdos namespace Cilium egress policies
+  were removed (GitOps commits `812328f` and `905ae3b`). No namespace
+  NetworkPolicy or cluster-wide Cilium policy was present at verification;
+  outbound traffic is therefore unrestricted by a Recuerdos-level policy
+  during this self-test. Restore a least-privilege egress policy after testing.
 
 ## 7. Upgrade and rollback
 
@@ -359,3 +364,23 @@ this repo's CI. Still **not** claimed:
   `poc_notes` table (10 disposable iOS-test rows from 2026-12-12). POC
   routes are structurally disabled in production; rows are inert.
   Purge only as a deliberate, backed-up maintenance action.
+- **2026-12-26 M13 owner self-test rollout:** Recuerdos image
+  `ghcr.io/homelab-juan/recuerdos-web:sha-7090e60@sha256:a66e88f3a9b185962d03c0aa5b4e97352a2e885f457c40a201f3313dc5db2a80`
+  (source commit `e869c2a0`, owner-exception documentation commit
+  `7090e603`) was pinned by `argocd-apps-k8s` commit `9309416`.
+  Before rollout, Litestream restored replica txid `000000000000015d` to a
+  scratch DB and `integrity_check=full` passed. Argo is `Synced/Healthy`,
+  the new pod is 2/2 Ready, `/api/v1/healthz` is `ok`, `/api/v1/readyz` is
+  `ready`, and post-start Litestream status is `ok` at txid
+  `0000000000000163`. The server started with migration 00012; no Speediance
+  credentials or requests were used by the implementation agent.
+- **M13 egress/sync follow-up:** the owner reported an incomplete sync with
+  `fetched=0`; that window was not covered. GitOps commit `01b0882` briefly
+  added a TCP/443 allowlist for current Speediance A records, then the owner
+  requested unrestricted egress for testing. Commits `812328f` and `905ae3b`
+  removed all Recuerdos-specific Cilium policies and retained the empty Argo
+  manifests source path. Argo is `Synced/Healthy`; no namespace NetworkPolicy
+  or cluster-wide Cilium policy was present at verification. The pod can now
+  egress without a Recuerdos-level allowlist. The owner should retry the
+  one-year backfill (`365` days); the implementation agent has not retried or
+  initiated any live Speediance request.

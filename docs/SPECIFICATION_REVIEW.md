@@ -601,6 +601,26 @@ software-slot non-displacement remain unverified; no deployment occurred.
 No live call, credentials, or production rollout is claimed in this addendum.
 Re-evaluate the exact test/build outcomes in the M13 completion report.
 
+## 3r. M13 owner-directed self-test deployment and egress follow-up (2026-12-26)
+
+After ADR 0021 D4 was amended by explicit owner authorization, the M13 image
+`sha-7090e60@sha256:a66e88f3a9b185962d03c0aa5b4e97352a2e885f457c40a201f3313dc5db2a80`
+was deployed to the owner's self-test instance. GitOps commit `9309416` pins
+the image; `argocd-apps-k8s` commit `01b0882` briefly added narrow Speediance
+egress, then owner request `812328f` removed all Recuerdos-specific Cilium
+egress policies and `905ae3b` retained the empty manifest source path. Argo
+reports `Synced/Healthy`, the pod is 2/2 ready, `/api/v1/healthz` and
+`/api/v1/readyz` pass,
+and Litestream is healthy. A pre-migration restore passed full integrity at
+replica txid `000000000000015d`.
+
+The owner reported a 365-day sync failure (`fetched=0`); the failed window was
+not covered. No implementation-agent Speediance request or credential use
+occurred. At the owner's direction, the namespace currently has no
+NetworkPolicy/CiliumNetworkPolicy and outbound egress is not restricted by a
+Recuerdos-level policy during this self-test; restore least privilege after
+testing. A new owner retry after policy removal has not yet been verified.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

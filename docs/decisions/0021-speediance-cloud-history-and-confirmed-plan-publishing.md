@@ -94,12 +94,17 @@ compatible with the owner's equipment/catalogue. The owner has overridden the
 original pre-deployment gate for a single-user test of this Recuerdos instance,
 including an owner-operated cloud login. The owner accepts the unresolved
 possibility that `App_type: SOFTWARE` may affect the official app session.
+The rollout was applied on 2026-12-26; see
+[`DEPLOYMENT_AND_OPERATIONS.md`](../../DEPLOYMENT_AND_OPERATIONS.md) §10.
 This exception is not validation and does not authorize claims of GM2
 compatibility or broad production support. V1, V3–V10, V12, the CLI GM2 dry
 run, and V2′ session non-displacement remain open; a failed check does not
 trigger an automatic GMVoice fallback. The implementation agent must not
 enter credentials or initiate live Speediance calls. Publishing still
-requires the PWA's exact preview and explicit user confirmation.
+requires the PWA's exact preview and explicit user confirmation. The owner
+also directed removal of all Recuerdos namespace egress policies for this
+self-test; this temporarily removes the app-level outbound network boundary
+and is not a recommended steady-state security posture.
 
 ## Consequences
 

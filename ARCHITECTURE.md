@@ -8,10 +8,11 @@
 > `ROADMAP.md`, `REFERENCES.md`, and `DECISIONS.md` (index of ADRs
 > 0001–0021). This file remains the system-shape overview; where a detail
 > here and a specification document disagree, fix the discrepancy and
-> record it in `docs/SPECIFICATION_REVIEW.md`. M13 adds a not-deployed
-> Training implementation: owner-private Speediance cloud
+> record it in `docs/SPECIFICATION_REVIEW.md`. M13 adds an owner-authorized
+> self-test deployment of the Training implementation: owner-private Speediance cloud
 > history/plans and separately confirmed create-only publishing (ADR 0021).
-> No live account or Gym Monster 2 validation has been performed. See
+> No live account or Gym Monster 2 validation has been performed by the
+> implementation agent. See
 > `API_CONTRACT.md` §2 for the exact implemented surface and limitations.
 
 ## 1. Architectural style

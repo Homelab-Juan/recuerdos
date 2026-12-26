@@ -2,7 +2,8 @@
 
 - **Status:** the GMVoice API contract remains *Proposed* and GMVoice is not
   integrated. The M13 direct Speediance cloud account implementation is
-  recorded in §12 (ADR 0021); it is not deployed or live-validated.
+  recorded in §12 (ADR 0021); it is deployed for owner self-testing but not
+  live-validated.
   GMVoice is an **independent application with its own repository/API**.
   This document defines how Recuerdos will consume it — and what must be
   inspected before any code is written. **M10.0 discovery (2026-12-12)
@@ -474,8 +475,7 @@ Python client). The §9 rules apply with these narrowings:
 ## 12. M13 Speediance account/cloud Training integration (ADR 0021)
 
 M13 implements the owner-requested account/cloud-only integration. This is a
-source-code status record, **not**
-a claim of live compatibility or deployment:
+source/deployment status record, **not** a claim of live compatibility:
 
 - **Source and capability split:** `tools/speediance-cli` is pinned at
   `a4b5ed2f219f863145c590563d56765b6a052763`. Docker builds distinct
@@ -502,8 +502,12 @@ a claim of live compatibility or deployment:
   delete, or machine control is supported. A possibly completed remote write
   is parked and cannot be blindly retried or locally deleted; manual
   verification is required.
-- **Validation boundary:** no Speediance login, live API call, credentials,
-  or physical device was used. GM2 compatibility, account region/device
+- **Validation boundary:** the owner-authorized Recuerdos test deployment is
+  live, but no Speediance login, live API call, credentials, or physical device
+  has been used by the implementation agent. GM2 compatibility, account region/device
   assumptions, and V2′ software-login session non-displacement are
-  unverified. These owner-supervised checks gate real-account production use.
-  The feature has not been deployed.
+  unverified. The owner's login/use is an explicitly accepted self-test, not
+  evidence of compatibility or general production readiness. The owner
+  reported the first 365-day sync failed incomplete; no window was covered.
+  Recuerdos-specific egress policies have since been removed at the owner's
+  request, and the owner has not yet reported a retry result.
