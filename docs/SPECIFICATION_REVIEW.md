@@ -323,7 +323,7 @@ ready to freeze** (event-envelope principles are). **U-51 is closed**
 | U-50 | Storage rule Accepted; feature Open | I |
 | U-51 | **Closed — no archive in v1 (decision Accepted)** | — |
 | U-52 | Open (sizing/trends/notes) | I (trend endpoints A) |
-| U-53 | Open, **external-egress only** (narrowed U-20 / Proposed ADR 0019); does not block local health AI tools | I (external egress) |
+| U-53 | Open, **external-egress only** (narrowed U-20 / Accepted ADR 0019); does not block local health AI tools | I (external egress) |
 | U-54 | Open, post-v1; **Proposed amendment ([ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md), not Accepted)**: deterministic independent Training + Health side-by-side bundle with date alignment only; merged metrics/context and causality still banned | Post-v1 cross-domain AI views (pending owner decision) |
 | U-55 | Open, rides U-26 | export API only |
 | U-56 | Open (display unit is display-only in audited app) | I |
