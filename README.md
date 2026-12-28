@@ -31,14 +31,18 @@ A private, household-oriented, multi-domain PWA. Finance is the first domain; wo
 | `ROADMAP.md` | Milestones 1–11 with prerequisites and exit criteria | Present (M4) |
 | `REFERENCES.md` | Official sources and claim-to-source map, verified 2026-12-12 | Present (M4) |
 | `ARCHITECTURE.md` | Application architecture, modules and technology choices | Present |
-| `DECISIONS.md` | Index of ADRs 0001–0014 with statuses | Present (M4; updated through M10.1.2) |
+| `DECISIONS.md` | Index of ADRs 0001–0021 with statuses | Present (updated through M13 / ADR 0021) |
 | `AGENTS.md` | Mandatory working rules for coding agents | Present |
-| `docs/decisions/*.md` | Architecture decision records | Present (0001–0014) |
+| `docs/decisions/*.md` | Architecture decision records | Present (0001–0021) |
 | `docs/health-domain-discovery.md` | M10.1 Health synthesis + M10.1.1 audit reconciliation (§12, V13–V20) + M10.1.2 freeze resolution (§13) | Present (M10.1; §12 M10.1.1; §13 M10.1.2) |
 | `docs/health-ingestion-readiness.md` | M10.4 readiness closure: U-38…U-58 table, `OkOkMeasurement` payload mapping, golden vectors GV-1…GV-6, schema recommendation, implementation sequence, owner-validation procedure | Present (M10.4) |
 | `docs/M8_ATTACK_SURFACE.md` | M8 route/query/audit/logging inventory with findings F-1…F-9 | Present (M8) |
 | `docs/poc/*.md` | Slice-2 (TanStack) and slice-3 (SQLite/Litestream) PoC reports | Present |
 | `docs/SPECIFICATION_REVIEW.md` | Consistency review, unresolved decisions, next milestone | Present (M4) |
+| `docs/training-domain-discovery.md` | M10.0 Training discovery: GMVoice audit + Speediance reference-project audit + four-reviewer reconciliation (§14) | Present (M10.0.2) |
+| `docs/personal-life-workspace-discovery.md` | M10.2 personal-life workspace research (Kitchen/Grocy/Mealie/Cookidoo — deferred future exploration) | Present (M10.2; historical) |
+| `docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md` | Proposed post-v1 AI Personal Trainer design (gated slices 1–4; no runtime claimed) | Present (Proposed, 2026-12-25) |
+| `docs/redesign/` | M10.2 shell/navigation redesign working set (SPEC, DECISIONS, FINDINGS, tasks) | Present (implemented on `2.0`, ADR 0015) |
 
 ## Current architecture in one sentence
 
@@ -68,7 +72,7 @@ Development workflow:
 - `make server-run` — Go API on `:8080` (health at `/api/v1/healthz`, readiness at `/api/v1/readyz`).
 - `make web-dev` — Vite app on `:5173`, proxying `/api` to the Go server (one dev origin).
 - `make check` — typecheck, web tests/build, Go vet/tests.
-- `make docs-check` — validate internal Markdown links/anchors (stdlib Python; also runs in CI).
+- `make docs-check` — validate internal Markdown links/anchors (stdlib Python; part of `make check`).
 - `make cross` — CGO-free Linux builds for amd64 and arm64.
 - `make poc-e2e` — slice-2 browser PoC (Playwright) against the Go binary.
 - `make auth-e2e` — M6 auth flow (Playwright) with a real CLI-bootstrapped database.
