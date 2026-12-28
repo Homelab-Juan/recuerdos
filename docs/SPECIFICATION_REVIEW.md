@@ -83,7 +83,7 @@
 | U-17 | Tombstone/idempotency retention horizon | ≥ offline retry horizon; exact period TBD | Milestone 5/7 |
 | U-18 | Offline bounded working-set sizes | Recent-N + all taxonomy (sizes TBD) | Milestone 7 |
 | U-19 | Logout-with-pending: offer "leave queued on this device" (option c)? | Offer with warning, or drop on shared device | Milestone 7 |
-| U-20 | AI provider(s), homelab endpoint, costs, provider training terms | **Proposed split ([ADR 0019](decisions/0019-proposed-ai-foundation-and-provider-classes.md), not Accepted):** local foundation (`DeterministicPlanner` + LAN homelab LLM, no external egress) unblocks AI tools/citations/plans; external provider identity, costs/latency budgets, failover and training terms remain Open, fail-closed on operator config + consent default-off | External egress only (foundation unblocked once ADR 0019 Accepted) |
+| U-20 | AI provider(s) — **narrowed to external-provider selection** by the accepted ADR 0019 split: identity, costs/latency budgets, failover order, train-on-your-data terms | **Split Accepted (2026-12-28):** local foundation (`DeterministicPlanner` + LAN homelab LLM — validated instance: the owner's `pyroclast` server) unblocks AI tools/citations/plans with no external egress; external provider selection remains Open, fail-closed on operator config + consent default-off | External egress only (foundation unblocked) |
 | U-21 | GMVoice user-mapping mechanism + credentials model | Owner-confirmed link, TBD after API inspection | Milestone 8 |
 | U-22 | Local delete of integration-owned records: reject vs override | TBD at GMVoice inspection | Milestone 8 |
 | U-23 | File-import formats (statements/CSV) | None in v1 scope | Future milestone |
@@ -274,7 +274,7 @@ renumbered once here):
 | U-50 | Correction-overlay feature (wrong-person/profile/typo beyond tombstone) | Storage rule Accepted (overlay only, D7); feature deferred | Future correction UX |
 | U-51 | Payload-archive scope/cap/retention (health analogue of U-34) | Default **none** in v1 Accepted (D7); numbers + purpose proof open | Health schema freeze |
 | U-52 | PWA working-set sizing, trend definitions sign-off (windows/thresholds/gap breaks), chart-eligible metric set, event-note UX timing | D6 posture + detail-only scores Accepted; numbers open | Health UI milestone |
-| U-53 | AI health consent granularity (H1/H2/H3; profile/raw never-egress default) | Defaults proposed (D8); **Proposed ADR 0019 clarification (not Accepted):** U-53 applies to external egress and does not block local health tools; granular defaults remain open | Roadmap 9 external health egress |
+| U-53 | AI health consent granularity (H1/H2/H3; profile/raw never-egress default) | Defaults proposed (D8); **ADR 0019 clarification (Accepted 2026-12-28):** U-53 applies to external egress and does not block local health tools; granular defaults remain open | Roadmap 9 external health egress |
 | U-54 | Cross-domain Health×Training displays | Separate-panels-only, both-domains-exist gate Accepted in principle; **Proposed amendment ([ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md), not Accepted)** adds independent Training + Health side-by-side bundles (own metrics/provenance/completeness + date alignment only), retaining all metric-mixing and causality prohibitions | Post-v1 cross-domain AI views (U-54 Open) |
 | U-55 | Health export scope/format (owner-only canonical+provenance; never raw/refs/secrets) | Principle Accepted; rides U-26 | Export endpoint |
 | U-56 | Display-unit preference (kg/lb over canonical) + per-user vs household setting | Open (interacts U-8) | UI milestone |
@@ -572,7 +572,7 @@ created**:
 | Item | Document | Proposed effect | Status |
 |---|---|---|---|
 | U-29 | [ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md) D5′ (Proposed) | Conditional Option B′ `SpeedianceCLIAdapter` (`acquired_via='speediance_cli'`), per-mapping `0600` secret + isolated CLI token cache, CLI soft-fail uncovered-window safeguard, GM2 V1/V3–V10/V12 + CLI dry run + V2′ software-slot/no-reauth gate, `push` excluded; current v2.2.0 does not meet no-auto-reauth; D5″ (Proposed) specifies that mode as a minimal maintained fork (read-only/no-login), not implemented | **Proposed**; U-29 Open; auth unvalidated |
-| U-20 | [ADR 0019](decisions/0019-proposed-ai-foundation-and-provider-classes.md) | Split into local foundation (`DeterministicPlanner` + LAN homelab LLM, no external egress) and still-open external provider selection/costs/training terms; **if Accepted**, reword ADR 0012/0013 D8 to gate on provider class + principal-derived scope authorization, with U-20 + explicit consent additionally required for external egress | **Proposed**; narrowed U-20 Open |
+| U-20 | [ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md) | Split into local foundation (`DeterministicPlanner` + LAN homelab LLM, no external egress) and still-open external provider selection/costs/training terms; **Accepted 2026-12-28** — ADR 0012/0013 D8 reworded to gate on provider class + principal-derived scope authorization, with U-20 + explicit consent additionally required for external egress | **Accepted**; narrowed U-20 Open |
 | U-54 | [ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md) | Deterministic Training + Health side-by-side bundle with independent metrics/provenance/completeness and date alignment only; both-domains-exist gate and all metric-mixing/causality bans preserved; Kitchen stays withdrawn (U-68) | **Proposed**; U-54 Open |
 
 `DECISIONS.md` gained the previously missing ADR 0016 row, corrected ADR 0015's
@@ -620,6 +620,27 @@ occurred. At the owner's direction, the namespace currently has no
 NetworkPolicy/CiliumNetworkPolicy and outbound egress is not restricted by a
 Recuerdos-level policy during this self-test; restore least privilege after
 testing. A new owner retry after policy removal has not yet been verified.
+
+## 3s. AI foundation addendum (2026-12-28) — ADR 0019 Accepted; Slice 2a start
+
+The owner accepted [ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md)
+(D1–D3) and directed the AI integration onto the household's own always-on local
+inference server. The ADR's owner decision record captures: the validated
+`pyroclast` homelab instance (Pyroclast engine 0.6.24, OpenAI-compatible; probed
+capabilities chat/toolCalling/structuredOutput/streaming, 884,736-token context,
+prefix-cache telemetry, 3 concurrent slots; `127.0.0.1:8083`, no auth); operator
+env configuration (`AI_ENABLED`, `AI_PROVIDER_BASE_URL/MODEL/API_KEY/TIMEOUT`)
+with fail-closed `DeterministicPlanner` degradation; cluster reachability
+deferred to the k8s wiring decision; implementation as AI Personal Trainer
+sub-slices 2a (provider adapter + planner + one cited `training_summary` intent
+over the implemented Training ToolRegistry) → 2b (full intent router, consent
+gate, `AiInsight` persistence, full response validator). D3 consequential
+wording applied in the same change: ADR 0012 D8 / ADR 0013 D8 gate wording,
+`AI_ARCHITECTURE.md` §§2/5/6/7 statuses, ROADMAP Milestone 9 split exit
+criteria + new gated Milestone 14, U-20 narrowed to external-provider selection
+(still Open), U-53 external-egress only. **No U-item is closed by this
+addendum**; U-20 (narrowed), U-53, U-54 and the GM2 checks keep their Open
+states.
 
 ## 4. Recommended next milestone
 

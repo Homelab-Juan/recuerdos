@@ -633,9 +633,11 @@ ADR 0012 D6; OFFLINE_AND_SYNC §§12–13):
 ### D8. Future AI: deterministic, owner-scoped health tools (Proposed; gated)
 
 No AI is implemented by this ADR. When Roadmap Milestone 9 arrives
-(gated on U-20, and on health data existing), health tools are
-read-only, deterministic, and **principal-derived — a user is never
-a tool argument** (ADR 0012 D8; AI_ARCHITECTURE §5): `list_health_measurements`,
+(gated on provider class + principal-derived scope authorization per
+ADR 0019 D3 — Accepted 2026-12-28; external-provider calls additionally
+require U-20 + explicit consent — and on health data existing), health
+tools are read-only, deterministic, and **principal-derived — a user is
+never a tool argument** (ADR 0012 D8; AI_ARCHITECTURE §5): `list_health_measurements`,
 `get_health_measurement`, `health_trend`, `health_period_summary`,
 `compare_health_periods` (exact list Proposed in AI_ARCHITECTURE §5).
 Every output carries completeness metadata — ingestion snapshot time,
@@ -723,13 +725,13 @@ freeze (S) / API freeze (A) / implementation only (I):
 | U-50 Correction-overlay feature (storage rule Accepted in D7) | Open (feature only, I) |
 | U-51 Payload-archive scope/cap/retention | **Closed (M10.1.1): no server archive in v1** (D7); no longer blocks freeze |
 | U-52 PWA working-set sizing, trend definitions, chart-eligible metrics, note UX timing | Open — UI/trend-API only (I, trend endpoints A) |
-| U-53 AI health consent granularity (H1/H2/H3 defaults proposed) | Open, U-20-gated (I) |
+| U-53 AI health consent granularity (H1/H2/H3 defaults proposed) | Open, external-egress only — does not block local health tools (Accepted ADR 0019 D3) (I) |
 | U-54 Cross-domain Health×Training displays (separate-panels rule Accepted in principle) | Open, post-v1 (I) |
 | U-55 Health export scope/format (owner-only canonical+provenance Accepted in principle) | Open, rides U-26 (export API only) |
 | U-56 Display-unit preference handling | Open (I; audited app's kg/lb setting is display-only) |
 | U-57 Health idempotency-retention confirmation + native-queue semantics detail (+ payload-fingerprint canonical serialization) | Open (I; indefinite retention proposed) |
 | U-58 Deferred-kind admission + source-retraction existence | Evidence: no retraction, no deferred kinds in this app; exclude-before-storage Accepted — Open future admission (I) |
-| U-4 revoked-user end-state, U-8 per-user timezone, U-20 AI provider | Unchanged, still open |
+| U-4 revoked-user end-state, U-8 per-user timezone, U-20 AI provider (narrowed to external-provider selection by Accepted ADR 0019) | Unchanged, still open |
 
 **Schema/API freeze readiness (M10.1.1 verdict): NOT READY.** The
 event-envelope principles (one weigh-in = one atomic event,

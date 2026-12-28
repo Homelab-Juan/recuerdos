@@ -1,20 +1,22 @@
 # AI architecture
 
-- **Status:** *Proposed*. No conversational AI runtime, provider, model,
-  or AI dependency exists in the repository (verified: `web/package.json`,
-  `server/go.mod`). M13 adds a typed, owner-bound Training `ToolRegistry`
-  seam in `server/internal/training/`; its positive allowlist is read-only
-  (including dry-run publish preview), is not mounted as an AI endpoint,
-  and is not invoked by a model. This document fixes the boundaries so a
-  future AI milestone cannot accidentally widen data access.
-- **Proposed companion ADRs (drafted 2026-12-25, not Accepted):**
-  [ADR 0019](docs/decisions/0019-proposed-ai-foundation-and-provider-classes.md)
-  splits U-20 so the local AI foundation (`DeterministicPlanner` + operator-configured
-  homelab LLM) proceeds without an external provider choice;
-  [ADR 0020](docs/decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
-  proposes amending U-54 to allow independent Training + Health side-by-side bundles.
+- **Status:** *Accepted boundaries (ADR 0019, owner decision 2026-12-28);
+  foundation implementation in progress (AI Personal Trainer Slice 2a).*
+  No conversational AI runtime, provider or AI dependency is mounted in the
+  repository yet (verified: `web/package.json`, `server/go.mod`). M13 added a
+  typed, owner-bound Training `ToolRegistry` seam in `server/internal/training/`;
+  its positive allowlist is read-only (including dry-run publish preview) and is
+  not yet invoked by a model — Slice 2a mounts it behind the AI endpoints.
+  This document fixes the boundaries so the AI milestone cannot accidentally
+  widen data access.
+- **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
+  (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
+  (`DeterministicPlanner` + operator-configured homelab LLM — validated
+  instance: the owner's `pyroclast` server) proceeds without an external
+  provider choice; [ADR 0020](docs/decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
+  remains **Proposed** (U-54 side-by-side bundles, gates Slice 3).
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
-  External-provider selection (U-20), U-53 and U-54 itself remain Open.
+  External-provider selection (U-20, narrowed), U-53 and U-54 itself remain Open.
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   §§7, 10 (AI inherits visibility; never bypasses it),
   [DOMAIN_MODEL.md](DOMAIN_MODEL.md) §5.3 (AiInsight provenance),
@@ -43,9 +45,9 @@
 
 | Class | Where inference runs | Data egress | Status |
 |---|---|---|---|
-| Local deterministic baseline (`DeterministicPlanner`) | Go server; server-computed summaries + rule-based plan drafts, no model | None | **Proposed** baseline in [ADR 0019](docs/decisions/0019-proposed-ai-foundation-and-provider-classes.md) D1; unblocks foundation without U-20 |
+| Local deterministic baseline (`DeterministicPlanner`) | Go server; server-computed summaries + rule-based plan drafts, no model | None | **Accepted** baseline (ADR 0019 D1, 2026-12-28); unblocks foundation without U-20 |
 | Local browser inference | On-device (WebGPU/WASM runtimes — candidates only, none selected) | None (data never leaves device) | Future; capability-gated by device/browser (esp. iOS) |
-| Local homelab inference | A model server on the household LAN (operator-configured endpoint) | LAN only (operator configuration obligation, verified at deployment) | **Proposed** first LLM class in ADR 0019 D1; endpoint/config *Unresolved* (U-20) |
+| Local homelab inference | A model server on the household LAN (operator-configured endpoint) | LAN only (operator configuration obligation, verified at deployment) | **Accepted** first LLM class (ADR 0019 D1); validated instance: the owner's `pyroclast` server (2026-12-28 probe recorded in the ADR); endpoint via operator env, cluster reachability deferred |
 | External providers | Third-party API | **Consent-gated egress of authorized scope** | Future; provider identity/costs/training terms remain *Unresolved* (narrowed U-20, ADR 0019 D2) |
 
 The deterministic baseline is not an inference provider. The three inference
@@ -136,7 +138,7 @@ The model receives two kinds of input, both built server-side:
    or labelled estimates-only, never narrated as facts (discovery §11).
 
    **Health tool set (Proposed, ADR 0013 D8; gated on Roadmap 9 provider
-   class + principal-derived scope authorization per Proposed ADR 0019 D1/D3
+   class + principal-derived scope authorization per Accepted ADR 0019 D1/D3
    and on health data existing; external health egress additionally requires
    U-53/U-20 + explicit consent — none is implemented):**
    `list_health_measurements` (kind/range → bounded summaries with
@@ -223,15 +225,14 @@ normal offline-mutation path — models never mutate directly.
   remain fully usable with AI disabled entirely.
 - Cost/latency budgets and provider failover order are *Unresolved* (U-20)
   until an **external** provider is chosen; no budget is invented here. The
-  local provider classes proposed in
-  [ADR 0019](docs/decisions/0019-proposed-ai-foundation-and-provider-classes.md)
+  local provider classes accepted in
+  [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   D1 require no external budget and do not resolve U-20.
 
 ## 7. Future analytics (finance, workouts, health)
 
-The same tool/consent/provenance machinery extends by domain. **Proposed
-sequence ([ADR 0019](docs/decisions/0019-proposed-ai-foundation-and-provider-classes.md)
-D3, not Accepted):** provider-agnostic AI foundation with local provider
+The same tool/consent/provenance machinery extends by domain. **Sequence
+(Accepted ADR 0019 D3):** provider-agnostic AI foundation with local provider
 classes (`DeterministicPlanner` + homelab LLM) alongside canonical
 Training core, then training tools (over Recuerdos-normalized training
 data, regardless of acquisition source — ADR 0012 D1/D5/D5′/D5″; never over

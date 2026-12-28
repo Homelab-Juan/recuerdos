@@ -40,8 +40,9 @@ read-only/no-login mode (preloaded token, no lazy login, code 91 fatal, no autom
 re-auth, frozen headers/JSON preserved, negative-assertion login tests); this behavior
 is implemented in the pinned fork, while the GM2/session-slot gates remain unresolved.
 Companion
-Proposed ADRs: [ADR 0019](0019-proposed-ai-foundation-and-provider-classes.md)
-(U-20 split) and [ADR 0020](0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
+ADRs: [ADR 0019](0019-ai-foundation-and-provider-classes.md) (U-20 split;
+**Accepted 2026-12-28**) and Proposed
+[ADR 0020](0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
 (U-54 side-by-side bundles).
 
 Normative companions: [SECURITY_AND_PRIVACY.md](../../SECURITY_AND_PRIVACY.md)
@@ -532,9 +533,11 @@ truthful states, stable names), never its code or names unchanged:
 
 ### D8. Future AI: deterministic, owner-scoped training tools (Proposed; gated)
 
-No AI is implemented by this ADR. When the AI milestone (Roadmap 9,
-gated on U-20) arrives, training tools are read-only, deterministic,
-and **principal-derived — a user is never a tool argument**
+No AI is implemented by this ADR. When the AI milestone arrives, training
+tools are gated on provider class + principal-derived scope authorization
+(ADR 0019 D3, Accepted 2026-12-28 — external-provider calls additionally
+require U-20 + explicit consent): read-only, deterministic, and
+**principal-derived — a user is never a tool argument**
 (superseding AI_ARCHITECTURE §5's example signatures for training):
 `list_workouts`, `get_workout`, `exercise_progression` (incl.
 Recuerdos-calculated personal records, labelled apart from
@@ -583,7 +586,7 @@ derivation/sync snapshot so derivation changes invalidate them.
 | U-35 correction-overlay feature (storage rule Accepted in D7) | **New** (feature only) |
 | U-36 training offline working-set sizing / detail-on-demand vs nested | **New**, blocks Training v1 UI milestone |
 | U-37 catalogue sync ownership + snapshot supersession | **New**, gated on V8 |
-| U-4 revoked-user end-state, U-8 per-user timezone, U-10/V10 units, U-20 AI provider | Unchanged, still open |
+| U-4 revoked-user end-state, U-8 per-user timezone, U-10/V10 units, U-20 AI provider (narrowed to external-provider selection by Accepted ADR 0019) | Unchanged, still open |
 | V1–V12 (discovery §10) | All still open; V1/V2/V11 gate D5/U-31, V1/V3–V10/V12 + CLI GM2 dry run + **V2′** gate real-account use. The maintained fork implements no-auto-reauth for sync, but does **not** verify software-slot non-displacement; no live call was made |
 
 Day/week attribution uses the per-record recorded timezone (verbatim

@@ -436,6 +436,13 @@ and *implemented* `finance.Service` rather than building domain foundations. A u
 Personal Trainer (training review + plan draft + optional finance/health side panels)
 is available at the end of Slice 4 without any external AI egress or machine control.
 
+**Progress note (2026-12-28):** Slice 1's deliverables were satisfied by
+M13/ADR 0021 (training core, migration `00012`, the pinned CLI adapter,
+owner-scoped reads and UI; its recorded evidence covers the slice gates).
+Slice 2a (AI foundation + one end-to-end cited `training_summary` intent over
+the implemented Training ToolRegistry) started 2026-12-28 on `2.0` under
+Accepted ADR 0019; Slice 2b follows.
+
 ---
 
 ## 8. Constraints, non-goals and test bars
@@ -465,17 +472,26 @@ AI-disabled core-app test; plan revision/conflict and no-direct-mutation tests.
 
 ## 9. ADRs and decisions that need reconsideration
 
-**Status of the three proposals (2026-12-25, documentation only):** the proposals below
-have been drafted for owner decision as **Proposed, not Accepted** records —
+**Status of the three proposals (2026-12-25; updated 2026-12-28):** —
 [ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md)
-D5′ (U-29 Option B′), [ADR 0019](decisions/0019-proposed-ai-foundation-and-provider-classes.md)
-(U-20 split) and [ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
+D5′ (U-29 Option B′; implementation accepted via
+[ADR 0021](decisions/0021-speediance-cloud-history-and-confirmed-plan-publishing.md), M13),
+[ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md) (U-20 split;
+**Accepted 2026-12-28**) and Proposed
+[ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
 (U-54 side-by-side bundles), with consequential updates in `AI_ARCHITECTURE.md`,
 `DECISIONS.md`, `SPECIFICATION_REVIEW.md`, `ROADMAP.md` and `INTEGRATIONS.md`.
-U-29, U-20 (external provider), U-54, GM2 checks and external-provider selection all
-remain **Open**; no implementation is authorized.
+U-29 real-account gates, U-20 (external provider), U-54, GM2 checks and
+external-provider selection remain **Open**; ADR 0019 authorizes the local AI
+foundation and Slice 2a implementation is underway (Slice 1 was satisfied by
+M13/ADR 0021).
 
 ### 9.1 U-20 — AI provider is blocking the entire AI milestone (reconsider)
+
+- **Resolved (2026-12-28):** [ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md)
+  Accepted — see its owner decision record (validated `pyroclast` homelab
+  instance; Slice 2a/2b implementation shape). The analysis below is retained
+  as the decision record.
 
 - **Current:** `SPECIFICATION_REVIEW.md:86` U-20 ("AI provider(s), homelab endpoint,
   costs, provider training terms") gates Roadmap 9; `AI_ARCHITECTURE.md:206-207` leaves

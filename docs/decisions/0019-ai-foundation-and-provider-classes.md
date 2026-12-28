@@ -1,13 +1,43 @@
-# ADR 0019 — Proposed: AI foundation provider classes and consent-gated external egress (U-20 split)
+# ADR 0019 — AI foundation provider classes and consent-gated external egress (U-20 split)
 
 ## Status
 
-**Proposed — not Accepted.** This ADR records a candidate amendment for owner decision;
-it authorizes no code, migration, endpoint, provider configuration or egress. No AI code,
-provider, model or dependency exists in the repository today
-(`AI_ARCHITECTURE.md` status; verified in `server/go.mod` and `web/package.json`).
-U-20 remains **Open**: this ADR proposes splitting the single blocking gate into a local
-foundation decision and a separate, still-unresolved external-provider decision.
+**Accepted (owner decision, 2026-12-28).** D1–D3 are accepted: U-20 is split, the
+local foundation (`DeterministicPlanner` + `HomelabLLMProvider`) is authorized, and
+external providers stay fail-closed. At acceptance no AI code, provider, model or
+dependency existed in the repository (`AI_ARCHITECTURE.md` status; verified in
+`server/go.mod` and `web/package.json`); implementation proceeds as AI Personal
+Trainer sub-slices 2a/2b (`docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md` §7). U-20
+remains **Open** in its narrowed form: external-provider identity, cost/latency
+budgets, failover order and train-on-your-data terms.
+
+## Owner decision record (2026-12-28)
+
+The owner accepted D1–D3 and directed the AI integration to start on the
+household's own always-on local inference server:
+
+- **Validated homelab instance:** `pyroclast-serve` — Pyroclast engine 0.6.24,
+  `OpenUncensored_Qwen4-35B-A3B-Uncensored-Q4_K_M` on the owner's RX 7900 XTX
+  desktop, 24/7 (it also doubles as the room heater). Probed live 2026-12-28:
+  OpenAI-compatible `/v1/chat/completions`, `/v1/models`, `/health`; capabilities
+  `chat` ✓, `toolCalling` ✓ (`qwen4-tools` shim), `structuredOutput` ✓
+  (`response_format: json_schema`), `streaming` ✓ (SSE), `maxContextTokens` =
+  884,736; `vision` ✗ (mmproj fetchable on demand); prefix-cache telemetry
+  (`cached_tokens`) and 3 concurrent chat slots; ~58–89 tok/s generation with
+  speculative decoding. Binds `127.0.0.1:8083`, no auth.
+- **Endpoint configuration:** operator env — `AI_PROVIDER_BASE_URL`,
+  `AI_PROVIDER_MODEL`, `AI_PROVIDER_API_KEY`, `AI_PROVIDER_TIMEOUT`,
+  `AI_ENABLED` — server-side only, no browser-held keys; an unconfigured or
+  unreachable provider degrades honestly to `DeterministicPlanner`. LAN/tailnet
+  exposure for the production cluster is **deferred** to the k8s wiring decision
+  (the namespace's egress policies are in flux during the M13 self-test).
+- **Implementation shape:** sub-slice **2a** — provider adapter +
+  `DeterministicPlanner` + one end-to-end cited `training_summary` intent over
+  the implemented `training.ToolRegistry` (`POST /api/v1/ai/ask` +
+  `GET /api/v1/ai/status`), then **2b** — full intent catalogue, consent gate,
+  `AiInsight` persistence and the full response validator. Each sub-slice is an
+  independently verifiable commit series with `make check` green.
+- **No external egress** is authorized by this record; D2 stays fail-closed.
 
 Origin: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](../AI_PERSONAL_TRAINER_ARCHITECTURE.md)
 §§3.2, 9.1 and the decision review following commit `4b06baaa`.
@@ -42,7 +72,7 @@ Normative companions: [AI_ARCHITECTURE.md](../../AI_ARCHITECTURE.md) §§2–3/�
   `docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md` §§3/7. No live provider call or credential
   is involved in this ADR.
 
-## Proposed decisions
+## Decisions
 
 ### D1. Split U-20; resolve the local foundation provider classes
 
@@ -143,4 +173,4 @@ milestone:
 | U-4 revoked-user end-state, U-8 per-user timezone | Unchanged |
 | AI tooling, consent storage, `AiInsight`, plan storage | Proposed in `docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md`, not implemented |
 
-**No U-item is closed and no external-provider choice is Accepted by this Proposed ADR.**
+**No U-item is closed by this ADR, and the external-provider choice (narrowed U-20) remains Open.**
