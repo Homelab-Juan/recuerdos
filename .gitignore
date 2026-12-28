@@ -32,7 +32,18 @@ data/
 *.log
 coverage/
 
-speediance/
+# Speediance scratch area, deliberately untracked: the pristine upstream
+# CLI clone (the tracked, patched fork lives in tools/speediance-cli at the
+# revision pinned in the Dockerfile) and the Android APK extraction area.
+# The small evidence files under speediance/android (findings doc, API
+# path inventory, action-catalog extracts) ARE tracked; the 297 MB xapk
+# and the raw asset dumps stay local.
+speediance/*
+!speediance/android/
+speediance/android/*
+!speediance/android/*.md
+!speediance/android/docs/
+!speediance/android/assets/
 
 # Playwright output
 web/test-results/

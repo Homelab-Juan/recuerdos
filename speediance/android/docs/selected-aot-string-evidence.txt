@@ -1,0 +1,58 @@
+# Selected string evidence from libapp.so (Flutter AOT)
+
+These are literal strings extracted from the compiled AOT binary. Their presence identifies likely app capabilities or route references; it does not prove that every code path is active or disclose the associated HTTP method/body.
+
+## EU and authentication
+
+- `https://euapi.speediance.com/api`
+- `/app/v2/login/verifyIdentity`
+- `/app/v2/login/byPass`
+- `/app/v2/login/byCode`
+- `/app/v2/login/bySns`
+- `/app/v2/login/byWechat`
+
+## Exercise catalogue and training setup
+
+- `/app/actionLibraryTab/list`
+- `/app/actionLibraryGroup/trainingPartGroup`
+- `/app/actionLibraryGroup/list`
+- `/app/actionLibraryGroup/search`
+- `/app/v2/actionLibraryGroup/page`
+- `/app/v2/actionLibraryTab/group/list`
+- `/mobile/actionLibrary/ropePosition/listByDeviceType`
+- `/app/customTrainingTemplate/queryTrainingMethodList`
+- `/app/customTrainingTemplate/queryTrainingMethodDetail`
+- `/app/customTrainingTemplate/changeTrainingMethod`
+- `trainingMethodId`, `trainingMethodName`, `setsAndReps`, `breakTime`, `breakTime2`, `actionLibraryId`, `selectCompletionMethod`
+
+## Resistance-mode strings
+
+- `Eccentric`
+- `Isokinetic`
+- `Constant`
+- `Spotter`
+
+A third-party client documents integer IDs for Standard/Eccentric/Isokinetic/Constant/Spotter, but only the mode labels are directly confirmed by this APK string pass. Do not treat the integer mapping as verified for this version yet.
+
+## History and metrics
+
+- `/mobile/v2/report/userTrainingDataRecord`
+- `/mobile/v2/report/userTrainingRecord`
+- `/app/trainingInfo/cttTrainingInfo/`
+- `/app/trainingInfo/courseTrainingInfo/`
+- `/app/trainingInfo/freeTraining/`
+- `/app/trainingInfo/planTrainingInfo/`
+- `/app/trainingInfo/aiCourseTrainingInfo/`
+- `/app/trainingInfo/rpe`
+- `/app/userDataStat/trainingPartFatigueInfo`
+
+## AI and injury context
+
+- `/app/aiEntry/getAiReply`
+- `/app/aiEntry/getHomeAdvice`
+- `/app/aiEntry/getRealtimeAdvice`
+- `/app/coach/getAiCoachList`
+- `/app/customTrainingTemplate/generateAiCourse`
+- `/app/userInjuryMuscleLimit/list`
+- `/app/userInjuryMuscleLimit/getLongTermMemoryList`
+- `/app/userExerciseHabit/getUserExerciseHabit`

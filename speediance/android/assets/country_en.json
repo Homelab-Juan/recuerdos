@@ -1,0 +1,2214 @@
+{
+  "code": 0,
+  "message": "",
+  "data": [
+    {
+      "id": 1,
+      "countryCode": "AF",
+      "phoneCode": "93",
+      "serverType": 4,
+      "sort": 1,
+      "country": "Afghanistan",
+      "isCurrent": false
+    },
+    {
+      "id": 2,
+      "countryCode": "AL",
+      "phoneCode": "355",
+      "serverType": 10,
+      "sort": 2,
+      "country": "Albania",
+      "isCurrent": false
+    },
+    {
+      "id": 3,
+      "countryCode": "DZ",
+      "phoneCode": "213",
+      "serverType": 4,
+      "sort": 3,
+      "country": "Algeria",
+      "isCurrent": false
+    },
+    {
+      "id": 4,
+      "countryCode": "AS",
+      "phoneCode": "1684",
+      "serverType": 4,
+      "sort": 4,
+      "country": "American Samoa",
+      "isCurrent": false
+    },
+    {
+      "id": 5,
+      "countryCode": "AD",
+      "phoneCode": "376",
+      "serverType": 10,
+      "sort": 5,
+      "country": "Andorra",
+      "isCurrent": false
+    },
+    {
+      "id": 6,
+      "countryCode": "AO",
+      "phoneCode": "244",
+      "serverType": 4,
+      "sort": 6,
+      "country": "Angola",
+      "isCurrent": false
+    },
+    {
+      "id": 7,
+      "countryCode": "AI",
+      "phoneCode": "1264",
+      "serverType": 4,
+      "sort": 7,
+      "country": "Anguilla",
+      "isCurrent": false
+    },
+    {
+      "id": 8,
+      "countryCode": "AQ",
+      "phoneCode": "0",
+      "serverType": 4,
+      "sort": 8,
+      "country": "Antarctica",
+      "isCurrent": false
+    },
+    {
+      "id": 9,
+      "countryCode": "AG",
+      "phoneCode": "1268",
+      "serverType": 4,
+      "sort": 9,
+      "country": "Antigua And Barbuda",
+      "isCurrent": false
+    },
+    {
+      "id": 10,
+      "countryCode": "AR",
+      "phoneCode": "54",
+      "serverType": 4,
+      "sort": 10,
+      "country": "Argentina",
+      "isCurrent": false
+    },
+    {
+      "id": 11,
+      "countryCode": "AM",
+      "phoneCode": "374",
+      "serverType": 4,
+      "sort": 11,
+      "country": "Armenia",
+      "isCurrent": false
+    },
+    {
+      "id": 12,
+      "countryCode": "AW",
+      "phoneCode": "297",
+      "serverType": 4,
+      "sort": 12,
+      "country": "Aruba",
+      "isCurrent": false
+    },
+    {
+      "id": 13,
+      "countryCode": "AU",
+      "phoneCode": "61",
+      "serverType": 4,
+      "sort": 13,
+      "country": "Australia",
+      "isCurrent": false
+    },
+    {
+      "id": 14,
+      "countryCode": "AT",
+      "phoneCode": "43",
+      "serverType": 10,
+      "sort": 14,
+      "country": "Austria",
+      "isCurrent": false
+    },
+    {
+      "id": 15,
+      "countryCode": "AZ",
+      "phoneCode": "994",
+      "serverType": 4,
+      "sort": 15,
+      "country": "Azerbaijan",
+      "isCurrent": false
+    },
+    {
+      "id": 16,
+      "countryCode": "BS",
+      "phoneCode": "1242",
+      "serverType": 4,
+      "sort": 16,
+      "country": "Bahamas The",
+      "isCurrent": false
+    },
+    {
+      "id": 17,
+      "countryCode": "BH",
+      "phoneCode": "973",
+      "serverType": 4,
+      "sort": 17,
+      "country": "Bahrain",
+      "isCurrent": false
+    },
+    {
+      "id": 18,
+      "countryCode": "BD",
+      "phoneCode": "880",
+      "serverType": 4,
+      "sort": 18,
+      "country": "Bangladesh",
+      "isCurrent": false
+    },
+    {
+      "id": 19,
+      "countryCode": "BB",
+      "phoneCode": "1246",
+      "serverType": 4,
+      "sort": 19,
+      "country": "Barbados",
+      "isCurrent": false
+    },
+    {
+      "id": 20,
+      "countryCode": "BY",
+      "phoneCode": "375",
+      "serverType": 10,
+      "sort": 20,
+      "country": "Belarus",
+      "isCurrent": false
+    },
+    {
+      "id": 21,
+      "countryCode": "BE",
+      "phoneCode": "32",
+      "serverType": 10,
+      "sort": 21,
+      "country": "Belgium",
+      "isCurrent": false
+    },
+    {
+      "id": 22,
+      "countryCode": "BZ",
+      "phoneCode": "501",
+      "serverType": 4,
+      "sort": 22,
+      "country": "Belize",
+      "isCurrent": false
+    },
+    {
+      "id": 23,
+      "countryCode": "BJ",
+      "phoneCode": "229",
+      "serverType": 4,
+      "sort": 23,
+      "country": "Benin",
+      "isCurrent": false
+    },
+    {
+      "id": 24,
+      "countryCode": "BM",
+      "phoneCode": "1441",
+      "serverType": 4,
+      "sort": 24,
+      "country": "Bermuda",
+      "isCurrent": false
+    },
+    {
+      "id": 25,
+      "countryCode": "BT",
+      "phoneCode": "975",
+      "serverType": 4,
+      "sort": 25,
+      "country": "Bhutan",
+      "isCurrent": false
+    },
+    {
+      "id": 26,
+      "countryCode": "BO",
+      "phoneCode": "591",
+      "serverType": 4,
+      "sort": 26,
+      "country": "Bolivia",
+      "isCurrent": false
+    },
+    {
+      "id": 27,
+      "countryCode": "BA",
+      "phoneCode": "387",
+      "serverType": 10,
+      "sort": 27,
+      "country": "Bosnia and Herzegovina",
+      "isCurrent": false
+    },
+    {
+      "id": 28,
+      "countryCode": "BW",
+      "phoneCode": "267",
+      "serverType": 4,
+      "sort": 28,
+      "country": "Botswana",
+      "isCurrent": false
+    },
+    {
+      "id": 29,
+      "countryCode": "BV",
+      "phoneCode": "0",
+      "serverType": 4,
+      "sort": 29,
+      "country": "Bouvet Island",
+      "isCurrent": false
+    },
+    {
+      "id": 30,
+      "countryCode": "BR",
+      "phoneCode": "55",
+      "serverType": 4,
+      "sort": 30,
+      "country": "Brazil",
+      "isCurrent": false
+    },
+    {
+      "id": 31,
+      "countryCode": "IO",
+      "phoneCode": "246",
+      "serverType": 10,
+      "sort": 31,
+      "country": "British Indian Ocean Territory",
+      "isCurrent": false
+    },
+    {
+      "id": 32,
+      "countryCode": "BN",
+      "phoneCode": "673",
+      "serverType": 4,
+      "sort": 32,
+      "country": "Brunei",
+      "isCurrent": false
+    },
+    {
+      "id": 33,
+      "countryCode": "BG",
+      "phoneCode": "359",
+      "serverType": 10,
+      "sort": 33,
+      "country": "Bulgaria",
+      "isCurrent": false
+    },
+    {
+      "id": 34,
+      "countryCode": "BF",
+      "phoneCode": "226",
+      "serverType": 4,
+      "sort": 34,
+      "country": "Burkina Faso",
+      "isCurrent": false
+    },
+    {
+      "id": 35,
+      "countryCode": "BI",
+      "phoneCode": "257",
+      "serverType": 4,
+      "sort": 35,
+      "country": "Burundi",
+      "isCurrent": false
+    },
+    {
+      "id": 36,
+      "countryCode": "KH",
+      "phoneCode": "855",
+      "serverType": 4,
+      "sort": 36,
+      "country": "Cambodia",
+      "isCurrent": false
+    },
+    {
+      "id": 37,
+      "countryCode": "CM",
+      "phoneCode": "237",
+      "serverType": 4,
+      "sort": 37,
+      "country": "Cameroon",
+      "isCurrent": false
+    },
+    {
+      "id": 38,
+      "countryCode": "CA",
+      "phoneCode": "1",
+      "serverType": 4,
+      "sort": 38,
+      "country": "Canada",
+      "isCurrent": false
+    },
+    {
+      "id": 39,
+      "countryCode": "CV",
+      "phoneCode": "238",
+      "serverType": 4,
+      "sort": 39,
+      "country": "Cape Verde",
+      "isCurrent": false
+    },
+    {
+      "id": 40,
+      "countryCode": "KY",
+      "phoneCode": "1345",
+      "serverType": 4,
+      "sort": 40,
+      "country": "Cayman Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 41,
+      "countryCode": "CF",
+      "phoneCode": "236",
+      "serverType": 4,
+      "sort": 41,
+      "country": "Central African Republic",
+      "isCurrent": false
+    },
+    {
+      "id": 42,
+      "countryCode": "TD",
+      "phoneCode": "235",
+      "serverType": 4,
+      "sort": 42,
+      "country": "Chad",
+      "isCurrent": false
+    },
+    {
+      "id": 43,
+      "countryCode": "CL",
+      "phoneCode": "56",
+      "serverType": 4,
+      "sort": 43,
+      "country": "Chile",
+      "isCurrent": false
+    },
+    {
+      "id": 44,
+      "countryCode": "CN",
+      "phoneCode": "86",
+      "serverType": 7,
+      "sort": 44,
+      "country": "China（Mainland China）",
+      "isCurrent": true
+    },
+    {
+      "id": 213,
+      "countryCode": "TW",
+      "phoneCode": "886",
+      "serverType": 4,
+      "sort": 45,
+      "country": "China Taiwan",
+      "isCurrent": false
+    },
+    {
+      "id": 45,
+      "countryCode": "CX",
+      "phoneCode": "61",
+      "serverType": 4,
+      "sort": 46,
+      "country": "Christmas Island",
+      "isCurrent": false
+    },
+    {
+      "id": 46,
+      "countryCode": "CC",
+      "phoneCode": "672",
+      "serverType": 4,
+      "sort": 47,
+      "country": "Cocos (Keeling) Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 47,
+      "countryCode": "CO",
+      "phoneCode": "57",
+      "serverType": 4,
+      "sort": 48,
+      "country": "Colombia",
+      "isCurrent": false
+    },
+    {
+      "id": 48,
+      "countryCode": "KM",
+      "phoneCode": "269",
+      "serverType": 4,
+      "sort": 49,
+      "country": "Comoros",
+      "isCurrent": false
+    },
+    {
+      "id": 49,
+      "countryCode": "CK",
+      "phoneCode": "682",
+      "serverType": 4,
+      "sort": 50,
+      "country": "Cook Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 50,
+      "countryCode": "CR",
+      "phoneCode": "506",
+      "serverType": 4,
+      "sort": 51,
+      "country": "Costa Rica",
+      "isCurrent": false
+    },
+    {
+      "id": 51,
+      "countryCode": "CI",
+      "phoneCode": "225",
+      "serverType": 4,
+      "sort": 52,
+      "country": "Cote D'Ivoire (Ivory Coast)",
+      "isCurrent": false
+    },
+    {
+      "id": 52,
+      "countryCode": "HR",
+      "phoneCode": "385",
+      "serverType": 10,
+      "sort": 53,
+      "country": "Croatia (Hrvatska)",
+      "isCurrent": false
+    },
+    {
+      "id": 53,
+      "countryCode": "CU",
+      "phoneCode": "53",
+      "serverType": 4,
+      "sort": 54,
+      "country": "Cuba",
+      "isCurrent": false
+    },
+    {
+      "id": 54,
+      "countryCode": "CY",
+      "phoneCode": "357",
+      "serverType": 4,
+      "sort": 55,
+      "country": "Cyprus",
+      "isCurrent": false
+    },
+    {
+      "id": 55,
+      "countryCode": "CZ",
+      "phoneCode": "420",
+      "serverType": 10,
+      "sort": 56,
+      "country": "Czech Republic",
+      "isCurrent": false
+    },
+    {
+      "id": 56,
+      "countryCode": "CD",
+      "phoneCode": "243",
+      "serverType": 4,
+      "sort": 57,
+      "country": "Democratic Republic Of The Congo",
+      "isCurrent": false
+    },
+    {
+      "id": 57,
+      "countryCode": "DK",
+      "phoneCode": "45",
+      "serverType": 10,
+      "sort": 58,
+      "country": "Denmark",
+      "isCurrent": false
+    },
+    {
+      "id": 58,
+      "countryCode": "DJ",
+      "phoneCode": "253",
+      "serverType": 4,
+      "sort": 59,
+      "country": "Djibouti",
+      "isCurrent": false
+    },
+    {
+      "id": 59,
+      "countryCode": "DM",
+      "phoneCode": "1767",
+      "serverType": 4,
+      "sort": 60,
+      "country": "Dominica",
+      "isCurrent": false
+    },
+    {
+      "id": 60,
+      "countryCode": "DO",
+      "phoneCode": "1809",
+      "serverType": 4,
+      "sort": 61,
+      "country": "Dominican Republic",
+      "isCurrent": false
+    },
+    {
+      "id": 61,
+      "countryCode": "TP",
+      "phoneCode": "670",
+      "serverType": 4,
+      "sort": 62,
+      "country": "East Timor",
+      "isCurrent": false
+    },
+    {
+      "id": 62,
+      "countryCode": "EC",
+      "phoneCode": "593",
+      "serverType": 4,
+      "sort": 63,
+      "country": "Ecuador",
+      "isCurrent": false
+    },
+    {
+      "id": 63,
+      "countryCode": "EG",
+      "phoneCode": "20",
+      "serverType": 4,
+      "sort": 64,
+      "country": "Egypt",
+      "isCurrent": false
+    },
+    {
+      "id": 64,
+      "countryCode": "SV",
+      "phoneCode": "503",
+      "serverType": 4,
+      "sort": 65,
+      "country": "El Salvador",
+      "isCurrent": false
+    },
+    {
+      "id": 65,
+      "countryCode": "GQ",
+      "phoneCode": "240",
+      "serverType": 4,
+      "sort": 66,
+      "country": "Equatorial Guinea",
+      "isCurrent": false
+    },
+    {
+      "id": 66,
+      "countryCode": "ER",
+      "phoneCode": "291",
+      "serverType": 4,
+      "sort": 67,
+      "country": "Eritrea",
+      "isCurrent": false
+    },
+    {
+      "id": 67,
+      "countryCode": "EE",
+      "phoneCode": "372",
+      "serverType": 10,
+      "sort": 68,
+      "country": "Estonia",
+      "isCurrent": false
+    },
+    {
+      "id": 68,
+      "countryCode": "ET",
+      "phoneCode": "251",
+      "serverType": 4,
+      "sort": 69,
+      "country": "Ethiopia",
+      "isCurrent": false
+    },
+    {
+      "id": 69,
+      "countryCode": "FK",
+      "phoneCode": "500",
+      "serverType": 4,
+      "sort": 70,
+      "country": "Falkland Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 70,
+      "countryCode": "FO",
+      "phoneCode": "298",
+      "serverType": 10,
+      "sort": 71,
+      "country": "Faroe Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 71,
+      "countryCode": "FJ",
+      "phoneCode": "679",
+      "serverType": 4,
+      "sort": 72,
+      "country": "Fiji Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 72,
+      "countryCode": "FI",
+      "phoneCode": "358",
+      "serverType": 10,
+      "sort": 73,
+      "country": "Finland",
+      "isCurrent": false
+    },
+    {
+      "id": 73,
+      "countryCode": "FR",
+      "phoneCode": "33",
+      "serverType": 10,
+      "sort": 74,
+      "country": "France",
+      "isCurrent": false
+    },
+    {
+      "id": 74,
+      "countryCode": "GF",
+      "phoneCode": "594",
+      "serverType": 10,
+      "sort": 75,
+      "country": "French Guiana",
+      "isCurrent": false
+    },
+    {
+      "id": 75,
+      "countryCode": "PF",
+      "phoneCode": "689",
+      "serverType": 10,
+      "sort": 76,
+      "country": "French Polynesia",
+      "isCurrent": false
+    },
+    {
+      "id": 76,
+      "countryCode": "TF",
+      "phoneCode": "0",
+      "serverType": 10,
+      "sort": 77,
+      "country": "French Southern Territories",
+      "isCurrent": false
+    },
+    {
+      "id": 77,
+      "countryCode": "GA",
+      "phoneCode": "241",
+      "serverType": 4,
+      "sort": 78,
+      "country": "Gabon",
+      "isCurrent": false
+    },
+    {
+      "id": 78,
+      "countryCode": "GM",
+      "phoneCode": "220",
+      "serverType": 4,
+      "sort": 79,
+      "country": "Gambia The",
+      "isCurrent": false
+    },
+    {
+      "id": 79,
+      "countryCode": "GE",
+      "phoneCode": "995",
+      "serverType": 4,
+      "sort": 80,
+      "country": "Georgia",
+      "isCurrent": false
+    },
+    {
+      "id": 80,
+      "countryCode": "DE",
+      "phoneCode": "49",
+      "serverType": 10,
+      "sort": 81,
+      "country": "Germany",
+      "isCurrent": false
+    },
+    {
+      "id": 81,
+      "countryCode": "GH",
+      "phoneCode": "233",
+      "serverType": 4,
+      "sort": 82,
+      "country": "Ghana",
+      "isCurrent": false
+    },
+    {
+      "id": 82,
+      "countryCode": "GI",
+      "phoneCode": "350",
+      "serverType": 10,
+      "sort": 83,
+      "country": "Gibraltar",
+      "isCurrent": false
+    },
+    {
+      "id": 83,
+      "countryCode": "GR",
+      "phoneCode": "30",
+      "serverType": 10,
+      "sort": 84,
+      "country": "Greece",
+      "isCurrent": false
+    },
+    {
+      "id": 84,
+      "countryCode": "GL",
+      "phoneCode": "299",
+      "serverType": 4,
+      "sort": 85,
+      "country": "Greenland",
+      "isCurrent": false
+    },
+    {
+      "id": 85,
+      "countryCode": "GD",
+      "phoneCode": "1473",
+      "serverType": 4,
+      "sort": 86,
+      "country": "Grenada",
+      "isCurrent": false
+    },
+    {
+      "id": 86,
+      "countryCode": "GP",
+      "phoneCode": "590",
+      "serverType": 4,
+      "sort": 87,
+      "country": "Guadeloupe",
+      "isCurrent": false
+    },
+    {
+      "id": 87,
+      "countryCode": "GU",
+      "phoneCode": "1671",
+      "serverType": 4,
+      "sort": 88,
+      "country": "Guam",
+      "isCurrent": false
+    },
+    {
+      "id": 88,
+      "countryCode": "GT",
+      "phoneCode": "502",
+      "serverType": 4,
+      "sort": 89,
+      "country": "Guatemala",
+      "isCurrent": false
+    },
+    {
+      "id": 89,
+      "countryCode": "XU",
+      "phoneCode": "44",
+      "serverType": 10,
+      "sort": 90,
+      "country": "Guernsey and Alderney",
+      "isCurrent": false
+    },
+    {
+      "id": 90,
+      "countryCode": "GN",
+      "phoneCode": "224",
+      "serverType": 4,
+      "sort": 91,
+      "country": "Guinea",
+      "isCurrent": false
+    },
+    {
+      "id": 91,
+      "countryCode": "GW",
+      "phoneCode": "245",
+      "serverType": 4,
+      "sort": 92,
+      "country": "Guinea-Bissau",
+      "isCurrent": false
+    },
+    {
+      "id": 92,
+      "countryCode": "GY",
+      "phoneCode": "592",
+      "serverType": 4,
+      "sort": 93,
+      "country": "Guyana",
+      "isCurrent": false
+    },
+    {
+      "id": 93,
+      "countryCode": "HT",
+      "phoneCode": "509",
+      "serverType": 4,
+      "sort": 94,
+      "country": "Haiti",
+      "isCurrent": false
+    },
+    {
+      "id": 94,
+      "countryCode": "HM",
+      "phoneCode": "0",
+      "serverType": 4,
+      "sort": 95,
+      "country": "Heard and McDonald Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 95,
+      "countryCode": "HN",
+      "phoneCode": "504",
+      "serverType": 4,
+      "sort": 96,
+      "country": "Honduras",
+      "isCurrent": false
+    },
+    {
+      "id": 96,
+      "countryCode": "HK",
+      "phoneCode": "852",
+      "serverType": 4,
+      "sort": 97,
+      "country": "Hong Kong, China",
+      "isCurrent": false
+    },
+    {
+      "id": 97,
+      "countryCode": "HU",
+      "phoneCode": "36",
+      "serverType": 10,
+      "sort": 98,
+      "country": "Hungary",
+      "isCurrent": false
+    },
+    {
+      "id": 98,
+      "countryCode": "IS",
+      "phoneCode": "354",
+      "serverType": 10,
+      "sort": 99,
+      "country": "Iceland",
+      "isCurrent": false
+    },
+    {
+      "id": 99,
+      "countryCode": "IN",
+      "phoneCode": "91",
+      "serverType": 4,
+      "sort": 100,
+      "country": "India",
+      "isCurrent": false
+    },
+    {
+      "id": 100,
+      "countryCode": "ID",
+      "phoneCode": "62",
+      "serverType": 4,
+      "sort": 101,
+      "country": "Indonesia",
+      "isCurrent": false
+    },
+    {
+      "id": 101,
+      "countryCode": "IR",
+      "phoneCode": "98",
+      "serverType": 4,
+      "sort": 102,
+      "country": "Iran",
+      "isCurrent": false
+    },
+    {
+      "id": 102,
+      "countryCode": "IQ",
+      "phoneCode": "964",
+      "serverType": 4,
+      "sort": 103,
+      "country": "Iraq",
+      "isCurrent": false
+    },
+    {
+      "id": 103,
+      "countryCode": "IE",
+      "phoneCode": "353",
+      "serverType": 10,
+      "sort": 104,
+      "country": "Ireland",
+      "isCurrent": false
+    },
+    {
+      "id": 104,
+      "countryCode": "IL",
+      "phoneCode": "972",
+      "serverType": 4,
+      "sort": 105,
+      "country": "Israel",
+      "isCurrent": false
+    },
+    {
+      "id": 105,
+      "countryCode": "IT",
+      "phoneCode": "39",
+      "serverType": 10,
+      "sort": 106,
+      "country": "Italy",
+      "isCurrent": false
+    },
+    {
+      "id": 106,
+      "countryCode": "JM",
+      "phoneCode": "1876",
+      "serverType": 4,
+      "sort": 107,
+      "country": "Jamaica",
+      "isCurrent": false
+    },
+    {
+      "id": 107,
+      "countryCode": "JP",
+      "phoneCode": "81",
+      "serverType": 4,
+      "sort": 108,
+      "country": "Japan",
+      "isCurrent": false
+    },
+    {
+      "id": 108,
+      "countryCode": "XJ",
+      "phoneCode": "44",
+      "serverType": 4,
+      "sort": 109,
+      "country": "Jersey",
+      "isCurrent": false
+    },
+    {
+      "id": 109,
+      "countryCode": "JO",
+      "phoneCode": "962",
+      "serverType": 4,
+      "sort": 110,
+      "country": "Jordan",
+      "isCurrent": false
+    },
+    {
+      "id": 110,
+      "countryCode": "KZ",
+      "phoneCode": "7",
+      "serverType": 4,
+      "sort": 111,
+      "country": "Kazakhstan",
+      "isCurrent": false
+    },
+    {
+      "id": 111,
+      "countryCode": "KE",
+      "phoneCode": "254",
+      "serverType": 4,
+      "sort": 112,
+      "country": "Kenya",
+      "isCurrent": false
+    },
+    {
+      "id": 112,
+      "countryCode": "KI",
+      "phoneCode": "686",
+      "serverType": 4,
+      "sort": 113,
+      "country": "Kiribati",
+      "isCurrent": false
+    },
+    {
+      "id": 113,
+      "countryCode": "KP",
+      "phoneCode": "850",
+      "serverType": 4,
+      "sort": 114,
+      "country": "Korea North",
+      "isCurrent": false
+    },
+    {
+      "id": 114,
+      "countryCode": "KR",
+      "phoneCode": "82",
+      "serverType": 4,
+      "sort": 115,
+      "country": "Korea South",
+      "isCurrent": false
+    },
+    {
+      "id": 115,
+      "countryCode": "KW",
+      "phoneCode": "965",
+      "serverType": 4,
+      "sort": 116,
+      "country": "Kuwait",
+      "isCurrent": false
+    },
+    {
+      "id": 116,
+      "countryCode": "KG",
+      "phoneCode": "996",
+      "serverType": 4,
+      "sort": 117,
+      "country": "Kyrgyzstan",
+      "isCurrent": false
+    },
+    {
+      "id": 117,
+      "countryCode": "LA",
+      "phoneCode": "856",
+      "serverType": 4,
+      "sort": 118,
+      "country": "Laos",
+      "isCurrent": false
+    },
+    {
+      "id": 118,
+      "countryCode": "LV",
+      "phoneCode": "371",
+      "serverType": 10,
+      "sort": 119,
+      "country": "Latvia",
+      "isCurrent": false
+    },
+    {
+      "id": 119,
+      "countryCode": "LB",
+      "phoneCode": "961",
+      "serverType": 4,
+      "sort": 120,
+      "country": "Lebanon",
+      "isCurrent": false
+    },
+    {
+      "id": 120,
+      "countryCode": "LS",
+      "phoneCode": "266",
+      "serverType": 4,
+      "sort": 121,
+      "country": "Lesotho",
+      "isCurrent": false
+    },
+    {
+      "id": 121,
+      "countryCode": "LR",
+      "phoneCode": "231",
+      "serverType": 4,
+      "sort": 122,
+      "country": "Liberia",
+      "isCurrent": false
+    },
+    {
+      "id": 122,
+      "countryCode": "LY",
+      "phoneCode": "218",
+      "serverType": 4,
+      "sort": 123,
+      "country": "Libya",
+      "isCurrent": false
+    },
+    {
+      "id": 123,
+      "countryCode": "LI",
+      "phoneCode": "423",
+      "serverType": 10,
+      "sort": 124,
+      "country": "Liechtenstein",
+      "isCurrent": false
+    },
+    {
+      "id": 124,
+      "countryCode": "LT",
+      "phoneCode": "370",
+      "serverType": 10,
+      "sort": 125,
+      "country": "Lithuania",
+      "isCurrent": false
+    },
+    {
+      "id": 125,
+      "countryCode": "LU",
+      "phoneCode": "352",
+      "serverType": 10,
+      "sort": 126,
+      "country": "Luxembourg",
+      "isCurrent": false
+    },
+    {
+      "id": 126,
+      "countryCode": "MO",
+      "phoneCode": "853",
+      "serverType": 4,
+      "sort": 127,
+      "country": "Macau, China",
+      "isCurrent": false
+    },
+    {
+      "id": 127,
+      "countryCode": "MK",
+      "phoneCode": "389",
+      "serverType": 4,
+      "sort": 128,
+      "country": "Macedonia",
+      "isCurrent": false
+    },
+    {
+      "id": 128,
+      "countryCode": "MG",
+      "phoneCode": "261",
+      "serverType": 4,
+      "sort": 129,
+      "country": "Madagascar",
+      "isCurrent": false
+    },
+    {
+      "id": 129,
+      "countryCode": "MW",
+      "phoneCode": "265",
+      "serverType": 4,
+      "sort": 130,
+      "country": "Malawi",
+      "isCurrent": false
+    },
+    {
+      "id": 130,
+      "countryCode": "MY",
+      "phoneCode": "60",
+      "serverType": 4,
+      "sort": 131,
+      "country": "Malaysia",
+      "isCurrent": false
+    },
+    {
+      "id": 131,
+      "countryCode": "MV",
+      "phoneCode": "960",
+      "serverType": 4,
+      "sort": 132,
+      "country": "Maldives",
+      "isCurrent": false
+    },
+    {
+      "id": 132,
+      "countryCode": "ML",
+      "phoneCode": "223",
+      "serverType": 4,
+      "sort": 133,
+      "country": "Mali",
+      "isCurrent": false
+    },
+    {
+      "id": 133,
+      "countryCode": "MT",
+      "phoneCode": "356",
+      "serverType": 10,
+      "sort": 134,
+      "country": "Malta",
+      "isCurrent": false
+    },
+    {
+      "id": 134,
+      "countryCode": "XM",
+      "phoneCode": "44",
+      "serverType": 10,
+      "sort": 135,
+      "country": "Man (Isle of)",
+      "isCurrent": false
+    },
+    {
+      "id": 135,
+      "countryCode": "MH",
+      "phoneCode": "692",
+      "serverType": 4,
+      "sort": 136,
+      "country": "Marshall Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 136,
+      "countryCode": "MQ",
+      "phoneCode": "596",
+      "serverType": 4,
+      "sort": 137,
+      "country": "Martinique",
+      "isCurrent": false
+    },
+    {
+      "id": 137,
+      "countryCode": "MR",
+      "phoneCode": "222",
+      "serverType": 4,
+      "sort": 138,
+      "country": "Mauritania",
+      "isCurrent": false
+    },
+    {
+      "id": 138,
+      "countryCode": "MU",
+      "phoneCode": "230",
+      "serverType": 4,
+      "sort": 139,
+      "country": "Mauritius",
+      "isCurrent": false
+    },
+    {
+      "id": 139,
+      "countryCode": "YT",
+      "phoneCode": "269",
+      "serverType": 4,
+      "sort": 140,
+      "country": "Mayotte",
+      "isCurrent": false
+    },
+    {
+      "id": 140,
+      "countryCode": "MX",
+      "phoneCode": "52",
+      "serverType": 4,
+      "sort": 141,
+      "country": "Mexico",
+      "isCurrent": false
+    },
+    {
+      "id": 141,
+      "countryCode": "FM",
+      "phoneCode": "691",
+      "serverType": 4,
+      "sort": 142,
+      "country": "Micronesia",
+      "isCurrent": false
+    },
+    {
+      "id": 142,
+      "countryCode": "MD",
+      "phoneCode": "373",
+      "serverType": 10,
+      "sort": 143,
+      "country": "Moldova",
+      "isCurrent": false
+    },
+    {
+      "id": 143,
+      "countryCode": "MC",
+      "phoneCode": "377",
+      "serverType": 10,
+      "sort": 144,
+      "country": "Monaco",
+      "isCurrent": false
+    },
+    {
+      "id": 144,
+      "countryCode": "MN",
+      "phoneCode": "976",
+      "serverType": 4,
+      "sort": 145,
+      "country": "Mongolia",
+      "isCurrent": false
+    },
+    {
+      "id": 145,
+      "countryCode": "MS",
+      "phoneCode": "1664",
+      "serverType": 4,
+      "sort": 146,
+      "country": "Montserrat",
+      "isCurrent": false
+    },
+    {
+      "id": 146,
+      "countryCode": "MA",
+      "phoneCode": "212",
+      "serverType": 4,
+      "sort": 147,
+      "country": "Morocco",
+      "isCurrent": false
+    },
+    {
+      "id": 147,
+      "countryCode": "MZ",
+      "phoneCode": "258",
+      "serverType": 4,
+      "sort": 148,
+      "country": "Mozambique",
+      "isCurrent": false
+    },
+    {
+      "id": 148,
+      "countryCode": "MM",
+      "phoneCode": "95",
+      "serverType": 4,
+      "sort": 149,
+      "country": "Myanmar",
+      "isCurrent": false
+    },
+    {
+      "id": 149,
+      "countryCode": "NA",
+      "phoneCode": "264",
+      "serverType": 4,
+      "sort": 150,
+      "country": "Namibia",
+      "isCurrent": false
+    },
+    {
+      "id": 150,
+      "countryCode": "NR",
+      "phoneCode": "674",
+      "serverType": 4,
+      "sort": 151,
+      "country": "Nauru",
+      "isCurrent": false
+    },
+    {
+      "id": 151,
+      "countryCode": "NP",
+      "phoneCode": "977",
+      "serverType": 4,
+      "sort": 152,
+      "country": "Nepal",
+      "isCurrent": false
+    },
+    {
+      "id": 152,
+      "countryCode": "AN",
+      "phoneCode": "599",
+      "serverType": 4,
+      "sort": 153,
+      "country": "Netherlands Antilles",
+      "isCurrent": false
+    },
+    {
+      "id": 153,
+      "countryCode": "NL",
+      "phoneCode": "31",
+      "serverType": 10,
+      "sort": 154,
+      "country": "Netherlands The",
+      "isCurrent": false
+    },
+    {
+      "id": 154,
+      "countryCode": "NC",
+      "phoneCode": "687",
+      "serverType": 4,
+      "sort": 155,
+      "country": "New Caledonia",
+      "isCurrent": false
+    },
+    {
+      "id": 155,
+      "countryCode": "NZ",
+      "phoneCode": "64",
+      "serverType": 4,
+      "sort": 156,
+      "country": "New Zealand",
+      "isCurrent": false
+    },
+    {
+      "id": 156,
+      "countryCode": "NI",
+      "phoneCode": "505",
+      "serverType": 4,
+      "sort": 157,
+      "country": "Nicaragua",
+      "isCurrent": false
+    },
+    {
+      "id": 157,
+      "countryCode": "NE",
+      "phoneCode": "227",
+      "serverType": 4,
+      "sort": 158,
+      "country": "Niger",
+      "isCurrent": false
+    },
+    {
+      "id": 158,
+      "countryCode": "NG",
+      "phoneCode": "234",
+      "serverType": 4,
+      "sort": 159,
+      "country": "Nigeria",
+      "isCurrent": false
+    },
+    {
+      "id": 159,
+      "countryCode": "NU",
+      "phoneCode": "683",
+      "serverType": 4,
+      "sort": 160,
+      "country": "Niue",
+      "isCurrent": false
+    },
+    {
+      "id": 160,
+      "countryCode": "NF",
+      "phoneCode": "672",
+      "serverType": 4,
+      "sort": 161,
+      "country": "Norfolk Island",
+      "isCurrent": false
+    },
+    {
+      "id": 161,
+      "countryCode": "MP",
+      "phoneCode": "1670",
+      "serverType": 4,
+      "sort": 162,
+      "country": "Northern Mariana Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 162,
+      "countryCode": "NO",
+      "phoneCode": "47",
+      "serverType": 10,
+      "sort": 163,
+      "country": "Norway",
+      "isCurrent": false
+    },
+    {
+      "id": 163,
+      "countryCode": "OM",
+      "phoneCode": "968",
+      "serverType": 4,
+      "sort": 164,
+      "country": "Oman",
+      "isCurrent": false
+    },
+    {
+      "id": 164,
+      "countryCode": "PK",
+      "phoneCode": "92",
+      "serverType": 4,
+      "sort": 165,
+      "country": "Pakistan",
+      "isCurrent": false
+    },
+    {
+      "id": 165,
+      "countryCode": "PW",
+      "phoneCode": "680",
+      "serverType": 4,
+      "sort": 166,
+      "country": "Palau",
+      "isCurrent": false
+    },
+    {
+      "id": 166,
+      "countryCode": "PS",
+      "phoneCode": "970",
+      "serverType": 4,
+      "sort": 167,
+      "country": "Palestinian Territory Occupied",
+      "isCurrent": false
+    },
+    {
+      "id": 167,
+      "countryCode": "PA",
+      "phoneCode": "507",
+      "serverType": 4,
+      "sort": 168,
+      "country": "Panama",
+      "isCurrent": false
+    },
+    {
+      "id": 168,
+      "countryCode": "PG",
+      "phoneCode": "675",
+      "serverType": 4,
+      "sort": 169,
+      "country": "Papua new Guinea",
+      "isCurrent": false
+    },
+    {
+      "id": 169,
+      "countryCode": "PY",
+      "phoneCode": "595",
+      "serverType": 4,
+      "sort": 170,
+      "country": "Paraguay",
+      "isCurrent": false
+    },
+    {
+      "id": 170,
+      "countryCode": "PE",
+      "phoneCode": "51",
+      "serverType": 4,
+      "sort": 171,
+      "country": "Peru",
+      "isCurrent": false
+    },
+    {
+      "id": 171,
+      "countryCode": "PH",
+      "phoneCode": "63",
+      "serverType": 4,
+      "sort": 172,
+      "country": "Philippines",
+      "isCurrent": false
+    },
+    {
+      "id": 172,
+      "countryCode": "PN",
+      "phoneCode": "0",
+      "serverType": 4,
+      "sort": 173,
+      "country": "Pitcairn Island",
+      "isCurrent": false
+    },
+    {
+      "id": 173,
+      "countryCode": "PL",
+      "phoneCode": "48",
+      "serverType": 10,
+      "sort": 174,
+      "country": "Poland",
+      "isCurrent": false
+    },
+    {
+      "id": 174,
+      "countryCode": "PT",
+      "phoneCode": "351",
+      "serverType": 10,
+      "sort": 175,
+      "country": "Portugal",
+      "isCurrent": false
+    },
+    {
+      "id": 175,
+      "countryCode": "PR",
+      "phoneCode": "1787",
+      "serverType": 4,
+      "sort": 176,
+      "country": "Puerto Rico",
+      "isCurrent": false
+    },
+    {
+      "id": 176,
+      "countryCode": "QA",
+      "phoneCode": "974",
+      "serverType": 4,
+      "sort": 177,
+      "country": "Qatar",
+      "isCurrent": false
+    },
+    {
+      "id": 177,
+      "countryCode": "CG",
+      "phoneCode": "242",
+      "serverType": 4,
+      "sort": 178,
+      "country": "Republic Of The Congo",
+      "isCurrent": false
+    },
+    {
+      "id": 178,
+      "countryCode": "RE",
+      "phoneCode": "262",
+      "serverType": 4,
+      "sort": 179,
+      "country": "Reunion",
+      "isCurrent": false
+    },
+    {
+      "id": 179,
+      "countryCode": "RO",
+      "phoneCode": "40",
+      "serverType": 10,
+      "sort": 180,
+      "country": "Romania",
+      "isCurrent": false
+    },
+    {
+      "id": 180,
+      "countryCode": "RU",
+      "phoneCode": "70",
+      "serverType": 10,
+      "sort": 181,
+      "country": "Russia",
+      "isCurrent": false
+    },
+    {
+      "id": 181,
+      "countryCode": "RW",
+      "phoneCode": "250",
+      "serverType": 4,
+      "sort": 182,
+      "country": "Rwanda",
+      "isCurrent": false
+    },
+    {
+      "id": 182,
+      "countryCode": "SH",
+      "phoneCode": "290",
+      "serverType": 4,
+      "sort": 183,
+      "country": "Saint Helena",
+      "isCurrent": false
+    },
+    {
+      "id": 183,
+      "countryCode": "KN",
+      "phoneCode": "1869",
+      "serverType": 4,
+      "sort": 184,
+      "country": "Saint Kitts And Nevis",
+      "isCurrent": false
+    },
+    {
+      "id": 184,
+      "countryCode": "LC",
+      "phoneCode": "1758",
+      "serverType": 4,
+      "sort": 185,
+      "country": "Saint Lucia",
+      "isCurrent": false
+    },
+    {
+      "id": 185,
+      "countryCode": "PM",
+      "phoneCode": "508",
+      "serverType": 4,
+      "sort": 186,
+      "country": "Saint Pierre and Miquelon",
+      "isCurrent": false
+    },
+    {
+      "id": 186,
+      "countryCode": "VC",
+      "phoneCode": "1784",
+      "serverType": 4,
+      "sort": 187,
+      "country": "Saint Vincent And The Grenadines",
+      "isCurrent": false
+    },
+    {
+      "id": 187,
+      "countryCode": "WS",
+      "phoneCode": "684",
+      "serverType": 4,
+      "sort": 188,
+      "country": "Samoa",
+      "isCurrent": false
+    },
+    {
+      "id": 188,
+      "countryCode": "SM",
+      "phoneCode": "378",
+      "serverType": 10,
+      "sort": 189,
+      "country": "San Marino",
+      "isCurrent": false
+    },
+    {
+      "id": 189,
+      "countryCode": "ST",
+      "phoneCode": "239",
+      "serverType": 4,
+      "sort": 190,
+      "country": "Sao Tome and Principe",
+      "isCurrent": false
+    },
+    {
+      "id": 190,
+      "countryCode": "SA",
+      "phoneCode": "966",
+      "serverType": 4,
+      "sort": 191,
+      "country": "Saudi Arabia",
+      "isCurrent": false
+    },
+    {
+      "id": 191,
+      "countryCode": "SN",
+      "phoneCode": "221",
+      "serverType": 4,
+      "sort": 192,
+      "country": "Senegal",
+      "isCurrent": false
+    },
+    {
+      "id": 192,
+      "countryCode": "RS",
+      "phoneCode": "381",
+      "serverType": 10,
+      "sort": 193,
+      "country": "Serbia",
+      "isCurrent": false
+    },
+    {
+      "id": 193,
+      "countryCode": "SC",
+      "phoneCode": "248",
+      "serverType": 4,
+      "sort": 194,
+      "country": "Seychelles",
+      "isCurrent": false
+    },
+    {
+      "id": 194,
+      "countryCode": "SL",
+      "phoneCode": "232",
+      "serverType": 4,
+      "sort": 195,
+      "country": "Sierra Leone",
+      "isCurrent": false
+    },
+    {
+      "id": 195,
+      "countryCode": "SG",
+      "phoneCode": "65",
+      "serverType": 4,
+      "sort": 196,
+      "country": "Singapore",
+      "isCurrent": false
+    },
+    {
+      "id": 196,
+      "countryCode": "SK",
+      "phoneCode": "421",
+      "serverType": 10,
+      "sort": 197,
+      "country": "Slovakia",
+      "isCurrent": false
+    },
+    {
+      "id": 197,
+      "countryCode": "SI",
+      "phoneCode": "386",
+      "serverType": 10,
+      "sort": 198,
+      "country": "Slovenia",
+      "isCurrent": false
+    },
+    {
+      "id": 198,
+      "countryCode": "XG",
+      "phoneCode": "44",
+      "serverType": 10,
+      "sort": 199,
+      "country": "Smaller Territories of the UK",
+      "isCurrent": false
+    },
+    {
+      "id": 199,
+      "countryCode": "SB",
+      "phoneCode": "677",
+      "serverType": 4,
+      "sort": 200,
+      "country": "Solomon Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 200,
+      "countryCode": "SO",
+      "phoneCode": "252",
+      "serverType": 4,
+      "sort": 201,
+      "country": "Somalia",
+      "isCurrent": false
+    },
+    {
+      "id": 201,
+      "countryCode": "ZA",
+      "phoneCode": "27",
+      "serverType": 4,
+      "sort": 202,
+      "country": "South Africa",
+      "isCurrent": false
+    },
+    {
+      "id": 202,
+      "countryCode": "GS",
+      "phoneCode": "0",
+      "serverType": 4,
+      "sort": 203,
+      "country": "South Georgia",
+      "isCurrent": false
+    },
+    {
+      "id": 203,
+      "countryCode": "SS",
+      "phoneCode": "211",
+      "serverType": 4,
+      "sort": 204,
+      "country": "South Sudan",
+      "isCurrent": false
+    },
+    {
+      "id": 204,
+      "countryCode": "ES",
+      "phoneCode": "34",
+      "serverType": 10,
+      "sort": 205,
+      "country": "Spain",
+      "isCurrent": false
+    },
+    {
+      "id": 205,
+      "countryCode": "LK",
+      "phoneCode": "94",
+      "serverType": 4,
+      "sort": 206,
+      "country": "Sri Lanka",
+      "isCurrent": false
+    },
+    {
+      "id": 206,
+      "countryCode": "SD",
+      "phoneCode": "249",
+      "serverType": 4,
+      "sort": 207,
+      "country": "Sudan",
+      "isCurrent": false
+    },
+    {
+      "id": 207,
+      "countryCode": "SR",
+      "phoneCode": "597",
+      "serverType": 4,
+      "sort": 208,
+      "country": "Suriname",
+      "isCurrent": false
+    },
+    {
+      "id": 208,
+      "countryCode": "SJ",
+      "phoneCode": "47",
+      "serverType": 10,
+      "sort": 209,
+      "country": "Svalbard And Jan Mayen Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 209,
+      "countryCode": "SZ",
+      "phoneCode": "268",
+      "serverType": 4,
+      "sort": 210,
+      "country": "Swaziland",
+      "isCurrent": false
+    },
+    {
+      "id": 210,
+      "countryCode": "SE",
+      "phoneCode": "46",
+      "serverType": 10,
+      "sort": 211,
+      "country": "Sweden",
+      "isCurrent": false
+    },
+    {
+      "id": 211,
+      "countryCode": "CH",
+      "phoneCode": "41",
+      "serverType": 10,
+      "sort": 212,
+      "country": "Switzerland",
+      "isCurrent": false
+    },
+    {
+      "id": 212,
+      "countryCode": "SY",
+      "phoneCode": "963",
+      "serverType": 4,
+      "sort": 213,
+      "country": "Syria",
+      "isCurrent": false
+    },
+    {
+      "id": 214,
+      "countryCode": "TJ",
+      "phoneCode": "992",
+      "serverType": 4,
+      "sort": 214,
+      "country": "Tajikistan",
+      "isCurrent": false
+    },
+    {
+      "id": 215,
+      "countryCode": "TZ",
+      "phoneCode": "255",
+      "serverType": 4,
+      "sort": 215,
+      "country": "Tanzania",
+      "isCurrent": false
+    },
+    {
+      "id": 216,
+      "countryCode": "TH",
+      "phoneCode": "66",
+      "serverType": 4,
+      "sort": 216,
+      "country": "Thailand",
+      "isCurrent": false
+    },
+    {
+      "id": 217,
+      "countryCode": "TG",
+      "phoneCode": "228",
+      "serverType": 4,
+      "sort": 217,
+      "country": "Togo",
+      "isCurrent": false
+    },
+    {
+      "id": 218,
+      "countryCode": "TK",
+      "phoneCode": "690",
+      "serverType": 4,
+      "sort": 218,
+      "country": "Tokelau",
+      "isCurrent": false
+    },
+    {
+      "id": 219,
+      "countryCode": "TO",
+      "phoneCode": "676",
+      "serverType": 4,
+      "sort": 219,
+      "country": "Tonga",
+      "isCurrent": false
+    },
+    {
+      "id": 220,
+      "countryCode": "TT",
+      "phoneCode": "1868",
+      "serverType": 4,
+      "sort": 220,
+      "country": "Trinidad And Tobago",
+      "isCurrent": false
+    },
+    {
+      "id": 221,
+      "countryCode": "TN",
+      "phoneCode": "216",
+      "serverType": 4,
+      "sort": 221,
+      "country": "Tunisia",
+      "isCurrent": false
+    },
+    {
+      "id": 222,
+      "countryCode": "TR",
+      "phoneCode": "90",
+      "serverType": 4,
+      "sort": 222,
+      "country": "Turkey",
+      "isCurrent": false
+    },
+    {
+      "id": 223,
+      "countryCode": "TM",
+      "phoneCode": "7370",
+      "serverType": 4,
+      "sort": 223,
+      "country": "Turkmenistan",
+      "isCurrent": false
+    },
+    {
+      "id": 224,
+      "countryCode": "TC",
+      "phoneCode": "1649",
+      "serverType": 4,
+      "sort": 224,
+      "country": "Turks And Caicos Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 225,
+      "countryCode": "TV",
+      "phoneCode": "688",
+      "serverType": 4,
+      "sort": 225,
+      "country": "Tuvalu",
+      "isCurrent": false
+    },
+    {
+      "id": 226,
+      "countryCode": "UG",
+      "phoneCode": "256",
+      "serverType": 4,
+      "sort": 226,
+      "country": "Uganda",
+      "isCurrent": false
+    },
+    {
+      "id": 227,
+      "countryCode": "UA",
+      "phoneCode": "380",
+      "serverType": 10,
+      "sort": 227,
+      "country": "Ukraine",
+      "isCurrent": false
+    },
+    {
+      "id": 228,
+      "countryCode": "AE",
+      "phoneCode": "971",
+      "serverType": 4,
+      "sort": 228,
+      "country": "United Arab Emirates",
+      "isCurrent": false
+    },
+    {
+      "id": 229,
+      "countryCode": "GB",
+      "phoneCode": "44",
+      "serverType": 10,
+      "sort": 229,
+      "country": "United Kingdom",
+      "isCurrent": false
+    },
+    {
+      "id": 230,
+      "countryCode": "US",
+      "phoneCode": "1",
+      "serverType": 4,
+      "sort": 230,
+      "country": "United States",
+      "isCurrent": false
+    },
+    {
+      "id": 231,
+      "countryCode": "UM",
+      "phoneCode": "1",
+      "serverType": 4,
+      "sort": 231,
+      "country": "United States Minor Outlying Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 232,
+      "countryCode": "UY",
+      "phoneCode": "598",
+      "serverType": 4,
+      "sort": 232,
+      "country": "Uruguay",
+      "isCurrent": false
+    },
+    {
+      "id": 233,
+      "countryCode": "UZ",
+      "phoneCode": "998",
+      "serverType": 4,
+      "sort": 233,
+      "country": "Uzbekistan",
+      "isCurrent": false
+    },
+    {
+      "id": 234,
+      "countryCode": "VU",
+      "phoneCode": "678",
+      "serverType": 4,
+      "sort": 234,
+      "country": "Vanuatu",
+      "isCurrent": false
+    },
+    {
+      "id": 235,
+      "countryCode": "VA",
+      "phoneCode": "39",
+      "serverType": 10,
+      "sort": 235,
+      "country": "Vatican City State (Holy See)",
+      "isCurrent": false
+    },
+    {
+      "id": 236,
+      "countryCode": "VE",
+      "phoneCode": "58",
+      "serverType": 4,
+      "sort": 236,
+      "country": "Venezuela",
+      "isCurrent": false
+    },
+    {
+      "id": 237,
+      "countryCode": "VN",
+      "phoneCode": "84",
+      "serverType": 4,
+      "sort": 237,
+      "country": "Vietnam",
+      "isCurrent": false
+    },
+    {
+      "id": 238,
+      "countryCode": "VG",
+      "phoneCode": "1284",
+      "serverType": 10,
+      "sort": 238,
+      "country": "Virgin Islands (British)",
+      "isCurrent": false
+    },
+    {
+      "id": 239,
+      "countryCode": "VI",
+      "phoneCode": "1340",
+      "serverType": 4,
+      "sort": 239,
+      "country": "Virgin Islands (US)",
+      "isCurrent": false
+    },
+    {
+      "id": 240,
+      "countryCode": "WF",
+      "phoneCode": "681",
+      "serverType": 4,
+      "sort": 240,
+      "country": "Wallis And Futuna Islands",
+      "isCurrent": false
+    },
+    {
+      "id": 241,
+      "countryCode": "EH",
+      "phoneCode": "212",
+      "serverType": 4,
+      "sort": 241,
+      "country": "Western Sahara",
+      "isCurrent": false
+    },
+    {
+      "id": 242,
+      "countryCode": "YE",
+      "phoneCode": "967",
+      "serverType": 4,
+      "sort": 242,
+      "country": "Yemen",
+      "isCurrent": false
+    },
+    {
+      "id": 243,
+      "countryCode": "YU",
+      "phoneCode": "38",
+      "serverType": 4,
+      "sort": 243,
+      "country": "Yugoslavia",
+      "isCurrent": false
+    },
+    {
+      "id": 244,
+      "countryCode": "ZM",
+      "phoneCode": "260",
+      "serverType": 4,
+      "sort": 244,
+      "country": "Zambia",
+      "isCurrent": false
+    },
+    {
+      "id": 245,
+      "countryCode": "ZW",
+      "phoneCode": "263",
+      "serverType": 4,
+      "sort": 245,
+      "country": "Zimbabwe",
+      "isCurrent": false
+    }
+  ],
+  "timestamp": 1724223988,
+  "responseTime": 26,
+  "traceId": "2a9038d87cb307a8"
+}

@@ -1,0 +1,19 @@
+{
+  "customActionMetValue": 4,
+  "actionDefaultMetValue": 4,
+  "defaultWeight": 132,
+  "courseExpectMetValue": 5,
+  "silentActionMetValue": 3,
+  "rideEfficiencyFactor": 4,
+  "powerRestMetValue": 4,
+  "boatEfficiencyFactor": 4,
+  "skiEfficiencyFactor": 4,
+  "allBodyEfficiencyFactor": 4,
+  "buttockEfficiencyFactor": 4,
+  "legEfficiencyFactor": 4,
+  "cheerEfficiencyFactor": 4,
+  "backEfficiencyFactor": 4,
+  "shoulderEfficiencyFactor": 4,
+  "armEfficiencyFactor": 4,
+  "abdomenEfficiencyFactor": 4
+}
