@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"recuerdos/internal/ai"
 	"recuerdos/internal/health"
 )
 
@@ -98,6 +99,29 @@ func TestHealthIngestMountingFailsClosed(t *testing.T) {
 	s.Handler().ServeHTTP(rec, mkReq())
 	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"code":"unauthenticated"`) {
 		t.Fatalf("health ingest without resolver: %d %s, want generic 401", rec.Code, rec.Body)
+	}
+}
+
+func TestAIMountingFailsClosed(t *testing.T) {
+	mkReq := func() *http.Request {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/ai/ask", strings.NewReader(`{"question":"weekly summary"}`))
+		req.Header.Set("Content-Type", "application/json")
+		return req
+	}
+	// No AI handler at all: route absent (404).
+	rec := httptest.NewRecorder()
+	testServer().Handler().ServeHTTP(rec, mkReq())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("ai ask without handler: %d %s, want 404", rec.Code, rec.Body)
+	}
+	// Handler present but incomplete (no Service/Identity): Register
+	// mounts nothing — the endpoint fails closed, never half-open.
+	s := testServer()
+	s.AI = &ai.Handler{}
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, mkReq())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("ai ask without service/identity: %d %s, want 404", rec.Code, rec.Body)
 	}
 }
 

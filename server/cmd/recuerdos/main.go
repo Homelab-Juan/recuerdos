@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"recuerdos/internal/ai"
 	"recuerdos/internal/api"
 	"recuerdos/internal/finance"
 	"recuerdos/internal/health"
@@ -50,6 +51,7 @@ type appConfig struct {
 	DataDir          string
 	Identity         identity.Config
 	TrainingBinaries training.Binaries
+	AI               ai.Config
 }
 
 // parseConfig builds and validates the process config from the
@@ -137,6 +139,10 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	aiCfg, err := ai.ConfigFromEnv(lookup)
+	if err != nil {
+		return nil, err
+	}
 	pathOr := func(key, fallback string) string {
 		v := strings.TrimSpace(get(key))
 		if v == "" {
@@ -145,7 +151,7 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 		return v
 	}
 	return &appConfig{
-		Port: port, DataDir: get("DATA_DIR"), Identity: cfg,
+		Port: port, DataDir: get("DATA_DIR"), Identity: cfg, AI: aiCfg,
 		TrainingBinaries: training.Binaries{
 			Provision: pathOr("SPEEDIANCE_PROVISION_BIN", "/usr/local/bin/recuerdos-provision"),
 			Sync:      pathOr("SPEEDIANCE_SYNC_BIN", "/usr/local/bin/speediance-sync"),
@@ -235,6 +241,23 @@ func run() error {
 		logger.Warn("DATA_DIR unset: Speediance connection and Training persistence disabled")
 	}
 
+	// Slice 2a AI foundation (ADR 0019): the deterministic baseline is
+	// always available; the homelab provider activates only when
+	// AI_PROVIDER_BASE_URL is configured. Training tools bind when
+	// training is persisted; without them the service answers honestly.
+	var trainingTools *training.ToolRegistry
+	if trainingSvc != nil {
+		trainingTools = &training.ToolRegistry{Service: trainingSvc}
+	}
+	aiSvc, err := ai.NewService(cfg.AI, trainingTools, logger)
+	if err != nil {
+		return err
+	}
+	aiHandler := &ai.Handler{Service: aiSvc, Identity: idSvc}
+	if cfg.AI.BaseURL != "" {
+		logger.Info("ai homelab provider configured", "model", cfg.AI.Model, "enabled", cfg.AI.Enabled)
+	}
+
 	var pocStore pocnotes.Store = pocnotes.NewMemoryStore()
 	if cfg.DataDir != "" {
 		pocStore = pocnotes.NewSQLiteStore(db)
@@ -251,6 +274,7 @@ func run() error {
 		Finance:    finSvc,
 		Health:     healthHandler,
 		Training:   trainingHandler,
+		AI:         aiHandler,
 	}
 
 	httpServer := &http.Server{

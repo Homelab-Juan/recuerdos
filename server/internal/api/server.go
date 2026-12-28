@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"recuerdos/internal/ai"
 	"recuerdos/internal/finance"
 	"recuerdos/internal/health"
 	"recuerdos/internal/identity"
@@ -55,6 +56,11 @@ type Server struct {
 
 	// Training is the owner-private Speediance account integration.
 	Training *training.Handler
+
+	// AI is the Slice 2a AI foundation handler (ADR 0019). Registered
+	// only when non-nil; with AI disabled or the homelab endpoint down
+	// the deterministic baseline keeps the app fully usable.
+	AI *ai.Handler
 }
 
 // Handler builds the routed, middleware-wrapped HTTP handler.
@@ -74,6 +80,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.Training != nil {
 		s.Training.Register(mux)
+	}
+	if s.AI != nil {
+		s.AI.Register(mux)
 	}
 	if s.PocEnabled && s.PocStore != nil {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)

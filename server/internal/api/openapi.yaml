@@ -1342,6 +1342,41 @@ paths:
       responses:
         '200': { description: Preference saved, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingPreference' } } } }
         '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/ai/ask:
+    post:
+      summary: Ask the AI foundation a question (Slice 2a, ADR 0019)
+      operationId: aiAsk
+      description: >
+        Deterministic intent routing (closed enum; unknown intents refuse
+        with a labelled reason) executes the intent's minimum typed tool
+        set server-side with the session principal, then the homelab LLM
+        — or the deterministic baseline when the provider is disabled,
+        unconfigured or unreachable — narrates the tool results. Citations
+        and completeness metadata are attached server-side; answers are
+        ephemeral (AiInsight persistence lands with Slice 2b). Prompts,
+        answers and tool payloads never enter logs.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiAskRequest' }
+      responses:
+        '200': { description: Answer envelope, content: { application/json: { schema: { $ref: '#/components/schemas/AiAskResponse' } } } }
+        '400': { description: Invalid request body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/ai/status:
+    get:
+      summary: AI foundation configuration and negotiated capabilities
+      operationId: getAiStatus
+      description: Reports what would answer now (deterministic baseline vs homelab LLM) and the provider's negotiated capabilities. Capability absence is surfaced in the UI, never papered over.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: AI status, content: { application/json: { schema: { $ref: '#/components/schemas/AiStatusResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
 components:
   securitySchemes:
     sessionCookie:
@@ -1440,6 +1475,60 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    AiAskRequest:
+      type: object
+      required: [question]
+      additionalProperties: false
+      properties:
+        question: { type: string, minLength: 1, maxLength: 2000 }
+        intent: { type: string, enum: [training_summary], description: Optional UI-provided intent hint; unknown hints refuse with a labelled reason }
+    AiAskResponse:
+      type: object
+      required: [intent, answer, provider, citations, generated_at]
+      properties:
+        intent: { type: string, enum: [training_summary, unsupported] }
+        answer: { type: string }
+        provider: { $ref: '#/components/schemas/AiProviderInfo' }
+        citations: { type: array, items: { $ref: '#/components/schemas/AiCitation' } }
+        completeness: { type: object, additionalProperties: true, description: The first tool result's completeness metadata (sync snapshot, covered windows, derivation/contract versions); absent when no tool ran }
+        generated_at: { type: string, format: date-time }
+    AiProviderInfo:
+      type: object
+      required: [class, degraded]
+      properties:
+        class: { type: string, enum: [homelab-llm, deterministic] }
+        model: { type: string, description: Served model id (homelab class only) }
+        degraded: { type: boolean }
+        reason: { type: string, description: Generic label — provider_unavailable, provider_timeout, provider_bad_response, provider_unconfigured, ai_disabled, tool_error, training_tools_unavailable }
+    AiCitation:
+      type: object
+      required: [tool]
+      properties:
+        tool: { type: string }
+        labels: { type: array, items: { type: string }, description: Completeness labels (derivation/contract versions, covered windows, truncation) — labels only, never payloads }
+    AiCapabilities:
+      type: object
+      required: [chat, toolCalling, structuredOutput, streaming]
+      properties:
+        chat: { type: boolean }
+        toolCalling: { type: boolean }
+        structuredOutput: { type: boolean }
+        streaming: { type: boolean }
+        maxContextTokens: { type: integer }
+    AiHomelabStatus:
+      type: object
+      required: [configured, capabilities]
+      properties:
+        configured: { type: boolean }
+        model: { type: string }
+        capabilities: { $ref: '#/components/schemas/AiCapabilities' }
+    AiStatusResponse:
+      type: object
+      required: [enabled, provider]
+      properties:
+        enabled: { type: boolean }
+        provider: { $ref: '#/components/schemas/AiProviderInfo' }
+        homelab: { oneOf: [{ $ref: '#/components/schemas/AiHomelabStatus' }, { type: 'null' }] }
     Status:
       type: object
       required: [status]

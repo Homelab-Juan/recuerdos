@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"recuerdos/internal/identity"
 )
@@ -25,6 +26,9 @@ func TestParseConfigProductionFailsClosed(t *testing.T) {
 		{"bad origin", map[string]string{"APP_ORIGIN": "example.com"}},
 		{"bad port", map[string]string{"PORT": "http"}},
 		{"bad duration", map[string]string{"SESSION_IDLE_TTL": "14d"}},
+		{"bad ai bool", map[string]string{"AI_ENABLED": "maybe"}},
+		{"bad ai url", map[string]string{"AI_PROVIDER_BASE_URL": "notaurl"}},
+		{"bad ai duration", map[string]string{"AI_PROVIDER_TIMEOUT": "abc"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,6 +52,9 @@ func TestParseConfigDefaultsAndDevModes(t *testing.T) {
 	}
 	if cfg.Identity.InvitationTTL.Hours() != 72 {
 		t.Fatalf("invitation TTL: %v", cfg.Identity.InvitationTTL)
+	}
+	if !cfg.AI.Enabled || cfg.AI.Timeout != 90*time.Second || cfg.AI.BaseURL != "" {
+		t.Fatalf("ai defaults wrong: %+v", cfg.AI)
 	}
 
 	cfg, err = parseConfig(envLookup(map[string]string{
