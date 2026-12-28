@@ -16,7 +16,7 @@
 > OpenClaw / agent community.
 
 This document is the specification to build against. It is grounded in current (2025/2026) Go
-best practices (sources in [§20](#20-references)). The author is **not** a Go developer, so the
+best practices (sources in [§23](#23-references)). The author is **not** a Go developer, so the
 resulting code and docs must be idiomatic and self-explanatory enough for a non-Go maintainer to
 keep healthy.
 
@@ -61,7 +61,7 @@ These hold regardless of how freely we "modernize" elsewhere.
    and [§10](#10-pushtemplate-payload-spec--fidelity-critical).
 2. **`--json` stdout is backward-compatible.** Field names, nesting, and types of all `--json`
    output match the Python tool exactly (field *order* preserved as a courtesy). Existing agents and
-   the ClawHub skill must keep working with **zero** changes. See per-command schemas in [§9](#9-commandbycommand-port-spec).
+   the ClawHub skill must keep working with **zero** changes. See per-command schemas in [§9](#9-command-by-command-port-spec).
 3. **stdout = data, stderr = everything else.** Machine-readable JSON only on stdout; all human
    hints, progress, warnings, and logs go to stderr. Never interleave. See [§13](#13-logging--output-discipline).
 4. **Drop-in credentials.** Same env vars and the same `config.json` / `.token.json` discovery, so a
@@ -82,7 +82,7 @@ convenience commands — is fair game to improve.
   the existing token cache).
 - **No GUI/TUI, no daemon, no server mode.** It stays a one-shot CLI.
 - **No telemetry / analytics.**
-- **No breaking changes to the `--json` schemas** in v1 (per [§2](#2-guiding-principles-the-nonnegotiable-contract)).
+- **No breaking changes to the `--json` schemas** in v1 (per [§2](#2-guiding-principles-the-non-negotiable-contract)).
 - **Not a public Go library.** All non-entrypoint code lives under `internal/` so we can refactor
   freely without API-compatibility obligations.
 

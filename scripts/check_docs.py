@@ -7,6 +7,7 @@ slug rules, approximated). Also verifies the M4 required-document set exists.
 Exit non-zero on any failure. No third-party dependencies.
 """
 import re
+import subprocess
 import sys
 import unicodedata
 from pathlib import Path
@@ -24,6 +25,30 @@ REQUIRED = [
 ]
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+# Explicit HTML anchors (<a name="..."> / <a id="...">) also resolve on
+# GitHub; the heading-slug-only scan missed them (e.g. GOAL.md's
+# #workout-date-edge).
+HTML_ANCHOR_RE = re.compile(r"<a\s+(?:name|id)=[\"']([^\"']+)[\"']", re.IGNORECASE)
+
+
+def tracked_md_files() -> list:
+    """The tracked *.md files, via git ls-files.
+
+    The module docstring promises tracked files; the old rglob scan also
+    walked the gitignored speediance/ scratch area, failing the gate on
+    vendored copies that are not part of the repository."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "--", "*.md"],
+            capture_output=True, text=True, check=True, timeout=30,
+        ).stdout
+        files = [ROOT / line for line in out.splitlines() if line.strip()]
+        if files:
+            return sorted(files)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return sorted(p for p in ROOT.rglob("*.md")
+                  if ".git" not in p.parts and "node_modules" not in p.parts)
 
 
 def slugify(heading: str) -> str:
@@ -38,13 +63,15 @@ def slugify(heading: str) -> str:
 def anchors_of(path: Path) -> set:
     out = set()
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        text = path.read_text(encoding="utf-8")
     except OSError:
         return out
-    for line in lines:
+    for line in text.splitlines():
         m = re.match(r"^#{1,6}\s+(.*)$", line)
         if m:
             out.add(slugify(m.group(1).rstrip("#").strip()))
+    for m in HTML_ANCHOR_RE.finditer(text):
+        out.add(m.group(1).strip().lower())
     return out
 
 
@@ -54,8 +81,7 @@ def main() -> int:
         if not (ROOT / req).is_file():
             errors.append(f"missing required document: {req}")
 
-    md_files = sorted(p for p in ROOT.rglob("*.md")
-                      if ".git" not in p.parts and "node_modules" not in p.parts)
+    md_files = tracked_md_files()
     checked = 0
     anchor_cache = {}
     for path in md_files:
