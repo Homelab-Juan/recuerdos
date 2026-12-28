@@ -245,7 +245,9 @@ func run() error {
 	// always available; the homelab provider activates only when
 	// AI_PROVIDER_BASE_URL is configured. Training tools bind when
 	// training is persisted; without them the service answers honestly.
-	var trainingTools *training.ToolRegistry
+	// Declared as the interface type so an absent registry is a true
+	// nil interface, not a typed nil (Slice 2a review H1).
+	var trainingTools ai.ToolProvider
 	if trainingSvc != nil {
 		trainingTools = &training.ToolRegistry{Service: trainingSvc}
 	}

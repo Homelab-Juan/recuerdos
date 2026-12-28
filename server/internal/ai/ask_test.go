@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -114,7 +115,8 @@ func TestAskDeterministicHappyPath(t *testing.T) {
 			t.Errorf("answer missing %q:\n%s", want, resp.Answer)
 		}
 	}
-	if !resp.GeneratedAt.Equal(fixedNow()().UTC()) {
+	fixed := fixedNow()
+	if !resp.GeneratedAt.Equal(fixed().UTC()) {
 		t.Errorf("generated_at = %v", resp.GeneratedAt)
 	}
 	calls := stub.callList()
@@ -298,6 +300,47 @@ func TestAskPayloadFreeLogs(t *testing.T) {
 	}
 }
 
+func TestAskTimeoutDegradesWithLabel(t *testing.T) {
+	// A black-holed chat must degrade with the honest timeout label and
+	// still answer from the same tool results (review: label coverage).
+	fe := newFakeEngine(t)
+	fe.chatDelay = 200 * time.Millisecond
+	srv := httptest.NewServer(fe)
+	defer srv.Close()
+	cfg := testProviderCfg(t, srv)
+	cfg.Timeout = 50 * time.Millisecond
+	stub := newStubProvider()
+	svc := newTestService(t, cfg, stub, nil)
+	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Provider.Class != "deterministic" || !resp.Provider.Degraded || resp.Provider.Reason != "provider_timeout" {
+		t.Errorf("provider = %+v", resp.Provider)
+	}
+	if !strings.Contains(resp.Answer, "2026-W52") {
+		t.Errorf("degraded answer should carry the tool data:\n%s", resp.Answer)
+	}
+}
+
+func TestStatusReportsProviderDown(t *testing.T) {
+	// Status must agree with Ask: a dead provider means the deterministic
+	// baseline answers now — labelled degraded, not a healthy homelab
+	// provider (review M3b).
+	fe := newFakeEngine(t)
+	fe.healthCode = http.StatusInternalServerError
+	srv := httptest.NewServer(fe)
+	defer srv.Close()
+	svc := newTestService(t, testProviderCfg(t, srv), newStubProvider(), nil)
+	st := svc.Status()
+	if st.Provider.Class != "deterministic" || !st.Provider.Degraded || st.Provider.Reason != "provider_unavailable" {
+		t.Errorf("provider = %+v", st.Provider)
+	}
+	if st.Homelab == nil || !st.Homelab.Configured || st.Homelab.Capabilities.Chat {
+		t.Errorf("homelab = %+v", st.Homelab)
+	}
+}
+
 func TestAskTrainingUnavailable(t *testing.T) {
 	svc := newTestService(t, DefaultConfig(), nil, nil)
 	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
@@ -309,6 +352,25 @@ func TestAskTrainingUnavailable(t *testing.T) {
 	}
 	if resp.Provider.Reason != "training_tools_unavailable" {
 		t.Errorf("provider = %+v", resp.Provider)
+	}
+}
+
+func TestAskTypedNilTrainingProviderAnswersHonestly(t *testing.T) {
+	// main.go-style wiring once passed a typed-nil *training.ToolRegistry
+	// as a ToolProvider; a typed nil is not a nil interface, the guard
+	// missed it and the first ask panicked (Slice 2a review H1).
+	// NewService must normalise it so every wiring mode answers honestly.
+	var nilRegistry *training.ToolRegistry
+	svc := newTestService(t, DefaultConfig(), nilRegistry, nil)
+	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if resp.Provider.Reason != "training_tools_unavailable" {
+		t.Errorf("provider = %+v", resp.Provider)
+	}
+	if !strings.Contains(resp.Answer, "Training tools are not available") {
+		t.Errorf("answer = %q", resp.Answer)
 	}
 }
 
@@ -339,5 +401,12 @@ func TestAskValidation(t *testing.T) {
 	}
 	if _, err := svc.Ask(context.Background(), testOwner, strings.Repeat("a", 2000), ""); err != nil {
 		t.Errorf("max-length question: err = %v", err)
+	}
+	// Astral runes count as one rune each (review L4/L5 boundary).
+	if _, err := svc.Ask(context.Background(), testOwner, strings.Repeat("🙂", 2001), ""); !errors.Is(err, ErrValidation) {
+		t.Errorf("astral 2001 runes: err = %v", err)
+	}
+	if _, err := svc.Ask(context.Background(), testOwner, strings.Repeat("🙂", 2000), ""); err != nil {
+		t.Errorf("astral 2000 runes: err = %v", err)
 	}
 }

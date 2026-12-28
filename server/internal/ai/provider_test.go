@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // fakeEngine is an OpenAI-compatible stand-in for the pyroclast engine:
@@ -16,6 +18,7 @@ import (
 // endpoint whose reply, status and latency the tests control.
 type fakeEngine struct {
 	t          *testing.T
+	mu         sync.Mutex // guards the recorded fields under concurrent requests
 	healthCode int
 	chatCode   int
 	chatBody   string
@@ -45,16 +48,20 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(f.healthCode)
 		_, _ = w.Write([]byte(`{"status":"ok","engine":"fake","tools":true,"vision":false,"max_ctx":884736}`))
 	case "/v1/models":
+		f.mu.Lock()
 		f.modelsCalls++
+		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(f.modelsBody))
 	case "/v1/chat/completions":
+		f.mu.Lock()
 		f.chatCalls++
 		f.lastAuth = r.Header.Get("Authorization")
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.lastChat = body
+		f.mu.Unlock()
 		if f.chatDelay > 0 {
 			time.Sleep(f.chatDelay)
 		}
@@ -229,5 +236,69 @@ func TestHomelabReasoningNotLeaked(t *testing.T) {
 func TestHomelabUnconfigured(t *testing.T) {
 	if _, err := NewHomelabProvider(Config{Timeout: time.Second}); !errors.Is(err, ErrProviderUnconfigured) {
 		t.Fatalf("err = %v, want ErrProviderUnconfigured", err)
+	}
+}
+
+func TestHomelabTrailingSlashBaseURL(t *testing.T) {
+	// The env value often carries a trailing slash; it must not double
+	// the path on every request and mark a live provider "down" (review M2).
+	fe := newFakeEngine(t)
+	srv := httptest.NewServer(fe)
+	defer srv.Close()
+	cfg := testProviderCfg(t, srv)
+	cfg.BaseURL = srv.URL + "/"
+	p, err := NewHomelabProvider(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans, err := p.Answer(context.Background(), AnswerRequest{Question: "q", System: "s"})
+	if err != nil {
+		t.Fatalf("trailing-slash base URL marked a live provider down: %v", err)
+	}
+	if ans.Text != "narrated" {
+		t.Errorf("answer = %q", ans.Text)
+	}
+}
+
+func TestHomelabConcurrentProbeAndAnswer(t *testing.T) {
+	// Probe + answer contention under -race: the mutex must serialise
+	// negotiation without dropping or duplicating work (review M4).
+	fe := newFakeEngine(t)
+	srv := httptest.NewServer(fe)
+	defer srv.Close()
+	p, err := NewHomelabProvider(testProviderCfg(t, srv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(2)
+		go func() { defer wg.Done(); _ = p.Capabilities() }()
+		go func() {
+			defer wg.Done()
+			_, _ = p.Answer(context.Background(), AnswerRequest{Question: "q", System: "s"})
+		}()
+	}
+	wg.Wait()
+}
+
+func TestAssembleMessagesTruncatesAtRuneBoundary(t *testing.T) {
+	// Multi-byte content: a naive byte cut would split a rune.
+	big := strings.Repeat("é", 20_000)
+	req := AnswerRequest{
+		Question: "summarize",
+		System:   "s",
+		Context:  []ToolResult{{Name: "weekly_summary", Data: big}},
+	}
+	msgs := assembleMessages(req)
+	user := msgs[1].Content
+	if !strings.Contains(user, "context truncated") {
+		t.Fatal("truncation marker missing")
+	}
+	if !utf8.ValidString(user) {
+		t.Error("truncation split a multi-byte rune")
+	}
+	if len(user) > 32_000+128 {
+		t.Errorf("truncated message too long: %d bytes", len(user))
 	}
 }

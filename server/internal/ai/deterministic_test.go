@@ -114,3 +114,24 @@ func TestFormatDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestToInt64(t *testing.T) {
+	cases := []struct {
+		in   any
+		want int64
+	}{
+		{int(3), 3},
+		{int64(4), 4},
+		{float64(5.9), 5},
+		{json.Number("6"), 6},
+		{json.Number("7.5"), 7}, // decimal strings must not silently drop to 0
+		{json.Number("nope"), 0},
+		{"x", 0},
+		{nil, 0},
+	}
+	for _, c := range cases {
+		if got := toInt64(c.in); got != c.want {
+			t.Errorf("toInt64(%v) = %d, want %d", c.in, got, c.want)
+		}
+	}
+}

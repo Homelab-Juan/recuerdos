@@ -105,8 +105,13 @@ func toInt64(v any) int64 {
 	case float64:
 		return int64(n)
 	case json.Number:
-		i, _ := n.Int64()
-		return i
+		if i, err := n.Int64(); err == nil {
+			return i
+		}
+		if f, err := n.Float64(); err == nil {
+			return int64(f)
+		}
+		return 0
 	}
 	return 0
 }

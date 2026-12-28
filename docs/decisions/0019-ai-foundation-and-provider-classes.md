@@ -42,6 +42,14 @@ household's own always-on local inference server:
   live-verified against the pyroclast endpoint (status negotiation, cited
   `training_summary` narration, payload-free audit; `server/go.mod`
   unchanged — zero new dependencies). Slice 2b follows.
+  Capability-honesty note (Slice 2a review): `structuredOutput` and
+  `streaming` were probed live (json_schema + SSE both work on
+  pyroclast) but are reported false until 2b's per-endpoint negotiation;
+  `toolCalling` is negotiated true while 2a routes by server-side
+  pre-fetch only — the model-invoked tool loop is 2b work. Config
+  validation is folded into `ConfigFromEnv` + the provider constructor
+  (fail-closed, covered in `main_test`) rather than identity's separate
+  `Validate()` posture.
 
 Origin: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](../AI_PERSONAL_TRAINER_ARCHITECTURE.md)
 §§3.2, 9.1 and the decision review following commit `4b06baaa`.

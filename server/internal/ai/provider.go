@@ -69,6 +69,7 @@ var (
 	ErrProviderDown         = errors.New("ai: provider unreachable")
 	ErrProviderTimeout      = errors.New("ai: provider timed out")
 	ErrProviderBadResponse  = errors.New("ai: provider response invalid")
+	ErrProviderCanceled     = errors.New("ai: provider call canceled")
 )
 
 // reasonClass maps adapter errors to the generic degradation labels
@@ -81,6 +82,8 @@ func reasonClass(err error) string {
 		return "provider_unavailable"
 	case errors.Is(err, ErrProviderBadResponse):
 		return "provider_bad_response"
+	case errors.Is(err, ErrProviderCanceled):
+		return "provider_canceled"
 	case errors.Is(err, ErrProviderUnconfigured):
 		return "provider_unconfigured"
 	default:

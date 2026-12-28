@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
@@ -49,6 +50,13 @@ type Service struct {
 func NewService(cfg Config, trainingProvider ToolProvider, logger *slog.Logger) (*Service, error) {
 	if logger == nil {
 		logger = slog.Default()
+	}
+	// A typed-nil registry (e.g. a nil *training.ToolRegistry passed as a
+	// ToolProvider) is not a nil interface; normalise it so the honest
+	// "training tools unavailable" path works in every wiring mode
+	// (Slice 2a review H1).
+	if v := reflect.ValueOf(trainingProvider); v.Kind() == reflect.Pointer && v.IsNil() {
+		trainingProvider = nil
 	}
 	var hp *HomelabProvider
 	if strings.TrimSpace(cfg.BaseURL) != "" {
@@ -108,7 +116,7 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, question, hint 
 
 	if plan.Intent == IntentUnsupported {
 		// Refusal is deterministic: no provider call, no tool execution.
-		s.audit(plan, ProviderInfo{Class: "deterministic"}, 0, time.Since(start))
+		s.audit(plan, ProviderInfo{Class: "deterministic"}, "", 0, time.Since(start))
 		return AskResponse{
 			Intent:      plan.Intent,
 			Answer:      refusalAnswer(plan.Reason),
@@ -120,7 +128,7 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, question, hint 
 
 	if s.training == nil {
 		info := ProviderInfo{Class: "deterministic", Reason: "training_tools_unavailable"}
-		s.audit(plan, info, 0, time.Since(start))
+		s.audit(plan, info, "", 0, time.Since(start))
 		return AskResponse{
 			Intent:      plan.Intent,
 			Answer:      "Training tools are not available in this configuration (no persistent store), so there is nothing to summarise yet.",
@@ -139,7 +147,7 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, question, hint 
 		if err != nil {
 			s.logger.Warn("ai tool error", "intent", string(plan.Intent), "tool", name, "error", err)
 			info := ProviderInfo{Class: "deterministic", Degraded: true, Reason: "tool_error"}
-			s.audit(plan, info, 0, time.Since(start))
+			s.audit(plan, info, "", 0, time.Since(start))
 			return AskResponse{
 				Intent:      plan.Intent,
 				Answer:      renderDeterministic(AnswerRequest{Question: question, System: systemPrompt, Context: results}),
@@ -157,35 +165,33 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, question, hint 
 	var (
 		answerText string
 		info       ProviderInfo
+		finish     string
 		tokens     int
 	)
 	if s.cfg.Enabled && s.homelab != nil {
 		if hAns, err := s.homelab.Answer(ctx, req); err == nil {
 			answerText = hAns.Text
 			info = ProviderInfo{Class: s.homelab.Name(), Model: hAns.Model}
+			finish = hAns.FinishReason
 			tokens = hAns.UsageTokens
 		} else {
 			// Honest degradation: the deterministic baseline answers from
-			// the same tool results, labelled degraded.
+			// the same tool results, labelled degraded. The wrapped error
+			// detail is log-only (payload-free by taxonomy, review L1).
+			s.logger.Warn("ai provider error", "error", err)
 			answerText = renderDeterministic(req)
 			info = ProviderInfo{Class: "deterministic", Degraded: true, Reason: reasonClass(err)}
 		}
 	} else {
 		answerText = renderDeterministic(req)
-		info = ProviderInfo{Class: "deterministic"}
-		switch {
-		case s.homelab == nil:
-			info.Reason = "provider_unconfigured"
-		case !s.cfg.Enabled:
-			info.Reason = "ai_disabled"
-		}
+		info = s.baselineProviderInfo()
 	}
 
 	var completeness map[string]any
 	if len(results) > 0 {
 		completeness = results[0].Meta
 	}
-	s.audit(plan, info, tokens, time.Since(start))
+	s.audit(plan, info, finish, tokens, time.Since(start))
 	return AskResponse{
 		Intent:       plan.Intent,
 		Answer:       answerText,
@@ -213,22 +219,37 @@ type StatusResponse struct {
 
 // Status is the /api/v1/ai/status payload: capability absence is surfaced
 // in the UI, never papered over (AI_ARCHITECTURE §3).
-func (s *Service) Status() StatusResponse {
-	st := StatusResponse{Enabled: s.cfg.Enabled}
+// baselineProviderInfo describes the deterministic baseline and why the
+// model is not answering. Shared by Ask's fallback and Status so the two
+// labels cannot drift (Slice 2a review).
+func (s *Service) baselineProviderInfo() ProviderInfo {
+	info := ProviderInfo{Class: "deterministic"}
 	switch {
 	case s.homelab == nil:
-		st.Provider = ProviderInfo{Class: "deterministic", Reason: "provider_unconfigured"}
+		info.Reason = "provider_unconfigured"
 	case !s.cfg.Enabled:
-		st.Provider = ProviderInfo{Class: "deterministic", Reason: "ai_disabled"}
-	default:
-		st.Provider = ProviderInfo{Class: s.homelab.Name()}
+		info.Reason = "ai_disabled"
 	}
+	return info
+}
+
+func (s *Service) Status() StatusResponse {
+	st := StatusResponse{Enabled: s.cfg.Enabled}
+	st.Provider = s.baselineProviderInfo()
 	if s.homelab != nil {
-		st.Homelab = &HomelabStatus{
-			Configured:   true,
-			Model:        s.homelab.modelName(),
-			Capabilities: s.homelab.Capabilities(),
+		// Probe first: Capabilities() resolves the model id when unset,
+		// and a failed probe must surface as "the deterministic baseline
+		// answers now" — not as a healthy homelab provider (review M3).
+		caps := s.homelab.Capabilities()
+		model := s.homelab.modelName()
+		if s.cfg.Enabled {
+			if caps.Chat && model != "" {
+				st.Provider = ProviderInfo{Class: s.homelab.Name(), Model: model}
+			} else {
+				st.Provider = ProviderInfo{Class: "deterministic", Degraded: true, Reason: "provider_unavailable"}
+			}
 		}
+		st.Homelab = &HomelabStatus{Configured: true, Model: model, Capabilities: caps}
 	}
 	return st
 }
@@ -246,13 +267,14 @@ func refusalAnswer(reason string) string {
 // audit is payload-free by construction (SECURITY §8): intent, tool names,
 // provider class/labels, token count and duration — never the question,
 // the answer, or tool data.
-func (s *Service) audit(plan RoutePlan, info ProviderInfo, tokens int, dur time.Duration) {
+func (s *Service) audit(plan RoutePlan, info ProviderInfo, finish string, tokens int, dur time.Duration) {
 	s.logger.Info("ai ask",
 		"intent", string(plan.Intent),
 		"tools", strings.Join(plan.Tools, ","),
 		"provider", info.Class,
 		"degraded", info.Degraded,
 		"reason", info.Reason,
+		"finish", finish,
 		"tokens", tokens,
 		"duration_ms", dur.Milliseconds(),
 	)

@@ -1499,7 +1499,7 @@ components:
         class: { type: string, enum: [homelab-llm, deterministic] }
         model: { type: string, description: Served model id (homelab class only) }
         degraded: { type: boolean }
-        reason: { type: string, description: Generic label — provider_unavailable, provider_timeout, provider_bad_response, provider_unconfigured, ai_disabled, tool_error, training_tools_unavailable }
+        reason: { type: string, description: Generic label — provider_unavailable, provider_timeout, provider_bad_response, provider_canceled, provider_unconfigured, ai_disabled, tool_error, training_tools_unavailable, provider_error (defensive default) }
     AiCitation:
       type: object
       required: [tool]

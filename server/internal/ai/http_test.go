@@ -156,6 +156,11 @@ func TestAIHTTPAuthEnforcement(t *testing.T) {
 	if rec := httpDo(t, w.handler, "POST", "/api/v1/ai/ask", `not json`, aliceCookie, aliceCSRF); rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad body: %d %s", rec.Code, rec.Body)
 	}
+	// Unknown field fails closed (additionalProperties:false contract,
+	// matching the sibling decoders).
+	if rec := httpDo(t, w.handler, "POST", "/api/v1/ai/ask", `{"question":"weekly summary","userId":"smuggled"}`, aliceCookie, aliceCSRF); rec.Code != http.StatusBadRequest {
+		t.Fatalf("smuggled field: %d %s", rec.Code, rec.Body)
+	}
 	rec := httpDo(t, w.handler, "POST", "/api/v1/ai/ask", `{"question":"   "}`, aliceCookie, aliceCSRF)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("empty question: %d %s", rec.Code, rec.Body)

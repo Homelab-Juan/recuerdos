@@ -3,6 +3,7 @@ package ai
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"recuerdos/internal/identity"
@@ -36,7 +37,13 @@ type askRequest struct {
 
 func (h *Handler) ask(w http.ResponseWriter, r *http.Request) {
 	var req askRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	// 32 KiB bounds the body while admitting the full question contract:
+	// 2000 runes at the worst-case JSON escape (~12 B/rune for astral
+	// surrogate pairs) plus overhead (Slice 2a review L4).
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32_768))
+	// Fail closed on smuggled fields, matching the sibling decoders and
+	// the OpenAPI additionalProperties:false contract (Slice 2a review).
+	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
 		return
@@ -51,7 +58,8 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request) {
 		req.Question, req.Intent)
 	if err != nil {
 		if errors.Is(err, ErrValidation) {
-			writeErr(w, http.StatusUnprocessableEntity, "validation_failed", "question must be 1..2000 characters")
+			writeErr(w, http.StatusUnprocessableEntity, "validation_failed",
+				fmt.Sprintf("question must be 1..%d characters", maxQuestionRunes))
 			return
 		}
 		writeErr(w, http.StatusInternalServerError, "internal_error", "internal error")

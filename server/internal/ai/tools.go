@@ -49,9 +49,14 @@ func citationLabels(meta map[string]any) []string {
 	add("derivation_version", "derivation_version=%v")
 	add("contract_version", "contract_version=%v")
 	if w, ok := meta["covered_windows"]; ok && w != nil {
-		if cw, ok := w.([]any); ok {
+		switch cw := w.(type) {
+		case []any:
 			out = append(out, fmt.Sprintf("covered_windows=%d", len(cw)))
-		} else {
+		case []training.CoveredWindow:
+			// The registry's in-memory shape (no JSON round-trip in 2a):
+			// count it, never dump the structs (review L5).
+			out = append(out, fmt.Sprintf("covered_windows=%d", len(cw)))
+		default:
 			out = append(out, fmt.Sprintf("covered_windows=%v", w))
 		}
 	}
