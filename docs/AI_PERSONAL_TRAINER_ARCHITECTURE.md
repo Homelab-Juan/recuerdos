@@ -439,9 +439,10 @@ is available at the end of Slice 4 without any external AI egress or machine con
 **Progress note (2026-12-28):** Slice 1's deliverables were satisfied by
 M13/ADR 0021 (training core, migration `00012`, the pinned CLI adapter,
 owner-scoped reads and UI; its recorded evidence covers the slice gates).
-Slice 2a (AI foundation + one end-to-end cited `training_summary` intent over
-the implemented Training ToolRegistry) started 2026-12-28 on `2.0` under
-Accepted ADR 0019; Slice 2b follows.
+Slice 2a was implemented and live-verified the same day on `2.0` under
+Accepted ADR 0019 (mounted `server/internal/ai` endpoints, provider
+negotiation against the owner's pyroclast endpoint, cited narration,
+payload-free audit); Slice 2b follows.
 
 ---
 

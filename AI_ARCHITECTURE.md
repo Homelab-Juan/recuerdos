@@ -1,12 +1,15 @@
 # AI architecture
 
 - **Status:** *Accepted boundaries (ADR 0019, owner decision 2026-12-28);
-  foundation implementation in progress (AI Personal Trainer Slice 2a).*
-  No conversational AI runtime, provider or AI dependency is mounted in the
-  repository yet (verified: `web/package.json`, `server/go.mod`). M13 added a
-  typed, owner-bound Training `ToolRegistry` seam in `server/internal/training/`;
-  its positive allowlist is read-only (including dry-run publish preview) and is
-  not yet invoked by a model — Slice 2a mounts it behind the AI endpoints.
+  **Slice 2a implemented and mounted (2026-12-28)** — `server/internal/ai`
+  serves `POST /api/v1/ai/ask` + `GET /api/v1/ai/status` behind the session
+  seam, with the deterministic baseline + homelab LLM provider classes and
+  the M13 Training `ToolRegistry` invoked by the router. No new dependency
+  (`server/go.mod` unchanged). Live-verified against the owner's pyroclast
+  endpoint: capabilities negotiated via `/health` (chat + toolCalling),
+  model auto-resolved via `/v1/models`, cited empty-state narration,
+  663 tokens, ~6 s first call, payload-free audit log. Slice 2b (full
+  intent catalogue, consent gate, `AiInsight`, full validator) follows.
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)

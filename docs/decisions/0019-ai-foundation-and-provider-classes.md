@@ -38,6 +38,10 @@ household's own always-on local inference server:
   `AiInsight` persistence and the full response validator. Each sub-slice is an
   independently verifiable commit series with `make check` green.
 - **No external egress** is authorized by this record; D2 stays fail-closed.
+- **Slice 2a record (2026-12-28):** implemented as described above and
+  live-verified against the pyroclast endpoint (status negotiation, cited
+  `training_summary` narration, payload-free audit; `server/go.mod`
+  unchanged — zero new dependencies). Slice 2b follows.
 
 Origin: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](../AI_PERSONAL_TRAINER_ARCHITECTURE.md)
 §§3.2, 9.1 and the decision review following commit `4b06baaa`.
