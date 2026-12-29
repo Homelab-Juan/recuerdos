@@ -1,4 +1,5 @@
 import { ApiError, authedFetch } from '../auth/client';
+import { docWorkouts, rowOf, type DocState, type DocWorkoutRow } from './doc';
 
 export interface TrainingStatus {
   connected: boolean;
@@ -228,12 +229,36 @@ export interface OpenGymFeedReport {
   revAfter: number;
   attempts: number;
 }
-
 // ADR 0025 E2a: the manual trigger for the openGym inbound feed (the M13
 // pattern — a button, not a cron). Pushes the house's weight into the
 // embedded training plane's chart.
 export function feedOpenGymWeight(signal?: AbortSignal) {
   return request<OpenGymFeedReport>('/api/v1/integrations/opengym/feed', { method: 'POST', signal });
+}
+
+// ADR 0026 S2/S3 — the engine document: the openGym state document verbatim,
+// owned by Recuerdos' engine. rev is the write currency; a 409 carries the
+// current rev + state for merge-and-retry.
+export interface TrainingDocState {
+  state: Record<string, unknown> | null;
+  rev: number;
+}
+
+export function getTrainingDoc(signal?: AbortSignal) {
+  return request<TrainingDocState>('/api/v1/trainingdoc/state', { signal });
+}
+
+export function putTrainingDoc(state: Record<string, unknown>, baseRev: number) {
+  return request<{ rev: number; unchanged: boolean }>('/api/v1/trainingdoc/state', {
+    method: 'PUT',
+    body: JSON.stringify({ state, baseRev }),
+  });
+}
+
+/** The document's workouts, flattened to list rows (the collection queryFn). */
+export async function listDocWorkouts(): Promise<DocWorkoutRow[]> {
+  const doc = await getTrainingDoc();
+  return docWorkouts(doc.state as DocState | null).map(rowOf);
 }
 
 export function readableTrainingError(error: unknown): string {

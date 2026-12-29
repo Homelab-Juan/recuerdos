@@ -8,10 +8,10 @@ import type { CatalogueExercise, ExOrId, Exercise } from './types/library.ts'
 
 // Vite's `import.meta.env`, written out as is so the build and vitest can replace it (a cast around
 // `import.meta` hid it from them). Plain Node has none, hence the guard where ENV is read.
-declare global {
-  interface ImportMeta { readonly env?: Record<string, string | undefined> }
-}
-
+// ADR 0026 S3 seam (type-only fix): the app tsconfig carries vite/client, so
+// `import.meta.env` is already typed there; the duplicate global declaration
+// below clashed with it (TS2687) the moment a consumer pulled the vendor graph
+// into the program. The runtime guard at ENV stays — plain Node has none.
 /** What the search keeps per exercise (corpusOf). */
 interface CorpusEntry { v: number; s: string; name: string; named: string; aliases: unknown; joined: string; starts: Set<number>; nameWords: string[] }
 /** Per search, per query word form: the vocabulary words it starts, is near, or is one typo further from. */

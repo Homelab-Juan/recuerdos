@@ -27,8 +27,8 @@ import {
   createPlan,
   deletePlan,
   disconnectSpeediance,
+  getTrainingDoc,
   getTrainingStatus,
-  getWorkout,
   listExerciseLibrary,
 	listPlanVersions,
 	feedOpenGymWeight,
@@ -48,6 +48,8 @@ import {
   type TrainingStatus,
   type Workout,
 } from './api';
+import { joinCalories, type DocWorkoutRow } from './doc';
+import { catalogue } from '../vendor/opengym/load';
 import { useTrainingData } from './TrainingDataProvider';
 
 export function TrainingPage({
@@ -321,9 +323,17 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
 
 function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string) => void }) {
 	const { runtime, refreshing, lastRefreshed, refreshError, refresh, persisted } = useTrainingData();
-	const live = useLiveQuery((q) => q.from({ workouts: runtime.workouts }));
-	const rows = [...live.data];
-	const [selected, setSelected] = useState<Workout | null>(null);
+	const live = useLiveQuery((q) => q.from({ docWorkouts: runtime.docWorkouts }));
+	const sessionLive = useLiveQuery((q) => q.from({ workouts: runtime.workouts }));
+	const rows = [...(live.data ?? [])];
+	const sessionByExternal = new Map<string, Workout>();
+	const caloriesByExternal: Record<string, number> = {};
+	for (const s of sessionLive.data ?? []) {
+		sessionByExternal.set(s.external_id, s);
+		if (s.calories > 0) caloriesByExternal[s.external_id] = s.calories;
+	}
+	const [selected, setSelected] = useState<DocWorkoutRow | null>(null);
+	const [names, setNames] = useState<Record<string, string>>({});
 	const [annotation, setAnnotation] = useState('');
 	const [error, setError] = useState<string | null>(null);
 	useEffect(() => { if (refreshError) setError(refreshError); }, [refreshError]);
@@ -333,37 +343,52 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 		}
 		setError(readableTrainingError(e));
 	};
-	const open = async (row: Workout) => {
-		try { setSelected(await getWorkout(row.id)); }
-		catch (e) { handleError(e); }
+	// Exercise names come from the vendored catalogue, loaded lazily with the
+	// modal (the 1.2 MB chunk never touches the shell — ADR 0026 S1).
+	const open = async (row: DocWorkoutRow) => {
+		setSelected(row);
+		setAnnotation('');
+		try {
+			const [doc, lib] = await Promise.all([getTrainingDoc(), catalogue()]);
+			const map: Record<string, string> = {};
+			for (const ex of lib.allExercises(doc.state as unknown as Parameters<typeof lib.allExercises>[0])) {
+				map[String(ex.id)] = ex.n ?? String(ex.id);
+			}
+			setNames(map);
+		} catch (e) { handleError(e); }
 	};
-  const addAnnotation = async () => {
-    if (!selected || !annotation.trim()) return;
-    try {
-      await annotateWorkout(selected.id, annotation);
-      setAnnotation(''); setSelected(await getWorkout(selected.id));
-	    } catch (e) { handleError(e); }
-	  };
+	const addAnnotation = async () => {
+		const sessionId = selected?.speedianceId;
+		if (!sessionId || !annotation.trim()) return;
+		try {
+			await annotateWorkout(sessionId, annotation);
+			setAnnotation('');
+			void refresh();
+		} catch (e) { handleError(e); }
+	};
+	const joined = selected ? sessionByExternal.get(selected.speedianceId ?? '') ?? null : null;
   return (
     <Stack gap="md" data-testid="training-workouts">
 	      <Group justify="space-between"><Title order={1}>Workout history</Title><Button variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group>
       {error && <Alert color="red">{error}</Alert>}
-      <Text size="sm" c="dimmed">Completed sessions are immutable source records. Recuerdos annotations are stored separately.</Text>
-      <Text size="xs" c="dimmed">Workout dates are shown in this browser's timezone; the Speediance account timezone is not available in imported data.</Text>
+      <Text size="sm" c="dimmed">The engine document is the record (ADR 0026): openGym's model, owned by Recuerdos. Calories and volume are the machine's sidecar, joined by provenance note.</Text>
 	      {!navigator.onLine && <Alert color="yellow">Showing cached workout summaries, which may be stale. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
 	      {!persisted && <Alert color="yellow">Browser offline storage is unavailable; training history is memory-only in this tab.</Alert>}
-	      {rows.length === 0 && !refreshing ? <Text c="dimmed">No synchronized workouts yet. Connect and sync your Speediance account in Training settings.</Text> : (
-        <Table.ScrollContainer minWidth={620}><Table striped highlightOnHover><Table.Thead><Table.Tr><Table.Th>Date</Table.Th><Table.Th>Workout</Table.Th><Table.Th>Type</Table.Th><Table.Th>Duration</Table.Th><Table.Th>Calories</Table.Th><Table.Th>Detail</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
-          {rows.map((row) => <Table.Tr key={row.id} onClick={() => void open(row)} style={{ cursor: 'pointer' }}><Table.Td>{row.start_time ? new Date(row.start_time).toLocaleDateString() : 'Date unavailable'}</Table.Td><Table.Td>{row.title || 'Workout'}</Table.Td><Table.Td>{row.workout_type || row.kind || 'Unknown'}</Table.Td><Table.Td>{Math.round(row.duration_secs / 60)} min</Table.Td><Table.Td>{row.calories > 0 ? `${row.calories} kcal` : '—'}</Table.Td><Table.Td><Badge variant="light">{row.detail_state}</Badge></Table.Td></Table.Tr>)}
+	      {rows.length === 0 && !refreshing ? <Text c="dimmed">The document holds no workouts yet. The pod migration seeds it at startup; or run `opengym-push --engine` after an M13 sync.</Text> : (
+        <Table.ScrollContainer minWidth={720}><Table striped highlightOnHover><Table.Thead><Table.Tr><Table.Th>Date</Table.Th><Table.Th>Workout</Table.Th><Table.Th>Sets</Table.Th><Table.Th>Duration</Table.Th><Table.Th>Volume</Table.Th><Table.Th>Calories</Table.Th><Table.Th>Source</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
+          {rows.map((row) => <Table.Tr key={row.id} onClick={() => void open(row)} style={{ cursor: 'pointer' }}><Table.Td>{row.d}</Table.Td><Table.Td>{row.name}</Table.Td><Table.Td>{row.setsDone}</Table.Td><Table.Td>{row.durationSecs ? `${Math.round(row.durationSecs / 60)} min` : '—'}</Table.Td><Table.Td>{row.volume ? Math.round(row.volume) : '—'}</Table.Td><Table.Td>{joinCalories(caloriesByExternal, row.raw) ?? '—'}</Table.Td><Table.Td><Badge variant="light" color={row.provenance === 'speediance' ? 'blue' : row.provenance === 'manual' ? 'gray' : 'grape'}>{row.provenance}</Badge></Table.Td></Table.Tr>)}
         </Table.Tbody></Table></Table.ScrollContainer>
       )}
-      <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.title || 'Workout detail'} size="lg">
+      <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.name || 'Workout detail'} size="lg">
         {selected && <Stack>
-          <Text size="sm">Provider session ID {selected.external_id} · {selected.kind || 'unclassified'} · detail {selected.detail_state}{selected.calories > 0 ? ` · ${selected.calories} kcal` : ''}{selected.volume ? ` · volume ${selected.volume}` : ''} — sidecar fields the machine reported and openGym does not store (ADR 0025 E5)</Text>
-          {selected.exercises?.map((exercise) => <Card withBorder key={exercise.id}><Stack gap="xs"><Text fw={600}>{exercise.position + 1}. {exercise.name || 'Exercise'} {exercise.muscle ? `· ${exercise.muscle}` : ''}</Text>{Object.keys(exercise.provider_reported ?? {}).length > 0 && <Text size="xs" c="dimmed">Provider performance fields preserved: {Object.keys(exercise.provider_reported ?? {}).join(', ')}</Text>}{exercise.sets.map((set) => <Text size="sm" key={set.position}>Set {set.position + 1}: {set.reps ?? '—'} reps (target {set.target_reps ?? '—'}) · {set.weight_reported ?? set.weight ?? '—'} load ({set.weight_unit ?? 'unit unverified'}) · {set.seconds ?? '—'} sec · rest {set.rest_secs ?? '—'} sec {Object.keys(set.provider_reported ?? {}).length > 0 ? `· ${Object.keys(set.provider_reported ?? {}).join(', ')}` : ''}</Text>)}</Stack></Card>)}
-          <Textarea label="Add a separate note or feedback" value={annotation} onChange={(e) => setAnnotation(e.currentTarget.value)} />
-          <Button onClick={() => void addAnnotation()} disabled={!navigator.onLine || !annotation.trim()}>Save annotation</Button>
-          {selected.annotations?.map((a) => <Text size="sm" c="dimmed" key={a.id}>{new Date(a.created_at).toLocaleString()}: {a.body}</Text>)}
+          <Text size="sm">Document workout {selected.id} · {selected.raw.d} · provenance {selected.provenance}{selected.note ? ` · note ${selected.note}` : ''}{joined ? ` · sidecar: ${joined.calories} kcal, volume ${joined.volume}` : ''}</Text>
+          {(selected.raw.entries ?? []).map((entry, i) => <Card withBorder key={entry.id}><Stack gap="xs"><Text fw={600}>{i + 1}. {names[entry.id] ?? entry.id}</Text>{(entry.sets ?? []).map((set, s) => <Text size="sm" key={s}>Set {s + 1}: {set.sec ? `${set.sec}s timed` : set.r ? `${set.r} reps × ${set.w ?? 0} kg` : `${set.min ?? 0} min @ ${set.speed ?? 0} km/h`}{set.done === false ? ' (not done)' : ''}{set.note ? ` · ${set.note}` : ''}</Text>)}</Stack></Card>)}
+          {joined && <>
+            <Text size="sm">Provider session ID {joined.external_id} · sidecar fields the machine reported and openGym does not store (ADR 0025 E5)</Text>
+            <Textarea label="Add a separate note or feedback" value={annotation} onChange={(e) => setAnnotation(e.currentTarget.value)} />
+            <Button onClick={() => void addAnnotation()} disabled={!navigator.onLine || !annotation.trim()}>Save annotation</Button>
+            {joined.annotations?.map((a) => <Text size="sm" c="dimmed" key={a.id}>{new Date(a.created_at).toLocaleString()}: {a.body}</Text>)}
+          </>}
         </Stack>}
       </Modal>
     </Stack>

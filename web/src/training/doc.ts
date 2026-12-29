@@ -1,0 +1,144 @@
+/**
+ * ADR 0026 S3 — the typed facade over openGym's state document.
+ *
+ * The engine owns the document verbatim (S2); the vendored lib takes it in
+ * its own permissive `State` shape. Consumer-side strictness lives HERE:
+ * these types are ours, the lib's are theirs, and every screen goes through
+ * this module instead of importing document keys directly.
+ */
+
+export interface DocSet {
+  w?: number;
+  r?: number;
+  sec?: number;
+  min?: number;
+  speed?: number;
+  done?: boolean;
+  note?: string;
+}
+
+export interface DocEntry {
+  id: string;
+  sets?: DocSet[];
+  topW?: unknown;
+  sg?: string;
+}
+
+export interface DocWorkout {
+  id: string;
+  d: string;
+  start?: number;
+  end?: number;
+  routineId?: string | null;
+  name?: string;
+  entries?: DocEntry[];
+  prs?: unknown[];
+  note?: string;
+  vol?: number;
+}
+
+export interface DocCustomEx {
+  id: string;
+  n: string;
+  custom?: boolean;
+  eq?: string;
+  bp?: string;
+  tg?: string;
+  desc?: string;
+}
+
+export interface DocState {
+  workouts?: DocWorkout[];
+  customEx?: DocCustomEx[];
+  [key: string]: unknown;
+}
+
+/** Where a document workout came from: the machine (M13 provenance note),
+ *  a human (no note), or anything else the coach or a mirror wrote. */
+export type Provenance = 'speediance' | 'manual' | 'external';
+
+export function docWorkouts(state: DocState | null | undefined): DocWorkout[] {
+  const list = state?.workouts;
+  return Array.isArray(list) ? list.filter((w): w is DocWorkout => !!w && typeof w === 'object') : [];
+}
+
+export function provenanceOf(w: DocWorkout): Provenance {
+  const note = w.note ?? '';
+  if (note.startsWith('speediance:')) return 'speediance';
+  if (note === '') return 'manual';
+  return 'external';
+}
+
+/** The Speediance training id behind a provenance note, for the sidecar join
+ *  (calories/volume live in the M13 session, not in openGym's model). */
+export function speedianceIdOf(w: DocWorkout): string | null {
+  const m = /^speediance:(\d+)$/.exec(w.note ?? '');
+  return m ? m[1] : null;
+}
+
+export function setsDone(w: DocWorkout): number {
+  let n = 0;
+  for (const e of w.entries ?? []) {
+    for (const s of e.sets ?? []) {
+      if (s.done !== false) n += 1;
+    }
+  }
+  return n;
+}
+
+export function durationSecs(w: DocWorkout): number {
+  if (w.start && w.end && w.end > w.start) return Math.round((w.end - w.start) / 1000);
+  return 0;
+}
+
+export function volumeOf(w: DocWorkout): number {
+  if (typeof w.vol === 'number') return w.vol;
+  let v = 0;
+  for (const e of w.entries ?? []) {
+    for (const s of e.sets ?? []) {
+      // Only counted sets earn volume: a not-done set is a target, not work.
+      if (s.r && s.done !== false) v += (s.w ?? 0) * s.r;
+    }
+  }
+  return v;
+}
+
+export interface DocWorkoutRow {
+  id: string;
+  d: string;
+  name: string;
+  note: string;
+  provenance: Provenance;
+  speedianceId: string | null;
+  setsDone: number;
+  durationSecs: number;
+  volume: number;
+  raw: DocWorkout;
+}
+
+export function rowOf(w: DocWorkout): DocWorkoutRow {
+  return {
+    id: w.id,
+    d: w.d,
+    name: w.name ?? 'Workout',
+    note: w.note ?? '',
+    provenance: provenanceOf(w),
+    speedianceId: speedianceIdOf(w),
+    setsDone: setsDone(w),
+    durationSecs: durationSecs(w),
+    volume: volumeOf(w),
+    raw: w,
+  };
+}
+
+/** Calories sidecar: the M13 session joined by external_id (ADR 0025 E5's
+ *  join key, now pointing at the document instead of a mirror table). */
+export function joinCalories(
+  caloriesByExternal: Record<string, number>,
+  w: DocWorkout,
+): number | null {
+  const id = speedianceIdOf(w);
+  if (!id) return null;
+  const c = caloriesByExternal[id];
+  return typeof c === 'number' ? c : null;
+}

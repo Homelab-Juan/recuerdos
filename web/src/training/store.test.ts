@@ -25,6 +25,7 @@ import {
   persistTrainingLastRefreshed,
   readTrainingLastRefreshed,
   TRAINING_PLANS_COLLECTION_ID,
+  TRAINING_DOC_WORKOUTS_COLLECTION_ID,
   TRAINING_SCHEMA_VERSION,
   TRAINING_WORKOUTS_COLLECTION_ID,
 } from './store';
@@ -95,6 +96,7 @@ describe('Training principal-scoped collections', () => {
 
     expect(TRAINING_WORKOUTS_COLLECTION_ID).toBe('recuerdos-training-workouts-v1');
     expect(TRAINING_PLANS_COLLECTION_ID).toBe('recuerdos-training-plans-v1');
+    expect(TRAINING_DOC_WORKOUTS_COLLECTION_ID).toBe('recuerdos-training-doc-workouts-v1');
     expect(TRAINING_SCHEMA_VERSION).toBe(1);
     expect(runtime.persisted).toBe(true);
     expect(mocks.openDatabase).toHaveBeenCalledWith({ databaseName: scopedDatabaseName(scope, 'training-v1') });
@@ -111,10 +113,16 @@ describe('Training principal-scoped collections', () => {
       id: TRAINING_PLANS_COLLECTION_ID,
       queryKey: scopedQueryKey(scope, 'training-plans'),
     }));
+    expect(mocks.queryCollectionOptions).toHaveBeenNthCalledWith(3, expect.objectContaining({
+      id: TRAINING_DOC_WORKOUTS_COLLECTION_ID,
+      queryKey: scopedQueryKey(scope, 'training-doc-workouts'),
+      getKey: expect.any(Function),
+      queryFn: expect.any(Function),
+    }));
     expect(mocks.queryCollectionOptions.mock.calls[0][0].queryKey).not.toEqual(
       scopedQueryKey({ userId: 'bob', householdId: 'household-a' }, 'training-workouts'),
     );
-    expect(mocks.persistedCollectionOptions).toHaveBeenCalledTimes(2);
+    expect(mocks.persistedCollectionOptions).toHaveBeenCalledTimes(3);
     expect(mocks.persistedCollectionOptions).toHaveBeenCalledWith(expect.objectContaining({
       schemaVersion: TRAINING_SCHEMA_VERSION,
       initialRender: { strategy: 'network-first', networkTimeoutMs: 2_000 },
@@ -122,7 +130,7 @@ describe('Training principal-scoped collections', () => {
 
     expect(await runtime.refresh()).toBe(true);
     await runtime.preload();
-    expect(collections).toHaveLength(2);
+    expect(collections).toHaveLength(3);
     expect(collections.every((collection) => collection.utils.refetch.mock.calls.length === 1)).toBe(true);
     expect(collections.every((collection) => collection.preload.mock.calls.length === 1)).toBe(true);
 

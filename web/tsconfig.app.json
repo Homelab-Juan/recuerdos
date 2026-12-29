@@ -9,6 +9,12 @@
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
+    // ADR 0026 S3 seam: consumers reach the vendored lib through its .ts
+    // boundary (load.ts), whose own graph imports .js modules; allowJs keeps
+    // tsc from erroring on those imports (checkJs stays off — their files are
+    // not ours to type-stricten) while the exclude below keeps tsc -b out of
+    // the vendor tree itself.
+    "allowJs": true,
     "isolatedModules": true,
     "moduleDetection": "force",
     "noEmit": true,

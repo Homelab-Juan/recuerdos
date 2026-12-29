@@ -8,10 +8,12 @@ import {
 } from '@tanstack/browser-db-sqlite-persistence';
 import { QueryClient } from '@tanstack/query-core';
 import { scopedCoordinatorName, scopedDatabaseName, scopedQueryKey, scopedShortDatabaseName, type PrincipalScope } from '../auth/scoped';
-import { listPlans, listWorkouts, type TrainingPlan, type Workout } from './api';
+import { listPlans, listWorkouts, listDocWorkouts, type TrainingPlan, type Workout } from './api';
+import type { DocWorkoutRow } from './doc';
 
 export const TRAINING_WORKOUTS_COLLECTION_ID = 'recuerdos-training-workouts-v1';
 export const TRAINING_PLANS_COLLECTION_ID = 'recuerdos-training-plans-v1';
+export const TRAINING_DOC_WORKOUTS_COLLECTION_ID = 'recuerdos-training-doc-workouts-v1';
 export const TRAINING_SCHEMA_VERSION = 1;
 
 interface PersistenceBundle {
@@ -38,6 +40,7 @@ async function tryPersistence(scope: PrincipalScope): Promise<PersistenceBundle 
 export interface TrainingRuntime {
   workouts: Collection<Workout, string>;
   plans: Collection<TrainingPlan, string>;
+  docWorkouts: Collection<DocWorkoutRow, string>;
   persisted: boolean;
   preload: () => Promise<void>;
   refresh: () => Promise<boolean>;
@@ -68,6 +71,8 @@ export async function initTraining(scope: PrincipalScope): Promise<TrainingRunti
   };
   const workouts = collection(TRAINING_WORKOUTS_COLLECTION_ID, 'training-workouts', () => listWorkouts(200));
   const plans = collection(TRAINING_PLANS_COLLECTION_ID, 'training-plans', () => listPlans());
+  // ADR 0026 S3: the engine document's workouts, flattened to list rows.
+  const docWorkouts = collection(TRAINING_DOC_WORKOUTS_COLLECTION_ID, 'training-doc-workouts', () => listDocWorkouts());
   try { void navigator.storage?.persist?.().catch(() => undefined); } catch { /* optional browser API */ }
   let disposed = false;
   const refresh = async (): Promise<boolean> => {
@@ -75,19 +80,21 @@ export async function initTraining(scope: PrincipalScope): Promise<TrainingRunti
     await Promise.all([
       workouts.utils.refetch({ throwOnError: true }),
       plans.utils.refetch({ throwOnError: true }),
+      docWorkouts.utils.refetch({ throwOnError: true }),
     ]);
     return true;
   };
   return {
     workouts,
     plans,
+    docWorkouts,
     persisted: bundle !== null,
-    preload: async () => { await Promise.all([workouts.preload(), plans.preload()]); },
+    preload: async () => { await Promise.all([workouts.preload(), plans.preload(), docWorkouts.preload()]); },
     refresh,
     dispose: async () => {
       if (disposed) return;
       disposed = true;
-      await Promise.allSettled([workouts.cleanup(), plans.cleanup()]);
+      await Promise.allSettled([workouts.cleanup(), plans.cleanup(), docWorkouts.cleanup()]);
       bundle?.coordinator.dispose();
       await bundle?.database.close?.();
     },
