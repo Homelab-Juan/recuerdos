@@ -279,29 +279,18 @@ func run() error {
 	if cfg.DataDir != "" {
 		pocStore = pocnotes.NewSQLiteStore(db)
 	}
-	// ADR 0025 E2: the openGym inbound feed — the house's weight pushed
-	// into the embedded training plane's chart. Env-driven (config
-	// fails closed at startup); an absent token leaves the route honest
-	// 503 — an operator step, not a crash.
-	if cfg.OpenGym.Token == "" {
-		logger.Warn("OPENGYM_TOKEN unset: openGym feed inert, route answers 503")
-	}
-	ogClient := opengym.NewClient(cfg.OpenGym)
-	// ADR 0026 S2: the engine owns the state document (D2). The pod was
-	// the mirror target through the migration window (D5); at S3's end
-	// the mirror and the one-shot seed retired — the pod's document
-	// froze at the seed it received (rev 11), and the pod itself retires
-	// with S5's close-out. The client stays for the feed route; an
-	// absent token leaves that route an honest 503.
+	// ADR 0026 S5 close-out: the feed targets the engine — the E2a weight
+	// seam (health store -> engine document) keeps its merge logic and
+	// only its store changes. The pod-facing seams retired with it: the
+	// mirror and the seed at S3's end (the pod document froze at the
+	// seed, rev 11), the scoped-token client and the webhook receiver
+	// now — the pod itself retires with the close-out. The opengym
+	// package keeps those seams as tested records.
 	docEngine := &opengym.DocEngine{DB: db}
 	opengymHandler := &opengym.Handler{
 		Feed: &opengym.Feed{
-			Client:  ogClient,
+			Client:  opengym.NewEngineTokenAPI(docEngine),
 			Weights: &opengym.SQLWeightSource{DB: db},
-		},
-		Webhook: &opengym.WebhookReceiver{
-			DB:     db,
-			Secret: []byte(cfg.OpenGym.WebhookSecret),
 		},
 		Doc:      docEngine,
 		Identity: idSvc,

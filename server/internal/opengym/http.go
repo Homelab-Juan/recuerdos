@@ -176,15 +176,16 @@ func (h *Handler) mapErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotConfigured):
 		writeErr(w, http.StatusServiceUnavailable, "opengym_unconfigured",
-			"no openGym token configured; the feed is inert until the operator sets one")
+			"the feed has no source wired (engine or weight)")
 	case errors.Is(err, ErrNotSynced):
 		writeErr(w, http.StatusConflict, "opengym_not_synced",
-			"the openGym profile has not synced from a device yet")
+			"the training document has no owner or content yet")
 	case errors.Is(err, ErrConflictExhausted):
 		writeErr(w, http.StatusConflict, "opengym_conflict",
 			"the state document moved under the feed twice; run it again")
 	default:
-		writeErr(w, http.StatusBadGateway, "opengym_unavailable", "openGym did not answer")
+		writeErr(w, http.StatusBadGateway, "opengym_unavailable",
+			"the training document could not be read or written")
 	}
 }
 

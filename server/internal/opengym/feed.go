@@ -145,3 +145,82 @@ func (f *Feed) merge(doc stateDoc, incoming []WeightDay) (MergeReport, []Bodywei
 	merged, rep := MergeWeight(doc.Bodyweight, incoming)
 	return rep, merged
 }
+
+// EngineTokenAPI adapts the DocEngine to the TokenAPI seam the feed
+// speaks (ADR 0026 S5 close-out): Fetch answers the stored document and
+// the revision to write over; Put is one owner write over that revision
+// — the engine merges the touched top-level keys and keeps every other
+// category byte-identical, so the feed's partial {bodyweight} write
+// lands as-is. The pod was the feed's store through the migration
+// window; the engine owns it from S2 on (D2), and the feed follows.
+//
+// The principal is the sole household membership, resolved per call —
+// the seed's own rule (ADR 0025 D4: never guessed). In the 1:1 program
+// that IS the session principal the feed route answers (D6 defers a
+// second person until it asks); zero or ambiguous memberships answer
+// ErrNotSynced, the honest "no document owner yet".
+type EngineTokenAPI struct {
+	engine *DocEngine
+}
+
+// NewEngineTokenAPI binds the feed's TokenAPI seam to the engine.
+func NewEngineTokenAPI(e *DocEngine) *EngineTokenAPI {
+	return &EngineTokenAPI{engine: e}
+}
+
+func (a *EngineTokenAPI) sole(ctx context.Context) (Principal, error) {
+	var count int
+	if err := a.engine.DB.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM household_memberships`).Scan(&count); err != nil {
+		return Principal{}, err
+	}
+	if count != 1 {
+		return Principal{}, ErrNotSynced
+	}
+	var userID, householdID string
+	if err := a.engine.DB.QueryRowContext(ctx, `
+		SELECT user_id, household_id FROM household_memberships LIMIT 1`).Scan(&userID, &householdID); err != nil {
+		return Principal{}, err
+	}
+	return Principal{UserID: userID, HouseholdID: householdID}, nil
+}
+
+// Fetch reads the stored document; a missing row reads as an empty
+// document (State nil), which is the feed's own ErrNotSynced path.
+func (a *EngineTokenAPI) Fetch(ctx context.Context) (*TokenData, error) {
+	p, err := a.sole(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := a.engine.Load(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	if !snap.Exists {
+		return &TokenData{}, nil
+	}
+	return &TokenData{State: snap.Doc, Rev: snap.Rev, Wid: snap.Wid}, nil
+}
+
+// Put writes the touched keys over the exact revision read; a stale
+// baseRev comes back as a Conflict carrying the current revision and
+// document (the feed's retry path re-merges against it).
+func (a *EngineTokenAPI) Put(ctx context.Context, state any, baseRev int, _ string) (*PutResult, *Conflict, error) {
+	p, err := a.sole(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	br := baseRev
+	res, conf, err := a.engine.Write(ctx, p, raw, &br)
+	if err != nil {
+		return nil, nil, err
+	}
+	if conf != nil {
+		return nil, &Conflict{Rev: conf.Rev, State: conf.State}, nil
+	}
+	return &PutResult{OK: true, Unchanged: res.Unchanged, Rev: res.Rev}, nil, nil
+}
