@@ -516,7 +516,7 @@ export function fatigueOf(workouts: Workout[] | null | undefined, now: Millis, o
  * @param {number} now Current time in milliseconds; injected to keep this function deterministic.
  * @returns {Record<string, number>} Retained-strength values keyed by every drawable muscle slug.
  */
-export function strengthOf(workouts: Workout[] | null | undefined, now: Millis, opts: FatigueOpts = {}): MuscleWeights {
+export function strengthOf(workouts: Workout[] | null | undefined, now: Millis, _opts: FatigueOpts = {}): MuscleWeights {
   const current = Number(now)
   const latest: MuscleWeights = Object.fromEntries(MUSCLES.map(slug => [slug, -Infinity]))
   for (const workout of workouts || []) {

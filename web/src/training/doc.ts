@@ -7,6 +7,15 @@
  * this module instead of importing document keys directly.
  */
 
+import type { State } from '../vendor/opengym/types/model';
+
+/** The vendored lib's own State type, for the calls that demand it: the
+ *  document IS that shape at runtime; the cast lives here so the page never
+ *  repeats it (ADR 0026 D2 — consumer-side strictness, lib-side permissiveness). */
+export function asLibState(state: DocState | null | undefined): State {
+  return (state ?? {}) as State;
+}
+
 export interface DocSet {
   w?: number;
   r?: number;
@@ -56,6 +65,29 @@ export interface DocState {
 /** Where a document workout came from: the machine (M13 provenance note),
  *  a human (no note), or anything else the coach or a mirror wrote. */
 export type Provenance = 'speediance' | 'manual' | 'external';
+
+/** Local calendar day as YYYY-MM-DD (the document's `d` basis; toISOString
+ *  would shift the day west of UTC at night). */
+export function localISO(date: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+}
+
+/** Pure shaping over the lib's weeklyMuscleSets rows: the counts and the
+ *  ready-muscle list the dashboard paints. */
+export function coverageCounts(rows: Array<{ status: string }>): { below: number; in: number; above: number } {
+  const counts = { below: 0, in: 0, above: 0 };
+  for (const r of rows) {
+    if (r.status === 'below') counts.below += 1;
+    else if (r.status === 'above') counts.above += 1;
+    else counts.in += 1;
+  }
+  return counts;
+}
+
+export function readySlugs(fatigue: Record<string, number>, threshold: number): string[] {
+  return Object.keys(fatigue).filter((slug) => fatigue[slug] < threshold);
+}
 
 export function docWorkouts(state: DocState | null | undefined): DocWorkout[] {
   const list = state?.workouts;

@@ -11,6 +11,7 @@ import {
   Modal,
   NumberInput,
   PasswordInput,
+  Progress,
   SegmentedControl,
   Select,
   SimpleGrid,
@@ -51,8 +52,19 @@ import {
   type TrainingStatus,
   type Workout,
 } from './api';
-import { joinCalories, appendSet, type DocSet, type DocWorkoutRow } from './doc';
-import { catalogue, exerciseData } from '../vendor/opengym/load';
+import {
+  appendSet,
+  asLibState,
+  coverageCounts,
+  docWorkouts,
+  joinCalories,
+  localISO,
+  readySlugs,
+  type DocSet,
+  type DocState,
+  type DocWorkoutRow,
+} from './doc';
+import { catalogue, exerciseData, muscleTargets, planning, recovery, streak } from '../vendor/opengym/load';
 import { useTrainingData } from './TrainingDataProvider';
 
 export function TrainingPage({
@@ -113,19 +125,74 @@ function useStatus(onSessionExpired: (reason: string) => void) {
   return { status, error, loading, reload, setError };
 }
 
+interface DashData {
+  counts: { below: number; in: number; above: number };
+  rows: Array<{ slug: string; name: string; sets: number; lo: number; hi: number; status: string }>;
+  mostRoom: { slug: string; name: string; sets: number; lo: number; hi: number } | null;
+  ready: string[];
+  hints: string[];
+  streakWeeks: number;
+  tally: { done: number; planned: number } | null;
+  left: { left: number; of: number; done: number } | null;
+  empty: boolean;
+}
+
 function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: string) => void }) {
   const { status, error, loading, reload } = useStatus(onSessionExpired);
+  // ADR 0026 S3c — the dashboard: openGym's lib computes, Mantine paints.
+  // Every number below is a vendored lib function over the engine document;
+  // the modules load lazily so the 1.2 MB catalogue chunk stays out of the
+  // shell (S1's boundary).
+  const [dash, setDash] = useState<DashData | null>(null);
+  const [dashError, setDashError] = useState<string | null>(null);
+  const [dashNonce, setDashNonce] = useState(0);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const [doc, mt, rec, st, pl] = await Promise.all([
+          getTrainingDoc(), muscleTargets(), recovery(), streak(), planning(),
+        ]);
+        if (!live) return;
+        const state = (doc.state ?? {}) as DocState;
+        const today = localISO();
+        const now = Date.now();
+        const rows = mt.weeklyMuscleSets(state, today) as DashData['rows'];
+        const fatigue = rec.fatigueOf((state.workouts ?? []) as never, now) as Record<string, number>;
+        const hints = (rec.recoveryHint(asLibState(state), { now, today, fatigue }) ?? []) as Array<never>;
+        setDash({
+          counts: coverageCounts(rows),
+          rows,
+          mostRoom: mt.mostRoom(rows) as DashData['mostRoom'],
+          ready: readySlugs(fatigue, rec.FATIGUE_READY_BELOW),
+          hints: hints.flatMap((h) => (rec.hintText(h, today) as string[] | null) ?? []),
+          streakWeeks: st.streakWeeks(asLibState(state), today) as number,
+          tally: pl.weekTally(asLibState(state), today) as DashData['tally'],
+          left: pl.workoutsLeft(state, today) as DashData['left'],
+          empty: docWorkouts(state).length === 0,
+        });
+      } catch (e) {
+        if (live) setDashError(e instanceof Error ? e.message : 'the dashboard could not load');
+      }
+    })();
+    return () => { live = false; };
+  }, [dashNonce]);
+
   return (
     <Stack gap="md" data-testid="training-summary">
       <Group justify="space-between" align="center">
         <Title order={1}>Training</Title>
-        <Button variant="light" onClick={() => void reload()} loading={loading}>Refresh</Button>
+        <Group gap="sm">
+          <Button variant="light" onClick={() => setDashNonce((n) => n + 1)} data-testid="training-dashboard-refresh">Refresh dashboard</Button>
+          <Button variant="light" onClick={() => void reload()} loading={loading}>Refresh status</Button>
+        </Group>
       </Group>
       {error && <Alert color={status?.requires_action === 'reconnect' ? 'yellow' : 'red'}>{error}</Alert>}
+      {dashError && <Alert color="red">{dashError}</Alert>}
       {loading && !status ? <Text c="dimmed">Loading training status…</Text> : null}
       {status?.connected ? (
         <>
-          <Text c="dimmed">Your Speediance account is connected in {status.connection?.region}. Historical sessions are stored in Recuerdos; source data is not treated as a performance diagnosis.</Text>
+          <Text c="dimmed">Your Speediance account is connected in {status.connection?.region}. The engine document is the record (ADR 0026); source data is not treated as a performance diagnosis.</Text>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
             <MetricCard label="Workout sessions" value={status.session_count} />
             <MetricCard label="Covered sync windows" value={status.covered_windows} />
@@ -134,15 +201,69 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
           <Text size="sm" c="dimmed">
             Last successful sync: {status.last_sync_at ? new Date(status.last_sync_at).toLocaleString() : 'Not synchronized yet'} · Status: {status.sync_state}
           </Text>
-          <Group>
-            <AppLink to="/training/workouts">View workouts</AppLink>
-            <AppLink to="/training/plans">Manage plans</AppLink>
-            <AppLink to="/training/settings">Connection & sync</AppLink>
-          </Group>
         </>
       ) : !loading ? (
         <Card withBorder><Stack><Text>Connect a Speediance account to import your workout history.</Text><AppLink to="/training/settings">Connect account</AppLink></Stack></Card>
       ) : null}
+      {dash?.empty ? (
+        <Text c="dimmed">The document holds no workouts yet — the dashboard wakes up with the first logged set.</Text>
+      ) : dash ? (
+        <SimpleGrid cols={{ base: 1, sm: 2 }} data-testid="training-dashboard">
+          <Card withBorder data-testid="dashboard-muscles">
+            <Stack gap="xs">
+              <Text fw={600}>Muscles this week</Text>
+              {dash.rows.map((r) => (
+                <Group key={r.slug} justify="space-between" wrap="nowrap">
+                  <Text size="sm">{r.name}</Text>
+                  <Group gap={6} wrap="nowrap">
+                    <Text size="xs" c="dimmed">{r.sets} / {r.lo}–{r.hi}</Text>
+                    <Badge size="sm" color={r.status === 'below' ? 'yellow' : r.status === 'above' ? 'grape' : 'teal'} variant="light">{r.status}</Badge>
+                  </Group>
+                </Group>
+              ))}
+              {dash.mostRoom ? (
+                <Text size="xs" c="dimmed">{dash.mostRoom.name} has the most room this week ({dash.mostRoom.sets} sets, {dash.mostRoom.lo}–{dash.mostRoom.hi} wanted).</Text>
+              ) : null}
+              <Text size="xs" c="dimmed">{dash.counts.below} below · {dash.counts.in} in range · {dash.counts.above} above</Text>
+            </Stack>
+          </Card>
+          <Card withBorder data-testid="dashboard-recovery">
+            <Stack gap="xs">
+              <Text fw={600}>Ready to train</Text>
+              {dash.ready.length > 0 ? (
+                <Text size="sm">{dash.ready.length} muscle group(s) recovered: {dash.ready.join(', ')}</Text>
+              ) : (
+                <Text size="sm" c="dimmed">Nothing fully recovered yet — fatigue is still doing its job.</Text>
+              )}
+              {dash.hints.map((h, i) => <Text key={i} size="sm">· {h}</Text>)}
+            </Stack>
+          </Card>
+          <Card withBorder data-testid="dashboard-streak">
+            <Stack gap="xs">
+              <Text fw={600}>Streak</Text>
+              <Text size="xxl" fw={700}>{dash.streakWeeks}</Text>
+              <Text size="sm" c="dimmed">consecutive week(s) with planned training done — the streak walk counts weeks, not days.</Text>
+            </Stack>
+          </Card>
+          <Card withBorder data-testid="dashboard-week">
+            <Stack gap="xs">
+              <Text fw={600}>This week</Text>
+              {dash.tally ? (
+                <>
+                  <Progress value={dash.tally.planned ? Math.round((dash.tally.done / dash.tally.planned) * 100) : 0} />
+                  <Text size="sm">{dash.tally.done} of {dash.tally.planned} planned workouts done</Text>
+                </>
+              ) : <Text size="sm" c="dimmed">No plan to count down — log a set and the week speaks.</Text>}
+              {dash.left ? <Text size="xs" c="dimmed">{dash.left.left} of {dash.left.of} remaining ({dash.left.done} done).</Text> : null}
+            </Stack>
+          </Card>
+        </SimpleGrid>
+      ) : null}
+      <Group>
+        <AppLink to="/training/workouts">View workouts</AppLink>
+        <AppLink to="/training/plans">Manage plans</AppLink>
+        <AppLink to="/training/settings">Connection & sync</AppLink>
+      </Group>
     </Stack>
   );
 }

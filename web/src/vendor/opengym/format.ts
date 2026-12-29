@@ -63,7 +63,7 @@ export const durPart = (ms: number): string[] => (ms >= 60000 ? [fmtDur(ms)] : [
 // apostrophes ("7'535 kg") in front of every user, in every language.
 // Exercise names are stored lower-case and shown through CSS `capitalize`; text that has no
 // element of its own (a toast) capitalises here instead.
-export const capWords = (s: unknown): string => String(s || '').replace(/(^|[\s(\-\/])(\p{Ll})/gu, (m: string, pre: string, ch: string) => pre + ch.toUpperCase())
+export const capWords = (s: unknown): string => String(s || '').replace(/(^|[\s(\-\/])(\p{Ll})/gu, (_m: string, pre: string, ch: string) => pre + ch.toUpperCase())
 // Sentence case for a label whose words arrive lower-case (a body part, a piece of equipment, a
 // muscle, "already in"): the first letter up, the rest as written. Tags and chips used CSS
 // `capitalize`, which turned every word into Title Case ("Already In", QA 1.4.7).

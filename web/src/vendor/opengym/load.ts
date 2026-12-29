@@ -23,3 +23,29 @@ export async function catalogue() {
 export async function exerciseData() {
   return import('./exercises-data');
 }
+
+/** ADR 0026 S3c — the dashboard modules, behind the same lazy boundary:
+ *  weekly muscle coverage + targets, the recovery stack (fatigue, hints,
+ *  ready ETAs), the streak walk, and the planning tally. None of them
+ *  belongs in the app shell; the dashboard awaits them on mount. */
+export async function muscleTargets() {
+  return import('./muscle-targets');
+}
+
+export async function recovery() {
+  const [rec, hint, view] = await Promise.all([
+    import('./recovery'),
+    import('./recovery-hint'),
+    import('./recovery-view'),
+  ]);
+  return { ...rec, ...hint, ...view };
+}
+
+export async function streak() {
+  return import('./streak');
+}
+
+export async function planning() {
+  const [queue, weekLeft] = await Promise.all([import('./queue'), import('./week-left')]);
+  return { ...queue, ...weekLeft };
+}

@@ -150,7 +150,7 @@ export function hasEffort(S: EffortState): boolean {
  */
 export function hasEstimableEffort(S: EffortState): boolean {
   let any = false
-  eachDoneSet(S, (s, w, e) => {
+  eachDoneSet(S, (s, _w, e) => {
     if (any) return
     const wgt = Number(s?.w)
     const reps = Number(s?.r)

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   appendSet,
+  coverageCounts,
   docWorkouts,
   durationSecs,
   joinCalories,
+  localISO,
   provenanceOf,
+  readySlugs,
   rowOf,
   setsDone,
   speedianceIdOf,
@@ -99,5 +102,27 @@ describe('the document facade (ADR 0026 S3)', () => {
     expect(w.d).toBe('2026-12-29');
     expect(w.name).toBe('Pull');
     expect(w.entries?.[0].sets).toHaveLength(1);
+  });
+
+  it('localISO is the local calendar day, never the UTC shift', () => {
+    // 2026-12-29T23:30 local == a UTC date of the same day or the next one
+    // depending on the offset; localISO must follow the wall clock.
+    const d = new Date(2026, 11, 29, 23, 30);
+    expect(localISO(d)).toBe('2026-12-29');
+    const late = new Date(2026, 11, 29, 0, 30);
+    expect(localISO(late)).toBe('2026-12-29');
+  });
+
+  it('coverageCounts and readySlugs shape the lib rows purely', () => {
+    const rows = [
+      { slug: 'chest', status: 'below' },
+      { slug: 'back', status: 'in' },
+      { slug: 'legs', status: 'above' },
+      { slug: 'arms', status: 'below' },
+    ];
+    expect(coverageCounts(rows)).toEqual({ below: 2, in: 1, above: 1 });
+    expect(coverageCounts([])).toEqual({ below: 0, in: 0, above: 0 });
+    expect(readySlugs({ chest: 0.1, back: 0.9 }, 0.25)).toEqual(['chest']);
+    expect(readySlugs({}, 0.25)).toEqual([]);
   });
 });
