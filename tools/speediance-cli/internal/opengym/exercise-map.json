@@ -2,7 +2,7 @@
   "generated": "2026-12-29",
   "speediance_source": "tools/speediance-cli `library --details` rich capture (library-details.json — 922 entries: 921 builtins + 1 custom 'Step up'; fields id, name, muscle, secondaryMuscles, tab, equipment, unilateral, kind, isBarbell, isSingleJoint, isVbt, metValue, difficultyId, recommendedWeightKg). Live wins over the Nov-4 MCP cache (~/.config/speediance-mcp/library-EU-1.json, 151 custom-tab exercises — the GM2-era cleanup removed the rest). Ids/names name-identical to the committed GM1 library.json snapshot (921 entries); every v1 map id joins the live library (0 missing).",
   "opengym_source": "live kubectl exec deploy/opengym-web -n opengym @ image 1.4.7 — nginx bundle /usr/share/nginx/html/assets/exercises-DdlAXlhd.js, 5632 named catalogue entries (+922 {id,variantOf} stubs); re-verified 2026-12-29 for the v2 pass; cross-checked name-identical to GitHub DuarteSantos8/openGym tag v1.4.7 catalogue/exercises/",
-  "method": "Ported openGym's own importer matcher (frontend/src/lib/import-csv.js @v1.4.7: SYN/FILLER normalisation, curated ALIAS_EX, NO_MATCH, exact word-bag equality, unique near-match with <=2 extra words) and ran it over the live rich library. v1 hand-reviewed every match and every miss; v2 re-validates all 673 mapped entries against the rich signals (equipment-class and muscle-family sanity with secondary-muscle bridges), keeps the mapping and sharpens the note for soft mismatches, and challenges the 248 customs with equipment/muscle/synonym knowledge — 75 resolve (tier near) plus the live custom 'Step up'. v1 curated overrides preserved: V-ups→3622 'v up'; wide-row family→3721 'barbell bent over wide grip row' (upright row rejected — Speediance tags rear delts/lats) with dual-handle seated/standing wide rows custom; Bodyweight Push-Up→0662 'push-up'; Kneeling Plank Push-Up custom (over-match resisted); Assisted Squat custom (openGym NO_MATCH); woodchops ×9→8025 'kettlebell wood chop' with equipment-mismatch note; Biceps Stretch→1480 and Glutes Stretch→1709 as noted variants; '(Main Fram)/(Main Frame)' suffix cleaner; Dual-Handle≡Double-Handle equivalence; laterality: Single-Arm/Single-Leg variants map to the same entry unless the catalogue has a per-side entry (then use it). Qualifier cleaning: posture/handle qualifiers (Standing/Seated/Kneeling/Lying/Supine/Bench/Floor/Mat/Dual-Handle/Single-Arm/attachment) drop when the core movement still matches; ties and movement-shifters stay custom; generic names resolve to openGym's default variants. Unmatched names stay custom exercises — openGym's importer creates them on first import.",
+  "method": "Ported openGym's own importer matcher (frontend/src/lib/import-csv.js @v1.4.7: SYN/FILLER normalisation, curated ALIAS_EX, NO_MATCH, exact word-bag equality, unique near-match with <=2 extra words) and ran it over the live rich library. v1 hand-reviewed every match and every miss; v2 re-validates all 673 mapped entries against the rich signals (equipment-class and muscle-family sanity with secondary-muscle bridges), keeps the mapping and sharpens the note for soft mismatches, and challenges the 248 customs with equipment/muscle/synonym knowledge — 75 resolve (tier near) plus the live custom 'Step up'. v1 curated overrides preserved: V-ups→3622 'v up'; wide-row family→3721 'barbell bent over wide grip row' (upright row rejected — Speediance tags rear delts/lats) with dual-handle seated/standing wide rows custom; Bodyweight Push-Up→0662 'push-up'; Kneeling Plank Push-Up custom (over-match resisted); Assisted Squat custom (openGym NO_MATCH); woodchops ×9→8025 'kettlebell wood chop' with equipment-mismatch note; Biceps Stretch→1480 and Glutes Stretch→1709 as noted variants; '(Main Fram)/(Main Frame)' suffix cleaner; Dual-Handle≡Double-Handle equivalence; laterality: Single-Arm/Single-Leg variants map to the same entry unless the catalogue has a per-side entry (then use it). Qualifier cleaning: posture/handle qualifiers (Standing/Seated/Kneeling/Lying/Supine/Bench/Floor/Mat/Dual-Handle/Single-Arm/attachment) drop when the core movement still matches; ties and movement-shifters stay custom; generic names resolve to openGym's default variants. Unmatched names stay custom exercises — openGym's importer creates them on first import. Thorough second pass (2026-12-29) on the 18 customs the first import created: 9 resolved via qualifier-stripping (posture/equipment/load, v2 precedents) + catalogue-family reasoning; 5 were session-only names added to the map; 2 session-only names stay custom. Each resolved entry carries its note and the alternative.",
   "entries": [
     {
       "speediance_id": 808006903463936,
@@ -1564,6 +1564,22 @@
       "note": "unique word-bag near match (<=2 extra words): 'lever belt squat'"
     },
     {
+      "speediance_id": 438005852536833,
+      "speediance_name": "Belted Calf Raise",
+      "muscle": "Calves",
+      "secondary_muscles": [
+        "Calves"
+      ],
+      "equipment": [
+        "Exercise Belt"
+      ],
+      "kind": "reps",
+      "opengym_id": 1373,
+      "opengym_name": "bodyweight standing calf raise",
+      "tier": "near",
+      "note": "belt = exercise-belt load qualifier stripped (v2 Bench-*/qualifier precedent); bodyweight standing calf raise is the load-less base. If yours was cable-loaded: 1375 cable standing calf raise."
+    },
+    {
       "speediance_id": 421485422837761,
       "speediance_name": "Bench Alternating Hand to Elbow Plank",
       "muscle": "Abs",
@@ -2391,6 +2407,29 @@
       "opengym_name": "burpee",
       "tier": "near",
       "note": "plural only"
+    },
+    {
+      "speediance_id": 808007931068416,
+      "speediance_name": "Butterfly Stretch",
+      "muscle": "Glutes",
+      "kind": "timed",
+      "opengym_id": 1494,
+      "opengym_name": "butterfly yoga pose",
+      "tier": "near",
+      "note": "baddha konasana = closest entry; openGym has no plain butterfly stretch. If yours was dynamic knee-flaps: 4867 butterfly yoga flaps."
+    },
+    {
+      "speediance_id": 17,
+      "speediance_name": "Butterfly Stretch",
+      "muscle": "Adductors",
+      "secondary_muscles": [
+        "Adductors"
+      ],
+      "kind": "timed",
+      "opengym_id": 1494,
+      "opengym_name": "butterfly yoga pose",
+      "tier": "near",
+      "note": "no butterfly (inguard) stretch; yoga butterfly poses differ"
     },
     {
       "speediance_id": 427850059218945,
@@ -3297,6 +3336,15 @@
       "note": "lateral speed step; fast-feet/crossover dropped"
     },
     {
+      "speediance_id": 0,
+      "speediance_name": "Feet Pulling Hamstring Curl",
+      "muscle": "",
+      "opengym_id": 4292,
+      "opengym_name": "dumbbell lying hamstring curl",
+      "tier": "near",
+      "note": "lying leg-curl family; equipment mismatch noted (cable machine vs dumbbell entry; v2 woodchop precedent). If yours was feet-anchored eccentric: 7746 nordic hamstring curl. Session-only name (not in the live library)."
+    },
+    {
       "speediance_id": 372732800401409,
       "speediance_name": "Fire Hydrant",
       "muscle": "Glutes",
@@ -3997,6 +4045,15 @@
       "note": "inclined = incline; cable incline fly; floor attachment dropped"
     },
     {
+      "speediance_id": 0,
+      "speediance_name": "Incline Dual-Handle Chest Fly（Mid-Position）",
+      "muscle": "",
+      "opengym_id": 171,
+      "opengym_name": "cable incline fly",
+      "tier": "near",
+      "note": "dual-handle = cable class (v2 precedent); the (Mid-Position) qualifier stripped like (Main-Frame). Session-only name (not in the live library)."
+    },
+    {
       "speediance_id": 2237,
       "speediance_name": "Incline Dual-Handle Chest Press",
       "muscle": "Pecs",
@@ -4081,6 +4138,15 @@
       "opengym_name": "dumbbell incline front raise",
       "tier": "near",
       "note": "qualifiers dropped (dual, handle): 'dumbbell incline front raise'"
+    },
+    {
+      "speediance_id": 0,
+      "speediance_name": "Incline Dual-Handle High-to-Low Chest Fly",
+      "muscle": "",
+      "opengym_id": 158,
+      "opengym_name": "cable decline fly",
+      "tier": "near",
+      "note": "high-to-low path = decline (v2 precedent: high-to-low chest press -> cable decline press); dual-handle = cable. Session-only name (not in the live library)."
     },
     {
       "speediance_id": 263,
@@ -6123,6 +6189,34 @@
       "note": "unique word-bag near match (<=2 extra words): 'open book stretch'"
     },
     {
+      "speediance_id": 0,
+      "speediance_name": "Pallof hold - Lateral Step Rotation",
+      "muscle": "",
+      "opengym_id": 3776,
+      "opengym_name": "band side step with horizontal pallof hold",
+      "tier": "near",
+      "note": "lateral step = side step; the movement is exact (side step + horizontal pallof hold); band->cable equipment note. Session-only name (not in the live library)."
+    },
+    {
+      "speediance_id": 372217871990785,
+      "speediance_name": "Pallof Press to Woodchops",
+      "muscle": "Abs",
+      "secondary_muscles": [
+        "Triceps",
+        "Front Delts",
+        "Pecs"
+      ],
+      "equipment": [
+        "Handles"
+      ],
+      "kind": "reps",
+      "unilateral": true,
+      "opengym_id": 8025,
+      "opengym_name": "kettlebell wood chop",
+      "tier": "near",
+      "note": "pallof-press-to-woodchop combo; the only wood-chop entry is the kettlebell one (v2 precedent for the 9 woodchops); equipment mismatch noted."
+    },
+    {
       "speediance_id": 421710222458881,
       "speediance_name": "Plank Jacks",
       "muscle": "Abs",
@@ -7701,6 +7795,15 @@
       "opengym_name": "triceps dip",
       "tier": "near",
       "note": "qualifiers dropped (seated): 'triceps dip'"
+    },
+    {
+      "speediance_id": 0,
+      "speediance_name": "Seated Upper Back Stretch",
+      "muscle": "",
+      "opengym_id": 1365,
+      "opengym_name": "upper back stretch",
+      "tier": "near",
+      "note": "seated = posture qualifier stripped (v2 posture precedent); the plain entry is the unique unqualified one. Session-only name (not in the live library)."
     },
     {
       "speediance_id": 424234803331073,
@@ -10020,6 +10123,15 @@
       "note": "superman; T-arm variant dropped"
     },
     {
+      "speediance_id": 0,
+      "speediance_name": "Superman W(Lying)",
+      "muscle": "",
+      "opengym_id": 5049,
+      "opengym_name": "superman w",
+      "tier": "near",
+      "note": "exact family entry; (Lying) is the prone position, implicit in superman w. Session-only name (not in the live library)."
+    },
+    {
       "speediance_id": 416579905519617,
       "speediance_name": "Supine Alternating Biceps Curl",
       "muscle": "Biceps",
@@ -12195,22 +12307,6 @@
       "note": "no upper-pull entry"
     },
     {
-      "speediance_id": 438005852536833,
-      "speediance_name": "Belted Calf Raise",
-      "muscle": "Calves",
-      "secondary_muscles": [
-        "Calves"
-      ],
-      "equipment": [
-        "Exercise Belt"
-      ],
-      "kind": "reps",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom",
-      "note": "belt load channel; no belt/weighted calf-raise entry (band/donkey/hack calf raises differ)"
-    },
-    {
       "speediance_id": 421684809170945,
       "speediance_name": "Bench Haver",
       "muscle": "Abs",
@@ -12314,29 +12410,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "broad-jump-step-back combo; no entry"
-    },
-    {
-      "speediance_id": 17,
-      "speediance_name": "Butterfly Stretch",
-      "muscle": "Adductors",
-      "secondary_muscles": [
-        "Adductors"
-      ],
-      "kind": "timed",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom",
-      "note": "no butterfly (inguard) stretch; yoga butterfly poses differ"
-    },
-    {
-      "speediance_id": 808007931068416,
-      "speediance_name": "Butterfly Stretch",
-      "muscle": "Glutes",
-      "kind": "timed",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom",
-      "note": "no butterfly (inguard) stretch; yoga butterfly poses differ"
     },
     {
       "speediance_id": 426410785898497,
@@ -12685,6 +12758,15 @@
       "note": "no rainbow entry"
     },
     {
+      "speediance_id": 0,
+      "speediance_name": "Half-Range-Arm Standing Chest Press",
+      "muscle": "",
+      "opengym_id": null,
+      "opengym_name": "",
+      "tier": "custom",
+      "note": "session-only name (not in the live library); opaque \"Half-Range-Arm\" qualifier — candidates: 1211 cable twisting standing one arm chest press, 3780 band standing chest press. Kept custom. Session-only name (not in the live library)."
+    },
+    {
       "speediance_id": 388,
       "speediance_name": "Hands Rotation In",
       "muscle": "Full Body",
@@ -12976,6 +13058,15 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "side-step iso squat; no entry"
+    },
+    {
+      "speediance_id": 0,
+      "speediance_name": "Jump Twists",
+      "muscle": "",
+      "opengym_id": null,
+      "opengym_name": "",
+      "tier": "custom",
+      "note": "session-only name (not in the live library); the 26 jump entries carry no twist combo. Kept custom. Session-only name (not in the live library)."
     },
     {
       "speediance_id": 424222618877953,
@@ -13593,25 +13684,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "side/front-back/trap neck stretches; no generic entry"
-    },
-    {
-      "speediance_id": 372217871990785,
-      "speediance_name": "Pallof Press to Woodchops",
-      "muscle": "Abs",
-      "secondary_muscles": [
-        "Triceps",
-        "Front Delts",
-        "Pecs"
-      ],
-      "equipment": [
-        "Handles"
-      ],
-      "kind": "reps",
-      "unilateral": true,
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom",
-      "note": "pallof-to-woodchop combo; no entry"
     },
     {
       "speediance_id": 372733624582145,

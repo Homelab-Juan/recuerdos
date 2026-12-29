@@ -538,10 +538,11 @@ Boundary rules added (same spirit as §1):
   provenance notes (Recuerdos' dedup key), day-idempotent under openGym's
   `mergeImport`. The exercise map (`internal/opengym/exercise-map.json`,
   embedded; `--map` overrides) is AI-curated in a rich-signal pass
-  (`library --details`: muscles, equipment, kind, laterality) against the
-  live openGym catalogue — **748 of 922 mapped (81.1%)**; unmapped names
-  import as custom exercises, nothing drops. Cadence: one import click;
-  the headless writer (scoped token) is deferred.
+  (`library --details`: muscles, equipment, kind, laterality) plus a
+  thorough second pass on the first import's customs — **750 unique
+  mapped names across 930 entries** (922 library + 8 session-only);
+  unmapped names import as custom exercises, nothing drops. Cadence: one
+  import click; the headless writer (scoped token) is deferred.
 - **openGym→Recuerdos** will run through signed webhooks
   (`workout.finished`, `workout.pr`, `weighin.logged`; HMAC-SHA256 + stable
   delivery ids → the receiver's idempotency key). The receiver is the next
@@ -552,10 +553,11 @@ Boundary rules added (same spirit as §1):
   the endpoint in openGym's admin card (ADR 0022 D5).
 
 First export (2026-12-29, live GM2/EU cloud): 576 rows — 37 resolved
-sessions (18 program, 17 course, 2 free) + 35 watch/cardio summary rows,
-78 of 99 exercises mapped (455 rows carrying an exercise id); 4 old-era
-ids the cloud no longer serves in any namespace are reported, not dropped.
-Pending the owner's one-time import click. Live-cloud facts: EU region is load-bearing (the CLI default `Global`
+sessions (18 program, 17 course, 2 free) + 35 watch/cardio summary rows;
+85 of 97 exercise identities mapped (487 rows carrying an exercise id);
+openGym's own importer reads it as 70 workouts / 571 sets / 517 matched /
+9 customs; 4 old-era ids the cloud no longer serves in any namespace are
+reported, not dropped. Pending the owner's one-time import click. Live-cloud facts: EU region is load-bearing (the CLI default `Global`
 hits the wrong cluster); GM2 session reads work at `device_type=1`; session
 tokens live ≲3 days (the in-cluster M13 token expired — the owner's PWA
 reconnect re-arms manual sync).
