@@ -428,3 +428,23 @@ this repo's CI. Still **not** claimed:
   pyroclast: consent door → 202 job → `ready` answer in ~16s (the 90s
   provider timeout has headroom). Owner-side pending: hard-reload the PWA
   and exercise the Coach page; the Speediance PWA reconnect.
+- **2026-12-29 ADR 0026 S5 close-out (one app, one store, one AI):** image
+  `ghcr.io/homelab-juan/recuerdos-web:sha-3f82351@sha256:cc61c14604d024d4a4a6e361232b01b0d49f34c946d1067cc0a0da3f411ea43f`
+  (source `3f82351b`, CI run `52615813786`) pinned by
+  `argocd-apps-k8s` `a0c394f` (rolloutVersion 4). Ships: the E2a weight
+  feed retargeted to the engine (`EngineTokenAPI` — the same merge logic
+  over the engine's per-key write), the pod seams retired (scoped-token
+  client, webhook receiver, the embedded `/training/opengym` iframe
+  section + nav entry), `opengym-plan --engine` (E4 reads the document
+  owner), and the docs recording the program's landed state. The pod app
+  + chart deleted (`ee3b861`; the infra gateway allow dropped `5e26229`)
+  after the one-shot velero backup `opengym-retirement-20261229` (30d
+  TTL) — the namespace is gone. Verification: new pod 2/2; startup
+  `coach configured`; `coach warmup: prefix cached` for debrief (8s) and
+  review (10s) — the production warmup reaching pyroclast confirms the
+  ufw fix; `/api/v1/trainingdoc/state` 401, `/api/v1/coach/status` 401,
+  `POST /api/v1/integrations/opengym/feed` 401 (route live, retargeted),
+  `POST …/opengym/webhook` 404 (retired). Owner-side pending: hard-reload
+  the PWA — the Training domain is now summary/workouts/plans/coach/
+  settings, and the settings' Weight feed syncs openScale weights into
+  the document.
