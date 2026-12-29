@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   ArrowsLeftRight,
+  Browser,
   CalendarCheck,
   ChartLine,
   Gear,
@@ -100,6 +101,10 @@ export const DOMAINS: DomainDef[] = [
       { key: 'summary', route: '/training/summary', labelKey: 'nav.summary', icon: SquaresFour },
       { key: 'workouts', route: '/training/workouts', labelKey: 'nav.workouts', icon: Barbell },
       { key: 'plans', route: '/training/plans', labelKey: 'nav.plans', icon: CalendarCheck },
+      // ADR 0025 D2: the embedded openGym training plane lives in the
+      // same domain as its feed — one entry here wires the navbar, the
+      // mobile tab bar and the router (App renders it as an iframe).
+      { key: 'opengym', route: '/training/opengym', labelKey: 'nav.trainingOpengym', icon: Browser },
       { key: 'settings', route: '/training/settings', labelKey: 'nav.trainingSettings', icon: Gear },
     ],
   },

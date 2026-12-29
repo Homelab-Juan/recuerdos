@@ -529,6 +529,17 @@ Boundary rules added (same spirit as §1):
 - **Service, not library.** No openGym code is vendored into Recuerdos; the
   AGPL boundary stays clean and the Gym Visual media licence (openGym
   self-host only) is untouched.
+- **Embedded, not re-implemented (ADR 0025).** openGym renders inside the
+  PWA at `/training/opengym` — a same-site iframe under the training
+  domain fed by a one-time top-level sign-in (the chart overrides the
+  image's `frame-ancestors 'none'` to the Recuerdos origin). The
+  authority matrix: history/weight/sidecar fields = Recuerdos,
+  routines/plans/coach conversations = openGym, machine execution =
+  Speediance. The seams are owned edge adapters — E2 inbound feed
+  (scoped-token API, merge-safe PUT), E3 webhook receiver, E4 publish
+  adapter (routines → the M13 confirmed-publish path), E5 sidecar
+  enrichment (calories/HR/telemetry from M13's raw archive via the
+  `speediance:<id>` provenance note) — never merged stores.
 - **Speediance→openGym** runs through `speediance-cli opengym-export`
   (read-only — the M13 invariant holds; it ships in both CLI builds): the
   full history becomes **openGym's own export dialect** (a `WORKOUT_COLUMNS`

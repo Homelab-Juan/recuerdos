@@ -17,7 +17,11 @@ export function DomainNavbar({ domainKey }: { domainKey: DomainKey }) {
   const domain = domainByKey(domainKey);
   const { pathname } = useRoute();
   const navLabelKey: CopyKey =
-    domainKey === 'finance' ? 'nav.financeSections' : 'nav.healthSections';
+    domainKey === 'finance'
+      ? 'nav.financeSections'
+      : domainKey === 'training'
+        ? 'nav.trainingSections'
+        : 'nav.healthSections';
 
   return (
     <Group

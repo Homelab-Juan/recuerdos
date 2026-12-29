@@ -38,6 +38,7 @@ import { HealthTrendsPage } from './health/pages/HealthTrendsPage';
 import { HealthMeasurementsPage } from './health/pages/HealthMeasurementsPage';
 import { HealthDataProvider } from './health/HealthDataProvider';
 import { TrainingPage } from './training/TrainingPage';
+import { OpenGymEmbedPage } from './training/OpenGymEmbedPage';
 import { TrainingDataProvider } from './training/TrainingDataProvider';
 
 import { FinanceSettingsPage } from './finance/pages/FinanceSettingsPage';
@@ -585,11 +586,16 @@ export default function App() {
                 )}
               </HealthDataProvider>
             )}
-            {routeMatch?.domainKey === 'training' && (
-              <TrainingDataProvider key={principalKey} scope={principalScope} onSessionExpired={onSessionExpired}>
-                <TrainingPage section={routeMatch.section.key} onSessionExpired={onSessionExpired} />
-              </TrainingDataProvider>
-            )}
+            {routeMatch?.domainKey === 'training' &&
+              (routeMatch.section.key === 'opengym' ? (
+                // ADR 0025 D2: the embedded training plane is a pure
+                // iframe — no TanStack DB working set behind it.
+                <OpenGymEmbedPage />
+              ) : (
+                <TrainingDataProvider key={principalKey} scope={principalScope} onSessionExpired={onSessionExpired}>
+                  <TrainingPage section={routeMatch.section.key} onSessionExpired={onSessionExpired} />
+                </TrainingDataProvider>
+              ))}
             {routeMatch?.domainKey === 'global' && (
               <GlobalSettingsPage
                 session={session}
