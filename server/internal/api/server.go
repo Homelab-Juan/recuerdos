@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"recuerdos/internal/ai"
+	"recuerdos/internal/coach"
 	"recuerdos/internal/finance"
 	"recuerdos/internal/health"
 	"recuerdos/internal/identity"
@@ -68,6 +69,12 @@ type Server struct {
 	// when non-nil; without a token the route answers honestly 503.
 	OpenGym *opengym.Handler
 
+	// Coach is the ADR 0026 S4 coach pipeline: the job queue, the pending
+	// proposal feed and the decision routes over the engine document.
+	// Registered only when non-nil; without a configured AI provider the
+	// routes answer honestly 503 — an operator step, never a mock.
+	Coach *coach.Handler
+
 	// OpenGymFrameOrigin is the origin the PWA frames (ADR 0025 D2). It
 	// names the response CSP's frame-src: without an explicit frame-src
 	// the cross-origin iframe falls back to default-src 'self' and the
@@ -98,6 +105,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.OpenGym != nil {
 		s.OpenGym.Register(mux)
+	}
+	if s.Coach != nil {
+		s.Coach.Register(mux)
 	}
 	if s.PocEnabled && s.PocStore != nil {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)

@@ -49,6 +49,10 @@ type HomelabProvider struct {
 	probed         bool
 	probeFailUntil time.Time
 	lastProbeErr   error
+	// coachRungs remembers, per model, where the coach's compat ladder
+	// settled (ai/coach.go): the rung index a schema-constrained request
+	// may start from. Absent = the top rung.
+	coachRungs map[string]int
 }
 
 // NewHomelabProvider builds the adapter; an empty/invalid BaseURL is
@@ -67,7 +71,7 @@ func NewHomelabProvider(cfg Config) (*HomelabProvider, error) {
 	}
 	// Store the validated URL: a trailing slash or path prefix in the env
 	// value must not double the path on every request (Slice 2a review M2).
-	return &HomelabProvider{cfg: cfg, baseURL: u, client: &http.Client{Timeout: cfg.Timeout}}, nil
+	return &HomelabProvider{cfg: cfg, baseURL: u, client: &http.Client{Timeout: cfg.Timeout}, coachRungs: map[string]int{}}, nil
 }
 
 func (p *HomelabProvider) Name() string { return "homelab-llm" }

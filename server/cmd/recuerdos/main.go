@@ -18,6 +18,7 @@ import (
 
 	"recuerdos/internal/ai"
 	"recuerdos/internal/api"
+	"recuerdos/internal/coach"
 	"recuerdos/internal/finance"
 	"recuerdos/internal/health"
 	"recuerdos/internal/identity"
@@ -54,6 +55,7 @@ type appConfig struct {
 	TrainingBinaries training.Binaries
 	AI               ai.Config
 	OpenGym          opengym.Config
+	Coach            coach.Config
 }
 
 // parseConfig builds and validates the process config from the
@@ -149,6 +151,10 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	coachCfg, err := coach.ConfigFromEnv(lookup)
+	if err != nil {
+		return nil, err
+	}
 	pathOr := func(key, fallback string) string {
 		v := strings.TrimSpace(get(key))
 		if v == "" {
@@ -157,7 +163,7 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 		return v
 	}
 	return &appConfig{
-		Port: port, DataDir: get("DATA_DIR"), Identity: cfg, AI: aiCfg, OpenGym: ogCfg,
+		Port: port, DataDir: get("DATA_DIR"), Identity: cfg, AI: aiCfg, OpenGym: ogCfg, Coach: coachCfg,
 		TrainingBinaries: training.Binaries{
 			Provision: pathOr("SPEEDIANCE_PROVISION_BIN", "/usr/local/bin/recuerdos-provision"),
 			Sync:      pathOr("SPEEDIANCE_SYNC_BIN", "/usr/local/bin/speediance-sync"),
@@ -317,6 +323,30 @@ func run() error {
 		Identity: idSvc,
 	}
 
+	// ADR 0026 S4: the coach pipeline over the engine document. The
+	// provider is the foundation's homelab endpoint (pyroclast, ADR
+	// 0019); without one the routes answer honestly 503 — an operator
+	// step, never a mock proposal. Jobs interrupted by a restart are
+	// marked failed here; the cadence + warmup tickers join the process
+	// context below so shutdown cancels them.
+	var coachHandler *coach.Handler
+	if cfg.AI.BaseURL != "" {
+		hp, hpErr := ai.NewHomelabProvider(cfg.AI)
+		if hpErr != nil {
+			return hpErr
+		}
+		coachSvc := coach.NewService(db, docEngine, coach.NewAIProvider(hp), cfg.AI, cfg.Coach, logger)
+		coachHandler = &coach.Handler{Service: coachSvc, Identity: idSvc}
+		if n, rerr := coachSvc.RecoverOrphans(context.Background()); rerr != nil {
+			logger.Warn("coach orphan recovery failed", "error", rerr)
+		} else if n > 0 {
+			logger.Info("coach: cleared job(s) interrupted by restart", "count", n)
+		}
+		logger.Info("coach configured", "model", cfg.AI.Model, "enabled", cfg.Coach.Enabled)
+	} else {
+		logger.Warn("AI_PROVIDER_BASE_URL unset: coach inert, routes answer 503")
+	}
+
 	ready := func(r *http.Request) bool { return platform.Ping(r.Context(), db) }
 
 	srv := &api.Server{
@@ -331,6 +361,7 @@ func run() error {
 		Training:   trainingHandler,
 		AI:         aiHandler,
 		OpenGym:    opengymHandler,
+		Coach:      coachHandler,
 		// ADR 0025 D2: the PWA's CSP frame-src names the embedded plane.
 		OpenGymFrameOrigin: cfg.OpenGym.BaseURL,
 	}
@@ -343,6 +374,10 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if coachHandler != nil {
+		coachHandler.Service.StartCadence(ctx, 60*time.Second)
+		coachHandler.Service.StartWarmup(ctx)
+	}
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("recuerdos listening", "addr", httpServer.Addr, "env", cfg.Identity.Environment)
