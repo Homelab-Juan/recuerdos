@@ -9,10 +9,11 @@ description: >
   requests to the Speediance cloud API. Reads and emits structured
   data. It writes local files only in these cases: the session token cache; config.json when you
   run `config set`, which stores the value you give it (including a password) as plain JSON with
-  owner-only permissions; and the exercise catalog that the `library` command saves (default
-  library.json). Ships as a single static binary — no Python or other runtime required. Use when
-  the user asks for their Speediance or Gym Monster workout data, wants to look up exercises, or
-  wants to create a training program on the machine.
+  owner-only permissions; the exercise catalog that the `library` command saves (default
+  library.json); and the openGym import CSV that `opengym-export --out` writes. Ships as a single
+  static binary — no Python or other runtime required. Use when the user asks for their Speediance
+  or Gym Monster workout data, wants to look up exercises, wants to create a training program on
+  the machine, or wants to export their history to openGym.
 metadata:
   openclaw:
     emoji: 🏋️
@@ -26,10 +27,12 @@ metadata:
         - "`.env` — optional env file in the working directory; only the SPEEDIANCE_EMAIL, SPEEDIANCE_PASSWORD, SPEEDIANCE_REGION and SPEEDIANCE_DEVICE_TYPE keys are read (parsed to a map, never exported into the process environment); the path keys SPEEDIANCE_CONFIG and SPEEDIANCE_TOKEN_CACHE are ignored there"
         - "token cache — cached session token in your OS user-cache dir by default (non-roaming); path overridable via an exported SPEEDIANCE_TOKEN_CACHE, or the token_cache_path key of a config.json given by --config, SPEEDIANCE_CONFIG or the user-config dir (ignored in a working-directory config.json). A legacy .token.json in the working directory is never read; the CLI only warns that it exists."
         - "plan JSON files passed to the push command"
+        - "exercise map JSON files passed to the opengym-export command (--map)"
       files.write:
         - "token cache — session token written after login and refreshed automatically; in your OS user-cache dir by default (non-roaming; override via an exported SPEEDIANCE_TOKEN_CACHE or token_cache_path, which a working-directory config.json can't set). A legacy .token.json in the working directory is never read, moved or removed."
         - "library.json — exercise catalog dump (library command; every run writes the full catalog to --out, default library.json)"
         - "config.json — written by the config set command (owner-only permissions)"
+        - "opengym-export CSV — the openGym import file, written to --out when given (stdout otherwise); workout data only, never a credential"
     requires:
       bins:
         - speediance-cli
@@ -324,6 +327,22 @@ and `session <id> --json`, then write it wherever you keep data (a Markdown shee
 database, a notebook). The tool reads and emits structured data; the caller decides the
 layout.
 
+### Export for openGym
+
+```bash
+speediance-cli opengym-export --dry-run                  # stats report; writes nothing
+speediance-cli opengym-export --out opengym-history.csv  # full history in openGym's CSV dialect
+```
+
+Converts every completed session into the generic CSV dialect openGym imports (Settings →
+Data & backup → Import from another app): one row per logged set, one summary row for
+totals-only sessions (freestyle Free Lift, rowing/ski totals), and `speediance:<training_id>`
+in every workout note for provenance. Mapped exercise names carry openGym catalogue ids;
+unmapped names import as custom exercises. Re-exporting is safe: openGym's import adds only
+new days. Flags: `--days N` or `--from D --to D` (default: full history), `--unit kg|lbs`
+(the Speediance account unit), `--map FILE` (exercise map override). The stats report goes to
+stderr; stdout stays parseable.
+
 ## Full command reference
 
 | Command | What it does | `--json` |
@@ -334,6 +353,7 @@ layout.
 | `session <training_id> [--free\|--program\|--course]` | Full, verbatim detail for one session; auto-detects program/course/free/rowing | ✓ |
 | `library [--search X] [--out FILE]` | Dump or search exercise catalog | ✓ |
 | `push <plan.json> [--dry-run] [--date D]` | Create a training program on the account, optionally reserving it on the calendar | ✓ |
+| `opengym-export [--out F] [--dry-run] [--days N] [--from D --to D] [--unit kg\|lbs] [--map F]` | Export the training history as an openGym import CSV | — |
 | `config show\|set\|path` | Manage `config.json` | ✓ (`show`) |
 | `version` | Build metadata (also `--version`) | ✓ |
 | `completion <shell>` | Shell completion (bash/zsh/fish/powershell) | — |

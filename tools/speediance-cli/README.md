@@ -67,6 +67,7 @@ speediance-cli library --search "row"        # exercise catalog (ids/names/muscl
 speediance-cli push plan.json --dry-run      # build a program (preview)
 speediance-cli push plan.json                # create it on your account
 speediance-cli push plan.json --date today   # create and reserve on the machine calendar
+speediance-cli opengym-export --out opengym-history.csv # full history → openGym's CSV import
 ```
 
 The reader commands emit JSON and own no data layout — pipe `workouts`/`session --json`

@@ -157,6 +157,21 @@ keep data (a Markdown sheet, a database, a notebook). The tool reads and emits; 
 decides the layout. Note that freestyle **"Free Lift"** sessions return totals only — no
 per-set detail to store.
 
+## 6. Export for openGym
+
+```bash
+speediance-cli opengym-export --dry-run                  # stats report, writes nothing
+speediance-cli opengym-export --out opengym-history.csv  # full history in openGym's CSV dialect
+```
+
+One row per logged set; totals-only sessions (freestyle Free Lift, rowing/ski totals)
+become one summary row each; every workout note carries `speediance:<training_id>` so
+consumers can dedup. Mapped exercise names carry openGym catalogue ids (`--map`, default
+the embedded map); unmapped names import as custom exercises. openGym's import is
+day-idempotent — re-exporting only adds new days. Flags: `--days N` or `--from D --to D`
+(default: full history), `--unit kg|lbs` (the Speediance account unit), `--map FILE`,
+`--out FILE` (default stdout). The stats report goes to stderr; stdout stays parseable.
+
 ## Conventions
 
 - **stdout is parseable** with `--json`; human hints, warnings, and logs go to **stderr**.
@@ -192,6 +207,7 @@ per-set detail to store.
 | `session <id> [--free\|--program\|--course]` | full, verbatim detail for one session; auto-detects type | yes |
 | `library` | dump exercise catalog to `library.json` | yes |
 | `push <plan.json>` | create a program (`--dry-run` to preview, `--date D` to reserve it on the calendar) | yes |
+| `opengym-export` | export the training history as an openGym import CSV (`--out`, `--dry-run`, `--days`/`--from`/`--to`, `--unit`, `--map`) | — |
 | `config show\|set\|path` | manage `config.json` | yes (`show`) |
 | `version` | build metadata (also `--version`) | yes |
 | `completion <shell>` | shell completion script | — |
