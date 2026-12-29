@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -469,13 +470,19 @@ func applyMapping(row *Row, name string, m *Mapping) {
 	}
 }
 
-// idString renders a mapped openGym id verbatim, unquoting a JSON string
-// form: the catalogue uses zero-padded string ids ("0025") as often as
-// integers, and the CSV column must round-trip either shape.
+// idString renders a mapped openGym id the way the catalogue spells it: the
+// wire ids are zero-padded strings of minimum width 4 ("0025", "0085"), while
+// the map document stores them as JSON integers. Padding integers keeps
+// `exercise id` an exact catalogue hit (openGym's EXIDX) instead of a
+// name-matching fallback; a string form passes through verbatim.
 func idString(raw json.RawMessage) string {
 	s := strings.TrimSpace(string(raw))
-	s = strings.TrimPrefix(s, `"`)
-	s = strings.TrimSuffix(s, `"`)
+	if strings.HasPrefix(s, `"`) {
+		return strings.Trim(s, `"`)
+	}
+	if n, err := strconv.Atoi(s); err == nil {
+		return fmt.Sprintf("%04d", n)
+	}
 	return s
 }
 

@@ -325,7 +325,7 @@ func TestConvertMappingApplied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows2) != 1 || rows2[0].ExerciseID != "777" || rows2[0].Exercise != "Curl" {
+	if len(rows2) != 1 || rows2[0].ExerciseID != "0777" || rows2[0].Exercise != "Curl" {
 		t.Errorf("integer-id mapping wrong: %+v", rows2)
 	}
 }
@@ -416,8 +416,14 @@ func TestIdString(t *testing.T) {
 	if got := idString(json.RawMessage(`"0025"`)); got != "0025" {
 		t.Errorf("string id = %q, want 0025 verbatim", got)
 	}
-	if got := idString(json.RawMessage(`777`)); got != "777" {
-		t.Errorf("integer id = %q, want 777", got)
+	if got := idString(json.RawMessage(`777`)); got != "0777" {
+		t.Errorf("integer id = %q, want zero-padded 0777", got)
+	}
+	if got := idString(json.RawMessage(`85`)); got != "0085" {
+		t.Errorf("integer id = %q, want zero-padded 0085", got)
+	}
+	if got := idString(json.RawMessage(`11276`)); got != "11276" {
+		t.Errorf("wide integer id = %q, want 11276 unchanged", got)
 	}
 }
 
