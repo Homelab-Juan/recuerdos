@@ -255,7 +255,7 @@ func MergeWorkouts(existing []DocWorkout, built []DocWorkout, existingCustoms, b
 	cust := make([]DocCustomEx, len(existingCustoms))
 	copy(cust, existingCustoms)
 	for _, c := range builtCustoms {
-		if i, ok := custIndex[c.N]; ok {
+		if _, ok := custIndex[c.N]; ok {
 			// openGym owns a custom's attributes (body part, notes, its own
 			// id): the stored entry stays as it is — the build only needs to
 			// know the id, and rewriting the attributes made every push touch
