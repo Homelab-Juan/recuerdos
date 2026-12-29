@@ -513,3 +513,47 @@ source/deployment status record, **not** a claim of live compatibility:
   reported the first 365-day sync failed incomplete; no window was covered.
   Recuerdos-specific egress policies have since been removed at the owner's
   request, and the owner has not yet reported a retry result.
+
+## 13. openGym — the training plane (ADR 0022)
+
+The house training plane is
+[openGym](https://github.com/DuarteSantos8/openGym) (AGPL-3.0, self-hosted),
+deployed as a sidecar on the homelab k8s cluster (`apps/home/opengym` +
+`charts/opengym` in `argocd-apps-k8s`, pinned `1.4.7` by tag+digest,
+LAN-only at `https://opengym.juancasa.party`, `./data` on a Velero-backed
+PVC). openGym wins the training UI; Recuerdos stays the household brain and
+the hub.
+
+Boundary rules added (same spirit as §1):
+
+- **Service, not library.** No openGym code is vendored into Recuerdos; the
+  AGPL boundary stays clean and the Gym Visual media licence (openGym
+  self-host only) is untouched.
+- **Speediance→openGym** runs through `speediance-cli opengym-export`
+  (read-only — the M13 invariant holds; it ships in both CLI builds): the
+  full history becomes openGym's generic CSV import dialect — one row per
+  logged set, summary rows for totals-only sessions and watch/health
+  records, `speediance:<training_id>` / `speediance:health:<record id>`
+  provenance notes (Recuerdos' dedup key), day-idempotent under openGym's
+  `mergeImport`. The exercise map (`internal/opengym/exercise-map.json`,
+  embedded; `--map` overrides) is AI-curated against the live openGym
+  catalogue — the catalogue is the source of truth; unmapped names import as
+  custom exercises, nothing drops. Cadence: one import click; the headless
+  writer (scoped token) is deferred.
+- **openGym→Recuerdos** will run through signed webhooks
+  (`workout.finished`, `workout.pr`, `weighin.logged`; HMAC-SHA256 + stable
+  delivery ids → the receiver's idempotency key). The receiver is the next
+  slice; until it exists, openGym events stop at openGym.
+- **The AI Coach runs on pyroclast** (any OpenAI-compatible endpoint, keyless
+  on the LAN) — ADR 0019's deferred k8s→desktop reachability becomes an
+  operator rebind step (`PYROCLAST_BIND=0.0.0.0 PYROCLAST_ALLOW_LAN=1`) plus
+  the endpoint in openGym's admin card (ADR 0022 D5).
+
+First export (2026-12-29, live GM2/EU cloud): 576 rows — 37 resolved
+sessions (18 program, 17 course, 2 free) + 35 watch/cardio summary rows, 73
+of 99 exercises mapped; 4 old-era ids the cloud no longer serves in any
+namespace are reported, not dropped. Pending the owner's one-time import
+click. Live-cloud facts: EU region is load-bearing (the CLI default `Global`
+hits the wrong cluster); GM2 session reads work at `device_type=1`; session
+tokens live ≲3 days (the in-cluster M13 token expired — the owner's PWA
+reconnect re-arms manual sync).
