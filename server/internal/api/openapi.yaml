@@ -1508,11 +1508,13 @@ components:
     AiAskParams:
       type: object
       additionalProperties: false
-      description: Bounded, typed arguments for intents that need them (workout_detail needs session_id; exercise_progression needs exercise; plan_request optionally takes plan_id). Validated and bounded by the router; a principal/scope never appears here.
+      description: Bounded, typed arguments for intents that need them (workout_detail needs session_id; exercise_progression needs exercise; plan_request optionally takes plan_id; training_health_review takes kind — a v1 registry metric, default weight — and side_by_side for the ADR 0020 bundle). Validated and bounded by the router; a principal/scope never appears here.
       properties:
         session_id: { type: string, maxLength: 64 }
         exercise: { type: string, maxLength: 200 }
         plan_id: { type: string, maxLength: 64 }
+        kind: { type: string, maxLength: 64 }
+        side_by_side: { type: boolean }
     AiAskResponse:
       type: object
       required: [intent, answer, provider, citations, generated_at]

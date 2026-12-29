@@ -219,11 +219,12 @@ func run() error {
 		logger.Warn("DATA_DIR unset: OkOK cloud credentials kept in memory only")
 	}
 	healthCloudSvc := health.NewCloudService(db, healthSecrets, healthIngest)
+	healthReads := health.NewReadService(db)
 	healthHandler := &health.Handler{
 		Service:      healthIngest,
 		Authenticate: healthDeviceSvc.Authenticate,
 		Devices:      healthDeviceSvc,
-		Reads:        health.NewReadService(db),
+		Reads:        healthReads,
 		Cloud:        healthCloudSvc,
 		Identity:     idSvc,
 	}
@@ -251,7 +252,9 @@ func run() error {
 	if trainingSvc != nil {
 		trainingTools = &training.ToolRegistry{Service: trainingSvc}
 	}
-	aiSvc, err := ai.NewService(cfg.AI, trainingTools, &ai.InsightStore{DB: db}, logger)
+	aiSvc, err := ai.NewService(cfg.AI, trainingTools,
+		&health.ToolRegistry{Reads: healthReads},
+		&ai.InsightStore{DB: db}, logger)
 	if err != nil {
 		return err
 	}

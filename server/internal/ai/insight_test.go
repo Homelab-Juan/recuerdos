@@ -32,7 +32,7 @@ func assertAuditCount(t *testing.T, w *aiWorld, eventType string, want int) {
 
 func TestInsightSaveListDelete(t *testing.T) {
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, DefaultConfig())
+	w := newAIWorld(t, stub, nil, DefaultConfig())
 	seedStub(w, stub)
 	ctx := context.Background()
 
@@ -83,7 +83,7 @@ func TestInsightSaveListDelete(t *testing.T) {
 
 func TestInsightStaleOnSyncChange(t *testing.T) {
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, DefaultConfig())
+	w := newAIWorld(t, stub, nil, DefaultConfig())
 	seedStub(w, stub)
 	ctx := context.Background()
 	if _, err := w.svc.Ask(ctx, tp(w.alice), AskInput{Question: "weekly summary", Save: true}); err != nil {
@@ -109,7 +109,7 @@ func TestInsightStaleOnSyncChange(t *testing.T) {
 
 func TestInsightStaleOnDerivationChange(t *testing.T) {
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, DefaultConfig())
+	w := newAIWorld(t, stub, nil, DefaultConfig())
 	seedStub(w, stub)
 	ctx := context.Background()
 	if _, err := w.svc.Ask(ctx, tp(w.alice), AskInput{Question: "weekly summary", Save: true}); err != nil {
@@ -127,7 +127,7 @@ func TestInsightStaleOnDerivationChange(t *testing.T) {
 
 func TestInsightVisibilityIsolation(t *testing.T) {
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, DefaultConfig())
+	w := newAIWorld(t, stub, nil, DefaultConfig())
 	seedStub(w, stub)
 	ctx := context.Background()
 	resp, err := w.svc.Ask(ctx, tp(w.alice), AskInput{Question: "weekly summary", Save: true})
@@ -160,5 +160,45 @@ func TestInsightSaveWithoutStoreDegrades(t *testing.T) {
 	}
 	if resp.Answer == "" {
 		t.Error("the answer must survive a missing store")
+	}
+}
+
+func TestInsightStaleOnHealthSnapshotChange(t *testing.T) {
+	hStub := newHealthStubProvider()
+	w := newAIWorld(t, newStubProvider(), hStub, DefaultConfig())
+	// Key the stub's per-principal data/meta to the real session
+	// principals (the world's UUIDs), like seedStub does for training.
+	hStub.metaByUser[w.alice.UserID] = hStub.metaByUser["user-alice"]
+	hStub.metaByUser[w.bob.UserID] = hStub.metaByUser["user-bob"]
+	hStub.byUser[w.alice.UserID] = hStub.byUser["user-alice"]
+	ctx := context.Background()
+	resp, err := w.svc.Ask(ctx, tp(w.alice), AskInput{
+		Question: "weight trend", Hint: "training_health_review", Save: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.InsightID == "" {
+		t.Fatal("insight id missing")
+	}
+	insights, err := w.svc.ListInsights(ctx, tp(w.alice))
+	if err != nil || len(insights) != 1 {
+		t.Fatalf("insights = %d err %v", len(insights), err)
+	}
+	if insights[0].Stale {
+		t.Fatal("fresh health insight should not be stale")
+	}
+	if len(insights[0].Citations) == 0 || insights[0].Citations[0].Tool != "health_period_summary" {
+		t.Errorf("citations = %+v", insights[0].Citations)
+	}
+	// A health snapshot change (new points ingested) invalidates the
+	// quoted numbers through the generalized snapshot fields.
+	hStub.metaByUser[w.alice.UserID]["point_count"] = 99
+	insights, err = w.svc.ListInsights(ctx, tp(w.alice))
+	if err != nil || len(insights) != 1 {
+		t.Fatalf("insights = %d err %v", len(insights), err)
+	}
+	if !insights[0].Stale || insights[0].StaleReason != "sync_or_derivation_changed" {
+		t.Fatalf("insight = %+v, want stale labelled", insights[0])
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"recuerdos/internal/health"
 )
 
 // Intent is one closed-enum catalogue entry (AI_PERSONAL_TRAINER_ARCHITECTURE
@@ -38,12 +40,22 @@ type AskParams struct {
 	SessionID string `json:"session_id,omitempty"`
 	Exercise  string `json:"exercise,omitempty"`
 	PlanID    string `json:"plan_id,omitempty"`
+	// Kind selects the Health metric for training_health_review
+	// (validated against the v1 registry; defaults to weight, the
+	// canonical v1 health kind — ADR 0013 D5).
+	Kind string `json:"kind,omitempty"`
+	// SideBySide requests the ADR 0020 Training + Health bundle
+	// instead of the health-only tool set.
+	SideBySide bool `json:"side_by_side,omitempty"`
 }
 
-// ToolCall is one bounded tool invocation the router selected.
+// ToolCall is one bounded tool invocation the router selected. Domain
+// routes execution to the right registry ("training" default, "health",
+// or "ai" for the cross-domain bundle).
 type ToolCall struct {
-	Name string          `json:"name"`
-	Args json.RawMessage `json:"args"`
+	Name   string          `json:"name"`
+	Args   json.RawMessage `json:"args"`
+	Domain string          `json:"domain,omitempty"`
 }
 
 // RoutePlan is the deterministic routing decision: one intent, its
@@ -64,18 +76,22 @@ const (
 	weeklyReviewListLimit = 20
 )
 
-// keywordRoutes is the 2b heuristic — deterministic and honest about its
-// crudeness; an explicit intent hint is the precise path and wins.
-// Most-specific first.
+// keywordRoutes is the 2b/3 heuristic — deterministic and honest about
+// its crudeness; an explicit intent hint is the precise path and wins.
+// Most-specific first. The side-by-side phrases select the ADR 0020
+// bundle; bare health words select the health-only tool set.
 var keywordRoutes = []struct {
-	intent   Intent
-	keywords []string
+	intent     Intent
+	sideBySide bool
+	keywords   []string
 }{
-	{IntentExerciseProgression, []string{"progression", "personal record", "pr ", "best set", "heaviest", "top set"}},
-	{IntentWorkoutDetail, []string{"this workout", "that workout", "this session", "that session", "workout details", "session details"}},
-	{IntentPlanRequest, []string{"my plan", "my plans", "workout plan", "training plan", "routine", "template"}},
-	{IntentWeeklyReview, []string{"weekly review", "week review", "how was my week", "this week", "last week", "streak", "trained days"}},
-	{IntentTrainingSummary, []string{"workout", "training", "weekly", "week", "summary", "summarize", "summarise", "volume", "sessions", "consistency", "frequency", "recap"}},
+	{IntentTrainingHealthReview, true, []string{"training and health", "both training", "side by side", "training plus health", "training and weight"}},
+	{IntentExerciseProgression, false, []string{"progression", "personal record", "pr ", "best set", "heaviest", "top set"}},
+	{IntentWorkoutDetail, false, []string{"this workout", "that workout", "this session", "that session", "workout details", "session details"}},
+	{IntentPlanRequest, false, []string{"my plan", "my plans", "workout plan", "training plan", "routine", "template"}},
+	{IntentWeeklyReview, false, []string{"weekly review", "week review", "how was my week", "this week", "last week", "streak", "trained days"}},
+	{IntentTrainingHealthReview, false, []string{"weight", "body composition", "body fat", "impedance", "scale reading", "health trend", "metabolic"}},
+	{IntentTrainingSummary, false, []string{"workout", "training", "weekly", "week", "summary", "summarize", "summarise", "volume", "sessions", "consistency", "frequency", "recap"}},
 }
 
 // Route maps a question (plus an optional hint and bounded params) to a
@@ -96,6 +112,9 @@ func Route(question, hint string, params AskParams) RoutePlan {
 	for _, r := range keywordRoutes {
 		for _, kw := range r.keywords {
 			if strings.Contains(q, kw) {
+				if r.sideBySide {
+					params.SideBySide = true
+				}
 				return buildPlan(r.intent, params)
 			}
 		}
@@ -161,12 +180,49 @@ func buildPlan(intent Intent, params AskParams) RoutePlan {
 		}
 		return RoutePlan{Intent: intent, Tools: tools, Scopes: []ScopeLabel{ScopeTrainingSummary}}
 	case IntentTrainingHealthReview:
-		return unsupportedPlan("training_health_review (the Training + Health side-by-side) lands with Slice 3")
+		// Health-only by default: the period summary plus one kind's
+		// trend. SideBySide (explicit param or the bundle keyword
+		// phrases) selects the ADR 0020 cross-domain bundle instead.
+		kind := strings.TrimSpace(params.Kind)
+		if kind == "" {
+			kind = health.KindWeight
+		}
+		if _, ok := health.LookupMetric(kind); !ok {
+			return unsupportedPlan(fmt.Sprintf("kind %q is not a v1 registry metric", kind))
+		}
+		if params.SideBySide {
+			return RoutePlan{
+				Intent: intent,
+				Tools: []ToolCall{{
+					Name:   "compare_training_health_periods",
+					Args:   toolArgs(bundleArgs{Kind: kind}),
+					Domain: "ai",
+				}},
+				Scopes: []ScopeLabel{ScopeTrainingSummary, ScopeHealthTrend},
+			}
+		}
+		return RoutePlan{
+			Intent: intent,
+			Tools: []ToolCall{
+				{Name: "health_period_summary", Args: json.RawMessage("{}"), Domain: "health"},
+				{Name: "health_trend", Args: toolArgs(healthTrendArgs{Kind: kind, Limit: 100}), Domain: "health"},
+			},
+			Scopes: []ScopeLabel{ScopeHealthTrend},
+		}
 	case IntentFinanceSummary, IntentFinanceForecast:
 		return unsupportedPlan("finance tools land with a later slice — the foundation covers training today")
 	default:
 		return unsupportedPlan(fmt.Sprintf("unknown intent %q", intent))
 	}
+}
+
+type bundleArgs struct {
+	Kind string `json:"kind,omitempty"`
+}
+
+type healthTrendArgs struct {
+	Kind  string `json:"kind"`
+	Limit int    `json:"limit"`
 }
 
 func toolArgs(v any) json.RawMessage {

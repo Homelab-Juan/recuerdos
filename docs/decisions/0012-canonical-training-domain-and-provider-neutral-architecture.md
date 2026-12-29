@@ -42,7 +42,7 @@ is implemented in the pinned fork, while the GM2/session-slot gates remain unres
 Companion
 ADRs: [ADR 0019](0019-ai-foundation-and-provider-classes.md) (U-20 split;
 **Accepted 2026-12-28**) and Proposed
-[ADR 0020](0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
+[ADR 0020](0020-cross-domain-training-health-side-by-side-analysis.md)
 (U-54 side-by-side bundles).
 
 Normative companions: [SECURITY_AND_PRIVACY.md](../../SECURITY_AND_PRIVACY.md)

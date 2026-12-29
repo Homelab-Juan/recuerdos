@@ -8,6 +8,12 @@ type ScopeLabel string
 const (
 	ScopeTrainingSummary ScopeLabel = "T-summary"
 	ScopeTrainingDetail  ScopeLabel = "T-detail"
+	ScopeHealthTrend     ScopeLabel = "H1-trend"
+	ScopeHealthDetail    ScopeLabel = "H2-detail"
+	// ScopeHealthProfile (H3: profile-snapshot fields + raw impedance
+	// inputs) is excluded from external egress by default even under
+	// H1/H2 (U-53); local classes carry it with no extra consent.
+	ScopeHealthProfile ScopeLabel = "H3-profile"
 )
 
 // ProviderClass identifies where inference runs (AI_ARCHITECTURE §2).

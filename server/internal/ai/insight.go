@@ -193,14 +193,28 @@ func scopeLabelStrings(scopes []ScopeLabel) []string {
 }
 
 // snapshotFields extracts the sync-state fields an insight's quoted
-// numbers depend on (covered windows + snapshot time + state + versions):
-// a change in any of them invalidates the insight on read.
+// numbers depend on. Training (covered windows, sync time/state),
+// Health (§5.2 ingestion snapshot, covered range, counts, gaps,
+// truncation) and bundle (per-domain contract/derivation versions)
+// keys are all collected when present; a change in any of them
+// invalidates the insight on read.
 func snapshotFields(meta map[string]any) map[string]any {
 	out := map[string]any{}
 	if meta == nil {
 		return out
 	}
-	for _, key := range []string{"covered_windows", "last_sync_at", "sync_state", "derivation_version", "contract_version"} {
+	for _, key := range []string{
+		// training
+		"covered_windows", "last_sync_at", "sync_state",
+		// health
+		"ingestion_snapshot_at", "covered_range", "point_count",
+		"distinct_day_count", "excluded_null_utc_points", "truncated",
+		// bundle (ADR 0020)
+		"training_contract_version", "training_derivation_version",
+		"health_contract_version", "health_derivation_version",
+		// shared
+		"derivation_version", "contract_version",
+	} {
 		if v, ok := meta[key]; ok {
 			out[key] = v
 		}

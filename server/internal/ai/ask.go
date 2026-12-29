@@ -3,12 +3,14 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
 	"time"
 
+	"recuerdos/internal/health"
 	"recuerdos/internal/training"
 )
 
@@ -47,27 +49,32 @@ type AskInput struct {
 // ephemeral answers are not insights.
 type Service struct {
 	cfg      Config
-	homelab  *HomelabProvider // nil when unconfigured
-	training ToolProvider     // nil when training is unavailable
-	insights *InsightStore    // nil when no store is wired
+	homelab  *HomelabProvider   // nil when unconfigured
+	training ToolProvider       // nil when training is unavailable
+	health   HealthToolProvider // nil when health is unavailable (Slice 3)
+	insights *InsightStore      // nil when no store is wired
 	logger   *slog.Logger
 	now      func() time.Time
 }
 
 // NewService builds the orchestrator. A configured BaseURL that fails
 // validation errors (fail-closed startup); an empty BaseURL yields the
-// deterministic-only service. trainingProvider and insightStore may be
-// nil (the ask then answers honestly that the capability is unavailable).
-func NewService(cfg Config, trainingProvider ToolProvider, insightStore *InsightStore, logger *slog.Logger) (*Service, error) {
+// deterministic-only service. trainingProvider, healthProvider and
+// insightStore may be nil (the ask then answers honestly that the
+// capability is unavailable).
+func NewService(cfg Config, trainingProvider ToolProvider, healthProvider HealthToolProvider, insightStore *InsightStore, logger *slog.Logger) (*Service, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	// A typed-nil registry (e.g. a nil *training.ToolRegistry passed as a
-	// ToolProvider) is not a nil interface; normalise it so the honest
-	// "training tools unavailable" path works in every wiring mode
-	// (Slice 2a review H1).
+	// A typed-nil registry (e.g. a nil *training.ToolRegistry passed as
+	// a ToolProvider) is not a nil interface; normalise both domain
+	// providers so the honest "tools unavailable" paths work in every
+	// wiring mode (Slice 2a review H1).
 	if v := reflect.ValueOf(trainingProvider); v.Kind() == reflect.Pointer && v.IsNil() {
 		trainingProvider = nil
+	}
+	if v := reflect.ValueOf(healthProvider); v.Kind() == reflect.Pointer && v.IsNil() {
+		healthProvider = nil
 	}
 	var hp *HomelabProvider
 	if strings.TrimSpace(cfg.BaseURL) != "" {
@@ -81,6 +88,7 @@ func NewService(cfg Config, trainingProvider ToolProvider, insightStore *Insight
 		cfg:      cfg,
 		homelab:  hp,
 		training: trainingProvider,
+		health:   healthProvider,
 		insights: insightStore,
 		logger:   logger,
 		now:      time.Now,
@@ -160,10 +168,14 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 	citations := make([]Citation, 0, len(plan.Tools))
 	var entityIDs []string
 	for _, call := range plan.Tools {
-		raw, err := s.training.Execute(ctx, p, call.Name, call.Args)
+		raw, err := s.executeToolCall(ctx, p, call)
 		if err != nil {
 			s.logger.Warn("ai tool error", "intent", string(plan.Intent), "tool", call.Name, "error", err)
-			info := ProviderInfo{Class: string(ClassDeterministic), Degraded: true, Reason: "tool_error"}
+			reason := "tool_error"
+			if errors.Is(err, errHealthUnavailable) {
+				reason = "health_tools_unavailable"
+			}
+			info := ProviderInfo{Class: string(ClassDeterministic), Degraded: true, Reason: reason}
 			s.audit(plan, info, "", 0, time.Since(start))
 			return AskResponse{
 				Intent:      plan.Intent,
@@ -338,6 +350,28 @@ func (s *Service) baselineProviderInfo() ProviderInfo {
 	return info
 }
 
+// errHealthUnavailable labels the health-domain gap (no registry
+// wired) distinctly from a tool failure.
+var errHealthUnavailable = errors.New("ai: health tools unavailable")
+
+// executeToolCall dispatches one router-selected tool call to its
+// domain registry. The principal derives from the session in both
+// domains; a model- or user-supplied identity never reaches a tool.
+func (s *Service) executeToolCall(ctx context.Context, p training.Principal, call ToolCall) (any, error) {
+	ph := health.Principal{UserID: p.UserID, HouseholdID: p.HouseholdID}
+	switch call.Domain {
+	case "health":
+		if s.health == nil {
+			return nil, errHealthUnavailable
+		}
+		return s.health.Execute(ctx, ph, call.Name, call.Args)
+	case "ai":
+		return s.compareTrainingHealthPeriods(ctx, p, ph, call.Args)
+	default:
+		return s.training.Execute(ctx, p, call.Name, call.Args)
+	}
+}
+
 // ListInsights returns the requester's own saved insights, newest first,
 // bounded. Each insight is labelled stale when its recorded sync
 // snapshot or scope digest no longer matches the requester's current
@@ -366,15 +400,15 @@ func (s *Service) ListInsights(ctx context.Context, p training.Principal) ([]AiI
 		if json.Unmarshal([]byte(rec.SourceRefs), &refs) == nil && len(refs.Citations) > 0 {
 			ins.Citations = refs.Citations
 		}
-		if len(ins.Citations) > 0 && s.training != nil {
-			// Replay the FIRST recorded call (bounded, arg-faithful) to
-			// recompute the current snapshot; a tool error labels rather
-			// than guesses.
-			args := json.RawMessage("{}")
+		if len(ins.Citations) > 0 && (s.training != nil || s.health != nil) {
+			// Replay the FIRST recorded call (bounded, arg- and
+			// domain-faithful) to recompute the current snapshot; a
+			// tool error labels rather than guesses.
+			call := ToolCall{Name: ins.Citations[0].Tool, Args: json.RawMessage("{}")}
 			if len(refs.Calls) > 0 {
-				args = refs.Calls[0].Args
+				call = refs.Calls[0]
 			}
-			if raw, err := s.training.Execute(ctx, p, ins.Citations[0].Tool, args); err == nil {
+			if raw, err := s.executeToolCall(ctx, p, call); err == nil {
 				current := snapshotFields(splitToolResult(ins.Citations[0].Tool, raw).Meta)
 				var scopes []ScopeLabel
 				_ = json.Unmarshal([]byte(rec.ScopeLabels), &scopes)

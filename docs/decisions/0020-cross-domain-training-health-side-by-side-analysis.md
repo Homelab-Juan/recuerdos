@@ -1,10 +1,41 @@
-# ADR 0020 — Proposed: independent Training + Health side-by-side analysis bundles (U-54 amendment)
+# ADR 0020 — Independent Training + Health side-by-side analysis bundles (U-54 amendment)
 
 ## Status
 
-**Proposed — not Accepted.** This ADR proposes an amendment to decision U-54 for owner
-decision; it authorizes no code, tool, endpoint or UI. Cross-domain AI analysis is
-**not implemented**.
+**Accepted (owner-directed, 2026-12-29).** The owner's "complete all slices"
+directive authorized the cross-domain bundle; **U-54 is resolved by this
+acceptance**. Slice 3 implements it (`compare_training_health_periods` over
+the training + health tool registries): independent blocks with their own
+metrics, provenance and completeness metadata, date-range alignment only —
+no merged metric, no pooled context, no causal claim; an unavailable domain
+is omitted-and-labelled, never filled.
+
+## Slice 3 record (2026-12-29)
+
+- **Health tool registry** (`server/internal/health/ai_tools.go`): five
+  read-only tools (list_health_measurements, get_health_measurement,
+  health_trend, health_period_summary, compare_health_periods) over the
+  owner-scoped ReadService, each carrying the §5.2 health completeness
+  envelope (ingestion snapshot, covered range, point/distinct-day counts,
+  gap/truncation labels, comparability bucket + calculator provenance,
+  timezone basis, derivation/contract versions, incomplete_reasons).
+  Single bucket per range: a bucket change inside a range refuses with a
+  labelled reason; empty ranges are insufficient_data, never filled.
+- **AI bundle** (`server/internal/ai/bundle.go`):
+  `compare_training_health_periods` composes the training weekly summary
+  + the health period summary/trend into independent, per-domain-enveloped
+  blocks aligned by date ranges only; unavailable domains are
+  omitted-and-labelled.
+- **Router**: `training_health_review` serves the health-only tool set by
+  default (kind validated against the v1 registry, default weight) and the
+  bundle on `side_by_side` or the bundle keyword phrases.
+- **Scopes**: H1-trend/H2-detail/H3-profile recorded; H3 stays excluded
+  from external egress by default (U-53, Open for external egress only).
+- **Tests**: health registry allowlist/envelope/trend-buckets/period-summary/
+  compare-ranges/bucket-change-refusal/two-principals over a real
+  ingest-built world; AI health happy path, bundle composition,
+  health-unavailable degradation, two-principal health privacy, and
+  health-snapshot insight invalidation.
 
 Origin: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](../AI_PERSONAL_TRAINER_ARCHITECTURE.md)
 §§4, 9.3 and the decision review following commit `4b06baaa`.

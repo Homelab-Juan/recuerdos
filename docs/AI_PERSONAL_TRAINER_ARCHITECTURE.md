@@ -447,7 +447,13 @@ intents + labelled staged refusals), the consent gate (local classes
 allow, external fail-closed), `AiInsight` persistence (migration
 `00013`, save-on-ask, requester-only visibility, snapshot/digest
 invalidation labelling) and the response validator (numeric traceability
-with one bounded repair retry, then labelled). Slice 3 follows.
+with one bounded repair retry, then labelled). Slice 3 was implemented
+the same day under Accepted ADR 0020: the health tool registry (five
+read-only tools over the owner-scoped ReadService with the §5.2 health
+completeness envelope), the `compare_training_health_periods`
+side-by-side bundle (independent per-domain blocks, date alignment
+only), the `training_health_review` intent, and H1/H2/H3 scope labels;
+U-54 is resolved. Slice 4 (versioned AI plans) follows.
 
 ---
 
@@ -484,7 +490,7 @@ D5′ (U-29 Option B′; implementation accepted via
 [ADR 0021](decisions/0021-speediance-cloud-history-and-confirmed-plan-publishing.md), M13),
 [ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md) (U-20 split;
 **Accepted 2026-12-28**) and Proposed
-[ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
+[ADR 0020](decisions/0020-cross-domain-training-health-side-by-side-analysis.md)
 (U-54 side-by-side bundles), with consequential updates in `AI_ARCHITECTURE.md`,
 `DECISIONS.md`, `SPECIFICATION_REVIEW.md`, `ROADMAP.md` and `INTEGRATIONS.md`.
 U-29 real-account gates, U-20 (external provider), U-54, GM2 checks and

@@ -107,15 +107,64 @@ func TestRoutePlanRequest(t *testing.T) {
 }
 
 func TestRouteStagedIntentsRefuseWithLabels(t *testing.T) {
-	plan := Route("x", "training_health_review", AskParams{})
-	if plan.Intent != IntentUnsupported || !strings.Contains(plan.Reason, "Slice 3") {
-		t.Fatalf("health review should refuse with its slice label: %+v", plan)
-	}
 	for _, hint := range []string{"finance_summary", "finance_forecast"} {
 		plan := Route("x", hint, AskParams{})
 		if plan.Intent != IntentUnsupported || !strings.Contains(plan.Reason, "later slice") {
 			t.Fatalf("%s should refuse with a later-slice label: %+v", hint, plan)
 		}
+	}
+}
+
+func TestRouteTrainingHealthReview(t *testing.T) {
+	// Health-only default: the period summary plus one kind's trend.
+	plan := Route("x", "training_health_review", AskParams{})
+	if plan.Intent != IntentTrainingHealthReview {
+		t.Fatalf("intent = %q", plan.Intent)
+	}
+	if len(plan.Tools) != 2 || plan.Tools[0].Name != "health_period_summary" || plan.Tools[1].Name != "health_trend" {
+		t.Fatalf("tools = %+v", plan.Tools)
+	}
+	if plan.Tools[0].Domain != "health" || plan.Tools[1].Domain != "health" {
+		t.Fatalf("domains = %q/%q", plan.Tools[0].Domain, plan.Tools[1].Domain)
+	}
+	args := toolArgMap(t, plan.Tools[1].Args)
+	if args["kind"] != "weight" || args["limit"] != float64(100) {
+		t.Errorf("trend args = %v, want the bounded weight default", args)
+	}
+	if len(plan.Scopes) != 1 || plan.Scopes[0] != ScopeHealthTrend {
+		t.Errorf("scopes = %v", plan.Scopes)
+	}
+	// An explicit kind is validated against the v1 registry.
+	plan = Route("x", "training_health_review", AskParams{Kind: "body_fat_percent"})
+	args = toolArgMap(t, plan.Tools[1].Args)
+	if args["kind"] != "body_fat_percent" {
+		t.Errorf("kind arg = %v", args["kind"])
+	}
+	plan = Route("x", "training_health_review", AskParams{Kind: "hair_color"})
+	if plan.Intent != IntentUnsupported || !strings.Contains(plan.Reason, "hair_color") {
+		t.Fatalf("unknown kind should refuse: %+v", plan)
+	}
+	// SideBySide selects the ADR 0020 bundle.
+	plan = Route("x", "training_health_review", AskParams{SideBySide: true})
+	if len(plan.Tools) != 1 || plan.Tools[0].Name != "compare_training_health_periods" || plan.Tools[0].Domain != "ai" {
+		t.Fatalf("bundle plan = %+v", plan.Tools)
+	}
+	if len(plan.Scopes) != 2 {
+		t.Errorf("bundle scopes = %v, want the union", plan.Scopes)
+	}
+}
+
+func TestRouteSideBySideKeywords(t *testing.T) {
+	// The bundle phrases select the cross-domain bundle…
+	plan := Route("compare my training and health this month", "", AskParams{})
+	if plan.Intent != IntentTrainingHealthReview || len(plan.Tools) != 1 ||
+		plan.Tools[0].Name != "compare_training_health_periods" || plan.Tools[0].Domain != "ai" {
+		t.Fatalf("bundle routing = %+v", plan)
+	}
+	// …while bare health words select the health-only tool set.
+	plan = Route("how is my weight trending", "", AskParams{})
+	if plan.Intent != IntentTrainingHealthReview || plan.Tools[0].Name != "health_period_summary" {
+		t.Fatalf("health routing = %+v", plan)
 	}
 }
 

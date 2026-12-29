@@ -48,7 +48,7 @@ func aiPrincipalFromAuth(a identity.Authenticated) *identity.Principal {
 	}
 }
 
-func newAIWorld(t *testing.T, provider ToolProvider, cfg Config) *aiWorld {
+func newAIWorld(t *testing.T, provider ToolProvider, healthProvider HealthToolProvider, cfg Config) *aiWorld {
 	t.Helper()
 	ctx := context.Background()
 	db, err := platform.OpenSQLite(":memory:")
@@ -81,7 +81,7 @@ func newAIWorld(t *testing.T, provider ToolProvider, cfg Config) *aiWorld {
 		t.Fatalf("bob login: %v", err)
 	}
 	store := &InsightStore{DB: db}
-	svc, err := NewService(cfg, provider, store, nil)
+	svc, err := NewService(cfg, provider, healthProvider, store, nil)
 	if err != nil {
 		t.Fatalf("ai service: %v", err)
 	}
@@ -148,7 +148,7 @@ func decodeMap(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 
 func TestAIHTTPAuthEnforcement(t *testing.T) {
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, DefaultConfig())
+	w := newAIWorld(t, stub, nil, DefaultConfig())
 
 	if rec := httpDo(t, w.handler, "GET", "/api/v1/ai/status", "", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated status: %d %s", rec.Code, rec.Body)
@@ -182,7 +182,7 @@ func TestAIHTTPAskHappyPath(t *testing.T) {
 	srv := httptest.NewServer(fe)
 	defer srv.Close()
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, testProviderCfg(t, srv))
+	w := newAIWorld(t, stub, nil, testProviderCfg(t, srv))
 	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aiAliceLogin, aiAlicePW)
 
 	rec := httpDo(t, w.handler, "POST", "/api/v1/ai/ask",
@@ -235,7 +235,7 @@ func TestAIHTTPAskHappyPath(t *testing.T) {
 
 func TestAIHTTPHintRoutesToIntent(t *testing.T) {
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, DefaultConfig()) // deterministic world: data lands in the answer
+	w := newAIWorld(t, stub, nil, DefaultConfig()) // deterministic world: data lands in the answer
 	stub.byUser[w.alice.UserID] = testWeeklyData()
 	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aiAliceLogin, aiAlicePW)
 
@@ -265,7 +265,7 @@ func TestAIHTTPHintRoutesToIntent(t *testing.T) {
 
 func TestAIHTTPTwoPrincipals(t *testing.T) {
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, DefaultConfig())
+	w := newAIWorld(t, stub, nil, DefaultConfig())
 	// Key the stub's per-principal data to the real session principals.
 	stub.byUser[w.alice.UserID] = testWeeklyData()
 	stub.byUser[w.bob.UserID] = map[string]any{}
@@ -307,7 +307,7 @@ func TestAIHTTPTwoPrincipals(t *testing.T) {
 
 func TestAIHTTPInsightsLifecycle(t *testing.T) {
 	stub := newStubProvider()
-	w := newAIWorld(t, stub, DefaultConfig())
+	w := newAIWorld(t, stub, nil, DefaultConfig())
 	seedStub(w, stub)
 	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aiAliceLogin, aiAlicePW)
 	bobCookie, _ := loginCookies(t, w.handler, aiBobLogin, aiBobPW)

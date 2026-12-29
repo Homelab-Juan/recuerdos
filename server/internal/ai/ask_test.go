@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"recuerdos/internal/health"
 	"recuerdos/internal/training"
 )
 
@@ -72,6 +73,68 @@ func (s *stubProvider) callList() []stubCall {
 	return append([]stubCall(nil), s.calls...)
 }
 
+// healthStubProvider stands in for health.ToolRegistry with the same
+// envelope shape and per-principal data/meta (Slice 3 tests).
+type healthStubProvider struct {
+	mu         sync.Mutex
+	calls      []stubCall
+	byUser     map[string]any
+	metaByUser map[string]map[string]any
+	fallback   map[string]any
+	err        error
+}
+
+func newHealthStubProvider() *healthStubProvider {
+	return &healthStubProvider{
+		byUser: map[string]any{
+			"user-alice": map[string]any{"event_count": 3, "points": []any{"76.5", "76.0", "75.5"}},
+			"user-bob":   map[string]any{},
+		},
+		metaByUser: map[string]map[string]any{
+			"user-alice": {
+				"ingestion_snapshot_at": "2026-12-28T12:00:00Z",
+				"point_count":           3, "distinct_day_count": 3,
+				"contract_version": "health-test/1", "derivation_version": 1,
+				"timezone_basis": "UTC",
+			},
+			"user-bob": {
+				"ingestion_snapshot_at": "2026-12-28T12:00:00Z",
+				"point_count":           0, "distinct_day_count": 0,
+				"contract_version": "health-test/1", "derivation_version": 1,
+				"timezone_basis":     "UTC",
+				"incomplete_reasons": []string{"insufficient_data"},
+			},
+		},
+		fallback: map[string]any{"contract_version": "health-test/1"},
+	}
+}
+
+func (s *healthStubProvider) Tools(health.Principal) []health.Tool { return nil }
+
+func (s *healthStubProvider) Execute(_ context.Context, p health.Principal, name string, _ json.RawMessage) (any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, stubCall{UserID: p.UserID, Name: name})
+	if s.err != nil {
+		return nil, s.err
+	}
+	data, ok := s.byUser[p.UserID]
+	if !ok {
+		data = map[string]any{}
+	}
+	meta, ok := s.metaByUser[p.UserID]
+	if !ok {
+		meta = s.fallback
+	}
+	return map[string]any{"data": data, "completeness": meta}, nil
+}
+
+func (s *healthStubProvider) callList() []stubCall {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]stubCall(nil), s.calls...)
+}
+
 func fixedNow() func() time.Time {
 	fixed := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
 	return func() time.Time { return fixed }
@@ -79,7 +142,12 @@ func fixedNow() func() time.Time {
 
 func newTestService(t *testing.T, cfg Config, provider ToolProvider, logger *slog.Logger) *Service {
 	t.Helper()
-	svc, err := NewService(cfg, provider, nil, logger)
+	return newTestServiceHealth(t, cfg, provider, nil, logger)
+}
+
+func newTestServiceHealth(t *testing.T, cfg Config, provider ToolProvider, healthP HealthToolProvider, logger *slog.Logger) *Service {
+	t.Helper()
+	svc, err := NewService(cfg, provider, healthP, nil, logger)
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
@@ -463,5 +531,110 @@ func TestAskValidatorLabelsAfterRetry(t *testing.T) {
 	}
 	if fe.chatCalls != 2 {
 		t.Errorf("chat calls = %d", fe.chatCalls)
+	}
+}
+
+func TestAskHealthHappyPath(t *testing.T) {
+	trStub := newStubProvider()
+	hStub := newHealthStubProvider()
+	svc := newTestServiceHealth(t, DefaultConfig(), trStub, hStub, nil)
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "how is my weight trending"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Intent != IntentTrainingHealthReview {
+		t.Fatalf("intent = %q", resp.Intent)
+	}
+	// Both health tools ran, principal-bound.
+	calls := hStub.callList()
+	if len(calls) != 2 || calls[0].Name != "health_period_summary" || calls[1].Name != "health_trend" {
+		t.Fatalf("health calls = %v", calls)
+	}
+	if calls[0].UserID != "user-alice" {
+		t.Errorf("call principal = %q", calls[0].UserID)
+	}
+	// Server-attached citations for both tools + the health envelope.
+	if len(resp.Citations) != 2 || resp.Citations[0].Tool != "health_period_summary" ||
+		resp.Citations[1].Tool != "health_trend" {
+		t.Fatalf("citations = %+v", resp.Citations)
+	}
+	if resp.Completeness == nil || resp.Completeness["point_count"] != 3 {
+		t.Errorf("completeness = %v", resp.Completeness)
+	}
+	// The training registry was not touched by a health-only ask.
+	if len(trStub.callList()) != 0 {
+		t.Errorf("training calls = %v", trStub.callList())
+	}
+}
+
+func TestAskBundleSideBySide(t *testing.T) {
+	trStub := newStubProvider()
+	hStub := newHealthStubProvider()
+	svc := newTestServiceHealth(t, DefaultConfig(), trStub, hStub, nil)
+	resp, err := svc.Ask(context.Background(), testOwner,
+		AskInput{Question: "compare my training and health this month"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Intent != IntentTrainingHealthReview {
+		t.Fatalf("intent = %q", resp.Intent)
+	}
+	// One bundle tool; both domain registries fed it.
+	if len(resp.Citations) != 1 || resp.Citations[0].Tool != "compare_training_health_periods" {
+		t.Fatalf("citations = %+v", resp.Citations)
+	}
+	if len(trStub.callList()) != 1 || trStub.callList()[0].Name != "weekly_summary" {
+		t.Errorf("training calls = %v", trStub.callList())
+	}
+	if len(hStub.callList()) != 2 {
+		t.Errorf("health calls = %v", hStub.callList())
+	}
+	// The deterministic baseline labels the bundle rather than rendering
+	// a merged metric.
+	if !strings.Contains(resp.Answer, "compare_training_health_periods") {
+		t.Errorf("answer = %q", resp.Answer)
+	}
+}
+
+func TestAskHealthUnavailable(t *testing.T) {
+	trStub := newStubProvider()
+	svc := newTestService(t, DefaultConfig(), trStub, nil) // no health registry
+	resp, err := svc.Ask(context.Background(), testOwner,
+		AskInput{Question: "weight trend", Hint: "training_health_review"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Provider.Class != "deterministic" || !resp.Provider.Degraded ||
+		resp.Provider.Reason != "health_tools_unavailable" {
+		t.Errorf("provider = %+v", resp.Provider)
+	}
+}
+
+func TestAskTwoPrincipalsHealth(t *testing.T) {
+	trStub := newStubProvider()
+	hStub := newHealthStubProvider()
+	svc := newTestServiceHealth(t, DefaultConfig(), trStub, hStub, nil)
+	aliceResp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weight trend"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bobResp, err := svc.Ask(context.Background(), testMember, AskInput{Question: "weight trend"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Bob's envelope carries zero of alice's data (hidden ≡ missing
+	// posture: same tool shape, empty content).
+	if aliceResp.Completeness["point_count"] != 3 {
+		t.Errorf("alice point_count = %v", aliceResp.Completeness["point_count"])
+	}
+	if bobResp.Completeness["point_count"] != 0 {
+		t.Errorf("bob point_count = %v", bobResp.Completeness["point_count"])
+	}
+	if len(aliceResp.Citations) != len(bobResp.Citations) {
+		t.Errorf("citation shapes diverge: %d vs %d", len(aliceResp.Citations), len(bobResp.Citations))
+	}
+	bobCalls := hStub.callList()
+	if len(bobCalls) != 4 || bobCalls[2].UserID != "user-bob" || bobCalls[3].UserID != "user-bob" {
+		t.Errorf("bob's tool calls = %v", bobCalls)
 	}
 }

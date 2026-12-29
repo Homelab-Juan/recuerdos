@@ -10,18 +10,21 @@
   bounded repair retry. No new dependency (`server/go.mod` unchanged).
   Slice 2a was live-verified against the owner's pyroclast endpoint
   (capabilities negotiated via `/health`, model auto-resolved via
-  `/v1/models`, cited narration, payload-free audit). Slice 3 (health
-  tools + side-by-side; ADR 0020 + U-54) follows.
+  `/v1/models`, cited narration, payload-free audit). Slice 3
+  implemented (health tool registry + the ADR 0020 side-by-side bundle;
+  U-54 resolved). Slice 4 (versioned AI plans) follows.
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
   instance: the owner's `pyroclast` server) proceeds without an external
-  provider choice; [ADR 0020](docs/decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
-  remains **Proposed** (U-54 side-by-side bundles, gates Slice 3).
+  provider choice; [ADR 0020](docs/decisions/0020-cross-domain-training-health-side-by-side-analysis.md)
+  (**Accepted 2026-12-29** — U-54 resolved; Slice 3 implements the
+  side-by-side bundle).
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
-  External-provider selection (U-20, narrowed), U-53 and U-54 itself remain Open.
+  External-provider selection (U-20, narrowed) and U-53 remain Open;
+  U-54 is resolved by ADR 0020's acceptance.
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   §§7, 10 (AI inherits visibility; never bypasses it),
   [DOMAIN_MODEL.md](DOMAIN_MODEL.md) §5.3 (AiInsight provenance),
@@ -189,8 +192,8 @@ The model receives two kinds of input, both built server-side:
    decision + Kitchen ADR + instance inspection, ROADMAP "Deferred"),
    then its own consent scopes and tools defined under §§1–5 above.
     Cross-domain composites generally remain side-by-side panels only
-    (U-54, §7). **Proposed amendment ([ADR 0020](docs/decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md),
-    not Accepted):** a deterministic Training + Health side-by-side bundle
+    (U-54, §7). **Amendment ([ADR 0020](docs/decisions/0020-cross-domain-training-health-side-by-side-analysis.md),
+    Accepted 2026-12-29; Slice 3 implements it):** a deterministic Training + Health side-by-side bundle
     (`compare_training_health_periods`) with independent metrics, provenance and
     completeness metadata per block plus date-alignment only. Each block remains
     explicitly labelled by domain and scope; unconsented/underivable components are
@@ -247,9 +250,9 @@ from Training) and side-by-side cross-domain bundles, then versioned
 AI workout plans. Finance tools remain available early via the existing
 `finance.Service`. Kitchen AI tools are **not** in this sequence
 (deferred with Kitchen, M10.2.1; §5). Cross-domain questions use
-side-by-side panels only — and, if
-[ADR 0020](docs/decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md)
-is Accepted, independent Training + Health side-by-side bundles with
+side-by-side panels only — and, per
+[ADR 0020](docs/decisions/0020-cross-domain-training-health-side-by-side-analysis.md)
+(Accepted 2026-12-29; Slice 3 implemented), independent Training + Health side-by-side bundles with
 date alignment only — never a merged metric or merged/pooled context
 (U-54, discovery §8.1).
 **Explicitly out of scope for the initial AI implementation:** fine-tuning,

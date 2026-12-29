@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"recuerdos/internal/health"
 	"recuerdos/internal/training"
 )
 
@@ -17,6 +18,21 @@ import (
 type ToolProvider interface {
 	Tools(p training.Principal) []training.Tool
 	Execute(ctx context.Context, p training.Principal, name string, args json.RawMessage) (any, error)
+}
+
+// HealthToolProvider is the Slice-3 seam over the Health tool registry;
+// health.ToolRegistry satisfies it directly (same {data, completeness}
+// envelope and positive-allowlist posture as training).
+type HealthToolProvider interface {
+	Tools(p health.Principal) []health.Tool
+	Execute(ctx context.Context, p health.Principal, name string, args json.RawMessage) (any, error)
+}
+
+// withMeta wraps a tool payload with its completeness envelope — the
+// {data, completeness} shape every domain registry returns; the
+// cross-domain bundle composes its result the same way.
+func withMeta(data any, meta map[string]any) any {
+	return map[string]any{"data": data, "completeness": meta}
 }
 
 // splitToolResult unwraps a registry {data, completeness} envelope into a

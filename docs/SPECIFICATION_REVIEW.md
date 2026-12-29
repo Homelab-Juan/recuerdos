@@ -275,7 +275,7 @@ renumbered once here):
 | U-51 | Payload-archive scope/cap/retention (health analogue of U-34) | Default **none** in v1 Accepted (D7); numbers + purpose proof open | Health schema freeze |
 | U-52 | PWA working-set sizing, trend definitions sign-off (windows/thresholds/gap breaks), chart-eligible metric set, event-note UX timing | D6 posture + detail-only scores Accepted; numbers open | Health UI milestone |
 | U-53 | AI health consent granularity (H1/H2/H3; profile/raw never-egress default) | Defaults proposed (D8); **ADR 0019 clarification (Accepted 2026-12-28):** U-53 applies to external egress and does not block local health tools; granular defaults remain open | Roadmap 9 external health egress |
-| U-54 | Cross-domain Health×Training displays | Separate-panels-only, both-domains-exist gate Accepted in principle; **Proposed amendment ([ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md), not Accepted)** adds independent Training + Health side-by-side bundles (own metrics/provenance/completeness + date alignment only), retaining all metric-mixing and causality prohibitions | Post-v1 cross-domain AI views (U-54 Open) |
+| U-54 | Cross-domain Health×Training displays | Separate-panels-only, both-domains-exist gate Accepted in principle; **amendment ([ADR 0020](decisions/0020-cross-domain-training-health-side-by-side-analysis.md), Accepted 2026-12-29)** adds independent Training + Health side-by-side bundles (own metrics/provenance/completeness + date alignment only), retaining all metric-mixing and causality prohibitions | Resolved by ADR 0020 acceptance (Slice 3 implemented) |
 | U-55 | Health export scope/format (owner-only canonical+provenance; never raw/refs/secrets) | Principle Accepted; rides U-26 | Export endpoint |
 | U-56 | Display-unit preference (kg/lb over canonical) + per-user vs household setting | Open (interacts U-8) | UI milestone |
 | U-57 | Health idempotency-retention confirmation (adopt ADR 0011 D4 indefinite?) + native-queue background-delivery verification detail | Indefinite proposed (D4); device verification open | Governance + offline claims |
@@ -324,7 +324,7 @@ ready to freeze** (event-envelope principles are). **U-51 is closed**
 | U-51 | **Closed — no archive in v1 (decision Accepted)** | — |
 | U-52 | Open (sizing/trends/notes) | I (trend endpoints A) |
 | U-53 | Open, **external-egress only** (narrowed U-20 / Accepted ADR 0019); does not block local health AI tools | I (external egress) |
-| U-54 | Open, post-v1; **Proposed amendment ([ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md), not Accepted)**: deterministic independent Training + Health side-by-side bundle with date alignment only; merged metrics/context and causality still banned | Post-v1 cross-domain AI views (pending owner decision) |
+| U-54 | Resolved by [ADR 0020](decisions/0020-cross-domain-training-health-side-by-side-analysis.md) (**Accepted 2026-12-29**): deterministic independent Training + Health side-by-side bundle with date alignment only; merged metrics/context and causality still banned | Slice 3 implemented (owner-directed) |
 | U-55 | Open, rides U-26 | export API only |
 | U-56 | Open (display unit is display-only in audited app) | I |
 | U-57 | Open (indefinite proposed; + fingerprint canonicalization) | I |
@@ -573,7 +573,7 @@ created**:
 |---|---|---|---|
 | U-29 | [ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md) D5′ (Proposed) | Conditional Option B′ `SpeedianceCLIAdapter` (`acquired_via='speediance_cli'`), per-mapping `0600` secret + isolated CLI token cache, CLI soft-fail uncovered-window safeguard, GM2 V1/V3–V10/V12 + CLI dry run + V2′ software-slot/no-reauth gate, `push` excluded; current v2.2.0 does not meet no-auto-reauth; D5″ (Proposed) specifies that mode as a minimal maintained fork (read-only/no-login), not implemented | **Proposed**; U-29 Open; auth unvalidated |
 | U-20 | [ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md) | Split into local foundation (`DeterministicPlanner` + LAN homelab LLM, no external egress) and still-open external provider selection/costs/training terms; **Accepted 2026-12-28** — ADR 0012/0013 D8 reworded to gate on provider class + principal-derived scope authorization, with U-20 + explicit consent additionally required for external egress | **Accepted**; narrowed U-20 Open |
-| U-54 | [ADR 0020](decisions/0020-proposed-cross-domain-training-health-side-by-side-analysis.md) | Deterministic Training + Health side-by-side bundle with independent metrics/provenance/completeness and date alignment only; both-domains-exist gate and all metric-mixing/causality bans preserved; Kitchen stays withdrawn (U-68) | **Proposed**; U-54 Open |
+| U-54 | [ADR 0020](decisions/0020-cross-domain-training-health-side-by-side-analysis.md) | Deterministic Training + Health side-by-side bundle with independent metrics/provenance/completeness and date alignment only; both-domains-exist gate and all metric-mixing/causality bans preserved; Kitchen stays withdrawn (U-68) | **Proposed**; U-54 Open |
 
 `DECISIONS.md` gained the previously missing ADR 0016 row, corrected ADR 0015's
 implementation status, and recorded the Proposed ADR 0019/0020 rows. `AI_ARCHITECTURE.md`,
@@ -641,6 +641,19 @@ criteria + new gated Milestone 14, U-20 narrowed to external-provider selection
 (still Open), U-53 external-egress only. **No U-item is closed by this
 addendum**; U-20 (narrowed), U-53, U-54 and the GM2 checks keep their Open
 states.
+
+## 3t. Cross-domain addendum (2026-12-29) — ADR 0020 Accepted; Slice 3
+
+The owner's "complete all slices" directive accepted
+[ADR 0020](decisions/0020-cross-domain-training-health-side-by-side-analysis.md)
+(U-54 amendment) and Slice 3 implemented it: the health tool registry
+(five read-only tools over the owner-scoped ReadService, each with the
+§5.2 health completeness envelope), the `compare_training_health_periods`
+side-by-side bundle (independent per-domain blocks, date alignment only,
+unavailable domains omitted-and-labelled), the `training_health_review`
+intent (health-only default + side-by-side bundle selection), and the
+H1/H2/H3 scope labels. **U-54 is resolved by the acceptance**; U-53 stays
+Open for external egress only. No Slice 0–2 code changed.
 
 ## 4. Recommended next milestone
 
