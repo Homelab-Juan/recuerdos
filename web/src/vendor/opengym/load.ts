@@ -59,3 +59,13 @@ export async function weighIns() {
   ]);
   return { ...weighIns, ...bodyweight };
 }
+
+/** The planning stack (ADR 0026 S3d): effective weekday routines, override
+ *  flags, next-training-day, and the per-exercise unit view of targets. */
+export async function dayPlan() {
+  const [dayPlan, exUnit] = await Promise.all([
+    import('./history/day-plan'),
+    import('./ex-unit'),
+  ]);
+  return { ...dayPlan, ...exUnit };
+}

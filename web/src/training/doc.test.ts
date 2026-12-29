@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendRoutineEx,
   appendSet,
   coverageCounts,
   docWorkouts,
@@ -9,6 +10,7 @@ import {
   provenanceOf,
   readySlugs,
   recentWeighIns,
+  renameRoutine,
   rowOf,
   setsDone,
   speedianceIdOf,
@@ -141,5 +143,25 @@ describe('the document facade (ADR 0026 S3)', () => {
     expect(tail.map((e) => e.d)).toEqual(['2026-12-02', '2026-12-03']);
     expect(recentWeighIns(null)).toEqual([]);
     expect(recentWeighIns({})).toEqual([]);
+  });
+
+  it('renameRoutine and appendRoutineEx are immutable and id-addressed', () => {
+    const state: DocState = {
+      routines: [{ id: 'r1', name: 'Push', ex: [{ id: '434', sets: 3, reps: 10 }] }],
+    };
+    const renamed = renameRoutine(state, 'r1', 'Push day');
+    expect(state.routines?.[0].name).toBe('Push'); // the base document is untouched
+    expect(renamed.routines?.[0].name).toBe('Push day');
+    expect(renameRoutine(state, 'nope', 'X').routines?.[0].name).toBe('Push');
+
+    const withEx = appendRoutineEx(renamed, 'r1', { id: '171', sets: 4, reps: 6 });
+    expect(withEx.found).toBe(true);
+    expect(withEx.state.routines?.[0].ex).toHaveLength(2);
+    expect(withEx.state.routines?.[0].ex?.[1]).toEqual({ id: '171', sets: 4, reps: 6 });
+    expect(renamed.routines?.[0].ex).toHaveLength(1); // the input document is untouched
+
+    const missing = appendRoutineEx(renamed, 'nope', { id: '1' });
+    expect(missing.found).toBe(false);
+    expect(missing.state).toBe(renamed); // no clone when nothing matched
   });
 });

@@ -16,6 +16,55 @@ export function asLibState(state: DocState | null | undefined): State {
   return (state ?? {}) as State;
 }
 
+/** A routine slot in the document (their RoutineSlot shape, minimally typed). */
+export interface DocRoutineSlot {
+  id: string;
+  sets?: number;
+  reps?: number;
+  [key: string]: unknown;
+}
+
+export interface DocRoutine {
+  id: string;
+  name: string;
+  emoji?: string | null;
+  ex?: DocRoutineSlot[];
+  [key: string]: unknown;
+}
+
+export function routineOf(state: DocState | null | undefined, id: string): DocRoutine | null {
+  const list = (state?.routines ?? []) as DocRoutine[];
+  return list.find((r) => r.id === id) ?? null;
+}
+
+function cloneRoutines(state: DocState): DocRoutine[] {
+  return ((state.routines ?? []) as DocRoutine[]).map((r) => ({
+    ...r,
+    ex: (r.ex ?? []).map((e) => ({ ...e })),
+  }));
+}
+
+/** Rename a routine in the document, immutably; the caller PUTs over a rev. */
+export function renameRoutine(state: DocState, id: string, name: string): DocState {
+  const routines = cloneRoutines(state);
+  const target = routines.find((r) => r.id === id);
+  if (target) target.name = name;
+  return { ...state, routines };
+}
+
+/** Append one exercise slot to a routine, immutably. */
+export function appendRoutineEx(
+  state: DocState,
+  id: string,
+  slot: DocRoutineSlot,
+): { state: DocState; found: boolean } {
+  const routines = cloneRoutines(state);
+  const target = routines.find((r) => r.id === id);
+  if (!target) return { state, found: false };
+  target.ex = [...(target.ex ?? []), { ...slot }];
+  return { state: { ...state, routines }, found: true };
+}
+
 export interface DocSet {
   w?: number;
   r?: number;
@@ -58,6 +107,7 @@ export interface DocCustomEx {
 
 export interface DocState {
   workouts?: DocWorkout[];
+  routines?: DocRoutine[];
   customEx?: DocCustomEx[];
   [key: string]: unknown;
 }

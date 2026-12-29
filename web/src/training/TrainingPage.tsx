@@ -53,6 +53,7 @@ import {
   type Workout,
 } from './api';
 import {
+  appendRoutineEx,
   appendSet,
   asLibState,
   coverageCounts,
@@ -61,11 +62,13 @@ import {
   localISO,
   readySlugs,
   recentWeighIns,
+  renameRoutine,
+  type DocRoutine,
   type DocSet,
   type DocState,
   type DocWorkoutRow,
 } from './doc';
-import { catalogue, exerciseData, muscleTargets, planning, recovery, streak, weighIns } from '../vendor/opengym/load';
+import { catalogue, dayPlan, exerciseData, muscleTargets, planning, recovery, streak, weighIns } from '../vendor/opengym/load';
 import { useTrainingData } from './TrainingDataProvider';
 
 export function TrainingPage({
@@ -124,6 +127,33 @@ function useStatus(onSessionExpired: (reason: string) => void) {
     };
   }, [reload]);
   return { status, error, loading, reload, setError };
+}
+
+interface WeekDocDay {
+  iso: string;
+  overridden: boolean;
+  routines: string[];
+}
+
+interface WeekDoc {
+  week: WeekDocDay[];
+  routines: Array<{
+    id: string;
+    name: string;
+    emoji: string;
+    ex: Array<{ id: string; name: string; target: { sets?: number; reps?: number; sec?: number; w?: number } | null }>;
+  }>;
+  rev: number;
+}
+
+/** A routine slot's stored target as a readable label (openGym's slot
+ *  shape: sets/reps for strength, sec for timed work, w for a load). */
+function targetLabel(t: { sets?: number; reps?: number; sec?: number; w?: number }): string {
+  const parts: string[] = [];
+  if (t.sec) parts.push(`${t.sets ?? 1}×${t.sec}s`);
+  else if (t.sets || t.reps) parts.push(`${t.sets ?? '?'}×${t.reps ?? '?'}`);
+  if (typeof t.w === 'number') parts.push(`@ ${t.w}`);
+  return parts.join(' ') || 'target set';
 }
 
 interface DashData {
@@ -659,6 +689,79 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
 	const plans = [...live.data];
   const [library, setLibrary] = useState<LibraryExercise[]>([]);
   const [libraryFilter, setLibraryFilter] = useState('');
+  // ADR 0026 S3d — the engine document's week & routines: lazy lib
+  // computation, Mantine paint; writes ride the same baseRev loop as the
+  // log flow (one 409 re-read).
+  const [weekDoc, setWeekDoc] = useState<WeekDoc | null>(null);
+  const [weekNonce, setWeekNonce] = useState(0);
+  const [weekError, setWeekError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [addingEx, setAddingEx] = useState<{ id: string; name: string | null; sets: number | string; reps: number | string } | null>(null);
+  const [nameToId, setNameToId] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const [doc, dp, names] = await Promise.all([getTrainingDoc(), dayPlan(), exerciseData()]);
+        if (!live) return;
+        const state = (doc.state ?? {}) as DocState;
+        const lib = asLibState(state);
+        const today = localISO();
+        const base = new Date();
+        base.setHours(12, 0, 0, 0);
+        const routinesById = new Map(((state.routines ?? []) as DocRoutine[]).map((r) => [r.id, r]));
+        const week = [];
+        for (let i = 0; i < 7; i += 1) {
+          const day = new Date(base);
+          day.setDate(base.getDate() + i);
+          const iso = localISO(day);
+          const ids = dp.effectiveRoutineIds(lib, iso, today) as string[];
+          week.push({
+            iso,
+            overridden: dp.dayOverridden(lib, iso, today) as boolean,
+            routines: ids.map((id) => routinesById.get(id)?.name ?? id),
+          });
+        }
+        const nameOf = new Map((names.EXDB as Array<{ id: number | string; n: string }>).map((e) => [String(e.id), e.n]));
+        const routines = ((state.routines ?? []) as DocRoutine[]).map((r) => ({
+          id: r.id,
+          name: r.name,
+          emoji: r.emoji ?? '',
+          ex: (r.ex ?? []).map((slot) => {
+            const target = dp.viewTarget(lib, slot.id, slot) as { sets?: number; reps?: number; sec?: number; w?: number } | null;
+            return { id: slot.id, name: nameOf.get(slot.id) ?? slot.id, target };
+          }),
+        }));
+        const map: Record<string, string> = {};
+        for (const e of names.EXDB as Array<{ id: number | string; n: string }>) {
+          if (!(e.n in map)) map[e.n] = String(e.id);
+        }
+        setNameToId(map);
+        setWeekDoc({ week, routines, rev: doc.rev });
+      } catch (e) {
+        if (live) setWeekError(e instanceof Error ? e.message : 'the document week could not load');
+      }
+    })();
+    return () => { live = false; };
+  }, [weekNonce]);
+  const writeDoc = async (mutate: (state: DocState) => DocState, noticeMsg?: string) => {
+    setBusy(true);
+    try {
+      for (let attempt = 0; ; attempt += 1) {
+        const doc = await getTrainingDoc();
+        const next = mutate((doc.state ?? {}) as DocState);
+        try {
+          await putTrainingDoc(next, doc.rev);
+          setWeekNonce((n) => n + 1);
+          if (noticeMsg) { setNotice(noticeMsg); setError(null); }
+          return;
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 409 && attempt === 0) continue;
+          throw e;
+        }
+      }
+    } catch (e) { handleError(e); } finally { setBusy(false); }
+  };
   const [editing, setEditing] = useState<TrainingPlan | null>(null);
   const [name, setName] = useState('');
   const [exerciseJSON, setExerciseJSON] = useState('[\n  {"id":"434","title":"Seated Dual-Handle Lat Pulldown","objective":"Horizontal pull; upper back","sets":[{"reps":12,"weight":20,"mode":1,"rest":75}]}\n]');
@@ -754,6 +857,119 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
           ))}
         </>}
       </Stack></Card>
+      {weekError && <Alert color="red">{weekError}</Alert>}
+      <Card withBorder data-testid="doc-week">
+        <Stack gap="xs">
+          <Group justify="space-between">
+            <Title order={3}>Your week — engine document</Title>
+            <Button size="xs" variant="light" onClick={() => setWeekNonce((n) => n + 1)} loading={busy}>Refresh week</Button>
+          </Group>
+          <Text size="sm" c="dimmed">Each day's effective routines are computed by the vendored openGym lib (effectiveRoutineIds/dayOverridden) over the document the Go engine owns. Renames and added exercises write through the same rev/409 loop as the log flow.</Text>
+          {!weekDoc ? <Text size="sm" c="dimmed">{weekError ? '' : 'Loading the document week…'}</Text> : (
+            <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
+              {weekDoc.week.map((day) => (
+                <Card key={day.iso} withBorder p="sm">
+                  <Stack gap={2}>
+                    <Group gap={6} wrap="nowrap">
+                      <Text size="sm" fw={600}>
+                        {new Date(`${day.iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })} {day.iso.slice(5)}
+                      </Text>
+                      {day.overridden && <Badge size="xs" variant="light" color="grape">edited</Badge>}
+                    </Group>
+                    {day.routines.length > 0
+                      ? day.routines.map((n, j) => <Text key={`${day.iso}-${j}`} size="xs">{n}</Text>)
+                      : <Text size="xs" c="dimmed">Rest or free day</Text>}
+                  </Stack>
+                </Card>
+              ))}
+            </SimpleGrid>
+          )}
+        </Stack>
+      </Card>
+      <Card withBorder data-testid="doc-routines">
+        <Stack gap="sm">
+          <Title order={3}>Routines in the document</Title>
+          {weekDoc && weekDoc.routines.length === 0 && (
+            <Text size="sm" c="dimmed">No routines yet — the first log seeds them, and the coach (S4) proposes more.</Text>
+          )}
+          {weekDoc?.routines.map((r) => (
+            <Card key={r.id} withBorder>
+              <Stack gap="xs">
+                <Group justify="space-between" wrap="nowrap">
+                  <Text fw={600}>{r.emoji} {r.name}</Text>
+                  <Button size="xs" variant="subtle" onClick={() => setRenaming({ id: r.id, name: r.name })} disabled={busy}>Rename</Button>
+                </Group>
+                {r.ex.map((e, j) => (
+                  <Text key={`${r.id}-${e.id}-${j}`} size="sm">
+                    {e.name}{e.target ? ` · ${targetLabel(e.target)}` : ''}
+                  </Text>
+                ))}
+                {r.ex.length === 0 && <Text size="xs" c="dimmed">Empty routine.</Text>}
+                <Group>
+                  <Button size="xs" variant="light" onClick={() => setAddingEx({ id: r.id, name: null, sets: 3, reps: 10 })} disabled={busy}>Add exercise</Button>
+                </Group>
+                {addingEx && addingEx.id === r.id && (
+                  <Stack gap="xs">
+                    <TextInput
+                      label="Exercise name (openGym catalogue)"
+                      value={addingEx.name ?? ''}
+                      onChange={(e) => setAddingEx({ ...addingEx, name: e.currentTarget.value })}
+                    />
+                    <Group gap={6}>
+                      {Object.keys(nameToId)
+                        .filter((n) => n.toLowerCase().includes((addingEx.name ?? '').toLowerCase()))
+                        .slice(0, 8)
+                        .map((n) => (
+                          <Button key={n} size="xs" variant={addingEx.name === n ? 'filled' : 'default'} onClick={() => setAddingEx({ ...addingEx, name: n })}>
+                            {n}
+                          </Button>
+                        ))}
+                    </Group>
+                    <Group align="flex-end">
+                      <NumberInput label="Sets" value={addingEx.sets} onChange={(v) => setAddingEx({ ...addingEx, sets: v ?? '' })} min={1} max={20} allowDecimal={false} />
+                      <NumberInput label="Reps" value={addingEx.reps} onChange={(v) => setAddingEx({ ...addingEx, reps: v ?? '' })} min={1} max={200} allowDecimal={false} />
+                      <Button
+                        size="xs"
+                        disabled={!addingEx.name || !(addingEx.name in nameToId) || busy}
+                        onClick={() => {
+                          const slot = {
+                            id: nameToId[addingEx.name as string],
+                            sets: Number(addingEx.sets) || 3,
+                            reps: Number(addingEx.reps) || 10,
+                          };
+                          void writeDoc((s) => appendRoutineEx(s, r.id, slot).state, `${slot.id} added to ${r.name}.`);
+                          setAddingEx(null);
+                        }}
+                      >Add to routine</Button>
+                      <Button size="xs" variant="default" onClick={() => setAddingEx(null)}>Cancel</Button>
+                    </Group>
+                  </Stack>
+                )}
+                {renaming && renaming.id === r.id && (
+                  <Group align="flex-end">
+                    <TextInput
+                      label="Routine name"
+                      value={renaming.name}
+                      onChange={(e) => setRenaming({ id: r.id, name: e.currentTarget.value })}
+                    />
+                    <Button
+                      size="xs"
+                      loading={busy}
+                      disabled={!renaming.name.trim()}
+                      onClick={() => {
+                        const next = renaming.name.trim();
+                        void writeDoc((s) => renameRoutine(s, r.id, next), `“${next}” renamed in the document.`);
+                        setRenaming(null);
+                      }}
+                    >Save name</Button>
+                    <Button size="xs" variant="default" onClick={() => setRenaming(null)}>Cancel</Button>
+                  </Group>
+                )}
+              </Stack>
+            </Card>
+          ))}
+        </Stack>
+      </Card>
       <Card withBorder><Stack>
         <Title order={3}>{editing ? 'Edit plan' : 'Create plan'}</Title>
         <TextInput label="Plan name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
