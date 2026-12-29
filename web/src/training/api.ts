@@ -219,6 +219,23 @@ export function setPreference(pref: Pick<TrainingPreference, 'kind' | 'subject' 
   return request<TrainingPreference>('/api/v1/training/preferences', { method: 'POST', body: JSON.stringify(pref) });
 }
 
+export interface OpenGymFeedReport {
+  pushed: number;
+  replaced: number;
+  preserved: number;
+  unchanged: boolean;
+  revBefore: number;
+  revAfter: number;
+  attempts: number;
+}
+
+// ADR 0025 E2a: the manual trigger for the openGym inbound feed (the M13
+// pattern — a button, not a cron). Pushes the house's weight into the
+// embedded training plane's chart.
+export function feedOpenGymWeight(signal?: AbortSignal) {
+  return request<OpenGymFeedReport>('/api/v1/integrations/opengym/feed', { method: 'POST', signal });
+}
+
 export function readableTrainingError(error: unknown): string {
   if (error instanceof ApiError && error.code === 'reconnect_required') {
     return 'Your Speediance session expired. Reconnect the account to resume synchronization.';

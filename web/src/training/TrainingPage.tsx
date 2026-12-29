@@ -31,6 +31,7 @@ import {
   getWorkout,
   listExerciseLibrary,
 	listPlanVersions,
+	feedOpenGymWeight,
 	listPreferences,
   previewPlan,
   publishPlan,
@@ -210,6 +211,28 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
     finally { setWorking(false); }
   };
 
+  const [feedWorking, setFeedWorking] = useState(false);
+  const [feedNotice, setFeedNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const feedOpenGym = async () => {
+    setFeedWorking(true); setFeedNotice(null);
+    try {
+      const rep = await feedOpenGymWeight();
+      setFeedNotice({
+        ok: true,
+        text: rep.unchanged
+          ? 'openGym already agrees — nothing pushed.'
+          : `openGym feed: ${rep.pushed} day(s) pushed, ${rep.replaced} replaced, ${rep.preserved} preserved (rev ${rep.revBefore} → ${rep.revAfter}).`,
+      });
+    } catch (e) {
+      const text = e instanceof ApiError && e.status === 503
+        ? 'The openGym feed is unconfigured: no OPENGYM_TOKEN on the server.'
+        : e instanceof ApiError && e.status === 409
+          ? 'openGym is not synced yet, or the revision conflict persisted — run it again.'
+          : readableTrainingError(e);
+      setFeedNotice({ text, ok: false });
+    } finally { setFeedWorking(false); }
+  };
+
   const savePreference = async () => {
     if (!prefKind || !prefSubject.trim()) return;
     setWorking(true); setError(null);
@@ -258,6 +281,16 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
           </Stack>
         </Card>
       )}
+      <Card withBorder data-testid="training-opengym-feed">
+        <Stack>
+          <Title order={3}>openGym feed</Title>
+          <Text size="sm" c="dimmed">Pushes the house's weight (openScale paired device; OkOK keeps body composition) into the embedded openGym chart — the embedded plane never adds weight itself (ADR 0025 D1). Training history lands headless via speediance-cli opengym-push.</Text>
+          {feedNotice && <Alert color={feedNotice.ok ? 'green' : 'yellow'} data-testid="training-opengym-feed-notice">{feedNotice.text}</Alert>}
+          <Group>
+            <Button onClick={() => void feedOpenGym()} loading={feedWorking} disabled={!navigator.onLine}>Feed openGym now</Button>
+          </Group>
+        </Stack>
+      </Card>
       {connected && status?.requires_action === 'reconnect' && (
         <Card withBorder><Stack>
           <Title order={3}>Reconnect account</Title>
