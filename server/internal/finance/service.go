@@ -82,12 +82,12 @@ type CreateAccountInput struct {
 	OpeningBalanceMinor int64  `json:"openingBalanceMinor"`
 	// Credit configuration (required iff Type == credit; rejected
 	// for asset accounts). AutoSettle nil defaults to true for credit.
-	CreditLimitMinor  *int64 `json:"creditLimitMinor"`
-	PaymentAccountID  string `json:"paymentAccountId"`
-	ClosingDay        *int   `json:"closingDay"`
-	PaymentDelayDays  *int   `json:"paymentDelayDays"`
-	AutoSettle        *bool  `json:"autoSettle"`
-	IdempotencyKey    string `json:"-"`
+	CreditLimitMinor *int64 `json:"creditLimitMinor"`
+	PaymentAccountID string `json:"paymentAccountId"`
+	ClosingDay       *int   `json:"closingDay"`
+	PaymentDelayDays *int   `json:"paymentDelayDays"`
+	AutoSettle       *bool  `json:"autoSettle"`
+	IdempotencyKey   string `json:"-"`
 }
 
 func (in CreateAccountInput) hasCreditConfig() bool {

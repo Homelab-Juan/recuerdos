@@ -221,10 +221,10 @@ type accountDTO struct {
 	PaymentDelayDays      *int   `json:"paymentDelayDays,omitempty"`
 	AutoSettle            *bool  `json:"autoSettle,omitempty"`
 	// Derived credit figures (credit accounts only).
-	OutstandingMinor  *int64 `json:"outstandingMinor,omitempty"`
+	OutstandingMinor     *int64 `json:"outstandingMinor,omitempty"`
 	AvailableCreditMinor *int64 `json:"availableCreditMinor,omitempty"`
-	UsedCreditMinor   *int64 `json:"usedCreditMinor,omitempty"`
-	OverLimitMinor    *int64 `json:"overLimitMinor,omitempty"`
+	UsedCreditMinor      *int64 `json:"usedCreditMinor,omitempty"`
+	OverLimitMinor       *int64 `json:"overLimitMinor,omitempty"`
 }
 
 func toAccountDTO(ac Account) accountDTO {
@@ -319,11 +319,11 @@ func toTxnDTO(tx Transaction) txnDTO {
 }
 
 type categoryDTO struct {
-	ID         string  `json:"id"`
-	GroupID    string  `json:"groupId,omitempty"`
-	Name       string  `json:"name"`
-	Kind       string  `json:"kind"`
-	SortOrder  int64   `json:"sortOrder"`
+	ID        string `json:"id"`
+	GroupID   string `json:"groupId,omitempty"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	SortOrder int64  `json:"sortOrder"`
 	// Not omitempty: an absent archivedAt key does not clear a stale
 	// value in the client's persisted-collection merge on unarchive;
 	// an explicit null does.
@@ -849,29 +849,29 @@ func (h *Handler) summary(w http.ResponseWriter, r *http.Request) {
 // --- M11 credit statements ---
 
 type statementDTO struct {
-	ID                   string  `json:"id"`
-	CreditAccountID      string  `json:"creditAccountId"`
-	PeriodKey            string  `json:"periodKey"`
-	NominalCloseDate     string  `json:"nominalCloseDate"`
-	EffectiveCloseDate   string  `json:"effectiveCloseDate"`
-	ScheduledPaymentDate string  `json:"scheduledPaymentDate"`
-	PaymentAccountID     string  `json:"paymentAccountId,omitempty"`
-	PaymentAccountName   string  `json:"paymentAccountName,omitempty"`
-	PaymentAccountVisible bool   `json:"paymentAccountVisible"`
-	OpeningBalanceMinor  int64   `json:"openingBalanceMinor"`
-	ChargesMinor         int64   `json:"chargesMinor"`
-	CreditsMinor         int64   `json:"creditsMinor"`
-	AmountDueMinor       int64   `json:"amountDueMinor"`
-	Status               string  `json:"status"`
-	DisplayStatus        string  `json:"displayStatus"`
-	SettlementTransferID string  `json:"settlementTransferId,omitempty"`
-	SettledAt            *string `json:"settledAt,omitempty"`
-	CutoffTransactionID  string  `json:"cutoffTransactionId,omitempty"`
-	HasInconsistency     bool    `json:"hasInconsistency"`
-	CreatedAt            string  `json:"createdAt"`
-	UpdatedAt            string  `json:"updatedAt"`
-	Revision             int64   `json:"revision"`
-	Replayed             bool    `json:"replayed,omitempty"`
+	ID                    string  `json:"id"`
+	CreditAccountID       string  `json:"creditAccountId"`
+	PeriodKey             string  `json:"periodKey"`
+	NominalCloseDate      string  `json:"nominalCloseDate"`
+	EffectiveCloseDate    string  `json:"effectiveCloseDate"`
+	ScheduledPaymentDate  string  `json:"scheduledPaymentDate"`
+	PaymentAccountID      string  `json:"paymentAccountId,omitempty"`
+	PaymentAccountName    string  `json:"paymentAccountName,omitempty"`
+	PaymentAccountVisible bool    `json:"paymentAccountVisible"`
+	OpeningBalanceMinor   int64   `json:"openingBalanceMinor"`
+	ChargesMinor          int64   `json:"chargesMinor"`
+	CreditsMinor          int64   `json:"creditsMinor"`
+	AmountDueMinor        int64   `json:"amountDueMinor"`
+	Status                string  `json:"status"`
+	DisplayStatus         string  `json:"displayStatus"`
+	SettlementTransferID  string  `json:"settlementTransferId,omitempty"`
+	SettledAt             *string `json:"settledAt,omitempty"`
+	CutoffTransactionID   string  `json:"cutoffTransactionId,omitempty"`
+	HasInconsistency      bool    `json:"hasInconsistency"`
+	CreatedAt             string  `json:"createdAt"`
+	UpdatedAt             string  `json:"updatedAt"`
+	Revision              int64   `json:"revision"`
+	Replayed              bool    `json:"replayed,omitempty"`
 }
 
 func toStatementDTO(st CreditStatement) statementDTO {
@@ -879,13 +879,13 @@ func toStatementDTO(st CreditStatement) statementDTO {
 		ID: st.ID, CreditAccountID: st.CreditAccountID, PeriodKey: st.PeriodKey,
 		NominalCloseDate: st.NominalCloseDate, EffectiveCloseDate: st.EffectiveCloseDate,
 		ScheduledPaymentDate: st.ScheduledPaymentDate,
-		OpeningBalanceMinor: st.OpeningBalanceMinor, ChargesMinor: st.ChargesMinor,
+		OpeningBalanceMinor:  st.OpeningBalanceMinor, ChargesMinor: st.ChargesMinor,
 		CreditsMinor: st.CreditsMinor, AmountDueMinor: st.AmountDueMinor,
 		Status: st.Status, DisplayStatus: st.DisplayStatus,
-		CutoffTransactionID: st.CutoffTransactionID,
-		HasInconsistency: st.HasInconsistency,
+		CutoffTransactionID:   st.CutoffTransactionID,
+		HasInconsistency:      st.HasInconsistency,
 		PaymentAccountVisible: st.PaymentAccountVisible,
-		CreatedAt: st.CreatedAt.Format(time.RFC3339), UpdatedAt: st.UpdatedAt.Format(time.RFC3339),
+		CreatedAt:             st.CreatedAt.Format(time.RFC3339), UpdatedAt: st.UpdatedAt.Format(time.RFC3339),
 		Revision: st.Revision,
 	}
 	if st.PaymentAccountVisible {
@@ -909,9 +909,9 @@ func statementsDTO(stmts []CreditStatement) []statementDTO {
 }
 
 type coverageDTO struct {
-	PaymentAccountVisible      bool   `json:"paymentAccountVisible"`
-	PaymentAccountID           string `json:"paymentAccountId,omitempty"`
-	PaymentAccountName         string `json:"paymentAccountName,omitempty"`
+	PaymentAccountVisible bool   `json:"paymentAccountVisible"`
+	PaymentAccountID      string `json:"paymentAccountId,omitempty"`
+	PaymentAccountName    string `json:"paymentAccountName,omitempty"`
 	// Pointer money fields: absent (not €0) when the payment account
 	// is not visible to the requesting principal.
 	PaymentAccountBalanceMinor *int64 `json:"paymentAccountBalanceMinor,omitempty"`
@@ -1006,14 +1006,14 @@ func (h *Handler) getStatementDetail(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
-		"statement":            toStatementDTO(detail.Statement),
-		"items":                items,
-		"carriedForward":       carried,
-		"cutoffCandidates":     candidates,
-		"coverage":             toCoverageDTO(detail.Coverage),
-		"manualCandidates":     manual,
-		"linkedPaymentsMinor":  detail.LinkedPaymentsMinor,
-		"remainingDueMinor":    detail.RemainingDueMinor,
+		"statement":           toStatementDTO(detail.Statement),
+		"items":               items,
+		"carriedForward":      carried,
+		"cutoffCandidates":    candidates,
+		"coverage":            toCoverageDTO(detail.Coverage),
+		"manualCandidates":    manual,
+		"linkedPaymentsMinor": detail.LinkedPaymentsMinor,
+		"remainingDueMinor":   detail.RemainingDueMinor,
 	})
 }
 
@@ -1113,16 +1113,16 @@ func (h *Handler) creditOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]any{
-		"account":                    toAccountDTO(ov.Account),
-		"outstandingMinor":           ov.OutstandingMinor,
-		"availableCreditMinor":       ov.AvailableCreditMinor,
-		"usedCreditMinor":            ov.UsedCreditMinor,
-		"overLimitMinor":             ov.OverLimitMinor,
-		"nextCloseDate":              ov.NextCloseDate,
-		"nextScheduledPaymentDate":   ov.NextScheduledPaymentDate,
-		"unbilledChargesMinor":       ov.UnbilledChargesMinor,
-		"unbilledCreditsMinor":       ov.UnbilledCreditsMinor,
-		"unbilledNetMinor":           ov.UnbilledNetMinor,
+		"account":                  toAccountDTO(ov.Account),
+		"outstandingMinor":         ov.OutstandingMinor,
+		"availableCreditMinor":     ov.AvailableCreditMinor,
+		"usedCreditMinor":          ov.UsedCreditMinor,
+		"overLimitMinor":           ov.OverLimitMinor,
+		"nextCloseDate":            ov.NextCloseDate,
+		"nextScheduledPaymentDate": ov.NextScheduledPaymentDate,
+		"unbilledChargesMinor":     ov.UnbilledChargesMinor,
+		"unbilledCreditsMinor":     ov.UnbilledCreditsMinor,
+		"unbilledNetMinor":         ov.UnbilledNetMinor,
 	}
 	if ov.LatestStatement != nil {
 		resp["latestStatement"] = toStatementDTO(*ov.LatestStatement)

@@ -26,9 +26,9 @@ var ErrInsufficientFunds = errors.New("insufficient funds in payment account")
 
 // InsufficientFundsError carries the exact shortfall for display.
 type InsufficientFundsError struct {
-	DueMinor         int64
-	AvailableMinor   int64
-	ShortfallMinor   int64
+	DueMinor       int64
+	AvailableMinor int64
+	ShortfallMinor int64
 }
 
 func (e *InsufficientFundsError) Error() string {
@@ -218,7 +218,7 @@ func (s *Service) createNextStatement(ctx context.Context, p *identity.Principal
 		AutoSettle:           acct.AutoSettle,       // captured snapshot
 		OpeningBalanceMinor:  opening,
 		ChargesMinor:         charges, CreditsMinor: credits, AmountDueMinor: due,
-		Status: StatementAwaiting,
+		Status:    StatementAwaiting,
 		CreatedBy: p.UserID, UpdatedBy: p.UserID, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	if len(members) > 0 {
@@ -671,9 +671,9 @@ func (s *Service) LinkTransfer(ctx context.Context, p *identity.Principal, state
 		return CreditStatement{}, false, validationf("transferId is required")
 	}
 	fp := fingerprintOf(struct {
-		Statement  string `json:"statementId"`
-		Transfer   string `json:"transferId"`
-		Expected   int64  `json:"expectedRevision"`
+		Statement string `json:"statementId"`
+		Transfer  string `json:"transferId"`
+		Expected  int64  `json:"expectedRevision"`
 	}{statementID, transferID, expectedRevision})
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -1083,14 +1083,14 @@ func (s *Service) ListAllStatements(ctx context.Context, p *identity.Principal) 
 }
 
 type StatementDetail struct {
-	Statement            CreditStatement
-	Items                []StatementItem
-	CarriedForward       []Transaction
-	CutoffCandidates     []Transaction
-	Coverage             StatementCoverage
-	ManualCandidates     []ManualCandidate
-	LinkedPaymentsMinor  int64
-	RemainingDueMinor    int64
+	Statement           CreditStatement
+	Items               []StatementItem
+	CarriedForward      []Transaction
+	CutoffCandidates    []Transaction
+	Coverage            StatementCoverage
+	ManualCandidates    []ManualCandidate
+	LinkedPaymentsMinor int64
+	RemainingDueMinor   int64
 }
 
 // GetStatementDetail returns the full review picture: snapshot
@@ -1222,11 +1222,11 @@ func (s *Service) computeCoverage(ctx context.Context, ex executor, p *identity.
 		return StatementCoverage{}, err
 	}
 	cov := StatementCoverage{
-		PaymentAccountVisible: true,
-		PaymentAccountID:      payment.ID,
-		PaymentAccountName:    payment.Name,
+		PaymentAccountVisible:      true,
+		PaymentAccountID:           payment.ID,
+		PaymentAccountName:         payment.Name,
 		PaymentAccountBalanceMinor: payment.BalanceMinor,
-		AmountDueMinor:        st.AmountDueMinor,
+		AmountDueMinor:             st.AmountDueMinor,
 	}
 	unpaid, err := s.store.listUnpaidStatements(ctx, ex, p.HouseholdID)
 	if err != nil {
@@ -1283,19 +1283,19 @@ func (s *Service) computeCoverage(ctx context.Context, ex executor, p *identity.
 }
 
 type CreditOverview struct {
-	Account                      Account
-	LatestStatement              *CreditStatement
-	LatestCoverage               *StatementCoverage
-	NextCloseDate                string
-	NextScheduledPaymentDate     string
-	UnbilledChargesMinor         int64
-	UnbilledCreditsMinor         int64
-	UnbilledNetMinor             int64 // signed sum of unassigned eligible amounts
-	OutstandingMinor             int64
-	AvailableCreditMinor         int64
-	UsedCreditMinor              int64
-	OverLimitMinor               int64
-	HasCreditFigures             bool
+	Account                  Account
+	LatestStatement          *CreditStatement
+	LatestCoverage           *StatementCoverage
+	NextCloseDate            string
+	NextScheduledPaymentDate string
+	UnbilledChargesMinor     int64
+	UnbilledCreditsMinor     int64
+	UnbilledNetMinor         int64 // signed sum of unassigned eligible amounts
+	OutstandingMinor         int64
+	AvailableCreditMinor     int64
+	UsedCreditMinor          int64
+	OverLimitMinor           int64
+	HasCreditFigures         bool
 }
 
 // GetCreditOverview generates elapsed statements, then summarizes:

@@ -9,18 +9,18 @@ import (
 
 // Stable domain errors, mapped to HTTP codes by the HTTP layer.
 var (
-	ErrNotFound            = errors.New("not found")
-	ErrValidation          = errors.New("validation failed")
-	ErrInvalidAmount       = errors.New("invalid monetary amount")
-	ErrUnsupportedCurrency = errors.New("unsupported currency")
-	ErrInvalidTransfer     = errors.New("invalid transfer")
-	ErrArchivedAccount     = errors.New("account is archived")
-	ErrInvalidState        = errors.New("invalid state for this operation")
-	ErrCategoryInUse       = errors.New("category is used by transactions and cannot be deleted")
-	ErrIdempotencyReuse    = errors.New("idempotency key reused with a different payload")
-	ErrIDConflict          = errors.New("identifier already exists")
-	ErrIdempotencyKeyReq   = errors.New("Idempotency-Key header is required")
-	ErrManualPaymentReview = errors.New("manual payment needs explicit linking")
+	ErrNotFound              = errors.New("not found")
+	ErrValidation            = errors.New("validation failed")
+	ErrInvalidAmount         = errors.New("invalid monetary amount")
+	ErrUnsupportedCurrency   = errors.New("unsupported currency")
+	ErrInvalidTransfer       = errors.New("invalid transfer")
+	ErrArchivedAccount       = errors.New("account is archived")
+	ErrInvalidState          = errors.New("invalid state for this operation")
+	ErrCategoryInUse         = errors.New("category is used by transactions and cannot be deleted")
+	ErrIdempotencyReuse      = errors.New("idempotency key reused with a different payload")
+	ErrIDConflict            = errors.New("identifier already exists")
+	ErrIdempotencyKeyReq     = errors.New("Idempotency-Key header is required")
+	ErrManualPaymentReview   = errors.New("manual payment needs explicit linking")
 	ErrStatementInconsistent = errors.New("statement transactions changed since assignment")
 )
 
@@ -124,11 +124,11 @@ type Account struct {
 	// PaymentAccountID is internal: public DTOs expose it only when
 	// the requesting principal can see that account (see
 	// PaymentAccountVisible, set by the service's public reads).
-	CreditLimitMinor     *int64
-	PaymentAccountID     string
-	ClosingDay           *int
-	PaymentDelayDays     *int
-	AutoSettle           bool
+	CreditLimitMinor      *int64
+	PaymentAccountID      string
+	ClosingDay            *int
+	PaymentDelayDays      *int
+	AutoSettle            bool
 	PaymentAccountVisible bool
 }
 
@@ -379,8 +379,8 @@ func validAccountType(t string) bool {
 // Statement statuses (stored). Display status derives payment-due /
 // overdue from the scheduled date (see CreditStatement.DisplayStatus).
 const (
-	StatementAwaiting = "awaiting_payment"
-	StatementPaid     = "paid"
+	StatementAwaiting  = "awaiting_payment"
+	StatementPaid      = "paid"
 	StatementAttention = "attention"
 )
 
@@ -389,35 +389,35 @@ const (
 // cutoff change and then frozen: this row is the statement, never a
 // live view over today's transactions.
 type CreditStatement struct {
-	ID                    string
-	HouseholdID           string
-	CreditAccountID       string
-	PeriodKey             string // nominal close date YYYY-MM-DD
-	NominalCloseDate      string
-	EffectiveCloseDate    string
-	ScheduledPaymentDate  string
-	PaymentAccountID      string // captured at generation (internal; DTO-gated)
-	AutoSettle            bool   // captured at generation (M11 review: migration 00009)
-	OpeningBalanceMinor   int64  // signed ledger balance carried into the cycle
-	ChargesMinor          int64  // positive magnitude of negative member amounts
-	CreditsMinor          int64  // positive member amounts (refunds/credits)
-	AmountDueMinor        int64  // max(0, charges - credits)
-	Status                string
-	SettlementTransferID  string // "" until paid by transfer
-	SettledAt             *time.Time
-	CutoffTransactionID   string // last included transaction, "" = none
-	CreatedBy             string
-	UpdatedBy             string
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	Revision              int64
+	ID                   string
+	HouseholdID          string
+	CreditAccountID      string
+	PeriodKey            string // nominal close date YYYY-MM-DD
+	NominalCloseDate     string
+	EffectiveCloseDate   string
+	ScheduledPaymentDate string
+	PaymentAccountID     string // captured at generation (internal; DTO-gated)
+	AutoSettle           bool   // captured at generation (M11 review: migration 00009)
+	OpeningBalanceMinor  int64  // signed ledger balance carried into the cycle
+	ChargesMinor         int64  // positive magnitude of negative member amounts
+	CreditsMinor         int64  // positive member amounts (refunds/credits)
+	AmountDueMinor       int64  // max(0, charges - credits)
+	Status               string
+	SettlementTransferID string // "" until paid by transfer
+	SettledAt            *time.Time
+	CutoffTransactionID  string // last included transaction, "" = none
+	CreatedBy            string
+	UpdatedBy            string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Revision             int64
 	// Projection-only, gated like transfers: set only when the
 	// requesting principal can see the captured payment account.
 	PaymentAccountName    string
 	PaymentAccountVisible bool
 	// DisplayStatus is derived per request: awaiting_payment,
 	// payment_due, payment_overdue, paid, attention.
-	DisplayStatus string
+	DisplayStatus    string
 	HasInconsistency bool
 }
 
@@ -431,8 +431,8 @@ type StatementItem struct {
 	Description     string
 	// Live-state projection (detail reads): the member transaction
 	// was voided or its amount/date no longer matches the snapshot.
-	LiveVoided     bool
-	LiveMismatch   bool
+	LiveVoided      bool
+	LiveMismatch    bool
 	LiveAmountMinor int64
 }
 
@@ -443,7 +443,7 @@ type StatementItem struct {
 // automatic settlement may still pay. Unlinked inbound transfers
 // freeze automatic settlement instead of being paid on top of.
 type StatementPayment struct {
-	TransferID string
+	TransferID  string
 	AmountMinor int64 // snapshot magnitude
 	CreatedAt   time.Time
 }
@@ -464,14 +464,14 @@ type ManualCandidate struct {
 // scheduled obligations on the same account, and the projected
 // remainder / shortfall after this statement is paid in full.
 type StatementCoverage struct {
-	PaymentAccountVisible       bool
-	PaymentAccountID            string
-	PaymentAccountName          string
-	PaymentAccountBalanceMinor  int64
-	AmountDueMinor              int64
-	EarlierObligationsMinor     int64
-	ProjectedRemainingMinor     int64 // balance - earlier - due (may be negative)
-	ShortfallMinor              int64 // max(0, -projected remaining)
+	PaymentAccountVisible      bool
+	PaymentAccountID           string
+	PaymentAccountName         string
+	PaymentAccountBalanceMinor int64
+	AmountDueMinor             int64
+	EarlierObligationsMinor    int64
+	ProjectedRemainingMinor    int64 // balance - earlier - due (may be negative)
+	ShortfallMinor             int64 // max(0, -projected remaining)
 }
 
 // --- Financial commitments (M12, ADR 0018) ---
@@ -509,8 +509,8 @@ const (
 // (the same deterministic rule as M11 statement closes). No holiday
 // calendar in v1.
 const (
-	WeekendKeep            = "keep"
-	WeekendNextWorkingDay  = "next_working_day"
+	WeekendKeep           = "keep"
+	WeekendNextWorkingDay = "next_working_day"
 )
 
 // Commitment statuses (stored). Installment completion is derived
@@ -536,29 +536,29 @@ const (
 // DefaultPaymentAccountID is internal: DTOs expose it only when the
 // requesting principal can see that account (M11 gating pattern).
 type Commitment struct {
-	ID                       string
-	HouseholdID              string
-	Kind                     string // recurring | installment
-	Name                     string
-	Description              string
-	CategoryID               string // "" when none
-	CurrencyCode             string
-	Visibility               string
-	OwnerUserID              string // "" when shared
-	DefaultPaymentAccountID  string // "" when unassigned (internal; DTO-gated)
-	AmountMode               string // fixed | variable
-	DefaultAmountMinor       *int64 // nil = unknown (variable mode / installment without estimate)
-	Frequency                string
-	FirstDueDate             string // nominal anchor, YYYY-MM-DD
-	EndDate                  *string
-	TotalInstallments        *int
-	WeekendPolicy            string // keep | next_working_day
-	Status                   string // active | inactive | completed | cancelled
-	CreatedBy                string
-	UpdatedBy                string
-	CreatedAt                time.Time
-	UpdatedAt                time.Time
-	Revision                 int64
+	ID                      string
+	HouseholdID             string
+	Kind                    string // recurring | installment
+	Name                    string
+	Description             string
+	CategoryID              string // "" when none
+	CurrencyCode            string
+	Visibility              string
+	OwnerUserID             string // "" when shared
+	DefaultPaymentAccountID string // "" when unassigned (internal; DTO-gated)
+	AmountMode              string // fixed | variable
+	DefaultAmountMinor      *int64 // nil = unknown (variable mode / installment without estimate)
+	Frequency               string
+	FirstDueDate            string // nominal anchor, YYYY-MM-DD
+	EndDate                 *string
+	TotalInstallments       *int
+	WeekendPolicy           string // keep | next_working_day
+	Status                  string // active | inactive | completed | cancelled
+	CreatedBy               string
+	UpdatedBy               string
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	Revision                int64
 	// Projection-only (gated like the internal account id).
 	DefaultPaymentAccountName    string
 	DefaultPaymentAccountVisible bool
@@ -572,45 +572,45 @@ type Commitment struct {
 // the effective expected amount is ExpectedAmount() and may be nil
 // (unknown, never zero).
 type Occurrence struct {
-	ID                      string
-	HouseholdID             string
-	CommitmentID            string
-	SequenceNo              int
-	NominalDueDate          string
-	PolicyAdjustedDate      string
-	DateOverride            *string
-	EffectiveDueDate        string
-	WeekendPolicy           string
-	ExpectedAmountMinor     *int64
-	ExpectedAmountOverride  *int64
-	CurrencyCode            string
-	DefaultPaymentAccountID string // snapshot at generation (internal)
+	ID                       string
+	HouseholdID              string
+	CommitmentID             string
+	SequenceNo               int
+	NominalDueDate           string
+	PolicyAdjustedDate       string
+	DateOverride             *string
+	EffectiveDueDate         string
+	WeekendPolicy            string
+	ExpectedAmountMinor      *int64
+	ExpectedAmountOverride   *int64
+	CurrencyCode             string
+	DefaultPaymentAccountID  string // snapshot at generation (internal)
 	PaymentAccountOverrideID string // "" when none (internal)
-	Status                  string // upcoming | paid | skipped | cancelled
-	ScheduleCancelled       bool   // cancelled by schedule reconciliation (revivable); explicit owner cancels are permanent
-	LinkedTransactionID     string // "" until reconciled
-	ReconciledAt            *time.Time
-	CreatedBy               string
-	UpdatedBy               string
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
-	Revision                int64
+	Status                   string // upcoming | paid | skipped | cancelled
+	ScheduleCancelled        bool   // cancelled by schedule reconciliation (revivable); explicit owner cancels are permanent
+	LinkedTransactionID      string // "" until reconciled
+	ReconciledAt             *time.Time
+	CreatedBy                string
+	UpdatedBy                string
+	CreatedAt                time.Time
+	UpdatedAt                time.Time
+	Revision                 int64
 	// Projection-only fields, set by the service per viewer:
-	CommitmentKind             string
-	CommitmentName             string
-	CategoryID                 string
-	CategoryName               string
-	PaymentAccountID           string // effective, only when visible
-	PaymentAccountName         string
-	PaymentAccountVisible      bool
-	PaymentAccountAssigned     bool // effective account resolves for this viewer
-	DisplayStatus              string // upcoming|due|overdue|paid|skipped|cancelled|needs_attention
-	NeedsAttention             bool
-	AttentionReasons           []string // unknown_amount | unassigned_account | invisible_account
-	ActualAmountMinor          *int64 // magnitude derived from the linked transaction
-	ActualTransactionDate      string
-	ActualDescription          string
-	PotentialMatch             bool
+	CommitmentKind         string
+	CommitmentName         string
+	CategoryID             string
+	CategoryName           string
+	PaymentAccountID       string // effective, only when visible
+	PaymentAccountName     string
+	PaymentAccountVisible  bool
+	PaymentAccountAssigned bool   // effective account resolves for this viewer
+	DisplayStatus          string // upcoming|due|overdue|paid|skipped|cancelled|needs_attention
+	NeedsAttention         bool
+	AttentionReasons       []string // unknown_amount | unassigned_account | invisible_account
+	ActualAmountMinor      *int64   // magnitude derived from the linked transaction
+	ActualTransactionDate  string
+	ActualDescription      string
+	PotentialMatch         bool
 }
 
 // ExpectedAmount returns the effective expected amount: the
@@ -636,10 +636,10 @@ func (o Occurrence) EffectivePaymentAccountID() string {
 // occurrence. Suggestions only ever propose; linking is always an
 // explicit confirmed action.
 type TxnSuggestion struct {
-	Transaction   Transaction
-	Score         int
-	Reasons       []string
-	AmountMinor   int64 // positive magnitude (spending)
+	Transaction Transaction
+	Score       int
+	Reasons     []string
+	AmountMinor int64 // positive magnitude (spending)
 }
 
 // ForecastItem kinds.
@@ -651,11 +651,11 @@ const (
 
 // ForecastCoverage values per item.
 const (
-	CoverageCovered     = "covered"
-	CoveragePartial     = "partial"
-	CoverageUncovered   = "uncovered"
-	CoverageUnknown     = "unknown"    // amount unknown; balance not consumed
-	CoverageUnassigned  = "unassigned" // no visible funding account
+	CoverageCovered    = "covered"
+	CoveragePartial    = "partial"
+	CoverageUncovered  = "uncovered"
+	CoverageUnknown    = "unknown"    // amount unknown; balance not consumed
+	CoverageUnassigned = "unassigned" // no visible funding account
 )
 
 // ForecastItem is one projected obligation in the unified cash-flow
@@ -685,15 +685,15 @@ type ForecastItem struct {
 // ForecastAccount is the per-account projection: current derived
 // cash minus known obligations assigned to it within the horizon.
 type ForecastAccount struct {
-	AccountID          string
-	AccountName        string
-	CurrencyCode       string
-	BalanceMinor       int64
-	ObligationsMinor   int64 // known amounts assigned within horizon
-	AvailableMinor     int64 // balance - obligations (may be negative)
-	ShortfallMinor     int64 // max(0, -available)
-	Complete           bool  // false when an unknown-amount item sits on this account
-	Items                []ForecastItem
+	AccountID        string
+	AccountName      string
+	CurrencyCode     string
+	BalanceMinor     int64
+	ObligationsMinor int64 // known amounts assigned within horizon
+	AvailableMinor   int64 // balance - obligations (may be negative)
+	ShortfallMinor   int64 // max(0, -available)
+	Complete         bool  // false when an unknown-amount item sits on this account
+	Items            []ForecastItem
 }
 
 // Forecast is the unified available-to-spend projection. Complete

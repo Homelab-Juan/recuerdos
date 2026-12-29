@@ -14,30 +14,30 @@ import (
 // actual-payment fields appear only for visible linked transactions.
 
 type commitmentDTO struct {
-	ID                      string  `json:"id"`
-	Kind                    string  `json:"kind"`
-	Name                    string  `json:"name"`
-	Description             string  `json:"description"`
-	CategoryID              string  `json:"categoryId,omitempty"`
-	CategoryName            string  `json:"categoryName,omitempty"`
-	CurrencyCode            string  `json:"currencyCode"`
-	Visibility              string  `json:"visibility"`
-	DefaultPaymentAccountID string  `json:"defaultPaymentAccountId,omitempty"`
-	DefaultPaymentAccountName string `json:"defaultPaymentAccountName,omitempty"`
-	DefaultPaymentAccountVisible bool `json:"defaultPaymentAccountVisible"`
-	AmountMode              string  `json:"amountMode"`
-	DefaultAmountMinor      *int64  `json:"defaultAmountMinor,omitempty"`
-	Frequency               string  `json:"frequency"`
-	FirstDueDate            string  `json:"firstDueDate"`
-	EndDate                 *string `json:"endDate,omitempty"`
-	TotalInstallments       *int    `json:"totalInstallments,omitempty"`
-	WeekendPolicy           string  `json:"weekendPolicy"`
-	Status                  string  `json:"status"`
-	CreatedBy               string  `json:"createdBy"`
-	CreatedAt               string  `json:"createdAt"`
-	UpdatedAt               string  `json:"updatedAt"`
-	Revision                int64   `json:"revision"`
-	Replayed                bool    `json:"replayed,omitempty"`
+	ID                           string  `json:"id"`
+	Kind                         string  `json:"kind"`
+	Name                         string  `json:"name"`
+	Description                  string  `json:"description"`
+	CategoryID                   string  `json:"categoryId,omitempty"`
+	CategoryName                 string  `json:"categoryName,omitempty"`
+	CurrencyCode                 string  `json:"currencyCode"`
+	Visibility                   string  `json:"visibility"`
+	DefaultPaymentAccountID      string  `json:"defaultPaymentAccountId,omitempty"`
+	DefaultPaymentAccountName    string  `json:"defaultPaymentAccountName,omitempty"`
+	DefaultPaymentAccountVisible bool    `json:"defaultPaymentAccountVisible"`
+	AmountMode                   string  `json:"amountMode"`
+	DefaultAmountMinor           *int64  `json:"defaultAmountMinor,omitempty"`
+	Frequency                    string  `json:"frequency"`
+	FirstDueDate                 string  `json:"firstDueDate"`
+	EndDate                      *string `json:"endDate,omitempty"`
+	TotalInstallments            *int    `json:"totalInstallments,omitempty"`
+	WeekendPolicy                string  `json:"weekendPolicy"`
+	Status                       string  `json:"status"`
+	CreatedBy                    string  `json:"createdBy"`
+	CreatedAt                    string  `json:"createdAt"`
+	UpdatedAt                    string  `json:"updatedAt"`
+	Revision                     int64   `json:"revision"`
+	Replayed                     bool    `json:"replayed,omitempty"`
 }
 
 func toCommitmentDTO(c Commitment) commitmentDTO {
@@ -46,7 +46,7 @@ func toCommitmentDTO(c Commitment) commitmentDTO {
 		CategoryID: c.CategoryID, CategoryName: c.CategoryName,
 		CurrencyCode: c.CurrencyCode, Visibility: c.Visibility,
 		DefaultPaymentAccountVisible: c.DefaultPaymentAccountVisible,
-		AmountMode: c.AmountMode, DefaultAmountMinor: c.DefaultAmountMinor,
+		AmountMode:                   c.AmountMode, DefaultAmountMinor: c.DefaultAmountMinor,
 		Frequency: c.Frequency, FirstDueDate: c.FirstDueDate,
 		EndDate: c.EndDate, TotalInstallments: c.TotalInstallments,
 		WeekendPolicy: c.WeekendPolicy, Status: c.Status,
@@ -71,39 +71,39 @@ func commitmentsDTO(cs []Commitment) []commitmentDTO {
 }
 
 type occurrenceDTO struct {
-	ID                    string   `json:"id"`
-	CommitmentID          string   `json:"commitmentId"`
-	CommitmentKind        string   `json:"commitmentKind"`
-	CommitmentName        string   `json:"commitmentName"`
-	CategoryID            string   `json:"categoryId,omitempty"`
-	CategoryName          string   `json:"categoryName,omitempty"`
-	SequenceNo            int      `json:"sequenceNo"`
-	NominalDueDate        string   `json:"nominalDueDate"`
-	PolicyAdjustedDate    string   `json:"policyAdjustedDate"`
-	DateOverride          *string  `json:"dateOverride,omitempty"`
-	EffectiveDueDate      string   `json:"effectiveDueDate"`
-	WeekendPolicy         string   `json:"weekendPolicy"`
-	ExpectedAmountMinor   *int64   `json:"expectedAmountMinor,omitempty"`
-	HasAmountOverride     bool     `json:"hasAmountOverride"`
-	CurrencyCode          string   `json:"currencyCode"`
-	PaymentAccountID      string   `json:"paymentAccountId,omitempty"`
-	PaymentAccountName    string   `json:"paymentAccountName,omitempty"`
-	PaymentAccountVisible bool     `json:"paymentAccountVisible"`
-	PaymentAccountAssigned bool    `json:"paymentAccountAssigned"`
-	Status                string   `json:"status"`
-	DisplayStatus         string   `json:"displayStatus"`
-	NeedsAttention        bool     `json:"needsAttention"`
-	AttentionReasons      []string `json:"attentionReasons"`
-	LinkedTransactionID   string   `json:"linkedTransactionId,omitempty"`
-	ActualAmountMinor     *int64   `json:"actualAmountMinor,omitempty"`
-	ActualTransactionDate string   `json:"actualTransactionDate,omitempty"`
-	ActualDescription     string   `json:"actualDescription,omitempty"`
-	PotentialMatch        bool     `json:"potentialMatch"`
-	ReconciledAt          *string  `json:"reconciledAt,omitempty"`
-	CreatedAt             string   `json:"createdAt"`
-	UpdatedAt             string   `json:"updatedAt"`
-	Revision              int64    `json:"revision"`
-	Replayed              bool     `json:"replayed,omitempty"`
+	ID                     string   `json:"id"`
+	CommitmentID           string   `json:"commitmentId"`
+	CommitmentKind         string   `json:"commitmentKind"`
+	CommitmentName         string   `json:"commitmentName"`
+	CategoryID             string   `json:"categoryId,omitempty"`
+	CategoryName           string   `json:"categoryName,omitempty"`
+	SequenceNo             int      `json:"sequenceNo"`
+	NominalDueDate         string   `json:"nominalDueDate"`
+	PolicyAdjustedDate     string   `json:"policyAdjustedDate"`
+	DateOverride           *string  `json:"dateOverride,omitempty"`
+	EffectiveDueDate       string   `json:"effectiveDueDate"`
+	WeekendPolicy          string   `json:"weekendPolicy"`
+	ExpectedAmountMinor    *int64   `json:"expectedAmountMinor,omitempty"`
+	HasAmountOverride      bool     `json:"hasAmountOverride"`
+	CurrencyCode           string   `json:"currencyCode"`
+	PaymentAccountID       string   `json:"paymentAccountId,omitempty"`
+	PaymentAccountName     string   `json:"paymentAccountName,omitempty"`
+	PaymentAccountVisible  bool     `json:"paymentAccountVisible"`
+	PaymentAccountAssigned bool     `json:"paymentAccountAssigned"`
+	Status                 string   `json:"status"`
+	DisplayStatus          string   `json:"displayStatus"`
+	NeedsAttention         bool     `json:"needsAttention"`
+	AttentionReasons       []string `json:"attentionReasons"`
+	LinkedTransactionID    string   `json:"linkedTransactionId,omitempty"`
+	ActualAmountMinor      *int64   `json:"actualAmountMinor,omitempty"`
+	ActualTransactionDate  string   `json:"actualTransactionDate,omitempty"`
+	ActualDescription      string   `json:"actualDescription,omitempty"`
+	PotentialMatch         bool     `json:"potentialMatch"`
+	ReconciledAt           *string  `json:"reconciledAt,omitempty"`
+	CreatedAt              string   `json:"createdAt"`
+	UpdatedAt              string   `json:"updatedAt"`
+	Revision               int64    `json:"revision"`
+	Replayed               bool     `json:"replayed,omitempty"`
 }
 
 func toOccurrenceDTO(o Occurrence) occurrenceDTO {
@@ -113,22 +113,22 @@ func toOccurrenceDTO(o Occurrence) occurrenceDTO {
 		SequenceNo: o.SequenceNo, NominalDueDate: o.NominalDueDate,
 		PolicyAdjustedDate: o.PolicyAdjustedDate, DateOverride: o.DateOverride,
 		EffectiveDueDate: o.EffectiveDueDate, WeekendPolicy: o.WeekendPolicy,
-		ExpectedAmountMinor: o.ExpectedAmount(),
-		HasAmountOverride: o.ExpectedAmountOverride != nil,
-		CurrencyCode: o.CurrencyCode,
-		PaymentAccountVisible: o.PaymentAccountVisible,
+		ExpectedAmountMinor:    o.ExpectedAmount(),
+		HasAmountOverride:      o.ExpectedAmountOverride != nil,
+		CurrencyCode:           o.CurrencyCode,
+		PaymentAccountVisible:  o.PaymentAccountVisible,
 		PaymentAccountAssigned: o.PaymentAccountAssigned,
-		Status: o.Status, DisplayStatus: o.DisplayStatus,
-		NeedsAttention: o.NeedsAttention,
-		AttentionReasons: o.AttentionReasons,
-		LinkedTransactionID: o.LinkedTransactionID,
-		ActualAmountMinor: o.ActualAmountMinor,
+		Status:                 o.Status, DisplayStatus: o.DisplayStatus,
+		NeedsAttention:        o.NeedsAttention,
+		AttentionReasons:      o.AttentionReasons,
+		LinkedTransactionID:   o.LinkedTransactionID,
+		ActualAmountMinor:     o.ActualAmountMinor,
 		ActualTransactionDate: o.ActualTransactionDate,
-		ActualDescription: o.ActualDescription,
-		PotentialMatch: o.PotentialMatch,
-		CreatedAt: o.CreatedAt.Format(time.RFC3339),
-		UpdatedAt: o.UpdatedAt.Format(time.RFC3339),
-		Revision: o.Revision,
+		ActualDescription:     o.ActualDescription,
+		PotentialMatch:        o.PotentialMatch,
+		CreatedAt:             o.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:             o.UpdatedAt.Format(time.RFC3339),
+		Revision:              o.Revision,
 	}
 	if d.AttentionReasons == nil {
 		d.AttentionReasons = []string{}
@@ -158,23 +158,23 @@ func occurrencesDTO(os []Occurrence) []occurrenceDTO {
 }
 
 type forecastItemDTO struct {
-	Kind                  string  `json:"kind"`
-	CommitmentID          string  `json:"commitmentId,omitempty"`
-	OccurrenceID          string  `json:"occurrenceId,omitempty"`
-	StatementID           string  `json:"statementId,omitempty"`
-	Name                  string  `json:"name"`
-	NominalDate           string  `json:"nominalDate"`
-	EffectiveDate         string  `json:"effectiveDate"`
-	DisplayStatus         string  `json:"displayStatus"`
-	AmountMinor           *int64  `json:"amountMinor,omitempty"`
-	CurrencyCode          string  `json:"currencyCode"`
-	PaymentAccountID      string  `json:"paymentAccountId,omitempty"`
-	PaymentAccountName    string  `json:"paymentAccountName,omitempty"`
-	PaymentAccountVisible bool    `json:"paymentAccountVisible"`
-	Coverage              string  `json:"coverage"`
-	BalanceBeforeMinor    *int64  `json:"balanceBeforeMinor,omitempty"`
-	BalanceAfterMinor     *int64  `json:"balanceAfterMinor,omitempty"`
-	PotentialMatch        bool    `json:"potentialMatch"`
+	Kind                  string `json:"kind"`
+	CommitmentID          string `json:"commitmentId,omitempty"`
+	OccurrenceID          string `json:"occurrenceId,omitempty"`
+	StatementID           string `json:"statementId,omitempty"`
+	Name                  string `json:"name"`
+	NominalDate           string `json:"nominalDate"`
+	EffectiveDate         string `json:"effectiveDate"`
+	DisplayStatus         string `json:"displayStatus"`
+	AmountMinor           *int64 `json:"amountMinor,omitempty"`
+	CurrencyCode          string `json:"currencyCode"`
+	PaymentAccountID      string `json:"paymentAccountId,omitempty"`
+	PaymentAccountName    string `json:"paymentAccountName,omitempty"`
+	PaymentAccountVisible bool   `json:"paymentAccountVisible"`
+	Coverage              string `json:"coverage"`
+	BalanceBeforeMinor    *int64 `json:"balanceBeforeMinor,omitempty"`
+	BalanceAfterMinor     *int64 `json:"balanceAfterMinor,omitempty"`
+	PotentialMatch        bool   `json:"potentialMatch"`
 }
 
 func toForecastItemDTO(it ForecastItem) forecastItemDTO {
@@ -356,13 +356,13 @@ func (h *Handler) occurrenceMatches(w http.ResponseWriter, r *http.Request) {
 	out := []suggestionDTO{}
 	for _, sg := range sug {
 		out = append(out, suggestionDTO{
-			TransactionID: sg.Transaction.ID,
-			AccountID:     sg.Transaction.AccountID,
-			AmountMinor:   sg.AmountMinor,
+			TransactionID:   sg.Transaction.ID,
+			AccountID:       sg.Transaction.AccountID,
+			AmountMinor:     sg.AmountMinor,
 			TransactionDate: sg.Transaction.TransactionDate,
-			Description:   sg.Transaction.Description,
-			Score:         sg.Score,
-			Reasons:       sg.Reasons,
+			Description:     sg.Transaction.Description,
+			Score:           sg.Score,
+			Reasons:         sg.Reasons,
 		})
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{"suggestions": out})
@@ -395,14 +395,14 @@ func (h *Handler) getForecast(w http.ResponseWriter, r *http.Request) {
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"from": fc.From, "to": fc.To, "currencyCode": fc.CurrencyCode,
-		"complete": fc.Complete,
+		"complete":  fc.Complete,
 		"cashMinor": fc.CashMinor, "obligationsMinor": fc.ObligationsMinor,
 		"availableMinor": fc.AvailableMinor,
-		"unknownCount": fc.UnknownCount, "unassignedCount": fc.UnassignedCount,
+		"unknownCount":   fc.UnknownCount, "unassignedCount": fc.UnassignedCount,
 		"invisibleCount": fc.InvisibleCount,
 		"currencyTotals": totals,
-		"accounts": accts,
-		"unassigned": forecastItemsDTO(fc.Unassigned),
-		"items": forecastItemsDTO(fc.Items),
+		"accounts":       accts,
+		"unassigned":     forecastItemsDTO(fc.Unassigned),
+		"items":          forecastItemsDTO(fc.Items),
 	})
 }

@@ -133,14 +133,14 @@ func (s *Service) Forecast(ctx context.Context, p *identity.Principal, from, to 
 			return Forecast{}, err
 		}
 		item := ForecastItem{
-			Kind:       c.Kind,
-			CommitmentID: c.ID,
-			OccurrenceID: o.ID,
-			Name:       c.Name,
-			NominalDate: o.NominalDueDate,
-			EffectiveDate: o.EffectiveDueDate,
-			DisplayStatus: o.DisplayStatus,
-			CurrencyCode: o.CurrencyCode,
+			Kind:           c.Kind,
+			CommitmentID:   c.ID,
+			OccurrenceID:   o.ID,
+			Name:           c.Name,
+			NominalDate:    o.NominalDueDate,
+			EffectiveDate:  o.EffectiveDueDate,
+			DisplayStatus:  o.DisplayStatus,
+			CurrencyCode:   o.CurrencyCode,
 			PotentialMatch: o.PotentialMatch,
 		}
 		if exp := o.ExpectedAmount(); exp != nil {

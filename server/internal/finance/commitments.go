@@ -23,8 +23,8 @@ import (
 // and then explicitly linked here.
 
 const (
-	opCommitmentCreate     = "finance_commitment.create"
-	opOccurrenceLink       = "finance_commitment_occurrence.link"
+	opCommitmentCreate      = "finance_commitment.create"
+	opOccurrenceLink        = "finance_commitment_occurrence.link"
 	commitmentHorizonMonths = 12
 )
 
@@ -83,22 +83,22 @@ func (s *Service) annotateCommitment(ctx context.Context, ex executor, p *identi
 }
 
 type CreateCommitmentInput struct {
-	ID                      string `json:"id"`
-	Kind                    string `json:"kind"`
-	Name                    string `json:"name"`
-	Description             string `json:"description"`
-	CategoryID              string `json:"categoryId"`
-	CurrencyCode            string `json:"currencyCode"`
-	Visibility              string `json:"visibility"`
-	DefaultPaymentAccountID string `json:"defaultPaymentAccountId"`
-	AmountMode              string `json:"amountMode"`
-	DefaultAmountMinor      *int64 `json:"defaultAmountMinor"`
-	Frequency               string `json:"frequency"`
-	FirstDueDate            string `json:"firstDueDate"`
+	ID                      string  `json:"id"`
+	Kind                    string  `json:"kind"`
+	Name                    string  `json:"name"`
+	Description             string  `json:"description"`
+	CategoryID              string  `json:"categoryId"`
+	CurrencyCode            string  `json:"currencyCode"`
+	Visibility              string  `json:"visibility"`
+	DefaultPaymentAccountID string  `json:"defaultPaymentAccountId"`
+	AmountMode              string  `json:"amountMode"`
+	DefaultAmountMinor      *int64  `json:"defaultAmountMinor"`
+	Frequency               string  `json:"frequency"`
+	FirstDueDate            string  `json:"firstDueDate"`
 	EndDate                 *string `json:"endDate"`
-	TotalInstallments       *int   `json:"totalInstallments"`
-	WeekendPolicy           string `json:"weekendPolicy"`
-	IdempotencyKey          string `json:"-"`
+	TotalInstallments       *int    `json:"totalInstallments"`
+	WeekendPolicy           string  `json:"weekendPolicy"`
+	IdempotencyKey          string  `json:"-"`
 }
 
 func (s *Service) validateCommitmentFields(ctx context.Context, ex executor, p *identity.Principal, c Commitment) error {
@@ -215,7 +215,7 @@ func (s *Service) CreateCommitment(ctx context.Context, p *identity.Principal, i
 		FirstDueDate: in.FirstDueDate, EndDate: in.EndDate,
 		TotalInstallments: in.TotalInstallments, WeekendPolicy: policy,
 		DefaultPaymentAccountID: strings.TrimSpace(in.DefaultPaymentAccountID),
-		CategoryID: strings.TrimSpace(in.CategoryID),
+		CategoryID:              strings.TrimSpace(in.CategoryID),
 	}); err != nil {
 		return Commitment{}, false, err
 	}
@@ -609,13 +609,13 @@ func (s *Service) ensureOccurrencesTx(ctx context.Context, ex executor, p *ident
 			ID: occurrenceIDFor(c.ID, seq), HouseholdID: p.HouseholdID,
 			CommitmentID: c.ID, SequenceNo: seq,
 			NominalDueDate: nominal, PolicyAdjustedDate: FormatCalendarDate(adjustedT),
-			EffectiveDueDate: FormatCalendarDate(adjustedT),
-			WeekendPolicy:    c.WeekendPolicy,
+			EffectiveDueDate:        FormatCalendarDate(adjustedT),
+			WeekendPolicy:           c.WeekendPolicy,
 			ExpectedAmountMinor:     c.DefaultAmountMinor,
 			CurrencyCode:            c.CurrencyCode,
 			DefaultPaymentAccountID: c.DefaultPaymentAccountID,
 			Status:                  OccurrenceUpcoming,
-			CreatedBy: p.UserID, UpdatedBy: p.UserID,
+			CreatedBy:               p.UserID, UpdatedBy: p.UserID,
 			CreatedAt: now, UpdatedAt: now, Revision: 1,
 		}
 		if err := s.store.insertOccurrence(ctx, ex, o); err != nil {
@@ -908,12 +908,12 @@ func (s *Service) GetOccurrence(ctx context.Context, p *identity.Principal, id s
 }
 
 type UpdateOccurrenceInput struct {
-	ExpectedDateOverride   *string `json:"expectedDateOverride"`
-	ClearDateOverride      bool    `json:"clearDateOverride"`
-	ExpectedAmountMinor    *int64  `json:"expectedAmountMinor"`
-	ClearExpectedAmount    bool    `json:"clearExpectedAmount"`
-	PaymentAccountID       *string `json:"paymentAccountId"`
-	ExpectedRevision       int64   `json:"expectedRevision"`
+	ExpectedDateOverride *string `json:"expectedDateOverride"`
+	ClearDateOverride    bool    `json:"clearDateOverride"`
+	ExpectedAmountMinor  *int64  `json:"expectedAmountMinor"`
+	ClearExpectedAmount  bool    `json:"clearExpectedAmount"`
+	PaymentAccountID     *string `json:"paymentAccountId"`
+	ExpectedRevision     int64   `json:"expectedRevision"`
 }
 
 // UpdateOccurrence edits one unresolved occurrence independently:
@@ -1069,9 +1069,9 @@ func (s *Service) LinkOccurrenceTransaction(ctx context.Context, p *identity.Pri
 		return Occurrence{}, false, validationf("transactionId is required")
 	}
 	fp := fingerprintOf(struct {
-		Occurrence string `json:"occurrenceId"`
+		Occurrence  string `json:"occurrenceId"`
 		Transaction string `json:"transactionId"`
-		Expected   int64  `json:"expectedRevision"`
+		Expected    int64  `json:"expectedRevision"`
 	}{id, transactionID, expectedRevision})
 	if prevID, err := s.beginIdempotent(ctx, p, opOccurrenceLink, idempotencyKey, fp); err != nil {
 		return Occurrence{}, false, err

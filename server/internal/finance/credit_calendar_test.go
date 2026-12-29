@@ -21,14 +21,14 @@ func TestCreditCalendarRules(t *testing.T) {
 		{2026, time.December, 27, d(2026, 12, 27), d(2026, 12, 28)}, // Sun -> Mon
 		{2026, time.December, 28, d(2026, 12, 28), d(2026, 12, 28)}, // Mon
 		{2026, time.December, 25, d(2026, 12, 25), d(2026, 12, 25)}, // Fri
-		{2026, time.January, 31, d(2026, 1, 31), d(2026, 2, 2)},      // Sat 31 -> Mon Feb 2
-		{2024, time.February, 31, d(2024, 2, 29), d(2024, 2, 29)},    // leap: clamp to 29 (Thu)
-		{2026, time.February, 31, d(2026, 2, 28), d(2026, 3, 2)},     // non-leap: clamp 28 (Sat) -> Mon Mar 2
+		{2026, time.January, 31, d(2026, 1, 31), d(2026, 2, 2)},     // Sat 31 -> Mon Feb 2
+		{2024, time.February, 31, d(2024, 2, 29), d(2024, 2, 29)},   // leap: clamp to 29 (Thu)
+		{2026, time.February, 31, d(2026, 2, 28), d(2026, 3, 2)},    // non-leap: clamp 28 (Sat) -> Mon Mar 2
 		{2026, time.February, 30, d(2026, 2, 28), d(2026, 3, 2)},
-		{2026, time.April, 31, d(2026, 4, 30), d(2026, 4, 30)}, // clamp 30 (Thu)
-		{2026, time.May, 31, d(2026, 5, 31), d(2026, 6, 1)},    // Sun -> Mon Jun 1
+		{2026, time.April, 31, d(2026, 4, 30), d(2026, 4, 30)},    // clamp 30 (Thu)
+		{2026, time.May, 31, d(2026, 5, 31), d(2026, 6, 1)},       // Sun -> Mon Jun 1
 		{2026, time.October, 31, d(2026, 10, 31), d(2026, 11, 2)}, // Sat -> Mon Nov 2
-		{2026, time.January, 1, d(2026, 1, 1), d(2026, 1, 1)},  // Thu
+		{2026, time.January, 1, d(2026, 1, 1), d(2026, 1, 1)},     // Thu
 	}
 	for _, c := range cases {
 		nom, eff := EffectiveCloseForMonth(c.y, c.m, c.day)
