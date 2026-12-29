@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/stozo04/speediance-cli/v2/internal/config"
 	"github.com/stozo04/speediance-cli/v2/internal/opengym"
 )
 
@@ -21,17 +22,19 @@ import (
 // invented. Read-only against openGym: it writes only the plan files.
 func newOpengymPlanCmd(app *App) *cobra.Command {
 	var (
-		url     string
-		token   string
-		mapPath string
-		outDir  string
-		routine string
-		dryRun  bool
+		url       string
+		token     string
+		mapPath   string
+		outDir    string
+		routine   string
+		dryRun    bool
+		engine    bool
+		engineURL string
 	)
 	cmd := &cobra.Command{
 		Use:   "opengym-plan",
 		Short: "Convert openGym routines into Speediance plan JSON files",
-		Long:  `Reads the openGym state document with a scoped token, converts each routine into the frozen plan JSON shape (push <plan.json> publishes it with exact preview + explicit confirm + create-only), and writes one file per routine into --out-dir. Exercises without a Speediance counterpart (openGym customs) are skipped and counted. --routine filters by id or name; --dry-run converts and reports without writing.`,
+		Long:  `Reads the openGym state document with a scoped token, converts each routine into the frozen plan JSON shape (push <plan.json> publishes it with exact preview + explicit confirm + create-only), and writes one file per routine into --out-dir. Exercises without a Speediance counterpart (openGym customs) are skipped and counted. --routine filters by id or name; --dry-run converts and reports without writing. With --engine the document is read from the Recuerdos engine's trainingdoc route (the ADR 0026 document store, behind the identity login) instead of the pod.`,
 		Args:  cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
 			if url == "" {
@@ -40,11 +43,11 @@ func newOpengymPlanCmd(app *App) *cobra.Command {
 			if url == "" {
 				url = opengym.DefaultBaseURL
 			}
-			if token == "" {
-				token = os.Getenv("OPENGYM_TOKEN")
+			if engineURL == "" {
+				engineURL = os.Getenv("RECUERDOS_URL")
 			}
-			if token == "" {
-				return withCode(ExitUsage, fmt.Errorf("--token or OPENGYM_TOKEN required (a scoped token with the plans category at apply)"))
+			if engineURL == "" {
+				engineURL = opengym.DefaultEngineBaseURL
 			}
 			m, err := opengym.LoadMapping(mapPath)
 			if err != nil {
@@ -54,16 +57,49 @@ func newOpengymPlanCmd(app *App) *cobra.Command {
 			if err != nil {
 				return withCode(ExitUsage, err)
 			}
-			pc := opengym.NewPushClient(url, token)
-			doc, err := pc.Fetch(cmd.Context())
-			if err != nil {
-				return err
+			// The read target (ADR 0026 S5 close-out): the Recuerdos
+			// engine owns the document — read it behind the identity
+			// login — or the pod while it lives.
+			var raw json.RawMessage
+			if engine {
+				cfg, cfgErr := app.resolveConfig()
+				if cfgErr != nil {
+					return cfgErr
+				}
+				if cfg.Email == "" || cfg.Password == "" {
+					return withCode(ExitConfig, fmt.Errorf(
+						"--engine logs into the Recuerdos server with the config credentials; "+
+							"none resolved (a read-only build keeps them out — set %s/%s or config.json)",
+						config.EnvEmail, config.EnvPassword))
+				}
+				ec := opengym.NewEngineClient(engineURL)
+				if err := ec.Login(cmd.Context(), cfg.Email, cfg.Password); err != nil {
+					return err
+				}
+				doc, err := ec.FetchState(cmd.Context())
+				if err != nil {
+					return err
+				}
+				raw = doc.Raw
+			} else {
+				if token == "" {
+					token = os.Getenv("OPENGYM_TOKEN")
+				}
+				if token == "" {
+					return withCode(ExitUsage, fmt.Errorf("--token or OPENGYM_TOKEN required (a scoped token with the plans category at apply)"))
+				}
+				pc := opengym.NewPushClient(url, token)
+				doc, err := pc.Fetch(cmd.Context())
+				if err != nil {
+					return err
+				}
+				raw = doc.Raw
 			}
 			var state struct {
 				Routines []opengym.OGRoutine `json:"routines"`
 			}
-			if len(doc.Raw) > 0 {
-				if uerr := json.Unmarshal(doc.Raw, &state); uerr != nil {
+			if len(raw) > 0 {
+				if uerr := json.Unmarshal(raw, &state); uerr != nil {
 					return fmt.Errorf("malformed openGym state document: %w", uerr)
 				}
 			}
@@ -120,6 +156,10 @@ func newOpengymPlanCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&outDir, "out-dir", ".", "write the plan JSON files here")
 	cmd.Flags().StringVar(&routine, "routine", "", "convert only this routine (id or name)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "convert and report, write nothing")
+	cmd.Flags().BoolVar(&engine, "engine", false,
+		"read the Recuerdos engine (the ADR 0026 document store) instead of the openGym pod")
+	cmd.Flags().StringVar(&engineURL, "engine-url", "",
+		"Recuerdos engine base URL (default RECUERDOS_URL or the house instance)")
 	return cmd
 }
 
