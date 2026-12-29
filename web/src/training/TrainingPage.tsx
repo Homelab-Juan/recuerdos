@@ -422,14 +422,14 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
       setFeedNotice({
         ok: true,
         text: rep.unchanged
-          ? 'openGym already agrees — nothing pushed.'
-          : `openGym feed: ${rep.pushed} day(s) pushed, ${rep.replaced} replaced, ${rep.preserved} preserved (rev ${rep.revBefore} → ${rep.revAfter}).`,
+          ? 'The training document already agrees — nothing pushed.'
+          : `Weight feed: ${rep.pushed} day(s) pushed, ${rep.replaced} replaced, ${rep.preserved} preserved (rev ${rep.revBefore} → ${rep.revAfter}).`,
       });
     } catch (e) {
       const text = e instanceof ApiError && e.status === 503
-        ? 'The openGym feed is unconfigured: no OPENGYM_TOKEN on the server.'
+        ? 'The weight feed is unconfigured.'
         : e instanceof ApiError && e.status === 409
-          ? 'openGym is not synced yet, or the revision conflict persisted — run it again.'
+          ? 'The training document has no owner or content yet, or the revision conflict persisted — run it again.'
           : readableTrainingError(e);
       setFeedNotice({ text, ok: false });
     } finally { setFeedWorking(false); }
@@ -485,11 +485,11 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
       )}
       <Card withBorder data-testid="training-opengym-feed">
         <Stack>
-          <Title order={3}>openGym feed</Title>
-          <Text size="sm" c="dimmed">Pushes the house's weight (openScale paired device; OkOK keeps body composition) into the embedded openGym chart — the embedded plane never adds weight itself (ADR 0025 D1). Training history lands headless via speediance-cli opengym-push.</Text>
+          <Title order={3}>Weight feed</Title>
+          <Text size="sm" c="dimmed">Pushes the house's weight (openScale paired device; OkOK keeps body composition) into the training document — the engine is the record (ADR 0026). Training history lands headless via speediance-cli opengym-push.</Text>
           {feedNotice && <Alert color={feedNotice.ok ? 'green' : 'yellow'} data-testid="training-opengym-feed-notice">{feedNotice.text}</Alert>}
           <Group>
-            <Button onClick={() => void feedOpenGym()} loading={feedWorking} disabled={!navigator.onLine}>Feed openGym now</Button>
+            <Button onClick={() => void feedOpenGym()} loading={feedWorking} disabled={!navigator.onLine}>Sync weights now</Button>
           </Group>
         </Stack>
       </Card>
@@ -675,7 +675,7 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
       <Text size="sm" c="dimmed">The engine document is the record (ADR 0026): openGym's model, owned by Recuerdos. Calories and volume are the machine's sidecar, joined by provenance note.</Text>
 	      {!navigator.onLine && <Alert color="yellow">Showing cached workout summaries, which may be stale. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
 	      {!persisted && <Alert color="yellow">Browser offline storage is unavailable; training history is memory-only in this tab.</Alert>}
-	      {rows.length === 0 && !refreshing ? <Text c="dimmed">The document holds no workouts yet. The pod migration seeds it at startup; or run `opengym-push --engine` after an M13 sync.</Text> : (
+	      {rows.length === 0 && !refreshing ? <Text c="dimmed">The document holds no workouts yet. Run `opengym-push --engine` after an M13 sync.</Text> : (
         <Table.ScrollContainer minWidth={720}><Table striped highlightOnHover><Table.Thead><Table.Tr><Table.Th>Date</Table.Th><Table.Th>Workout</Table.Th><Table.Th>Sets</Table.Th><Table.Th>Duration</Table.Th><Table.Th>Volume</Table.Th><Table.Th>Calories</Table.Th><Table.Th>Source</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
           {rows.map((row) => <Table.Tr key={row.id} onClick={() => void open(row)} style={{ cursor: 'pointer' }}><Table.Td>{row.d}</Table.Td><Table.Td>{row.name}</Table.Td><Table.Td>{row.setsDone}</Table.Td><Table.Td>{row.durationSecs ? `${Math.round(row.durationSecs / 60)} min` : '—'}</Table.Td><Table.Td>{row.volume ? Math.round(row.volume) : '—'}</Table.Td><Table.Td>{joinCalories(caloriesByExternal, row.raw) ?? '—'}</Table.Td><Table.Td><Badge variant="light" color={row.provenance === 'speediance' ? 'blue' : row.provenance === 'manual' ? 'gray' : 'grape'}>{row.provenance}</Badge></Table.Td></Table.Tr>)}
         </Table.Tbody></Table></Table.ScrollContainer>

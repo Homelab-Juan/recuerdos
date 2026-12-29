@@ -4,32 +4,33 @@ import { resolvePathname } from './router';
 import { t } from '../copy/en';
 
 /**
- * ADR 0025 D2: the embedded openGym training plane is a training-domain
- * section. The registry is the single typed source (redesign D1) — these
- * assertions are what keep the nav item, the route and the copy key in
- * agreement without rendering the shell.
+ * ADR 0026: the training plane is ours — the engine document under the
+ * Mantine screens (workouts/plans/coach/settings), and the embedded
+ * openGym iframe section retired with the pod. The registry is the
+ * single typed source (redesign D1) — these assertions keep the nav
+ * items, the routes and the copy keys in agreement without rendering
+ * the shell.
  */
-describe('embedded openGym section (ADR 0025)', () => {
-  it('registers /training/opengym before the domain settings', () => {
+describe('training sections (ADR 0026)', () => {
+  it('registers the engine screens before the domain settings', () => {
     const keys = domainByKey('training').sections.map((s) => s.key);
-    expect(keys).toContain('opengym');
-    expect(keys.indexOf('opengym')).toBeLessThan(keys.indexOf('settings'));
-    expect(matchSection('/training/opengym')?.section.route).toBe('/training/opengym');
+    expect(keys).toEqual(['summary', 'workouts', 'plans', 'coach', 'settings']);
+    expect(matchSection('/training/coach')?.section.route).toBe('/training/coach');
   });
 
-  it('routes the section inside the training domain', () => {
-    const resolved = resolvePathname('/training/opengym', null);
+  it('routes a section inside the training domain', () => {
+    const resolved = resolvePathname('/training/coach', null);
     expect(resolved.kind).toBe('match');
     if (resolved.kind !== 'match') return;
-    expect(resolved.match.path).toBe('/training/opengym');
+    expect(resolved.match.path).toBe('/training/coach');
     expect(resolved.match.domainKey).toBe('training');
-    expect(resolved.match.section.key).toBe('opengym');
-    // The domain landing is untouched by the new section.
+    expect(resolved.match.section.key).toBe('coach');
+    // The domain landing is untouched by the sections.
     expect(summaryRoute('training')).toBe('/training/summary');
   });
 
-  it('labels the section from the copy dictionary', () => {
-    expect(t('nav.trainingOpengym')).toBe('openGym');
-    expect(t('training.opengym.openTab')).toBe('Open openGym in a new tab');
+  it('labels the sections from the copy dictionary', () => {
+    expect(t('nav.trainingCoach')).toBe('Coach');
+    expect(t('nav.trainingSettings')).toBe('Training settings');
   });
 });

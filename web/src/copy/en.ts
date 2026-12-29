@@ -32,7 +32,6 @@ export const en = {
   'nav.workouts': 'Workouts',
   'nav.plans': 'Plans',
   'nav.trainingCoach': 'Coach',
-  'nav.trainingOpengym': 'openGym',
   'nav.financeSettings': 'Finance settings',
   'nav.healthSettings': 'Health settings',
   'nav.trainingSettings': 'Training settings',
@@ -321,10 +320,6 @@ export const en = {
   'health.dangerZone': 'Danger zone',
   'health.revokeDescription':
     'Revoking unpairs the scale app and revokes its credential, so it can no longer upload measurements. Measurements already received are kept.',
-  'training.opengym.hint':
-    'openGym is the house training app — your history, plans and AI coach. Sign in once in a new tab; this view reuses the session.',
-  'training.opengym.openTab': 'Open openGym in a new tab',
-  'training.opengym.frameTitle': 'openGym',
 } as const;
 
 export type CopyKey = keyof typeof en;
