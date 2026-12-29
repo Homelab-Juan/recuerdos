@@ -17,10 +17,17 @@
 // on every sync (`cd web && npm test`). Model/logic deltas beyond these data
 // files port as diff-ADRs when they matter (ADR 0026 D3); their CHANGELOG is
 // the standing feed for what to look at.
+//
+// The Go engine's catalogue (server/internal/opengym/catalogue.json, ADR 0026
+// S5a) is generated from the same three files by
+// scripts/gen-opengym-catalogue.mjs. This script regenerates it on every
+// refresh — and --check gates it too — so a data refresh can never leave the
+// engine serving a stale catalogue.
 
-import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OWNER_REPO = 'DuarteSantos8/openGym';
@@ -54,7 +61,18 @@ function diffSummary(committed, upstream) {
   return { committedLines: cl.length, upstreamLines: ul.length, firstDiffLine: first };
 }
 
+const GEN = resolve(REPO, 'scripts/gen-opengym-catalogue.mjs');
+const GO_CAT = resolve(REPO, 'server/internal/opengym/catalogue.json');
+
+function regenerateCatalogue() {
+  return execFileSync('node', [GEN], { encoding: 'utf8' }).trim();
+}
+
 let drift = false;
+// The committed Go catalogue, read before anything rewrites it: --check must
+// not hide a stale catalogue by regenerating it in place.
+const committedCatalogue = existsSync(GO_CAT) ? readFileSync(GO_CAT, 'utf8') : null;
+
 for (const path of FILES) {
   const name = path.split('/').pop();
   const dest = resolve(REPO, OUT_DIR, name);
@@ -77,6 +95,22 @@ for (const path of FILES) {
   drift = true;
   const d = diffSummary(committed, upstream);
   console.log(`DRIFT   ${name}: committed ${d.committedLines} lines vs upstream ${d.upstreamLines} lines; first difference at line ${d.firstDiffLine}`);
+}
+
+if (!check) {
+  // The Go catalogue is regenerated from the refreshed data files: a sync
+  // can never leave the engine serving a stale catalogue.
+  console.log(regenerateCatalogue());
+} else {
+  regenerateCatalogue();
+  const fresh = readFileSync(GO_CAT, 'utf8');
+  if (committedCatalogue === fresh) {
+    console.log('ok      catalogue.json (the Go catalogue matches the vendored data)');
+  } else {
+    drift = true;
+    console.log('DRIFT   catalogue.json: the Go catalogue does not match the vendored data; run without --check to regenerate it');
+    if (committedCatalogue !== null) writeFileSync(GO_CAT, committedCatalogue);
+  }
 }
 
 if (check && drift) {
