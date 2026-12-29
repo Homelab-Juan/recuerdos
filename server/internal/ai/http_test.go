@@ -27,6 +27,7 @@ type aiWorld struct {
 	handler http.Handler
 	svc     *Service
 	store   *InsightStore
+	plans   *PlanStore
 	alice   *identity.Principal
 	bob     *identity.Principal
 }
@@ -81,7 +82,8 @@ func newAIWorld(t *testing.T, provider ToolProvider, healthProvider HealthToolPr
 		t.Fatalf("bob login: %v", err)
 	}
 	store := &InsightStore{DB: db}
-	svc, err := NewService(cfg, provider, healthProvider, store, nil)
+	plans := &PlanStore{DB: db}
+	svc, err := NewService(cfg, provider, healthProvider, store, plans, nil)
 	if err != nil {
 		t.Fatalf("ai service: %v", err)
 	}
@@ -93,6 +95,7 @@ func newAIWorld(t *testing.T, provider ToolProvider, healthProvider HealthToolPr
 		handler: mux,
 		svc:     svc,
 		store:   store,
+		plans:   plans,
 		alice:   aiPrincipalFromAuth(aliceAuth),
 		bob:     aiPrincipalFromAuth(bobAuth),
 	}

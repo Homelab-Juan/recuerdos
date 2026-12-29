@@ -12,7 +12,12 @@
   (capabilities negotiated via `/health`, model auto-resolved via
   `/v1/models`, cited narration, payload-free audit). Slice 3
   implemented (health tool registry + the ADR 0020 side-by-side bundle;
-  U-54 resolved). Slice 4 (versioned AI plans) follows.
+  U-54 resolved). Slice 4 implemented (versioned AI plans record —
+  migration `00014`, deterministic draft composition, idempotent
+  confirmation, revision-guarded immutable versions, plan-linked
+  feedback; the confirmation UI lives with openGym's Coach per ADR 0022
+  D4). Slice 5 (optional separate ADRs: external egress, Speediance
+  push, offline working set) follows.
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)

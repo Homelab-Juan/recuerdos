@@ -1398,6 +1398,151 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/plans:
+    get:
+      summary: The owner's AI workout plans (Slice 4)
+      operationId: listAiPlans
+      description: >
+        The household record of AI-drafted plans (trainer architecture
+        §6; ADR 0022 D4 keeps the record in Recuerdos while openGym's
+        Coach owns the training UI). Owner-scoped: another member's
+        plans are hidden ≡ missing.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Plans, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlanListResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      summary: Confirm a plan (the only mutation; idempotent)
+      operationId: confirmAiPlan
+      description: >
+        Owner confirmation persists the plan (source 'ai', status
+        accepted) plus immutable version 1 and a payload-free audit row
+        in one transaction. A replayed Idempotency-Key with the same
+        fingerprint returns the original plan; a different payload is a
+        conflict. An AI plan never enters training measurements or PR
+        calculations.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiConfirmPlanRequest' }
+      responses:
+        '201': { description: Confirmed plan, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlan' } } } }
+        '400': { description: Invalid body or missing Idempotency-Key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: Idempotency key reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/ai/plans/draft:
+    get:
+      summary: Compose a deterministic draft from recent training (read-only)
+      operationId: draftAiPlan
+      description: >
+        Walks the owner's recent sessions (bounded at 5, newest first)
+        until one yields exercised sets; each movement seeds one exercise
+        with its best reported set (weight first, reps tiebreak).
+        Cardio/totals-only rows are skipped, never invented. The
+        rationale cites the supplying tools. No model composes this.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlanDraft' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { description: No training history to draft from, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: Training tools unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/plans/{id}:
+    get:
+      summary: One AI plan with its current revision's exercises
+      operationId: getAiPlan
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Plan, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlan' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      summary: Soft-delete a plan under its revision guard (hidden ≡ missing)
+      operationId: deleteAiPlan
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - name: revision
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { type: object, properties: { deleted: { type: boolean } } } } } }
+        '400': { description: Missing revision parameter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: Stale revision, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/plans/{id}/edit:
+    post:
+      summary: Edit a plan — a new immutable version under a revision guard
+      operationId: editAiPlan
+      description: >
+        Every edit appends an immutable version (never overwrites) and
+        advances the plan revision. A stale expected_revision is an
+        explicit record_conflict with the current revision in details —
+        never a silent last-write-wins.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiEditPlanRequest' }
+      responses:
+        '200': { description: Edited plan, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlan' } } } }
+        '400': { description: Invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: Stale revision, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/ai/plans/{id}/versions:
+    get:
+      summary: A plan's immutable versions, newest first
+      operationId: listAiPlanVersions
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Versions, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlanVersionListResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/plans/{id}/feedback:
+    get:
+      summary: Owner feedback logged against a plan (bounded, newest first)
+      operationId: listAiPlanFeedback
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, maximum: 50 }
+      responses:
+        '200': { description: Feedback, content: { application/json: { schema: { $ref: '#/components/schemas/AiFeedbackListResponse' } } } }
+        '400': { description: Invalid limit, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    post:
+      summary: Log owner feedback against a plan (execution notes, §6.1)
+      operationId: addAiPlanFeedback
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiFeedbackRequest' }
+      responses:
+        '201': { description: Feedback saved, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlanFeedback' } } } }
+        '400': { description: Invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
 components:
   securitySchemes:
     sessionCookie:
@@ -1582,6 +1727,97 @@ components:
       required: [insights]
       properties:
         insights: { type: array, items: { $ref: '#/components/schemas/AiInsight' } }
+    AiPlan:
+      type: object
+      required: [id, name, source, provider_class, status, revision, created_at, updated_at, exercises]
+      properties:
+        id: { type: string }
+        name: { type: string, maxLength: 200 }
+        source: { type: string, enum: [user, ai], description: An AI plan never enters training measurements or PR calculations }
+        provider_class: { type: string, enum: [homelab-llm, deterministic, external] }
+        model_id: { type: string }
+        status: { type: string, enum: [draft, accepted, archived, superseded] }
+        revision: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        accepted_at: { type: string, format: date-time }
+        exercises: { type: array, items: { $ref: '#/components/schemas/TrainingPlanExercise' } }
+    AiPlanDraft:
+      type: object
+      required: [source, provider_class, name, exercises, catalogue_labels, rationale_refs]
+      properties:
+        source: { type: string, enum: [ai] }
+        provider_class: { type: string, enum: [homelab-llm, deterministic, external] }
+        name: { type: string }
+        exercises: { type: array, items: { $ref: '#/components/schemas/TrainingPlanExercise' } }
+        catalogue_labels: { type: array, items: { type: string } }
+        rationale_refs: { type: array, items: { $ref: '#/components/schemas/AiCitation' } }
+        source_session_id: { type: string }
+        source_session_name: { type: string }
+    AiPlanVersion:
+      type: object
+      required: [revision, name, exercises, rationale_refs, catalogue_labels, derivation_version, created_by, created_at]
+      properties:
+        revision: { type: integer }
+        name: { type: string }
+        exercises: { type: array, items: { $ref: '#/components/schemas/TrainingPlanExercise' } }
+        rationale_refs: { type: array, items: { $ref: '#/components/schemas/AiCitation' } }
+        catalogue_labels: { type: array, items: { type: string } }
+        derivation_version: { type: integer }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+    AiPlanFeedback:
+      type: object
+      required: [id, body, created_at]
+      properties:
+        id: { type: string }
+        body: { type: string, maxLength: 2000 }
+        created_at: { type: string, format: date-time }
+    AiConfirmPlanRequest:
+      type: object
+      required: [name, exercises]
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 200 }
+        exercises: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/TrainingPlanExercise' } }
+        rationale_refs: { type: array, items: { $ref: '#/components/schemas/AiCitation' } }
+        catalogue_labels: { type: array, items: { type: string } }
+        provider_class: { type: string, enum: [homelab-llm, deterministic, external] }
+        model_id: { type: string, maxLength: 200 }
+        prompt_ref: { type: string, maxLength: 200 }
+        derivation_version: { type: integer }
+    AiEditPlanRequest:
+      type: object
+      required: [name, exercises, expected_revision]
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 200 }
+        exercises: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/TrainingPlanExercise' } }
+        rationale_refs: { type: array, items: { $ref: '#/components/schemas/AiCitation' } }
+        catalogue_labels: { type: array, items: { type: string } }
+        derivation_version: { type: integer }
+        expected_revision: { type: integer, description: Optimistic-concurrency guard; stale values conflict }
+    AiFeedbackRequest:
+      type: object
+      required: [body]
+      additionalProperties: false
+      properties:
+        body: { type: string, minLength: 1, maxLength: 2000 }
+    AiPlanListResponse:
+      type: object
+      required: [plans]
+      properties:
+        plans: { type: array, items: { $ref: '#/components/schemas/AiPlan' } }
+    AiPlanVersionListResponse:
+      type: object
+      required: [versions]
+      properties:
+        versions: { type: array, items: { $ref: '#/components/schemas/AiPlanVersion' } }
+    AiFeedbackListResponse:
+      type: object
+      required: [feedback]
+      properties:
+        feedback: { type: array, items: { $ref: '#/components/schemas/AiPlanFeedback' } }
     Status:
       type: object
       required: [status]

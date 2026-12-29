@@ -52,6 +52,7 @@ type Service struct {
 	homelab  *HomelabProvider   // nil when unconfigured
 	training ToolProvider       // nil when training is unavailable
 	health   HealthToolProvider // nil when health is unavailable (Slice 3)
+	plans    *PlanStore         // nil when no plan store is wired (Slice 4)
 	insights *InsightStore      // nil when no store is wired
 	logger   *slog.Logger
 	now      func() time.Time
@@ -59,10 +60,10 @@ type Service struct {
 
 // NewService builds the orchestrator. A configured BaseURL that fails
 // validation errors (fail-closed startup); an empty BaseURL yields the
-// deterministic-only service. trainingProvider, healthProvider and
-// insightStore may be nil (the ask then answers honestly that the
-// capability is unavailable).
-func NewService(cfg Config, trainingProvider ToolProvider, healthProvider HealthToolProvider, insightStore *InsightStore, logger *slog.Logger) (*Service, error) {
+// deterministic-only service. trainingProvider, healthProvider,
+// insightStore and planStore may be nil (the affected capability then
+// answers honestly that it is unavailable).
+func NewService(cfg Config, trainingProvider ToolProvider, healthProvider HealthToolProvider, insightStore *InsightStore, planStore *PlanStore, logger *slog.Logger) (*Service, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -89,6 +90,7 @@ func NewService(cfg Config, trainingProvider ToolProvider, healthProvider Health
 		homelab:  hp,
 		training: trainingProvider,
 		health:   healthProvider,
+		plans:    planStore,
 		insights: insightStore,
 		logger:   logger,
 		now:      time.Now,

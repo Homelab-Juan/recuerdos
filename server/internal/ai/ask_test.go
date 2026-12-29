@@ -147,7 +147,7 @@ func newTestService(t *testing.T, cfg Config, provider ToolProvider, logger *slo
 
 func newTestServiceHealth(t *testing.T, cfg Config, provider ToolProvider, healthP HealthToolProvider, logger *slog.Logger) *Service {
 	t.Helper()
-	svc, err := NewService(cfg, provider, healthP, nil, logger)
+	svc, err := NewService(cfg, provider, healthP, nil, nil, logger)
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}

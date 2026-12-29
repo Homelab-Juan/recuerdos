@@ -367,7 +367,7 @@ not silently dropped.
 
 ## 6. AI-generated workout plans stored in Recuerdos before optional publishing
 
-### 6.1 Plan ownership and versioning (proposed)
+### 6.1 Plan ownership and versioning (proposed — implemented in Slice 4; deltas recorded below)
 
 Plans are **Recuerdos-native, owner-private domain entities**, not Speediance templates:
 
@@ -387,6 +387,20 @@ session+CSRF+Origin+`Idempotency-Key` mutation → versioned `accepted` plan in 
 owner may log execution/feedback against it (online-only in v1, per ADR 0012 D6).
 An AI plan is `source='ai'` and never enters training measurements or PR calculations;
 completed workouts remain authoritative reported/derived records from acquisition.
+
+**Slice-4 implementation deltas (2026-12-29):** the shipped tables
+deviate from the proposed shape in three recorded ways. (1) No
+`scope_digest`/`active_version_id` columns — the plan row's `revision`
+*is* the current-version pointer, and insight-style invalidation lives
+on `AiInsight`, not on plans. (2) The draft is a read endpoint
+(`GET /api/v1/ai/plans/draft`), not a `draft_workout_plan` registry
+tool: composing a draft mutates nothing, so a write tool would misreport
+the M13 proposal-only boundary. (3) `catalogue_snapshot_id?` ships as
+`catalogue_labels[]` (reported names) — U-37's verified catalogue does
+not exist yet, so plans carry the §6.2 "reported names" posture with no
+fuzzy reattachment; `rationale_refs` carry tool citations instead of
+`source_refs[]`. The confirmation/acceptance UI defers to openGym's
+Coach per ADR 0022 D4 (recorded in ADR 0019's Slice-4 record).
 
 ### 6.2 Manual/recuerdos-native execution first
 
@@ -453,7 +467,23 @@ read-only tools over the owner-scoped ReadService with the §5.2 health
 completeness envelope), the `compare_training_health_periods`
 side-by-side bundle (independent per-domain blocks, date alignment
 only), the `training_health_review` intent, and H1/H2/H3 scope labels;
-U-54 is resolved. Slice 4 (versioned AI plans) follows.
+U-54 is resolved. Slice 4 was implemented the same day: the
+versioned AI-plan record (migration `00014` — `ai_workout_plans`,
+immutable `ai_workout_plan_versions`, `ai_plan_feedback`,
+`ai_idempotency`), deterministic draft composition over the training
+registry (recent sessions, best reported set per movement, tool-cited
+rationale — no model composes it), idempotent owner confirmation
+(session+CSRF+Origin+Idempotency-Key; plan + version 1 + payload-free
+audit row in one transaction), revision-guarded edits that append
+immutable versions (stale = explicit `record_conflict`), soft-tombstone
+deletion (hidden ≡ missing) and plan-linked owner feedback. An AI plan
+is `source='ai'` and never enters training measurements or PR
+calculations. **Scope deviation:** §6.1's acceptance UI is not built in
+the PWA — ADR 0022 D4 gives training coaching/UI to openGym's Coach, so
+the Recuerdos surface is the household record + API; a native
+confirmation UI remains a future shell item. The proposal-only
+`draft_workout_plan` tool ships as a read endpoint (a draft mutates
+nothing). Slice 5 (optional separate ADRs) follows.
 
 ---
 

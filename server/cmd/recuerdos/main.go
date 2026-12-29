@@ -254,7 +254,7 @@ func run() error {
 	}
 	aiSvc, err := ai.NewService(cfg.AI, trainingTools,
 		&health.ToolRegistry{Reads: healthReads},
-		&ai.InsightStore{DB: db}, logger)
+		&ai.InsightStore{DB: db}, &ai.PlanStore{DB: db}, logger)
 	if err != nil {
 		return err
 	}

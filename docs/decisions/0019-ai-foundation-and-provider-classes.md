@@ -69,6 +69,27 @@ household's own always-on local inference server:
   validation is folded into `ConfigFromEnv` + the provider constructor
   (fail-closed, covered in `main_test`) rather than identity's separate
   `Validate()` posture.
+- **Slice 4 record (2026-12-29):** the versioned AI-plan record landed
+  (migration `00014`: `ai_workout_plans`, immutable
+  `ai_workout_plan_versions`, `ai_plan_feedback`, `ai_idempotency`).
+  Draft composition is deterministic — `GET /api/v1/ai/plans/draft`
+  walks the owner's recent sessions (bounded at 5) and seeds one
+  exercise per movement with its best reported set, citing the supplying
+  tools; no model composes it. Confirmation is the only mutation:
+  session+CSRF+Origin+`Idempotency-Key`, one transaction (plan + version
+  1 + payload-free audit row), replay-safe. Edits append immutable
+  versions under an `expected_revision` guard (stale = explicit
+  `record_conflict`, never silent LWW); deletion is a soft tombstone
+  (hidden ≡ missing). Feedback is plan-linked and owner-scoped. An AI
+  plan is `source='ai'` and never enters training measurements or PR
+  calculations. **Scope deviation recorded:** §6.1's "owner
+  confirmation/versioning/acceptance UI" is not built in the PWA —
+  ADR 0022 D4 gives training coaching/UI to openGym's Coach, so the
+  Recuerdos surface is the household record + API; a native confirmation
+  UI remains a future shell item if the owner wants one. The
+  proposal-only `draft_workout_plan` registry tool likewise ships as a
+  read endpoint (the plan draft mutates nothing, so a write tool would
+  misrepresent the M13 boundary).
 
 Origin: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](../AI_PERSONAL_TRAINER_ARCHITECTURE.md)
 §§3.2, 9.1 and the decision review following commit `4b06baaa`.
@@ -202,6 +223,6 @@ milestone:
 | External provider identity, cost/latency budgets, failover order, train-on-your-data terms | **Open (U-20 narrowed)** — no provider selected |
 | U-53 health AI consent granularity (H1/H2/H3 defaults) | Open, external-egress only |
 | U-4 revoked-user end-state, U-8 per-user timezone | Unchanged |
-| AI tooling, consent storage, `AiInsight`, plan storage | Proposed in `docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md`, not implemented |
+| AI tooling, consent storage, `AiInsight`, plan storage | Implemented (Slices 2a/2b/4 — `server/internal/ai`, migrations `00013`/`00014`); external-provider egress still Open (U-20) |
 
 **No U-item is closed by this ADR, and the external-provider choice (narrowed U-20) remains Open.**
