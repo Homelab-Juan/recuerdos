@@ -1,6 +1,9 @@
 # ADR 0025 — Embedding openGym: the authority matrix and the edge adapters
 
 - **Status:** Accepted (owner 2026-12-29)
+- **Extended:** ADR 0026 — the vendored program supersedes D1's sidecar-only
+  stance for the lib + document schema (the pod retires at the end of S3);
+  the authority matrix and the edge-adapter doctrine survive it.
 - **Extends:** ADR 0022 (openGym training plane + Speediance bridge)
 - **Related:** ADR 0016 (OkOK / health measurements), ADR 0019 (pyroclast,
   the AI foundation), ADR 0021 (Speediance cloud history + confirmed
