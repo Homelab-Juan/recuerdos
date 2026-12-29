@@ -22,6 +22,10 @@ type Config struct {
 	Token string
 	// Timeout bounds one call (OPENGYM_TIMEOUT, default 15s).
 	Timeout time.Duration
+	// WebhookSecret is the signing secret openGym showed once when the
+	// webhook connection was added (OPENGYM_WEBHOOK_SECRET); empty means
+	// the receiver answers honestly 503.
+	WebhookSecret string
 }
 
 // DefaultConfig returns production defaults with the environment applied
@@ -47,6 +51,7 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		cfg.BaseURL = strings.TrimRight(v, "/")
 	}
 	cfg.Token = get("OPENGYM_TOKEN")
+	cfg.WebhookSecret = get("OPENGYM_WEBHOOK_SECRET")
 	if v := get("OPENGYM_TIMEOUT"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {

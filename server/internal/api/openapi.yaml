@@ -1124,6 +1124,28 @@ paths:
         '409': { description: Not synced yet, or the revision conflict persisted, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '502': { description: openGym did not answer, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: Feed unconfigured (no OPENGYM_TOKEN), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/integrations/opengym/webhook:
+    post:
+      summary: Receive openGym's signed webhook deliveries (ADR 0025 D3 E3)
+      operationId: opengymWebhook
+      description: >-
+        Machine-to-machine: the `X-OpenGym-Signature` (`t=<secs>,v1=<hex>`
+        HMAC-SHA256 over `<t>.<raw body>`) is the auth — no session, no
+        CSRF. The delivery id is openGym's stable retry key and the
+        idempotency key: a redelivery is a 200 duplicate, never a second
+        row. Events (workout.started/finished, workout.pr, weighin.logged)
+        mirror verbatim into opengym_webhook_events.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpenGymEnvelope' }
+      responses:
+        '200': { description: Delivered or duplicate, content: { application/json: { schema: { $ref: '#/components/schemas/OpenGymWebhookReport' } } } }
+        '401': { description: Signature missing or wrong, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: Event type outside the version-1 vocabulary, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: Receiver unconfigured (no OPENGYM_WEBHOOK_SECRET), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/training/status:
     get:
       summary: Owner's Speediance connection and synchronization status
@@ -1960,6 +1982,24 @@ components:
           required: [replayed]
           properties:
             replayed: { type: boolean }
+    OpenGymEnvelope:
+      type: object
+      properties:
+        version: { type: integer, description: Payload format, 1 today }
+        id: { type: string, description: The delivery id — stable across retries, the idempotency key }
+        type: { type: string, description: workout.started / workout.finished / workout.pr / weighin.logged }
+        createdAt: { type: string }
+        test: { type: boolean, description: true on a test event }
+        data: { type: object }
+      required: [version, id, type]
+    OpenGymWebhookReport:
+      type: object
+      properties:
+        deliveryId: { type: string }
+        eventType: { type: string }
+        duplicate: { type: boolean, description: A redelivery already mirrored; nothing written twice }
+        test: { type: boolean }
+      required: [deliveryId, eventType, duplicate, test]
     OpenGymFeedReport:
       type: object
       properties:

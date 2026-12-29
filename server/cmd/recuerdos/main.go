@@ -285,6 +285,10 @@ func run() error {
 			Client:  opengym.NewClient(cfg.OpenGym),
 			Weights: &opengym.SQLWeightSource{DB: db},
 		},
+		Webhook: &opengym.WebhookReceiver{
+			DB:     db,
+			Secret: []byte(cfg.OpenGym.WebhookSecret),
+		},
 		Identity: idSvc,
 	}
 

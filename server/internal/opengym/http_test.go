@@ -3,6 +3,7 @@ package opengym
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +15,7 @@ import (
 
 // The world mirrors training's testWorld: real SQLite + migrations +
 // the real identity seam, one owner, one weight measurement.
-func newFeedWorld(t *testing.T) (*Feed, *identity.Service, Principal, *fakeAPI) {
+func newWorld(t *testing.T) (*sql.DB, *identity.Service, Principal) {
 	t.Helper()
 	ctx := context.Background()
 	db, err := platform.OpenSQLite(":memory:")
@@ -30,10 +31,17 @@ func newFeedWorld(t *testing.T) (*Feed, *identity.Service, Principal, *fakeAPI) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	return db, ids, Principal{UserID: ownerID, HouseholdID: householdID}
+}
+
+func newFeedWorld(t *testing.T) (*Feed, *identity.Service, Principal, *fakeAPI) {
+	t.Helper()
+	ctx := context.Background()
+	db, ids, owner := newWorld(t)
 	now := "2026-12-28T07:00:00Z"
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO health_bindings (id, household_id, owner_user_id, origin_system, state, created_at, updated_at)
-		VALUES ('b1', ?, ?, 'okok', 'active', ?, ?)`, householdID, ownerID, now, now); err != nil {
+		VALUES ('b1', ?, ?, 'okok', 'active', ?, ?)`, owner.HouseholdID, owner.UserID, now, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `
@@ -44,7 +52,7 @@ func newFeedWorld(t *testing.T) (*Feed, *identity.Service, Principal, *fakeAPI) 
 		VALUES ('e1', ?, ?, 'b1', 'weigh_in', 'confirmed_subject', 'okok', 'native_ios_app', '1.0',
 			'v1', 'stamped', '2026-12-28 07:00', ?, 'instant_reported', 'none_known',
 			X'0000000000000000000000000000000000000000000000000000000000000000', ?, ?)`,
-		householdID, ownerID, now, now, now); err != nil {
+		owner.HouseholdID, owner.UserID, now, now, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `
@@ -52,13 +60,13 @@ func newFeedWorld(t *testing.T) (*Feed, *identity.Service, Principal, *fakeAPI) 
 			presence_status, original_value_text, original_unit, normalized_value_scaled,
 			normalized_unit, normalization_version, calculation_location, calculator_id, decoder_id)
 		VALUES ('e1', ?, 'weight', 'direct', 'reported', '79.2', 'kg', 79200, 'kg', 'v1', 'none', 'calc', 'dec')`,
-		householdID); err != nil {
+		owner.HouseholdID); err != nil {
 		t.Fatal(err)
 	}
 	return &Feed{
 		Client:  nil, // set by each test
 		Weights: &SQLWeightSource{DB: db},
-	}, ids, Principal{UserID: ownerID, HouseholdID: householdID}, &fakeAPI{}
+	}, ids, owner, &fakeAPI{}
 }
 
 func TestFeedRouteBehindIdentityAndCSRF(t *testing.T) {

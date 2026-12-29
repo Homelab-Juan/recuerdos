@@ -559,10 +559,16 @@ Boundary rules added (same spirit as §1):
   unmapped names import as custom exercises, nothing drops. Cadence: one
   import click until the headless writer — `opengym-push` (E2b) — lands
   the same history into the state document by provenance note.
-- **openGym→Recuerdos** will run through signed webhooks
-  (`workout.finished`, `workout.pr`, `weighin.logged`; HMAC-SHA256 + stable
-  delivery ids → the receiver's idempotency key). The receiver is the next
-  slice; until it exists, openGym events stop at openGym.
+- **openGym→Recuerdos** runs through signed webhooks
+  (`workout.started`, `workout.finished`, `workout.pr`, `weighin.logged`;
+  `X-OpenGym-Signature` = `t=<secs>,v1=<hex>` HMAC-SHA256 over
+  `<t>.<raw body>` + the stable delivery id as the idempotency key). The
+  receiver shipped (ADR 0025 D3 E3): `POST
+  /api/v1/integrations/opengym/webhook` verifies, dedups and mirrors the
+  envelope verbatim into `opengym_webhook_events`. Operator step: add the
+  webhook in openGym's Settings → Integrations (URL above) and put its
+  signing secret in `OPENGYM_WEBHOOK_SECRET`; until then openGym events
+  stop at openGym.
 - **The AI Coach runs on pyroclast** (any OpenAI-compatible endpoint, keyless
   on the LAN) — ADR 0019's deferred k8s→desktop reachability becomes an
   operator rebind step (`PYROCLAST_BIND=0.0.0.0 PYROCLAST_ALLOW_LAN=1`) plus

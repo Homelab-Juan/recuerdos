@@ -94,9 +94,12 @@ configurable is the native fix candidate.
   converter live there and the server module cannot import them (the
   repo is three modules with no go.work).
 - **E3 — outbound webhooks.** `POST /api/v1/integrations/opengym/webhook`:
-  HMAC verify + delivery-id idempotency; `workout.finished` / PR /
-  weigh-in events land in the training/health domains labelled
-  `origin=opengym`.
+  HMAC verify (`t=<secs>,v1=<hex>` over the raw body) + delivery-id
+  idempotency; the four version-1 events mirror verbatim into
+  `opengym_webhook_events`, owner-scoped when the instance has exactly
+  one membership. **Shipped 2026-12-29**; training/health surfaces read
+  the mirror when they need it (the events are openGym-originated, so
+  they never overwrite a Recuerdos-authoritative row).
 - **E4 — publish adapter.** openGym routines (scoped token) → plan JSON →
   the existing M13 confirmed-publish path (exact preview + explicit
   confirm + create-only + unknown-outcome rules). The coach's edits
