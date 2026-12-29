@@ -16,8 +16,12 @@
   migration `00014`, deterministic draft composition, idempotent
   confirmation, revision-guarded immutable versions, plan-linked
   feedback; the confirmation UI lives with openGym's Coach per ADR 0022
-  D4). Slice 5 (optional separate ADRs: external egress, Speediance
-  push, offline working set) follows.
+  D4). Slice 5 recorded ([ADR 0023](docs/decisions/0023-external-ai-provider-egress-programme.md)
+  external-egress closure programme + [ADR 0024](docs/decisions/0024-offline-training-working-set.md)
+  offline working set, both Proposed; fail-closed egress + health-scope
+  gate tests landed). **All five slices implemented or recorded**; the
+  remaining Open items are owner/device-gated (external provider
+  selection, GM2 publishing checks, U-36 scope, Speediance reconnect).
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)

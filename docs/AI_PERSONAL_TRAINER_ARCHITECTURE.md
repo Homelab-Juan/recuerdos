@@ -441,7 +441,7 @@ and two-principal privacy tests before enabling any new endpoint.
 | **2. AI foundation + Training tools** | `server/internal/ai` (provider interface, `DeterministicPlanner` + `HomelabLLMProvider`, intent router, consent gate, typed tool registry, `ToolResultMeta`, citation/response validator, `AiInsight`, payload-free audit); training tools from §5.1 | AI-disabled regression proves core app unaffected; uncited quantitative claim refused; principal-derived scope test (model-supplied `user`/`scope` ignored); external egress impossible without consent + operator config; no prompt logging |
 | **3. Health tools + side-by-side cross-domain** | Health tools over existing `health.ReadService`; `compare_training_health_periods` with independent blocks and date alignment (§4), U-54 amended | Bucket-mixing negative tests; `insufficient_data` behaviour; no merged metric/causal claim; health H1/H2/H3 consent enforcement; two-principal health privacy (release blocker) |
 | **4. Versioned AI plans** | `ai_workout_plans` + `ai_workout_plan_versions`, `draft_workout_plan` proposal flow, owner confirmation/versioning/acceptance UI, plan-linked feedback | Concurrency/revision tests; `source='ai'` excluded from aggregates; no direct model mutation; catalogue-incomplete labelling |
-| **5. Optional, separate ADRs** | External AI provider egress (U-20 closed); Speediance `push` publishing (W-7/U-65); optional offline training working set (U-36) | Fresh ADRs + consent/egress privacy tests + GM2 dry-run checks; never bundled into Slices 1–4 |
+| **5. Optional, separate ADRs** | External AI provider egress (U-20 closed) → [ADR 0023](decisions/0023-external-ai-provider-egress-programme.md); Speediance `push` publishing (W-7/U-65) → ADR 0021's programme; optional offline training working set (U-36) → [ADR 0024](decisions/0024-offline-training-working-set.md) | Fresh ADRs + consent/egress privacy tests + GM2 dry-run checks; never bundled into Slices 1–4. **Recorded 2026-12-29:** ADRs 0023/0024 Proposed with their Slice-5 tests; publishing stays ADR 0021's owner-supervised programme; the live training sync needs the owner's reconnect (expired cloud token) |
 
 **Why this order works early:** Slice 1 can use the already verified CLI commit to
 populate training history; Slice 2 needs no health training-data dependency and no
@@ -483,7 +483,17 @@ the PWA — ADR 0022 D4 gives training coaching/UI to openGym's Coach, so
 the Recuerdos surface is the household record + API; a native
 confirmation UI remains a future shell item. The proposal-only
 `draft_workout_plan` tool ships as a read endpoint (a draft mutates
-nothing). Slice 5 (optional separate ADRs) follows.
+nothing). Slice 5 was recorded the same day:
+[ADR 0023](decisions/0023-external-ai-provider-egress-programme.md)
+(external-egress closure programme — Proposed; service-level fail-closed
+test, health-scope gate test and the `providerClass()` seam landed with
+it) and [ADR 0024](decisions/0024-offline-training-working-set.md)
+(offline training working set — Proposed, measure before build; measured
+evidence: 7 session details ≈ 430 KB + library ≈ 268 KB → ≪ 1 MB working
+set). **All five slices are now implemented or recorded**; the remaining
+Open items are owner/device-gated (external provider selection, GM2
+publishing checks, U-36 scope choice, the Speediance reconnect for live
+sync).
 
 ---
 
@@ -514,19 +524,22 @@ AI-disabled core-app test; plan revision/conflict and no-direct-mutation tests.
 
 ## 9. ADRs and decisions that need reconsideration
 
-**Status of the three proposals (2026-12-25; updated 2026-12-28):** —
+**Status of the three proposals (2026-12-25; updated 2026-12-29):** —
 [ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md)
 D5′ (U-29 Option B′; implementation accepted via
 [ADR 0021](decisions/0021-speediance-cloud-history-and-confirmed-plan-publishing.md), M13),
 [ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md) (U-20 split;
-**Accepted 2026-12-28**) and Proposed
+**Accepted 2026-12-28**; Slices 2a/2b/4 implemented),
 [ADR 0020](decisions/0020-cross-domain-training-health-side-by-side-analysis.md)
-(U-54 side-by-side bundles), with consequential updates in `AI_ARCHITECTURE.md`,
-`DECISIONS.md`, `SPECIFICATION_REVIEW.md`, `ROADMAP.md` and `INTEGRATIONS.md`.
-U-29 real-account gates, U-20 (external provider), U-54, GM2 checks and
-external-provider selection remain **Open**; ADR 0019 authorizes the local AI
-foundation and Slice 2a implementation is underway (Slice 1 was satisfied by
-M13/ADR 0021).
+(U-54 side-by-side bundles; **Accepted 2026-12-29**; Slice 3 implemented),
+with consequential updates in `AI_ARCHITECTURE.md`, `DECISIONS.md`,
+`SPECIFICATION_REVIEW.md`, `ROADMAP.md` and `INTEGRATIONS.md`. Slice 5's
+programmes are recorded as [ADR 0023](decisions/0023-external-ai-provider-egress-programme.md)
+(external egress — Proposed) and [ADR 0024](decisions/0024-offline-training-working-set.md)
+(offline working set — Proposed, measure before build). U-29 real-account
+gates, the narrowed U-20 (external-provider selection), the GM2 publishing
+checks and U-36's owner scope choice remain **Open**; ADR 0022 additionally
+makes openGym the house training plane.
 
 ### 9.1 U-20 — AI provider is blocking the entire AI milestone (reconsider)
 

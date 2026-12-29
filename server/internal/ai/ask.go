@@ -56,6 +56,25 @@ type Service struct {
 	insights *InsightStore      // nil when no store is wired
 	logger   *slog.Logger
 	now      func() time.Time
+	// classOverride is the Slice-5 test seam proving the external
+	// fail-closed path end to end (consent gate → labelled fallback);
+	// "" derives the class from configuration.
+	classOverride ProviderClass
+}
+
+// providerClass resolves the class that would answer this request.
+// External selection lands with U-20's closure (ADR 0023): until an
+// external provider is configured and consented, the answering class
+// is the homelab LLM (when configured+enabled) or the deterministic
+// baseline.
+func (s *Service) providerClass() ProviderClass {
+	if s.classOverride != "" {
+		return s.classOverride
+	}
+	if s.cfg.Enabled && s.homelab != nil {
+		return ClassHomelabLLM
+	}
+	return ClassDeterministic
 }
 
 // NewService builds the orchestrator. A configured BaseURL that fails
@@ -196,10 +215,7 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 	// Consent gate: governs the provider call, not the server-side tools
 	// (AI_ARCHITECTURE §4). Local classes need no egress consent; an
 	// external provider is fail-closed until U-20 + consent.
-	class := ClassDeterministic
-	if s.cfg.Enabled && s.homelab != nil {
-		class = ClassHomelabLLM
-	}
+	class := s.providerClass()
 	decision := ConsentGate{}.Evaluate(class, plan.Scopes)
 
 	req := AnswerRequest{Question: question, System: systemPrompt, Context: results, MaxTokens: answerMaxTokens}

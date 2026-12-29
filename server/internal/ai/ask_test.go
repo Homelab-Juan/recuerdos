@@ -638,3 +638,30 @@ func TestAskTwoPrincipalsHealth(t *testing.T) {
 		t.Errorf("bob's tool calls = %v", bobCalls)
 	}
 }
+
+// TestAskExternalFailClosedService proves the Slice-5 egress path end
+// to end: an external class (the seam stands in for U-20's future
+// provider) is refused by the consent gate, and the deterministic
+// baseline still answers from the SAME tool results — labelled degraded,
+// never silently passed, never egressing.
+func TestAskExternalFailClosedService(t *testing.T) {
+	stub := newStubProvider()
+	stub.byUser[testOwner.UserID] = testWeeklyData()
+	svc := newTestService(t, DefaultConfig(), stub, nil)
+	svc.classOverride = ClassExternal
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Provider.Class != "deterministic" || !resp.Provider.Degraded ||
+		resp.Provider.Reason != "external_provider_unconfigured" {
+		t.Fatalf("provider = %+v, want labelled external refusal", resp.Provider)
+	}
+	// The tools still ran and the baseline still cites them.
+	if len(stub.callList()) == 0 || len(resp.Citations) == 0 {
+		t.Fatalf("calls = %v citations = %v", stub.callList(), resp.Citations)
+	}
+	if resp.Answer == "" {
+		t.Fatal("empty baseline answer")
+	}
+}

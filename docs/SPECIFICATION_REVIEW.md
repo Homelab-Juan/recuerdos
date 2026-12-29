@@ -83,7 +83,7 @@
 | U-17 | Tombstone/idempotency retention horizon | ≥ offline retry horizon; exact period TBD | Milestone 5/7 |
 | U-18 | Offline bounded working-set sizes | Recent-N + all taxonomy (sizes TBD) | Milestone 7 |
 | U-19 | Logout-with-pending: offer "leave queued on this device" (option c)? | Offer with warning, or drop on shared device | Milestone 7 |
-| U-20 | AI provider(s) — **narrowed to external-provider selection** by the accepted ADR 0019 split: identity, costs/latency budgets, failover order, train-on-your-data terms | **Split Accepted (2026-12-28):** local foundation (`DeterministicPlanner` + LAN homelab LLM — validated instance: the owner's `pyroclast` server) unblocks AI tools/citations/plans with no external egress; external provider selection remains Open, fail-closed on operator config + consent default-off | External egress only (foundation unblocked) |
+| U-20 | AI provider(s) — **narrowed to external-provider selection** by the accepted ADR 0019 split: identity, costs/latency budgets, failover order, train-on-your-data terms | **Split Accepted (2026-12-28):** local foundation (`DeterministicPlanner` + LAN homelab LLM — validated instance: the owner's `pyroclast` server) unblocks AI tools/citations/plans with no external egress; external provider selection remains Open, fail-closed on operator config + consent default-off. The closure programme is [ADR 0023](decisions/0023-external-ai-provider-egress-programme.md) (Proposed, Slice 5) | External egress only (foundation unblocked) |
 | U-21 | GMVoice user-mapping mechanism + credentials model | Owner-confirmed link, TBD after API inspection | Milestone 8 |
 | U-22 | Local delete of integration-owned records: reject vs override | TBD at GMVoice inspection | Milestone 8 |
 | U-23 | File-import formats (statements/CSV) | None in v1 scope | Future milestone |
@@ -229,7 +229,7 @@ are narrowed and four items are added:
 | U-33 | Health imports excluded / type-10 included (v1 Accepted) | Future activity/manual-entry design open | Ingestion rules |
 | U-34 | Payload-archive scope, size cap, retention detail | Purpose/exclusion rules Accepted (D7); numbers open | Training schema freeze |
 | U-35 | Correction overlay for imported fields | Feature deferred; never-mutate-reported rule Accepted | Future correction UX |
-| U-36 | Training offline working-set sizing / detail-on-demand vs nested | Feedback online-only v1 Accepted (D6) | Training v1 UI milestone |
+| U-36 | Training offline working-set sizing / detail-on-demand vs nested | Feedback online-only v1 Accepted (D6). **Measured (2026-12-29):** 7 session details ≈ 430 KB + library dumps ≈ 268 KB → working set ≪ 1 MB; detail-on-demand vs nested is a non-issue at this scale. The programme is [ADR 0024](decisions/0024-offline-training-working-set.md) (Proposed: measure against the live store + owner scope choice before building) | Training v1 UI milestone; ADR 0024 owner decisions Open |
 | U-37 | Catalogue sync ownership + snapshot supersession | Concept + owner-scoping Accepted (D7); entity deferred | Muscle distribution |
 
 All other U-items are unchanged (U-4/U-8/U-10/U-20 still open; V1–V12
@@ -572,7 +572,7 @@ created**:
 | Item | Document | Proposed effect | Status |
 |---|---|---|---|
 | U-29 | [ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md) D5′ (Proposed) | Conditional Option B′ `SpeedianceCLIAdapter` (`acquired_via='speediance_cli'`), per-mapping `0600` secret + isolated CLI token cache, CLI soft-fail uncovered-window safeguard, GM2 V1/V3–V10/V12 + CLI dry run + V2′ software-slot/no-reauth gate, `push` excluded; current v2.2.0 does not meet no-auto-reauth; D5″ (Proposed) specifies that mode as a minimal maintained fork (read-only/no-login), not implemented | **Proposed**; U-29 Open; auth unvalidated |
-| U-20 | [ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md) | Split into local foundation (`DeterministicPlanner` + LAN homelab LLM, no external egress) and still-open external provider selection/costs/training terms; **Accepted 2026-12-28** — ADR 0012/0013 D8 reworded to gate on provider class + principal-derived scope authorization, with U-20 + explicit consent additionally required for external egress | **Accepted**; narrowed U-20 Open |
+| U-20 | [ADR 0019](decisions/0019-ai-foundation-and-provider-classes.md) | Split into local foundation (`DeterministicPlanner` + LAN homelab LLM, no external egress) and still-open external provider selection/costs/training terms; **Accepted 2026-12-28** — ADR 0012/0013 D8 reworded to gate on provider class + principal-derived scope authorization, with U-20 + explicit consent additionally required for external egress. Closure programme: [ADR 0023](decisions/0023-external-ai-provider-egress-programme.md) (Proposed) | **Accepted**; narrowed U-20 Open (ADR 0023 owner decisions) |
 | U-54 | [ADR 0020](decisions/0020-cross-domain-training-health-side-by-side-analysis.md) | Deterministic Training + Health side-by-side bundle with independent metrics/provenance/completeness and date alignment only; both-domains-exist gate and all metric-mixing/causality bans preserved; Kitchen stays withdrawn (U-68) | **Proposed**; U-54 Open |
 
 `DECISIONS.md` gained the previously missing ADR 0016 row, corrected ADR 0015's
@@ -595,7 +595,7 @@ software-slot non-displacement remain unverified; no deployment occurred.
 |---|---|---|
 | U-29 / B′ transport | B′ selected for implementation by ADR 0021; the fork's read-only/no-login sync mode is source/test verified | Owner-supervised V1/V3–V10/V12, CLI GM2 dry run, and V2′ session non-displacement before real-account production use; no fallback to Option A |
 | W-7 / U-65 publishing scope | Narrow Recuerdos-owned create-only publisher accepted by ADR 0021, separate from read-only history sync; preview + explicit PWA confirmation; no AI publish tool | Owner-supervised device/catalogue/account checks before real publish; remote update/delete and machine control remain excluded |
-| U-36 Training offline set | Implemented collection bound is 200 workout summaries plus owner plans; details are fetched on demand; no offline write outbox | Sizing remains provisional pending payload evidence; no Training iPhone test |
+| U-36 Training offline set | Implemented collection bound is 200 workout summaries plus owner plans; details are fetched on demand; no offline write outbox | Payload evidence recorded 2026-12-29 (7 session details ≈ 430 KB + library ≈ 268 KB → ≪ 1 MB); sizing gate + owner scope choice are [ADR 0024](decisions/0024-offline-training-working-set.md)'s Open items; no Training iPhone test yet |
 | API / privacy status | Training routes and OpenAPI entries exist; Go race suite has principal-isolation, hidden≡missing, archive-containment, and no-store assertions | Local API/schema/build checks pass; no search/export/SSE/conversational AI endpoint exists |
 
 No live call, credentials, or production rollout is claimed in this addendum.
@@ -654,6 +654,30 @@ unavailable domains omitted-and-labelled), the `training_health_review`
 intent (health-only default + side-by-side bundle selection), and the
 H1/H2/H3 scope labels. **U-54 is resolved by the acceptance**; U-53 stays
 Open for external egress only. No Slice 0–2 code changed.
+
+## 3u. Slice 4/5 addendum (2026-12-29) — versioned AI plans recorded; egress + offline programmes proposed
+
+Slice 4 implemented the versioned AI-plan record (migration `00014`:
+`ai_workout_plans`, immutable `ai_workout_plan_versions`,
+`ai_plan_feedback`, `ai_idempotency`): deterministic draft composition
+over the training registry (best reported set per movement, tool-cited
+rationale), idempotent owner confirmation, revision-guarded edits that
+append immutable versions, soft-tombstone deletion and plan-linked
+feedback. **Recorded deviation:** the acceptance UI defers to openGym's
+Coach per ADR 0022 D4 (the Recuerdos surface is the household record +
+API). Live-verified end to end on a persistent SQLite stack (confirm /
+replay / reuse-conflict / edit / stale-conflict / versions / feedback /
+delete-hidden≡missing); the live draft-composition run is gated on the
+owner's Speediance reconnect (expired cloud token → `reconnect_required`).
+
+Slice 5 recorded the two optional programmes:
+[ADR 0023](decisions/0023-external-ai-provider-egress-programme.md)
+(external-egress closure — Proposed; fail-closed service test,
+health-scope gate test and the `providerClass()` seam landed) and
+[ADR 0024](decisions/0024-offline-training-working-set.md) (offline
+training working set — Proposed, measure before build; measured working
+set ≪ 1 MB). U-20's narrowed selection, U-36's scope choice and the GM2
+publishing checks stay **Open** (owner/device-gated).
 
 ## 4. Recommended next milestone
 
