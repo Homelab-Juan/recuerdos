@@ -49,3 +49,13 @@ export async function planning() {
   const [queue, weekLeft] = await Promise.all([import('./queue'), import('./week-left')]);
   return { ...queue, ...weekLeft };
 }
+
+/** The weigh-in stack behind the same lazy boundary: daily aggregation,
+ *  weekly series, rate-of-change and its corridor (ADR 0026 S3e). */
+export async function weighIns() {
+  const [weighIns, bodyweight] = await Promise.all([
+    import('./weigh-ins'),
+    import('./bodyweight'),
+  ]);
+  return { ...weighIns, ...bodyweight };
+}

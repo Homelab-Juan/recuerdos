@@ -60,11 +60,12 @@ import {
   joinCalories,
   localISO,
   readySlugs,
+  recentWeighIns,
   type DocSet,
   type DocState,
   type DocWorkoutRow,
 } from './doc';
-import { catalogue, exerciseData, muscleTargets, planning, recovery, streak } from '../vendor/opengym/load';
+import { catalogue, exerciseData, muscleTargets, planning, recovery, streak, weighIns } from '../vendor/opengym/load';
 import { useTrainingData } from './TrainingDataProvider';
 
 export function TrainingPage({
@@ -134,6 +135,12 @@ interface DashData {
   streakWeeks: number;
   tally: { done: number; planned: number } | null;
   left: { left: number; of: number; done: number } | null;
+  weigh: {
+    entries: Array<{ d: string; w: number; t?: number }>;
+    last: { d: string; w: number; t?: number } | null;
+    prev: { d: string; w: number; t?: number } | null;
+    rate: number | null;
+  };
   empty: boolean;
 }
 
@@ -150,8 +157,8 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
     let live = true;
     (async () => {
       try {
-        const [doc, mt, rec, st, pl] = await Promise.all([
-          getTrainingDoc(), muscleTargets(), recovery(), streak(), planning(),
+        const [doc, mt, rec, st, pl, wi] = await Promise.all([
+          getTrainingDoc(), muscleTargets(), recovery(), streak(), planning(), weighIns(),
         ]);
         if (!live) return;
         const state = (doc.state ?? {}) as DocState;
@@ -169,6 +176,16 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
           streakWeeks: st.streakWeeks(asLibState(state), today) as number,
           tally: pl.weekTally(asLibState(state), today) as DashData['tally'],
           left: pl.workoutsLeft(state, today) as DashData['left'],
+          weigh: {
+            entries: recentWeighIns(state, 7),
+            last: recentWeighIns(state, 1)[0] ?? null,
+            prev: (() => { const e = recentWeighIns(state, 2); return e.length > 1 ? e[0] : null; })(),
+            rate: (() => {
+              const r = wi.weightRate((state.bodyweight ?? []) as never, { days: 21 }) as
+                { enough: boolean; perWeek?: number } | null;
+              return r && r.enough && typeof r.perWeek === 'number' ? r.perWeek : null;
+            })(),
+          },
           empty: docWorkouts(state).length === 0,
         });
       } catch (e) {
@@ -255,6 +272,31 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
                 </>
               ) : <Text size="sm" c="dimmed">No plan to count down — log a set and the week speaks.</Text>}
               {dash.left ? <Text size="xs" c="dimmed">{dash.left.left} of {dash.left.of} remaining ({dash.left.done} done).</Text> : null}
+            </Stack>
+          </Card>
+          <Card withBorder data-testid="dashboard-weight">
+            <Stack gap="xs">
+              <Text fw={600}>Weight (document)</Text>
+              {dash.weigh.last ? (
+                <>
+                  <Group gap={8} wrap="nowrap">
+                    <Text size="xl" fw={700}>{dash.weigh.last.w} kg</Text>
+                    {dash.weigh.prev ? (
+                      <Badge variant="light" size="sm" color={dash.weigh.last.w <= dash.weigh.prev.w ? 'teal' : 'yellow'}>
+                        {dash.weigh.last.w - dash.weigh.prev.w >= 0 ? '+' : ''}{Math.round((dash.weigh.last.w - dash.weigh.prev.w) * 10) / 10} kg vs previous
+                      </Badge>
+                    ) : null}
+                    {dash.weigh.rate !== null ? (
+                      <Text size="xs" c="dimmed">21-day rate ≈ {Math.round(dash.weigh.rate * 100) / 100} kg/week</Text>
+                    ) : null}
+                  </Group>
+                  {dash.weigh.entries.map((e) => (
+                    <Text key={e.d} size="xs" c="dimmed">{e.d} · {e.w} kg</Text>
+                  ))}
+                </>
+              ) : (
+                <Text size="sm" c="dimmed">No weigh-ins in the document yet — the openScale feed (E2a) fills this; openGym never adds weight itself (ADR 0025 D1).</Text>
+              )}
             </Stack>
           </Card>
         </SimpleGrid>

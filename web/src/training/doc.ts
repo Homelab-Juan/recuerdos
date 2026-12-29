@@ -89,6 +89,16 @@ export function readySlugs(fatigue: Record<string, number>, threshold: number): 
   return Object.keys(fatigue).filter((slug) => fatigue[slug] < threshold);
 }
 
+/** The document's weigh-in entries, newest last (their `bodyweight` shape:
+ *  { d, w, t }); the dashboard card and its trend read through this. */
+export function recentWeighIns(
+  state: DocState | null | undefined,
+  limit = 7,
+): Array<{ d: string; w: number; t?: number }> {
+  const list = (state?.bodyweight ?? []) as Array<{ d: string; w: number; t?: number }>;
+  return [...list].sort((a, b) => a.d.localeCompare(b.d)).slice(-limit);
+}
+
 export function docWorkouts(state: DocState | null | undefined): DocWorkout[] {
   const list = state?.workouts;
   return Array.isArray(list) ? list.filter((w): w is DocWorkout => !!w && typeof w === 'object') : [];

@@ -8,6 +8,7 @@ import {
   localISO,
   provenanceOf,
   readySlugs,
+  recentWeighIns,
   rowOf,
   setsDone,
   speedianceIdOf,
@@ -124,5 +125,21 @@ describe('the document facade (ADR 0026 S3)', () => {
     expect(coverageCounts([])).toEqual({ below: 0, in: 0, above: 0 });
     expect(readySlugs({ chest: 0.1, back: 0.9 }, 0.25)).toEqual(['chest']);
     expect(readySlugs({}, 0.25)).toEqual([]);
+  });
+
+  it('recentWeighIns sorts ascending and takes the tail', () => {
+    const state: DocState = {
+      bodyweight: [
+        { d: '2026-12-02', w: 80.2 },
+        { d: '2026-12-01', w: 80.5 },
+        { d: '2026-12-03', w: 80.0 },
+      ],
+    };
+    const all = recentWeighIns(state);
+    expect(all.map((e) => e.d)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+    const tail = recentWeighIns(state, 2);
+    expect(tail.map((e) => e.d)).toEqual(['2026-12-02', '2026-12-03']);
+    expect(recentWeighIns(null)).toEqual([]);
+    expect(recentWeighIns({})).toEqual([]);
   });
 });
