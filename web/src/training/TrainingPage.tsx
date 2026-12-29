@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from '@tanstack/react-db';
 import {
   Alert,
+  Autocomplete,
   Badge,
   Button,
   Card,
@@ -10,6 +11,7 @@ import {
   Modal,
   NumberInput,
   PasswordInput,
+  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
@@ -28,6 +30,7 @@ import {
   deletePlan,
   disconnectSpeediance,
   getTrainingDoc,
+  putTrainingDoc,
   getTrainingStatus,
   listExerciseLibrary,
 	listPlanVersions,
@@ -48,8 +51,8 @@ import {
   type TrainingStatus,
   type Workout,
 } from './api';
-import { joinCalories, type DocWorkoutRow } from './doc';
-import { catalogue } from '../vendor/opengym/load';
+import { joinCalories, appendSet, type DocSet, type DocWorkoutRow } from './doc';
+import { catalogue, exerciseData } from '../vendor/opengym/load';
 import { useTrainingData } from './TrainingDataProvider';
 
 export function TrainingPage({
@@ -367,9 +370,70 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 		} catch (e) { handleError(e); }
 	};
 	const joined = selected ? sessionByExternal.get(selected.speedianceId ?? '') ?? null : null;
+
+	// ADR 0026 S3b — the log flow: one set into today's (or a named) workout,
+	// written through the engine with baseRev and one conflict re-read.
+	const [logOpen, setLogOpen] = useState(false);
+	const [logBusy, setLogBusy] = useState(false);
+	const [logDate, setLogDate] = useState('');
+	const [logName, setLogName] = useState('');
+	const [logExercise, setLogExercise] = useState<string | null>(null);
+	const [logKind, setLogKind] = useState<'reps' | 'timed' | 'cardio'>('reps');
+	const [logW, setLogW] = useState<number | string>(0);
+	const [logR, setLogR] = useState<number | string>(0);
+	const [logSec, setLogSec] = useState<number | string>(45);
+	const [logMin, setLogMin] = useState<number | string>(20);
+	const [logSpeed, setLogSpeed] = useState<number | string>(8);
+	const [logError, setLogError] = useState<string | null>(null);
+	const [nameToId, setNameToId] = useState<Record<string, string>>({});
+	const openLog = async () => {
+		const today = new Date().toISOString().slice(0, 10);
+		const todayName = rows.find((r) => r.d === today)?.name ?? '';
+		setLogDate(today); setLogName(todayName); setLogExercise(null); setLogError(null);
+		setLogOpen(true);
+		if (Object.keys(nameToId).length === 0) {
+			try {
+				const { EXDB } = await exerciseData();
+				const map: Record<string, string> = {};
+				for (const ex of EXDB as Array<{ id: number | string; n: string }>) {
+					if (!(ex.n in map)) map[ex.n] = String(ex.id);
+				}
+				setNameToId(map);
+			} catch (e) { handleError(e); }
+		}
+	};
+	const submitLog = async () => {
+		const id = logExercise ? nameToId[logExercise.trim()] : undefined;
+		if (!logDate || !logName.trim() || !id) {
+			setLogError('Date, workout name and a catalogue exercise are required.');
+			return;
+		}
+		const set: DocSet = logKind === 'reps'
+			? { w: Number(logW) || 0, r: Number(logR) || 0 }
+			: logKind === 'timed'
+				? { sec: Number(logSec) || 0, w: Number(logW) || 0 }
+				: { min: Number(logMin) || 0, speed: Number(logSpeed) || 0 };
+		setLogBusy(true); setLogError(null);
+		try {
+			for (let attempt = 0; ; attempt += 1) {
+				const doc = await getTrainingDoc();
+				const res = appendSet(doc.state ?? {}, { date: logDate, name: logName.trim(), entryId: id, set });
+				try {
+					await putTrainingDoc(res.state, doc.rev);
+					void refresh();
+					setLogOpen(false);
+					return;
+				} catch (e) {
+					if (e instanceof ApiError && e.status === 409 && attempt === 0) continue;
+					throw e;
+				}
+			}
+		} catch (e) { handleError(e); setLogError(readableTrainingError(e)); }
+		finally { setLogBusy(false); }
+	};
   return (
     <Stack gap="md" data-testid="training-workouts">
-	      <Group justify="space-between"><Title order={1}>Workout history</Title><Button variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group>
+	      <Group justify="space-between"><Title order={1}>Workout history</Title><Group gap="sm"><Button onClick={() => void openLog()} disabled={!navigator.onLine} data-testid="training-log-open">Log a set</Button><Button variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group></Group>
       {error && <Alert color="red">{error}</Alert>}
       <Text size="sm" c="dimmed">The engine document is the record (ADR 0026): openGym's model, owned by Recuerdos. Calories and volume are the machine's sidecar, joined by provenance note.</Text>
 	      {!navigator.onLine && <Alert color="yellow">Showing cached workout summaries, which may be stale. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
@@ -390,6 +454,37 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
             {joined.annotations?.map((a) => <Text size="sm" c="dimmed" key={a.id}>{new Date(a.created_at).toLocaleString()}: {a.body}</Text>)}
           </>}
         </Stack>}
+      </Modal>
+      <Modal opened={logOpen} onClose={() => setLogOpen(false)} title="Log a set" size="md">
+        <Stack gap="sm" data-testid="training-log-form">
+          <Group grow>
+            <TextInput label="Date" type="date" value={logDate} onChange={(e) => setLogDate(e.currentTarget.value)} />
+            <TextInput label="Workout" value={logName} onChange={(e) => setLogName(e.currentTarget.value)} />
+          </Group>
+          <Autocomplete
+            label="Exercise"
+            placeholder="Catalogue name…"
+            data={Object.keys(nameToId)}
+            value={logExercise ?? undefined}
+            onChange={setLogExercise}
+          />
+          <SegmentedControl
+            data={[{ value: 'reps', label: 'Reps' }, { value: 'timed', label: 'Timed' }, { value: 'cardio', label: 'Cardio' }]}
+            value={logKind}
+            onChange={(v) => setLogKind(v as typeof logKind)}
+          />
+          {logKind !== 'cardio' && <NumberInput label="Weight (kg)" value={logW} onChange={(v) => setLogW(v ?? 0)} min={0} />}
+          {logKind === 'reps' && <NumberInput label="Reps" value={logR} onChange={(v) => setLogR(v ?? 0)} min={0} />}
+          {logKind === 'timed' && <NumberInput label="Seconds" value={logSec} onChange={(v) => setLogSec(v ?? 0)} min={1} />}
+          {logKind === 'cardio' && (
+            <Group grow>
+              <NumberInput label="Minutes" value={logMin} onChange={(v) => setLogMin(v ?? 0)} min={1} />
+              <NumberInput label="Speed (km/h)" value={logSpeed} onChange={(v) => setLogSpeed(v ?? 0)} min={0} />
+            </Group>
+          )}
+          {logError && <Alert color="yellow">{logError}</Alert>}
+          <Group justify="flex-end"><Button onClick={() => void submitLog()} loading={logBusy} disabled={!navigator.onLine}>Log it</Button></Group>
+        </Stack>
       </Modal>
     </Stack>
   );

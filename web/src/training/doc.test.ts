@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appendSet,
   docWorkouts,
   durationSecs,
   joinCalories,
@@ -63,5 +64,40 @@ describe('the document facade (ADR 0026 S3)', () => {
     expect(joinCalories(calories, strength)).toBe(342);
     expect(joinCalories(calories, { id: 'y', d: '2026-12-28' })).toBeNull();
     expect(joinCalories({}, strength)).toBeNull();
+  });
+
+  it('appendSet appends to an existing entry without mutating the input', () => {
+    const before = JSON.parse(JSON.stringify(strength)) as DocWorkout;
+    const res = appendSet({ workouts: [strength] }, {
+      date: '2026-12-28', name: 'Push', entryId: '0171', set: { w: 14, r: 5 },
+    });
+    expect(res.newWorkout).toBe(false);
+    expect(res.newEntry).toBe(false);
+    const updated = docWorkouts(res.state)[0];
+    expect(updated.entries?.[0].sets).toHaveLength(4);
+    expect(updated.entries?.[0].sets?.[3]).toEqual({ w: 14, r: 5, done: true });
+    // The input state is untouched: the caller PUTs the returned copy.
+    expect(strength).toEqual(before);
+    expect(docWorkouts(res.state)[0].entries?.[0].sets).toHaveLength(4);
+  });
+
+  it('appendSet creates the entry or the workout when absent', () => {
+    const res = appendSet({ workouts: [strength] }, {
+      date: '2026-12-28', name: 'Push', entryId: '9999', set: { sec: 30, w: 0 },
+    });
+    expect(res.newEntry).toBe(true);
+    expect(res.newWorkout).toBe(false);
+    const updated = docWorkouts(res.state)[0];
+    expect(updated.entries).toHaveLength(2);
+    expect(updated.entries?.[1]).toEqual({ id: '9999', sets: [{ sec: 30, w: 0, done: true }] });
+
+    const fresh = appendSet({ workouts: [] }, {
+      date: '2026-12-29', name: 'Pull', entryId: '0171', set: { w: 20, r: 5 },
+    });
+    expect(fresh.newWorkout).toBe(true);
+    const w = docWorkouts(fresh.state)[0];
+    expect(w.d).toBe('2026-12-29');
+    expect(w.name).toBe('Pull');
+    expect(w.entries?.[0].sets).toHaveLength(1);
   });
 });

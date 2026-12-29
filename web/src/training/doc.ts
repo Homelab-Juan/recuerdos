@@ -142,3 +142,40 @@ export function joinCalories(
   const c = caloriesByExternal[id];
   return typeof c === 'number' ? c : null;
 }
+
+/**
+ * The log flow's whole write path, pure: append one set to today's (or a
+ * named) workout, creating the workout — or its entry — when absent.
+ * Immutable: the caller PUTs the returned state over a baseRev, so a lost
+ * race re-reads and re-appends. Exercise ids are catalogue ids; unmapped
+ * names stay the picker's problem (customs arrive with the coach or the
+ * push, not the log form in v1).
+ */
+export function appendSet(
+  state: DocState,
+  opts: { date: string; name: string; entryId: string; set: DocSet },
+): { state: DocState; newWorkout: boolean; newEntry: boolean } {
+  const workouts = (state.workouts ?? []).map((w) => ({ ...w, entries: (w.entries ?? []).map((e) => ({ ...e, sets: [...(e.sets ?? [])] })) }));
+  let target = workouts.find((w) => w.d === opts.date && (w.name ?? '') === opts.name);
+  let newWorkout = false;
+  if (!target) {
+    target = {
+      id: `w${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
+      d: opts.date,
+      name: opts.name,
+      entries: [],
+      start: Date.now(),
+    };
+    workouts.push(target);
+    newWorkout = true;
+  }
+  let entry = (target.entries ?? []).find((e) => e.id === opts.entryId);
+  let newEntry = false;
+  if (!entry) {
+    entry = { id: opts.entryId, sets: [] };
+    target.entries = [...(target.entries ?? []), entry];
+    newEntry = true;
+  }
+  entry.sets = [...(entry.sets ?? []), { ...opts.set, done: true }];
+  return { state: { ...state, workouts }, newWorkout, newEntry };
+}
