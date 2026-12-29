@@ -20,5 +20,9 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // The vendored openGym lib (ADR 0026 S1) keeps their code as-is: it predates
+  // our stricter flags (noUnusedLocals & friends) and is not ours to re-shape.
+  // Vite still compiles whatever consumers import; tsc -b stays out of the way.
+  "exclude": ["node_modules", "src/vendor"]
 }

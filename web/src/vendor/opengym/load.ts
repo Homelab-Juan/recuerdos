@@ -1,0 +1,25 @@
+// ADR 0026 S1 — the dynamic-import boundary for the vendored openGym lib.
+//
+// The vendored catalogue is generated data: exercises-data.js alone is ~1.2 MB
+// (5632 exercises + 922 aliases), and the lookup modules (exercises.ts, the
+// muscle map, the i18n core) load with it. None of that belongs in the app
+// shell — it loads when a gym screen opens, never before.
+//
+// Consumers import these accessors (or modules reached through them) instead of
+// the vendor modules directly, so Vite splits the catalogue into its own lazy
+// chunk. Anything the shell needs eagerly must not pass through here.
+//
+//   const { EXIDX, canonicalExId, allExercises } = await catalogue();
+//   const { EXDB, EXALIAS } = await exerciseData();
+
+/** The exercise catalogue and its lookups: EXIDX, canonicalExId, allExercises,
+ *  CATALOGUE, matchExercise, byCategory/byEquipment, isCardio, … (exercises.ts). */
+export async function catalogue() {
+  return import('./exercises');
+}
+
+/** The generated data behind the catalogue: EXDB (5632 rows) and EXALIAS
+ *  (922 alias mappings) — exercises-data.js. */
+export async function exerciseData() {
+  return import('./exercises-data');
+}
