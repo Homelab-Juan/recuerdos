@@ -386,3 +386,26 @@ this repo's CI. Still **not** claimed:
   egress without a Recuerdos-level allowlist. The owner should retry the
   one-year backfill (`365` days); the implementation agent has not retried or
   initiated any live Speediance request.
+- **2026-12-29 ADR 0026 vendored-program rollout (S0–S3d):** Recuerdos image
+  `ghcr.io/homelab-juan/recuerdos-web:sha-4adaa2b@sha256:f98cfaba16d4f02ff8ba129489679561e6b8d2d8eb1138363c0cae5139f1e259`
+  (source commit `4adaa2b2`, CI run `52601791408`) pinned by
+  `argocd-apps-k8s` commit `1b5645b`. This is the first rollout of the
+  vendored openGym program: the v1.4.7 lib behind a lazy dynamic-import
+  boundary, the Go engine owning the state document
+  (`GET/PUT /api/v1/trainingdoc/state`, rev/409 write currency), and the
+  training screens rebuilt on Mantine over the document (history, log
+  flow, dashboard, weigh-in card, week & routines editor). The first CI
+  run (`52600899917`, at `494f85cd`) failed the Dockerfile's
+  `sha256sum --check` gate — S2's `opengym-push --engine` changed
+  `speediance-sync`'s bytes and the pin was stale; `4adaa2b2` regenerated
+  it inside the digest-pinned `golang:1.27-bookworm` image (only
+  `speediance-sync` moved). Migration 00016 is additive
+  (`CREATE TABLE opengym_state`), so no scratch restore was run.
+  Verification: Argo `Synced/Healthy`; new pod 2/2 Running; startup seeded
+  the engine document from the pod (`rev: 11`, one-shot); `healthz` `ok`;
+  `readyz` `ready`; `/api/v1/trainingdoc/state` answers 401 unauthenticated
+  (route live); `/api/v1/coach/status` is 404 (the S4 coach handler is not
+  wired yet); Litestream replicating with compaction complete at txid
+  `0000000000000286`. Owner-side pending after this rollout: hard-reload
+  the PWA and verify the Training screens read the engine document; the
+  openGym admin Coach endpoint for S4; the Speediance PWA reconnect.
