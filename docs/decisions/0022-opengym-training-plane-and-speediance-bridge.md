@@ -77,9 +77,13 @@ muscles, named equipment, set kind, laterality) plus a **thorough second
 pass** (2026-12-29) on the customs the first import created: 9 of its 18
 resolved via qualifier-stripping (posture/equipment/load — the v2
 precedents) and catalogue-family reasoning, and the 6 session-only names
-it touched were added to the map. The map now carries **930 entries**
-(922 library + 8 session-only): 52 exact / 643 near / 63 alias / 172
-custom, **750 unique mapped names**; every resolved entry carries its
+it touched were added to the map. A later curation pass (2026-12-29,
+E2b) added the three cardio-summary names the watch/health rows carry
+(Running / Walking / Cardio) so the headless push references the same
+catalogue identities the importer name-matches (10677 / 2258 / 3708).
+The map now carries **933 entries**
+(922 library + 11 session-only): 52 exact / 643 near / 66 alias / 172
+custom, **753 unique mapped names**; every resolved entry carries its
 reasoning and the alternative entry in its note (e.g. Belted Calf Raise →
 *bodyweight standing calf raise*, belt = load qualifier; Superman
 W(Lying) → *superman w*). Mapped rows carry openGym's `exercise id`
@@ -128,15 +132,17 @@ remains the lossless record.
 - openGym is live: Argo CD `opengym` app Synced/Healthy, both pods running,
   HTTPRoute bound, PVC bound (verified 2026-12-29).
 - The first export exists: **576 rows** (37 resolved sessions — 18 program,
-  17 course, 2 free — + 35 watch/cardio summary rows; 85 of 97 exercise
-  identities mapped, 487 of 576 rows carrying an exercise id) at
+  17 course, 2 free — + 35 watch/cardio summary rows; 88 of 97 exercise
+  identities mapped, 522 of 576 rows carrying an exercise id) at
   `~/Downloads/opengym-history.csv` — the reviewable map copy lives at
-  `~/Downloads/exercise-map.csv` (930 rows) — **verified through openGym's
+  `~/Downloads/exercise-map.csv` (933 rows) — **verified through openGym's
   own importer** (`parseImportFile` @ v1.4.7, run in Node against the real
   file: source "openGym", 70 workouts, 571 sets, 517 matched, 9 custom
-  exercises created, 5 no-signal rows skipped), pending the owner's
-  one-time import click (Settings → Data & backup → Import from another
-  app).
+  exercises created, 5 no-signal rows skipped); the owner imported it
+  2026-12-29. The headless half landed the same day: `opengym-push`
+  builds the same 70 workouts from the same rows and upserts them into
+  the state document by provenance note (dry-run verified against the
+  live cloud: 9 customs, importer parity).
 - Live-cloud facts recorded while verifying (GM2 account, EU region — the
   CLI default `Global` hits the wrong cluster): GM2 session reads work at
   `device_type=1` (the `device_type=2` catalogue is disjoint and referenced

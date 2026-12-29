@@ -2,7 +2,7 @@
   "generated": "2026-12-29",
   "speediance_source": "tools/speediance-cli `library --details` rich capture (library-details.json — 922 entries: 921 builtins + 1 custom 'Step up'; fields id, name, muscle, secondaryMuscles, tab, equipment, unilateral, kind, isBarbell, isSingleJoint, isVbt, metValue, difficultyId, recommendedWeightKg). Live wins over the Nov-4 MCP cache (~/.config/speediance-mcp/library-EU-1.json, 151 custom-tab exercises — the GM2-era cleanup removed the rest). Ids/names name-identical to the committed GM1 library.json snapshot (921 entries); every v1 map id joins the live library (0 missing).",
   "opengym_source": "live kubectl exec deploy/opengym-web -n opengym @ image 1.4.7 — nginx bundle /usr/share/nginx/html/assets/exercises-DdlAXlhd.js, 5632 named catalogue entries (+922 {id,variantOf} stubs); re-verified 2026-12-29 for the v2 pass; cross-checked name-identical to GitHub DuarteSantos8/openGym tag v1.4.7 catalogue/exercises/",
-  "method": "Ported openGym's own importer matcher (frontend/src/lib/import-csv.js @v1.4.7: SYN/FILLER normalisation, curated ALIAS_EX, NO_MATCH, exact word-bag equality, unique near-match with <=2 extra words) and ran it over the live rich library. v1 hand-reviewed every match and every miss; v2 re-validates all 673 mapped entries against the rich signals (equipment-class and muscle-family sanity with secondary-muscle bridges), keeps the mapping and sharpens the note for soft mismatches, and challenges the 248 customs with equipment/muscle/synonym knowledge — 75 resolve (tier near) plus the live custom 'Step up'. v1 curated overrides preserved: V-ups→3622 'v up'; wide-row family→3721 'barbell bent over wide grip row' (upright row rejected — Speediance tags rear delts/lats) with dual-handle seated/standing wide rows custom; Bodyweight Push-Up→0662 'push-up'; Kneeling Plank Push-Up custom (over-match resisted); Assisted Squat custom (openGym NO_MATCH); woodchops ×9→8025 'kettlebell wood chop' with equipment-mismatch note; Biceps Stretch→1480 and Glutes Stretch→1709 as noted variants; '(Main Fram)/(Main Frame)' suffix cleaner; Dual-Handle≡Double-Handle equivalence; laterality: Single-Arm/Single-Leg variants map to the same entry unless the catalogue has a per-side entry (then use it). Qualifier cleaning: posture/handle qualifiers (Standing/Seated/Kneeling/Lying/Supine/Bench/Floor/Mat/Dual-Handle/Single-Arm/attachment) drop when the core movement still matches; ties and movement-shifters stay custom; generic names resolve to openGym's default variants. Unmatched names stay custom exercises — openGym's importer creates them on first import. Thorough second pass (2026-12-29) on the 18 customs the first import created: 9 resolved via qualifier-stripping (posture/equipment/load, v2 precedents) + catalogue-family reasoning; 5 were session-only names added to the map; 2 session-only names stay custom. Each resolved entry carries its note and the alternative.",
+  "method": "Ported openGym's own importer matcher (frontend/src/lib/import-csv.js @v1.4.7: SYN/FILLER normalisation, curated ALIAS_EX, NO_MATCH, exact word-bag equality, unique near-match with <=2 extra words) and ran it over the live rich library. v1 hand-reviewed every match and every miss; v2 re-validates all 673 mapped entries against the rich signals (equipment-class and muscle-family sanity with secondary-muscle bridges), keeps the mapping and sharpens the note for soft mismatches, and challenges the 248 customs with equipment/muscle/synonym knowledge — 75 resolve (tier near) plus the live custom 'Step up'. v1 curated overrides preserved: V-ups→3622 'v up'; wide-row family→3721 'barbell bent over wide grip row' (upright row rejected — Speediance tags rear delts/lats) with dual-handle seated/standing wide rows custom; Bodyweight Push-Up→0662 'push-up'; Kneeling Plank Push-Up custom (over-match resisted); Assisted Squat custom (openGym NO_MATCH); woodchops ×9→8025 'kettlebell wood chop' with equipment-mismatch note; Biceps Stretch→1480 and Glutes Stretch→1709 as noted variants; '(Main Fram)/(Main Frame)' suffix cleaner; Dual-Handle≡Double-Handle equivalence; laterality: Single-Arm/Single-Leg variants map to the same entry unless the catalogue has a per-side entry (then use it). Qualifier cleaning: posture/handle qualifiers (Standing/Seated/Kneeling/Lying/Supine/Bench/Floor/Mat/Dual-Handle/Single-Arm/attachment) drop when the core movement still matches; ties and movement-shifters stay custom; generic names resolve to openGym's default variants. Unmatched names stay custom exercises — openGym's importer creates them on first import. Thorough second pass (2026-12-29) on the 18 customs the first import created: 9 resolved via qualifier-stripping (posture/equipment/load, v2 precedents) + catalogue-family reasoning; 5 were session-only names added to the map; 2 session-only names stay custom. Each resolved entry carries its note and the alternative. Cardio-summary curation (2026-12-29): Running/Walking/Cardio (the watch/health summary names) curated to the catalogue entries the importer name-matches them to (10677/2258/3708), so the headless push (opengym-push) references the same exercise identities as the CSV import.",
   "entries": [
     {
       "speediance_id": 808006903463936,
@@ -11238,6 +11238,15 @@
       "note": "bodyweight qualifier dropped; openGym plain entry is \"push-up\" (0662); word-bag near match \"bodyweight kneeling push up row\" adds a row"
     },
     {
+      "speediance_id": 0,
+      "speediance_name": "Cardio",
+      "muscle": "",
+      "opengym_id": 3708,
+      "opengym_name": "",
+      "tier": "alias",
+      "note": "cardio summary name (watch/health rows); same curation reason as Running"
+    },
+    {
       "speediance_id": 242,
       "speediance_name": "Dual-Handle Bench Press",
       "muscle": "Pecs",
@@ -11442,6 +11451,15 @@
       "opengym_name": "front plank",
       "tier": "alias",
       "note": "openGym ALIAS plank->0463 \"front plank\" is the default plank"
+    },
+    {
+      "speediance_id": 0,
+      "speediance_name": "Running",
+      "muscle": "",
+      "opengym_id": 10677,
+      "opengym_name": "",
+      "tier": "alias",
+      "note": "cardio summary name (watch/health rows); the importer name-matches it to this catalogue entry; curated so the headless push references the same identity as the import"
     },
     {
       "speediance_id": 3040,
@@ -12122,6 +12140,15 @@
       "opengym_name": "rowing (with rowing machine)",
       "tier": "alias",
       "note": "rowing (with rowing machine); upper-body focus mode"
+    },
+    {
+      "speediance_id": 0,
+      "speediance_name": "Walking",
+      "muscle": "",
+      "opengym_id": 2258,
+      "opengym_name": "",
+      "tier": "alias",
+      "note": "cardio summary name (watch/health rows); same curation reason as Running"
     },
     {
       "speediance_id": 372778237296641,

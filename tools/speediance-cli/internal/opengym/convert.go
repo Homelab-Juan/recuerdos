@@ -127,8 +127,11 @@ func isWatchRecord(raw json.RawMessage) bool {
 // convertWatchRow turns one watch/health record into a single cardio summary
 // row (owner decision 2026-12-28: totals-only sessions import as summary
 // rows, never dropped). The provenance note keys on the record's stable
-// healthReportTrainingId, so re-exports dedup like every other row.
-func convertWatchRow(w workout.Workout) (Row, bool) {
+// healthReportTrainingId, so re-exports dedup like every other row. The
+// sport name goes through the exercise map like every other row: the
+// cardio-summary names (Running/Walking/Cardio) are curated catalogue
+// entries, so the CSV and the headless push reference the same identities.
+func convertWatchRow(w workout.Workout, m *Mapping) (Row, bool) {
 	d := w.Date()
 	if d == nil {
 		return Row{}, false
@@ -147,8 +150,9 @@ func convertWatchRow(w workout.Workout) (Row, bool) {
 		Date: *d, WorkoutName: name,
 		StartTime: formatStamp(w.StartTS), EndTime: formatStamp(w.EndTS),
 		DurationSec: w.DurationSec, SetNo: 1, Seconds: w.DurationSec,
-		Exercise: name, WorkoutNote: note,
+		WorkoutNote: note,
 	}
+	applyMapping(&row, name, m)
 	if r.Mileage > 0 {
 		row.DistanceKm = r.Mileage
 		row.HasDistance = true
@@ -188,7 +192,7 @@ func ConvertAll(ctx context.Context, ws []workout.Workout, resolve func(context.
 				noteFailure(&stats, 0, errors.New("no training id and not a watch record"))
 				continue
 			}
-			r, ok := convertWatchRow(w)
+			r, ok := convertWatchRow(w, m)
 			if !ok {
 				noteFailure(&stats, 0, errors.New("watch record without a usable timestamp"))
 				continue

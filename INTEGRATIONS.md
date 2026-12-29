@@ -536,10 +536,13 @@ Boundary rules added (same spirit as §1):
   authority matrix: history/weight/sidecar fields = Recuerdos,
   routines/plans/coach conversations = openGym, machine execution =
   Speediance. The seams are owned edge adapters — E2 inbound feed
-  (scoped-token API, merge-safe PUT), E3 webhook receiver, E4 publish
-  adapter (routines → the M13 confirmed-publish path), E5 sidecar
-  enrichment (calories/HR/telemetry from M13's raw archive via the
-  `speediance:<id>` provenance note) — never merged stores.
+  (scoped-token API, merge-safe PUT: the weight half as the server
+  route `POST /api/v1/integrations/opengym/feed`, the history half as
+  `speediance-cli opengym-push`, which upserts workouts by provenance
+  note and keeps openGym-only workouts), E3 webhook receiver, E4
+  publish adapter (routines → the M13 confirmed-publish path), E5
+  sidecar enrichment (calories/HR/telemetry from M13's raw archive via
+  the `speediance:<id>` provenance note) — never merged stores.
 - **Speediance→openGym** runs through `speediance-cli opengym-export`
   (read-only — the M13 invariant holds; it ships in both CLI builds): the
   full history becomes **openGym's own export dialect** (a `WORKOUT_COLUMNS`
@@ -550,10 +553,12 @@ Boundary rules added (same spirit as §1):
   `mergeImport`. The exercise map (`internal/opengym/exercise-map.json`,
   embedded; `--map` overrides) is AI-curated in a rich-signal pass
   (`library --details`: muscles, equipment, kind, laterality) plus a
-  thorough second pass on the first import's customs — **750 unique
-  mapped names across 930 entries** (922 library + 8 session-only);
+  thorough second pass on the first import's customs — **753 unique
+  mapped names across 933 entries** (922 library + 11 session-only,
+  including the cardio-summary names curated for push parity);
   unmapped names import as custom exercises, nothing drops. Cadence: one
-  import click; the headless writer (scoped token) is deferred.
+  import click until the headless writer — `opengym-push` (E2b) — lands
+  the same history into the state document by provenance note.
 - **openGym→Recuerdos** will run through signed webhooks
   (`workout.finished`, `workout.pr`, `weighin.logged`; HMAC-SHA256 + stable
   delivery ids → the receiver's idempotency key). The receiver is the next
@@ -565,10 +570,10 @@ Boundary rules added (same spirit as §1):
 
 First export (2026-12-29, live GM2/EU cloud): 576 rows — 37 resolved
 sessions (18 program, 17 course, 2 free) + 35 watch/cardio summary rows;
-85 of 97 exercise identities mapped (487 rows carrying an exercise id);
+88 of 97 exercise identities mapped (522 rows carrying an exercise id);
 openGym's own importer reads it as 70 workouts / 571 sets / 517 matched /
 9 customs; 4 old-era ids the cloud no longer serves in any namespace are
-reported, not dropped. Pending the owner's one-time import click. Live-cloud facts: EU region is load-bearing (the CLI default `Global`
+reported, not dropped. The owner imported it 2026-12-29. Live-cloud facts: EU region is load-bearing (the CLI default `Global`
 hits the wrong cluster); GM2 session reads work at `device_type=1`; session
 tokens live ≲3 days (the in-cluster M13 token expired — the owner's PWA
 reconnect re-arms manual sync).
