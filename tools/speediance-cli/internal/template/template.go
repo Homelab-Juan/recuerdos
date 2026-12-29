@@ -30,6 +30,45 @@ type Exercise struct {
 	Tab    string `json:"tab"`
 }
 
+// ExerciseDetail is one library entry with the full batch-row vocabulary the
+// mapping pass and the review artifact need: main + secondary muscles, named
+// equipment, laterality and set kind. Field semantics ported from
+// speediance-mcp's summarize_exercise/kind_of (labatt/speediance-mcp, MIT),
+// verified against the live EU catalog. The frozen four-field Exercise output
+// is untouched beside it (--details is additive).
+type ExerciseDetail struct {
+	ID                  int64    `json:"id"`
+	Name                string   `json:"name"`
+	Muscle              string   `json:"muscle"`
+	SecondaryMuscles    []string `json:"secondaryMuscles,omitempty"`
+	Tab                 string   `json:"tab"`
+	Equipment           []string `json:"equipment,omitempty"`
+	Unilateral          bool     `json:"unilateral"`
+	Kind                string   `json:"kind"`
+	IsBarbell           bool     `json:"isBarbell,omitempty"`
+	IsSingleJoint       bool     `json:"isSingleJoint,omitempty"`
+	IsVbt               bool     `json:"isVbt,omitempty"`
+	IsCustom            bool     `json:"isCustom,omitempty"`
+	MetValue            float64  `json:"metValue,omitempty"`
+	DifficultyID        int64    `json:"difficultyId,omitempty"`
+	RecommendedWeightKg float64  `json:"recommendedWeightKg,omitempty"`
+}
+
+// KindOf classifies what a set's numbers mean, ported from speediance-mcp's
+// kind_of: completionMethod 5 (or dataStatType 6 — Vita) is "level", 0/2 is
+// "timed", everything else is "reps". The pointers matter: an ABSENT
+// completionMethod means reps, never timed.
+func KindOf(completionMethod *int, dataStatType *int) string {
+	if (completionMethod != nil && *completionMethod == 5) ||
+		(dataStatType != nil && *dataStatType == 6) {
+		return "level"
+	}
+	if completionMethod != nil && (*completionMethod == 0 || *completionMethod == 2) {
+		return "timed"
+	}
+	return "reps"
+}
+
 // --- plan input (GOAL.md §9.5) ---
 
 // Plan is a user-authored training plan.

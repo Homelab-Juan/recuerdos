@@ -31,14 +31,21 @@ const (
 // MapEntry is one Speediance→openGym exercise mapping. OpenGymID keeps its
 // wire shape verbatim (the catalogue uses zero-padded string ids like "0025"
 // as often as integers) so the CSV `exercise id` column round-trips.
+// The enrichment fields (secondary muscles, equipment, kind, laterality) come
+// from `library --details` and ride the map for the review artifact; the
+// converter reads only SpeedianceName/Muscle/OpenGymID/OpenGymName/Tier.
 type MapEntry struct {
-	SpeedianceID   int64           `json:"speediance_id"`
-	SpeedianceName string          `json:"speediance_name"`
-	Muscle         string          `json:"muscle"`
-	OpenGymID      json.RawMessage `json:"opengym_id"`
-	OpenGymName    string          `json:"opengym_name"`
-	Tier           string          `json:"tier"`
-	Note           string          `json:"note,omitempty"`
+	SpeedianceID     int64           `json:"speediance_id"`
+	SpeedianceName   string          `json:"speediance_name"`
+	Muscle           string          `json:"muscle"`
+	SecondaryMuscles []string        `json:"secondary_muscles,omitempty"`
+	Equipment        []string        `json:"equipment,omitempty"`
+	Kind             string          `json:"kind,omitempty"`
+	Unilateral       bool            `json:"unilateral,omitempty"`
+	OpenGymID        json.RawMessage `json:"opengym_id"`
+	OpenGymName      string          `json:"opengym_name"`
+	Tier             string          `json:"tier"`
+	Note             string          `json:"note,omitempty"`
 }
 
 // Mapping indexes a map document by Speediance exercise name.

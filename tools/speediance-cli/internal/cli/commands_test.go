@@ -65,10 +65,19 @@ func fakeAPIHandler(t *testing.T) http.HandlerFunc {
 			for _, m := range matches {
 				id := m[1]
 				v, _ := strconv.ParseInt(id, 10, 64)
-				rows = append(rows, `{"id":`+id+`,"mainMuscleGroupName":"Chest",`+
+				// The rich fields are additive: FetchLibrary reads the flat
+				// mainMuscleGroupName, FetchLibraryDetails (--details) reads
+				// the lists + accessories + kind inputs below.
+				rows = append(rows, `{"id":`+id+`,"title":"Chest Press","mainMuscleGroupName":"Chest",`+
+					`"mainMuscleGroupList":[{"muscleGroupName":"Chest"}],`+
+					`"auxiliaryMuscleGroupList":[{"muscleGroupName":"Triceps"}],`+
+					`"accessories":"4,1","isBarbell":1,"isSingleJoint":0,"isVbt":0,"isCustom":0,"isLeftRight":0,`+
+					`"completionMethod":1,"dataStatType":1,"metValue":6.0,"difficultyId":1,"recommendedWeight":9.1,`+
 					`"actionLibraryList":[{"id":`+strconv.FormatInt(v*10, 10)+`}]}`)
 			}
 			_, _ = w.Write([]byte(`{"code":0,"data":[` + strings.Join(rows, ",") + `]}`))
+		case p == "/app/accessories/list":
+			_, _ = w.Write([]byte(`{"code":0,"data":[{"id":4,"name":"barbell"},{"id":1,"name":"flat bench"},{"id":5,"name":"handles"}]}`))
 		case uniRe.MatchString(p + "?" + q):
 			m := uniRe.FindStringSubmatch(p + "?" + q)
 			gid, _ := strconv.ParseInt(m[1], 10, 64)
@@ -248,6 +257,41 @@ func TestLibraryWritesFileAndStderr(t *testing.T) {
 	// The catalog file must have been written to the CWD.
 	if _, err := os.Stat("library.json"); err != nil {
 		t.Errorf("library.json not written: %v", err)
+	}
+}
+
+func TestLibraryDetailsWritesRichFile(t *testing.T) {
+	srv := fakeAPI(t)
+	defer srv.Close()
+	out, errb, err := runCLI(t, srv.URL, "library", "--details", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(errb, "Saved 2 exercises (0 custom-tab) to library.json") {
+		t.Errorf("stderr save line missing: %q", errb)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal([]byte(out), &rows); err != nil {
+		t.Fatalf("stdout not JSON: %v\n%s", err, out)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows", len(rows))
+	}
+	r := rows[0]
+	if r["muscle"] != "Chest" || r["kind"] != "reps" || r["isBarbell"] != true {
+		t.Errorf("details row wrong: %+v", r)
+	}
+	sec, _ := r["secondaryMuscles"].([]any)
+	if len(sec) != 1 || sec[0] != "Triceps" {
+		t.Errorf("secondary muscles wrong: %+v", r["secondaryMuscles"])
+	}
+	eq, _ := r["equipment"].([]any)
+	if len(eq) != 2 || eq[0] != "barbell" || eq[1] != "flat bench" {
+		t.Errorf("equipment wrong: %+v", r["equipment"])
+	}
+	// The frozen four-field contract still rides inside the rich row.
+	if r["id"] == nil || r["name"] == nil || r["tab"] == nil {
+		t.Errorf("rich row lost the frozen fields: %+v", r)
 	}
 }
 

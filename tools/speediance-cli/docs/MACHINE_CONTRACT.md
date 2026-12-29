@@ -110,10 +110,18 @@ different sessions across namespaces; auto-detect prefers program, and
 # 1) cache the user's exercise catalog (ids differ per device/account)
 speediance-cli library            # writes library.json: {id, name, muscle, tab}
 speediance-cli library --search "row" --json
+speediance-cli library --details --out library-details.json
 ```
 
 The GitHub repo keeps a `library.json` snapshot (Gym Monster 1), but the published skill
 package doesn't include it; run the command above to get the catalog locally.
+
+`--details` writes the **rich** catalog instead: main + secondary muscles, named
+equipment, laterality (`unilateral`), set `kind` (`reps`/`timed`/`level` — Vita),
+barbell/single-joint/VBT flags, MET, difficulty and recommended weight, and every
+tab **including Custom** (flagged `isCustom`). It is the source of the openGym
+exercise map (`opengym-export`'s `exercise-map.json`); without the flag the frozen
+four-field output is unchanged.
 
 ```bash
 # 2) write a plan JSON (you, the agent, author this), then:
@@ -205,7 +213,7 @@ day-idempotent — re-exporting only adds new days. Flags: `--days N` or `--from
 | `workouts --days N` | list recent sessions | yes |
 | `today [--date D]` | every session on a day, auto-resolved to type-correct detail | yes |
 | `session <id> [--free\|--program\|--course]` | full, verbatim detail for one session; auto-detects type | yes |
-| `library` | dump exercise catalog to `library.json` | yes |
+| `library` | dump exercise catalog to `library.json` (`--details`: the rich catalog — muscles, equipment, kind, custom tab included) | yes |
 | `push <plan.json>` | create a program (`--dry-run` to preview, `--date D` to reserve it on the calendar) | yes |
 | `opengym-export` | export the training history as an openGym import CSV (`--out`, `--dry-run`, `--days`/`--from`/`--to`, `--unit`, `--map`) | — |
 | `config show\|set\|path` | manage `config.json` | yes (`show`) |

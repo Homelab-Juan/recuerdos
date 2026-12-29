@@ -64,6 +64,7 @@ speediance-cli today --json                  # every session today, auto-resolve
 speediance-cli workouts --days 7 --json      # recent sessions (digest, each with a kind)
 speediance-cli session <training_id> --json  # full, verbatim detail for one session (auto-detects type)
 speediance-cli library --search "row"        # exercise catalog (ids/names/muscles)
+speediance-cli library --details --out library-details.json # rich catalog (muscles/equipment/kind) — the openGym map's source
 speediance-cli push plan.json --dry-run      # build a program (preview)
 speediance-cli push plan.json                # create it on your account
 speediance-cli push plan.json --date today   # create and reserve on the machine calendar

@@ -5,6 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/stozo04/speediance-cli/v2/internal/api"
+	"github.com/stozo04/speediance-cli/v2/internal/config"
 	"github.com/stozo04/speediance-cli/v2/internal/template"
 )
 
@@ -13,9 +15,10 @@ import (
 // the stdout view only.
 func newLibraryCmd(app *App) *cobra.Command {
 	var (
-		out    string
-		search string
-		asJSON bool
+		out     string
+		search  string
+		asJSON  bool
+		details bool
 	)
 	cmd := &cobra.Command{
 		Use:   "library",
@@ -25,6 +28,9 @@ func newLibraryCmd(app *App) *cobra.Command {
 			client, cfg, err := app.apiClient(true)
 			if err != nil {
 				return err
+			}
+			if details {
+				return runLibraryDetails(cmd, app, client, cfg, out, search, asJSON)
 			}
 			lib, err := template.FetchLibrary(cmd.Context(), client, cfg.DeviceType)
 			if err != nil {
@@ -72,5 +78,55 @@ func newLibraryCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&out, "out", "library.json", "write the full catalog to this file")
 	cmd.Flags().StringVar(&search, "search", "", "filter by name/muscle substring")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print results as JSON")
+	cmd.Flags().BoolVar(&details, "details", false,
+		"write the rich catalog (muscles, equipment, kind, laterality; custom tab included) to --out instead of the frozen four-field one")
 	return cmd
+}
+
+// runLibraryDetails writes the rich catalog (--details): the same walk as
+// FetchLibrary but every tab (custom included, flagged) and the batch rows'
+// full fields — the source of the v2 exercise map and the review artifact.
+// The frozen four-field library output is untouched beside it.
+func runLibraryDetails(cmd *cobra.Command, app *App, client *api.Client, cfg *config.Config, out, search string, asJSON bool) error {
+	lib, err := template.FetchLibraryDetails(cmd.Context(), client, cfg.DeviceType)
+	if err != nil {
+		return err
+	}
+	app.saveToken(cfg, client)
+	if err := writeJSONFile(out, lib); err != nil {
+		return err
+	}
+	custom := 0
+	for _, e := range lib {
+		if e.IsCustom {
+			custom++
+		}
+	}
+	fprintf(cmd.ErrOrStderr(), "Saved %d exercises (%d custom-tab) to %s\n", len(lib), custom, out)
+
+	hits := lib
+	if search != "" {
+		q := strings.ToLower(search)
+		hits = make([]template.ExerciseDetail, 0, len(lib))
+		for _, e := range lib {
+			if strings.Contains(strings.ToLower(e.Name), q) || strings.Contains(strings.ToLower(e.Muscle), q) {
+				hits = append(hits, e)
+			}
+		}
+	}
+	stdout := cmd.OutOrStdout()
+	switch {
+	case asJSON:
+		return writeJSON(stdout, hits)
+	case search != "":
+		fprintf(stdout, "%d match '%s':\n", len(hits), search)
+		for i, e := range hits {
+			if i >= 60 {
+				break
+			}
+			fprintf(stdout, "  [%d] %s (%s) kind=%s equipment=%s\n",
+				e.ID, e.Name, e.Muscle, e.Kind, strings.Join(e.Equipment, "+"))
+		}
+	}
+	return nil
 }
