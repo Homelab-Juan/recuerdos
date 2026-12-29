@@ -52,10 +52,15 @@ household's own always-on local inference server:
   audit rows) and the response validator (numeric traceability against
   the request's tool output, one bounded repair retry, then labelled —
   never silently passed). Save/list/delete + invalidation + the retry
-  path are covered by unit and HTTP tests; the live run degraded
-  honestly under engine contention with the sibling agent's large
-  contexts (labelled `provider_timeout`, deterministic answer, insight
-  still saved).
+  path are covered by unit and HTTP tests. Live: save/list/delete
+  verified against the real stack; under engine contention with the
+  sibling agent's 150k–520k-token calls the 90 s/240 s budgets
+  degraded honestly (`provider_timeout`, deterministic answer,
+  insight still saved), and a 600 s budget completed the full happy
+  path — homelab narration naming the tool and its completeness
+  metadata, validator clean on the first pass, insight saved (880
+  tokens; the 231 s duration is queue time behind the sibling's
+  calls, not model time).
   Capability-honesty note (Slice 2a review): `structuredOutput` and
   `streaming` were probed live (json_schema + SSE both work on
   pyroclast) but are reported false until 2b's per-endpoint negotiation;
