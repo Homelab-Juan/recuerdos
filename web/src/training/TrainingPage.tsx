@@ -68,6 +68,7 @@ import {
   type DocState,
   type DocWorkoutRow,
 } from './doc';
+import { jobErrorText, requestAdapt } from './coach';
 import { catalogue, dayPlan, exerciseData, muscleTargets, planning, recovery, streak, weighIns } from '../vendor/opengym/load';
 import { CoachPanel } from './CoachPanel';
 import { useTrainingData } from './TrainingDataProvider';
@@ -627,10 +628,50 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 		} catch (e) { handleError(e); setLogError(readableTrainingError(e)); }
 		finally { setLogBusy(false); }
 	};
+	// ADR 0026 S4b — the adapt trigger: "Ask the coach" on an exercise of
+	// TODAY's session (their WorkoutCoachSheet's mid-workout question). The
+	// proposal waits on the Coach page, where the accepted changes land on
+	// this same workout; the server never holds the session, so it rides
+	// along in the request.
+	const [adaptFor, setAdaptFor] = useState<{ entry: number; name: string } | null>(null);
+	const [adaptReason, setAdaptReason] = useState<string>('other');
+	const [adaptText, setAdaptText] = useState('');
+	const [adaptBusy, setAdaptBusy] = useState(false);
+	const [adaptNotice, setAdaptNotice] = useState<string | null>(null);
+	const ADAPT_REASONS = [
+		{ value: 'pain', label: 'It hurts' },
+		{ value: 'busy', label: 'No time' },
+		{ value: 'short', label: 'Too short' },
+		{ value: 'great', label: 'Feeling great' },
+		{ value: 'tired', label: 'Tired' },
+		{ value: 'other', label: 'Other' },
+	];
+	const sendAdapt = async () => {
+		if (!selected || !adaptFor) return;
+		setAdaptBusy(true); setError(null); setAdaptNotice(null);
+		try {
+			const doc = await getTrainingDoc();
+			const workout = ((doc.state ?? {}) as DocState).workouts?.find((w) => w.id === selected.raw.id);
+			if (!workout) throw new ApiError(400, 'nostate', 'That workout is no longer in the document.');
+			await requestAdapt({
+				today: { id: workout.id, entries: workout.entries ?? [] },
+				entry: adaptFor.entry,
+				reason: adaptReason,
+				text: adaptText.trim(),
+				activeId: workout.id,
+			});
+			setAdaptNotice(`The Coach is rethinking ${adaptFor.name} — its card waits on the Coach page.`);
+			setAdaptFor(null); setAdaptText(''); setSelected(null);
+		} catch (e) {
+			if (e instanceof ApiError && ['busy', 'cap', 'off', 'consent'].includes(e.code)) setError(jobErrorText(e.code, e.message));
+			else handleError(e);
+		} finally { setAdaptBusy(false); }
+	};
   return (
     <Stack gap="md" data-testid="training-workouts">
 	      <Group justify="space-between"><Title order={1}>Workout history</Title><Group gap="sm"><Button onClick={() => void openLog()} disabled={!navigator.onLine} data-testid="training-log-open">Log a set</Button><Button variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group></Group>
       {error && <Alert color="red">{error}</Alert>}
+      {adaptNotice && <Alert color="green" onClose={() => setAdaptNotice(null)} data-testid="adapt-notice">{adaptNotice}</Alert>}
       <Text size="sm" c="dimmed">The engine document is the record (ADR 0026): openGym's model, owned by Recuerdos. Calories and volume are the machine's sidecar, joined by provenance note.</Text>
 	      {!navigator.onLine && <Alert color="yellow">Showing cached workout summaries, which may be stale. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
 	      {!persisted && <Alert color="yellow">Browser offline storage is unavailable; training history is memory-only in this tab.</Alert>}
@@ -642,7 +683,13 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
       <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.name || 'Workout detail'} size="lg">
         {selected && <Stack>
           <Text size="sm">Document workout {selected.id} · {selected.raw.d} · provenance {selected.provenance}{selected.note ? ` · note ${selected.note}` : ''}{joined ? ` · sidecar: ${joined.calories} kcal, volume ${joined.volume}` : ''}</Text>
-          {(selected.raw.entries ?? []).map((entry, i) => <Card withBorder key={entry.id}><Stack gap="xs"><Text fw={600}>{i + 1}. {names[entry.id] ?? entry.id}</Text>{(entry.sets ?? []).map((set, s) => <Text size="sm" key={s}>Set {s + 1}: {set.sec ? `${set.sec}s timed` : set.r ? `${set.r} reps × ${set.w ?? 0} kg` : `${set.min ?? 0} min @ ${set.speed ?? 0} km/h`}{set.done === false ? ' (not done)' : ''}{set.note ? ` · ${set.note}` : ''}</Text>)}</Stack></Card>)}
+          {(selected.raw.entries ?? []).map((entry, i) => <Card withBorder key={entry.id}><Stack gap="xs"><Text fw={600}>{i + 1}. {names[entry.id] ?? entry.id}</Text>{(entry.sets ?? []).map((set, s) => <Text size="sm" key={s}>Set {s + 1}: {set.sec ? `${set.sec}s timed` : set.r ? `${set.r} reps × ${set.w ?? 0} kg` : `${set.min ?? 0} min @ ${set.speed ?? 0} km/h`}{set.done === false ? ' (not done)' : ''}{set.note ? ` · ${set.note}` : ''}</Text>)}{selected.raw.d === localISO() && <Group gap="xs"><Button size="xs" variant="light" onClick={() => { setAdaptFor({ entry: i, name: names[entry.id] ?? entry.id }); setAdaptReason('other'); setAdaptText(''); }} disabled={!navigator.onLine} data-testid={`adapt-ask-${i}`}>Ask coach</Button></Group>}</Stack></Card>)}
+          {adaptFor && <Card withBorder data-testid="adapt-composer"><Stack gap="xs">
+            <Text size="sm" fw={600}>Ask the Coach about {adaptFor.name}</Text>
+            <Select label="Why" data={ADAPT_REASONS} value={adaptReason} onChange={(v) => setAdaptReason(v ?? 'other')} />
+            <Textarea label="Anything else? (optional)" value={adaptText} onChange={(e) => setAdaptText(e.currentTarget.value)} />
+            <Group justify="flex-end"><Button size="xs" variant="default" onClick={() => setAdaptFor(null)}>Cancel</Button><Button size="xs" onClick={() => void sendAdapt()} loading={adaptBusy} disabled={!navigator.onLine}>Send to the Coach</Button></Group>
+          </Stack></Card>}
           {joined && <>
             <Text size="sm">Provider session ID {joined.external_id} · sidecar fields the machine reported and openGym does not store (ADR 0025 E5)</Text>
             <Textarea label="Add a separate note or feedback" value={annotation} onChange={(e) => setAnnotation(e.currentTarget.value)} />
