@@ -98,9 +98,9 @@ func TestMergeWorkoutsUpsertsByIdPreservesManual(t *testing.T) {
 		{ID: "PWNEW", Note: "speediance:111", Name: "New"},
 		{ID: "PW2", Note: "speediance:222", Name: "Fresh"},
 	}
-	existingCustoms := []DocCustomEx{{ID: "C1", N: "Lat Stretch", Custom: true}}
+	existingCustoms := []DocCustomEx{{ID: "C1", N: "Lat Stretch", Custom: true, Eq: "custom", Bp: "back"}}
 	builtCustoms := []DocCustomEx{
-		{ID: "PCX", N: "Lat Stretch", Custom: true},
+		{ID: "PCX", N: "Lat Stretch", Custom: true, Eq: "custom"}, // bp "" — openGym owns it
 		{ID: "PCY", N: "Jump Twists", Custom: true},
 	}
 
@@ -122,6 +122,10 @@ func TestMergeWorkoutsUpsertsByIdPreservesManual(t *testing.T) {
 	}
 	if len(doc.CustomEx) != 2 || doc.CustomEx[0].ID != "C1" || doc.CustomEx[1].N != "Jump Twists" {
 		t.Fatalf("custom merge wrong: %+v", doc.CustomEx)
+	}
+	// openGym's own attributes survive a push untouched.
+	if doc.CustomEx[0].Bp != "back" {
+		t.Fatalf("push rewrote openGym's custom attributes: %+v", doc.CustomEx[0])
 	}
 }
 
