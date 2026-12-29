@@ -334,8 +334,10 @@ speediance-cli opengym-export --dry-run                  # stats report; writes 
 speediance-cli opengym-export --out opengym-history.csv  # full history in openGym's CSV dialect
 ```
 
-Converts every completed session into the generic CSV dialect openGym imports (Settings →
-Data & backup → Import from another app): one row per logged set, one summary row for
+Converts every completed session into **openGym's own export dialect** (a
+`WORKOUT_COLUMNS` subset — the importer detects it as openGym's own, so
+exercise ids round-trip losslessly and same-day sessions stay separate):
+one row per logged set, one summary row for
 totals-only sessions (freestyle Free Lift, rowing/ski totals), and `speediance:<training_id>`
 in every workout note for provenance. Mapped exercise names carry openGym catalogue ids;
 unmapped names import as custom exercises. Re-exporting is safe: openGym's import adds only

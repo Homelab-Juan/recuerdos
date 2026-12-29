@@ -48,8 +48,12 @@ self-hosted openGym — not a Recuerdos embed.
 
 A read-only command in the pinned CLI (the M13 no-login/no-write invariant
 holds; it ships in both CLI builds, so the in-cluster `speediance-sync`
-carries it): the full history becomes openGym's generic CSV import dialect.
-One row per logged set; totals-only sessions (freestyle Free Lift, rowing/ski)
+carries it): the full history becomes **openGym's own export dialect** (a
+`WORKOUT_COLUMNS` subset — `exercise_id` + `set_type` make the importer's
+detectSource read it as openGym's own: exact catalogue-id round-trip with
+no name-matching fallback; full `start_time` stamps keep same-day sessions
+separate; watch/summary durations ride `seconds` as timed sets). One row per
+logged set; totals-only sessions (freestyle Free Lift, rowing/ski)
 **and watch/health records** (the session list mixes them in — no trainingId,
 no detail) become summary rows, never dropped. Decoding follows API_NOTES
 §2–§6: `completionMethod` is pointer-decoded (absent = reps; explicit 0/2 =
@@ -124,8 +128,12 @@ remains the lossless record.
   17 course, 2 free — + 35 watch/cardio summary rows; 78 of 99 exercises
   mapped, 455 of 576 rows carrying an exercise id) at
   `~/Downloads/opengym-history.csv` — the reviewable map copy lives at
-  `~/Downloads/exercise-map.csv` (922 rows) — pending the owner's one-time
-  import click (Settings → Data & backup → Import from another app).
+  `~/Downloads/exercise-map.csv` (922 rows) — **verified through openGym's
+  own importer** (`parseImportFile` @ v1.4.7, run in Node against the real
+  file: source "openGym", 70 workouts, 571 sets, 485 matched, 18 custom
+  exercises created, 5 no-signal rows skipped), pending the owner's
+  one-time import click (Settings → Data & backup → Import from another
+  app).
 - Live-cloud facts recorded while verifying (GM2 account, EU region — the
   CLI default `Global` hits the wrong cluster): GM2 session reads work at
   `device_type=1` (the `device_type=2` catalogue is disjoint and referenced

@@ -26,6 +26,7 @@ type Row struct {
 	StartTime     string
 	EndTime       string
 	DurationSec   int64
+	SetNo         int
 	Exercise      string
 	ExerciseID    string
 	Category      string
@@ -144,8 +145,9 @@ func convertWatchRow(w workout.Workout) (Row, bool) {
 	}
 	row := Row{
 		Date: *d, WorkoutName: name,
-		StartTime: formatClock(w.StartTS), EndTime: formatClock(w.EndTS),
-		DurationSec: w.DurationSec, Exercise: name, WorkoutNote: note,
+		StartTime: formatStamp(w.StartTS), EndTime: formatStamp(w.EndTS),
+		DurationSec: w.DurationSec, SetNo: 1, Seconds: w.DurationSec,
+		Exercise: name, WorkoutNote: note,
 	}
 	if r.Mileage > 0 {
 		row.DistanceKm = r.Mileage
@@ -275,8 +277,9 @@ func ConvertSession(w workout.Workout, sd *workout.SessionDetail, m *Mapping, un
 		}
 		row := Row{
 			Date: date, WorkoutName: name,
-			StartTime: formatClock(w.StartTS), EndTime: formatClock(w.EndTS),
-			DurationSec: w.DurationSec, WorkoutNote: provenance,
+			StartTime: formatStamp(w.StartTS), EndTime: formatStamp(w.EndTS),
+			DurationSec: w.DurationSec, SetNo: 1, Seconds: w.DurationSec,
+			WorkoutNote: provenance,
 		}
 		applyMapping(&row, exName, m)
 		if info.TotalDistance != nil {
@@ -308,6 +311,7 @@ func ConvertSession(w workout.Workout, sd *workout.SessionDetail, m *Mapping, un
 			method = 5 // Vita: a timed window whose finishedCount counts reps inside it
 		}
 		levels := parseLevels(ex.Level)
+		setNo := 0
 		for i, rep := range ex.FinishedReps {
 			if rep.Time == 0 && rep.FinishedCount == 0 && rep.Distance == 0 {
 				if stats != nil {
@@ -315,10 +319,11 @@ func ConvertSession(w workout.Workout, sd *workout.SessionDetail, m *Mapping, un
 				}
 				continue
 			}
+			setNo++
 			row := Row{
 				Date: date, WorkoutName: name,
-				StartTime: formatClock(w.StartTS), EndTime: formatClock(w.EndTS),
-				DurationSec: w.DurationSec, WorkoutNote: provenance,
+				StartTime: formatStamp(w.StartTS), EndTime: formatStamp(w.EndTS),
+				DurationSec: w.DurationSec, SetNo: setNo, WorkoutNote: provenance,
 			}
 			applyMapping(&row, exName, m)
 			switch method {
@@ -495,9 +500,12 @@ func rawNonEmpty(raw json.RawMessage) json.RawMessage {
 	return raw
 }
 
-// formatClock renders a session timestamp as local HH:MM; values above 1e12
-// are milliseconds (the same edge workout.Workout.Date handles). Absent → "".
-func formatClock(ts int64) string {
+// formatStamp renders a session timestamp the way openGym's own export does
+// ("YYYY-MM-DD HH:MM", local). The importer's parseWhen reads it back, and the
+// full stamp is what keeps two same-day sessions two workouts (the openGym
+// session key is date|start-time|workout-name). Values above 1e12 are
+// milliseconds (the same edge workout.Workout.Date handles). Absent → "".
+func formatStamp(ts int64) string {
 	if ts == 0 {
 		return ""
 	}
@@ -505,5 +513,5 @@ func formatClock(ts int64) string {
 	if ts > 1_000_000_000_000 {
 		sec = ts / 1000
 	}
-	return time.Unix(sec, 0).Format("15:04")
+	return time.Unix(sec, 0).Format("2006-01-02 15:04")
 }

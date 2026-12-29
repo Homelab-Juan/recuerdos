@@ -169,9 +169,13 @@ per-set detail to store.
 
 ```bash
 speediance-cli opengym-export --dry-run                  # stats report, writes nothing
-speediance-cli opengym-export --out opengym-history.csv  # full history in openGym's CSV dialect
+speediance-cli opengym-export --out opengym-history.csv  # full history in openGym's own export dialect
 ```
 
+The file is openGym's **own export dialect** (a `WORKOUT_COLUMNS` subset):
+`exercise_id` + `set_type` make the importer read it as openGym's own —
+exact catalogue-id round-trip — and full `start_time` stamps keep same-day
+sessions separate; watch/summary durations ride `seconds` as timed sets.
 One row per logged set; totals-only sessions (freestyle Free Lift, rowing/ski totals)
 become one summary row each; every workout note carries `speediance:<training_id>` so
 consumers can dedup. Mapped exercise names carry openGym catalogue ids (`--map`, default

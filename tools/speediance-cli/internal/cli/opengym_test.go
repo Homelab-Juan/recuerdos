@@ -14,7 +14,7 @@ func TestOpengymExportToStdout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantHeader := "date,workout name,start time,end time,duration sec,exercise,exercise id,category,weight kg,reps,seconds,resistance level,distance km,workout notes,set note\n"
+	wantHeader := "date,start_time,end_time,workout,workout_note,exercise,exercise_id,body_part,set,set_type,weight,unit,reps,distance_km,seconds,resistance_level,set_note\n"
 	if !strings.HasPrefix(out, wantHeader) {
 		t.Errorf("stdout is not the openGym CSV:\n%s", out)
 	}
@@ -95,8 +95,8 @@ func TestOpengymExportUnitFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "weight lbs") {
-		t.Errorf("header unit wrong:\n%s", out)
+	if !strings.Contains(out, ",lbs,") {
+		t.Errorf("unit cell wrong (the `unit` column must carry lbs):\n%s", out)
 	}
 }
 

@@ -531,8 +531,9 @@ Boundary rules added (same spirit as §1):
   self-host only) is untouched.
 - **Speediance→openGym** runs through `speediance-cli opengym-export`
   (read-only — the M13 invariant holds; it ships in both CLI builds): the
-  full history becomes openGym's generic CSV import dialect — one row per
-  logged set, summary rows for totals-only sessions and watch/health
+  full history becomes **openGym's own export dialect** (a `WORKOUT_COLUMNS`
+  subset — exact-id round-trip, same-day sessions stay separate) — one row
+  per logged set, summary rows for totals-only sessions and watch/health
   records, `speediance:<training_id>` / `speediance:health:<record id>`
   provenance notes (Recuerdos' dedup key), day-idempotent under openGym's
   `mergeImport`. The exercise map (`internal/opengym/exercise-map.json`,

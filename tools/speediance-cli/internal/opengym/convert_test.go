@@ -118,13 +118,16 @@ func TestConvertProgramSessionFaithfulRows(t *testing.T) {
 		if r.WorkoutNote != "speediance:940759" {
 			t.Errorf("row %d: note = %q", i, r.WorkoutNote)
 		}
-		if r.Date != *d || r.StartTime != formatClock(w.StartTS) || r.EndTime != formatClock(w.EndTS) {
+		if r.Date != *d || r.StartTime != formatStamp(w.StartTS) || r.EndTime != formatStamp(w.EndTS) {
 			t.Errorf("row %d: temporal fields = %q/%q/%q, want %q/%q/%q",
-				i, r.Date, r.StartTime, r.EndTime, *d, formatClock(w.StartTS), formatClock(w.EndTS))
+				i, r.Date, r.StartTime, r.EndTime, *d, formatStamp(w.StartTS), formatStamp(w.EndTS))
 		}
 		if r.DurationSec != 2700 {
 			t.Errorf("row %d: duration = %d", i, r.DurationSec)
 		}
+	}
+	if rows[0].SetNo != 1 || rows[1].SetNo != 2 {
+		t.Errorf("set numbers = %d/%d, want 1/2 (the openGym-dialect `set` column)", rows[0].SetNo, rows[1].SetNo)
 	}
 	r0, r1 := rows[0], rows[1]
 	if !r0.HasWeight || r0.Weight != 10 {
@@ -277,10 +280,10 @@ func TestConvertFreeLiftSummaryRow(t *testing.T) {
 	if r.Exercise != "Free Lift" || r.DistanceKm != 5.4 || !r.HasDistance {
 		t.Errorf("summary row = %+v", r)
 	}
-	if r.DurationSec != 2700 || r.WorkoutNote != "speediance:7" {
+	if r.DurationSec != 2700 || r.WorkoutNote != "speediance:7" || r.SetNo != 1 || r.Seconds != 2700 {
 		t.Errorf("summary row fields = %+v", r)
 	}
-	if r.Reps != 0 || r.Seconds != 0 || r.HasWeight {
+	if r.Reps != 0 || r.HasWeight {
 		t.Errorf("summary row carries phantom set values: %+v", r)
 	}
 	if stats.SummaryRows != 1 {
@@ -379,10 +382,10 @@ func TestGoldenCSV(t *testing.T) {
 	if err := WriteCSV(&buf, rows, "kg"); err != nil {
 		t.Fatal(err)
 	}
-	d, c, e := *w.Date(), formatClock(w.StartTS), formatClock(w.EndTS)
-	want := "date,workout name,start time,end time,duration sec,exercise,exercise id,category,weight kg,reps,seconds,resistance level,distance km,workout notes,set note\n" +
-		fmt.Sprintf("%s,Upper Body,%s,%s,2700,Standing Dual-Handle Hammer Curl,,,10,14,,,,speediance:940759,weight change 15→10 kg\n", d, c, e) +
-		fmt.Sprintf("%s,Upper Body,%s,%s,2700,Standing Dual-Handle Hammer Curl,,,8,14,,,,speediance:940759,\n", d, c, e)
+	d, st, en := *w.Date(), formatStamp(w.StartTS), formatStamp(w.EndTS)
+	want := "date,start_time,end_time,workout,workout_note,exercise,exercise_id,body_part,set,set_type,weight,unit,reps,distance_km,seconds,resistance_level,set_note\n" +
+		fmt.Sprintf("%s,%s,%s,Upper Body,speediance:940759,Standing Dual-Handle Hammer Curl,,,1,normal,10,kg,14,,,,weight change 15→10 kg\n", d, st, en) +
+		fmt.Sprintf("%s,%s,%s,Upper Body,speediance:940759,Standing Dual-Handle Hammer Curl,,,2,normal,8,kg,14,,,,\n", d, st, en)
 	if buf.String() != want {
 		t.Errorf("golden mismatch:\ngot:\n%s\nwant:\n%s", buf.String(), want)
 	}
@@ -469,8 +472,11 @@ func TestConvertWatchRecords(t *testing.T) {
 	if !r.HasDistance || r.DistanceKm != 1.54 || r.DurationSec != 1819 {
 		t.Errorf("totals = %+v", r)
 	}
-	if r.WorkoutNote != "speediance:health:6b267799e4b04f0c13c32784:20261216" {
-		t.Errorf("provenance = %q", r.WorkoutNote)
+	if r.Seconds != 1819 {
+		t.Errorf("seconds = %d, want the record's duration (a timed cardio set)", r.Seconds)
+	}
+	if r.WorkoutNote != "speediance:health:6b267799e4b04f0c13c32784:20261216" || r.SetNo != 1 {
+		t.Errorf("provenance/setno = %q/%d", r.WorkoutNote, r.SetNo)
 	}
 	if r.Date == "" {
 		t.Errorf("date = %q, want the record's local day", r.Date)
