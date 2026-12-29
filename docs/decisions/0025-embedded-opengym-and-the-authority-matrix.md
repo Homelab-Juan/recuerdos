@@ -82,12 +82,17 @@ configurable is the native fix candidate.
 
 ### D3 — Edge adapters: owned seams, one slice each
 
-- **E2 — inbound feed.** Go client (`server/internal/opengym`, zero new
-  dependencies) against the scoped-token API: pull the state document
-  with its revision, merge the Recuerdos-authoritative parts (history,
-  weight — routines never touched), `PUT` with `baseRev`, 409 →
-  re-read + retry. Manual trigger first (M13 pattern), cron later.
-  This is what makes "nothing manually added" true.
+- **E2 — inbound feed.** Go client against the scoped-token API: pull
+  the state document with its revision, merge the Recuerdos-authoritative
+  parts (history, weight — routines never touched), `PUT` with `baseRev`,
+  409 → re-read + retry. Manual trigger first (M13 pattern), cron later.
+  This is what makes "nothing manually added" true. **Shipped split
+  (evidence-driven):** weight — the part only Recuerdos owns today —
+  ships as the server route `POST /api/v1/integrations/opengym/feed`
+  (`server/internal/opengym`, E2a); the history upsert ships in the
+  tools module as `opengym-push` (E2b), because the exercise map and the
+  converter live there and the server module cannot import them (the
+  repo is three modules with no go.work).
 - **E3 — outbound webhooks.** `POST /api/v1/integrations/opengym/webhook`:
   HMAC verify + delivery-id idempotency; `workout.finished` / PR /
   weigh-in events land in the training/health domains labelled

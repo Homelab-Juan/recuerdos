@@ -16,6 +16,7 @@ import (
 	"recuerdos/internal/finance"
 	"recuerdos/internal/health"
 	"recuerdos/internal/identity"
+	"recuerdos/internal/opengym"
 	"recuerdos/internal/pocnotes"
 	"recuerdos/internal/training"
 )
@@ -61,6 +62,11 @@ type Server struct {
 	// only when non-nil; with AI disabled or the homelab endpoint down
 	// the deterministic baseline keeps the app fully usable.
 	AI *ai.Handler
+
+	// OpenGym is the E2 inbound feed (ADR 0025 D3): the owner's weight
+	// pushed into the embedded training plane's chart. Registered only
+	// when non-nil; without a token the route answers honestly 503.
+	OpenGym *opengym.Handler
 }
 
 // Handler builds the routed, middleware-wrapped HTTP handler.
@@ -83,6 +89,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.AI != nil {
 		s.AI.Register(mux)
+	}
+	if s.OpenGym != nil {
+		s.OpenGym.Register(mux)
 	}
 	if s.PocEnabled && s.PocStore != nil {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)

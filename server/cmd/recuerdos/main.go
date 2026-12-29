@@ -21,6 +21,7 @@ import (
 	"recuerdos/internal/finance"
 	"recuerdos/internal/health"
 	"recuerdos/internal/identity"
+	"recuerdos/internal/opengym"
 	"recuerdos/internal/platform"
 	"recuerdos/internal/pocnotes"
 	"recuerdos/internal/static"
@@ -52,6 +53,7 @@ type appConfig struct {
 	Identity         identity.Config
 	TrainingBinaries training.Binaries
 	AI               ai.Config
+	OpenGym          opengym.Config
 }
 
 // parseConfig builds and validates the process config from the
@@ -143,6 +145,10 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	ogCfg, err := opengym.ConfigFromEnv(lookup)
+	if err != nil {
+		return nil, err
+	}
 	pathOr := func(key, fallback string) string {
 		v := strings.TrimSpace(get(key))
 		if v == "" {
@@ -151,7 +157,7 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 		return v
 	}
 	return &appConfig{
-		Port: port, DataDir: get("DATA_DIR"), Identity: cfg, AI: aiCfg,
+		Port: port, DataDir: get("DATA_DIR"), Identity: cfg, AI: aiCfg, OpenGym: ogCfg,
 		TrainingBinaries: training.Binaries{
 			Provision: pathOr("SPEEDIANCE_PROVISION_BIN", "/usr/local/bin/recuerdos-provision"),
 			Sync:      pathOr("SPEEDIANCE_SYNC_BIN", "/usr/local/bin/speediance-sync"),
@@ -267,6 +273,21 @@ func run() error {
 	if cfg.DataDir != "" {
 		pocStore = pocnotes.NewSQLiteStore(db)
 	}
+	// ADR 0025 E2: the openGym inbound feed — the house's weight pushed
+	// into the embedded training plane's chart. Env-driven (config
+	// fails closed at startup); an absent token leaves the route honest
+	// 503 — an operator step, not a crash.
+	if cfg.OpenGym.Token == "" {
+		logger.Warn("OPENGYM_TOKEN unset: openGym feed inert, route answers 503")
+	}
+	opengymHandler := &opengym.Handler{
+		Feed: &opengym.Feed{
+			Client:  opengym.NewClient(cfg.OpenGym),
+			Weights: &opengym.SQLWeightSource{DB: db},
+		},
+		Identity: idSvc,
+	}
+
 	ready := func(r *http.Request) bool { return platform.Ping(r.Context(), db) }
 
 	srv := &api.Server{
@@ -280,6 +301,7 @@ func run() error {
 		Health:     healthHandler,
 		Training:   trainingHandler,
 		AI:         aiHandler,
+		OpenGym:    opengymHandler,
 	}
 
 	httpServer := &http.Server{

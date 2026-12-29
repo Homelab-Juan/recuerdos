@@ -1104,6 +1104,26 @@ paths:
         '409': { description: Sync already in progress (generic), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Validation' }
         '502': { description: Upstream unavailable (generic), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/integrations/opengym/feed:
+    post:
+      summary: Push the house's weight into the embedded openGym training plane (ADR 0025 E2)
+      operationId: feedOpenGym
+      description: >-
+        Manual trigger (the M13 pattern; cron later, on measured need).
+        Pulls openGym's scoped state document with its revision, upserts
+        the owner's accepted weight measurements (openGym-only days
+        preserved, divergent days replaced — Recuerdos owns the weight),
+        and PUTs over the revision it read with one conflict retry.
+        Inert 503 until the operator configures OPENGYM_TOKEN.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      responses:
+        '200': { description: Feed report, content: { application/json: { schema: { $ref: '#/components/schemas/OpenGymFeedReport' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Not synced yet, or the revision conflict persisted, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '502': { description: openGym did not answer, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: Feed unconfigured (no OPENGYM_TOKEN), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/training/status:
     get:
       summary: Owner's Speediance connection and synchronization status
@@ -1940,6 +1960,17 @@ components:
           required: [replayed]
           properties:
             replayed: { type: boolean }
+    OpenGymFeedReport:
+      type: object
+      properties:
+        pushed: { type: integer, description: Weight days added that openGym did not have }
+        replaced: { type: integer, description: Days replaced because Recuerdos disagreed (Recuerdos owns the weight) }
+        preserved: { type: integer, description: openGym-only days kept as-is }
+        unchanged: { type: boolean, description: Nothing to write; no PUT was made }
+        revBefore: { type: integer, description: The revision the feed read }
+        revAfter: { type: integer, description: The revision openGym answered with }
+        attempts: { type: integer, description: PUT attempts made (conflict retries included) }
+      required: [pushed, replaced, preserved, unchanged, revBefore, revAfter, attempts]
     Error:
       type: object
       required: [code, message]
