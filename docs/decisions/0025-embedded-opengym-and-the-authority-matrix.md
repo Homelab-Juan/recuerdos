@@ -111,7 +111,14 @@ configurable is the native fix candidate.
   invented), one plan file per routine for `push <plan.json>`.
 - **E5 — sidecar enrichment.** Calories / HR / telemetry from M13's raw
   archive joined via the `speediance:<id>` provenance note; the PWA
-  serves the union. openGym untouched.
+  serves the union. openGym untouched. **Shipped 2026-12-29** at its
+  true seam: calories and volume already live per session in Recuerdos'
+  API (M13 archives them), so the slice is the PWA surfacing them —
+  a Calories column in workout history and the sidecar line in the
+  workout detail, labelled as the fields openGym does not store.
+  Per-set HR/telemetry ride `provider_reported` unchanged; the
+  `speediance:<id>` join key stays the bridge for openGym-originated
+  workouts until a second surface needs it (deferred, not lost).
 
 ### D4 — Profiles map 1:1 to the principal (for now)
 
