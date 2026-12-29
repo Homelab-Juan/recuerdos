@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adaptOpenCount,
+  adaptResolveEntry,
+  appendCoachNote,
+  appendCustomEx,
   appendRoutineEx,
   appendSet,
+  applyAdaptChanges,
   coverageCounts,
   docWorkouts,
   durationSecs,
   joinCalories,
+  latestWorkout,
   localISO,
+  markAdaptStale,
   provenanceOf,
   readySlugs,
   recentWeighIns,
@@ -14,10 +21,12 @@ import {
   rowOf,
   setsDone,
   speedianceIdOf,
+  startBuiltSession,
   volumeOf,
   type DocState,
   type DocWorkout,
 } from './doc';
+import type { CoachChange } from './coach';
 
 const strength: DocWorkout = {
   id: 'w1',
@@ -163,5 +172,221 @@ describe('the document facade (ADR 0026 S3)', () => {
     const missing = appendRoutineEx(renamed, 'nope', { id: '1' });
     expect(missing.found).toBe(false);
     expect(missing.state).toBe(renamed); // no clone when nothing matched
+  });
+});
+
+describe('the coach writes', () => {
+  it('appendCoachNote appends, caps at 600 and is immutable', () => {
+    const base: DocState = { coach: { profile: { notes: 'first' } } };
+    const next = appendCoachNote(base, 'second');
+    const notes = ((next.coach as { profile: { notes: string } }).profile.notes);
+    expect(notes).toBe('first\nsecond');
+    expect(((base.coach as { profile: { notes: string } }).profile.notes)).toBe('first'); // untouched
+
+    const long = appendCoachNote({}, 'x'.repeat(596) + ' tail');
+    const longNotes = ((long.coach as { profile: { notes: string } }).profile.notes);
+    expect(longNotes).toHaveLength(600);
+    expect(longNotes.endsWith('tail')).toBe(true);
+
+    expect(appendCoachNote({}, '   ')).toEqual({}); // empty is a no-op
+  });
+
+  it('appendCustomEx adds once, marked custom, with a fresh id', () => {
+    const { state, added } = appendCustomEx({}, { n: 'Turkish get-up', bp: 'Bottoms up' });
+    expect(added).toBe(true);
+    const ex = state.customEx?.[0];
+    expect(ex?.n).toBe('Turkish get-up');
+    expect(ex?.custom).toBe(true);
+    expect(ex?.id).toMatch(/^cx/);
+    expect(ex?.bp).toBe('Bottoms up');
+
+    const dupe = appendCustomEx(state, { n: 'turkish get-up' });
+    expect(dupe.added).toBe(false);
+    expect(dupe.state).toBe(state);
+    expect(appendCustomEx({}, { n: '  ' }).added).toBe(false);
+  });
+
+  it('startBuiltSession builds planned entries and is idempotent', () => {
+    const items = [
+      { id: '434', sets: 2, mode: 'reps', reps: 8, weight: 14 },
+      { id: '171', sets: 1, mode: 'time', sec: 40 },
+    ];
+    const first = startBuiltSession({}, { date: '2026-12-29', name: 'Coach session', items });
+    expect(first.newWorkout).toBe(true);
+    const workout = first.state.workouts?.[0];
+    expect(workout?.d).toBe('2026-12-29');
+    expect(workout?.entries?.[0]).toEqual({ id: '434', sets: [{ r: 8, w: 14, done: false }, { r: 8, w: 14, done: false }] });
+    expect(workout?.entries?.[1]).toEqual({ id: '171', sets: [{ sec: 40, done: false }] });
+
+    const again = startBuiltSession(first.state, { date: '2026-12-29', name: 'Coach session', items });
+    expect(again.newWorkout).toBe(false);
+    expect(again.state.workouts?.[0].entries).toHaveLength(2); // nothing added twice
+
+    const merged = startBuiltSession(first.state, { date: '2026-12-29', name: 'Coach session', items: [{ id: '999', sets: 1, mode: 'reps', reps: 5 }] });
+    expect(merged.newWorkout).toBe(false);
+    expect(merged.state.workouts?.[0].entries?.map((e) => e.id)).toEqual(['434', '171', '999']);
+  });
+
+  it('latestWorkout picks the latest date, ties to the last written', () => {
+    const state: DocState = {
+      workouts: [
+        { id: 'a', d: '2026-12-27', entries: [] },
+        { id: 'b', d: '2026-12-29', entries: [] },
+        { id: 'c', d: '2026-12-28', entries: [] },
+        { id: 'd', d: '2026-12-29', entries: [] },
+      ],
+    };
+    expect(latestWorkout(state)?.id).toBe('d');
+    expect(latestWorkout(null)).toBeNull();
+    expect(latestWorkout({})).toBeNull();
+  });
+});
+
+describe('adapt resolve + stale marking', () => {
+  const session: DocWorkout = {
+    id: 'wA',
+    d: '2026-12-29',
+    entries: [
+      { id: '434', sets: [{ r: 10, done: true }, { r: 10, done: false }] },
+      { id: '171', sets: [{ r: 8, done: false }, { r: 8, done: false }] },
+      { id: '222', sets: [{ r: 6, done: true }] },
+    ],
+  };
+
+  it('adaptResolveEntry finds the anchor, falls back to a unique id, else -1', () => {
+    expect(adaptResolveEntry(session, { id: 'c', type: 'sets', target: {}, entry: 1, exId: '171' })).toBe(1);
+    // The session moved on: the index now holds another exercise, but 171
+    // is still uniquely present.
+    const moved: DocWorkout = { ...session, entries: [{ id: 'x', sets: [] }, ...(session.entries ?? [])] };
+    expect(adaptResolveEntry(moved, { id: 'c', type: 'sets', target: {}, entry: 0, exId: '171' })).toBe(2);
+    // Two of the same exercise and a stale anchor: no unique fallback.
+    const ambiguous: DocWorkout = { id: 'z', d: '', entries: [{ id: '171', sets: [] }, { id: '171', sets: [] }] };
+    expect(adaptResolveEntry(ambiguous, { id: 'c', type: 'sets', target: {}, entry: 2, exId: '171' })).toBe(-1);
+    expect(adaptResolveEntry(session, { id: 'c', type: 'sets', target: {}, exId: '171' })).toBe(-1); // no anchor
+    expect(adaptResolveEntry(session, { id: 'c', type: 'sets', target: {}, entry: 0 })).toBe(-1); // no exId
+  });
+
+  it('adaptOpenCount counts the work left', () => {
+    expect(adaptOpenCount(session.entries?.[0])).toBe(1);
+    expect(adaptOpenCount(session.entries?.[2])).toBe(0);
+    expect(adaptOpenCount(undefined)).toBe(0);
+  });
+
+  it('markAdaptStale marks the unappliable, keeps the rest fresh', () => {
+    const changes: CoachChange[] = [
+      { id: 'fresh', type: 'sets', target: {}, entry: 0, exId: '434', sets: 3 },
+      { id: 'closed', type: 'sets', target: {}, entry: 2, exId: '222', sets: 3 },
+      { id: 'movedOn', type: 'move', target: {}, entry: 0, exId: '434', place: 'next' },
+      { id: 'noSwapTo', type: 'swap', target: {}, entry: 1, exId: '171' },
+      { id: 'noAddTo', type: 'add', target: {}, sets: 2 },
+      { id: 'gone', type: 'sets', target: {}, entry: 9, exId: '777' },
+    ];
+    const marked = markAdaptStale(session, changes);
+    const byId = Object.fromEntries(marked.map((c) => [c.id, c.stale]));
+    expect(byId).toEqual({
+      fresh: false,
+      closed: true, // no open work left
+      movedOn: true, // already under way (a logged set)
+      noSwapTo: true,
+      noAddTo: true,
+      gone: true, // the exercise is not in the session
+    });
+    expect(markAdaptStale(null, changes).every((c) => c.stale)).toBe(true);
+  });
+});
+
+describe('applyAdaptChanges', () => {
+  const session = (): DocWorkout => ({
+    id: 'wA',
+    d: '2026-12-29',
+    entries: [
+      { id: '434', sets: [{ r: 10, done: true }, { r: 10, done: false }] },
+      { id: '171', sets: [{ r: 8, done: false }, { r: 8, done: false }] },
+    ],
+  });
+  const withSession = (w: DocWorkout): DocState => ({ workouts: [w] });
+  const change = (over: Partial<CoachChange>): CoachChange & { accepted: boolean } => ({
+    id: over.id ?? 'c',
+    type: over.type ?? 'sets',
+    target: {},
+    accepted: true,
+    ...over,
+  });
+
+  it('swaps in place when nothing is logged, and beside when it is', () => {
+    const inplace = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 's1', type: 'swap', to: '222', exId: '171', entry: 1, reps: 6 })]);
+    expect(inplace.applied).toEqual(['s1']);
+    const swapped = inplace.state.workouts?.[0].entries?.[1];
+    expect(swapped?.id).toBe('222');
+    expect(swapped?.sets).toEqual([{ r: 6, done: false }, { r: 6, done: false }]);
+
+    const underway = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 's2', type: 'swap', to: '222', exId: '434', entry: 0 })]);
+    const entries = underway.state.workouts?.[0].entries;
+    expect(entries?.[0].sets).toEqual([{ r: 10, done: true }]); // the logged row stays
+    expect(entries?.[1]).toEqual({ id: '222', sets: [{ r: 10, done: false }] }); // the replacement goes in beside
+  });
+
+  it('trims and pads sets, and only touches open rows for reps/weight', () => {
+    const trimmed = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 't', type: 'sets', exId: '171', entry: 1, sets: 1 })]);
+    expect(trimmed.state.workouts?.[0].entries?.[1].sets).toHaveLength(1);
+
+    const padded = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 'p', type: 'sets', exId: '171', entry: 1, sets: 4 })]);
+    expect(padded.state.workouts?.[0].entries?.[1].sets).toHaveLength(4);
+
+    const reps = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 'r', type: 'reps', exId: '434', entry: 0, reps: 5 })]);
+    expect(reps.state.workouts?.[0].entries?.[0].sets).toEqual([{ r: 10, done: true }, { r: 5, done: false }]);
+
+    const pct = applyAdaptChanges(withSession({ id: 'wB', d: '', entries: [{ id: '1', sets: [{ w: 20, r: 8, done: false }] }] }, ), 'wB', [change({ id: 'w1', type: 'weight', exId: '1', entry: 0, pct: 10 })]);
+    expect(pct.state.workouts?.[0].entries?.[0].sets?.[0].w).toBe(22);
+    const abs = applyAdaptChanges(withSession({ id: 'wB', d: '', entries: [{ id: '1', sets: [{ w: 20, r: 8, done: false }] }] }), 'wB', [change({ id: 'w2', type: 'weight', exId: '1', entry: 0, weight: 30 })]);
+    expect(abs.state.workouts?.[0].entries?.[0].sets?.[0].w).toBe(30);
+  });
+
+  it('skips keep logged rows or drop the entry; move reorders; rest writes the entry', () => {
+    const skipOpen = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 'k', type: 'skip', exId: '171', entry: 1 })]);
+    expect(skipOpen.state.workouts?.[0].entries?.map((e) => e.id)).toEqual(['434']);
+
+    const skipLogged = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 'k2', type: 'skip', exId: '434', entry: 0 })]);
+    expect(skipLogged.state.workouts?.[0].entries?.[0].sets).toEqual([{ r: 10, done: true }]);
+
+    const last = applyAdaptChanges(
+      withSession({ id: 'wC', d: '', entries: [{ id: 'A', sets: [{ r: 1, done: true }] }, { id: 'B', sets: [{ r: 1, done: false }] }, { id: 'C', sets: [{ r: 1, done: false }] }] }),
+      'wC',
+      [change({ id: 'm', type: 'move', exId: 'B', entry: 1, place: 'last' })],
+    );
+    expect(last.state.workouts?.[0].entries?.map((e) => e.id)).toEqual(['A', 'C', 'B']);
+
+    const next = applyAdaptChanges(
+      withSession({ id: 'wC', d: '', entries: [{ id: 'A', sets: [{ r: 1, done: true }] }, { id: 'B', sets: [{ r: 1, done: false }] }, { id: 'C', sets: [{ r: 1, done: false }] }] }),
+      'wC',
+      [change({ id: 'm2', type: 'move', exId: 'C', entry: 2, place: 'next' })],
+    );
+    expect(next.state.workouts?.[0].entries?.map((e) => e.id)).toEqual(['A', 'C', 'B']);
+
+    const rest = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 'rs', type: 'rest', exId: '171', entry: 1, rest: 90 })]);
+    expect(rest.state.workouts?.[0].entries?.[1].rest).toBe(90);
+  });
+
+  it('adds after the anchor (or at the end) and reports stale/unknown honestly', () => {
+    const anchored = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 'a1', type: 'add', to: '555', sets: 2, reps: 12, entry: 0, exId: '434' })]);
+    expect(anchored.state.workouts?.[0].entries?.map((e) => e.id)).toEqual(['434', '555', '171']);
+    expect(anchored.state.workouts?.[0].entries?.[1].sets).toEqual([{ r: 12, done: false }, { r: 12, done: false }]);
+
+    const tail = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 'a2', type: 'add', to: '555', sets: 1 })]);
+    expect(tail.state.workouts?.[0].entries?.map((e) => e.id)).toEqual(['434', '171', '555']);
+
+    const staleAdd = applyAdaptChanges(withSession(session()), 'wA', [change({ id: 'a3', type: 'add', sets: 1 })]);
+    expect(staleAdd.applied).toEqual([]);
+    expect(staleAdd.stale).toEqual(['a3']);
+
+    const unknown = applyAdaptChanges(withSession(session()), 'nope', [change({ id: 'u' })]);
+    expect(unknown.applied).toEqual([]);
+    expect(unknown.stale).toEqual(['u']);
+  });
+
+  it('never touches the base document', () => {
+    const base = withSession(session());
+    applyAdaptChanges(base, 'wA', [change({ id: 'x', type: 'swap', to: '222', exId: '171', entry: 1 })]);
+    expect(base.workouts?.[0].entries?.[1].id).toBe('171'); // the input is untouched
   });
 });

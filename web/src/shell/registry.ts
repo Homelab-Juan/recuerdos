@@ -3,6 +3,7 @@ import {
   ArrowsLeftRight,
   Browser,
   CalendarCheck,
+  ChatCircleText,
   ChartLine,
   Gear,
   ListChecks,
@@ -101,6 +102,9 @@ export const DOMAINS: DomainDef[] = [
       { key: 'summary', route: '/training/summary', labelKey: 'nav.summary', icon: SquaresFour },
       { key: 'workouts', route: '/training/workouts', labelKey: 'nav.workouts', icon: Barbell },
       { key: 'plans', route: '/training/plans', labelKey: 'nav.plans', icon: CalendarCheck },
+      // ADR 0026 S4: the coach — the training plane's conversational
+      // surface; its proposals land as cards that write the document.
+      { key: 'coach', route: '/training/coach', labelKey: 'nav.trainingCoach', icon: ChatCircleText },
       // ADR 0025 D2: the embedded openGym training plane lives in the
       // same domain as its feed — one entry here wires the navbar, the
       // mobile tab bar and the router (App renders it as an iframe).

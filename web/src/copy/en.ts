@@ -31,6 +31,7 @@ export const en = {
   'nav.measurements': 'Measurements',
   'nav.workouts': 'Workouts',
   'nav.plans': 'Plans',
+  'nav.trainingCoach': 'Coach',
   'nav.trainingOpengym': 'openGym',
   'nav.financeSettings': 'Finance settings',
   'nav.healthSettings': 'Health settings',

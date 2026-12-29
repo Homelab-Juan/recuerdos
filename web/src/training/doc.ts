@@ -8,6 +8,7 @@
  */
 
 import type { State } from '../vendor/opengym/types/model';
+import type { CoachChange } from './coach';
 
 /** The vendored lib's own State type, for the calls that demand it: the
  *  document IS that shape at runtime; the cast lives here so the page never
@@ -80,6 +81,10 @@ export interface DocEntry {
   sets?: DocSet[];
   topW?: unknown;
   sg?: string;
+  /** The coach's mid-workout rest change (adapt's `rest` type, seconds;
+   *  0 = no rest). The vendor model does not type it — the document is
+   *  JSON and stays permissive at runtime; the log modal honours it. */
+  rest?: number;
 }
 
 export interface DocWorkout {
@@ -270,4 +275,286 @@ export function appendSet(
   }
   entry.sets = [...(entry.sets ?? []), { ...opts.set, done: true }];
   return { state: { ...state, workouts }, newWorkout, newEntry };
+}
+
+// ---------- the coach's writes (ADR 0026 S4) ----------
+//
+// What the proposal card applies client-side: ask-actions' writes
+// (note, custom exercise, a built session) and the adapt changes to
+// today's session. The porting rules are coach-adapt.js's, simplified to
+// the document's simpler model: no warm-up rows, no side sets, no plate
+// grids and no `cur` marker to preserve — a deviation noted at each site.
+// Every mutator is immutable; the caller PUTs over a rev like the rest.
+
+const newDocId = (prefix: string) =>
+  `${prefix}${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+
+/** The coach's note about the person (their coach.profile.notes):
+ *  appended, newest last, capped at 600 characters. */
+const COACH_NOTE_MAX = 600;
+
+export function appendCoachNote(state: DocState, text: string): DocState {
+  const note = text.trim();
+  if (!note) return state;
+  const coach = (state.coach ?? {}) as Record<string, unknown>;
+  const profile = (coach.profile ?? {}) as Record<string, unknown>;
+  const cur = String(profile.notes ?? '').trim();
+  const notes = (cur ? `${cur}\n${note}` : note).slice(-COACH_NOTE_MAX);
+  return { ...state, coach: { ...coach, profile: { ...profile, notes } } };
+}
+
+/** A custom exercise from an ask-action (their customExSheet, name-only
+ *  in this slice): added once, case-insensitively, marked custom. */
+export function appendCustomEx(
+  state: DocState,
+  ex: { n: string; bp?: string; eq?: string; desc?: string },
+): { state: DocState; added: boolean } {
+  const list = (state.customEx ?? []) as DocCustomEx[];
+  const name = ex.n.trim();
+  if (!name) return { state, added: false };
+  if (list.some((e) => (e.n ?? '').toLowerCase() === name.toLowerCase())) return { state, added: false };
+  const added: DocCustomEx = {
+    id: newDocId('cx'),
+    n: name,
+    custom: true,
+    ...(ex.bp ? { bp: ex.bp } : {}),
+    ...(ex.eq ? { eq: ex.eq } : {}),
+    ...(ex.desc ? { desc: ex.desc } : {}),
+  };
+  return { state: { ...state, customEx: [...list, added] }, added: true };
+}
+
+/** One exercise of a built session (an ask-action's items). */
+export interface BuiltSessionItem {
+  id: string;
+  sets: number;
+  mode: string;
+  reps?: number;
+  sec?: number;
+  weight?: number;
+}
+
+/** "Start X now" (a workout/start ask-action): the day's workout with
+ *  the coach's items as planned entries. Finds the workout by date+name
+ *  exactly like appendSet does, and is idempotent — items already in the
+ *  session are left alone, so a second confirm changes nothing. */
+export function startBuiltSession(
+  state: DocState,
+  opts: { date: string; name: string; items: BuiltSessionItem[] },
+): { state: DocState; newWorkout: boolean } {
+  const workouts = (state.workouts ?? []).map((w) => ({
+    ...w,
+    entries: (w.entries ?? []).map((e) => ({ ...e, sets: [...(e.sets ?? [])] })),
+  }));
+  let target = workouts.find((w) => w.d === opts.date && (w.name ?? '') === opts.name);
+  let newWorkout = false;
+  if (!target) {
+    target = { id: newDocId('w'), d: opts.date, name: opts.name, entries: [], start: Date.now() };
+    workouts.push(target);
+    newWorkout = true;
+  }
+  const have = new Set((target.entries ?? []).map((e) => e.id));
+  for (const item of opts.items) {
+    if (have.has(item.id)) continue;
+    const n = Math.max(1, Math.min(12, item.sets || 3));
+    const timed = item.mode === 'time' || (item.sec != null && item.reps == null);
+    const sets: DocSet[] = Array.from({ length: n }, () =>
+      timed
+        ? { sec: item.sec ?? 30, done: false }
+        : { r: item.reps ?? 10, ...(item.weight ? { w: item.weight } : {}), done: false },
+    );
+    target.entries = [...(target.entries ?? []), { id: item.id, sets }];
+    have.add(item.id);
+  }
+  return { state: { ...state, workouts }, newWorkout };
+}
+
+/** The most recent workout in the document (latest `d`, ties → the last
+ *  written): what "Debrief my last workout" aims at. */
+export function latestWorkout(state: DocState | null | undefined): DocWorkout | null {
+  const list = state?.workouts ?? [];
+  if (!list.length) return null;
+  let best = list[0];
+  for (const w of list) {
+    if (w.d >= best.d) best = w; // >= keeps the later-written of equal dates
+  }
+  return best;
+}
+
+// ---------- adapt: the mid-workout changes (coach-adapt.js port) ----------
+
+/** The entry a change is about, now: the one at its index when that is
+ *  still the same exercise, else the only one of that exercise in the
+ *  session. -1 when neither holds (their resolveEntry). */
+export function adaptResolveEntry(workout: DocWorkout, c: CoachChange): number {
+  const list = workout.entries ?? [];
+  if (!Number.isInteger(c.entry) || !c.exId) return -1;
+  if (list[c.entry as number]?.id === c.exId) return c.entry as number;
+  const same = list.map((e, i) => (e.id === c.exId ? i : -1)).filter((i) => i >= 0);
+  return same.length === 1 ? same[0] : -1;
+}
+
+/** Whether an entry still has work to do (an open, logged set). */
+export function adaptOpenCount(entry: DocEntry | undefined): number {
+  return (entry?.sets ?? []).filter((s) => !s.done).length;
+}
+
+const hasLoggedSet = (entry: DocEntry | undefined): boolean =>
+  (entry?.sets ?? []).some((s) => s.done);
+
+/** Each change with `stale` set when it can no longer be applied to the
+ *  session as it is (their markAdaptStale, over the document model). */
+export function markAdaptStale(
+  workout: DocWorkout | null | undefined,
+  changes: CoachChange[],
+): Array<CoachChange & { stale: boolean }> {
+  return (changes ?? []).map((c) => {
+    if (!workout) return { ...c, stale: true };
+    if (c.type === 'add') {
+      return { ...c, stale: !c.to || (Number.isInteger(c.entry) && adaptResolveEntry(workout, c) < 0) };
+    }
+    const at = adaptResolveEntry(workout, c);
+    if (at < 0) return { ...c, stale: true };
+    const entry = workout.entries?.[at];
+    if (!adaptOpenCount(entry)) return { ...c, stale: true };
+    if (c.type === 'move' && (hasLoggedSet(entry) || entry?.sg)) return { ...c, stale: true };
+    if (c.type === 'swap' && !c.to) return { ...c, stale: true };
+    return { ...c, stale: false };
+  });
+}
+
+/** Apply the accepted adapt changes to one workout, immutably. The port
+ *  rules (coach-adapt.js applyAdapt): every entry is found BEFORE any is
+ *  changed, so a skip or a move cannot shift a later change onto the
+ *  wrong exercise; logged sets are never touched; a change that went
+ *  stale is reported, not applied. Deviations from their session model,
+ *  noted once here: no warm-up/side rows to preserve, weight moves are
+ *  multiplicative without a plate grid (ex-unit's snap lives with the log
+ *  modal), and "next" means after the last started entry — the document
+ *  holds no `cur` marker. */
+export function applyAdaptChanges(
+  state: DocState,
+  workoutId: string,
+  changes: Array<CoachChange & { accepted: boolean }>,
+): { state: DocState; applied: string[]; stale: string[] } {
+  const workouts = (state.workouts ?? []).map((w) =>
+    w.id === workoutId
+      ? { ...w, entries: (w.entries ?? []).map((e) => ({ ...e, sets: (e.sets ?? []).map((s) => ({ ...s })) })) }
+      : w,
+  );
+  const workout = workouts.find((w) => w.id === workoutId);
+  if (!workout) return { state, applied: [], stale: changes.map((c) => c.id) };
+  const staleById = new Map(markAdaptStale(workout, changes).map((c) => [c.id, c.stale]));
+  const stale = changes.filter((c) => staleById.get(c.id)).map((c) => c.id);
+  // Resolve every entry before mutating any (object references, like
+  // their jobs list — structural changes must not re-target later ones).
+  const jobs = changes
+    .filter((c) => c.accepted && !staleById.get(c.id))
+    .map((c) => ({ c, entry: c.type === 'add' ? undefined : workout.entries?.[adaptResolveEntry(workout, c)] }));
+  const applied: string[] = [];
+  for (const { c, entry } of jobs) {
+    const entries = workout.entries ?? [];
+    const at = entry ? entries.indexOf(entry) : -1;
+    switch (c.type) {
+      case 'swap': {
+        if (at < 0 || !entry) break;
+        const openRows = (entry.sets ?? []).filter((s) => !s.done).length || 1;
+        if (hasLoggedSet(entry)) {
+          // Under way: the logged rows stay, the replacement goes in beside.
+          entry.sets = (entry.sets ?? []).filter((s) => s.done);
+          const replacement: DocEntry = {
+            id: c.to as string,
+            sets: Array.from({ length: openRows }, () => ({ r: c.reps ?? 10, done: false })),
+          };
+          entries.splice(at + 1, 0, replacement);
+        } else {
+          entries[at] = {
+            ...entry,
+            id: c.to as string,
+            sets: (entry.sets ?? []).map((s) => (s.done ? s : { ...s, r: c.reps ?? s.r, w: c.weight ?? s.w })),
+          };
+        }
+        break;
+      }
+      case 'sets': {
+        if (at < 0 || !entry) break;
+        const want = Math.max(0, Math.min(10, c.sets ?? 0));
+        const openIdx = (entry.sets ?? []).map((s, i) => (!s.done ? i : -1)).filter((i) => i >= 0);
+        if (want < openIdx.length) {
+          const drop = new Set(openIdx.slice(want));
+          entry.sets = (entry.sets ?? []).filter((_, i) => !drop.has(i));
+        } else {
+          const rows = entry.sets ?? [];
+          const last = rows[rows.length - 1];
+          for (let n = openIdx.length; n < want && last; n++) {
+            rows.push({ ...last, done: false });
+          }
+          entry.sets = rows;
+        }
+        break;
+      }
+      case 'reps': {
+        if (at < 0 || !entry) break;
+        entry.sets = (entry.sets ?? []).map((s) => (!s.done && s.r != null ? { ...s, r: c.reps ?? s.r } : s));
+        break;
+      }
+      case 'weight': {
+        if (at < 0 || !entry) break;
+        const factor = c.pct != null ? 1 + c.pct / 100 : null;
+        entry.sets = (entry.sets ?? []).map((s) => {
+          if (s.done) return s;
+          if (c.weight != null) return { ...s, w: c.weight };
+          if (factor != null && s.w != null && s.w > 0) return { ...s, w: Math.round(s.w * factor * 100) / 100 };
+          return s;
+        });
+        break;
+      }
+      case 'sec': {
+        if (at < 0 || !entry) break;
+        entry.sets = (entry.sets ?? []).map((s) => (!s.done ? { ...s, sec: c.sec ?? s.sec, r: undefined } : s));
+        break;
+      }
+      case 'add': {
+        const n = Math.max(1, Math.min(12, c.sets ?? 3));
+        const timed = c.sec != null && c.reps == null;
+        const sets: DocSet[] = Array.from({ length: n }, () =>
+          timed ? { sec: c.sec ?? 30, done: false } : { r: c.reps ?? 10, ...(c.weight ? { w: c.weight } : {}), done: false },
+        );
+        const built: DocEntry = { id: c.to as string, sets };
+        const anchorAt = Number.isInteger(c.entry) ? adaptResolveEntry(workout, c) : -1;
+        if (anchorAt >= 0) entries.splice(anchorAt + 1, 0, built);
+        else entries.push(built);
+        break;
+      }
+      case 'skip': {
+        if (at < 0 || !entry) break;
+        const logged = (entry.sets ?? []).filter((s) => s.done);
+        if (logged.length) entry.sets = logged;
+        else entries.splice(at, 1);
+        break;
+      }
+      case 'move': {
+        if (at < 0 || !entry) break;
+        entries.splice(at, 1);
+        if (c.place === 'last') {
+          entries.push(entry);
+        } else {
+          // "next": after the last started entry, or first when none is.
+          let after = -1;
+          entries.forEach((e, i) => { if (hasLoggedSet(e)) after = i; });
+          entries.splice(after + 1, 0, entry);
+        }
+        break;
+      }
+      case 'rest': {
+        if (at < 0 || !entry) break;
+        entry.rest = c.rest ?? 0;
+        break;
+      }
+      default:
+        break;
+    }
+    applied.push(c.id);
+  }
+  return { state: { ...state, workouts }, applied, stale };
 }

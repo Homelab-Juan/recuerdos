@@ -69,6 +69,7 @@ import {
   type DocWorkoutRow,
 } from './doc';
 import { catalogue, dayPlan, exerciseData, muscleTargets, planning, recovery, streak, weighIns } from '../vendor/opengym/load';
+import { CoachPanel } from './CoachPanel';
 import { useTrainingData } from './TrainingDataProvider';
 
 export function TrainingPage({
@@ -83,6 +84,8 @@ export function TrainingPage({
       return <WorkoutsPage onSessionExpired={onSessionExpired} />;
     case 'plans':
       return <PlansPage onSessionExpired={onSessionExpired} />;
+    case 'coach':
+      return <CoachPanel onSessionExpired={onSessionExpired} />;
     case 'settings':
       return <TrainingSettingsPage onSessionExpired={onSessionExpired} />;
     default:
