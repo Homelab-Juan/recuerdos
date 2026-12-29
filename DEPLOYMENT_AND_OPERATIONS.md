@@ -409,3 +409,22 @@ this repo's CI. Still **not** claimed:
   `0000000000000286`. Owner-side pending after this rollout: hard-reload
   the PWA and verify the Training screens read the engine document; the
   openGym admin Coach endpoint for S4; the Speediance PWA reconnect.
+- **2026-12-29 ADR 0026 S4 rollout (coach live + pod-retirement S3-end):**
+  Recuerdos image `ghcr.io/homelab-juan/recuerdos-web:sha-f3f089b@sha256:96bafd7e53ff1dac16dc6db53db2873a2339df6c08a2259770185c9bbc0af4b1`
+  (source commit `f3f089b7`, CI run `52610337295`) pinned by
+  `argocd-apps-k8s` commit `bbe46b2` (`rolloutVersion: 3`). What ships: the
+  coach pipeline in Go behind 10 routes (migration 00017; an honest 503
+  until `AI_PROVIDER_BASE_URL` is set — now `http://10.50.1.34:8083`,
+  pyroclast on the LAN, ADR 0019 D1, model auto-resolved), the web
+  proposal-card UX (S4a/S4b), and the engine-side retirement of the pod
+  mirror + one-shot seed (the pod document froze at the seed, rev 11).
+  Verification: Argo `Synced/Healthy`; new pod 2/2 Running; startup logs
+  `coach configured` with no mirror/seed lines; `/api/v1/coach/{status,
+  proposal,account}` and `/api/v1/trainingdoc/state` all answer 401
+  unauthenticated (routes live). One network fix along the way: the
+  cluster could not reach pyroclast's LAN bind — Juan-PC's ufw had no 8083
+  rule (`ufw allow 8083/tcp` added; the probe answered in 1.4ms after).
+  The S4 gate was proven end-to-end on a local instance against the real
+  pyroclast: consent door → 202 job → `ready` answer in ~16s (the 90s
+  provider timeout has headroom). Owner-side pending: hard-reload the PWA
+  and exercise the Coach page; the Speediance PWA reconnect.
