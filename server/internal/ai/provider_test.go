@@ -22,6 +22,7 @@ type fakeEngine struct {
 	healthCode int
 	chatCode   int
 	chatBody   string
+	chatSeq    []string // scripted replies, popped in order; empty → chatBody
 	chatDelay  time.Duration
 	modelsBody string
 
@@ -61,13 +62,18 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.lastChat = body
+		reply := f.chatBody
+		if len(f.chatSeq) > 0 {
+			reply = f.chatSeq[0]
+			f.chatSeq = f.chatSeq[1:]
+		}
 		f.mu.Unlock()
 		if f.chatDelay > 0 {
 			time.Sleep(f.chatDelay)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(f.chatCode)
-		_, _ = w.Write([]byte(f.chatBody))
+		_, _ = w.Write([]byte(reply))
 	default:
 		f.t.Fatalf("unexpected path %q", r.URL.Path)
 	}

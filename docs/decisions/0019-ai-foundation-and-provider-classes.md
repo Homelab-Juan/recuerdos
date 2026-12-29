@@ -41,7 +41,21 @@ household's own always-on local inference server:
 - **Slice 2a record (2026-12-28):** implemented as described above and
   live-verified against the pyroclast endpoint (status negotiation, cited
   `training_summary` narration, payload-free audit; `server/go.mod`
-  unchanged — zero new dependencies). Slice 2b follows.
+  unchanged — zero new dependencies).
+- **Slice 2b record (2026-12-29):** the full intent router (five served
+  training intents — `training_summary`, `workout_detail`,
+  `exercise_progression`, `weekly_review`, `plan_request` — plus
+  labelled staged refusals for the slice-3/4 intents), the consent gate
+  (local classes allow without egress consent; external fail-closed),
+  `AiInsight` persistence (migration `00013`; save-on-ask, requester-only
+  visibility, snapshot/scope-digest invalidation labelling, payload-free
+  audit rows) and the response validator (numeric traceability against
+  the request's tool output, one bounded repair retry, then labelled —
+  never silently passed). Save/list/delete + invalidation + the retry
+  path are covered by unit and HTTP tests; the live run degraded
+  honestly under engine contention with the sibling agent's large
+  contexts (labelled `provider_timeout`, deterministic answer, insight
+  still saved).
   Capability-honesty note (Slice 2a review): `structuredOutput` and
   `streaming` were probed live (json_schema + SSE both work on
   pyroclast) but are reported false until 2b's per-endpoint negotiation;

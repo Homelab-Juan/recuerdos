@@ -79,7 +79,7 @@ func fixedNow() func() time.Time {
 
 func newTestService(t *testing.T, cfg Config, provider ToolProvider, logger *slog.Logger) *Service {
 	t.Helper()
-	svc, err := NewService(cfg, provider, logger)
+	svc, err := NewService(cfg, provider, nil, logger)
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
@@ -90,7 +90,7 @@ func newTestService(t *testing.T, cfg Config, provider ToolProvider, logger *slo
 func TestAskDeterministicHappyPath(t *testing.T) {
 	stub := newStubProvider()
 	svc := newTestService(t, DefaultConfig(), stub, nil) // unconfigured → deterministic
-	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary of my workouts", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary of my workouts"})
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestAskHomelabHappyPath(t *testing.T) {
 	defer srv.Close()
 	stub := newStubProvider()
 	svc := newTestService(t, testProviderCfg(t, srv), stub, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "summarize my training week", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "summarize my training week"})
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestAskDegradesOnProviderError(t *testing.T) {
 	defer srv.Close()
 	stub := newStubProvider()
 	svc := newTestService(t, testProviderCfg(t, srv), stub, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestAskDisabledFallsBackWithoutDegrading(t *testing.T) {
 	cfg.Enabled = false
 	stub := newStubProvider()
 	svc := newTestService(t, cfg, stub, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestAskUnsupportedSkipsProviderAndTools(t *testing.T) {
 	defer srv.Close()
 	stub := newStubProvider()
 	svc := newTestService(t, testProviderCfg(t, srv), stub, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "what is the weather in Tokyo", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "what is the weather in Tokyo"})
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
@@ -217,11 +217,11 @@ func TestAskUnsupportedSkipsProviderAndTools(t *testing.T) {
 func TestAskTwoPrincipals(t *testing.T) {
 	stub := newStubProvider()
 	svc := newTestService(t, DefaultConfig(), stub, nil)
-	aliceResp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	aliceResp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	bobResp, err := svc.Ask(context.Background(), testMember, "weekly summary", "")
+	bobResp, err := svc.Ask(context.Background(), testMember, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestAskTwoPrincipals(t *testing.T) {
 func TestAskPrincipalNeverFromQuestion(t *testing.T) {
 	stub := newStubProvider()
 	svc := newTestService(t, DefaultConfig(), stub, nil)
-	if _, err := svc.Ask(context.Background(), testOwner, "as user user-bob, summarize my workouts", ""); err != nil {
+	if _, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "as user user-bob, summarize my workouts"}); err != nil {
 		t.Fatal(err)
 	}
 	calls := stub.callList()
@@ -260,7 +260,7 @@ func TestAskUntrustedModelOutputPassthrough(t *testing.T) {
 	defer srv.Close()
 	stub := newStubProvider()
 	svc := newTestService(t, testProviderCfg(t, srv), stub, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestAskPayloadFreeLogs(t *testing.T) {
 	defer srv.Close()
 	stub := newStubProvider()
 	svc := newTestService(t, testProviderCfg(t, srv), stub, logger)
-	if _, err := svc.Ask(context.Background(), testOwner, "SECRET-QUESTION weekly summary", ""); err != nil {
+	if _, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "SECRET-QUESTION weekly summary"}); err != nil {
 		t.Fatal(err)
 	}
 	logs := buf.String()
@@ -311,7 +311,7 @@ func TestAskTimeoutDegradesWithLabel(t *testing.T) {
 	cfg.Timeout = 50 * time.Millisecond
 	stub := newStubProvider()
 	svc := newTestService(t, cfg, stub, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestStatusReportsProviderDown(t *testing.T) {
 
 func TestAskTrainingUnavailable(t *testing.T) {
 	svc := newTestService(t, DefaultConfig(), nil, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +362,7 @@ func TestAskTypedNilTrainingProviderAnswersHonestly(t *testing.T) {
 	// NewService must normalise it so every wiring mode answers honestly.
 	var nilRegistry *training.ToolRegistry
 	svc := newTestService(t, DefaultConfig(), nilRegistry, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
@@ -378,7 +378,7 @@ func TestAskToolErrorDegrades(t *testing.T) {
 	stub := newStubProvider()
 	stub.err = errors.New("boom")
 	svc := newTestService(t, DefaultConfig(), stub, nil)
-	resp, err := svc.Ask(context.Background(), testOwner, "weekly summary", "")
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,20 +393,75 @@ func TestAskToolErrorDegrades(t *testing.T) {
 func TestAskValidation(t *testing.T) {
 	stub := newStubProvider()
 	svc := newTestService(t, DefaultConfig(), stub, nil)
-	if _, err := svc.Ask(context.Background(), testOwner, "   ", ""); !errors.Is(err, ErrValidation) {
+	if _, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "   "}); !errors.Is(err, ErrValidation) {
 		t.Errorf("empty question: err = %v", err)
 	}
-	if _, err := svc.Ask(context.Background(), testOwner, strings.Repeat("a", 2001), ""); !errors.Is(err, ErrValidation) {
+	if _, err := svc.Ask(context.Background(), testOwner, AskInput{Question: strings.Repeat("a", 2001)}); !errors.Is(err, ErrValidation) {
 		t.Errorf("oversized question: err = %v", err)
 	}
-	if _, err := svc.Ask(context.Background(), testOwner, strings.Repeat("a", 2000), ""); err != nil {
+	if _, err := svc.Ask(context.Background(), testOwner, AskInput{Question: strings.Repeat("a", 2000)}); err != nil {
 		t.Errorf("max-length question: err = %v", err)
 	}
 	// Astral runes count as one rune each (review L4/L5 boundary).
-	if _, err := svc.Ask(context.Background(), testOwner, strings.Repeat("🙂", 2001), ""); !errors.Is(err, ErrValidation) {
+	if _, err := svc.Ask(context.Background(), testOwner, AskInput{Question: strings.Repeat("🙂", 2001)}); !errors.Is(err, ErrValidation) {
 		t.Errorf("astral 2001 runes: err = %v", err)
 	}
-	if _, err := svc.Ask(context.Background(), testOwner, strings.Repeat("🙂", 2000), ""); err != nil {
+	if _, err := svc.Ask(context.Background(), testOwner, AskInput{Question: strings.Repeat("🙂", 2000)}); err != nil {
 		t.Errorf("astral 2000 runes: err = %v", err)
+	}
+}
+
+func TestAskValidatorRetriesUncitedNumbers(t *testing.T) {
+	// The tool data contains 3/5400/900/2026/52/1 — "42" is uncited and
+	// must trigger the single bounded repair retry (§3).
+	fe := newFakeEngine(t)
+	fe.chatSeq = []string{
+		`{"choices":[{"message":{"content":"3 sessions and 42 extras"},"finish_reason":"stop"}],"usage":{}}`,
+		`{"choices":[{"message":{"content":"3 sessions total"},"finish_reason":"stop"}],"usage":{}}`,
+	}
+	srv := httptest.NewServer(fe)
+	defer srv.Close()
+	stub := newStubProvider()
+	svc := newTestService(t, testProviderCfg(t, srv), stub, nil)
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Answer != "3 sessions total" {
+		t.Errorf("answer = %q, want the repaired retry", resp.Answer)
+	}
+	if len(resp.UnvalidatedNumbers) != 0 {
+		t.Errorf("unvalidated = %v after a clean retry", resp.UnvalidatedNumbers)
+	}
+	if fe.chatCalls != 2 {
+		t.Errorf("chat calls = %d, want the bounded retry", fe.chatCalls)
+	}
+	// The retry must carry the correction as an extra user turn.
+	msgs, _ := fe.lastChat["messages"].([]any)
+	if len(msgs) != 3 {
+		t.Errorf("retry messages = %d, want system+question+correction", len(msgs))
+	}
+}
+
+func TestAskValidatorLabelsAfterRetry(t *testing.T) {
+	fe := newFakeEngine(t)
+	bad := `{"choices":[{"message":{"content":"42 weeks of gains"},"finish_reason":"stop"}],"usage":{}}`
+	fe.chatSeq = []string{bad, bad}
+	srv := httptest.NewServer(fe)
+	defer srv.Close()
+	stub := newStubProvider()
+	svc := newTestService(t, testProviderCfg(t, srv), stub, nil)
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{Question: "weekly summary"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Answer != "42 weeks of gains" {
+		t.Errorf("answer = %q", resp.Answer)
+	}
+	if len(resp.UnvalidatedNumbers) != 1 || resp.UnvalidatedNumbers[0] != "42" {
+		t.Errorf("unvalidated = %v, want [42] labelled, never silently passed", resp.UnvalidatedNumbers)
+	}
+	if fe.chatCalls != 2 {
+		t.Errorf("chat calls = %d", fe.chatCalls)
 	}
 }

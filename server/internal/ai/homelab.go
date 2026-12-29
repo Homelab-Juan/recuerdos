@@ -214,10 +214,12 @@ func assembleMessages(req AnswerRequest) []chatMessage {
 		}
 		user = user[:cut] + "\n…(context truncated — the completeness metadata is included above)"
 	}
-	return []chatMessage{
-		{Role: "system", Content: req.System},
-		{Role: "user", Content: user},
+	msgs := []chatMessage{{Role: "system", Content: req.System}}
+	msgs = append(msgs, chatMessage{Role: "user", Content: user})
+	if c := strings.TrimSpace(req.Correction); c != "" {
+		msgs = append(msgs, chatMessage{Role: "user", Content: c})
 	}
+	return msgs
 }
 
 // get performs a GET against the provider base path. Only reached from

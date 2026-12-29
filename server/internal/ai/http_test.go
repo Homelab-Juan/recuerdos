@@ -25,10 +25,10 @@ const (
 // AI handler mounted on the session seam.
 type aiWorld struct {
 	handler http.Handler
-	// aliceID/bobID are the session principals' user IDs (UUIDs) so
-	// tests can key stub tool data to real principals.
-	aliceID string
-	bobID   string
+	svc     *Service
+	store   *InsightStore
+	alice   *identity.Principal
+	bob     *identity.Principal
 }
 
 func aiTestIdentityConfig() identity.Config {
@@ -80,7 +80,8 @@ func newAIWorld(t *testing.T, provider ToolProvider, cfg Config) *aiWorld {
 	if err != nil {
 		t.Fatalf("bob login: %v", err)
 	}
-	svc, err := NewService(cfg, provider, nil)
+	store := &InsightStore{DB: db}
+	svc, err := NewService(cfg, provider, store, nil)
 	if err != nil {
 		t.Fatalf("ai service: %v", err)
 	}
@@ -88,7 +89,13 @@ func newAIWorld(t *testing.T, provider ToolProvider, cfg Config) *aiWorld {
 	mux := http.NewServeMux()
 	(&identity.Handler{Service: idSvc}).Register(mux)
 	(&Handler{Service: svc, Identity: idSvc}).Register(mux)
-	return &aiWorld{handler: mux, aliceID: aliceAuth.UserID, bobID: bobAuth.UserID}
+	return &aiWorld{
+		handler: mux,
+		svc:     svc,
+		store:   store,
+		alice:   aiPrincipalFromAuth(aliceAuth),
+		bob:     aiPrincipalFromAuth(bobAuth),
+	}
 }
 
 func httpDo(t *testing.T, h http.Handler, method, path, body, cookie, csrf string) *httptest.ResponseRecorder {
@@ -229,7 +236,7 @@ func TestAIHTTPAskHappyPath(t *testing.T) {
 func TestAIHTTPHintRoutesToIntent(t *testing.T) {
 	stub := newStubProvider()
 	w := newAIWorld(t, stub, DefaultConfig()) // deterministic world: data lands in the answer
-	stub.byUser[w.aliceID] = testWeeklyData()
+	stub.byUser[w.alice.UserID] = testWeeklyData()
 	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aiAliceLogin, aiAlicePW)
 
 	rec := httpDo(t, w.handler, "POST", "/api/v1/ai/ask",
@@ -260,8 +267,8 @@ func TestAIHTTPTwoPrincipals(t *testing.T) {
 	stub := newStubProvider()
 	w := newAIWorld(t, stub, DefaultConfig())
 	// Key the stub's per-principal data to the real session principals.
-	stub.byUser[w.aliceID] = testWeeklyData()
-	stub.byUser[w.bobID] = map[string]any{}
+	stub.byUser[w.alice.UserID] = testWeeklyData()
+	stub.byUser[w.bob.UserID] = map[string]any{}
 	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aiAliceLogin, aiAlicePW)
 	bobCookie, bobCSRF := loginCookies(t, w.handler, aiBobLogin, aiBobPW)
 
@@ -293,7 +300,57 @@ func TestAIHTTPTwoPrincipals(t *testing.T) {
 		t.Errorf("citation shapes: %v vs %v", cA, cB)
 	}
 	calls := stub.callList()
-	if len(calls) != 2 || calls[0].UserID != w.aliceID || calls[1].UserID != w.bobID {
+	if len(calls) != 2 || calls[0].UserID != w.alice.UserID || calls[1].UserID != w.bob.UserID {
 		t.Errorf("tool calls = %v", calls)
+	}
+}
+
+func TestAIHTTPInsightsLifecycle(t *testing.T) {
+	stub := newStubProvider()
+	w := newAIWorld(t, stub, DefaultConfig())
+	seedStub(w, stub)
+	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aiAliceLogin, aiAlicePW)
+	bobCookie, _ := loginCookies(t, w.handler, aiBobLogin, aiBobPW)
+
+	rec := httpDo(t, w.handler, "POST", "/api/v1/ai/ask",
+		`{"question":"weekly summary","save":true}`, aliceCookie, aliceCSRF)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save ask: %d %s", rec.Code, rec.Body)
+	}
+	insightID, _ := decodeMap(t, rec)["insight_id"].(string)
+	if insightID == "" {
+		t.Fatal("insight_id missing from a saved ask")
+	}
+
+	rec = httpDo(t, w.handler, "GET", "/api/v1/ai/insights", "", aliceCookie, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	insights, _ := decodeMap(t, rec)["insights"].([]any)
+	if len(insights) != 1 {
+		t.Fatalf("insights = %d, want 1", len(insights))
+	}
+
+	if rec := httpDo(t, w.handler, "GET", "/api/v1/ai/insights", "", "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated list: %d", rec.Code)
+	}
+	if rec := httpDo(t, w.handler, "DELETE", "/api/v1/ai/insights/"+insightID, "", aliceCookie, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("delete without CSRF: %d", rec.Code)
+	}
+	rec = httpDo(t, w.handler, "DELETE", "/api/v1/ai/insights/"+insightID, "", aliceCookie, aliceCSRF)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if rec := httpDo(t, w.handler, "DELETE", "/api/v1/ai/insights/"+insightID, "", aliceCookie, aliceCSRF); rec.Code != http.StatusNotFound {
+		t.Fatalf("second delete: %d, want hidden≡missing 404", rec.Code)
+	}
+
+	rec = httpDo(t, w.handler, "GET", "/api/v1/ai/insights", "", bobCookie, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("bob list: %d", rec.Code)
+	}
+	bobInsights, _ := decodeMap(t, rec)["insights"].([]any)
+	if len(bobInsights) != 0 {
+		t.Fatalf("bob sees %d insights, want 0 (visibility = requester)", len(bobInsights))
 	}
 }

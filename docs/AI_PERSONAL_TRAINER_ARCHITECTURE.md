@@ -436,13 +436,18 @@ and *implemented* `finance.Service` rather than building domain foundations. A u
 Personal Trainer (training review + plan draft + optional finance/health side panels)
 is available at the end of Slice 4 without any external AI egress or machine control.
 
-**Progress note (2026-12-28):** Slice 1's deliverables were satisfied by
+**Progress note (2026-12-28/29):** Slice 1's deliverables were satisfied by
 M13/ADR 0021 (training core, migration `00012`, the pinned CLI adapter,
 owner-scoped reads and UI; its recorded evidence covers the slice gates).
-Slice 2a was implemented and live-verified the same day on `2.0` under
-Accepted ADR 0019 (mounted `server/internal/ai` endpoints, provider
-negotiation against the owner's pyroclast endpoint, cited narration,
-payload-free audit); Slice 2b follows.
+Slice 2a was implemented and live-verified on 2026-12-28 (mounted
+`server/internal/ai` endpoints, provider negotiation against the owner's
+pyroclast endpoint, cited narration, payload-free audit). Slice 2b was
+implemented on 2026-12-29: the full intent router (five served training
+intents + labelled staged refusals), the consent gate (local classes
+allow, external fail-closed), `AiInsight` persistence (migration
+`00013`, save-on-ask, requester-only visibility, snapshot/digest
+invalidation labelling) and the response validator (numeric traceability
+with one bounded repair retry, then labelled). Slice 3 follows.
 
 ---
 

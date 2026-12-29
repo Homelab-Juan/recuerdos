@@ -1,15 +1,17 @@
 # AI architecture
 
 - **Status:** *Accepted boundaries (ADR 0019, owner decision 2026-12-28);
-  **Slice 2a implemented and mounted (2026-12-28)** — `server/internal/ai`
-  serves `POST /api/v1/ai/ask` + `GET /api/v1/ai/status` behind the session
-  seam, with the deterministic baseline + homelab LLM provider classes and
-  the M13 Training `ToolRegistry` invoked by the router. No new dependency
-  (`server/go.mod` unchanged). Live-verified against the owner's pyroclast
-  endpoint: capabilities negotiated via `/health` (chat + toolCalling),
-  model auto-resolved via `/v1/models`, cited empty-state narration,
-  663 tokens, ~6 s first call, payload-free audit log. Slice 2b (full
-  intent catalogue, consent gate, `AiInsight`, full validator) follows.
+  **Slices 2a + 2b implemented (2026-12-28/29)** — `server/internal/ai`
+  serves `POST /api/v1/ai/ask` (+ save-as-insight), `GET /api/v1/ai/status`,
+  `GET/DELETE /api/v1/ai/insights` behind the session seam, with the
+  deterministic baseline + homelab LLM provider classes, the full intent
+  router, the consent gate, `AiInsight` persistence (migration `00013`)
+  with invalidation labelling, and the response validator with one
+  bounded repair retry. No new dependency (`server/go.mod` unchanged).
+  Slice 2a was live-verified against the owner's pyroclast endpoint
+  (capabilities negotiated via `/health`, model auto-resolved via
+  `/v1/models`, cited narration, payload-free audit). Slice 3 (health
+  tools + side-by-side; ADR 0020 + U-54) follows.
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)

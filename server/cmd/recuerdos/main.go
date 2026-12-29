@@ -251,7 +251,7 @@ func run() error {
 	if trainingSvc != nil {
 		trainingTools = &training.ToolRegistry{Service: trainingSvc}
 	}
-	aiSvc, err := ai.NewService(cfg.AI, trainingTools, logger)
+	aiSvc, err := ai.NewService(cfg.AI, trainingTools, &ai.InsightStore{DB: db}, logger)
 	if err != nil {
 		return err
 	}

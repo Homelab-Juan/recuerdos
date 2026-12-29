@@ -34,11 +34,14 @@ type ToolResult struct {
 // AnswerRequest carries the question plus the server-assembled, scope-
 // labelled context. System is a stable prefix on purpose: the homelab
 // engine prefix-caches repeated prompts (cached_tokens in its usage).
+// Correction is the single bounded retry's instruction (Slice 2b
+// validator) — appended as an extra user turn, never a system change.
 type AnswerRequest struct {
-	Question  string
-	System    string
-	Context   []ToolResult
-	MaxTokens int
+	Question   string
+	System     string
+	Context    []ToolResult
+	MaxTokens  int
+	Correction string
 }
 
 // Answer is one provider response. Model/UsageTokens are metadata for the
