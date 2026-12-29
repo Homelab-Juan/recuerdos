@@ -585,3 +585,27 @@ reported, not dropped. The owner imported it 2026-12-29. Live-cloud facts: EU re
 hits the wrong cluster); GM2 session reads work at `device_type=1`; session
 tokens live ≲3 days (the in-cluster M13 token expired — the owner's PWA
 reconnect re-arms manual sync).
+
+### 13.1 The vendored program (ADR 0026, in progress)
+
+The sidecar of §13 is a bridge, not the destination: ADR 0026 records the
+owner's 1:1 directive — one app, one store, one AI. openGym's pure-logic lib
+(catalogue, progression, recovery, records, planning, weigh-ins: the
+experiences the owner loves) is vendored at `web/src/vendor/opengym/` under
+an allowlist; their state document is stored verbatim in Recuerdos' SQLite
+under a Go engine (rev/write-ids/merge/sync-stamps ported), so Recuerdos is
+the source of truth and openGym's dependency shrinks to a forked schema, a
+vendored lib we own, and release diffs (sync script + diff-ADRs + their test
+subset as the gate).
+
+Slices: S0 ADR (done) · S1 vendor + tests + sync script · S2 the engine +
+routes + migration + pod mirror + CLI `--engine` writer · S3 Mantine screens
+(history+log → dashboard → plan/week editor → weigh-ins) with the pod deleted
+at the end · S4 the coach ported (Go pipeline + proposal-card UX + AI tools) ·
+S5 retirements + MCP surface + sync cadence. Retire list: Zepp watch relay,
+Strava, device-link, the pod. Defer list: push notifications (native-iOS
+horizon), the Apple-HealthKit path, household profiles beyond 1:1.
+
+Until S3 lands, the §13 seams stay exactly as they are: the embedded plane
+renders, the feeds flow, the webhook mirrors — and the engine mirrors engine
+writes back into the pod document so the legacy UI never goes stale mid-program.
