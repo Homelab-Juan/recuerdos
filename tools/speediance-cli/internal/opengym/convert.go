@@ -3,6 +3,7 @@ package opengym
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -45,7 +46,9 @@ type Stats struct {
 	ByKind          map[string]int
 	Failed          int
 	FailedIDs       []int64 // up to 20, for honest diagnostics
+	FailedErr       string  // the first failure's message
 	Rows            int
+	WatchRows       int // watch/health records exported as cardio summary rows
 	SetsReps        int
 	SetsTimed       int
 	SetsVita        int
@@ -93,16 +96,75 @@ type freeInfo struct {
 	TotalDistance *float64 `json:"totalDistance"`
 }
 
+// watchRecord mirrors a watch/health row of the session list: no trainingId,
+// no session detail — totals only (mileage, duration, calories). sportType 38
+// (running) and 55 (walking) were observed on the live account (2026-12-29
+// verification); every other sport code falls back to "Cardio" — the owner
+// renames those in openGym if he cares, because openGym is the source of truth.
+var watchSportNames = map[int]string{38: "Running", 55: "Walking"}
+
+type watchRecord struct {
+	SportType              int     `json:"sportType"`
+	HealthType             int     `json:"healthType"`
+	BelongUserHealth       bool    `json:"belongUserHealth"`
+	HealthReportTrainingID string  `json:"healthReportTrainingId"`
+	Mileage                float64 `json:"mileage"`
+}
+
+func isWatchRecord(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var r watchRecord
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return false
+	}
+	return r.SportType > 0 || r.HealthType > 0 || r.BelongUserHealth
+}
+
+// convertWatchRow turns one watch/health record into a single cardio summary
+// row (owner decision 2026-12-28: totals-only sessions import as summary
+// rows, never dropped). The provenance note keys on the record's stable
+// healthReportTrainingId, so re-exports dedup like every other row.
+func convertWatchRow(w workout.Workout) (Row, bool) {
+	d := w.Date()
+	if d == nil {
+		return Row{}, false
+	}
+	var r watchRecord
+	_ = json.Unmarshal(w.ProviderRaw, &r) // isWatchRecord already proved it decodes
+	name := watchSportNames[r.SportType]
+	if name == "" {
+		name = "Cardio"
+	}
+	note := "speediance:health"
+	if r.HealthReportTrainingID != "" {
+		note += ":" + r.HealthReportTrainingID
+	}
+	row := Row{
+		Date: *d, WorkoutName: name,
+		StartTime: formatClock(w.StartTS), EndTime: formatClock(w.EndTS),
+		DurationSec: w.DurationSec, Exercise: name, WorkoutNote: note,
+	}
+	if r.Mileage > 0 {
+		row.DistanceKm = r.Mileage
+		row.HasDistance = true
+	}
+	return row, true
+}
+
 // AllHistoryStart bounds the "full history" export; no account is older.
 var AllHistoryStart = time.Date(2000, 1, 1, 0, 0, 0, 0, time.Local)
 
 // ConvertAll converts a session list into CSV rows sorted by date then id —
 // deterministic output, and idempotent under openGym's mergeImport (existing
 // days win, so re-exporting the full history only ever adds new days).
-// resolve fetches each session's detail; a session that fails to resolve or
-// decode is counted and skipped: one broken session never kills a years-long
-// export.
-func ConvertAll(ctx context.Context, ws []workout.Workout, resolve func(context.Context, int64) (*workout.SessionDetail, error), m *Mapping, unit string) ([]Row, Stats, error) {
+// resolve fetches each session's detail (the caller wires it to the API client
+// and picks the namespace dispatch — api.ModeForType); watch/health records
+// (no training id) bypass it entirely and become cardio summary rows. A
+// session that fails to resolve or decode is counted and skipped: one broken
+// session never kills a years-long export.
+func ConvertAll(ctx context.Context, ws []workout.Workout, resolve func(context.Context, workout.Workout) (*workout.SessionDetail, error), m *Mapping, unit string) ([]Row, Stats, error) {
 	sorted := append([]workout.Workout(nil), ws...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		di, dj := sorted[i].Date(), sorted[j].Date()
@@ -118,16 +180,30 @@ func ConvertAll(ctx context.Context, ws []workout.Workout, resolve func(context.
 	stats := Stats{ByKind: map[string]int{}}
 	var rows []Row
 	for _, w := range sorted {
-		sd, err := resolve(ctx, w.TrainingID)
+		if w.TrainingID == 0 {
+			if !isWatchRecord(w.ProviderRaw) {
+				noteFailure(&stats, 0, errors.New("no training id and not a watch record"))
+				continue
+			}
+			r, ok := convertWatchRow(w)
+			if !ok {
+				noteFailure(&stats, 0, errors.New("watch record without a usable timestamp"))
+				continue
+			}
+			stats.WatchRows++
+			rows = append(rows, r)
+			continue
+		}
+		sd, err := resolve(ctx, w)
 		if err != nil {
-			noteFailure(&stats, w.TrainingID)
+			noteFailure(&stats, w.TrainingID, err)
 			continue
 		}
 		stats.Sessions++
 		stats.ByKind[sd.Kind]++
 		rs, err := ConvertSession(w, sd, m, unit, &stats)
 		if err != nil {
-			noteFailure(&stats, w.TrainingID)
+			noteFailure(&stats, w.TrainingID, err)
 			continue
 		}
 		rows = append(rows, rs...)
@@ -151,8 +227,11 @@ func ConvertAll(ctx context.Context, ws []workout.Workout, resolve func(context.
 	return rows, stats, nil
 }
 
-func noteFailure(stats *Stats, id int64) {
+func noteFailure(stats *Stats, id int64, err error) {
 	stats.Failed++
+	if stats.FailedErr == "" && err != nil {
+		stats.FailedErr = fmt.Sprintf("id %d: %v", id, err)
+	}
 	if len(stats.FailedIDs) < 20 {
 		stats.FailedIDs = append(stats.FailedIDs, id)
 	}

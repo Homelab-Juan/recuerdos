@@ -75,8 +75,8 @@ func newOpengymExportCmd(app *App) *cobra.Command {
 				return withCode(ExitUsage, err)
 			}
 			rows, stats, err := opengym.ConvertAll(ctx, ws,
-				func(ctx context.Context, id int64) (*workout.SessionDetail, error) {
-					return client.ResolveSession(ctx, id, api.Auto)
+				func(ctx context.Context, w workout.Workout) (*workout.SessionDetail, error) {
+					return client.ResolveSession(ctx, w.TrainingID, api.ModeForType(w.SessionType))
 				}, m, unit)
 			if err != nil {
 				return err
@@ -148,6 +148,12 @@ func exportReport(stats opengym.Stats, fetched int, m *opengym.Mapping, mapPath,
 		stats.SetsReps+stats.SetsTimed+stats.SetsVita,
 		stats.SetsReps, stats.SetsTimed, stats.SetsVita,
 		stats.SetsSkipped, stats.SummaryRows)
+	if stats.WatchRows > 0 {
+		fmt.Fprintf(&b, "  %d watch/cardio record(s) → summary rows\n", stats.WatchRows)
+	}
+	if stats.FailedErr != "" {
+		fmt.Fprintf(&b, "  first failure: %s\n", stats.FailedErr)
+	}
 	fmt.Fprintf(&b, "  %d distinct exercise(s): %d mapped, %d custom\n",
 		stats.Exercises, stats.MappedExercises, stats.CustomExercises)
 	fmt.Fprintf(&b, "  %d row(s), unit %s — ", stats.Rows, unit)

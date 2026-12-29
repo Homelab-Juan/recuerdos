@@ -94,7 +94,7 @@ func emptyStats() *Stats { return &Stats{ByKind: map[string]int{}} }
 func TestConvertProgramSessionFaithfulRows(t *testing.T) {
 	w := testWorkout(940759, "Upper Body", 1718400000000, 5)
 	stats := emptyStats()
-	rows, err := ConvertSession(w, programDetail(940759, genuineDetail940759), embeddedMapping(t), "kg", stats)
+	rows, err := ConvertSession(w, programDetail(940759, genuineDetail940759), writeMap(t, `{"entries":[]}`), "kg", stats)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestConvertCompletionMethods(t *testing.T) {
 	]`
 	w := testWorkout(2, "Mixed", 1718400000000, 5)
 	stats := emptyStats()
-	rows, err := ConvertSession(w, programDetail(2, detail), embeddedMapping(t), "kg", stats)
+	rows, err := ConvertSession(w, programDetail(2, detail), writeMap(t, `{"entries":[]}`), "kg", stats)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestConvertVitaResistance(t *testing.T) {
 		  {"finishedCount":20,"targetCount":20},{"finishedCount":20,"targetCount":20}]}]`
 		w := testWorkout(3, "Vita", 1718400000000, 5)
 		stats := emptyStats()
-		rows, err := ConvertSession(w, programDetail(3, detail), embeddedMapping(t), "kg", stats)
+		rows, err := ConvertSession(w, programDetail(3, detail), writeMap(t, `{"entries":[]}`), "kg", stats)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -241,7 +241,7 @@ func TestConvertSkippedSetOmitted(t *testing.T) {
 	  {"finishedCount":10,"targetCount":12,"time":30}]}]`
 	w := testWorkout(4, "Curls", 1718400000000, 5)
 	stats := emptyStats()
-	rows, err := ConvertSession(w, programDetail(4, detail), embeddedMapping(t), "kg", stats)
+	rows, err := ConvertSession(w, programDetail(4, detail), writeMap(t, `{"entries":[]}`), "kg", stats)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestConvertSkippedSetOmitted(t *testing.T) {
 // payload has one.
 func TestConvertFreeLiftSummaryRow(t *testing.T) {
 	w := testWorkout(7, "Free Lift", 1718400000000, 1)
-	m := embeddedMapping(t)
+	m := writeMap(t, `{"entries":[]}`)
 
 	stats := emptyStats()
 	rows, err := ConvertSession(w, &workout.SessionDetail{
@@ -340,13 +340,13 @@ func TestConvertAllSortsAndCounts(t *testing.T) {
 		testWorkout(2, "Broken", 1718500000000, 5),
 	}
 	smallDetail := `[{"actionLibraryName":"Curl","finishedReps":[{"finishedCount":5,"targetCount":5}]}]`
-	resolve := func(_ context.Context, id int64) (*workout.SessionDetail, error) {
-		if id == 2 {
+	resolve := func(_ context.Context, w workout.Workout) (*workout.SessionDetail, error) {
+		if w.TrainingID == 2 {
 			return nil, errors.New("boom")
 		}
-		return programDetail(id, smallDetail), nil
+		return programDetail(w.TrainingID, smallDetail), nil
 	}
-	rows, stats, err := ConvertAll(context.Background(), ws, resolve, embeddedMapping(t), "kg")
+	rows, stats, err := ConvertAll(context.Background(), ws, resolve, writeMap(t, `{"entries":[]}`), "kg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,10 +368,10 @@ func TestConvertAllSortsAndCounts(t *testing.T) {
 // drop-set note, and blank-vs-zero cells.
 func TestGoldenCSV(t *testing.T) {
 	w := testWorkout(940759, "Upper Body", 1718400000000, 5)
-	resolve := func(_ context.Context, id int64) (*workout.SessionDetail, error) {
-		return programDetail(id, genuineDetail940759), nil
+	resolve := func(_ context.Context, w workout.Workout) (*workout.SessionDetail, error) {
+		return programDetail(w.TrainingID, genuineDetail940759), nil
 	}
-	rows, _, err := ConvertAll(context.Background(), []workout.Workout{w}, resolve, embeddedMapping(t), "kg")
+	rows, _, err := ConvertAll(context.Background(), []workout.Workout{w}, resolve, writeMap(t, `{"entries":[]}`), "kg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,5 +418,79 @@ func TestIdString(t *testing.T) {
 	}
 	if got := idString(json.RawMessage(`777`)); got != "777" {
 		t.Errorf("integer id = %q, want 777", got)
+	}
+}
+
+// TestEmbeddedMapLoads guards the shipped map: the binary must always carry a
+// valid, populated exercise map (the AI mapping pass owns its contents; this
+// test fails if it ever ships broken or empty again).
+func TestEmbeddedMapLoads(t *testing.T) {
+	m, err := LoadMapping("")
+	if err != nil {
+		t.Fatalf("embedded exercise map invalid: %v", err)
+	}
+	if m.MappedCount() == 0 {
+		t.Error("embedded exercise map has no mapped entries")
+	}
+}
+
+// TestConvertWatchRecords covers the watch/health rows the live session list
+// mixes in (no trainingId, no session detail): they become cardio summary
+// rows keyed on healthReportTrainingId, never resolve failures, and unknown
+// sport codes fall back to "Cardio" (owner renames them in openGym if he
+// cares — it is the source of truth).
+func TestConvertWatchRecords(t *testing.T) {
+	const runningRaw = `{"trainingTime":1819,"calorie":322,"startTime":"2026-12-16 15:00:19","endTime":"2026-12-16 15:30:39","startTimestamp":1797433219,"endTimestamp":1797435039,"isFinish":1,"mileage":1.54,"sportType":38,"physicalTrainingType":38,"belongUserHealth":true,"healthType":2,"healthReportTrainingId":"6b267799e4b04f0c13c32784:20261216"}`
+	running := workout.Workout{
+		TrainingID: 0, StartTS: 1797433219, EndTS: 1797435039,
+		DurationSec: 1819, ProviderRaw: json.RawMessage(runningRaw),
+	}
+	noResolve := func(_ context.Context, w workout.Workout) (*workout.SessionDetail, error) {
+		t.Errorf("watch record must not resolve a session (got id %d)", w.TrainingID)
+		return nil, nil
+	}
+	rows, stats, err := ConvertAll(context.Background(), []workout.Workout{running}, noResolve, writeMap(t, `{"entries":[]}`), "kg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || stats.WatchRows != 1 || stats.Sessions != 0 || stats.Failed != 0 {
+		t.Fatalf("rows=%d stats=%+v", len(rows), stats)
+	}
+	r := rows[0]
+	if r.Exercise != "Running" || r.WorkoutName != "Running" {
+		t.Errorf("exercise/name = %q/%q, want Running", r.Exercise, r.WorkoutName)
+	}
+	if !r.HasDistance || r.DistanceKm != 1.54 || r.DurationSec != 1819 {
+		t.Errorf("totals = %+v", r)
+	}
+	if r.WorkoutNote != "speediance:health:6b267799e4b04f0c13c32784:20261216" {
+		t.Errorf("provenance = %q", r.WorkoutNote)
+	}
+	if r.Date == "" {
+		t.Errorf("date = %q, want the record's local day", r.Date)
+	}
+
+	// Unknown sport code (39) with mileage → "Cardio" + distance, bare provenance.
+	unknown := workout.Workout{
+		TrainingID: 0, StartTS: 1797433219, EndTS: 1797435039, DurationSec: 2253,
+		ProviderRaw: json.RawMessage(`{"trainingTime":2253,"mileage":2.38,"sportType":39,"belongUserHealth":true}`),
+	}
+	rows2, stats2, err := ConvertAll(context.Background(), []workout.Workout{unknown}, noResolve, writeMap(t, `{"entries":[]}`), "kg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows2) != 1 || rows2[0].Exercise != "Cardio" || rows2[0].WorkoutNote != "speediance:health" ||
+		!rows2[0].HasDistance || rows2[0].DistanceKm != 2.38 || stats2.WatchRows != 1 {
+		t.Errorf("unknown sport = %+v stats=%+v", rows2, stats2)
+	}
+
+	// No id AND not a watch record → an honest failure, not a phantom row.
+	bad := workout.Workout{TrainingID: 0, ProviderRaw: json.RawMessage(`{"trainingId":0}`)}
+	_, stats3, err := ConvertAll(context.Background(), []workout.Workout{bad}, noResolve, writeMap(t, `{"entries":[]}`), "kg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats3.Failed != 1 || stats3.WatchRows != 0 || stats3.FailedErr == "" {
+		t.Errorf("stats = %+v", stats3)
 	}
 }

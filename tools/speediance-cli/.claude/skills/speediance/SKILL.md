@@ -2,18 +2,18 @@
 name: speediance
 description: >
   Read completed workouts (summaries and full per-set detail), browse and export the
-  exercise catalog, and push custom training programs to your Speediance (Gym Monster)
-  smart cable machine via its cloud API, optionally reserving one on its calendar.
-  Authenticates with your account credentials, caches a session token in your OS user-cache
-  directory (override with an exported SPEEDIANCE_TOKEN_CACHE), and makes outbound HTTPS
-  requests to the Speediance cloud API. Reads and emits structured
-  data. It writes local files only in these cases: the session token cache; config.json when you
-  run `config set`, which stores the value you give it (including a password) as plain JSON with
-  owner-only permissions; the exercise catalog that the `library` command saves (default
-  library.json); and the openGym import CSV that `opengym-export --out` writes. Ships as a single
-  static binary — no Python or other runtime required. Use when the user asks for their Speediance
-  or Gym Monster workout data, wants to look up exercises, wants to create a training program on
-  the machine, or wants to export their history to openGym.
+  exercise catalog, push custom training programs to your Speediance (Gym Monster)
+  smart cable machine via its cloud API, and export the training history as an
+  openGym import CSV. Authenticates with your account credentials, caches a session
+  token in your OS user-cache directory, and makes outbound HTTPS requests to the
+  Speediance cloud API. It writes local files only in these cases: the session token
+  cache; config.json when you run `config set`, which stores the value you give it
+  (including a password) as plain JSON with owner-only permissions; the exercise
+  catalog that the `library` command saves (default library.json); and the openGym
+  CSV that `opengym-export --out` writes. Ships as a single static binary — no
+  Python or other runtime required. Use when the user asks for their Speediance or
+  Gym Monster workout data, wants to look up exercises, create a training program
+  on the machine, or export their history to openGym.
 metadata:
   openclaw:
     emoji: 🏋️

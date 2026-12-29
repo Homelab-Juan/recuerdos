@@ -57,7 +57,7 @@ func (c *Client) FetchDay(ctx context.Context, date time.Time) ([]workout.Sessio
 		if dt := w.Date(); dt == nil || *dt != target {
 			continue
 		}
-		sd, err := c.ResolveSession(ctx, w.TrainingID, modeForType(w.SessionType))
+		sd, err := c.ResolveSession(ctx, w.TrainingID, ModeForType(w.SessionType))
 		if err != nil {
 			return nil, err
 		}
@@ -109,12 +109,12 @@ const (
 	FreeOnly
 )
 
-// modeForType picks a dispatch mode from the list's numeric session type. Type 5
+// ModeForType picks a dispatch mode from the list's numeric session type. Type 5
 // is program-served (cttTrainingInfo); types 2 and 6 are official courses
 // (courseTrainingInfo); and other types (1 freestyle, 7 guided cardio, and
 // unknowns) are free-served (freeTraining). Either way the fallback still catches
 // a misclassification.
-func modeForType(sessionType int) DispatchMode {
+func ModeForType(sessionType int) DispatchMode {
 	switch sessionType {
 	case 5:
 		return Auto // program-first, course/free fallback

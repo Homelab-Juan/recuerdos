@@ -592,6 +592,15 @@
       "note": "barbell front rack lunge; alternating dropped"
     },
     {
+      "speediance_id": 253,
+      "speediance_name": "Barbell Narrow Grip Bench Press",
+      "muscle": "Triceps",
+      "opengym_id": 30,
+      "opengym_name": "barbell close-grip bench press",
+      "tier": "near",
+      "note": "barbell close-grip bench press; narrow grip = close grip"
+    },
+    {
       "speediance_id": 427648734724097,
       "speediance_name": "Barbell Narrow Stance Front Squat",
       "muscle": "Quads",
@@ -617,6 +626,15 @@
       "opengym_name": "barbell pullover",
       "tier": "near",
       "note": "barbell pullover; floor support dropped"
+    },
+    {
+      "speediance_id": 27,
+      "speediance_name": "Barbell Pullover Behind the Neck ",
+      "muscle": "Pecs",
+      "opengym_id": 73,
+      "opengym_name": "barbell pullover",
+      "tier": "near",
+      "note": "barbell pullover — openGym 0073 is literally a behind-the-head pullover"
     },
     {
       "speediance_id": 421324071960577,
@@ -781,6 +799,15 @@
       "note": "decline diamond push up; bench = feet raised"
     },
     {
+      "speediance_id": 372777077571585,
+      "speediance_name": "Bench Kickback",
+      "muscle": "Glutes",
+      "opengym_id": 7589,
+      "opengym_name": "cable kneeling glute kickback",
+      "tier": "near",
+      "note": "cable kneeling glute kickback; bench support dropped"
+    },
+    {
       "speediance_id": 372233615310849,
       "speediance_name": "Bench Kneeling Bent Over Row",
       "muscle": "Lats",
@@ -887,6 +914,15 @@
       "opengym_name": "cable straight arm pulldown",
       "tier": "near",
       "note": "cable straight arm pulldown; reverse grip dropped"
+    },
+    {
+      "speediance_id": 573,
+      "speediance_name": "Bent-Over Barbell Straight Arm Pulldown",
+      "muscle": "Lats",
+      "opengym_id": 238,
+      "opengym_name": "cable straight arm pulldown",
+      "tier": "near",
+      "note": "cable straight arm pulldown; bent-over dropped"
     },
     {
       "speediance_id": 110,
@@ -1732,7 +1768,7 @@
       "opengym_id": 7583,
       "opengym_name": "cable neutral grip lat pulldown",
       "tier": "near",
-      "note": "cable neutral grip lat pulldown; half-kneeling dropped"
+      "note": "cable neutral grip lat pulldown; posture dropped"
     },
     {
       "speediance_id": 420214528147457,
@@ -1996,6 +2032,15 @@
       "note": "dumbbell spider curl"
     },
     {
+      "speediance_id": 2304,
+      "speediance_name": "Incline Dual-Handle Chest Fly (Floor)",
+      "muscle": "Pecs",
+      "opengym_id": 171,
+      "opengym_name": "cable incline fly",
+      "tier": "near",
+      "note": "inclined = incline; cable incline fly; floor attachment dropped"
+    },
+    {
       "speediance_id": 2237,
       "speediance_name": "Incline Dual-Handle Chest Press",
       "muscle": "Pecs",
@@ -2086,6 +2131,15 @@
       "note": "cable incline fly; twist dropped"
     },
     {
+      "speediance_id": 526,
+      "speediance_name": "Incline Dual-Handle Underhand Row",
+      "muscle": "Lats",
+      "opengym_id": 327,
+      "opengym_name": "dumbbell incline row",
+      "tier": "near",
+      "note": "dumbbell incline row; underhand dropped"
+    },
+    {
       "speediance_id": 3052,
       "speediance_name": "Incline Prone Dual-Handle Wide Row",
       "muscle": "Rear Delts",
@@ -2156,6 +2210,15 @@
       "opengym_name": "cable incline biceps curl",
       "tier": "near",
       "note": "cable incline biceps curl; supine/frame dropped"
+    },
+    {
+      "speediance_id": 3053,
+      "speediance_name": "Incline Supine Barbell Overhead Triceps Extension",
+      "muscle": "Triceps",
+      "opengym_id": 449,
+      "opengym_name": "ez barbell incline triceps extension",
+      "tier": "near",
+      "note": "ez barbell incline triceps extension"
     },
     {
       "speediance_id": 416219734278145,
@@ -2446,6 +2509,15 @@
       "note": "qualifiers dropped (kneeling, dual, handle): 'cable neutral grip lat pulldown'"
     },
     {
+      "speediance_id": 896425525444608,
+      "speediance_name": "Kneeling Dual-Handle Reverse Lat Pulldown(Main Fram)",
+      "muscle": "Lats",
+      "opengym_id": 673,
+      "opengym_name": "reverse grip machine lat pulldown",
+      "tier": "near",
+      "note": "qualifiers dropped (kneeling, dual, handle): 'reverse grip machine lat pulldown'"
+    },
+    {
       "speediance_id": 3038,
       "speediance_name": "Kneeling Dual-Handle Triceps Dips",
       "muscle": "Triceps",
@@ -2453,6 +2525,15 @@
       "opengym_name": "triceps dip",
       "tier": "near",
       "note": "qualifiers dropped (kneeling, dual, handle): 'triceps dip'"
+    },
+    {
+      "speediance_id": 168,
+      "speediance_name": "Kneeling Dual-Handle Underhand Lat Pulldown",
+      "muscle": "Lats",
+      "opengym_id": 245,
+      "opengym_name": "cable underhand pulldown",
+      "tier": "near",
+      "note": "cable underhand pulldown; lat qualifier dropped"
     },
     {
       "speediance_id": 424228172136449,
@@ -2561,6 +2642,15 @@
       "opengym_name": "cable overhead triceps extension (rope attachment)",
       "tier": "near",
       "note": "cable overhead triceps extension (rope)"
+    },
+    {
+      "speediance_id": 395937571143681,
+      "speediance_name": "Kneeling Tricep Rope Pull through（Main Frame）",
+      "muscle": "Glutes",
+      "opengym_id": 196,
+      "opengym_name": "cable pull through (with rope)",
+      "tier": "near",
+      "note": "cable pull through (with rope); tricep dropped"
     },
     {
       "speediance_id": 422780850012161,
@@ -3346,6 +3436,15 @@
       "note": "cable close grip front lat pulldown; narrow grip"
     },
     {
+      "speediance_id": 3032,
+      "speediance_name": "Seated Barbell Reverse-Grip Lat Pulldown",
+      "muscle": "Lats",
+      "opengym_id": 673,
+      "opengym_name": "reverse grip machine lat pulldown",
+      "tier": "near",
+      "note": "reverse grip machine lat pulldown; barbell dropped"
+    },
+    {
       "speediance_id": 3056,
       "speediance_name": "Seated Barbell Reverse-Grip Row",
       "muscle": "Lats",
@@ -3454,13 +3553,22 @@
       "note": "dumbbell arnold press"
     },
     {
+      "speediance_id": 418247143391233,
+      "speediance_name": "Seated Dual-Handle bent over Kickback",
+      "muscle": "Triceps",
+      "opengym_id": 333,
+      "opengym_name": "dumbbell kickback",
+      "tier": "near",
+      "note": "dumbbell kickback; bent-over dropped"
+    },
+    {
       "speediance_id": 10,
       "speediance_name": "Seated Dual-Handle Front Raise",
       "muscle": "Front Delts",
-      "opengym_id": 834,
-      "opengym_name": "weighted front raise",
+      "opengym_id": 162,
+      "opengym_name": "cable front raise",
       "tier": "near",
-      "note": "qualifiers dropped (seated, dual, handle): 'weighted front raise'"
+      "note": "cable front raise; dual-handle machine = cable (0834 \"weighted front raise\" is plate-loaded)"
     },
     {
       "speediance_id": 416431714467841,
@@ -3517,13 +3625,22 @@
       "note": "cable front raise; neutral-grip dropped"
     },
     {
-      "speediance_id": 3057,
-      "speediance_name": "Seated Dual-Handle Underhand Row",
+      "speediance_id": 895989889400832,
+      "speediance_name": "Seated Dual-Handle Neutral-Grip Lat Pulldown(Main Fram)",
       "muscle": "Lats",
-      "opengym_id": 8222,
-      "opengym_name": "dumbbell underhand renegade row",
+      "opengym_id": 7583,
+      "opengym_name": "cable neutral grip lat pulldown",
       "tier": "near",
-      "note": "qualifiers dropped (seated, dual, handle): 'dumbbell underhand renegade row'"
+      "note": "qualifiers dropped (seated, dual, handle): 'cable neutral grip lat pulldown'"
+    },
+    {
+      "speediance_id": 895990062448640,
+      "speediance_name": "Seated Dual-Handle Reverse-Grip Lat Pulldown(Main Fram)",
+      "muscle": "Lats",
+      "opengym_id": 673,
+      "opengym_name": "reverse grip machine lat pulldown",
+      "tier": "near",
+      "note": "qualifiers dropped (seated, dual, handle): 'reverse grip machine lat pulldown'"
     },
     {
       "speediance_id": 427498717052929,
@@ -3695,6 +3812,24 @@
       "opengym_name": "dumbbell single arm z press",
       "tier": "near",
       "note": "qualifiers dropped (seated): 'dumbbell single arm z press'"
+    },
+    {
+      "speediance_id": 895990561570816,
+      "speediance_name": "Seated Single-handle Neutral-Grip Lat Pulldown(Main Fram)",
+      "muscle": "Lats",
+      "opengym_id": 7583,
+      "opengym_name": "cable neutral grip lat pulldown",
+      "tier": "near",
+      "note": "qualifiers dropped (seated, single, handle): 'cable neutral grip lat pulldown'"
+    },
+    {
+      "speediance_id": 895990720954368,
+      "speediance_name": "Seated Single-handle Reverse-Grip Lat Pulldown(Main Fram)",
+      "muscle": "Lats",
+      "opengym_id": 673,
+      "opengym_name": "reverse grip machine lat pulldown",
+      "tier": "near",
+      "note": "qualifiers dropped (seated, single, handle): 'reverse grip machine lat pulldown'"
     },
     {
       "speediance_id": 427495518896129,
@@ -4282,6 +4417,15 @@
       "note": "barbell standing calf raise; toes-out dropped"
     },
     {
+      "speediance_id": 337,
+      "speediance_name": "Standing Barbell Triceps Push Down",
+      "muscle": "Triceps",
+      "opengym_id": 201,
+      "opengym_name": "cable pushdown",
+      "tier": "near",
+      "note": "cable pushdown; barbell dropped"
+    },
+    {
       "speediance_id": 480,
       "speediance_name": "Standing Barbell Upright Row",
       "muscle": "Side Delts",
@@ -4411,10 +4555,10 @@
       "speediance_id": 569,
       "speediance_name": "Standing Dual-Handle Front Raise",
       "muscle": "Front Delts",
-      "opengym_id": 834,
-      "opengym_name": "weighted front raise",
+      "opengym_id": 162,
+      "opengym_name": "cable front raise",
       "tier": "near",
-      "note": "qualifiers dropped (standing, dual, handle): 'weighted front raise'"
+      "note": "cable front raise; dual-handle machine = cable (0834 \"weighted front raise\" is plate-loaded)"
     },
     {
       "speediance_id": 416405479096321,
@@ -4729,7 +4873,7 @@
       "opengym_id": 795,
       "opengym_name": "standing single leg curl",
       "tier": "near",
-      "note": "unique word-bag near match (<=2 extra words): 'standing single leg curl'"
+      "note": "name appears truncated (\"Standing Single-Leg\"); mapped to standing single leg curl"
     },
     {
       "speediance_id": 427491232317441,
@@ -4802,6 +4946,15 @@
       "opengym_name": "cable overhead triceps extension (rope attachment)",
       "tier": "near",
       "note": "cable overhead triceps extension (rope)"
+    },
+    {
+      "speediance_id": 550,
+      "speediance_name": "Standing Tricep Rope Pull Through（Main Frame）",
+      "muscle": "Glutes",
+      "opengym_id": 196,
+      "opengym_name": "cable pull through (with rope)",
+      "tier": "near",
+      "note": "cable pull through (with rope); tricep dropped"
     },
     {
       "speediance_id": 425473461518337,
@@ -5029,6 +5182,15 @@
       "note": "supine = lying; cable lying triceps extension"
     },
     {
+      "speediance_id": 437965495336961,
+      "speediance_name": "Supine Dual-Handle Triceps Push",
+      "muscle": "Triceps",
+      "opengym_id": 187,
+      "opengym_name": "cable lying triceps extension",
+      "tier": "near",
+      "note": "cable lying triceps extension; supine = lying"
+    },
+    {
       "speediance_id": 421340547383297,
       "speediance_name": "Supine Glute Stretch",
       "muscle": "Glutes",
@@ -5036,6 +5198,15 @@
       "opengym_name": "lying glute stretch",
       "tier": "near",
       "note": "supine = lying; \"lying glute stretch\""
+    },
+    {
+      "speediance_id": 2821,
+      "speediance_name": "Supine Hip Thrust",
+      "muscle": "Glutes",
+      "opengym_id": 2072,
+      "opengym_name": "hip thrusts",
+      "tier": "near",
+      "note": "hip thrusts (bodyweight bench-supported bridge); supine dropped"
     },
     {
       "speediance_id": 274,
@@ -5126,6 +5297,15 @@
       "opengym_name": "barbell bent over row",
       "tier": "near",
       "note": "barbell bent over row; rope dropped"
+    },
+    {
+      "speediance_id": 3446,
+      "speediance_name": "Tricep Rope Romanian Deadlift",
+      "muscle": "Glutes",
+      "opengym_id": 85,
+      "opengym_name": "barbell romanian deadlift",
+      "tier": "near",
+      "note": "barbell romanian deadlift; rope dropped"
     },
     {
       "speediance_id": 418609014767617,
@@ -5461,6 +5641,15 @@
       "note": "openGym default variant: 'band horizontal pallof press' (ALIAS_EX)"
     },
     {
+      "speediance_id": 428574469390337,
+      "speediance_name": "Plank",
+      "muscle": "Abs",
+      "opengym_id": 463,
+      "opengym_name": "front plank",
+      "tier": "alias",
+      "note": "openGym ALIAS plank->0463 \"front plank\" is the default plank"
+    },
+    {
       "speediance_id": 3040,
       "speediance_name": "Seated Barbell Row",
       "muscle": "Lats",
@@ -5477,6 +5666,15 @@
       "opengym_name": "barbell seated overhead press",
       "tier": "alias",
       "note": "openGym default variant: 'barbell seated overhead press' (ALIAS_EX)"
+    },
+    {
+      "speediance_id": 395018957750273,
+      "speediance_name": "Seated Double-Handle Biceps Curl",
+      "muscle": "Biceps",
+      "opengym_id": 294,
+      "opengym_name": "dumbbell biceps curl",
+      "tier": "alias",
+      "note": "double-handle ~= dual-handle; dumbbell biceps curl is the default"
     },
     {
       "speediance_id": 427,
@@ -5513,6 +5711,15 @@
       "opengym_name": "dumbbell lateral raise",
       "tier": "alias",
       "note": "openGym default variant: 'dumbbell lateral raise' (ALIAS_EX)"
+    },
+    {
+      "speediance_id": 416264774877185,
+      "speediance_name": "Seated Dual-Handle Reverse-Grip Lateral Raise",
+      "muscle": "Side Delts",
+      "opengym_id": 334,
+      "opengym_name": "dumbbell lateral raise",
+      "tier": "alias",
+      "note": "reverse-grip dropped; dumbbell lateral raise is the default"
     },
     {
       "speediance_id": 416070196854785,
@@ -5668,6 +5875,15 @@
       "note": "openGym default variant: 'dumbbell lateral raise' (ALIAS_EX)"
     },
     {
+      "speediance_id": 416257329987585,
+      "speediance_name": "Standing Dual-Handle Reverse-Grip Lateral Raise",
+      "muscle": "Side Delts",
+      "opengym_id": 334,
+      "opengym_name": "dumbbell lateral raise",
+      "tier": "alias",
+      "note": "reverse-grip dropped; dumbbell lateral raise is the default"
+    },
+    {
       "speediance_id": 560,
       "speediance_name": "Standing Dual-Handle Shoulder Press",
       "muscle": "Front Delts",
@@ -5765,6 +5981,15 @@
       "opengym_name": "sled 45° leg press",
       "tier": "alias",
       "note": "openGym ALIAS leg press->0739 (45-degree sled); supine posture is the default"
+    },
+    {
+      "speediance_id": 2938,
+      "speediance_name": "Tricep Rope Goblet Squat",
+      "muscle": "Quads",
+      "opengym_id": 1760,
+      "opengym_name": "dumbbell goblet squat",
+      "tier": "alias",
+      "note": "openGym ALIAS goblet squat->1760 dumbbell goblet squat; rope/tricep dropped"
     },
     {
       "speediance_id": 372790266560513,
@@ -5911,20 +6136,13 @@
       "note": "openGym NO_MATCH keeps \"assisted squat\" custom by design"
     },
     {
-      "speediance_id": 253,
-      "speediance_name": "Barbell Narrow Grip Bench Press",
-      "muscle": "Triceps",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 391221681979393,
       "speediance_name": "Barbell Overhead Biceps Curl",
       "muscle": "Biceps",
       "opengym_id": null,
       "opengym_name": null,
-      "tier": "custom"
+      "tier": "custom",
+      "note": "overhead barbell curl; cable overhead curl differs"
     },
     {
       "speediance_id": 232,
@@ -5952,14 +6170,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "slant-bench pullover; decline/hold pullover candidates differ"
-    },
-    {
-      "speediance_id": 27,
-      "speediance_name": "Barbell Pullover Behind the Neck ",
-      "muscle": "Pecs",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
     },
     {
       "speediance_id": 245,
@@ -6015,14 +6225,6 @@
       "note": "name looks truncated (\"Bench Haver\"); no confident match"
     },
     {
-      "speediance_id": 372777077571585,
-      "speediance_name": "Bench Kickback",
-      "muscle": "Glutes",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 386,
       "speediance_name": "Bench Knee to Chest Crunch",
       "muscle": "Abs",
@@ -6066,14 +6268,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "T-raise candidates are standing/floor; bent-over T raise not modelled"
-    },
-    {
-      "speediance_id": 573,
-      "speediance_name": "Bent-Over Barbell Straight Arm Pulldown",
-      "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
     },
     {
       "speediance_id": 416280297996289,
@@ -6601,33 +6795,9 @@
       "note": "no hip-opening squat; frog squat is the closest but adds a jump"
     },
     {
-      "speediance_id": 2304,
-      "speediance_name": "Incline Dual-Handle Chest Fly (Floor)",
-      "muscle": "Pecs",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 526,
-      "speediance_name": "Incline Dual-Handle Underhand Row",
-      "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 3774,
       "speediance_name": "Incline Single-Arm 45-Degree Row",
       "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 3053,
-      "speediance_name": "Incline Supine Barbell Overhead Triceps Extension",
-      "muscle": "Triceps",
       "opengym_id": null,
       "opengym_name": null,
       "tier": "custom"
@@ -6696,22 +6866,6 @@
       "note": "no high-to-low cable chest press entry"
     },
     {
-      "speediance_id": 896425525444608,
-      "speediance_name": "Kneeling Dual-Handle Reverse Lat Pulldown(Main Fram)",
-      "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 168,
-      "speediance_name": "Kneeling Dual-Handle Underhand Lat Pulldown",
-      "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 158,
       "speediance_name": "Kneeling Plank Push-Up",
       "muscle": "Full Body",
@@ -6728,14 +6882,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "no kneeling-pose entry; \"default pose\" is standing"
-    },
-    {
-      "speediance_id": 395937571143681,
-      "speediance_name": "Kneeling Tricep Rope Pull through（Main Frame）",
-      "muscle": "Glutes",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
     },
     {
       "speediance_id": 372763297185793,
@@ -7188,14 +7334,6 @@
       "note": "no pike-shin-tap entry"
     },
     {
-      "speediance_id": 428574469390337,
-      "speediance_name": "Plank",
-      "muscle": "Abs",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 99,
       "speediance_name": "Plank to Deep Lunge",
       "muscle": "Glutes",
@@ -7383,14 +7521,6 @@
       "note": "no alternating shoulder press entry"
     },
     {
-      "speediance_id": 3032,
-      "speediance_name": "Seated Barbell Reverse-Grip Lat Pulldown",
-      "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 416074554736641,
       "speediance_name": "Seated Barbell Reverse-Grip Shoulder Press",
       "muscle": "Front Delts",
@@ -7409,30 +7539,6 @@
       "note": "seated wide row; no seated barbell wide-row entry (upright/inverted candidates shift the movement)"
     },
     {
-      "speediance_id": 395018957750273,
-      "speediance_name": "Seated Double-Handle Biceps Curl",
-      "muscle": "Biceps",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 418247143391233,
-      "speediance_name": "Seated Dual-Handle bent over Kickback",
-      "muscle": "Triceps",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 895989889400832,
-      "speediance_name": "Seated Dual-Handle Neutral-Grip Lat Pulldown(Main Fram)",
-      "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 416075666227201,
       "speediance_name": "Seated Dual-Handle Neutral-Grip Shoulder Press",
       "muscle": "Front Delts",
@@ -7442,20 +7548,13 @@
       "note": "no neutral-grip shoulder press entry"
     },
     {
-      "speediance_id": 895990062448640,
-      "speediance_name": "Seated Dual-Handle Reverse-Grip Lat Pulldown(Main Fram)",
+      "speediance_id": 3057,
+      "speediance_name": "Seated Dual-Handle Underhand Row",
       "muscle": "Lats",
       "opengym_id": null,
       "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 416264774877185,
-      "speediance_name": "Seated Dual-Handle Reverse-Grip Lateral Raise",
-      "muscle": "Side Delts",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
+      "tier": "custom",
+      "note": "underhand row; renegade/inverted-underhand candidates shift the movement"
     },
     {
       "speediance_id": 416278129541121,
@@ -7546,22 +7645,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "single-arm wrist reverse curl; no entry"
-    },
-    {
-      "speediance_id": 895990561570816,
-      "speediance_name": "Seated Single-handle Neutral-Grip Lat Pulldown(Main Fram)",
-      "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 895990720954368,
-      "speediance_name": "Seated Single-handle Reverse-Grip Lat Pulldown(Main Fram)",
-      "muscle": "Lats",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
     },
     {
       "speediance_id": 451,
@@ -7785,14 +7868,6 @@
       "note": "no reverse-grip shoulder press entry"
     },
     {
-      "speediance_id": 337,
-      "speediance_name": "Standing Barbell Triceps Push Down",
-      "muscle": "Triceps",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 427492551426049,
       "speediance_name": "Standing Dual-Handle Crossbody Triceps Extension",
       "muscle": "Triceps",
@@ -7809,14 +7884,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "no high-to-low cable chest press entry"
-    },
-    {
-      "speediance_id": 416257329987585,
-      "speediance_name": "Standing Dual-Handle Reverse-Grip Lateral Raise",
-      "muscle": "Side Delts",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
     },
     {
       "speediance_id": 423,
@@ -7898,14 +7965,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "wrist-rotation curl; no entry"
-    },
-    {
-      "speediance_id": 550,
-      "speediance_name": "Standing Tricep Rope Pull Through（Main Frame）",
-      "muscle": "Glutes",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
     },
     {
       "speediance_id": 420063539494913,
@@ -8014,14 +8073,6 @@
       "note": "supine overhand barbell curl; no entry"
     },
     {
-      "speediance_id": 437965495336961,
-      "speediance_name": "Supine Dual-Handle Triceps Push",
-      "muscle": "Triceps",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
       "speediance_id": 420059632500737,
       "speediance_name": "Supine Dual-Handle Twist Fly",
       "muscle": "Pecs",
@@ -8034,14 +8085,6 @@
       "speediance_id": 421341168140289,
       "speediance_name": "Supine Hamstring Stretch",
       "muscle": "Hamstrings",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 2821,
-      "speediance_name": "Supine Hip Thrust",
-      "muscle": "Glutes",
       "opengym_id": null,
       "opengym_name": null,
       "tier": "custom"
@@ -8099,22 +8142,6 @@
       "opengym_name": null,
       "tier": "custom",
       "note": "shoulder taps are plank/decline variants"
-    },
-    {
-      "speediance_id": 2938,
-      "speediance_name": "Tricep Rope Goblet Squat",
-      "muscle": "Quads",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
-    },
-    {
-      "speediance_id": 3446,
-      "speediance_name": "Tricep Rope Romanian Deadlift",
-      "muscle": "Glutes",
-      "opengym_id": null,
-      "opengym_name": null,
-      "tier": "custom"
     },
     {
       "speediance_id": 34,
