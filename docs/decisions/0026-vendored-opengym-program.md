@@ -130,3 +130,50 @@ engine for pyroclast in S5.
   survives with one amendment: the training model is now openGym's document,
   owned by Recuerdos' engine (history source = M13, weight = openScale,
   machine = Speediance, unchanged).
+
+## Record — landed 2026-12-29
+
+Every slice landed the day the ADR was accepted. The commits, in order:
+
+| Slice | Ships | Commit |
+|---|---|---|
+| S0 | this ADR + the DECISIONS row | `afac0e39` |
+| S1 | the vendored lib + generated catalogue behind a dynamic import; the sync script | `79562ecf` |
+| S2 | the Go engine: document storage + write semantics + session routes + the CLI history-writer target + the one-shot pod migration + the engine→pod mirror | `7c1d6cd5` |
+| S3a | workout history reads the engine document | `4068dfc6` |
+| S3b | the log flow writes the document | `0d758014` |
+| S3c | the dashboard: their lib computes, Mantine paints | `a342d543` |
+| S3d | the week & routines editor writes the document | `494f85cd` |
+| S3e | the weigh-in card reads the document | `35458dd1` |
+| S3-end | the pod mirror + startup seed retire (the pod document froze at the seed it received, rev 11) | `f3f089b7` |
+| S4 | the coach pipeline ported, not proxied (Go) | `dcb6e304` |
+| S4a | the proposal-card UX over the coach's contract | `82320c05` |
+| S4b | the adapt trigger from today's session | `c93dc089` |
+| S5 | `opengym-plan --engine` (`3051e33d`); the feed follows the engine + the pod seams retire (`94fcde9e`); the iframe section retires + the Weight-feed card recopy (`9c82808e`); docs (`3f82351b`, `a8aa026d`) |
+
+**Rollouts** (DEPLOYMENT_AND_OPERATIONS.md carries each record): S0–S3d as
+`sha-4adaa2b` (seeded rev 11); S4 as `sha-f3f089b` — the coach live behind
+pyroclast after one homelab fix (Juan-PC's ufw had no 8083 rule; the cluster's
+requests were a blackhole until it did — production warmup now logs `prefix
+cached`, debrief 8 s, review 10 s); S5 close-out as `sha-3f82351`
+(rolloutVersion 4, the pin the live app runs).
+
+**The pod's retirement**, per D5's split: the server seams at S3-end, the app
+itself at S5's close-out — one-shot velero backup
+`opengym-retirement-20261229` first (its document had frozen at the seed; its
+events were mirrored; its users died with the iframe), then the app + chart
+deleted (argocd-apps-k8s `ee3b861`) and the gateway allow dropped
+(argocd-infra-k8s `5e26229`). Verified after rollout: the namespace gone, the
+webhook route 404, the feed route live on its engine target (401
+unauthenticated), `coach configured` + warmup cached on startup.
+
+**Landing beside this record:** the MCP tool surface on the engine (D6's
+deferral, taken up as S5a) — the 13-read/6-write catalog ported onto
+`ToolRegistry` over the document, the vendored EXDB as catalogue, the
+{data, completeness} envelope like every domain registry, positive allowlist.
+The write tools' exposure belongs to the orchestrator's proposal-and-
+confirmation design (S5b), not to the registry.
+
+**Owner-side after the program:** hard-reload the PWA (the Training domain is
+now summary/workouts/plans/coach/settings; the settings' Weight feed syncs
+openScale weights into the document), and reconnect the Speediance PWA.
