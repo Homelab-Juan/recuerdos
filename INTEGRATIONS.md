@@ -540,9 +540,11 @@ Boundary rules added (same spirit as §1):
   route `POST /api/v1/integrations/opengym/feed`, the history half as
   `speediance-cli opengym-push`, which upserts workouts by provenance
   note and keeps openGym-only workouts), E3 webhook receiver, E4
-  publish adapter (routines → the M13 confirmed-publish path), E5
-  sidecar enrichment (calories/HR/telemetry from M13's raw archive via
-  the `speediance:<id>` provenance note) — never merged stores.
+  publish adapter (`speediance-cli opengym-plan` turns openGym routines
+  into frozen plan files for the M13 confirmed-publish `push`, customs
+  skipped-and-counted), E5 sidecar enrichment (calories/HR/telemetry
+  from M13's raw archive via the `speediance:<id>` provenance note) —
+  never merged stores.
 - **Speediance→openGym** runs through `speediance-cli opengym-export`
   (read-only — the M13 invariant holds; it ships in both CLI builds): the
   full history becomes **openGym's own export dialect** (a `WORKOUT_COLUMNS`

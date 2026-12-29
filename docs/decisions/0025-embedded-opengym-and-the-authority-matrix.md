@@ -103,7 +103,12 @@ configurable is the native fix candidate.
 - **E4 — publish adapter.** openGym routines (scoped token) → plan JSON →
   the existing M13 confirmed-publish path (exact preview + explicit
   confirm + create-only + unknown-outcome rules). The coach's edits
-  reach the iron without touching it twice.
+  reach the iron without touching it twice. **Shipped 2026-12-29** as
+  `speediance-cli opengym-plan`: the map read backwards (openGym
+  catalogue ids → Speediance library ids), openGym's mode vocabulary
+  (reps/time/cardio→seconds) converted into the frozen plan shape,
+  customs skipped-and-counted (no Speediance counterpart, never
+  invented), one plan file per routine for `push <plan.json>`.
 - **E5 — sidecar enrichment.** Calories / HR / telemetry from M13's raw
   archive joined via the `speediance:<id>` provenance note; the PWA
   serves the union. openGym untouched.
