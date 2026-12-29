@@ -287,29 +287,13 @@ func run() error {
 		logger.Warn("OPENGYM_TOKEN unset: openGym feed inert, route answers 503")
 	}
 	ogClient := opengym.NewClient(cfg.OpenGym)
-	// ADR 0026 S2: the engine owns the state document (D2); the pod is
-	// the mirror target while it lives (D5). No token: the engine works,
-	// the mirror skips silently, the startup seed does not run.
+	// ADR 0026 S2: the engine owns the state document (D2). The pod was
+	// the mirror target through the migration window (D5); at S3's end
+	// the mirror and the one-shot seed retired — the pod's document
+	// froze at the seed it received (rev 11), and the pod itself retires
+	// with S5's close-out. The client stays for the feed route; an
+	// absent token leaves that route an honest 503.
 	docEngine := &opengym.DocEngine{DB: db}
-	if cfg.OpenGym.Token != "" {
-		docEngine.Mirror = &opengym.ClientMirror{Client: ogClient}
-		// One-shot migration from the pod: seed the engine document from
-		// the pod's state exactly once, under the webhook's owner-scope
-		// rule (the sole membership, never guessed — ADR 0025 D4). An
-		// unreachable pod or a wrong scope is an honest warning, never a
-		// refused startup.
-		seedCtx, seedCancel := context.WithTimeout(context.Background(), 30*time.Second)
-		seed, serr := docEngine.SeedSolePrincipal(seedCtx, ogClient)
-		seedCancel()
-		switch {
-		case serr != nil:
-			logger.Warn("opengym engine seed from the pod failed", "error", serr)
-		case seed.Seeded:
-			logger.Info("opengym engine document seeded from the pod", "rev", seed.Rev)
-		default:
-			logger.Info("opengym engine seed skipped", "reason", seed.Skipped)
-		}
-	}
 	opengymHandler := &opengym.Handler{
 		Feed: &opengym.Feed{
 			Client:  ogClient,
