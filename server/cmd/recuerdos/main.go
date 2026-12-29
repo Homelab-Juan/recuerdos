@@ -306,6 +306,8 @@ func run() error {
 		Training:   trainingHandler,
 		AI:         aiHandler,
 		OpenGym:    opengymHandler,
+		// ADR 0025 D2: the PWA's CSP frame-src names the embedded plane.
+		OpenGymFrameOrigin: cfg.OpenGym.BaseURL,
 	}
 
 	httpServer := &http.Server{

@@ -154,7 +154,7 @@ func TestRequestLogUsesRoutePatternNotRawPath(t *testing.T) {
 	mux.HandleFunc("GET /api/v1/finance/transactions/{id}", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	handler := securityHeaders(logger, mux)
+	handler := (&Server{Logger: logger}).securityHeaders(mux)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/finance/transactions/SECRET-PRIVATE-ID?accountId=SECRET2", nil))
@@ -182,5 +182,22 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 	if rec.Header().Get("Content-Security-Policy") == "" {
 		t.Fatal("missing CSP header")
+	}
+}
+
+// ADR 0025 D2: the embedded openGym plane is a cross-origin frame, so the
+// response CSP needs an explicit frame-src naming it — the default-src
+// fallback would block the frame the first time it was tried live.
+func TestCSPFrameSrcNamesTheEmbeddedPlane(t *testing.T) {
+	srv := testServer()
+	srv.OpenGymFrameOrigin = "https://opengym.example.test"
+	rec := get(t, srv, "/api/v1/healthz")
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self' https://opengym.example.test;") {
+		t.Fatalf("frame-src missing the embedded origin: %s", csp)
+	}
+	// Unconfigured: frame-src stays 'self', nothing else loosens.
+	plain := get(t, testServer(), "/api/v1/healthz")
+	if csp := plain.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self';") {
+		t.Fatalf("unconfigured CSP lost the strict frame-src: %s", csp)
 	}
 }

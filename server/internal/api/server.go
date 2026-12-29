@@ -67,6 +67,12 @@ type Server struct {
 	// pushed into the embedded training plane's chart. Registered only
 	// when non-nil; without a token the route answers honestly 503.
 	OpenGym *opengym.Handler
+
+	// OpenGymFrameOrigin is the origin the PWA frames (ADR 0025 D2). It
+	// names the response CSP's frame-src: without an explicit frame-src
+	// the cross-origin iframe falls back to default-src 'self' and the
+	// browser blocks the embedded plane. Empty keeps frame-src 'self'.
+	OpenGymFrameOrigin string
 }
 
 // Handler builds the routed, middleware-wrapped HTTP handler.
@@ -97,7 +103,7 @@ func (s *Server) Handler() http.Handler {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)
 	}
 	mux.HandleFunc("/", s.handleStatic)
-	return securityHeaders(s.Logger, mux)
+	return s.securityHeaders(mux)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -169,24 +175,34 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 	return r.ResponseWriter.Write(b)
 }
 
+// csp is the response Content-Security-Policy. 'wasm-unsafe-eval' is
+// required: the slice-2 browser SQLite persistence (wa-sqlite) compiles
+// its .wasm module, which 'script-src self' alone blocks. No 'unsafe-eval'
+// is allowed. frame-src names the embedded openGym plane (ADR 0025 D2):
+// the fallback to default-src 'self' would block the cross-origin frame.
+func (s *Server) csp() string {
+	frameSrc := "frame-src 'self';"
+	if origin := strings.TrimSpace(s.OpenGymFrameOrigin); origin != "" {
+		frameSrc = "frame-src 'self' " + origin + ";"
+	}
+	return "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; " + frameSrc
+}
+
 // securityHeaders adds baseline headers and logs one line per request.
 // The log line carries the matched route pattern (r.Pattern), never
 // the raw URL path: finance/identity paths contain resource IDs that
 // must not enter logs (SECURITY_AND_PRIVACY §8, ADR 0010 D4).
-func securityHeaders(logger *slog.Logger, next http.Handler) http.Handler {
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		// 'wasm-unsafe-eval' is required: the slice-2 browser SQLite
-		// persistence (wa-sqlite) compiles its .wasm module, which
-		// 'script-src self' alone blocks. No 'unsafe-eval' is allowed.
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'")
+		h.Set("Content-Security-Policy", s.csp())
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w}
 		next.ServeHTTP(rec, r)
-		if logger != nil {
+		if s.Logger != nil {
 			route := r.Pattern
 			if route == "" {
 				route = "unmatched"
@@ -195,7 +211,7 @@ func securityHeaders(logger *slog.Logger, next http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			logger.Debug("http request", "method", r.Method, "route", route, "status", status, "duration", time.Since(start).String())
+			s.Logger.Debug("http request", "method", r.Method, "route", route, "status", status, "duration", time.Since(start).String())
 		}
 	})
 }
