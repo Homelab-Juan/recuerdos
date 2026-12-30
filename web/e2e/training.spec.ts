@@ -15,6 +15,8 @@ import { expect, test, type Page } from '@playwright/test';
  * 7. Mobile: the tab bar is there with aria-current.
  * 8. The add-transaction sheet explains the empty state inside itself.
  * 9. The session survives a reload.
+ * 10. (slice B, S3f) The body map shades the logged week and a fresh
+ *     document keeps the card's honest empty state.
  */
 
 const OWNER = 'owner1';
@@ -46,6 +48,15 @@ async function logSet(page: Page, opts: { date: string; name: string }) {
   await expect(dialog).toBeHidden({ timeout: 20_000 });
 }
 
+/** Today as the app writes it (doc.ts's localISO, mirrored): the dashboard's
+ *  week filter is the profile's week over local dates, so a pin that needs
+ *  "this week" must log its set into the current week. */
+function todayLocalISO(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 test('training: a fresh document tells the truth instead of crashing', async ({ page }) => {
   test.setTimeout(180_000);
   await loginUI(page);
@@ -58,6 +69,9 @@ test('training: a fresh document tells the truth instead of crashing', async ({ 
   await expect(
     page.getByText('The document holds no workouts yet — the dashboard wakes up with the first logged set.'),
   ).toBeVisible({ timeout: 30_000 });
+  // Fresh document: the muscles card keeps its honest empty state — the
+  // body map (S3f) does not exist yet, because there is no week to shade.
+  await expect(page.getByTestId('training-body-map')).toHaveCount(0);
 
   await page.goto('/training/plans');
   await expect(page.getByTestId('training-plans')).toBeVisible({ timeout: 30_000 });
@@ -99,6 +113,33 @@ test('training: the log dialog validates in human words and names its close', as
 
   await dialog.getByTestId('training-log-form').getByRole('button', { name: 'Log it' }).click();
   await expect(dialog.getByText('Date, workout name and an exercise are required.')).toBeVisible();
+});
+
+test('training: the body map shades the week and speaks in one sentence', async ({ page }) => {
+  test.setTimeout(180_000);
+  await loginUI(page);
+  // The spec shares one database across its tests, so the fresh-DB half of
+  // the pin lives in the first test (the card keeps its honest empty
+  // state — no map, no week to shade). Here the document already holds
+  // sets: log one more into this week and the map must wake up with them.
+  await page.goto('/training/workouts');
+  await logSet(page, { date: todayLocalISO(), name: 'Body map session' });
+
+  await page.goto('/training/summary');
+  const map = page.getByTestId('training-body-map');
+  await expect(map).toBeVisible({ timeout: 30_000 });
+  // At least one worked muscle at full accent: the ramp is relative to the
+  // hardest-worked muscle, so bench press's chest is always l4. The geometry
+  // chunk lands lazily — the placeholder holds the space until it does.
+  await expect(map.locator('path[data-level="4"]').first()).toBeVisible({ timeout: 30_000 });
+  // The read-only map is ONE sentence for a screen reader: the worked
+  // muscles, most-worked first (the back view never re-announces them).
+  await expect(map.getByRole('img')).toHaveAttribute('aria-label', /Chest/, { timeout: 30_000 });
+  // The text summary stays beside it — the map is the picture, the text
+  // the sentence.
+  const card = page.getByTestId('dashboard-muscles');
+  await expect(card).toContainText('below ·', { timeout: 30_000 });
+  await expect(card).toContainText('in range ·');
 });
 
 test('auth: login speaks human on wrong password and half-filled forms', async ({ page }) => {

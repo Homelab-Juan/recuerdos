@@ -69,6 +69,7 @@ import {
   type DocWorkoutRow,
 } from './doc';
 import { muscleList, plural } from './muscleLabels';
+import { BodyMap } from './BodyMap';
 import { jobErrorText, requestAdapt } from './coach';
 import { catalogue, dayPlan, exerciseData, muscleTargets, planning, recovery, streak, weighIns } from '../vendor/opengym/load';
 import { CoachPanel } from './CoachPanel';
@@ -271,6 +272,14 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
           <Card withBorder data-testid="dashboard-muscles">
             <Stack gap="xs">
               <Text fw={600}>Muscles this week</Text>
+              {/* ADR 0026 S3f — the picture: the body map shades every muscle
+                  by this week's sets, relative to the hardest-worked one. The
+                  rows below stay: the map is the picture, the text is the
+                  sentence (and the read-only map announces itself in one). */}
+              <BodyMap
+                testId="training-body-map"
+                load={Object.fromEntries(dash.rows.map((r) => [r.slug, r.sets] as const))}
+              />
               {dash.rows.map((r) => (
                 <Group key={r.slug} justify="space-between" wrap="nowrap">
                   <Text size="sm">{r.name}</Text>
