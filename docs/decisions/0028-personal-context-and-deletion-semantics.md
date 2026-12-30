@@ -3,8 +3,9 @@
 - **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
   [ROADMAP Milestone 15](../../ROADMAP.md). **M0 complete (2026-12-30):**
   measurements in
-  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a not
-  started** pending owner decisions; no harness runtime code exists yet
+  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a complete
+  (2026-12-30)** — the backend slice is implemented, tested and
+  live-smoke-verified
 - **Related:** [DATA_GOVERNANCE.md](../../DATA_GOVERNANCE.md),
   [SECURITY_AND_PRIVACY.md](../../SECURITY_AND_PRIVACY.md),
   [DOMAIN_MODEL.md](../../DOMAIN_MODEL.md),

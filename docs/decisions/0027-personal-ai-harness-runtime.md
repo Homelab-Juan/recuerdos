@@ -3,8 +3,9 @@
 - **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
   [ROADMAP Milestone 15](../../ROADMAP.md). **M0 complete (2026-12-30):**
   measurements recorded in
-  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a unblocked**
-  — owner decisions #2 and #4 recorded 2026-12-30 below
+  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a complete
+  (2026-12-30)** — owner decisions #2 and #4 recorded 2026-12-30 below;
+  the backend slice is implemented, tested and live-smoke-verified
 - **Extends:** ADR 0019 (AI foundation and provider classes), ADR 0020
   (training/health tool surface), ADR 0021 (Speediance cloud history and
   confirmed plan publishing), ADR 0023/0024 (external-egress programme and
@@ -48,8 +49,10 @@ This ADR is **Accepted (owner 2026-12-30)**: implementation is tracked in
 ROADMAP Milestone 15. **M0 is complete (2026-12-30)** — evidence is recorded
 in [harness-m0-measurement.md](../harness-m0-measurement.md); the owner
 resolved decisions #2 (capacity) and #4 (seed tool catalog) on
-**2026-12-30**, so **M1a is unblocked and next**. Each future milestone is
-an independently testable code slice with its own acceptance bar.
+**2026-12-30**, so **M1a ran and completed (2026-12-30)**: the backend
+slice is implemented, tested and live-smoke-verified; M1b is next. Each
+future milestone is an independently testable code slice with its own
+acceptance bar.
 
 ## Decisions
 
