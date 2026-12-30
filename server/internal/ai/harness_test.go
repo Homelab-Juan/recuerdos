@@ -1722,7 +1722,7 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		}
 	}
 
-	// The exact expected set, pinned: 15 reads + 5 proposal-gated writes.
+	// The exact expected set, pinned: 16 reads + 5 proposal-gated writes.
 	got := make([]string, 0, len(byName))
 	for name := range byName {
 		got = append(got, name)
@@ -1730,12 +1730,12 @@ func TestHarnessCatalogDrift(t *testing.T) {
 	sort.Strings(got)
 	want := []string{
 		"annotate_session", "compare_health_periods", "compare_periods",
-		"create_plan", "exercise_progression", "get_health_measurement",
-		"get_workout", "health_period_summary", "health_trend",
-		"list_exercises", "list_health_measurements", "list_plan_versions",
-		"list_plans", "list_preferences", "list_workouts",
-		"preview_plan_publish", "replace_exercise", "set_preference",
-		"update_plan", "weekly_summary",
+		"create_plan", "exercise_progression", "find_similar_exercises",
+		"get_health_measurement", "get_workout", "health_period_summary",
+		"health_trend", "list_exercises", "list_health_measurements",
+		"list_plan_versions", "list_plans", "list_preferences",
+		"list_workouts", "preview_plan_publish", "replace_exercise",
+		"set_preference", "update_plan", "weekly_summary",
 	}
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {

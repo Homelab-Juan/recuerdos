@@ -504,12 +504,14 @@ origin/confidence).
     mid-run. Uncommitted output is never committed; active-run revalidation
     fails closed before model calls, tool calls and final commit.
   - Streaming tool loop: the authorized typed tool catalog is the full
-    training/health read-only catalog (15 tools; owner decision
-    2026-12-30, ADR 0027 D6) PLUS — since M1c — the five proposal-gated
-    training writes (20 tools; drift-pinned against both registries'
-    allowlists): a write call inside a run is captured into the run's
-    proposal, never executed in-run (the model proposes; the person
-    decides). openGym writes stay on the coach ask-path.
+    training/health read-only catalog (16 tools; owner decision
+    2026-12-30, ADR 0027 D6; M2 adds `find_similar_exercises` — the
+    embedded library's deterministic similarity tool, the owner's logged
+    history marking the candidates) PLUS — since M1c — the five
+    proposal-gated training writes (21 tools; drift-pinned against both
+    registries' allowlists): a write call inside a run is captured into
+    the run's proposal, never executed in-run (the model proposes; the
+    person decides). openGym writes stay on the coach ask-path.
   - *Implemented error shapes:* `400 invalid_body`/`missing_idempotency_key`,
     `404 not_found` (hidden≡missing), `409 conversation_busy`/
     `idempotency_key_reuse`/`proposal_stale`/`proposal_resolved`, `422

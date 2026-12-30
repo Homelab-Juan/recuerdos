@@ -404,7 +404,8 @@ func TestPlansAreOwnerScopedAndPublishNeedsUserAuthorization(t *testing.T) {
 	allowed := map[string]bool{
 		"list_workouts": true, "get_workout": true, "compare_periods": true,
 		"exercise_progression": true, "weekly_summary": true, "list_plans": true,
-		"list_exercises": true, "list_plan_versions": true, "list_preferences": true,
+		"list_exercises": true, "find_similar_exercises": true,
+		"list_plan_versions": true, "list_preferences": true,
 		"preview_plan_publish": true,
 	}
 	for _, tool := range tools {

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"recuerdos/internal/opengym"
 )
 
 // Tool is a typed, server-side, principal-scoped operation available to the AI
@@ -258,6 +260,100 @@ func (r *ToolRegistry) allTools(p Principal) []Tool {
 			}),
 		},
 		{
+			Name:        "find_similar_exercises",
+			Description: "Rank the app's exercise library for candidates similar to one named exercise (shared muscles, equipment, body part, category); the owner's logged history marks each candidate. Read-only: no remote write.",
+			Run: bound(func(ctx context.Context, args json.RawMessage) (any, error) {
+				a, err := parseArgs[struct {
+					Exercise  string `json:"exercise"`
+					Equipment string `json:"equipment,omitempty"`
+					BodyPart  string `json:"body_part,omitempty"`
+					Category  string `json:"category,omitempty"`
+					Limit     int    `json:"limit,omitempty"`
+				}](args)
+				if err != nil || strings.TrimSpace(a.Exercise) == "" {
+					return nil, fmt.Errorf("%w: exercise name or id required", ErrValidation)
+				}
+				// The ranking is the embedded library's own (opengym's
+				// deterministic M2 surface); the owner-scoped derivation
+				// is the logged-history mark below.
+				res := opengym.FindSimilarExercises(opengym.SimilarQuery{
+					Reference: a.Exercise, Equipment: a.Equipment,
+					BodyPart: a.BodyPart, Category: a.Category, Limit: a.Limit,
+				})
+				// Bounded like exercise_progression's scan: the owner's
+				// sessions mark the candidates (exercise name → the last
+				// UTC date it was performed). The rows themselves are the
+				// global library — the same for every principal; the marks
+				// are not.
+				lastBy := map[string]string{}
+				all, err := s.ListSessions(ctx, p, 200)
+				if err != nil {
+					return nil, err
+				}
+				for _, row := range all {
+					full, err := s.GetSession(ctx, p, row.ID)
+					if err != nil {
+						continue
+					}
+					date := sessionUTCDate(full.StartTS)
+					if date == "" {
+						continue
+					}
+					for _, ex := range full.Exercises {
+						key := strings.ToLower(strings.TrimSpace(ex.Name))
+						if key == "" {
+							continue
+						}
+						if cur, ok := lastBy[key]; !ok || date > cur {
+							lastBy[key] = date
+						}
+					}
+				}
+				orNil := func(v string) any {
+					if v == "" {
+						return nil
+					}
+					return v
+				}
+				orNilSlice := func(v []string) any {
+					if len(v) == 0 {
+						return nil
+					}
+					return v
+				}
+				candidates := make([]map[string]any, 0, len(res.Candidates))
+				for _, c := range res.Candidates {
+					last := lastBy[strings.ToLower(strings.TrimSpace(c.Name))]
+					candidates = append(candidates, map[string]any{
+						"id": c.ID, "name": c.Name,
+						"body_part":         orNil(c.BodyPart),
+						"target":            orNil(c.Target),
+						"equipment":         orNil(c.Equipment),
+						"machine_group":     orNil(c.MachineGroup),
+						"category":          orNil(c.Category),
+						"primary_muscles":   orNilSlice(c.PrimaryMuscles),
+						"secondary_muscles": orNilSlice(c.SecondaryMuscles),
+						"muscle_groups":     orNilSlice(c.MuscleGroups),
+						"classic":           c.Classic,
+						"logged_by_owner":   last != "",
+						"last_performed":    orNil(last),
+					})
+				}
+				var anchor any
+				if res.AnchorID != "" {
+					anchor = map[string]any{"id": res.AnchorID, "name": res.AnchorName}
+				}
+				meta := r.completeness(ctx, p)
+				meta["truncated"] = len(all) == 200 && meta["session_count"].(int) > len(all)
+				return withMeta(map[string]any{
+					"matched_by": orNil(res.MatchedBy),
+					"anchor":     anchor,
+					"candidates": candidates,
+					"total":      res.Total,
+				}, meta), nil
+			}),
+		},
+		{
 			Name:        "list_plan_versions",
 			Description: "Inspect prior immutable revisions of one owner-scoped training plan.",
 			Run: bound(func(ctx context.Context, args json.RawMessage) (any, error) {
@@ -441,7 +537,8 @@ func (r *ToolRegistry) Tools(p Principal) []Tool {
 	readOnly := map[string]bool{
 		"list_workouts": true, "get_workout": true, "compare_periods": true,
 		"exercise_progression": true, "weekly_summary": true, "list_plans": true,
-		"list_exercises": true, "list_plan_versions": true, "list_preferences": true,
+		"list_exercises": true, "find_similar_exercises": true,
+		"list_plan_versions": true, "list_preferences": true,
 		"preview_plan_publish": true,
 	}
 	all := r.allTools(p)

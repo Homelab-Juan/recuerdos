@@ -88,6 +88,14 @@ func harnessCatalog() []HarnessTool {
 		{Name: "list_exercises", Domain: HarnessDomainTraining,
 			Description: "List exercise names and IDs from the linked account's cloud catalogue for authoring a future plan.",
 			ArgsSchema:  schemaJSON(``, ``)},
+		// M2 (ADR 0027 D6): the embedded library's deterministic similarity
+		// tool — the ranking is opengym's own surface; the owner's logged
+		// history marks the candidates inside the training registry.
+		{Name: "find_similar_exercises", Domain: HarnessDomainTraining,
+			Description: "Rank the app's exercise library for candidates similar to one named exercise (shared muscles, equipment, body part, category); the owner's logged history marks each candidate. Read-only: no remote write.",
+			ArgsSchema: schemaJSON(
+				`"exercise":{"type":"string"},"equipment":{"type":"string"},"body_part":{"type":"string"},"category":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50}`,
+				`"exercise"`)},
 		{Name: "list_plan_versions", Domain: HarnessDomainTraining,
 			Description: "Inspect prior immutable revisions of one owner-scoped training plan.",
 			ArgsSchema:  schemaJSON(`"plan_id":{"type":"string"}`, `"plan_id"`)},
