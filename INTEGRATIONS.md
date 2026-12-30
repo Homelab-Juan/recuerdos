@@ -627,7 +627,7 @@ Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
 
-## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M2 complete)
+## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M3 complete)
 
 This section records integration boundaries for the
 Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
@@ -646,7 +646,13 @@ complete (2026-12-30): the read-only exercise library/similarity —
 deterministic attribute-driven ranking over the embedded Speediance
 catalogue (`find_similar_exercises`, the 21-tool catalog) with
 owner-scoped logged-history marks — exists and is e2e-tested; no new
-remote connection (ADR 0021 unchanged).
+remote connection (ADR 0021 unchanged). M3 is
+complete (2026-12-30): Personal Context memory (ADR 0028) — the memory
+plane (revision chains, live-only FTS5), the run-loop integration
+(bounded injected block behind the egress rule; in-run `memory.search`;
+`capture_memory` through the proposal seam — the catalog now stands at
+23 tools), the deletion table with the asserted Litestream disclosure
+and the M3b review UI — exists and is e2e-tested.
 No dependency install or new external connection exists yet — the harness
 reuses the configured homelab endpoint. All §1
 boundary rules still apply; integrations stay independent and degradable,
@@ -723,7 +729,7 @@ allowlisted integration with its own consent and credentials.
   sit behind these integration seams and the MCP allowlist — never inside a
   skill.
 
-### 14.4 Exercise library/similarity (M2, implementation pending) — ADR 0021 unchanged
+### 14.4 Exercise library/similarity (M2, implemented 2026-12-30) — ADR 0021 unchanged
 
 The exercise library/similarity slice (M2) is **read-only**: read-only
 Speediance library capture through the existing provider boundary, mappings,

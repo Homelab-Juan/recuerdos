@@ -141,10 +141,10 @@ Every data surface handles, at minimum:
 | External source stale / unavailable (M10.2 vocabulary, retained generally; applies when training/health external projections land) | Every externally sourced card/widget shows *source · as-of · state*: **current**, **stale** (labelled with as-of + age, greyed), **unavailable** (last-known shown with as-of, or honest empty if never synced), **partial**. One source down never blocks Home or another domain; cached external data is never presented as current; unknown quantity ≠ 0. States in text, never colour alone |
 | Planned vs actual (M10.2 vocabulary; post-Training-v1) | Planned, fulfilled, skipped, rescheduled, and *unknown* (e.g. unreadable imported detail) are distinct labelled states; planned-not-observed is never shown as 0 or as failure by implication |
 | AI harness run state (Accepted — ADR 0027–0029; M1b–M1c implemented 2026-12-30 — proposal cards live) | Explicit text states: *pending*, *streaming*, *tool running*, *proposal pending*, *cancelled*, *failed*, *invalidated*, *retracted*. No optimistic fake assistant text; no answer claim before run events commit. Retracted streamed output stays visibly retracted and is never presented as final; stale proposals are labelled stale. Cancel is available while active. No offline chat durability claim or queued/offline badge for chat |
-| AI pending memory (Accepted — ADR 0028; not implemented) | AI-inferred memory shows "AI suggested — pending review" plus inferred label and default-private marker; approval/rejection controls create/resolve a revision; user-declared items are asserted (not confidence-scored); conflicts flagged for review; delete memory vs delete conversation are distinct actions naming their consequences, including the exact Litestream backup-retention disclosure |
+| AI pending memory (Accepted — ADR 0028; M3 + M3b implemented 2026-12-30 — review cards live) | AI-inferred memory shows "AI suggested — pending review" plus inferred label and default-private marker; approval/rejection controls create/resolve a revision; user-declared items are asserted (not confidence-scored); conflicts flagged for review; delete memory vs delete conversation are distinct actions naming their consequences, including the exact Litestream backup-retention disclosure |
 | Evidence Coach safety/grounding (Accepted — ADR 0029; not implemented) | Server-owned hard-stop notice is fixed text and replaces routine coaching when it fires (skills/model cannot override); warnings are visibly server-sourced and block write proposals until acknowledged. Citation/source chips show attribution only; "verified" appears **only** if semantic support passed — citation match alone is never labelled verified. Conflicts/expired constraints surface; no diagnosis; publisher content only as short attributed quotation |
 
-### 5.1 Personal AI Harness chat UI (Accepted — ADR 0027–0029; M1b–M1c implemented 2026-12-30)
+### 5.1 Personal AI Harness chat UI (Accepted — ADR 0027–0029; M1b–M1c + M3 implemented 2026-12-30)
 
 - **Entry and navigation.** A mobile-first chat entry opens from a **left
   chat FAB opposite the existing right `+` FAB** (balanced thumb reach; it
@@ -173,7 +173,7 @@ Every data surface handles, at minimum:
   and can surface a real conflict; rejection is terminal. Models never mutate
   directly. `expectedRevision` conflicts use the existing conflict card
   behavior.
-- **Personal Context and pending memory.** Pending AI-inferred items are
+- **Personal Context and pending memory (M3b; implemented 2026-12-30).** Pending AI-inferred items are
   labelled "AI suggested — pending review", with the inferred label and
   default-private marker, and explicit approve/reject controls. Approval
   creates a new *user-declared* revision linked to its source (origin flips
@@ -185,6 +185,12 @@ Every data surface handles, at minimum:
   are distinct destructive confirmations naming their consequences,
   including the exact Litestream backup-retention/restore disclosure. Shared
   visibility is server-derived and labelled; no cross-member placeholder.
+  *Implementation:* the review cards + asserted rows
+  (`web/src/chat/MemoryReviewCard.tsx`) mirror the proposal-card pattern;
+  the two confirmations are distinct Mantine modals whose bodies carry the
+  exact disclosure text (pinned by copy + e2e); another member's shared
+  item renders with the owner's attribution and offers NO actions
+  (owner-only mutation — the recorded M3 default).
 - **Evidence Coach UI.** A server-owned hard-stop notice is fixed text shown
   before/without routine coaching when it fires; no skill or model output can
   remove it. Warnings are visibly server-sourced and require explicit

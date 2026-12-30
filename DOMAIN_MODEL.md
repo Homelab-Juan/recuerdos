@@ -967,14 +967,15 @@ for training-citing insights it also records `derivation_version` and
 the sync snapshot (covered range + snapshot time) so a derivation or
 re-import change invalidates numbers the insight quoted (ADR 0012 D8).
 
-### 5.4 Personal AI Harness records (Accepted — ADR 0027/0028/0029; M0 complete, M1a not implemented)
+### 5.4 Personal AI Harness records (Accepted — ADR 0027/0028/0029; M0 complete, M1a–M3 implemented)
 
 Three **separate persistence planes** (ADR 0027 D2): authoritative domain
 records (§§4–5.3, unchanged); harness transcript/run records (below); and
 Personal Context memory (§5.5). Audit rows stay payload-free (§1.4) and are
-never collapsed into transcripts. No DDL, migration or API shape is
-authorized by these definitions; exact columns are implementation-stage
-under the ADRs.
+never collapsed into transcripts. The definitions authorize the shapes; the
+exact columns landed with the harness migrations — `00018` (transcript/run
+plane), `00019` (proposal plane) and `00020` (memory plane) — under the
+ADRs.
 
 - **`AiConversation { id, household_id, owner_user_id, title?, created_at, updated_at, deleted_at? }`**
   — owner-private, server-derived owner, no shared/household conversation in
@@ -1019,16 +1020,19 @@ under the ADRs.
   quotation/redistribution limits are owner-approved; evidence access is
   only through typed authorized tools (`evidence.search`/`evidence.get`).
   Mechanical citation/provenance checks are distinct from semantic support.
-- **FTS5 index rows (M5)** are derived rows (context/conversation/document
+- **FTS5 index rows (M5 for conversation/document search; the memory FTS
+  index landed with M3)** are derived rows (context/conversation/document
   search), scoped exactly as their source and purged/invalidated with it.
   `modernc.org/sqlite/vec` is unimported; no embedding/vector records exist.
 
-### 5.5 Personal Context memory (Accepted — ADR 0028; M3; non-canonical)
+### 5.5 Personal Context memory (Accepted — ADR 0028; M3 implemented; non-canonical)
 
 **Non-canonical rule:** Personal Context is **user-scoped context, not
 canonical domain data**. It never duplicates or overrides the finance,
 health or training ledgers/measurements (which remain authoritative); items
-reference them and sit beside them. No DDL exists yet (it lands with M3).
+reference them and sit beside them. The DDL landed with M3 (migration
+`00020`: `ai_memory_items` immutable revision chains + `ai_memory_fts` over
+live items only).
 
 `PersonalContextItem` (immutable revisions grouped by `topic_key`, linked
 via `supersedes`/`superseded_by`):
@@ -1333,10 +1337,10 @@ M0 complete, M1a complete):**
 | Health binding / ingestion credential | data subject confirms/controls; system ingest acts under the credential | data subject only (never another member, incl. via administration) |
 | Health metric registry — generic definitions | ingest/derivation process only | all current household members (generic only, no private data) |
 | AiInsight | system on behalf of requester | requester (within cited scope) |
-| AiConversation / messages / run / run events / tool results / context snapshot (Accepted; not implemented) | system on behalf of requester (owner); owner may delete/cancel | requester only (never another member) |
-| AiProposal (Accepted; not implemented) | system creates; requester approves/rejects | requester only |
-| Personal Context memory — private (Accepted; not implemented) | owner (user-declared/review/delete/supersede); system stamps AI-inferred proposals | owner only |
-| Personal Context memory — shared (Accepted; owner open decision) | server-derived shared policy | server-derived shared scope only |
+| AiConversation / messages / run / run events / tool results / context snapshot (Accepted; M1a implemented) | system on behalf of requester (owner); owner may delete/cancel | requester only (never another member) |
+| AiProposal (Accepted; M1c implemented) | system creates; requester approves/rejects | requester only |
+| Personal Context memory — private (Accepted; M3 implemented) | owner (user-declared/review/delete/supersede); system stamps AI-inferred proposals | owner only |
+| Personal Context memory — shared (Accepted; M3 implemented) | owner only mutates/revises/deletes (recorded M3 default — the open decision stays open); visibility server-derived | household members (owner attribution; no cross-member actions) |
 | Evidence KB source/claim metadata (Accepted, M4; not implemented) | operator/curation process (allowlisted evidence tools only) | authorized evidence-tool callers (generic KB, no private data) |
-| Harness hard-stop/audit rows (Accepted; not implemented) | system (payload-free) | no member route without per-principal authorization; operator audit only |
-| FTS5 derived rows (Accepted, M5; not implemented) | derived system, purged with source | same scope as source only (never cross-principal) |
+| Harness hard-stop/audit rows (Accepted; payload-free audit rows implemented; hard stops M4) | system (payload-free) | no member route without per-principal authorization; operator audit only |
+| FTS5 derived rows (Accepted; memory FTS M3 implemented; document search M5) | derived system, purged with source | same scope as source only (never cross-principal) |

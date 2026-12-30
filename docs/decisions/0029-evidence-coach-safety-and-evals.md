@@ -7,7 +7,10 @@
   complete (2026-12-30)** — the backend slice is implemented, tested and
   live-smoke-verified; the chat UI is implemented and e2e-verified;
   write proposals are implemented and e2e-verified; the read-only
-  exercise library/similarity is implemented and e2e-verified
+  exercise library/similarity is implemented and e2e-verified;
+  **M3 complete (2026-12-30)** — Personal Context per ADR 0028 is
+  implemented, tested and e2e-verified (memory plane, run-loop
+  integration, deletion lifecycle, M3b review UI)
 - **Extends:** [ADR 0027 — Personal AI harness runtime](0027-personal-ai-harness-runtime.md)
   (D5 skills boundary; M4 milestone "Skills + Evidence Coach"), [ADR 0028 —
   Personal Context and deletion semantics](0028-personal-context-and-deletion-semantics.md)
@@ -224,7 +227,8 @@ Rules:
 
 1. **Owner approval of this ADR** and the companion documents (0027–0029) —
    **approved (owner 2026-12-30)**; implementation is tracked in ROADMAP
-   Milestone 15 and nothing is implemented yet. The remaining open decisions
+   Milestone 15 — **M0–M3 complete (2026-12-30)**; the Evidence Coach
+   itself (M4) is not implemented yet. The remaining open decisions
    below are unaffected by the approval.
 2. **Hard-stop rule set and localization** — which symptoms/contexts fire, in
    which language, with which fixed notices.

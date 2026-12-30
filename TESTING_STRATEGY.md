@@ -11,7 +11,7 @@
   Playwright auth e2e (3/3, `make auth-e2e`), and
   `make check` / `make cross` / `make litestream-poc`.
 - **Harness/Evidence Coach gates (2026-12-30, ADRs 0027–0029 Accepted —
-  M0 complete; M1a–M2 complete):** ADRs [0027](docs/decisions/0027-personal-ai-harness-runtime.md),
+  M0 complete; M1a–M3 complete):** ADRs [0027](docs/decisions/0027-personal-ai-harness-runtime.md),
   [0028](docs/decisions/0028-personal-context-and-deletion-semantics.md),
   [0029](docs/decisions/0029-evidence-coach-safety-and-evals.md) are
   **Accepted (owner 2026-12-30)**. M0 is complete: evidence is in
@@ -23,9 +23,10 @@
   `server/internal/ai`) and the live-Pyroclast smoke passed
   (2026-12-30: 382 durable events, three tool-call rounds, completed
   run with citations) — the M1a acceptance bar is met. M1b (chat UI),
-  M1c (write proposals) and M2 (exercise library/similarity) gates are
-  implemented (§2.1 status paragraphs); the remaining §2.1–§2.2 gates
-  (deletion/supersession/active-run, MCP protocol, local-model evals)
+  M1c (write proposals), M2 (exercise library/similarity) and M3
+  (Personal Context memory + deletion/supersession + the M3b review
+  UI) gates are implemented (§2.1 status paragraphs); the remaining
+  §2.1–§2.2 gates (MCP protocol, local-model evals)
   are future acceptance bars; none is claimed implemented or run.
 - **M8 hardening coverage (implemented):** `finance/transfer_projection_test.go`
   (four transfer combinations at service + raw-HTTP level, viewer-aware
@@ -100,7 +101,7 @@
 | Device tests | Real iOS Safari/Home Screen PWA (OPFS, SW, outbox, eviction) | **Milestone 3 gate** — manual checklist, recorded evidence |
 | Build tests | CGO-free linux/amd64 + linux/arm64 builds (CI); arm64 *runtime* on target-class hardware when available | Every release candidate |
 | Backup/restore tests | Litestream file-replica demonstrator → in-cluster drill (verify, integrity, smoke) | Ops milestone + every migration-bearing release |
-| Harness tests (Accepted; M0 complete, M1a–M2 complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites (implemented); M1c proposal suites (implemented); M2 similarity suites (implemented); deletion/supersession/active-run; MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 (M1a–M2 complete, M3 next) |
+| Harness tests (Accepted; M0 complete, M1a–M3 complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites (implemented); M1c proposal suites (implemented); M2 similarity suites (implemented); M3 memory/deletion/active-run suites + the M3b review-UI helpers/e2e (implemented); MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 (M1a–M3 complete, M4 next) |
 | Local-model eval harness (Accepted; not implemented, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates | Evidence Coach enablement (M4) |
 
 ## 2. Mandatory acceptance tests (by invariant)
@@ -196,7 +197,7 @@ the milestone that introduces the capability.
     pending the openScale client milestone and block real-device
     ingestion, not the mock-client backend.
 
-### 2.1 Personal AI Harness gates (ADR 0027/0028, Accepted — M0 complete, M1a–M2 complete)
+### 2.1 Personal AI Harness gates (ADR 0027/0028, Accepted — M0 complete, M1a–M3 complete)
 
 All gates are **release blockers for the slice that introduces them** and
 require two-principal authorization tests plus payload-free audit/log
@@ -352,6 +353,68 @@ assertions (SECURITY §8/§10.8–11).
   is a new run. Litestream: test/record that live deletion is immediate;
   restore within retention may resurrect deleted data; exact disclosure text
   asserted wherever deletion is offered; physical-purge policy remains open.
+  *Status (2026-12-30, complete):* the memory plane is implemented
+  (migration `00020`: `ai_memory_items` revision chains + `ai_memory_fts`
+  over live items only; `memory.go`/`memory_decisions.go`) and every
+  gate item above has a test. Two-principal suites:
+  `TestMemory*` (`memory_test.go` — CRUD/review/delete, the SQL
+  prefilter (`memoryPrefilter`) running BEFORE the FTS ranking/limit,
+  hidden≡missing on every read/mutation path, the live-only FTS
+  invariant, the two-principal search isolation) and the run-loop suite
+  `TestHarnessMemory*` (`harness_memory_test.go` — injected-block
+  injection/placement/egress/deterministic order, in-run `memory.search`,
+  the capture proposal flow + replay, revalidation deleted/superseded/
+  expired with retracted tokens, the no-auto-memory negative, the args
+  parser + block-label units). Pending/rejected/superseded/expired/
+  conflicting/deleted items are excluded from BOTH injection and
+  search; origin/provenance/confidence/visibility are server-stamped
+  (the model never supplies them — visibility is not even offered in
+  the tool schema); inferred items default private + pending; approval
+  creates the NEW `user_declared` live revision (origin flips via a new
+  revision only — the pending row supersedes with its text purged;
+  confidence is never inherited); secrets/full payloads are rejected at
+  the validation boundary. Egress: the ALWAYS-INJECTED block is gated
+  by provider class (local classes — homelab-llm/deterministic — get
+  it; external/unknown classes get NOTHING, fail closed until U-20's
+  labelled consent exists); `memory.search` runs for every class (the
+  model's explicit selection — §1.8); no MCP/third-party/RAG consumer
+  exists yet — the block and the search are the only memory paths into
+  the model. The deletion table is tested separately: **memory
+  deletion** (`TestMemoryDeleteMarkerAndPurge` — the topic's
+  live/pending chain → deleted markers with text/FTS purged,
+  dependency-linked proposals staled, the conversation untouched);
+  **conversation deletion** (`TestDeleteConversationLifecycle` —
+  transcript/run-event/tool-result payload purges with the event ORDER
+  surviving for SSE replay, sole-origin pending proposals discarded,
+  resolved records stay, the confirmed memory survives with its message
+  provenance detached, the payload-free audit survives; `ai_insights`
+  carries no conversation link — the row's summaries scope is
+  documentation-only in M3); **edit/supersession** (`TestMemoryRevise*`
+  — immutable new revision, the old one immediately excluded, the purge
+  branch). Derived data: FTS rows purge with the deletion; context
+  snapshots carry ordered refs + hashes (never text — §4) and
+  revalidate per ref kind (deleted/superseded/expired reasons, fail
+  closed, no silent revision switch); pending proposals stale on
+  retraction (M1c); the unlinked-paraphrase limitation is documented in
+  ADR 0028 §4, not overclaimed. Active-run §5: revalidation at all
+  three points with explicit reasons, streamed tokens retracted, stale
+  proposals, retry = a new run (the M1a suites extended by the memory
+  refs). HTTP: the memory routes + conversation deletion
+  (`memory_http_test.go` — two-principal isolation, hidden≡missing on
+  mutations, the idempotency-key requirement, the error taxonomy,
+  superseded revisions excluded immediately); `openapi.yaml` pins the
+  wire shapes + the EXACT Litestream disclosure in both DELETE
+  descriptions (`TestOpenAPIMemoryDisclosure` — the served document,
+  the Go const and the UI copy are pinned against one another). UI:
+  the M3b review surface (`web/src/chat/MemoryReviewCard.tsx`; the pure
+  helpers + the wire→client mapping unit-tested — `memory.test.ts`,
+  vitest 216 files / 3656 tests) and the hermetic stub-provider e2e's
+  M3 spec pins capture → review card → approve → asserted → conflict
+  surfaced → BOTH distinct destructive confirmations carrying the
+  disclosure → the memory surviving the conversation deletion (4/4
+  green). Not claimed: a revise UI (the endpoint + wire shape exist;
+  the editing surface rides a later slice) and any physical-purge
+  behaviour (open decision).
 - **M5 — FTS5 search (ADR 0028).** Principal-scoped SQL prefilter before
   ranking/limit on conversation/document/context search; deleted/superseded/
   expired/unauthorized excluded; two-principal differential/hidden≡missing;

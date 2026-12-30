@@ -7,7 +7,11 @@
   complete (2026-12-30)** — the backend slice is implemented, tested and
   live-smoke-verified; the chat UI is implemented and e2e-verified;
   write proposals are implemented and e2e-verified; the read-only
-  exercise library/similarity is implemented and e2e-verified
+  exercise library/similarity is implemented and e2e-verified;
+  **M3 complete (2026-12-30)** — Personal Context is implemented, tested
+  and e2e-verified (memory plane, run-loop integration, deletion
+  lifecycle, M3b review UI); the open decisions below are recorded as
+  documented defaults and stay open
 - **Related:** [DATA_GOVERNANCE.md](../../DATA_GOVERNANCE.md),
   [SECURITY_AND_PRIVACY.md](../../SECURITY_AND_PRIVACY.md),
   [DOMAIN_MODEL.md](../../DOMAIN_MODEL.md),
@@ -39,8 +43,11 @@ This ADR decides what Personal Context is, where it persists, exactly what
 deletion/edit/supersession means for each copy kind, what the Litestream
 guarantee honestly promises, and what an active run owes when its refs change
 mid-flight. It is **Accepted (owner 2026-12-30)**: implementation is tracked
-in ROADMAP Milestone 15 and nothing is implemented yet — no code, schema or
-deployment exists today.
+in ROADMAP Milestone 15. **M3 implemented (2026-12-30)** — the memory
+plane (migration `00020`), the run-loop integration, the deletion
+lifecycle and the M3b review UI exist, are tested and e2e-verified; the
+open decisions below remain open (documented defaults, not owner
+approvals).
 
 ## Decisions
 
@@ -216,6 +223,58 @@ Stated exactly, because backups are the honest weak point (DATA_GOVERNANCE
 - Whether **any memory may be copied into later conversation context**
   (the snapshot-ref-only rule of §4 may already forbid free reuse).
 - **Approval of this ADR** and the companion documents — **approved
-  (owner 2026-12-30)**; implementation is tracked in ROADMAP Milestone 15
-  and nothing is implemented yet. The remaining open decisions above are
-  unaffected by the approval.
+  (owner 2026-12-30)**; implementation is tracked in ROADMAP Milestone 15.
+  **M3 implemented (2026-12-30)** the memory plane, run-loop
+  integration, deletion lifecycle and review UI; the remaining open
+  decisions above are unaffected by the approval and by the defaults
+  below.
+
+### M3 documented defaults (2026-12-30 — implementation decisions, NOT owner approvals; the open list above stays open)
+
+M3 resolved each open question with a minimal, honestly-disclosed
+default so the milestone could ship as a vertical slice. Each is recorded
+here; an owner confirmation may later promote or reverse any of them:
+
+1. **Shared memory edit/delete rights** → **owner-only mutation**:
+   household members SEE shared items (with owner attribution) but only
+   the owner mutates, revises or deletes them. The open question stays
+   open; the UI offers no cross-member actions.
+2. **Superseded-history visibility** → the **purge branch** of §3's
+   edit/supersession row: the old revision's text is purged immediately
+   and excluded from injection/retrieval (the marker + supersession
+   links remain). The history-visibility branch stays open.
+3. **Retention windows + physical-purge policy** → **deferred** (§6):
+   no retention clocks, no vacuum/secure-delete cadence yet; the EXACT
+   Litestream disclosure ("removed from live state immediately; remains
+   in backup history until retention expires and may reappear after
+   restore within that window.") is asserted wherever deletion is
+   offered (openapi, UI copy, e2e).
+4. **Confidence representation** → **provisional discrete ordinal
+   labels** (`low | medium | high`) on **inferred items only**;
+   user-declared items are asserted and never confidence-scored; the AI
+   cannot raise confidence; approval never inherits the inferred
+   confidence into the new `user_declared` revision. The shape is
+   provisional until the owner confirms rendering/exports.
+5. **Memory copied into later conversation context** → **moot**: §4
+   already pins snapshots to ordered refs + hashes, never text, so no
+   free reuse exists to decide; the rule stands as written.
+6. **"pinned" items (§1.7)** → **minimal honest reading**: the
+   injected block is the active/valid set (bounded, deterministic
+   order); there is **no pin flag** in the schema. A future pin control
+   would be an additive revision-field decision, not an M3 gap.
+7. **Memory producer surface** → recorded as the implementation's
+   decision under pinned invariants: models never mutate memory
+   directly; an AI-captured item lands **pending `ai_inferred`** through
+   the `capture_memory` proposal seam; approval creates a NEW
+   `user_declared` live revision linked to the inferred source (origin
+   flips via a new revision only); the pending queue IS the §1.9
+   approval surface (the memory list itself); user-declared items may
+   also exist from the direct `POST /ai/memory` path.
+8. **Retrieval bounds** → the injected block is bounded by the curated
+   constant **`MemoryBlockLimit` = 10** in **deterministic order**
+   (`user_declared` first, `recorded_at` DESC, `id` ASC); the block
+   rides as a system-role message before the transcript, behind the
+   egress rule (local provider classes get it; external/unknown classes
+   get nothing — fail closed until U-20's labelled consent);
+   `memory.search` runs for every provider class (the model's explicit
+   selection).

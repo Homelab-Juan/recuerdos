@@ -10,9 +10,10 @@
   including explicit create-only plan publishing. No app invalidation
   stream (§4.1), budgets, splits/tags, attachments or export endpoint
   exists yet. **The Personal AI Harness conversation/run/cancel routes,
-  the run-event stream in §4 and the M1c proposal routes in §3.7 are
-  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M2 complete);
-  memory, skills and MCP administration remain *Accepted but not
+  the run-event stream in §4, the M1c proposal routes and the M3 memory
+  routes + conversation deletion in §3.7 are
+  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M3 complete);
+  skills and MCP administration remain *Accepted but not
   implemented*.**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
@@ -450,13 +451,14 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool *Implemented*; memory/skills/MCP proposed)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion *Implemented*; skills/MCP proposed)
 
-**Status: the M1a conversations/messages/runs routes, the run-event SSE and
-the M1c proposal routes exist (`server/internal/ai/harness_http.go`; exact
-schemas in the embedded OpenAPI as `AiConversation`/`AiMessage`/`AiRun`/
-`AiRunEvent`/`AiProposal` + request bodies). Memory, skills and MCP
-administration remain design commitments, not implemented endpoints.**
+**Status: the M1a conversations/messages/runs routes, the run-event SSE,
+the M1c proposal routes AND the M3 memory routes + the conversation
+deletion exist (`server/internal/ai/harness_http.go`; exact schemas in
+the embedded OpenAPI as `AiConversation`/`AiMessage`/`AiRun`/`AiRunEvent`/
+`AiProposal`/`AiMemory` + request bodies). Skills and MCP administration
+remain design commitments, not implemented endpoints.**
 Shapes follow §1 conventions
 (principal-derived scope, idempotency on mutations, optimistic
 `expectedRevision`, hidden≡missing, no caller-supplied owner/visibility/
@@ -474,10 +476,17 @@ origin/confidence).
     transcript in seq order; assistant turns carry tool+label citations
     (labels only) and invalidation stamps. Another principal's
     conversation → `404`.
-  - `DELETE /ai/conversations/{id}` — proposed M3 lifecycle: purges
-    messages/run-event payloads/tool-result payloads/conversation-derived
-    summaries per DATA_GOVERNANCE §5/ADR 0028 §3; payload-free audit
-    metadata survives; confirmed memory survives with provenance detached.
+  - `DELETE /ai/conversations/{id}` — *Implemented (M3 lifecycle):*
+    owner-only (Origin + CSRF, NO Idempotency-Key — the
+    createConversation precedent); the tombstone + the DATA_GOVERNANCE
+    §5/ADR 0028 §3 purges: transcript content (redacted markers
+    remain), run-event + tool-result payloads (the durable event ORDER
+    survives for SSE replay/dedup), sole-origin PENDING proposals
+    discarded (resolved/stale records stay); the payload-free audit
+    survives; the confirmed memory survives with its message
+    provenance detached. Conversation-derived summaries: `ai_insights`
+    carries no conversation link — documentation-only in M3. The exact
+    Litestream disclosure applies (openapi + UI confirmations).
   - `POST /ai/conversations/{id}/runs` — *Implemented:* start a run from
     a user message; `Idempotency-Key` required (`400
     missing_idempotency_key`); same key + same content replays the
@@ -507,9 +516,13 @@ origin/confidence).
     training/health read-only catalog (16 tools; owner decision
     2026-12-30, ADR 0027 D6; M2 adds `find_similar_exercises` — the
     embedded library's deterministic similarity tool, the owner's logged
-    history marking the candidates) PLUS — since M1c — the five
-    proposal-gated training writes (21 tools; drift-pinned against both
-    registries' allowlists): a write call inside a run is captured into
+    history marking the candidates), PLUS — since M1c — the five
+    proposal-gated training writes, PLUS — since M3 — the memory
+    plane's two tools (`memory.search` read + `capture_memory`
+    proposal-gated write): 23 tools (17 reads + 6 writes),
+    drift-pinned against both registries' allowlists AND the harness's
+    own memory allowlists (`capture_memory` must never leak into the
+    training registry): a write call inside a run is captured into
     the run's proposal, never executed in-run (the model proposes; the
     person decides). openGym writes stay on the coach ask-path.
   - *Implemented error shapes:* `400 invalid_body`/`missing_idempotency_key`,
@@ -549,31 +562,66 @@ origin/confidence).
     retracted run marks its pending proposals `stale` (never silently
     discarded; retry starts a new run) — resolving a stale proposal is
     `409 proposal_stale`, a resolved one `409 proposal_resolved`.
-- **Personal Context memory (ADR 0028; M3):**
-  - `GET /ai/memory` — owner/shared-visibility-scoped list (active, pending
-    review, superseded-history only if owner permitted); no cross-principal
-    items.
-  - `POST /ai/memory` — create a `user_declared` item; server stamps owner,
-    origin, provenance, visibility, timestamps; caller-supplied
-    `origin`/`visibility`/`confidence` rejected or overwritten server-side
-    (implementation must choose *reject* and document it).
-  - `GET /ai/memory/{id}` — detail with revision/validity/provenance.
-  - `PATCH /ai/memory/{id}` — `expectedRevision`; immutable-revision edit
-    creates a new revision linked by `supersedes`/`superseded_by`; never
-    mutates history in place.
-  - `DELETE /ai/memory/{id}` — deletes item, all revisions/text and FTS rows
-    (non-content marker remains); **does not delete the conversation**;
-    derived summaries/pending proposals/snapshots invalidated; exact
-    Litestream disclosure applies.
-  - `POST /ai/memory/search` — typed search; authorization + **SQL prefilter
-    before ranking/limit**; excludes pending/rejected/superseded/expired/
-    conflicting/deleted; never accepts principal/owner/visibility from the
-    caller or model; excludes secrets/full financial/health payloads; audit
-    payload-free.
-  - `GET /ai/memory/proposals` and `POST /ai/memory/proposals/{id}/approve`
-    | `/reject` — review queue for AI-inferred items; approval creates a new
-    `user_declared` revision linked to the inferred source; origin never
-    flips in place.
+- **Personal Context memory (ADR 0028; M3 — *Implemented*):**
+  - `GET /ai/memory` — *Implemented:* the reviewable memory: the
+    principal's own pending/live items plus other members' SHARED live
+    items (attribution — `owner_name`, never private metadata); `limit`
+    clamps 1..200 (default 50 — a malformed limit falls back to the
+    default, never a 400). The server order is the contract (pending
+    first, `recorded_at` DESC, `id` ASC); superseded/rejected/deleted
+    and out-of-window items leave normal reads (hidden≡missing).
+  - `POST /ai/memory` — *Implemented:* the direct user-declared path —
+    the item lands LIVE + asserted, private unless declared shared;
+    Origin + CSRF, NO Idempotency-Key (the createConversation
+    precedent). The server stamps origin/status/visibility-derived
+    fields, provenance and timestamps; unknown fields are REJECTED
+    (DisallowUnknownFields — the proposal's "choose reject and
+    document it": origin/status/provenance are not caller-supplied);
+    `visibility`/`confidence` ARE the direct path's declarations
+    (confidence is the inferred-path vocabulary; the AI never supplies
+    it on this path).
+  - `GET /ai/memory/{id}` — *Implemented:* detail with
+    revision/validity/provenance; superseded/deleted → `404`
+    (hidden≡missing); a shared item reads for any household member
+    with the owner's attribution.
+  - `POST /ai/memory/{id}/revise` — *Implemented:* the owner's edit
+    (Origin + CSRF + Idempotency-Key): an IMMUTABLE new revision
+    linked by `supersedes`/`superseded_by`; the old one is immediately
+    excluded (its text purges — the deletion table's supersession
+    branch; no silent last-write-wins). The proposal's
+    `PATCH /ai/memory/{id}` + `expectedRevision` became this route:
+    the revision is internal (never a caller-supplied expected value)
+    and the key is the idempotency contract (AGENTS §7). Visibility
+    carries over server-stamped; origin/confidence are not
+    caller-supplied.
+  - `DELETE /ai/memory/{id}` — *Implemented:* the deletion table's
+    memory row (Origin + CSRF + Idempotency-Key): the topic's
+    live/pending chain → deleted markers with text/FTS purged
+    (superseded predecessors keep their superseded state);
+    dependency-linked proposals staled; **the conversation is NOT
+    deleted**; the exact Litestream disclosure applies (openapi + UI).
+  - `POST /ai/memory/{id}/approve` | `/reject` — *Implemented:* the
+    §1.9 review queue IS the memory list itself (pending items — no
+    separate proposals route); approval creates a NEW `user_declared`
+    LIVE revision linked to the inferred source (origin flips via a
+    new revision only; the pending row supersedes with its text
+    purged; confidence never inherited); rejection is terminal (over
+    pending or live — a conflict resolves by rejecting one row;
+    nothing is silently overwritten). Both carry Origin + CSRF +
+    Idempotency-Key.
+  - `memory.search` — *Implemented as a TOOL, not an HTTP route
+    (recorded deviation):* the typed search runs inside a run for
+    every provider class (the model's explicit selection — ADR 0028
+    §1.8): the SQL prefilter runs BEFORE the FTS ranking/limit;
+    pending/rejected/superseded/expired/conflicting/deleted never
+    surface; principal/owner/visibility are never caller- or
+    model-supplied; matches carry shared attribution; the audit is
+    payload-free (`ai.memory.search`). Result shape:
+    `{data:{matches,total}, completeness:{truncated}}`.
+  - Deviations from the proposal shape, recorded: the review queue is
+    the list itself (no `/ai/memory/proposals`); search is the in-run
+    tool (no `POST /ai/memory/search` HTTP route); revise is a keyed
+    POST route (no PATCH/expectedRevision).
 - **Skills/MCP administration (ADR 0027 D4/D5; M4/M6, operator-owned):**
   - `GET /ai/skills` — authenticated list of installed `agentskills.io`
     advisory skill metadata (no scripts; permission metadata advisory only;

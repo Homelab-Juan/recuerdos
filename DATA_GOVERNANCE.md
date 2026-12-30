@@ -124,12 +124,13 @@ and of exports. Records without provenance do not exist in v1.
   **Context snapshots** store ordered refs + hashes, never memory text, are
   short-lived and cannot replay into a later run. Run transcripts are
   separate from audit rows and never collapsed into them.
-- **Personal Context memory (ADR 0028, Accepted — not implemented):** active items and their
+- **Personal Context memory (ADR 0028, Accepted — M3 implemented):** active items and their
   revisions are retained until deleted, superseded or expired (`valid_until`);
   AI-inferred proposals stay pending until reviewed or rejected. Deletion
   leaves only a non-content propagation marker; FTS rows are derived and
   removed with the item. Superseded revision history is retained only if the
-  owner permits history visibility, otherwise purged (open decision).
+  owner permits history visibility, otherwise purged (open decision —
+  M3 implements the purge branch as a recorded default).
 - **Backups:** retention/rotation per DEPLOYMENT_AND_OPERATIONS (proposed
   daily × 14 + weekly × 8 *starting point*, U-25) on separate storage;
   expired backups are deleted from the replica backend, not merely
@@ -279,7 +280,7 @@ and of exports. Records without provenance do not exist in v1.
   requesting user (not the household owner) holds consent over their
   private scope. Both members' consent is required to egress shared
   scope.
-- **Personal Context memory (ADR 0028, Accepted — not implemented):** local/homelab use is
+- **Personal Context memory (ADR 0028, Accepted — M3 implemented):** local/homelab use is
   scoped to the authenticated principal; external egress receives memory only
   with **explicit scope labels and consented items**. MCP/third-party tools
   and RAG **never receive memory** unless explicitly selected/permitted, and
@@ -348,7 +349,7 @@ and of exports. Records without provenance do not exist in v1.
 - AI-estimated health values (if ever offered) are flagged estimates,
   excluded from trend computations unless the user explicitly accepts
   them as measurements (then provenance records the acceptance).
-- **AI-proposed Personal Context (ADR 0028, Accepted — not implemented):** origin
+- **AI-proposed Personal Context (ADR 0028, Accepted — M3 implemented):** origin
   `ai_inferred`, immutable and server-stamped; confidence applies only to
   inferred items (AI cannot raise it); provenance records source refs and
   originating run/message/tool/evidence; default visibility `private`;
@@ -436,7 +437,7 @@ None of these block authoring the finance core; each blocks its own
 feature.
 
 **Harness/Personal Context governance decisions (ADR 0027–0029, Accepted —
-owner 2026-12-30; M0 complete, M1a complete):** the ADR approval itself is
+owner 2026-12-30; M0 complete, M1a–M3 complete):** the ADR approval itself is
 closed (owner 2026-12-30); the remaining decisions stay open — retention for
 run/tool excerpts, context snapshots and payload-free audit rows; superseded
 memory history visibility; shared-memory edit/delete rights; inferred default
@@ -448,4 +449,12 @@ cadence); MCP allowlist/credential storage and future stdio/OAuth/server
 exposure; Evidence Coach hard-stop/warning rule sets and localization,
 semantic-verifier choice, owner-approved local-model eval thresholds, KB
 curation/licensing and quotation/redistribution limits; whether any web
-evidence ever lands (initially none).
+evidence ever lands (initially none). M3 records a **documented default**
+for each open question it had to answer to ship (owner-only mutation of
+shared items; the supersession purge branch; deferred retention/physical
+purge with the exact Litestream disclosure asserted; provisional discrete
+confidence labels on inferred items; snapshot refs-only making free reuse
+moot; no pin flag; the capture/approval producer surface; the bounded
+10-item deterministic injected block — see ADR 0028 "M3 documented
+defaults"); the open list stays open and an owner confirmation may reverse
+any of them.

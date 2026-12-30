@@ -65,8 +65,8 @@
   (Personal Context, memory persistence and deletion semantics) and
   [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
   (Evidence Coach grounding, safety and local-model evaluations) —
-  **Accepted (owner 2026-12-30; Milestone 15 — M0 complete, M1a not
-  started)**.
+  **Accepted (owner 2026-12-30; Milestone 15 — M0 complete, M1a–M3
+  complete)**.
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;
   U-54 is resolved by ADR 0020's acceptance.
@@ -281,12 +281,22 @@ The model receives three kinds of input, all built server-side:
    principal, owner, household or visibility is accepted from the model.
    Personal Context never duplicates or overrides finance/health/training
    ledgers, and AI-proposed items stay pending user review.
+   *Implemented (M3):* the block is bounded by the curated constant
+   `MemoryBlockLimit` (10) in deterministic order (user_declared first,
+   `recorded_at` DESC, `id` ASC) and rides as a system-role message
+   BEFORE the transcript, behind the egress rule (local provider classes
+   get it; external/unknown classes get nothing — fail closed until
+   U-20); `memory.search` runs in-run for every class (the model's
+   explicit selection); captures ride the `capture_memory` proposal seam
+   (pending `ai_inferred`; approval creates the asserted `user_declared`
+   revision); snapshots carry ordered refs + hashes, never text
+   (§4/ADR 0028).
 
 Tools are read-only in v1. Any future write-capable tool (e.g. "draft a
 transaction") must produce a **proposal** the user confirms through the
 normal offline-mutation path — models never mutate directly.
 
-### 5.1 Personal AI Harness runtime, MCP and skills (Accepted — ADRs 0027–0029; implementation pending M15)
+### 5.1 Personal AI Harness runtime, MCP and skills (Accepted — ADRs 0027–0029; M1a–M3 implemented, M4–M7 pending)
 
 - **Embedded runtime.** The harness lives in `server/internal/ai` behind
   the existing session/CSRF/Origin seam. No new service, broker, agent
@@ -380,7 +390,7 @@ Attachments/vision and bank-statement parsing are future features requiring
 their own consent and accuracy gates.
 
 **Harness sequence (Accepted — ADR 0027, owner 2026-12-30; M0 complete,
-M1a–M2 complete):** M0 Pyroclast
+M1a–M3 complete):** M0 Pyroclast
 configuration/measurement + FTS5 verification (complete; results in
 [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a reduced backend-only
 read-only slice (one conversation/run path, all existing read-only
@@ -390,7 +400,10 @@ scheduler, memory/search, skills, MCP, write tools, chat UI or exercise
 similarity); M1b mobile-first chat/streaming UI (complete); M1c write
 proposals and approval reusing the existing proposal seam (complete); M2
 exercise library/similarity (complete — deterministic attribute-driven
-ranking, no remote Speediance mutations); M3 Personal Context; M4 skills + Evidence
+ranking, no remote Speediance mutations); M3 Personal Context
+(complete — the memory plane with revision chains + live-only FTS5,
+the run-loop block/search/capture integration, the deletion table with
+the asserted Litestream disclosure and the M3b review UI); M4 skills + Evidence
 Coach; M5 FTS5 search; M6 MCP client; M7 delegation/background review.
 Each future milestone is an independently testable slice; this document
 authorizes none of them.

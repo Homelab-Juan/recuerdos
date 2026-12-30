@@ -21,7 +21,13 @@
   proposals through the ADR 0026 S5b seam are implemented, tested and
   e2e-verified; **M2 is complete (2026-12-30)** — the read-only
   exercise library/similarity is implemented, tested and e2e-verified
-  (no remote Speediance mutations). Its milestone sequence (§7.1) replaces
+  (no remote Speediance mutations); **M3 is complete (2026-12-30)** —
+  Personal Context memory (ADR 0028) is implemented, tested and
+  e2e-verified: the memory plane (migration `00020`, revision chains,
+  live-only FTS5), the run-loop integration (bounded injected block
+  behind the egress rule, in-run `memory.search`, `capture_memory`
+  through the proposal seam), the deletion table (asserted Litestream
+  disclosure) and the M3b review UI. Its milestone sequence (§7.1) replaces
   the §7 table for all future work; §7 remains as the historical record.
 - **Baseline verified on branch `2.0` @ `b67bce98` (historical):** Finance and Health domains are
   implemented (44 finance + 14 health registered HTTP routes; migrations `00001`–`00011`);
@@ -291,7 +297,7 @@ unapproved and `modernc.org/sqlite/vec` stays unimported.
   claims are a defect", `AI_ARCHITECTURE.md` §1.5).
 - Provider down / timeout / rate-limit / refusal degrades to deterministic tool results
   and the normal non-AI app; the UI never claims a fact the server did not compute.
-- **Personal Context (ADR 0028, Accepted — not implemented):** user-scoped non-canonical memory
+- **Personal Context (ADR 0028, Accepted — M3 implemented 2026-12-30):** user-scoped non-canonical memory
   is a third context source (bounded deterministic block of active/valid items
   plus typed `memory.search` with SQL prefilter before ranking/limit). It
   never overrides domain ledgers; origin, provenance, confidence (inferred
@@ -563,7 +569,7 @@ Open items are owner/device-gated (external provider selection, GM2
 publishing checks, U-36 scope choice, the Speediance reconnect for live
 sync).
 
-### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M2 complete)
+### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M3 complete)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
@@ -590,7 +596,7 @@ implemented, tested and e2e-verified.
 | **M1b** | **Complete (2026-12-30).** Mobile-first chat UI and streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/tool/retracted/failed states; no offline chat persistence claims. | No offline chat durability promise. |
 | **M1c** | **Complete (2026-12-30).** Write proposals + approval flow reusing the existing `ai.ToolProposal`/`ai.ToolPlanSink` seam (ADR 0026 S5b); idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. | Models never mutate directly. |
 | **M2** | **Complete (2026-12-30).** Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. | No remote Speediance mutations; ADR 0021 boundary unchanged. Exercise similarity lives here, not M1a. |
-| **M3** | Personal Context per ADR 0028 (structured constraints/habits, provenance, origin, confidence, visibility, validity, supersession/conflicts, SQL-prefiltered retrieval, pending review, deletion semantics). | No canonical ledger duplication/override. |
+| **M3** | **Complete (2026-12-30).** Personal Context per ADR 0028 (structured constraints/habits, provenance, origin, confidence, visibility, validity, supersession/conflicts, SQL-prefiltered retrieval, pending review, deletion semantics). | No canonical ledger duplication/override. |
 | **M4** | Skills + Evidence Coach per ADR 0029 (skills advisory only; deterministic hard stops; separate citation vs semantic support; local-model evals on actual Pyroclast model/quant/shim). | Owner-approved thresholds before enablement; no web evidence initially. |
 | **M5** | FTS5 conversation/document search (initial recall; not vectors). | No embeddings/vector index. |
 | **M6** | MCP client: pin exactly `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0; repo keeps its higher declared version), protocol `2026-07-28`, Streamable HTTP only, operator allowlist/static credentials, tools-only, no stdio/OAuth/expose-server; app SSE vs MCP no-`Last-Event-ID` distinction. | No vector extensions; no reuse of app SSE resume assumptions for MCP. |
@@ -755,7 +761,7 @@ makes openGym the house training plane.
    marks ADR 0015 "implementation in progress"; `ARCHITECTURE.md` status note is M4-era.
    Reconcile these in Slice 0 so the AI contract is built on a current OpenAPI baseline.
 
-### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M2 complete)
+### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M3 complete)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md) (embedded harness
 runtime, three persistence planes, M0 Pyroclast measurement, exact MCP
