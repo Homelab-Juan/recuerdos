@@ -61,6 +61,13 @@ const (
 	RunEventCancelled       = "run.cancelled"
 	RunEventRetracted       = "run.retracted"
 	RunEventInterrupted     = "run.interrupted"
+	// The M4 safety plane (ADR 0029 D3): the pre-screen audit marker
+	// (rule ids, never content), one event per fired hard stop (its
+	// FIXED server-owned notice), and the run's warnings (the
+	// acknowledgment gate's input).
+	RunEventPrescreen = "run.prescreen"
+	RunEventHardStop  = "run.hard_stop"
+	RunEventWarnings  = "run.warnings"
 )
 
 // harnessRunStartOperation is the ai_idempotency operation for run
@@ -190,8 +197,15 @@ type AiRun struct {
 	FailureClass   string     `json:"failure_class,omitempty"`
 	FailureDetail  string     `json:"failure_detail,omitempty"`
 	LastSeq        int        `json:"last_seq"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	// The M4 safety plane (ADR 0029 D3): the run's fired hard stops
+	// (fixed server-owned notices) and warnings, and the person's
+	// warning acknowledgment timestamp (''/absent = unacked — the
+	// write-proposal gate reads it).
+	HardStops              []AiRunHardStop `json:"hard_stops,omitempty"`
+	Warnings               []AiRunWarning  `json:"warnings,omitempty"`
+	WarningsAcknowledgedAt string          `json:"warnings_acknowledged_at,omitempty"`
+	CreatedAt              time.Time       `json:"created_at"`
+	UpdatedAt              time.Time       `json:"updated_at"`
 }
 
 // IsTerminalRunStatus reports whether a run can no longer change.
@@ -872,17 +886,22 @@ func (s *HarnessStore) getRunTx(ctx context.Context, ex executor, p training.Pri
 	var run AiRun
 	var started, finished, cancelAt sql.NullString
 	var created, updated string
+	var hardStopJSON, warningsJSON string
 	err := ex.QueryRowContext(ctx, `
 		SELECT id, conversation_id, user_message_id, status, provider_class, model_id,
 			idem_key, started_at, finished_at, cancel_requested_at,
-			failure_class, failure_detail, last_seq, created_at, updated_at
+			failure_class, failure_detail, last_seq,
+			hard_stop_json, warnings_json, warnings_acknowledged_at,
+			created_at, updated_at
 		FROM ai_runs
 		WHERE id=? AND household_id=? AND owner_user_id=?`,
 		id, p.HouseholdID, p.UserID).Scan(
 		&run.ID, &run.ConversationID, &run.UserMessageID, &run.Status,
 		&run.ProviderClass, &run.ModelID, &run.IdempotencyKey,
 		&started, &finished, &cancelAt,
-		&run.FailureClass, &run.FailureDetail, &run.LastSeq, &created, &updated)
+		&run.FailureClass, &run.FailureDetail, &run.LastSeq,
+		&hardStopJSON, &warningsJSON, &run.WarningsAcknowledgedAt,
+		&created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AiRun{}, ErrRunNotFound
 	}
@@ -898,6 +917,14 @@ func (s *HarnessStore) getRunTx(ctx context.Context, ex executor, p training.Pri
 	if finished.Valid && strings.TrimSpace(finished.String) != "" {
 		t := parseTime(finished.String)
 		run.FinishedAt = &t
+	}
+	// The pre-screen findings: drifted JSON degrades to no findings
+	// (the columns are written by SetRunPrescreen — always valid).
+	if strings.TrimSpace(hardStopJSON) != "" {
+		_ = json.Unmarshal([]byte(hardStopJSON), &run.HardStops)
+	}
+	if strings.TrimSpace(warningsJSON) != "" {
+		_ = json.Unmarshal([]byte(warningsJSON), &run.Warnings)
 	}
 	return run, nil
 }
@@ -1257,8 +1284,11 @@ func (s *HarnessStore) StartToolCall(ctx context.Context, p training.Principal, 
 // with its result document (the {data, completeness} envelope or the
 // error shape) — never a second start.
 func (s *HarnessStore) FinishToolCall(ctx context.Context, p training.Principal, runID string, seq int, status string, result json.RawMessage, now time.Time) error {
-	if status != "ok" && status != "failed" && status != "cancelled" {
-		return fmt.Errorf("%w: tool call status must be ok/failed/cancelled", ErrValidation)
+	// "blocked" is the M4 write gate's verdict (ADR 0029 D3): the call
+	// completed — it was gated, not failed (the result carries the
+	// reason).
+	if status != "ok" && status != "failed" && status != "cancelled" && status != "blocked" {
+		return fmt.Errorf("%w: tool call status must be ok/failed/cancelled/blocked", ErrValidation)
 	}
 	res, err := s.DB.ExecContext(ctx, `
 		UPDATE ai_tool_calls SET status=?, result=?, updated_at=?

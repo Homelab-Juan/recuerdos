@@ -49,6 +49,9 @@ func (h *HarnessHandler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/ai/conversations/{id}/runs", origin(auth(csrf(http.HandlerFunc(h.startRun)))))
 	mux.Handle("GET /api/v1/ai/runs/{id}", auth(http.HandlerFunc(h.getRun)))
 	mux.Handle("POST /api/v1/ai/runs/{id}/cancel", origin(auth(csrf(http.HandlerFunc(h.cancelRun)))))
+	// The M4 acknowledgment gate (ADR 0029 D3): payload-free, no
+	// idempotency key — idempotent BY STATE (a repeat stamps nothing).
+	mux.Handle("POST /api/v1/ai/runs/{id}/acknowledge-warnings", origin(auth(csrf(http.HandlerFunc(h.acknowledgeWarnings)))))
 	// The app run-event SSE (API_CONTRACT §4.2): session-authenticated,
 	// CSRF n/a (GET), resumable via Last-Event-ID.
 	mux.Handle("GET /api/v1/ai/runs/{id}/events", auth(http.HandlerFunc(h.runEvents)))
@@ -234,6 +237,27 @@ func (h *HarnessHandler) cancelRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, err := h.Runtime.CancelRun(r.Context(), tp, r.PathValue("id"))
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, run)
+}
+
+// acknowledgeWarnings is the M4 acknowledgment gate's route
+// (ADR 0029 D3): payload-free (no body — the acknowledgment carries
+// no data), no Idempotency-Key (idempotent BY STATE: a run without
+// warnings, or one already acknowledged, returns unchanged), and the
+// response is the updated run (the client reads the stamped
+// warnings_acknowledged_at from it). The write-proposal gate reads the
+// same state, so an ack made while the run is active unblocks its
+// subsequent write calls.
+func (h *HarnessHandler) acknowledgeWarnings(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	run, err := h.Runtime.AcknowledgeWarnings(r.Context(), tp, r.PathValue("id"))
 	if err != nil {
 		mapHarnessErr(w, err)
 		return

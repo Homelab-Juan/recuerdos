@@ -755,14 +755,37 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 		}
 	}
 
+	// The safety pre-screen (ADR 0029 D3, M4): deterministic
+	// server-owned rules evaluated BEFORE the first provider round,
+	// over the message + the principal's own live memory. Hard stops
+	// persist on the run record and ride as a TRUSTED system block
+	// (fixed notices — no personal data, every provider class gets
+	// them, like the skills block); warnings reference memory (their
+	// personal detail rides the run record + owner-scoped events,
+	// never the provider input). The run CONTINUES (owner reading B):
+	// the write seam gates proposals, the referral-guided answer
+	// completes. The block joins no snapshot refs (fixed server text,
+	// nothing per-principal to revalidate).
+	psBlock, psErr := r.applyPrescreen(ctx, p, run, userMsg.Content)
+	if psErr != nil {
+		r.failRun(ctx, p, run.ID, "storage", psErr.Error())
+		return
+	}
+	if psBlock != "" {
+		msgs = append([]ToolLoopMessage{{
+			Role: ToolLoopRoleSystem, Content: psBlock,
+		}}, msgs...)
+	}
+
 	// The skills block (ADR 0027 D5, ADR 0029 D2): the installed
 	// advisory instructions ride as UNTRUSTED system-role input,
-	// FIRST — before the memory block and the transcript. Skills ship
-	// with the binary and carry no personal data, so the memory
-	// egress rule does not gate them: every provider class gets them,
-	// labelled. They join no snapshot refs (nothing per-principal to
-	// revalidate — a skill cannot be deleted or superseded mid-run)
-	// and contribute no tools (the catalog is code, never skill text).
+	// FIRST — before the safety block, the memory block and the
+	// transcript. Skills ship with the binary and carry no personal
+	// data, so the memory egress rule does not gate them: every
+	// provider class gets them, labelled. They join no snapshot refs
+	// (nothing per-principal to revalidate — a skill cannot be deleted
+	// or superseded mid-run) and contribute no tools (the catalog is
+	// code, never skill text).
 	if block := buildSkillsBlock(r.skills.List()); block != "" {
 		msgs = append([]ToolLoopMessage{{
 			Role: ToolLoopRoleSystem, Content: block,
@@ -911,6 +934,32 @@ func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, 
 		if verr := validateHarnessArgs(tool, argsJSON); verr != nil {
 			execErr = verr
 		} else if isHarnessWrite(tool.Name) {
+			// The M4 write gate (ADR 0029 D3): the pre-screen state is
+			// read FRESH per call — a hard stop blocks unconditionally;
+			// unacknowledged warnings block until the person
+			// acknowledges (an ack made while the run is active
+			// unblocks subsequent calls). A blocked call persists NO
+			// proposal: the honest result says why, the run continues.
+			if blocked, kind, ruleIDs := r.writeGate(ctx, p, run.ID); blocked {
+				resultDoc, _ := json.Marshal(map[string]any{
+					"proposed": false, "blocked": kind, "rule_ids": ruleIDs,
+					"message": gateMessage(kind),
+				})
+				if ferr := r.store.FinishToolCall(ctx, p, run.ID, row.Seq, "blocked", resultDoc, r.now()); ferr != nil {
+					r.logger.Warn("harness tool call finish failed", "run", run.ID, "tool", tool.Name, "error", ferr)
+				}
+				r.appendEvent(ctx, p, run.ID, RunEventInput{
+					EventType: RunEventToolCallResult,
+					EventKey:  fmt.Sprintf("tool_result:%d", row.Seq),
+					Payload: eventPayload(map[string]any{
+						"call_seq": row.Seq, "tool": tool.Name, "status": "blocked",
+					}),
+				})
+				return ToolLoopMessage{
+					Role: ToolLoopRoleTool, ToolCallID: call.ID, Name: tool.Name,
+					Content: string(resultDoc),
+				}, nil
+			}
 			// The M1c capture path: a write call is a proposal, never
 			// an in-run execution (the model proposes, the person
 			// decides). The run continues and completes normally.

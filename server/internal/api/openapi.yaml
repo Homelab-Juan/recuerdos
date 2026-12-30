@@ -1952,6 +1952,26 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/runs/{id}/acknowledge-warnings:
+    post:
+      summary: Acknowledge the run's warnings (the write-proposal gate)
+      operationId: acknowledgeAiRunWarnings
+      description: >
+        The M4 acknowledgment gate (ADR 0029 D3): payload-free (no
+        body) and idempotent BY STATE — a run without warnings, or one
+        already acknowledged, returns the run unchanged and stamps
+        nothing. The response is the updated run; the write-proposal
+        gate reads the same state, so an ack made while the run is
+        active unblocks its subsequent write calls.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200': { description: Run (acknowledged or unchanged), content: { application/json: { schema: { $ref: '#/components/schemas/AiRun' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/ai/runs/{id}/events:
     get:
       summary: Run-event SSE — durable, ordered, resumable
@@ -1965,7 +1985,9 @@ paths:
         frame is resynced by replay, never lost. Event types:
         run.started, message.delta, tool_call_started, tool_call_result,
         run.finished, run.failed, run.cancelled, run.retracted,
-        run.interrupted.
+        run.interrupted, run.prescreen (the M4 pre-screen audit marker:
+        rule ids, never content), run.hard_stop (the fixed notice),
+        run.warnings.
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -2507,16 +2529,45 @@ components:
         failure_class: { type: string, description: "e.g. provider_timeout, provider_unreachable, provider_bad_response, queue_timeout, round_cap, retracted, storage" }
         failure_detail: { type: string }
         last_seq: { type: integer, description: The run's last durable event seq (the SSE watermark basis) }
+        hard_stops:
+          type: array
+          description: >
+            The M4 safety pre-screen (ADR 0029 D3): fired hard stops
+            with their FIXED server-owned notices. The UI renders them
+            first; the model never removes or softens them.
+          items: { $ref: '#/components/schemas/AiRunHardStop' }
+        warnings:
+          type: array
+          description: >
+            The run's fired warnings (weak/contested evidence;
+            expiring or expired constraint/goal). Write proposals stay
+            gated until the person acknowledges them.
+          items: { $ref: '#/components/schemas/AiRunWarning' }
+        warnings_acknowledged_at: { type: string, format: date-time, description: Absent while unacked — the write-proposal gate's state }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    AiRunHardStop:
+      type: object
+      required: [rule_id, title, notice]
+      properties:
+        rule_id: { type: string, example: emergency-referral }
+        title: { type: string }
+        notice: { type: string, description: The fixed server-owned notice text }
+    AiRunWarning:
+      type: object
+      required: [rule_id, title, detail]
+      properties:
+        rule_id: { type: string, example: weak-evidence }
+        title: { type: string }
+        detail: { type: string, description: Server-assembled detail (contested claim IDs / expiring memory topics + dates) }
     AiRunEvent:
       type: object
       required: [run_id, seq, event_type, payload, created_at]
       properties:
         run_id: { type: string }
         seq: { type: integer, description: Per-run monotonic; the SSE event id is "<run_id>:<seq>" }
-        event_type: { type: string, enum: [run.started, message.delta, tool_call_started, tool_call_result, run.finished, run.failed, run.cancelled, run.retracted, run.interrupted] }
-        payload: { type: object, description: Authorized event payload (message.delta carries text; failures carry failure_class; retraction carries reason+ref_id) }
+        event_type: { type: string, enum: [run.started, message.delta, tool_call_started, tool_call_result, run.finished, run.failed, run.cancelled, run.retracted, run.interrupted, run.prescreen, run.hard_stop, run.warnings] }
+        payload: { type: object, description: Authorized event payload (message.delta carries text; run.prescreen carries rule ids only — ids, never content; run.hard_stop carries the fixed notice; failures carry failure_class; retraction carries reason+ref_id) }
         payload_ref: { type: string }
         created_at: { type: string, format: date-time }
     Status:
