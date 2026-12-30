@@ -16,7 +16,11 @@
   **M3 complete (2026-12-30)** — Personal Context per ADR 0028 is
   implemented, tested and e2e-verified (memory plane, run-loop
   integration, deletion lifecycle, M3b review UI; the catalog now stands
-  at 23 tools)
+  at 23 tools);
+  **M4–M7 complete (2026-12-30):** Skills + Evidence Coach, FTS5
+  search, the MCP client and delegation/background review are
+  implemented, tested and recorded (Context below; D6's rows carry each
+  milestone's record)
 - **Extends:** ADR 0019 (AI foundation and provider classes), ADR 0020
   (training/health tool surface), ADR 0021 (Speediance cloud history and
   confirmed plan publishing), ADR 0023/0024 (external-egress programme and
@@ -80,10 +84,19 @@ pinned (the first new Go dependency of the M0–M7 sequence), protocol
 `2026-07-28`, Streamable HTTP only, the owner's allowlist (migration
 `00026`, runtime config — owner-only admin routes, write-only
 credential), per-run namespaced tool merge (the CORE catalog stays 26)
-and the resumption distinction implemented at both levels; M7 is next.
-Each
-future milestone is an independently testable code slice with its own
-acceptance bar.
+and the resumption distinction implemented at both levels; **M7 ran
+and completed (2026-12-30)** — delegation/background review per D6: the
+review plane (migration `00027`, owner-scoped, hidden ≡ missing, a
+failed review is a record) rides the EXISTING run queue (a second queue
+kind under the per-process cap); the proposal second opinion is
+AUTOMATIC at run commit and the answer review an EXPLICIT door
+(`POST /ai/runs/{id}/review`, completed-run only — the target IS the
+idempotency key); the reviewer is the SAME local provider under a
+strict-schema verdict (one correction retry, then an honest failed
+record); review RECORDS never mutate autonomously; the surfacing rides
+the existing chat machinery; payload-free audit `ai.review.*`. Every
+milestone of the sequence was an independently testable code slice with
+its own acceptance bar; M7 completes it (Milestone 15's exit).
 
 ## Decisions
 
@@ -197,7 +210,7 @@ tools, alter consent, bypass validation or override deterministic safety.
 Skill text, like MCP/tool/RAG content, is untrusted data against prompt
 injection (consistent with SECURITY_AND_PRIVACY rules).
 
-### D6 — Milestones (documentation sequence; each a future testable slice)
+### D6 — Milestones (documentation sequence; each an independently testable slice — complete at M7)
 
 | Milestone | Scope | Explicitly excluded |
 |---|---|---|
@@ -210,7 +223,7 @@ injection (consistent with SECURITY_AND_PRIVACY rules).
 | **M4** | **Complete (2026-12-30).** Skills + Evidence Coach per ADR 0029: advisory skills surface (embedded untrusted instructions, metadata-only `GET /ai/skills`), typed evidence KB (migration `00021`, vendored seed subset, 25-tool catalog with `evidence.search`/`evidence.get`, per-source redistribution flags enforced in tools AND exports), server-owned safety plane (migration `00022`: two hard stops + two warning categories, pre-screen before generation, payload-free ack gating writes), grounding (migration `00024`: mechanical citation/provenance check + separate semantic verifier on the same local model, label discipline), M4b chat UI, and the 8-category eval harness — live run 2: 28/28, every category 1.00; thresholds approved — 1.00 floor, coach enabled, owner 2026-12-30 ([record](../harness-m4-evals.md)). | — |
 | **M5** | **Complete (2026-12-30).** FTS5 conversation/document search per ADR 0028 §2 (initial recall; not vectors): migration `00025` (`ai_message_fts` + `ai_evidence_fts`, backfilled, write-path sync — no triggers); owner-scoped in-run `conversation.search` (26-tool catalog: 20 reads + 6 writes; tool-only, no HTTP route — recorded deviation like `memory.search`); `evidence.search` upgraded LIKE → FTS5 (weighted bm25; substring → token-OR semantics change recorded). Principal-scoped SQL prefilter before bm25/limit; deleted/redacted content never revives; two-principal differential + FTS5-only negatives; the eval harness re-ran on the changed catalog ([record](../harness-m4-evals.md)). | Vector search |
 | **M6** | **Complete (2026-12-30).** MCP client as pinned in D4: go-sdk v1.9.1 (the first new Go dep of M0–M7), protocol `2026-07-28` via `server/discover` (version rejection), Streamable HTTP only (stdio/OAuth/as-server negatives), owner-only allowlist admin (migration `00026` — runtime config, write-only credential, payload-free audit, two-principal scope belt), per-run namespaced tool merge (the CORE catalog stays 26), resumption distinction implemented (no `Last-Event-ID`; disconnect re-dials/re-lists; tool set rebuilt per run). | MCP server exposure, stdio, OAuth, vector extensions |
-| **M7** | Delegation/background review. | — |
+| **M7** | **Complete (2026-12-30).** Delegation/background review: the review plane (migration `00027` — owner-scoped `ai_reviews`, UNIQUE per (household, owner, target kind, target); a failed review is a record with its failure class, never a silent pass; hidden ≡ missing) rides the existing run queue (a second queue kind under the per-process cap — reviews never occupy the conversation's single-flight slot; kind-aware expiry fails honestly); the proposal second opinion is AUTOMATIC at run commit, the answer review an EXPLICIT door (`POST /ai/runs/{id}/review` — completed-run only, `202` queued / `200` replay, no idempotency key — the target IS the key); the reviewer is the SAME local provider under a strict-schema verdict (one correction retry, then an honest failed record); review RECORDS never mutate autonomously — actionable things ride the existing doors; the surfacing is one honest line + bounded flags on the proposal card and the run's durable event trail; payload-free audit `ai.review.request`/`ai.review.complete`; the core catalog stays 26; no new dependency; the 3-N2 watch-flag sample passed in isolation ([record](../harness-m4-evals.md)). | — |
 
 **M1a acceptance bar:** independently testable end-to-end with a fake
 provider plus a live-Pyroclast smoke; every existing read-only training

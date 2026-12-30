@@ -25,7 +25,7 @@
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
   **Personal AI Harness plan (2026-12-30, ADRs 0027–0029 Accepted —
-  M0 complete, M1a–M6 complete):**
+  M0 complete, M1a–M7 complete):**
   [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md) (embedded
   runtime, MCP, skills, milestones),
   [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md)
@@ -81,7 +81,7 @@
   (Personal Context, memory persistence and deletion semantics) and
   [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
   (Evidence Coach grounding, safety and local-model evaluations) —
-  **Accepted (owner 2026-12-30; Milestone 15 — M0 complete, M1a–M6
+  **Accepted (owner 2026-12-30; Milestone 15 — M0 complete, M1a–M7
   complete)**.
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;
@@ -312,7 +312,7 @@ Tools are read-only in v1. Any future write-capable tool (e.g. "draft a
 transaction") must produce a **proposal** the user confirms through the
 normal offline-mutation path — models never mutate directly.
 
-### 5.1 Personal AI Harness runtime, MCP and skills (Accepted — ADRs 0027–0029; M1a–M6 implemented, M7 pending)
+### 5.1 Personal AI Harness runtime, MCP and skills (Accepted — ADRs 0027–0029; M0–M7 implemented)
 
 - **Embedded runtime.** The harness lives in `server/internal/ai` behind
   the existing session/CSRF/Origin seam. No new service, broker, agent
@@ -357,6 +357,22 @@ normal offline-mutation path — models never mutate directly.
   and safety. Embedded seed skill served metadata-only via
   `GET /ai/skills`; skill text is injected as labelled untrusted
   instructions and cannot override deterministic safety.
+- **Delegation/background review (M7 implemented 2026-12-30).** Review
+  rides the EXISTING run machinery — no new service, queue or provider
+  seam: a committed run delegates its proposal's second opinion
+  AUTOMATICALLY, and the answer review is an EXPLICIT owner-triggered
+  door (`POST /ai/runs/{id}/review`, completed-run only; the target IS
+  the idempotency key). Reviews are a second queue kind under the
+  per-process cap — they never occupy the conversation's single-flight
+  slot, and queue expiry fails honestly. The reviewer is the SAME local
+  provider under a strict-schema verdict (proposal/answer prompts over
+  one schema; one correction retry, then an honest failed record).
+  Review RECORDS never mutate autonomously — actionable things ride the
+  existing doors (the person decides; the proposal card still asks).
+  Persistence is the owner-scoped review plane (migration `00027`):
+  hidden ≡ missing, a failed review is a record, records carry
+  model/version; the audit is payload-free (`ai.review.*`). The core
+  catalog stays 26; no new dependency or external connection.
 - **Retrieval and capacity.** FTS5 is the initial retrieval index —
   implemented over all three corpora (memory `ai_memory_fts` M3;
   conversation + evidence `ai_message_fts`/`ai_evidence_fts` M5,
@@ -431,7 +447,7 @@ Attachments/vision and bank-statement parsing are future features requiring
 their own consent and accuracy gates.
 
 **Harness sequence (Accepted — ADR 0027, owner 2026-12-30; M0 complete,
-M1a–M6 complete):** M0 Pyroclast
+M1a–M7 complete):** M0 Pyroclast
 configuration/measurement + FTS5 verification (complete; results in
 [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a reduced backend-only
 read-only slice (one conversation/run path, all existing read-only
@@ -456,10 +472,13 @@ catalog; no vectors); M6 MCP client
 (complete — go-sdk v1.9.1 pinned, protocol `2026-07-28`, Streamable
 HTTP only, owner-only allowlist admin with write-only credential,
 per-run namespaced tool merge; the CORE catalog stays 26; the resumption
-distinction implemented); M7
-delegation/background review.
-Each future milestone is an independently testable slice; this document
-authorizes none of them.
+distinction implemented); M7 delegation/background review
+(complete — the review plane rides the existing run queue: the proposal
+second opinion is automatic at run commit, the answer review an
+explicit door; the same local provider under a strict-schema verdict;
+review records never mutate autonomously; migration `00027`). Every
+milestone of the sequence was an independently testable slice; M7
+completes it (Milestone 15's exit).
 
 ## 8. Security invariants specific to AI (release blockers)
 

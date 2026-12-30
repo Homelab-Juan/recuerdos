@@ -12,8 +12,9 @@
   exists yet. **The Personal AI Harness conversation/run/cancel routes,
   the run-event stream in §4, the M1c proposal routes, the M3 memory
   routes + conversation deletion, the M4 skills/evidence/safety/
-  grounding routes and the M6 MCP-admin routes in §3.7 are
-  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M6 complete).**
+  grounding routes, the M6 MCP-admin routes and the M7
+  answer-review route in §3.7 are
+  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M7 complete).**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -450,7 +451,7 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding + M5 FTS5 search tools + M6 MCP admin *Implemented*)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding + M5 FTS5 search tools + M6 MCP admin + M7 review door *Implemented*)
 
 **Status: the M1a conversations/messages/runs routes, the run-event SSE,
 the M1c proposal routes, the M3 memory routes + the conversation
@@ -458,14 +459,18 @@ deletion AND the M4 skills route, the evidence tools, the run-level
 safety/grounding state and the warnings-ack route exist
 (`server/internal/ai/harness_http.go`; exact schemas in
 the embedded OpenAPI as `AiConversation`/`AiMessage`/`AiRun`/`AiRunEvent`/
-`AiProposal`/`AiMemory` + request bodies). Skills are embedded advisory
+`AiProposal`/`AiMemory`/`AiReview` + request bodies). Skills are embedded advisory
 files served metadata-only; evidence access is a TOOL surface
 (`evidence.search`/`evidence.get`), not HTTP routes; the M5 transcript
 search (`conversation.search`) and the FTS5-upgraded `evidence.search`
 are likewise TOOL surfaces, not HTTP routes; the run's
 hard stops/warnings/grounding ride the run/message payloads and the SSE
-stream. MCP administration remains a design commitment, not an
-implemented endpoint.**
+stream. The M6 MCP-admin routes are registered (the bullet below
+records their semantics); the M7 answer-review route
+(`POST /ai/runs/{id}/review`) queues a background second opinion on a
+completed run's answer — the review record rides the run/proposal
+payloads (`AiReview`) and the durable event trail, and review records
+never mutate autonomously.**
 Shapes follow §1 conventions
 (principal-derived scope, idempotency on mutations, optimistic
 `expectedRevision`, hidden≡missing, no caller-supplied owner/visibility/
@@ -519,6 +524,19 @@ origin/confidence).
     **retracted** events when a ref is deleted/superseded/invalidated
     mid-run. Uncommitted output is never committed; active-run revalidation
     fails closed before model calls, tool calls and final commit.
+  - `POST /ai/runs/{id}/review` — *Implemented (M7):* the EXPLICIT
+    answer-review door (ADR 0027 D6) — queue a background second
+    opinion on a COMPLETED run's answer. Payload-free (no body — the
+    target is the path), Origin + CSRF, NO Idempotency-Key (the target
+    IS the key — the review record is UNIQUE per run): `202
+    {queued: true}` while the review is absent or failed (the honest
+    retry), `200 {review, queued: false}` when an ok record replays; a
+    non-completed run → `409 run_not_reviewable`; an unknown/hidden run
+    → `404` hidden≡missing. Payload-free audit `ai.review.request` on
+    EVERY request (enqueue or replay). The review arrives as a
+    background result on the run DTO (`AiRun.review`) — the run never
+    blocks on it; proposal reviews ride the proposal payload
+    (`AiProposal.review`, attached on list/detail/resolve).
   - Streaming tool loop: the authorized typed tool catalog is the full
     training/health read-only catalog (16 tools; owner decision
     2026-12-30, ADR 0027 D6; M2 adds `find_similar_exercises` — the
@@ -788,7 +806,10 @@ evidence TOOL surface (`evidence.search`/`evidence.get`) are registered
 — the 26-tool catalog) is registered (§3.7 *Implemented*; tool-only, no
 HTTP route); the M6 MCP-admin routes (owner-only allowlist CRUD) are
 registered (§3.7 *Implemented*; ADR 0027 D4, the owner's M6 decision
-2026-12-30 — runtime config, write-only credential).
+2026-12-30 — runtime config, write-only credential); the M7
+answer-review route (`POST /ai/runs/{id}/review` — the explicit
+background-review door, 202 queued / 200 replay) is registered
+(§3.7 *Implemented*).
 MCP is client-only (Recuerdos is not exposed as an MCP server), and no
 vector/embedding endpoint exists. *M8 verification:* router
 registration and OpenAPI agree — no export/SSE/attachment/AI route is

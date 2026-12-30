@@ -627,7 +627,7 @@ Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
 
-## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M6 complete)
+## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M7 complete)
 
 This section records integration boundaries for the
 Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
@@ -673,6 +673,11 @@ failed server contributes no tools; the run continues). The homelab
 endpoint stays the only configured provider; no new service, broker or
 plugin framework. All §1 boundary rules still apply; integrations stay
 independent and degradable, with no shared store and no new service.
+M7 is complete (2026-12-30): delegation/background review adds NO new
+external connection — the reviewer is the same provider seam over the
+existing run queue, and the review record is server-internal (it rides
+the proposal/run payloads and the durable event trail; no new service,
+no new dependency).
 
 ### 14.1 MCP client (M6, implemented 2026-12-30)
 

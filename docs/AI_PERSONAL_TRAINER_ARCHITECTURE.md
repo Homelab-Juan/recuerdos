@@ -46,7 +46,15 @@
   HTTP only, owner-only allowlist admin (migration `00026` — runtime
   config, write-only credential), per-run namespaced tool merge (the
   CORE catalog stays 26); the eval reading is recorded (empty allowlist
-  → core unchanged). Its milestone sequence (§7.1) replaces
+  → core unchanged); **M7 is complete (2026-12-30)** —
+  delegation/background review per ADR 0027 D6: the review plane
+  (migration `00027`) rides the existing run queue; the proposal second
+  opinion is AUTOMATIC at run commit, the answer review an EXPLICIT door
+  (`POST /ai/runs/{id}/review`); the same local provider under a
+  strict-schema verdict; review RECORDS never mutate autonomously; the
+  core catalog stays 26; the 3-N2 watch-flag sample passed in isolation
+  ([record](harness-m4-evals.md)). **Milestone 15 exits at M7.** Its
+  milestone sequence (§7.1) replaces
   the §7 table for all future work; §7 remains as the historical record.
 - **Baseline verified on branch `2.0` @ `b67bce98` (historical):** Finance and Health domains are
   implemented (44 finance + 14 health registered HTTP routes; migrations `00001`–`00011`);
@@ -588,7 +596,7 @@ Open items are owner/device-gated (external provider selection, GM2
 publishing checks, U-36 scope choice, the Speediance reconnect for live
 sync).
 
-### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M6 complete)
+### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M7 complete)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
@@ -623,7 +631,11 @@ catalog); the eval harness re-ran on the changed catalog
 protocol `2026-07-28`, Streamable HTTP only, owner-only allowlist admin
 with write-only credential, per-run namespaced tool merge; the CORE
 catalog stays 26 — "26 core + allowlisted MCP tools"; the eval reading
-is recorded).
+is recorded); **M7 ran and completed (2026-12-30)** — delegation/background
+review (the review plane migration `00027` rides the existing run queue;
+automatic proposal second opinion + explicit answer-review door;
+strict-schema verdicts; records never mutate autonomously; the core
+catalog stays 26).
 
 | Milestone | Scope | Exclusions / gates |
 |---|---|---|
@@ -636,7 +648,7 @@ is recorded).
 | **M4** | **Complete (2026-12-30).** Skills + Evidence Coach per ADR 0029 (skills advisory only; deterministic hard stops; separate citation vs semantic support; local-model evals on actual Pyroclast model/quant/shim). Live eval harness ran: 28/28 fixtures, every category 1.00 ([record](harness-m4-evals.md)). | Owner-approved thresholds before enablement — **approved (1.00 every category, owner 2026-12-30): the coach is enabled**; no web evidence initially. |
 | **M5** | **Complete (2026-12-30).** FTS5 conversation/document search (initial recall; not vectors): migration `00025` (`ai_message_fts` + `ai_evidence_fts`, backfilled, write-path sync), owner-scoped in-run `conversation.search` + `evidence.search` FTS5 upgrade (26-tool catalog; tool-only, no HTTP route). | No embeddings/vector index. |
 | **M6** | **Complete (2026-12-30).** MCP client: pin exactly `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0; repo keeps its higher declared version), protocol `2026-07-28`, Streamable HTTP only, operator allowlist/static credentials, tools-only, no stdio/OAuth/expose-server; app SSE vs MCP no-`Last-Event-ID` distinction. Owner-only admin routes (migration `00026`, runtime config, write-only credential); per-run namespaced tool merge (the CORE catalog stays 26). | No vector extensions; no reuse of app SSE resume assumptions for MCP. |
-| **M7** | Delegation/background review. | Separate slice; no autonomous mutation. |
+| **M7** | **Complete (2026-12-30).** Delegation/background review: the review plane (migration `00027` — owner-scoped, hidden ≡ missing, a failed review is a record) rides the existing run queue (a second queue kind under the per-process cap); the proposal second opinion is AUTOMATIC at run commit, the answer review an EXPLICIT door (`POST /ai/runs/{id}/review`); the same local provider under a strict-schema verdict (one correction retry, then an honest failed record); review RECORDS never mutate autonomously. | Separate slice; no autonomous mutation. |
 
 **Vectors are not a milestone.** Embeddings/vector search require a separate
 measured need, an approved non-Pyroclast embedding provider and a governance
@@ -659,7 +671,7 @@ decision; `modernc.org/sqlite/vec` remains unimported.
   from deterministic aggregates.
 - No OPA/agent framework dependency: one `ProviderAdapter` interface, one deterministic
   `IntentRouter`, one typed `ToolRegistry`.
-- **Harness boundaries (Accepted — ADR 0027–0029; M1a–M6
+- **Harness boundaries (Accepted — ADR 0027–0029; M1a–M7
   implemented):** embedded in the existing
   monolith behind session/CSRF/Origin; three separate persistence planes
   (domain records, transcript/run records, Personal Context memory); no new
@@ -797,7 +809,7 @@ makes openGym the house training plane.
    marks ADR 0015 "implementation in progress"; `ARCHITECTURE.md` status note is M4-era.
    Reconcile these in Slice 0 so the AI contract is built on a current OpenAPI baseline.
 
-### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M6 complete)
+### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M7 complete)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md) (embedded harness
 runtime, three persistence planes, M0 Pyroclast measurement, exact MCP
@@ -829,7 +841,13 @@ category 1.00, thresholds approved), FTS5 conversation/document search
 (26-tool catalog; eval harness re-run) and the MCP client (ADR 0027 D4:
 go-sdk v1.9.1, protocol `2026-07-28`, Streamable HTTP only, owner-only
 allowlist admin with write-only credential, per-run namespaced tool
-merge — the CORE catalog stays 26; the eval reading is recorded).
+merge — the CORE catalog stays 26; the eval reading is recorded);
+**M7 ran and completed (2026-12-30)** — delegation/background review
+(the review plane migration `00027` rides the existing run queue; the
+proposal second opinion is automatic at run commit, the answer review
+an explicit door; strict-schema verdicts; records never mutate
+autonomously; the core catalog stays 26; the 3-N2 watch-flag sample
+passed — [record](harness-m4-evals.md)).
 
 ---
 
