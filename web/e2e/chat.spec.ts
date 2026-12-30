@@ -327,6 +327,11 @@ test('chat: M1c write proposals — accept settles as applied, reject settles as
     await expect(
       page.getByTestId('chat-msg-assistant').last().getByRole('strong'),
     ).toHaveText('Proposed a plan');
+    // The plan table rides in the scroll wrapper (owner case: the
+    // squished-columns table at 390px) — the wrapper, not a bare table.
+    await expect(
+      page.getByTestId('chat-msg-assistant').last().locator('.rz-md-table table'),
+    ).toHaveCount(1);
     // The card: the headline, the server's card line, the args preview.
     const card = page.getByTestId('chat-proposal').filter({ hasText: 'Create a plan' });
     await expect(card).toBeVisible();

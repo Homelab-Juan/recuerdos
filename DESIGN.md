@@ -180,6 +180,13 @@ Every data surface handles, at minimum:
   `var(--rz-*)` tokens; `white-space: pre-line` carries soft breaks, so the
   bubble's pre-wrap moved into the renderer). Streaming degrades safely:
   unclosed syntax renders literally, never crashes, never eats prose.
+  Tables scroll horizontally at narrow widths (owner decision
+  2026-12-30): each table renders in a `.rz-md-table` wrapper
+  (`overflow-x: auto`; the table `width: max-content` + `min-width:
+  100%`, cells capped at 16ch) — the deployed coach plan table had
+  squished its columns to 2–3 characters at phone width; the wrapper is
+  a plain div, no tabIndex/role (the a11y choice is recorded in
+  markdown.tsx).
 - **No offline chat claims.** Chat history and run events require server
   connectivity; there is **no offline chat outbox/persistence promise** and
   no "saved on this device" or pending-sync badge for chat. Existing offline

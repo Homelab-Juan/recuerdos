@@ -35,6 +35,15 @@
  *     carries white-space: pre-line — the bubble's old pre-wrap
  *     posture MOVES into the renderer's typography (remark-breaks was
  *     considered: a third package for a CSS one-liner — skipped).
+ *   - Scrollable tables (owner decision 2026-12-30): the deployed chat
+ *     squished the coach's plan table to 2–3 characters per column at
+ *     phone width ("Dur at ion", "Cal ori es"). Every table now renders
+ *     inside a `.rz-md-table` scroll wrapper (theme.css: overflow-x
+ *     auto; the table is width max-content + min-width 100%; the cell
+ *     cap is 16ch). The wrapper is a PLAIN div — no tabIndex/role:
+ *     touch/wheel/trackpad scroll it; keyboard users scroll the page;
+ *     a focusable nameless region would need an i18n label (noted,
+ *     not added).
  */
 import { type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -63,6 +72,23 @@ function MarkdownLink({ href, children }: { href?: string; children?: ReactNode 
 }
 
 /**
+ * The scroll wrapper (owner decision 2026-12-30 — see the header and
+ * theme.css `.rz-md-table`): a PLAIN div, no tabIndex/role (the a11y
+ * choice is recorded there: touch/wheel/trackpad scroll; keyboard users
+ * scroll the page; a focusable nameless region would need an i18n
+ * label — noted, not added). The existing `.rz-md table/th/td`
+ * selectors are descendant-based, so the table's typography inside the
+ * wrapper is unchanged.
+ */
+function MarkdownTable({ children }: { children?: ReactNode }) {
+  return (
+    <div className="rz-md-table">
+      <table>{children}</table>
+    </div>
+  );
+}
+
+/**
  * MarkdownText — the assistant answer's markdown surface. A pure
  * wrapper (no state, no props beyond the text): the bubble owns the
  * font size (Mantine Text around it) and the retracted dimming; this
@@ -74,7 +100,11 @@ function MarkdownLink({ href, children }: { href?: string; children?: ReactNode 
 export function MarkdownText({ text }: { text: string }) {
   return (
     <div className="rz-md">
-      <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={{ a: MarkdownLink }}>
+      <ReactMarkdown
+        skipHtml
+        remarkPlugins={[remarkGfm]}
+        components={{ a: MarkdownLink, table: MarkdownTable }}
+      >
         {text}
       </ReactMarkdown>
     </div>

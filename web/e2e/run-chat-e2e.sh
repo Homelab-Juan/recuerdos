@@ -186,7 +186,13 @@ class Handler(BaseHTTPRequestHandler):
                 if "annotate" in last_user:
                     answer = ["Proposed a note — confirm the card."]
                 elif "plan" in last_user:
-                    answer = ["**Proposed a plan** — confirm the card."]
+                    # The owner's case (2026-12-30): the plan answer
+                    # carries a table — it renders in the .rz-md-table
+                    # scroll wrapper (the e2e pins the wrapper).
+                    answer = ["**Proposed a plan** — confirm the card.",
+                              "\n\n| Day | Session | Duration | Volume | Calories |\n"
+                              "| --- | --- | --- | --- | --- |\n"
+                              "| Sat 19 | Easy Z1 | 45 min | 8 t | 320 |\n"]
                 elif "similar" in last_user:
                     answer = ["Ranked the library — the candidates are above."]
                 elif "remember" in last_user:

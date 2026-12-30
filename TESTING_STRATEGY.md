@@ -269,7 +269,8 @@ assertions (SECURITY §8/§10.8–11).
   markdown rendering (2026-12-30, DESIGN §5.1) is unit-covered at the
   hermetic `renderToStaticMarkup` boundary (`markdown.test.tsx`: grammar,
   link scheme guard, streaming degradation + two fast-check properties)
-  and the e2e pins the `<strong>` rendering. Retraction/interrupted
+  and the e2e pins the `<strong>` rendering and the plan table's
+  `.rz-md-table` scroll wrapper. Retraction/interrupted
   rendering is unit-covered only (the stub never retracts).
 - **M1c — write proposals (ADR 0026 S5b seam reuse).** Models never mutate
   directly; proposals go through `ai.ToolProposal`/`ai.ToolPlanSink`; same

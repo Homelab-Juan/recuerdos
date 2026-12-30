@@ -190,5 +190,27 @@ body {
   padding: 3px 8px;
   text-align: left;
 }
+/* Scrollable tables (owner decision 2026-12-30): the deployed coach
+   plan table squished every column to 2–3 characters at phone width.
+   The table sizes to its CONTENT instead of collapsing into the bubble
+   (width: max-content); min-width: 100% keeps SMALL tables stretched
+   to the bubble (no scroll for them); the ch cap keeps a long Session
+   column wrapping at a readable measure — 16ch is the longest known
+   header ("Reported volume", 15ch), so headers stay on one line. The
+   overflow scrolls in the wrapper (markdown.tsx MarkdownTable — a
+   plain div: no tabIndex/role, the a11y choice is recorded there). */
+.rz-md-table {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 0 6px;
+}
+.rz-md-table table {
+  width: max-content;
+  min-width: 100%;
+}
+.rz-md-table th,
+.rz-md-table td {
+  max-width: 16ch;
+}
 .rz-md a { color: var(--rz-chip-info-fg); }
 .rz-md del { color: var(--rz-text-muted); }

@@ -80,6 +80,16 @@ describe('MarkdownText — the grammar', () => {
     expect(table).toContain('<td>1</td>');
   });
 
+  it('tables render inside the scroll wrapper (owner case 2026-12-30)', () => {
+    // The wrapper is the owner's fix for the squished-columns plan
+    // table at phone width (theme.css .rz-md-table): a plain div
+    // scroll container around the <table> — no tabIndex/role (the a11y
+    // choice is recorded in markdown.tsx). The wrapper adds no text,
+    // so the fast-check properties are unaffected.
+    const out = md('| a | b |\n| --- | --- |\n| 1 | 2 |');
+    expect(out).toContain('<div class="rz-md-table"><table');
+  });
+
   it('strikethrough (gfm)', () => {
     expect(md('~~x~~')).toContain('<del>x</del>');
   });
