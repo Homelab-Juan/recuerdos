@@ -180,3 +180,51 @@ proposal-and-confirmation design (S5b), not to the registry.
 **Owner-side after the program:** hard-reload the PWA (the Training domain is
 now summary/workouts/plans/coach/settings; the settings' Weight feed syncs
 openScale weights into the document), and reconnect the Speediance PWA.
+
+## Record — the walker audit and slices A/B/C (landed 2026-12-30)
+
+The first click-around audit — a subagent walking the app as a first-time
+user against a fresh database, 15 findings mirrored in `walker-shots/` —
+converged with a production tour of the owner's own data on one family of
+defects: the UI telling lies. A crash hiding the whole dashboard in
+production since S3c (`recoveryHint` returns ONE hint; the page cast it to
+an array); a bare `{}` handed to the vendored lib on a fresh profile, where
+`S.workouts.filter` and `S.week![d]` crash; history in insertion order
+against the engine's newest-first contract; a coach answering "unknown API
+route" while its own log claimed 503s; machine copy (ADR ids, slugs, CLI
+commands, "1 of 0") on owner-facing cards; unnamed dialog close buttons and
+a keyboard-unreachable password toggle.
+
+| Slice | Ships | Commit |
+|---|---|---|
+| A | truth-telling: the hint wrap, the shaped lib boundary (the engine's `shapedState`, mirrored), newest-first history at facade and paint layer, the coach-unconfigured door (the handler is always built; routes answer 503 human; the panel says so), copy truths, a11y naming, sheet errors inside the sheet | `dbde1e55`, `45a84279` |
+| S3f | the muscle body map: upstream `body-geometry`/`body-paths` vendored, a house-theme port with the l0–l4 ramp on the accent tokens, one button per muscle, the read-only map announced as ONE sentence, geometry lazy-loaded out of the shell | `e8ce68fd` |
+| S5b | the orchestrator: the router plans the openGym surface — reads answer in the ask path, the six writes become a proposal through the S4 decision door; main.go joins both ends to ONE registry | `6cb016ed`, `6d81806c` |
+
+**Landed extras:** the mobile Training FAB (walker #12, taken as a product
+call — the Workouts page registers the Log-a-set action through the shell's
+PrimaryAction seam, so mobile carries the same action as the desktop header
+button; `8d421297`), and both xhigh reviews' fix rounds, every finding
+applied: B's (`c237ce79` — the l0 color-mix fallback, the focus ring, the
+retryable geometry fetch, the spec's imported date helper) and C's
+(`ceee578f` — the saved:false payload stop with its typed 409, the router's
+labelled delete-without-confirm refusal, the cross-seam ask→resolve→document
+pin, `selectionRows` out to tested ground, `aria-pressed` on the decision
+buttons, the labelled degradation when no card is waiting).
+
+**Emulated tests, not memories:** the audit's findings are pinned —
+`web/e2e/training.spec.ts` (fresh-document truth, newest-first + volume
+math, dialog validation + named close, human login wording, keyboard-only
+login, the coach-unconfigured door, the mobile tab bar + the Training FAB,
+in-sheet empty-state guidance, session durability, and the body map's ramp +
+sentence). The gates that guard them: gofmt/vet/`go test` 12/12 packages,
+`tsc`/eslint/3584 unit tests, training-e2e 10/10, shell/auth/finance e2e
+green on the union.
+
+**Deferred, with reasons:** the plans editor's hand-edited JSON (S3d's
+shape; a picker is a future slice); NumberInput's +/− chevrons stay
+`aria-hidden` by Mantine's own design (the input steps with arrow keys);
+non-target muscle shading on the map (the 13 targets `weeklyMuscleSets`
+exposes stay; the ramp is relative to the hardest-worked muscle).
+
+
