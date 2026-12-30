@@ -68,6 +68,15 @@ const (
 	RunEventPrescreen = "run.prescreen"
 	RunEventHardStop  = "run.hard_stop"
 	RunEventWarnings  = "run.warnings"
+	// The M7 review plane (ADR 0027 D6): the background review's outcome
+	// on the target run's stream — durable trail only (recorded): the app
+	// SSE replay AND the live tail both stop at the run's terminal event,
+	// so the chat never sees run reviews live — the record is the
+	// surface, the event is the trail. Neither is terminal (the run's
+	// lifecycle ended at its own terminal event; the review arrives after
+	// it, by design).
+	RunEventReviewed     = "run.reviewed"
+	RunEventReviewFailed = "run.review_failed"
 )
 
 // harnessRunStartOperation is the ai_idempotency operation for run

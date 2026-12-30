@@ -87,6 +87,11 @@ func TestHarnessProposalCapture(t *testing.T) {
 					Arguments: `{"kind":"equipment","subject":"bench","value":"none available"}`}},
 		}, finish: "tool_calls"},
 		{content: "Proposed a plan — confirm the card.", finish: "stop"},
+		// The M7 automatic trigger's review round (ADR 0027 D6): the
+		// committed run's pending proposal gets a background second
+		// opinion — the reviewer answers in the strict schema; the
+		// record informs, the card still asks.
+		{content: `{"verdict": "supports", "flags": [], "note": "the proposal follows the answer"}`, finish: "stop"},
 	}}
 	rt := newHarnessRuntime(t, w, fake, stub, nil, nil)
 	ctx := context.Background()
@@ -141,12 +146,29 @@ func TestHarnessProposalCapture(t *testing.T) {
 		t.Errorf("outcomes = %+v, want none before a decision", prop.Outcomes)
 	}
 
+	// The M7 second opinion (ADR 0027 D6): the committed run's pending
+	// proposal carries a background review record — stamped with the
+	// provider's class + model like every eval artifact — and the
+	// proposal is STILL pending (the review records; the door remains:
+	// no autonomous mutation).
+	rev, err := w.store.GetReview(ctx, w.alice, ReviewTargetProposal, prop.ID)
+	if err != nil {
+		t.Fatalf("proposal review: %v", err)
+	}
+	if rev.State != ReviewStateOK || rev.Verdict != ReviewVerdictSupports {
+		t.Fatalf("review = %+v, want an ok supports record", rev)
+	}
+	if rev.ProviderClass != "fake-tool-loop" || rev.ModelID != "fake-model" {
+		t.Errorf("review stamp = %q/%q, want the provider's class + model",
+			rev.ProviderClass, rev.ModelID)
+	}
+
 	// The honest tool result rode back to the model in BOTH calls: the
 	// round-2 messages carry "proposed — waiting for the person's
 	// decision" and the proposal's identity — never a fabricated result.
 	calls := fake.callList()
-	if len(calls) != 2 {
-		t.Fatalf("provider calls = %d, want 2", len(calls))
+	if len(calls) != 3 { // two run rounds + the review round (M7 trigger)
+		t.Fatalf("provider calls = %d, want 3", len(calls))
 	}
 	proposed := 0
 	for _, m := range calls[1].Messages {

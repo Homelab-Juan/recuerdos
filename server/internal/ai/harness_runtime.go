@@ -60,11 +60,26 @@ Rules:
 - You never mutate directly: a write tool proposes — the proposal waits for the person's decision (ADR 0027 M1c).
 - Plain text or markdown only; never HTML, SQL or code.`
 
-// queuedRun is one run waiting for a slot (or executing).
+// queuedRun kinds (M7): a run (the M1a FIFO's default) or a background
+// review. The review lane rides the SAME queue and the SAME per-process
+// cap — the cap IS the scheduler (ADR 0027's "no shared scheduler"
+// reading; a second measurement-free lane would be a guess), and
+// Wait()/graceful shutdown cover reviews for free.
+const (
+	queueKindRun    = "run"
+	queueKindReview = "review"
+)
+
+// queuedRun is one run waiting for a slot (or executing). For a review
+// entry, runID is the review TARGET's id and reviewTarget names the
+// target kind; conversationID is carried for symmetry but reviews never
+// occupy the conversation's single-flight slot.
 type queuedRun struct {
 	runID          string
 	p              training.Principal
 	conversationID string
+	kind           string // "" or queueKindRun = a run; queueKindReview = a review
+	reviewTarget   string // ReviewTargetProposal | ReviewTargetRun — meaningful when kind == queueKindReview
 }
 
 // runSub is one SSE subscriber: live events fan out here; done closes
@@ -97,8 +112,14 @@ type Runtime struct {
 	queueTimeout time.Duration
 	maxRounds    int
 	runTimeout   time.Duration
-	logger       *slog.Logger
-	now          func() time.Time
+	// reviewTimeout bounds one background review (M7, ADR 0027 D6):
+	// 2 * cfg.Timeout derived in NewRuntime — the verifier's budget
+	// (one round + ONE correction retry, each ≤ one provider timeout).
+	// No new env (recorded): the review is the verifier's sibling, not
+	// a new tuning surface.
+	reviewTimeout time.Duration
+	logger        *slog.Logger
+	now           func() time.Time
 
 	mu       sync.Mutex
 	queue    []*queuedRun
@@ -155,11 +176,15 @@ func NewRuntime(store *HarnessStore, provider ToolLoopProvider, trainingProvider
 		// most groundingMaxProviderRounds: the verifier, its bounded
 		// correction retry, ONE answer repair and the post-repair verdict.
 		runTimeout: time.Duration(cfg.HarnessMaxRounds+1+groundingMaxProviderRounds) * cfg.Timeout,
-		logger:     logger,
-		now:        func() time.Time { return time.Now().UTC() },
-		inflight:   map[string]string{},
-		aborts:     map[string]context.CancelFunc{},
-		subs:       map[string][]*runSub{},
+		// The M7 review bound (ADR 0027 D6): the verifier's budget —
+		// one round + ONE correction retry, each ≤ one provider timeout.
+		// Derived, no new env (recorded).
+		reviewTimeout: 2 * cfg.Timeout,
+		logger:        logger,
+		now:           func() time.Time { return time.Now().UTC() },
+		inflight:      map[string]string{},
+		aborts:        map[string]context.CancelFunc{},
+		subs:          map[string][]*runSub{},
 	}, nil
 }
 
@@ -376,7 +401,10 @@ func (r *Runtime) CancelRun(ctx context.Context, p training.Principal, runID str
 	r.mu.Lock()
 	wasQueued := false
 	for i, q := range r.queue {
-		if q.runID == runID {
+		// Review entries never ride the run's cancellation: the scan
+		// matches runs only (a queued review of the same target keeps
+		// its own queue slot and its own bound).
+		if q.runID == runID && q.kind != queueKindReview {
 			r.queue = append(r.queue[:i], r.queue[i+1:]...)
 			delete(r.inflight, q.conversationID)
 			wasQueued = true
@@ -620,11 +648,12 @@ func (r *Runtime) enqueue(run AiRun, p training.Principal) {
 	r.mu.Lock()
 	r.queue = append(r.queue, &queuedRun{
 		runID: run.ID, p: p, conversationID: run.ConversationID,
+		kind: queueKindRun,
 	})
 	r.mu.Unlock()
 	r.pump()
 	if r.queueTimeout > 0 {
-		time.AfterFunc(r.queueTimeout, func() { r.expireQueued(run.ID, p) })
+		time.AfterFunc(r.queueTimeout, func() { r.expireQueued(run.ID, p, queueKindRun) })
 	}
 }
 
@@ -646,14 +675,17 @@ func (r *Runtime) pump() {
 	}
 }
 
-// expireQueued is the bounded wait's clear refusal: a run that waited
-// beyond the queue timeout fails with class queue_timeout instead of
-// piling up (owner decision 2026-12-30: no unbounded queue).
-func (r *Runtime) expireQueued(runID string, p training.Principal) {
+// expireQueued is the bounded wait's clear refusal: a queued item that
+// waited beyond the queue timeout fails with class queue_timeout instead
+// of piling up (owner decision 2026-12-30: no unbounded queue). For a
+// review the refusal is a failed RECORD (the honest absence — never a
+// silent pass; the worker never ran, so no model stamp rides it); for a
+// run it is the terminal failure row + event.
+func (r *Runtime) expireQueued(runID string, p training.Principal, kind string) {
 	r.mu.Lock()
 	idx := -1
 	for i, q := range r.queue {
-		if q.runID == runID {
+		if q.runID == runID && q.kind == kind {
 			idx = i
 			break
 		}
@@ -662,12 +694,22 @@ func (r *Runtime) expireQueued(runID string, p training.Principal) {
 		r.mu.Unlock()
 		return // admitted or cancelled meanwhile: the timer is a no-op
 	}
-	conv := r.queue[idx].conversationID
+	q := r.queue[idx]
 	r.queue = append(r.queue[:idx], r.queue[idx+1:]...)
-	delete(r.inflight, conv)
+	if kind != queueKindReview {
+		delete(r.inflight, q.conversationID)
+	}
 	r.mu.Unlock()
 
 	ctx := context.Background()
+	if kind == queueKindReview {
+		r.settleReview(ctx, p, q.reviewTarget, runID, ReviewInput{
+			State:        ReviewStateFailed,
+			FailureClass: reviewFailureQueueTimeout,
+		})
+		r.logger.Warn("harness review refused: queue timeout", "target", runID)
+		return
+	}
 	if _, err := r.store.FailRun(ctx, p, runID, "queue_timeout",
 		"the run waited for a provider slot beyond the bounded queue timeout", r.now()); err != nil {
 		r.logger.Warn("harness queue-timeout refusal failed", "run", runID, "error", err)
@@ -699,11 +741,26 @@ func (r *Runtime) execute(jr *queuedRun) {
 	defer func() {
 		r.mu.Lock()
 		r.running--
-		delete(r.inflight, jr.conversationID)
-		delete(r.aborts, jr.runID)
+		if jr.kind != queueKindReview {
+			// Reviews never occupy the conversation's single-flight slot
+			// and never register an abort (nothing cancels them — the
+			// bound is their timeout); the run's bookkeeping is untouched.
+			delete(r.inflight, jr.conversationID)
+			delete(r.aborts, jr.runID)
+		}
 		r.mu.Unlock()
 		r.pump()
 	}()
+
+	if jr.kind == queueKindReview {
+		// The review worker's bound (recorded: derived, no new env —
+		// 2 * cfg.Timeout mirrors the verifier's one-round-plus-one-
+		// correction budget, each round ≤ one provider timeout).
+		ctx, cancel := context.WithTimeout(context.Background(), r.reviewTimeout)
+		defer cancel()
+		r.reviewLoop(ctx, jr.p, jr)
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), r.runTimeout)
 	defer cancel()
@@ -925,7 +982,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 				r.retract(ctx, p, run, snap, reason, refID)
 				return
 			}
-			r.commit(ctx, p, run, final, citations, grounding, result)
+			r.commit(ctx, p, run, final, citations, grounding, result, seam)
 			return
 		}
 
@@ -1568,8 +1625,12 @@ func (r *Runtime) finishCanceled(ctx context.Context, p training.Principal, run 
 // commit settles a completed run: the assistant message (with its
 // tool+label citations) persists, the run completes and the payload-free
 // audit row (ai.run.finish) writes in the same transaction, then the
-// terminal run.finished event records the finish reason and model.
-func (r *Runtime) commit(ctx context.Context, p training.Principal, run AiRun, final string, citations []Citation, grounding *AiMessageGrounding, result ToolLoopResult) {
+// terminal run.finished event records the finish reason and model. The
+// seam carries the run's write proposals (runLoop's M1c state): when
+// the committed run leaves a pending proposal, the M7 AUTOMATIC trigger
+// delegates its background second opinion to the review queue — the
+// person's decision never waits for it (recorded trigger reading).
+func (r *Runtime) commit(ctx context.Context, p training.Principal, run AiRun, final string, citations []Citation, grounding *AiMessageGrounding, result ToolLoopResult, seam *runProposals) {
 	if len([]rune(final)) > messageContentLimit {
 		final = string([]rune(final)[:messageContentLimit])
 	}
@@ -1579,6 +1640,12 @@ func (r *Runtime) commit(ctx context.Context, p training.Principal, run AiRun, f
 	}
 	if _, err := r.store.CompleteRun(ctx, p, run.ID, result.Model, r.now()); err != nil {
 		r.logger.Warn("harness run completion failed", "run", run.ID, "error", err)
+	}
+	// The M7 automatic trigger (ADR 0027 D6): a committed run's pending
+	// write proposal gets a background second opinion. The review RECORDS
+	// (labels/flags/notes); the doors remain — no autonomous mutation.
+	if seam != nil && seam.current != nil {
+		r.enqueueReview(p, ReviewTargetProposal, seam.current.ID, run.ConversationID)
 	}
 	payload := map[string]any{
 		"finish_reason": result.FinishReason, "model": result.Model,

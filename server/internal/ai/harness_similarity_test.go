@@ -267,6 +267,10 @@ func TestHarnessSimilarComposesReplaceExercise(t *testing.T) {
 				`"replacement":{"id":"1","title":` + string(titleJSON) + `,"sets":[{"reps":5,"weight":60}]}}`},
 		}}, finish: "tool_calls"},
 		{content: "Replaced the bench press — confirm the card.", finish: "stop"},
+		// The M7 automatic trigger's review round (ADR 0027 D6): the
+		// committed run's pending proposal gets its background second
+		// opinion (the record informs; the card still asks).
+		{content: `{"verdict": "supports", "flags": [], "note": "the replacement follows the ranking"}`, finish: "stop"},
 	}}
 	rt := newHarnessRuntime(t, w, fake, registry, nil, nil)
 	conv, err := rt.CreateConversation(ctx, w.alice, "Similar")
@@ -297,8 +301,8 @@ func TestHarnessSimilarComposesReplaceExercise(t *testing.T) {
 	// carry the ranking (the resolved anchor + the candidate the write
 	// then used), and the write's message is the honest "proposed" text.
 	calls := fake.callList()
-	if len(calls) != 3 {
-		t.Fatalf("provider calls = %d, want 3", len(calls))
+	if len(calls) != 4 { // three run rounds + the review round (M7 trigger)
+		t.Fatalf("provider calls = %d, want 4", len(calls))
 	}
 	var readResult, proposed string
 	for _, m := range calls[1].Messages {
