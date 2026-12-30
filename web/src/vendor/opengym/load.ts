@@ -24,6 +24,20 @@ export async function exerciseData() {
   return import('./exercises-data');
 }
 
+/** The Speediance→openGym exercise map resolver (speediance-resolve.ts),
+ *  merged with the catalogue module it joins against: resolveExercise,
+ *  stillOf, ogMediaUrl beside EXIDX/imgSrc/figureOf — one namespace. The map
+ *  itself is small, but EXIDX is the catalogue chunk, so this rides the same
+ *  S1 lazy boundary (load.ts's rule: anything eager must not pass through
+ *  here). */
+export async function speedianceMap() {
+  const [exercises, resolve] = await Promise.all([
+    import('./exercises'),
+    import('./speediance-resolve'),
+  ]);
+  return { ...exercises, ...resolve };
+}
+
 /** ADR 0026 S3c — the dashboard modules, behind the same lazy boundary:
  *  weekly muscle coverage + targets, the recovery stack (fatigue, hints,
  *  ready ETAs), the streak walk, and the planning tally. None of them

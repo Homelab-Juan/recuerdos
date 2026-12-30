@@ -1,7 +1,7 @@
 // ADR 0026 S1 smoke test: the lazy boundary resolves, the catalogue lookups
 // work through it, and the pinned v1.4.7 dataset is the one we think it is.
 import { describe, expect, it } from 'vitest';
-import { catalogue, exerciseData } from './load';
+import { catalogue, exerciseData, speedianceMap } from './load';
 
 describe('vendored openGym boundary', () => {
   it('lazy-loads the catalogue and its data', async () => {
@@ -30,5 +30,19 @@ describe('vendored openGym boundary', () => {
   it('exposes the 5632-exercise catalogue', async () => {
     const { CATALOGUE } = await catalogue();
     expect(CATALOGUE.length).toBe(5632);
+  });
+
+  it('lazy-loads the Speediance→openGym map resolver with the catalogue', async () => {
+    const og = await speedianceMap();
+    // The vendored map's own exact entry joins the catalogue through the
+    // resolver (owner decision 2026-12-30: openGym is the render authority).
+    const hit = og.resolveExercise('Barbell Deadlift');
+    expect(hit?.ex?.id).toBe('0032');
+    expect(hit?.tier).toBe('exact');
+    // The still rides the openGym origin, absolute for the PWA.
+    expect(og.stillOf(hit!.ex!)).toMatch(/^https:\/\/opengym\.juancasa\.party\/exercise-media\/still\//);
+    // And the module merges the catalogue's own helpers beside the resolver.
+    expect(typeof og.imgSrc).toBe('function');
+    expect(typeof og.figureOf).toBe('function');
   });
 });

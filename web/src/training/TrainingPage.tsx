@@ -46,6 +46,7 @@ import {
   syncTraining,
   updatePlan,
   type PlanExercise,
+  type PlanSet,
   type LibraryExercise,
   type PublishPreview,
   type TrainingPlan,
@@ -72,8 +73,9 @@ import {
 } from './doc';
 import { muscleList, plural } from './muscleLabels';
 import { BodyMap } from './BodyMap';
+import { ExerciseRow } from './ExerciseRow';
 import { jobErrorText, requestAdapt } from './coach';
-import { catalogue, dayPlan, exerciseData, muscleTargets, planning, recovery, streak, weighIns } from '../vendor/opengym/load';
+import { catalogue, dayPlan, exerciseData, muscleTargets, planning, recovery, speedianceMap, streak, weighIns } from '../vendor/opengym/load';
 import { CoachPanel } from './CoachPanel';
 import { useTrainingData } from './TrainingDataProvider';
 
@@ -162,6 +164,26 @@ function targetLabel(t: { sets?: number; reps?: number; sec?: number; w?: number
   else if (t.sets || t.reps) parts.push(`${t.sets ?? '?'}×${t.reps ?? '?'}`);
   if (typeof t.w === 'number') parts.push(`@ ${t.w}`);
   return parts.join(' ') || 'target set';
+}
+
+/** The lazy openGym namespace a screen paints exercise rows with: the merged
+ *  speedianceMap() module (the Speediance→openGym resolver beside the
+ *  catalogue's EXIDX/imgSrc/figureOf) plus the owner's figure setting, read
+ *  once off the engine document where the namespace loads (ADR 0026 S1 — the
+ *  1.2 MB catalogue chunk never touches the shell). */
+type OgMap = Awaited<ReturnType<typeof speedianceMap>>;
+interface OgPlane { map: OgMap; figure: 'female' | 'male' }
+
+/** A plan exercise's sets as one readable line — the editor's JSON is the
+ *  record; this is the row's summary. */
+function setSummary(sets: PlanSet[]): string {
+  if (!sets.length) return 'no sets';
+  const first = sets[0];
+  const one = first.seconds != null ? `${first.seconds}s`
+    : first.weight ? `${first.reps} @ ${first.weight} kg`
+    : `${first.reps} reps`;
+  const uniform = sets.every((s) => s.reps === first.reps && s.weight === first.weight && s.seconds === first.seconds);
+  return uniform ? `${sets.length} × ${one}` : `${sets.length} sets (mixed)`;
 }
 
 interface DashData {
@@ -562,6 +584,7 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 	}
 	const [selected, setSelected] = useState<DocWorkoutRow | null>(null);
 	const [names, setNames] = useState<Record<string, string>>({});
+	const [og, setOg] = useState<OgPlane | null>(null);
 	const [annotation, setAnnotation] = useState('');
 	const [error, setError] = useState<string | null>(null);
 	useEffect(() => { if (refreshError) setError(refreshError); }, [refreshError]);
@@ -572,17 +595,20 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 		setError(readableTrainingError(e));
 	};
 	// Exercise names come from the vendored catalogue, loaded lazily with the
-	// modal (the 1.2 MB chunk never touches the shell — ADR 0026 S1).
+	// modal (the 1.2 MB chunk never touches the shell — ADR 0026 S1). The
+	// Speediance→openGym map joins the same lazy namespace: it is the render
+	// authority for the exercise rows (owner decision 2026-12-30).
 	const open = async (row: DocWorkoutRow) => {
 		setSelected(row);
 		setAnnotation('');
 		try {
-			const [doc, lib] = await Promise.all([getTrainingDoc(), catalogue()]);
+			const [doc, lib, ogMap] = await Promise.all([getTrainingDoc(), catalogue(), speedianceMap()]);
 			const map: Record<string, string> = {};
 			for (const ex of lib.allExercises(doc.state as unknown as Parameters<typeof lib.allExercises>[0])) {
 				map[String(ex.id)] = ex.n ?? String(ex.id);
 			}
 			setNames(map);
+			setOg({ map: ogMap, figure: ogMap.figureOf(asLibState(doc.state)) });
 		} catch (e) { handleError(e); }
 	};
 	const addAnnotation = async () => {
@@ -725,7 +751,20 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
       <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.name || 'Workout detail'} size="lg" closeButtonProps={{ 'aria-label': 'Close' }}>
         {selected && <Stack>
           <Text size="sm">{selected.raw.d} · {selected.provenance === 'speediance' ? 'synced from Speediance' : selected.provenance === 'manual' ? 'logged manually' : 'imported'}{selected.note ? ` · note ${selected.note}` : ''}{joined ? ` · sidecar: ${joined.calories} kcal, volume ${joined.volume}` : ''}</Text>
-          {(selected.raw.entries ?? []).map((entry, i) => <Card withBorder key={entry.id}><Stack gap="xs"><Text fw={600}>{i + 1}. {names[entry.id] ?? entry.id}</Text>{(entry.sets ?? []).map((set, s) => <Text size="sm" key={s}>Set {s + 1}: {set.sec ? `${set.sec}s timed` : set.r ? `${set.r} reps × ${set.w ?? 0} kg` : `${set.min ?? 0} min @ ${set.speed ?? 0} km/h`}{set.done === false ? ' (not done)' : ''}{set.note ? ` · ${set.note}` : ''}</Text>)}{selected.raw.d === localISO() && <Group gap="xs"><Button size="xs" variant="light" onClick={() => { setAdaptFor({ entry: i, name: names[entry.id] ?? entry.id }); setAdaptReason('other'); setAdaptText(''); }} disabled={!navigator.onLine} data-testid={`adapt-ask-${i}`}>Ask coach</Button></Group>}</Stack></Card>)}
+          {(selected.raw.entries ?? []).map((entry, i, all) => {
+            // The machine's own exercise rows (the sidecar) carry the
+            // Speediance names; they join the document's entries by position
+            // only when the counts agree — the import files one entry per
+            // machine exercise, in order. A row without that join renders as
+            // it always has (the catalogue name, or the raw id).
+            const side = joined?.exercises && joined.exercises.length === all.length ? joined.exercises[i] : undefined;
+            const resolved = side && og ? og.map.resolveExercise(side.name) : undefined;
+            const still = resolved?.ex && og ? og.map.stillOf(resolved.ex, og.figure) : null;
+            return <Card withBorder key={entry.id}><Stack gap="xs">{side
+              ? <ExerciseRow order={i} name={side.name} resolved={resolved} still={still} />
+              : <Text fw={600}>{i + 1}. {names[entry.id] ?? entry.id}</Text>}
+            {(entry.sets ?? []).map((set, s) => <Text size="sm" key={s}>Set {s + 1}: {set.sec ? `${set.sec}s timed` : set.r ? `${set.r} reps × ${set.w ?? 0} kg` : `${set.min ?? 0} min @ ${set.speed ?? 0} km/h`}{set.done === false ? ' (not done)' : ''}{set.note ? ` · ${set.note}` : ''}</Text>)}{selected.raw.d === localISO() && <Group gap="xs"><Button size="xs" variant="light" onClick={() => { setAdaptFor({ entry: i, name: names[entry.id] ?? entry.id }); setAdaptReason('other'); setAdaptText(''); }} disabled={!navigator.onLine} data-testid={`adapt-ask-${i}`}>Ask coach</Button></Group>}</Stack></Card>;
+          })}
           {adaptFor && <Card withBorder data-testid="adapt-composer"><Stack gap="xs">
             <Text size="sm" fw={600}>Ask the Coach about {adaptFor.name}</Text>
             <Select label="Why" data={ADAPT_REASONS} value={adaptReason} onChange={(v) => setAdaptReason(v ?? 'other')} />
@@ -781,6 +820,9 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
 	const plans = [...live.data];
   const [library, setLibrary] = useState<LibraryExercise[]>([]);
   const [libraryFilter, setLibraryFilter] = useState('');
+  // The Speediance→openGym render authority for exercise rows, behind the
+  // same lazy boundary as the catalogue (loaded with the week below).
+  const [og, setOg] = useState<OgPlane | null>(null);
   // ADR 0026 S3d — the engine document's week & routines: lazy lib
   // computation, Mantine paint; writes ride the same baseRev loop as the
   // log flow (one 409 re-read).
@@ -794,7 +836,7 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
     let live = true;
     (async () => {
       try {
-        const [doc, dp, names] = await Promise.all([getTrainingDoc(), dayPlan(), exerciseData()]);
+        const [doc, dp, names, ogMap] = await Promise.all([getTrainingDoc(), dayPlan(), exerciseData(), speedianceMap()]);
         if (!live) return;
         const state = (doc.state ?? {}) as DocState;
         const lib = asLibState(state);
@@ -829,6 +871,7 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
           if (!(e.n in map)) map[e.n] = String(e.id);
         }
         setNameToId(map);
+        setOg({ map: ogMap, figure: ogMap.figureOf(asLibState(state)) });
         setWeekDoc({ week, routines, rev: doc.rev });
       } catch (e) {
         if (live) setWeekError(e instanceof Error ? e.message : 'the document week could not load');
@@ -935,9 +978,15 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
         {library.length > 0 && <>
           <TextInput label="Filter exercises" value={libraryFilter} onChange={(e) => setLibraryFilter(e.currentTarget.value)} />
           <Text size="xs" c="dimmed">Catalogue uses the selected cloud device type ({library.length} entries). Compatibility with each Gym Monster model is not inferred.</Text>
-          {library.filter((e) => `${e.name} ${e.muscle}`.toLowerCase().includes(libraryFilter.toLowerCase())).slice(0, 20).map((exercise) => (
-            <Group key={exercise.id} justify="space-between">
-              <Text size="sm">{exercise.name} · {exercise.muscle || 'muscle unavailable'} · ID {exercise.id}</Text>
+          {library.filter((e) => `${e.name} ${e.muscle}`.toLowerCase().includes(libraryFilter.toLowerCase())).slice(0, 20).map((exercise) => {
+            // openGym renders the row (the map is the authority); the
+            // Speediance name, muscle and ID stay visible as secondary text,
+            // and "Add to plan" keeps the plan's Speediance-id contract.
+            const resolved = og ? og.map.resolveExercise(exercise.name) : undefined;
+            const still = resolved?.ex && og ? og.map.stillOf(resolved.ex, og.figure) : null;
+            return (
+            <Group key={exercise.id} justify="space-between" wrap="wrap" gap="sm">
+              <ExerciseRow name={exercise.name} resolved={resolved} still={still} detail={`${exercise.muscle || 'muscle unavailable'} · ID ${exercise.id}`} />
               <Button size="xs" variant="subtle" onClick={() => {
                 try {
                   const parsed = JSON.parse(exerciseJSON) as PlanExercise[];
@@ -946,7 +995,8 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
                 } catch { setError('Fix the plan JSON before adding an exercise.'); }
               }}>Add to plan</Button>
             </Group>
-          ))}
+            );
+          })}
         </>}
       </Stack></Card>
       {weekError && <Alert color="red">{weekError}</Alert>}
@@ -1071,6 +1121,14 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
       {plans.map((plan) => <Card withBorder key={plan.id}><Stack gap="xs">
         <Group justify="space-between"><Text fw={600}>{plan.name}</Text><Badge variant="light">Revision {plan.revision}</Badge></Group>
         <Text size="sm">{plan.exercises.length} exercises · {plan.publish_state === 'unknown' || plan.publish_state === 'publishing' ? 'Remote publish outcome needs manual verification' : plan.published_revision === plan.revision ? `Published ${plan.published_template_code ?? ''}` : plan.published_revision ? 'Local changes not yet published' : 'Local only'}</Text>
+        {plan.exercises.map((ex, i) => {
+          // The plan's exercises carry Speediance names; openGym renders
+          // them through the map (the plan's own contract — its Speediance
+          // ids and the JSON editor — is untouched).
+          const resolved = og ? og.map.resolveExercise(ex.title) : undefined;
+          const still = resolved?.ex && og ? og.map.stillOf(resolved.ex, og.figure) : null;
+          return <ExerciseRow key={`${plan.id}-ex-${i}`} name={ex.title} resolved={resolved} still={still} detail={setSummary(ex.sets)} />;
+        })}
         {plan.publish_state === 'unknown' && <Alert color="yellow">A previous remote publish may have completed. Verify the Speediance account before attempting another publication.</Alert>}
         <Group><Button size="xs" variant="light" onClick={() => beginEdit(plan)} disabled={!navigator.onLine}>Edit</Button><Button size="xs" variant="light" onClick={() => void showHistory(plan)} loading={busy} disabled={!navigator.onLine}>Version history</Button><Button size="xs" variant="light" onClick={() => void doPreview(plan)} loading={busy} disabled={!navigator.onLine || plan.publish_state === 'unknown' || plan.publish_state === 'publishing'}>Preview publish</Button><Button size="xs" variant="subtle" color="red" onClick={async () => { if (window.confirm(`Delete plan “${plan.name}” from Recuerdos?`)) { try { await deletePlan(plan.id, plan.revision); await refresh(); } catch (e) { handleError(e); } } }} disabled={!navigator.onLine || plan.publish_state === 'unknown' || plan.publish_state === 'publishing'}>Delete</Button></Group>
       </Stack></Card>)}
