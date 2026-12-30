@@ -61,9 +61,13 @@ const (
 // four worst case. The run's deadline accounts for them (NewRuntime).
 const groundingMaxProviderRounds = 4
 
-// groundingVerifierMaxTokens bounds the verdict round: a strict-schema
-// JSON object needs no room to think out loud.
-const groundingVerifierMaxTokens = 512
+// groundingVerifierMaxTokens bounds the verdict round. The first live
+// run (2026-12-30, Pyroclast Qwen4) measured the old 512 as too small:
+// the model thinks before it answers, and the budget truncated the
+// thinking away from the verdict ("finished with length and no
+// content"). 2048 leaves the reasoning room; the verdict itself stays
+// strict-schema parsed, so the round remains cheap and bounded.
+const groundingVerifierMaxTokens = 2048
 
 // ---------- the persisted record ----------
 
