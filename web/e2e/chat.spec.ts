@@ -19,6 +19,13 @@ import { expect, test, type Page } from '@playwright/test';
  * - desktop (1280×800): the FAB stays visible (the right + FAB does
  *   not) and the panel opens as a ~440px right side panel.
  *
+ * The M1c proposal test (second test, same hermetic stub): a "plan"
+ * message proposes create_plan — the run completes, the proposal card
+ * waits ("Waiting for your confirmation"), accept + confirm settles the
+ * row as Applied; an "annotate" message proposes annotate_session —
+ * reject + confirm settles it terminally as Rejected. Both cards stand
+ * (newest first); the settled rows are the record.
+ *
  * Geometry note: Mantine 9's Drawer root Box (data-testid="chat-panel")
  * is a zero-height portal anchor — its overlay and inner are
  * position:fixed — so open/close and geometry assertions target the
@@ -266,5 +273,67 @@ test('chat: mobile-first FAB, truthful run states, cancel, honest failure, keybo
     expect(msgBox!.height).toBeGreaterThanOrEqual(400);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('chat-input')).toBeHidden();
+  });
+});
+
+test('chat: M1c write proposals — accept settles as applied, reject settles as rejected', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await loginUI(page);
+  // The panel opens on the most recent conversation (the previous
+  // test's) — the proposals ride with it (API_CONTRACT §3.7: loaded on
+  // panel open, refreshed after each terminal run).
+  await page.getByTestId('chat-fab').click();
+  await expect(page.getByTestId('chat-input')).toBeVisible();
+
+  await test.step('plan: the run completes and the proposal card waits for the decision', async () => {
+    await page.getByTestId('chat-input').fill('plan my week');
+    await page.getByTestId('chat-send-btn').click();
+    // The committed answer names the waiting card (the model proposed;
+    // nothing mutated in-run — the honest tool result rode the round).
+    await expect(page.getByTestId('chat-msg-assistant').last())
+      .toContainText('Proposed a plan — confirm the card.', { timeout: 20_000 });
+    await expect(page.getByTestId('chat-state')).toHaveAttribute('data-state', 'completed');
+    // The card: the headline, the server's card line, the args preview.
+    const card = page.getByTestId('chat-proposal').filter({ hasText: 'Create a plan' });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('Waiting for your confirmation');
+    await expect(card).toContainText('E2E proposal plan');
+    await expect(card.getByTestId('chat-proposal-confirm')).toBeVisible();
+  });
+
+  await test.step('accept + confirm: the applied outcome settles the row', async () => {
+    const card = page.getByTestId('chat-proposal').filter({ hasText: 'Create a plan' });
+    // The row starts accepted (the proposal is the default yes); the
+    // click makes the decision explicit.
+    await card.getByTestId('chat-proposal-accept').click();
+    await card.getByTestId('chat-proposal-confirm').click();
+    // The server executed the write (the training registry created the
+    // plan) and the row reports it honestly.
+    await expect(card.getByTestId('chat-proposal-outcome')).toContainText('Applied');
+    // The proposal resolved: no decision affordances remain.
+    await expect(card.getByTestId('chat-proposal-confirm')).toBeHidden();
+    await expect(card.getByTestId('chat-proposal-accept')).toBeHidden();
+    await expect(card.getByTestId('chat-proposal-reject')).toBeHidden();
+  });
+
+  await test.step('annotate: a second proposal, rejected terminally', async () => {
+    await page.getByTestId('chat-input').fill('annotate my session');
+    await page.getByTestId('chat-send-btn').click();
+    await expect(page.getByTestId('chat-msg-assistant').last())
+      .toContainText('Proposed a note — confirm the card.', { timeout: 20_000 });
+    const card = page.getByTestId('chat-proposal').filter({ hasText: 'Annotate a session' });
+    await expect(card).toBeVisible();
+    await card.getByTestId('chat-proposal-reject').click();
+    await card.getByTestId('chat-proposal-confirm').click();
+    // The terminal rejected row: the record stands, no buttons remain.
+    await expect(card.getByTestId('chat-proposal-outcome')).toContainText('Rejected');
+    await expect(card.getByTestId('chat-proposal-confirm')).toBeHidden();
+    await expect(card.getByTestId('chat-proposal-accept')).toBeHidden();
+    await expect(card.getByTestId('chat-proposal-reject')).toBeHidden();
+    // Both cards stand — settled rows are the record (newest first: the
+    // annotate card leads the list).
+    await expect(page.getByTestId('chat-proposal')).toHaveCount(2);
   });
 });

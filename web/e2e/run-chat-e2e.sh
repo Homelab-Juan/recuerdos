@@ -32,6 +32,9 @@ echo "==> write stub provider"
 # SSE chunks. Scripted by the incoming user message content:
 #   - default: round 1 = streamed deltas + a weekly_summary tool_call
 #     (finish_reason tool_calls), round 2 = the committed answer (stop);
+#   - "plan":  round 1 = deltas + a create_plan tool_call (the M1c
+#     proposal seam), round 2 = "Proposed a plan — confirm the card.";
+#   - "annotate": the same shape with an annotate_session proposal;
 #   - "boom":  HTTP 500 -> the run fails honestly;
 #   - "slow":  deltas paced ~200ms apart so Playwright can cancel mid-run.
 cat > "$STUB" <<'PY'
@@ -43,6 +46,17 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 18095
+
+# The M1c proposal branches' tool arguments. create_plan must satisfy
+# the training registry's validatePlan (an exercise id parseable as a
+# positive int, a non-empty title, at least one set); annotate_session
+# only needs its two string args — the e2e REJECTS it, so nothing ever
+# executes against a session that does not exist.
+PLAN_ARGS = {
+    "name": "E2E proposal plan",
+    "exercises": [{"id": "1", "title": "Squat", "sets": [{"reps": 10, "weight": 20}]}],
+}
+NOTE_ARGS = {"session_id": "sess-e2e", "body": "Felt strong today."}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -71,6 +85,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(("data: " + json.dumps(obj) + "\n\n").encode())
         self.wfile.flush()
 
+    def _tool_round1(self, call_id, name, args_obj, lead):
+        # Round 1 of a tool-loop run: streamed deltas first, then the
+        # tool_call chunks (index-tagged delta frames — the shim's M0
+        # shape), finish tool_calls.
+        for text in lead:
+            self._frame({"choices": [{"delta": {"content": text}}]})
+            time.sleep(0.12)
+        self._frame({"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "id": call_id, "type": "function",
+             "function": {"name": name, "arguments": ""}}]}}]})
+        self._frame({"choices": [{"delta": {"tool_calls": [
+            {"index": 0, "function": {"arguments": json.dumps(args_obj)}}]}}]})
+        time.sleep(0.15)
+        self._frame({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+
     def do_GET(self):
         if self.path == "/health":
             self._send_json({"tools": True, "max_ctx": 8192})
@@ -93,7 +122,9 @@ class Handler(BaseHTTPRequestHandler):
                 break
         # Round 2 of the tool loop is the only request whose LAST message
         # is the tool result (the history of earlier runs is user/assistant
-        # only — intermediate tool turns are never persisted).
+        # only — intermediate tool turns are never persisted). The user
+        # content is still in the history, so the M1c branches get their
+        # own round-2 answer from it.
         is_round2 = bool(msgs) and msgs[-1].get("role") == "tool"
 
         if "boom" in last_user:
@@ -103,8 +134,16 @@ class Handler(BaseHTTPRequestHandler):
         self._sse()
         try:
             if is_round2:
-                # The committed answer (the smoke answer's shape).
-                for text in ["Stubbed answer: ", "your week is on record."]:
+                # The committed answer — per branch (the M1c proposal
+                # branches name the waiting card; the default is the
+                # smoke answer's shape).
+                if "annotate" in last_user:
+                    answer = ["Proposed a note — confirm the card."]
+                elif "plan" in last_user:
+                    answer = ["Proposed a plan — confirm the card."]
+                else:
+                    answer = ["Stubbed answer: ", "your week is on record."]
+                for text in answer:
                     self._frame({"choices": [{"delta": {"content": text}}]})
                     time.sleep(0.12)
                 self._frame({"choices": [{"delta": {}, "finish_reason": "stop"}]})
@@ -114,19 +153,18 @@ class Handler(BaseHTTPRequestHandler):
                     self._frame({"choices": [{"delta": {"content": "slow %d… " % i}}]})
                     time.sleep(0.2)
                 self._frame({"choices": [{"delta": {}, "finish_reason": "stop"}]})
+            elif "annotate" in last_user:
+                # M1c: an annotate_session proposal (the e2e rejects it).
+                self._tool_round1("call_n1", "annotate_session", NOTE_ARGS,
+                                  ["Let me ", "note the session. "])
+            elif "plan" in last_user:
+                # M1c: a create_plan proposal (the e2e accepts it).
+                self._tool_round1("call_p1", "create_plan", PLAN_ARGS,
+                                  ["Let me ", "draft a plan. "])
             else:
-                # Round 1 (default): streamed deltas first, then the
-                # weekly_summary tool_call chunks, finish tool_calls.
-                for text in ["Let me ", "check your week. "]:
-                    self._frame({"choices": [{"delta": {"content": text}}]})
-                    time.sleep(0.12)
-                self._frame({"choices": [{"delta": {"tool_calls": [
-                    {"index": 0, "id": "call_w1", "type": "function",
-                     "function": {"name": "weekly_summary", "arguments": ""}}]}}]})
-                self._frame({"choices": [{"delta": {"tool_calls": [
-                    {"index": 0, "function": {"arguments": "{}"}}]}}]})
-                time.sleep(0.15)
-                self._frame({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+                # Round 1 (default): the weekly_summary read tool.
+                self._tool_round1("call_w1", "weekly_summary", {},
+                                  ["Let me ", "check your week. "])
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
