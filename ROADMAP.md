@@ -43,7 +43,13 @@
   (2026-12-30):** the mobile-first chat UI (left chat FAB opposite the
   right `+` FAB, truthful run states, retracted output never committed,
   no offline chat claims) is implemented, vitest-covered and
-  e2e-tested against a hermetic stub provider. M1c write proposals next.
+  e2e-tested against a hermetic stub provider. **M1c complete
+  (2026-12-30):** write proposals through the ADR 0026 S5b seam — the
+  five proposal-gated training writes captured into ONE proposal per
+  run with N changes, the resolve/decision surface (idempotency, stale
+  conflict, payload-free audit), chat proposal cards, hermetic
+  stub-provider e2e (accept → Applied, reject → terminal Rejected).
+  M2 exercise library/similarity next.
 
 | # | Milestone | Prerequisites | Exit criteria |
 |---|---|---|---|

@@ -70,6 +70,16 @@ projections (ROADMAP Milestone 6 exit criteria; SECURITY §8/§11).
 > read-only catalog (15 tools, ADR 0027 D6) but still no write tools
 > until M1c.
 
+> **Addendum (2026-12-30, M1c):** the harness catalog spans 20 tools:
+> the five proposal-gated training writes (`create_plan`,
+> `update_plan`, `replace_exercise`, `set_preference`,
+> `annotate_session`) joined it through the ADR 0026 S5b seam. Write-
+> tool calls are captured into ONE proposal per run with N changes and
+> never mutate in-run; the decision surface (`GET .../proposals`
+> session-only read, `POST /api/v1/ai/proposals/{id}/resolve` with
+> Origin+CSRF+Idempotency-Key) is owner-scoped (hidden ≡ missing) and
+> audited payload-free (`ai.proposal.resolve`).
+
 ## 3. Findings to fix in M8
 
 - **F-1 (transfer-kind disclosure).** `projectTransaction()` scrubbed

@@ -3,9 +3,10 @@
 - **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
   [ROADMAP Milestone 15](../../ROADMAP.md). **M0 complete (2026-12-30):**
   measurements in
-  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a–M1b
+  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a–M1c
   complete (2026-12-30)** — the backend slice is implemented, tested and
-  live-smoke-verified; the chat UI is implemented and e2e-verified
+  live-smoke-verified; the chat UI is implemented and e2e-verified;
+  write proposals are implemented and e2e-verified
 - **Extends:** [ADR 0027 — Personal AI harness runtime](0027-personal-ai-harness-runtime.md)
   (D5 skills boundary; M4 milestone "Skills + Evidence Coach"), [ADR 0028 —
   Personal Context and deletion semantics](0028-personal-context-and-deletion-semantics.md)
