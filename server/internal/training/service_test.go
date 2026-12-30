@@ -23,6 +23,7 @@ import (
 
 const testListRaw = `[{"trainingId":11,"title":"Pull day","courseTypeStr":"Strength","startTimestamp":1710000000,"endTimestamp":1710000600,"trainingTime":600,"calorie":40,"totalCapacity":1200.5,"type":5,"futureVendorField":{"kept":true}}]`
 const testDetailRaw = `{"training_id":11,"kind":"program","info":{"programName":"Pull"},"detail":[{"actionLibraryName":"Seated row","actionLibraryId":434,"finishedReps":[{"targetCount":12,"finishedCount":10,"weight":20,"time":34,"completionMethod":1,"vendorRepField":"kept"}]}]}`
+const testCurrentDigestRaw = `[{"training_id":11,"title":"Pull day","date":"2026-12-26","duration_secs":600,"calories":40,"volume":1200.5,"type":"Strength","kind":"program"}]`
 
 type testWorld struct {
 	db             *sql.DB
@@ -121,7 +122,18 @@ func (w *testWorld) run(_ context.Context, binary string, args, env []string, st
 			if w.mode == "api" {
 				return runResult{Code: 4}, nil
 			}
-			return runResult{Stdout: []byte(testListRaw)}, nil
+			// Sync asks for the provider-raw list; the Current view asks for
+			// the typed digest. Same binary, different contract.
+			providerRaw := false
+			for _, a := range args {
+				if a == "--provider-raw" {
+					providerRaw = true
+				}
+			}
+			if providerRaw {
+				return runResult{Stdout: []byte(testListRaw)}, nil
+			}
+			return runResult{Stdout: []byte(testCurrentDigestRaw)}, nil
 		case "session":
 			return runResult{Stdout: []byte(testDetailRaw)}, nil
 		case "library":
@@ -815,5 +827,149 @@ func TestTrainingRoutesRequireSessionAndOwnerScope(t *testing.T) {
 	missingVersionCode, missingVersion := get(otherAuth.SessionRaw, "/api/v1/training/plans/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/versions")
 	if hiddenVersionCode != http.StatusNotFound || hiddenVersionCode != missingVersionCode || hiddenVersion != missingVersion {
 		t.Errorf("hidden plan differs from missing: hidden=%d %s missing=%d %s", hiddenVersionCode, hiddenVersion, missingVersionCode, missingVersion)
+	}
+}
+
+func TestCurrentDigestAndReservationsAreOwnerScoped(t *testing.T) {
+	w := newTestWorld(t)
+	ctx := context.Background()
+	if _, err := w.service.Current(ctx, w.owner, 7); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("current without a connection err = %v, want ErrNotConnected", err)
+	}
+	if _, err := w.service.Connect(ctx, w.owner, "owner@example.test", "ephemeral-password", "Global", 1); err != nil {
+		t.Fatal(err)
+	}
+	stamp := "2026-12-20T00:00:00Z"
+	seed := func(attemptID, planID, owner, name, template, date, state string) {
+		if _, err := w.db.ExecContext(ctx, `
+			INSERT INTO training_plans (id,household_id,owner_user_id,name,plan_json,revision,created_at,updated_at)
+			VALUES (?,?,?,?,?,1,?,?)`,
+			planID, w.household, owner, name, `[]`, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.db.ExecContext(ctx, `
+			INSERT INTO training_publish_attempts (id,household_id,owner_user_id,plan_id,revision,request_hash,state,template_code,scheduled_date,created_at,updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			attemptID, w.household, owner, planID, 1, "hash-"+attemptID, state, template, date, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed("att-fut", "plan-fut", w.owner.UserID, "Future plan", "1212345", "2027-01-02", "published")
+	seed("att-past", "plan-past", w.owner.UserID, "Past plan", "999", "2026-12-01", "published")
+	seed("att-other", "plan-other", w.other.UserID, "Other plan", "555", "2027-01-05", "published")
+	seed("att-unk", "plan-unk", w.owner.UserID, "Unknown plan", "777", "2027-02-01", "unknown")
+
+	feed, err := w.service.Current(ctx, w.owner, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if feed.Days != 7 || feed.AsOf.IsZero() {
+		t.Errorf("feed days/as_of = %d / %v, want 7 and a stamp", feed.Days, feed.AsOf)
+	}
+	if len(feed.Sessions) != 1 || feed.Sessions[0].TrainingID != 11 || feed.Sessions[0].Kind != "program" ||
+		feed.Sessions[0].Date == nil || *feed.Sessions[0].Date != "2026-12-26" || feed.Sessions[0].Volume.String() != "1200.5" {
+		t.Errorf("digest row not re-emitted verbatim: %+v", feed.Sessions)
+	}
+	if len(feed.Reserved) != 2 {
+		t.Fatalf("reserved = %+v, want the owner's future + unknown rows only (past and other-principal excluded)", feed.Reserved)
+	}
+	if feed.Reserved[0].PlanID != "plan-fut" || feed.Reserved[0].ScheduledDate != "2027-01-02" ||
+		feed.Reserved[0].TemplateCode != "1212345" || feed.Reserved[0].PlanName != "Future plan" ||
+		feed.Reserved[1].PlanID != "plan-unk" || feed.Reserved[1].ScheduledDate != "2027-02-01" {
+		t.Errorf("reserved order/content wrong: %+v", feed.Reserved)
+	}
+	var sawDigest bool
+	for _, cmd := range w.commands {
+		if len(cmd) > 0 && cmd[0] == "workouts" {
+			sawDigest = true
+			if strings.Join(cmd, " ") != "workouts --days 7 --json" {
+				t.Errorf("digest invocation = %v, want workouts --days 7 --json (no --provider-raw)", cmd)
+			}
+		}
+	}
+	if !sawDigest {
+		t.Error("the digest command was never recorded")
+	}
+	clamped, err := w.service.Current(ctx, w.owner, 0)
+	if err != nil || clamped.Days != defaultTrainingSyncDays {
+		t.Errorf("days=0 clamped to %d (err %v), want the default", clamped.Days, err)
+	}
+	wide, err := w.service.Current(ctx, w.owner, 999)
+	if err != nil || wide.Days != maxCurrentDays {
+		t.Errorf("days=999 clamped to %d (err %v), want %d", wide.Days, err, maxCurrentDays)
+	}
+	w.mode = "auth"
+	if _, err := w.service.Current(ctx, w.owner, 7); !errors.Is(err, ErrAuthExpired) {
+		t.Errorf("auth-expired current err = %v, want ErrAuthExpired", err)
+	}
+}
+
+func TestCurrentRouteStates(t *testing.T) {
+	w := newTestWorld(t)
+	mux := http.NewServeMux()
+	(&identity.Handler{Service: w.identity}).Register(mux)
+	(&Handler{Service: w.service, Identity: w.identity}).Register(mux)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	ctx := context.Background()
+
+	res, err := http.Get(server.URL + "/api/v1/training/current")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var anonymous bytes.Buffer
+	_, _ = anonymous.ReadFrom(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated current code = %d, want 401 (%s)", res.StatusCode, anonymous.String())
+	}
+
+	auth, err := w.identity.Login(ctx, identity.LoginRequest{LoginName: "training-owner", Password: "VerySecurePass123!"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) (int, string) {
+		req, _ := http.NewRequest(http.MethodGet, server.URL+path, nil)
+		req.AddCookie(&http.Cookie{Name: w.identity.Config().CookieName(), Value: auth.SessionRaw})
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body bytes.Buffer
+		_, _ = body.ReadFrom(r.Body)
+		_ = r.Body.Close()
+		return r.StatusCode, body.String()
+	}
+	if code, body := get("/api/v1/training/current"); code != http.StatusConflict || !strings.Contains(body, "not_connected") {
+		t.Errorf("current without connection = %d %s, want 409 not_connected", code, body)
+	}
+	connectReq, _ := http.NewRequest(http.MethodPost, server.URL+"/api/v1/training/connect",
+		strings.NewReader(`{"email":"owner@example.test","password":"ephemeral-password","region":"Global","device_type":1}`))
+	connectReq.AddCookie(&http.Cookie{Name: w.identity.Config().CookieName(), Value: auth.SessionRaw})
+	connectReq.Header.Set("Origin", server.URL)
+	connectReq.Header.Set("X-CSRF-Token", auth.CSRFraw)
+	connectReq.Header.Set("Content-Type", "application/json")
+	connectRes, err := http.DefaultClient.Do(connectReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = connectRes.Body.Close()
+	if connectRes.StatusCode != http.StatusOK {
+		t.Fatalf("connect status = %d", connectRes.StatusCode)
+	}
+	code, body := get("/api/v1/training/current")
+	if code != http.StatusOK {
+		t.Fatalf("current code = %d (%s)", code, body)
+	}
+	var feed CurrentFeed
+	if err := json.Unmarshal([]byte(body), &feed); err != nil {
+		t.Fatal(err)
+	}
+	if len(feed.Sessions) != 1 || feed.Sessions[0].TrainingID != 11 || len(feed.Reserved) != 0 {
+		t.Errorf("current payload = %+v", feed)
+	}
+	w.mode = "auth"
+	if code, body := get("/api/v1/training/current"); code != http.StatusUnauthorized || !strings.Contains(body, "reconnect_required") {
+		t.Errorf("auth-expired current = %d %s, want 401 reconnect_required", code, body)
 	}
 }

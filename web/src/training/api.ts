@@ -162,6 +162,39 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export function getTrainingStatus(signal?: AbortSignal) {
   return request<TrainingStatus>('/api/v1/training/status', { signal });
 }
+
+// The "Current" feed (the Workouts page's Current card): what the machine
+// recorded recently, and the templates this account reserved on its calendar.
+export interface CurrentSession {
+  training_id: number;
+  title: string;
+  date: string | null;
+  duration_secs: number;
+  calories: number;
+  volume: number;
+  type: string;
+  kind: 'program' | 'course' | 'free' | '';
+}
+
+export interface CurrentReserve {
+  plan_id: string;
+  plan_name: string;
+  template_code: string;
+  scheduled_date: string;
+  state: string;
+  revision: number;
+}
+
+export interface CurrentFeed {
+  as_of: string;
+  days: number;
+  sessions: CurrentSession[];
+  reserved: CurrentReserve[];
+}
+
+export function getCurrent(days = 7, signal?: AbortSignal) {
+  return request<CurrentFeed>(`/api/v1/training/current?days=${days}`, { signal });
+}
 export function connectSpeediance(email: string, password: string, region: 'Global' | 'EU', deviceType: number) {
   return request<TrainingStatus['connection']>('/api/v1/training/connect', {
     method: 'POST', body: JSON.stringify({ email, password, region, device_type: deviceType }),

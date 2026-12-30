@@ -34,6 +34,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/training/sync", origin(auth(csrf(http.HandlerFunc(h.sync)))))
 	mux.Handle("GET /api/v1/training/library", auth(http.HandlerFunc(h.library)))
 	mux.Handle("GET /api/v1/training/workouts", auth(http.HandlerFunc(h.listWorkouts)))
+	mux.Handle("GET /api/v1/training/current", auth(http.HandlerFunc(h.current)))
 	mux.Handle("GET /api/v1/training/workouts/{id}", auth(http.HandlerFunc(h.getWorkout)))
 	mux.Handle("POST /api/v1/training/workouts/{id}/annotations", origin(auth(csrf(http.HandlerFunc(h.annotate)))))
 	mux.Handle("GET /api/v1/training/plans", auth(http.HandlerFunc(h.listPlans)))
@@ -225,6 +226,28 @@ func (h *Handler) library(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, rows)
+}
+
+// current serves the owner's live "current" view: a bounded recent digest
+// plus the calendar reservations this account published. Read-only.
+func (h *Handler) current(w http.ResponseWriter, r *http.Request) {
+	p, ok := principal(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	days := defaultTrainingSyncDays
+	if raw := r.URL.Query().Get("days"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil {
+			days = n
+		}
+	}
+	feed, err := h.Service.Current(r.Context(), p, days)
+	if err != nil {
+		mapErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, feed)
 }
 
 func (h *Handler) getWorkout(w http.ResponseWriter, r *http.Request) {

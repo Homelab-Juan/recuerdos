@@ -74,8 +74,15 @@ test('training: a fresh document tells the truth instead of crashing', async ({ 
 
   await page.goto('/training/plans');
   await expect(page.getByTestId('training-plans')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('doc-week')).toBeVisible({ timeout: 30_000 });
+  // The week grid moved out of Plans into the Workouts page's Current card.
+  await expect(page.getByTestId('doc-week')).toHaveCount(0);
   await expect(page.getByText('Cannot read properties')).toHaveCount(0);
+
+  // The Current card sits atop Workouts. The e2e boot has no Speediance
+  // connection, so its honest state is the connect CTA — the card says so.
+  await page.goto('/training/workouts');
+  await expect(page.getByTestId('training-current')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Connect your Speediance account to see current sessions.')).toBeVisible();
 });
 
 test('training: history lists newest first and the volume math holds', async ({ page }) => {

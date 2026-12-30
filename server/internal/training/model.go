@@ -200,3 +200,39 @@ type PublishResult struct {
 	ScheduledDate *string `json:"scheduled_date"`
 	Revision      int     `json:"revision"`
 }
+
+// CurrentFeed is the owner-facing "current" view: a live, bounded digest of
+// the Speediance account plus the templates this account reserved on the
+// machine calendar. The cloud exposes no calendar-list endpoint, so the
+// reserved list is exactly what Recuerdos published with a date (ADR 0021);
+// programs scheduled inside the Speediance app itself stay invisible here.
+type CurrentFeed struct {
+	AsOf     time.Time        `json:"as_of"`
+	Days     int              `json:"days"`
+	Sessions []CurrentSession `json:"sessions"`
+	Reserved []CurrentReserve `json:"reserved"`
+}
+
+// CurrentSession is one recent completed session — the CLI's digest row
+// (`workouts --json`), re-emitted in the same shape so the PWA reads what
+// the capability binary already models.
+type CurrentSession struct {
+	TrainingID   int64       `json:"training_id"`
+	Title        string      `json:"title"`
+	Date         *string     `json:"date"`
+	DurationSecs int64       `json:"duration_secs"`
+	Calories     int64       `json:"calories"`
+	Volume       json.Number `json:"volume"`
+	Type         string      `json:"type"`
+	Kind         string      `json:"kind"`
+}
+
+// CurrentReserve is one template reserved on the machine calendar for a day.
+type CurrentReserve struct {
+	PlanID        string `json:"plan_id"`
+	PlanName      string `json:"plan_name"`
+	TemplateCode  string `json:"template_code"`
+	ScheduledDate string `json:"scheduled_date"`
+	State         string `json:"state"`
+	Revision      int    `json:"revision"`
+}

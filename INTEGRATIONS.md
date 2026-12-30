@@ -497,6 +497,16 @@ source/deployment status record, **not** a claim of live compatibility:
   manual-only: the owner-selected range is fetched only after **Sync now**;
   connect, reconnect, startup, and periodic timers never initiate a sync. No
   account-local timezone or load-unit inference is claimed.
+- **Current view (live, on-demand):** `GET /api/v1/training/current` runs the
+  read-only capability binary on demand (`workouts --days N --json`, window
+  capped at 31 days) and returns a recent-session digest plus the calendar
+  reservations this account published (`scheduled_date >= today`, owner-
+  scoped). No cache, no coverage window, no remote write. The cloud exposes
+  no calendar-list endpoint, so programs scheduled inside the Speediance
+  app itself stay invisible; the digest carries no per-exercise detail (the
+  synced sidecar owns that). The PWA paints it as the Current card atop the
+  Workouts tab — recent sessions with an as-of stamp, the engine document's
+  planned week, and the reserved templates — above the synced history.
 - **Plans and publishing:** Recuerdos owns editable local plan revisions.
   A separate publisher previews a create-only future template. The PWA
   requires the exact preview to match the selected schedule date and an

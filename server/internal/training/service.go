@@ -21,6 +21,9 @@ import (
 const (
 	defaultTrainingSyncDays = 7
 	maxTrainingSyncDays     = 3650
+	// maxCurrentDays bounds the live "current" view's window: it is a
+	// now-and-recently surface, not a history query (sync owns history).
+	maxCurrentDays = 31
 )
 
 // Service owns the owner-scoped training domain and the Speediance boundary.
@@ -470,6 +473,84 @@ func (s *Service) Library(ctx context.Context, p Principal) ([]LibraryExercise, 
 		return nil, fmt.Errorf("%w: malformed library response", ErrAPI)
 	}
 	return rows, nil
+}
+
+// Current reads the owner's live "current" view on demand (the Library
+// pattern: no cache, no coverage, bounded window). Two halves:
+//   - a digest of the account's recent completed sessions (`workouts
+//     --days N --json` — the window includes today), and
+//   - the templates this account reserved on the machine calendar for a
+//     day from today on. The cloud exposes no calendar-list endpoint, so
+//     "reserved" is exactly what Recuerdos published with a date (ADR
+//     0021); programs scheduled inside the Speediance app stay invisible.
+func (s *Service) Current(ctx context.Context, p Principal, days int) (CurrentFeed, error) {
+	if days < 1 {
+		days = defaultTrainingSyncDays
+	}
+	if days > maxCurrentDays {
+		days = maxCurrentDays
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, err := s.activeConnection(ctx, p)
+	if err != nil {
+		return CurrentFeed{}, err
+	}
+	if c == nil {
+		return CurrentFeed{}, ErrNotConnected
+	}
+	tok, err := s.Secrets.Get(c.ID)
+	if err != nil || tok.UserID != c.ExternalUserID {
+		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		return CurrentFeed{}, ErrAuthExpired
+	}
+	controlled, err := os.MkdirTemp("", "speediance-current-*")
+	if err != nil {
+		return CurrentFeed{}, err
+	}
+	defer func() { _ = os.RemoveAll(controlled) }()
+	tokenPath := filepath.Join(controlled, "token.json")
+	if err := (&TokenStore{}).putAt(tokenPath, tok); err != nil {
+		return CurrentFeed{}, err
+	}
+	env := strictEnv(tokenPath, c.Region, strconv.Itoa(c.DeviceType), controlled)
+	res, err := s.run(ctx, s.Binaries.Sync, []string{"workouts", "--days", strconv.Itoa(days), "--json"}, env, nil, timeoutExtended)
+	if err != nil {
+		return CurrentFeed{}, err
+	}
+	if codeErr := classifyExit(res.Code); codeErr != nil {
+		if errors.Is(codeErr, ErrAuthExpired) {
+			_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		}
+		return CurrentFeed{}, codeErr
+	}
+	feed := CurrentFeed{AsOf: s.now(), Days: days}
+	if err := json.Unmarshal(res.Stdout, &feed.Sessions); err != nil {
+		return CurrentFeed{}, fmt.Errorf("%w: malformed digest response", ErrAPI)
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT pa.plan_id, pl.name, COALESCE(pa.template_code, ''), pa.scheduled_date, pa.state, pa.revision
+		FROM training_publish_attempts pa
+		JOIN training_plans pl ON pl.id = pa.plan_id
+		WHERE pa.household_id = ? AND pa.owner_user_id = ?
+		  AND pa.scheduled_date IS NOT NULL AND pa.scheduled_date >= ?
+		ORDER BY pa.scheduled_date ASC`,
+		p.HouseholdID, p.UserID, s.now().Format(time.DateOnly))
+	if err != nil {
+		return CurrentFeed{}, err
+	}
+	feed.Reserved = []CurrentReserve{}
+	for rows.Next() {
+		var r CurrentReserve
+		if err := rows.Scan(&r.PlanID, &r.PlanName, &r.TemplateCode, &r.ScheduledDate, &r.State, &r.Revision); err != nil {
+			return CurrentFeed{}, err
+		}
+		feed.Reserved = append(feed.Reserved, r)
+	}
+	if err := rows.Err(); err != nil {
+		return CurrentFeed{}, err
+	}
+	return feed, nil
 }
 
 // Sync performs a bounded, idempotent, covered-window import for the owner's

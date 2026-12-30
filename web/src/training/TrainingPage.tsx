@@ -73,6 +73,7 @@ import {
 } from './doc';
 import { muscleList, plural } from './muscleLabels';
 import { BodyMap } from './BodyMap';
+import { CurrentCard } from './CurrentCard';
 import { ExerciseRow } from './ExerciseRow';
 import { jobErrorText, requestAdapt } from './coach';
 import { catalogue, dayPlan, exerciseData, muscleTargets, planning, recovery, speedianceMap, streak, weighIns } from '../vendor/opengym/load';
@@ -139,21 +140,13 @@ function useStatus(onSessionExpired: (reason: string) => void) {
   return { status, error, loading, reload, setError };
 }
 
-interface WeekDocDay {
-  iso: string;
-  overridden: boolean;
-  routines: string[];
-}
-
-interface WeekDoc {
-  week: WeekDocDay[];
+interface RoutinesDoc {
   routines: Array<{
     id: string;
     name: string;
     emoji: string;
     ex: Array<{ id: string; name: string; target: { sets?: number; reps?: number; sec?: number; w?: number } | null }>;
   }>;
-  rev: number;
 }
 
 /** A routine slot's stored target as a readable label (openGym's slot
@@ -740,9 +733,10 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 	      <Group justify="space-between"><Title order={1}>Workout history</Title><Group gap="sm"><Button onClick={() => void openLog()} disabled={!navigator.onLine} data-testid="training-log-open">Log a set</Button><Button variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group></Group>
       {error && <Alert color="red">{error}</Alert>}
       {adaptNotice && <Alert color="green" onClose={() => setAdaptNotice(null)} data-testid="adapt-notice">{adaptNotice}</Alert>}
-      <Text size="sm" c="dimmed">Your training history is the record. Calories and volume are the machine's numbers for the sessions synced from it.</Text>
 	      {!navigator.onLine && <Alert color="yellow">Showing cached workout summaries, which may be stale. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
 	      {!persisted && <Alert color="yellow">Browser offline storage is unavailable; training history is memory-only in this tab.</Alert>}
+      <CurrentCard onSessionExpired={onSessionExpired} />
+      <Text size="sm" c="dimmed">Your training history is the record. Calories and volume are the machine's numbers for the sessions synced from it.</Text>
 	      {rows.length === 0 && !refreshing ? <Text c="dimmed">No workouts yet — log your first set (Workouts → Log a set) and the history starts here.</Text> : (
         <Table.ScrollContainer minWidth={720}><Table striped highlightOnHover><Table.Thead><Table.Tr><Table.Th>Date</Table.Th><Table.Th>Workout</Table.Th><Table.Th>Sets</Table.Th><Table.Th>Duration</Table.Th><Table.Th>Volume</Table.Th><Table.Th>Calories</Table.Th><Table.Th>Source</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
           {rows.map((row) => <Table.Tr key={row.id} onClick={() => void open(row)} style={{ cursor: 'pointer' }}><Table.Td>{row.d}</Table.Td><Table.Td>{row.name}</Table.Td><Table.Td>{row.setsDone}</Table.Td><Table.Td>{row.durationSecs ? `${Math.round(row.durationSecs / 60)} min` : '—'}</Table.Td><Table.Td>{row.volume ? Math.round(row.volume) : '—'}</Table.Td><Table.Td>{joinCalories(caloriesByExternal, row.raw) ?? '—'}</Table.Td><Table.Td><Badge variant="light" color={row.provenance === 'speediance' ? 'blue' : row.provenance === 'manual' ? 'gray' : 'grape'}>{row.provenance === 'speediance' ? 'Speediance' : row.provenance === 'manual' ? 'Manual' : 'Imported'}</Badge></Table.Td></Table.Tr>)}
@@ -821,14 +815,14 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
   const [library, setLibrary] = useState<LibraryExercise[]>([]);
   const [libraryFilter, setLibraryFilter] = useState('');
   // The Speediance→openGym render authority for exercise rows, behind the
-  // same lazy boundary as the catalogue (loaded with the week below).
+  // same lazy boundary as the catalogue (loaded with the document below).
   const [og, setOg] = useState<OgPlane | null>(null);
-  // ADR 0026 S3d — the engine document's week & routines: lazy lib
-  // computation, Mantine paint; writes ride the same baseRev loop as the
-  // log flow (one 409 re-read).
-  const [weekDoc, setWeekDoc] = useState<WeekDoc | null>(null);
-  const [weekNonce, setWeekNonce] = useState(0);
-  const [weekError, setWeekError] = useState<string | null>(null);
+  // ADR 0026 S3d — the engine document's routines: lazy lib computation,
+  // Mantine paint; writes ride the same baseRev loop as the log flow (one
+  // 409 re-read). The week grid moved to the Workouts page's Current card.
+  const [routinesDoc, setRoutinesDoc] = useState<RoutinesDoc | null>(null);
+  const [docNonce, setDocNonce] = useState(0);
+  const [docError, setDocError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [addingEx, setAddingEx] = useState<{ id: string; name: string | null; sets: number | string; reps: number | string } | null>(null);
   const [nameToId, setNameToId] = useState<Record<string, string>>({});
@@ -840,22 +834,6 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
         if (!live) return;
         const state = (doc.state ?? {}) as DocState;
         const lib = asLibState(state);
-        const today = localISO();
-        const base = new Date();
-        base.setHours(12, 0, 0, 0);
-        const routinesById = new Map(((state.routines ?? []) as DocRoutine[]).map((r) => [r.id, r]));
-        const week = [];
-        for (let i = 0; i < 7; i += 1) {
-          const day = new Date(base);
-          day.setDate(base.getDate() + i);
-          const iso = localISO(day);
-          const ids = dp.effectiveRoutineIds(lib, iso, today) as string[];
-          week.push({
-            iso,
-            overridden: dp.dayOverridden(lib, iso, today) as boolean,
-            routines: ids.map((id) => routinesById.get(id)?.name ?? id),
-          });
-        }
         const nameOf = new Map((names.EXDB as Array<{ id: number | string; n: string }>).map((e) => [String(e.id), e.n]));
         const routines = ((state.routines ?? []) as DocRoutine[]).map((r) => ({
           id: r.id,
@@ -872,13 +850,13 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
         }
         setNameToId(map);
         setOg({ map: ogMap, figure: ogMap.figureOf(asLibState(state)) });
-        setWeekDoc({ week, routines, rev: doc.rev });
+        setRoutinesDoc({ routines });
       } catch (e) {
-        if (live) setWeekError(e instanceof Error ? e.message : 'the document week could not load');
+        if (live) setDocError(e instanceof Error ? e.message : 'the document could not load');
       }
     })();
     return () => { live = false; };
-  }, [weekNonce]);
+  }, [docNonce]);
   const writeDoc = async (mutate: (state: DocState) => DocState, noticeMsg?: string) => {
     setBusy(true);
     try {
@@ -887,7 +865,7 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
         const next = mutate((doc.state ?? {}) as DocState);
         try {
           await putTrainingDoc(next, doc.rev);
-          setWeekNonce((n) => n + 1);
+          setDocNonce((n) => n + 1);
           if (noticeMsg) { setNotice(noticeMsg); setError(null); }
           return;
         } catch (e) {
@@ -999,42 +977,14 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
           })}
         </>}
       </Stack></Card>
-      {weekError && <Alert color="red">{weekError}</Alert>}
-      <Card withBorder data-testid="doc-week">
-        <Stack gap="xs">
-          <Group justify="space-between">
-            <Title order={3}>Your week — engine document</Title>
-            <Button size="xs" variant="light" onClick={() => setWeekNonce((n) => n + 1)} loading={busy}>Refresh week</Button>
-          </Group>
-          <Text size="sm" c="dimmed">Each day's effective routines are computed by the vendored openGym lib (effectiveRoutineIds/dayOverridden) over the document the Go engine owns. Renames and added exercises write through the same rev/409 loop as the log flow.</Text>
-          {!weekDoc ? <Text size="sm" c="dimmed">{weekError ? '' : 'Loading the document week…'}</Text> : (
-            <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
-              {weekDoc.week.map((day) => (
-                <Card key={day.iso} withBorder p="sm">
-                  <Stack gap={2}>
-                    <Group gap={6} wrap="nowrap">
-                      <Text size="sm" fw={600}>
-                        {new Date(`${day.iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })} {day.iso.slice(5)}
-                      </Text>
-                      {day.overridden && <Badge size="xs" variant="light" color="grape">edited</Badge>}
-                    </Group>
-                    {day.routines.length > 0
-                      ? day.routines.map((n, j) => <Text key={`${day.iso}-${j}`} size="xs">{n}</Text>)
-                      : <Text size="xs" c="dimmed">Rest or free day</Text>}
-                  </Stack>
-                </Card>
-              ))}
-            </SimpleGrid>
-          )}
-        </Stack>
-      </Card>
+      {docError && <Alert color="red">{docError}</Alert>}
       <Card withBorder data-testid="doc-routines">
         <Stack gap="sm">
           <Title order={3}>Routines in the document</Title>
-          {weekDoc && weekDoc.routines.length === 0 && (
+          {routinesDoc && routinesDoc.routines.length === 0 && (
             <Text size="sm" c="dimmed">No routines yet — the first log seeds them, and the coach (S4) proposes more.</Text>
           )}
-          {weekDoc?.routines.map((r) => (
+          {routinesDoc?.routines.map((r) => (
             <Card key={r.id} withBorder>
               <Stack gap="xs">
                 <Group justify="space-between" wrap="nowrap">
