@@ -199,6 +199,9 @@ test('chat: mobile-first FAB, truthful run states, cancel, honest failure, keybo
     await expect(page.getByTestId('chat-state')).toHaveAttribute('data-state', 'completed');
     await expect(page.getByTestId('chat-input')).toBeEnabled();
     await expect(page.getByTestId('chat-cancel-btn')).toBeHidden();
+    // The committed answer renders ONCE: the draft bubble yields to the
+    // reloaded transcript — the streamed text is never duplicated.
+    await expect(page.getByTestId('chat-msg-assistant-draft')).toBeHidden();
   });
 
   await test.step('cancel: a slow run cancels truthfully mid-stream (Enter sends)', async () => {

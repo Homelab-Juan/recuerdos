@@ -198,7 +198,15 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
           runIdRef.current = null;
           // The terminal event committed (or discarded) the turn: reload
           // the authoritative transcript (citations, invalidation stamps).
-          void refreshMessages();
+          // On a committed run the draft bubble yields to the transcript
+          // the moment the reload lands — the same text never renders
+          // twice. A retracted/cancelled run keeps its draft visible
+          // (marked/partial): it was never committed to the transcript.
+          void refreshMessages().then(() => {
+            if (type === 'run.finished') {
+              setRun((prev) => (prev.committed ? { ...prev, streamedText: '' } : prev));
+            }
+          });
         }
       };
       for (const type of RUN_EVENT_TYPES) es.addEventListener(type, onEvent(type));
