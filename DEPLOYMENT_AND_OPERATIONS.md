@@ -528,3 +528,24 @@ trusted proxy hops are not modelled (single-gateway deployment).
   and the harness surfaces are new). Rollback: repin `sha-14e3817` +
   its digest (no goose-down; replica-snapshot restore if migrations
   ever need it).
+- **2026-12-30 rollout `sha-c64f000`** (chat markdown rendering,
+  owner decision 2026-12-30 — the owner's react-markdown link is the
+  record; source `c64f0004`): the assistant answer + streamed draft
+  render the model's markdown (bold/lists/tables/code/links —
+  scheme-guarded; user bubbles stay plain; the retracted dimming,
+  grounding block, citation chips and tool-status lines unchanged;
+  `react-markdown` 10.1.0 + `remark-gfm` 4.0.1 exact-pinned — the
+  seed skill shapes plans as pipe tables, so GFM earned its place).
+  **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-c64f000@sha256:de763dbafae1e071e762ea20ec3ac091e23dd2585b5b421988f5435209d91664`
+  pinned by `argocd-apps-k8s` `755125f` (rolloutVersion 8). Built
+  locally (the hosted-runner queue stalls — the standing pattern).
+  No migrations (web-only slice). Verification: Argo `Synced/
+  Healthy`; new pod `recuerdos-8d9b7cf6f-xz5x5` 2/2 Running, 0
+  restarts; startup lines clean (`ai harness configured`,
+  `recuerdos listening` :8080 production); `/api/v1/healthz` 200,
+  `/auth/session` 401 (POC off), `/ai/conversations` 401; the
+  gateway serves the new bundle `index-BQk-4tg2.js` + the CSS
+  `index-CTosUbph.css` carrying the `.rz-md` markdown typography;
+  Litestream replicating. Owner-side: hard-reload the PWA and ask
+  the coach — the answer's bold/lists/tables now render.
