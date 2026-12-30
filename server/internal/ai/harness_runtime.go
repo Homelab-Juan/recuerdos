@@ -1,0 +1,995 @@
+// harness_runtime.go — the M1a run engine (ADR 0027 D3 capacity policy,
+// owner decision 2026-12-30): one conversation/run path with a
+// multi-round streaming tool loop, durable ordered run events with app
+// SSE Last-Event-ID replay, cancellation, reference-only context
+// snapshots that fail closed, and a per-process bounded FIFO concurrency
+// cap (default 2) that is SEPARATE from the coach scheduler — its own
+// mutex, queue and aborts map, no shared state (the owner chose
+// independence; M0 measured no coach contention).
+//
+// The shape mirrors the coach service's queue (queue, running count,
+// inflight map, aborts map, WaitGroup, RecoverOrphans) because the
+// pattern is proven; the state is deliberately not shared.
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"reflect"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"recuerdos/internal/health"
+	"recuerdos/internal/training"
+)
+
+const (
+	// harnessHistoryLimit bounds how many prior transcript lines a run
+	// feeds the model (the conversation window; payload size is not the
+	// constraint, prompt coherence is — owner decision 2026-12-30 #4).
+	harnessHistoryLimit = 20
+	// eventChanBuffer bounds the provider's streaming channel. Overflow
+	// drops live frames, never durable ones: the DB is the durability
+	// contract and the client resyncs via Last-Event-ID replay.
+	eventChanBuffer = 256
+	// maxFailureDetailRunes bounds the run's failure detail (a label for
+	// the UI and the payload-free log, never a payload dump).
+	maxFailureDetailRunes = 300
+)
+
+// errTrainingUnavailable labels the training-domain gap (no registry
+// wired): the tool result says so honestly, the model narrates the gap.
+var errTrainingUnavailable = errors.New("ai: training tools unavailable")
+
+// harnessSystemPrompt is the run engine's stable system prefix. It must
+// not vary per request or per principal (the engine prefix-caches
+// repeated prompts — ask.go's rule).
+const harnessSystemPrompt = `You are the Recuerdos household assistant with typed read-only tools.
+Rules:
+- Call the tools when you need data; every number in your answer comes from a tool result.
+- Do not recompute, invent or estimate numbers; do not fill gaps narratively.
+- Label incomplete, truncated or missing data exactly as the completeness metadata labels it.
+- Refuse plainly: diagnosis, injury prediction, recovery scores, exact 1RM as a measurement, causation claims.
+- Name the tools you used in the answer.
+- You cannot mutate anything yet: write tools arrive later as proposals (ADR 0027 M1c).
+- Plain text or markdown only; never HTML, SQL or code.`
+
+// queuedRun is one run waiting for a slot (or executing).
+type queuedRun struct {
+	runID          string
+	p              training.Principal
+	conversationID string
+}
+
+// runSub is one SSE subscriber: live events fan out here; done closes
+// when the run reaches a terminal event.
+type runSub struct {
+	live chan AiRunEvent
+	done chan struct{}
+	once sync.Once
+}
+
+func (s *runSub) close() { s.once.Do(func() { close(s.done) }) }
+
+// Runtime owns the harness pipeline for one process: conversation/run
+// admission, the bounded FIFO tool-loop engine, the run-event stream and
+// orphan recovery. The HTTP layer calls these methods (the orchestrator
+// wires the routes); principals derive from the session, never from a
+// caller-supplied field.
+type Runtime struct {
+	store        *HarnessStore
+	provider     ToolLoopProvider
+	training     ToolProvider
+	health       HealthToolProvider
+	concurrency  int
+	queueTimeout time.Duration
+	maxRounds    int
+	runTimeout   time.Duration
+	logger       *slog.Logger
+	now          func() time.Time
+
+	mu       sync.Mutex
+	queue    []*queuedRun
+	running  int
+	inflight map[string]string // conversationID -> runID (single-flight per conversation)
+	aborts   map[string]context.CancelFunc
+	subs     map[string][]*runSub
+	wg       sync.WaitGroup
+}
+
+// NewRuntime builds the harness runtime. A nil store is the
+// unconfigured harness (ErrHarnessUnavailable at construction); a nil
+// provider is allowed — the runtime then refuses runs honestly with
+// ErrProviderUnconfigured instead of failing startup (the AI-disabled
+// core app keeps working, ADR 0027 acceptance bar).
+func NewRuntime(store *HarnessStore, provider ToolLoopProvider, trainingProvider ToolProvider, healthProvider HealthToolProvider, cfg Config, logger *slog.Logger) (*Runtime, error) {
+	if store == nil || store.DB == nil {
+		return nil, ErrHarnessUnavailable
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	// A typed-nil registry is not a nil interface; normalise both domain
+	// providers (ask.go's H1 pattern) so the honest "tools unavailable"
+	// tool results work in every wiring mode.
+	if v := reflect.ValueOf(trainingProvider); v.Kind() == reflect.Pointer && v.IsNil() {
+		trainingProvider = nil
+	}
+	if v := reflect.ValueOf(healthProvider); v.Kind() == reflect.Pointer && v.IsNil() {
+		healthProvider = nil
+	}
+	if cfg.HarnessConcurrency <= 0 {
+		cfg.HarnessConcurrency = defaultHarnessConcurrency
+	}
+	if cfg.HarnessQueueTimeout <= 0 {
+		cfg.HarnessQueueTimeout = defaultHarnessQueueTimeout
+	}
+	if cfg.HarnessMaxRounds <= 0 {
+		cfg.HarnessMaxRounds = defaultHarnessMaxRounds
+	}
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = defaultProviderTimeout
+	}
+	return &Runtime{
+		store: store, provider: provider,
+		training: trainingProvider, health: healthProvider,
+		concurrency:  cfg.HarnessConcurrency,
+		queueTimeout: cfg.HarnessQueueTimeout,
+		maxRounds:    cfg.HarnessMaxRounds,
+		// One run may spend one provider timeout per round; the round cap
+		// makes the worst case finite — the honest bound, never an
+		// infinite retry.
+		runTimeout: time.Duration(cfg.HarnessMaxRounds+1) * cfg.Timeout,
+		logger:     logger,
+		now:        func() time.Time { return time.Now().UTC() },
+		inflight:   map[string]string{},
+		aborts:     map[string]context.CancelFunc{},
+		subs:       map[string][]*runSub{},
+	}, nil
+}
+
+// Enabled reports whether the harness can start runs: the provider seam
+// is wired. (The AI-disabled core app still works — runs refuse
+// honestly rather than the runtime failing.)
+func (r *Runtime) Enabled() bool { return r != nil && r.provider != nil }
+
+// ---------- reads (HTTP-layer seams) ----------
+
+// CreateConversation creates one owner-scoped private conversation.
+func (r *Runtime) CreateConversation(ctx context.Context, p training.Principal, title string) (AiConversation, error) {
+	return r.store.CreateConversation(ctx, p, title, r.now())
+}
+
+// GetConversation reads one conversation (hidden ≡ missing).
+func (r *Runtime) GetConversation(ctx context.Context, p training.Principal, id string) (AiConversation, error) {
+	return r.store.GetConversation(ctx, p, id)
+}
+
+// ListConversations lists the principal's own conversations.
+func (r *Runtime) ListConversations(ctx context.Context, p training.Principal, limit int) ([]AiConversation, error) {
+	return r.store.ListConversations(ctx, p, limit)
+}
+
+// ListMessages returns a conversation's live transcript in seq order.
+func (r *Runtime) ListMessages(ctx context.Context, p training.Principal, conversationID string) ([]AiMessage, error) {
+	return r.store.ListMessages(ctx, p, conversationID)
+}
+
+// GetRun reads one run (hidden ≡ missing).
+func (r *Runtime) GetRun(ctx context.Context, p training.Principal, id string) (AiRun, error) {
+	return r.store.GetRun(ctx, p, id)
+}
+
+// ListRuns lists the principal's runs, newest first; an empty
+// conversationID lists every run the principal owns.
+func (r *Runtime) ListRuns(ctx context.Context, p training.Principal, conversationID string, limit int) ([]AiRun, error) {
+	return r.store.ListRuns(ctx, p, conversationID, limit)
+}
+
+// ListToolCalls returns a run's tool call records.
+func (r *Runtime) ListToolCalls(ctx context.Context, p training.Principal, runID string) ([]AiToolCall, error) {
+	return r.store.ListToolCalls(ctx, p, runID)
+}
+
+// GetSnapshot reads one context snapshot (its revalidation state).
+func (r *Runtime) GetSnapshot(ctx context.Context, p training.Principal, id string) (AiContextSnapshot, error) {
+	return r.store.GetSnapshot(ctx, p, id)
+}
+
+// ---------- admission ----------
+
+// StartRun starts one run from a user message: the user message, the
+// queued run row, the ai_idempotency record and the payload-free audit
+// row persist atomically; the run then enters the bounded FIFO queue.
+//
+// Idempotency (API_CONTRACT §1.5/§3.7): the same Idempotency-Key with
+// the same content replays the original run (no second message, no
+// second queue entry); a different content is ErrIdempotencyReuse. A
+// replayed key never hits the single-flight gate — the client may retry
+// while its run is still active.
+func (r *Runtime) StartRun(ctx context.Context, p training.Principal, in StartRunInput) (AiRun, error) {
+	if r.provider == nil {
+		return AiRun{}, ErrProviderUnconfigured
+	}
+	in.Content = strings.TrimSpace(in.Content)
+	if in.Content == "" || len([]rune(in.Content)) > maxQuestionRunes {
+		return AiRun{}, fmt.Errorf("%w: run content must be 1..%d characters", ErrValidation, maxQuestionRunes)
+	}
+	// Replay probe first (read-only): a replayed key must never be
+	// refused as busy.
+	if run, replayed, err := r.store.LookupRunStart(ctx, p, in); err != nil {
+		return AiRun{}, err
+	} else if replayed {
+		return run, nil
+	}
+	// Single-flight per conversation (the coach service's own posture):
+	// one run at a time per conversation; reserve against a concurrent
+	// start, release on every failure path.
+	r.mu.Lock()
+	if _, busy := r.inflight[in.ConversationID]; busy {
+		r.mu.Unlock()
+		return AiRun{}, ErrConversationBusy
+	}
+	r.inflight[in.ConversationID] = ""
+	r.mu.Unlock()
+
+	run, replayed, err := r.store.StartRun(ctx, p, in, r.now())
+	if err != nil {
+		r.mu.Lock()
+		delete(r.inflight, in.ConversationID)
+		r.mu.Unlock()
+		return AiRun{}, err
+	}
+	if replayed {
+		r.mu.Lock()
+		delete(r.inflight, in.ConversationID)
+		r.mu.Unlock()
+		return run, nil
+	}
+	r.mu.Lock()
+	r.inflight[in.ConversationID] = run.ID
+	r.mu.Unlock()
+	r.enqueue(run, p)
+	return run, nil
+}
+
+// CancelRun cancels a queued or running run (idempotent terminal
+// state). Cancellation propagates: the run's context cancels the
+// provider round and the tool work (M0: closing the connection frees
+// the engine slot promptly), and the run is marked cancelled.
+func (r *Runtime) CancelRun(ctx context.Context, p training.Principal, runID string) (AiRun, error) {
+	run, err := r.store.CancelRun(ctx, p, runID, r.now())
+	if err != nil {
+		return AiRun{}, err
+	}
+	r.mu.Lock()
+	wasQueued := false
+	for i, q := range r.queue {
+		if q.runID == runID {
+			r.queue = append(r.queue[:i], r.queue[i+1:]...)
+			delete(r.inflight, q.conversationID)
+			wasQueued = true
+			break
+		}
+	}
+	abort := r.aborts[runID]
+	r.mu.Unlock()
+	if wasQueued {
+		// A queued run never reached the provider: its cancellation event
+		// belongs to this path (a running run's belongs to execute()).
+		r.appendEvent(ctx, p, runID, RunEventInput{
+			EventType: RunEventCancelled, EventKey: "run.cancelled",
+		})
+	}
+	if abort != nil {
+		abort()
+	}
+	return run, nil
+}
+
+// ---------- queue mechanics (bounded FIFO, ADR 0027 D3) ----------
+
+func (r *Runtime) enqueue(run AiRun, p training.Principal) {
+	r.mu.Lock()
+	r.queue = append(r.queue, &queuedRun{
+		runID: run.ID, p: p, conversationID: run.ConversationID,
+	})
+	r.mu.Unlock()
+	r.pump()
+	if r.queueTimeout > 0 {
+		time.AfterFunc(r.queueTimeout, func() { r.expireQueued(run.ID, p) })
+	}
+}
+
+// pump admits queued runs while the concurrency bound allows, in
+// deterministic FIFO order.
+func (r *Runtime) pump() {
+	for {
+		r.mu.Lock()
+		if r.running >= r.concurrency || len(r.queue) == 0 {
+			r.mu.Unlock()
+			return
+		}
+		q := r.queue[0]
+		r.queue = r.queue[1:]
+		r.running++
+		r.mu.Unlock()
+		r.wg.Add(1)
+		go r.execute(q)
+	}
+}
+
+// expireQueued is the bounded wait's clear refusal: a run that waited
+// beyond the queue timeout fails with class queue_timeout instead of
+// piling up (owner decision 2026-12-30: no unbounded queue).
+func (r *Runtime) expireQueued(runID string, p training.Principal) {
+	r.mu.Lock()
+	idx := -1
+	for i, q := range r.queue {
+		if q.runID == runID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		r.mu.Unlock()
+		return // admitted or cancelled meanwhile: the timer is a no-op
+	}
+	conv := r.queue[idx].conversationID
+	r.queue = append(r.queue[:idx], r.queue[idx+1:]...)
+	delete(r.inflight, conv)
+	r.mu.Unlock()
+
+	ctx := context.Background()
+	if _, err := r.store.FailRun(ctx, p, runID, "queue_timeout",
+		"the run waited for a provider slot beyond the bounded queue timeout", r.now()); err != nil {
+		r.logger.Warn("harness queue-timeout refusal failed", "run", runID, "error", err)
+		return
+	}
+	r.appendEvent(ctx, p, runID, RunEventInput{
+		EventType: RunEventFailed, EventKey: "run.failed",
+		Payload: eventPayload(map[string]any{"failure_class": "queue_timeout"}),
+	})
+	r.logger.Warn("harness run refused: queue timeout", "run", runID)
+}
+
+// Wait blocks until every run goroutine finished (the test seam and the
+// graceful-shutdown path — the coach service's own pattern).
+func (r *Runtime) Wait() { r.wg.Wait() }
+
+// RecoverOrphans marks runs left queued/running at startup interrupted
+// (the process that owned them is gone — say so plainly rather than
+// leaving a spinner that never resolves). Wire it at startup, after
+// Migrate and before the first request (main.go hook).
+func (r *Runtime) RecoverOrphans(ctx context.Context) (int, error) {
+	return r.store.RecoverOrphans(ctx, r.now())
+}
+
+// ---------- execution ----------
+
+func (r *Runtime) execute(jr *queuedRun) {
+	defer r.wg.Done()
+	defer func() {
+		r.mu.Lock()
+		r.running--
+		delete(r.inflight, jr.conversationID)
+		delete(r.aborts, jr.runID)
+		r.mu.Unlock()
+		r.pump()
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), r.runTimeout)
+	defer cancel()
+	r.mu.Lock()
+	r.aborts[jr.runID] = cancel
+	r.mu.Unlock()
+
+	p := jr.p
+	run, err := r.store.MarkRunRunning(ctx, p, jr.runID, r.now())
+	if err != nil {
+		r.logger.Warn("harness run admission failed", "run", jr.runID, "error", err)
+		return
+	}
+	if run.Status != RunStatusRunning {
+		// Cancelled (or terminal) before the slot took effect: the row
+		// already carries the outcome; append the cancelled event and let
+		// the deferred cleanup settle.
+		if run.Status == RunStatusCancelled {
+			r.appendEvent(context.WithoutCancel(ctx), p, jr.runID,
+				RunEventInput{EventType: RunEventCancelled, EventKey: "run.cancelled"})
+		}
+		return
+	}
+	r.appendEvent(ctx, p, jr.runID, RunEventInput{
+		EventType: RunEventStarted, EventKey: "run.started",
+		Payload: eventPayload(map[string]any{"provider_class": run.ProviderClass}),
+	})
+	r.logger.Info("harness run started", "run", jr.runID,
+		"provider", r.provider.Name())
+	r.runLoop(ctx, p, run)
+}
+
+// runLoop is one run's multi-round tool loop: user message → context
+// snapshot → provider rounds with catalog-validated tool calls → final
+// assistant message. Every persistence step commits in its own
+// transaction (SetMaxOpenConns(1): no connection or transaction is held
+// across a provider call or a tool call).
+func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) {
+	userMsg, err := r.store.GetMessage(ctx, p, run.UserMessageID)
+	if err != nil {
+		r.failRun(ctx, p, run.ID, "storage", err.Error())
+		return
+	}
+	history, err := r.store.MessagesBefore(ctx, p, run.ConversationID, userMsg.Seq, harnessHistoryLimit)
+	if err != nil {
+		r.failRun(ctx, p, run.ID, "storage", err.Error())
+		return
+	}
+
+	// Reference-only context snapshot (ADR 0028): the transcript lines
+	// this run's model calls consume, by reference + content hash —
+	// never payload copies. Revalidated before every model call, every
+	// tool call and the final commit; deleted/superseded refs fail
+	// closed (retracted marker, uncommitted output discarded, no silent
+	// revision switch).
+	refs := make([]ContextRef, 0, len(history)+1)
+	msgs := make([]ToolLoopMessage, 0, len(history)+1)
+	for _, m := range history {
+		refs = append(refs, ContextRef{Kind: "message", ID: m.ID, Hash: contentHash(m.Content)})
+		msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRole(m.Role), Content: m.Content})
+	}
+	refs = append(refs, ContextRef{Kind: "message", ID: userMsg.ID, Hash: contentHash(userMsg.Content)})
+	msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRoleUser, Content: userMsg.Content})
+
+	snap, err := r.store.CreateContextSnapshot(ctx, p, run.ID, refs, r.now())
+	if err != nil {
+		r.failRun(ctx, p, run.ID, "storage", err.Error())
+		return
+	}
+
+	catalog := harnessCatalogByName()
+	descriptors := harnessDescriptors()
+	var citations []Citation
+
+	for round := 0; round < r.maxRounds; round++ {
+		// Revalidate before every model call (fail closed).
+		if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
+			r.retract(ctx, p, run, snap, reason, refID)
+			return
+		}
+		result, err := r.providerRound(ctx, p, run, msgs, descriptors)
+		if err != nil {
+			r.settleProviderError(ctx, p, run, err)
+			return
+		}
+		msgs = append(msgs, result.Messages...)
+
+		calls := assistantToolCalls(result)
+		if result.FinishReason != "tool_calls" || len(calls) == 0 {
+			final := finalAnswer(result)
+			if strings.TrimSpace(final) == "" {
+				r.failRun(ctx, p, run.ID, "provider_bad_response",
+					"the provider finished without content")
+				return
+			}
+			// Revalidate before the final commit (fail closed).
+			if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
+				r.retract(ctx, p, run, snap, reason, refID)
+				return
+			}
+			r.commit(ctx, p, run, final, citations, result)
+			return
+		}
+
+		for _, call := range calls {
+			if ctx.Err() != nil {
+				r.settleProviderError(ctx, p, run, ctx.Err())
+				return
+			}
+			// Revalidate before every tool call (fail closed).
+			if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
+				r.retract(ctx, p, run, snap, reason, refID)
+				return
+			}
+			toolMsg, callCitations := r.executeOneToolCall(ctx, p, run, call, catalog)
+			msgs = append(msgs, toolMsg)
+			citations = append(citations, callCitations...)
+		}
+	}
+	r.failRun(ctx, p, run.ID, "round_cap",
+		fmt.Sprintf("the tool loop exceeded %d rounds without settling", r.maxRounds))
+}
+
+// providerRound is one model round: the request carries the catalog and
+// the streaming channel; the consumer goroutine persists every delta as
+// a durable run event BEFORE the loop moves on (the app SSE replay must
+// never lose a streamed frame).
+func (r *Runtime) providerRound(ctx context.Context, p training.Principal, run AiRun, msgs []ToolLoopMessage, descriptors []ToolDescriptor) (ToolLoopResult, error) {
+	events := make(chan ToolLoopEvent, eventChanBuffer)
+	req := ToolLoopRequest{
+		System:     harnessSystemPrompt,
+		Messages:   msgs,
+		Tools:      descriptors,
+		ToolChoice: ToolChoiceAuto,
+		Events:     events,
+	}
+	consumerDone := make(chan struct{})
+	go func() {
+		defer close(consumerDone)
+		for ev := range events {
+			if ev.Kind != "delta" || strings.TrimSpace(ev.Text) == "" {
+				continue
+			}
+			r.appendEvent(ctx, p, run.ID, RunEventInput{
+				EventType: RunEventMessageDelta,
+				Payload:   eventPayload(map[string]any{"text": ev.Text}),
+			})
+		}
+	}()
+	var once sync.Once
+	closeEvents := func() { once.Do(func() { close(events) }) }
+
+	result, err := r.provider.ToolLoop(ctx, req)
+	closeEvents()
+	<-consumerDone
+	return result, err
+}
+
+// executeOneToolCall validates one model-requested call against the
+// catalog (name + args schema — the shim validates neither, M0),
+// executes it through the domain registry with the derived principal,
+// persists the records and returns the tool message to feed back plus
+// any citation. Validation/execution errors ride back as tool results
+// (the model may correct within the round cap); unknown tools and bad
+// args never reach a registry.
+func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, run AiRun, call ToolLoopToolCall, catalog map[string]HarnessTool) (ToolLoopMessage, []Citation) {
+	tool, known := catalog[call.Function.Name]
+	domain := ""
+	if known {
+		domain = tool.Domain
+	}
+	argsJSON := json.RawMessage(call.Function.Arguments)
+	if strings.TrimSpace(call.Function.Arguments) == "" {
+		argsJSON = json.RawMessage(`{}`)
+	}
+
+	row, err := r.store.StartToolCall(ctx, p, run.ID, call.Function.Name, domain, argsJSON, r.now())
+	if err != nil {
+		r.logger.Warn("harness tool call record failed", "run", run.ID, "tool", call.Function.Name, "error", err)
+		return ToolLoopMessage{
+			Role: ToolLoopRoleTool, ToolCallID: call.ID, Name: call.Function.Name,
+			Content: `{"error":"the tool call could not be recorded"}`,
+		}, nil
+	}
+	r.appendEvent(ctx, p, run.ID, RunEventInput{
+		EventType: RunEventToolCallStarted,
+		EventKey:  fmt.Sprintf("tool_started:%d", row.Seq),
+		Payload: eventPayload(map[string]any{
+			"call_seq": row.Seq, "tool": call.Function.Name, "domain": domain,
+		}),
+	})
+
+	var execErr error
+	var payload any
+	switch {
+	case !known:
+		execErr = fmt.Errorf("%w: unknown tool %q", ErrValidation, call.Function.Name)
+	default:
+		if verr := validateHarnessArgs(tool, argsJSON); verr != nil {
+			execErr = verr
+		} else {
+			payload, execErr = r.executeToolCall(ctx, p, tool, argsJSON)
+		}
+	}
+
+	if execErr != nil {
+		status := "failed"
+		if ctx.Err() != nil {
+			status = "cancelled"
+		}
+		resultDoc, _ := json.Marshal(map[string]any{"error": execErr.Error()})
+		if ferr := r.store.FinishToolCall(ctx, p, run.ID, row.Seq, status, resultDoc, r.now()); ferr != nil {
+			r.logger.Warn("harness tool call finish failed", "run", run.ID, "tool", call.Function.Name, "error", ferr)
+		}
+		r.appendEvent(ctx, p, run.ID, RunEventInput{
+			EventType: RunEventToolCallResult,
+			EventKey:  fmt.Sprintf("tool_result:%d", row.Seq),
+			Payload: eventPayload(map[string]any{
+				"call_seq": row.Seq, "tool": call.Function.Name, "status": status,
+			}),
+		})
+		return ToolLoopMessage{
+			Role: ToolLoopRoleTool, ToolCallID: call.ID, Name: call.Function.Name,
+			Content: string(resultDoc),
+		}, nil
+	}
+
+	tr := splitToolResult(call.Function.Name, payload)
+	resultDoc, err := json.Marshal(tr)
+	if err != nil {
+		resultDoc = json.RawMessage(`{}`)
+	}
+	if ferr := r.store.FinishToolCall(ctx, p, run.ID, row.Seq, "ok", resultDoc, r.now()); ferr != nil {
+		r.logger.Warn("harness tool call finish failed", "run", run.ID, "tool", call.Function.Name, "error", ferr)
+	}
+	labels := citationLabels(tr.Meta)
+	r.appendEvent(ctx, p, run.ID, RunEventInput{
+		EventType: RunEventToolCallResult,
+		EventKey:  fmt.Sprintf("tool_result:%d", row.Seq),
+		Payload: eventPayload(map[string]any{
+			"call_seq": row.Seq, "tool": call.Function.Name, "status": "ok", "labels": labels,
+		}),
+	})
+	return ToolLoopMessage{
+		Role: ToolLoopRoleTool, ToolCallID: call.ID, Name: call.Function.Name,
+		Content: string(resultDoc),
+	}, []Citation{{Tool: call.Function.Name, Labels: labels}}
+}
+
+// executeToolCall dispatches one catalog tool to its domain registry.
+// The principal derives from the session in every domain; a model- or
+// user-supplied identity never reaches a tool (ask.go's rule).
+func (r *Runtime) executeToolCall(ctx context.Context, p training.Principal, tool HarnessTool, args json.RawMessage) (any, error) {
+	switch tool.Domain {
+	case HarnessDomainHealth:
+		if r.health == nil {
+			return nil, errHealthUnavailable
+		}
+		return r.health.Execute(ctx,
+			health.Principal{UserID: p.UserID, HouseholdID: p.HouseholdID},
+			tool.Name, args)
+	default:
+		if r.training == nil {
+			return nil, errTrainingUnavailable
+		}
+		return r.training.Execute(ctx, p, tool.Name, args)
+	}
+}
+
+// ---------- snapshot revalidation (ADR 0028 fail-closed) ----------
+
+// revalidate checks every reference of the run's snapshot: a missing or
+// redacted target is "deleted", a hash mismatch is "superseded". Both
+// fail closed — the run retracts, it never silently switches to the new
+// revision. A valid pass stamps the revalidation timestamp.
+func (r *Runtime) revalidate(ctx context.Context, p training.Principal, snap AiContextSnapshot) (reason, refID string, ok bool) {
+	ids := make([]string, 0, len(snap.Refs))
+	for _, ref := range snap.Refs {
+		ids = append(ids, ref.ID)
+	}
+	msgs, err := r.store.GetMessages(ctx, p, ids)
+	if err != nil {
+		r.logger.Warn("harness snapshot revalidation query failed", "run", snap.RunID, "error", err)
+		return "unavailable", "", false
+	}
+	for _, ref := range snap.Refs {
+		msg, found := msgs[ref.ID]
+		if !found {
+			return "deleted", ref.ID, false
+		}
+		if msg.Redacted {
+			return "deleted", ref.ID, false
+		}
+		if ref.Hash != "" && contentHash(msg.Content) != ref.Hash {
+			return "superseded", ref.ID, false
+		}
+	}
+	if err := r.store.RevalidateSnapshot(ctx, p, snap.ID, r.now()); err != nil {
+		r.logger.Warn("harness snapshot revalidation stamp failed", "run", snap.RunID, "error", err)
+	}
+	return "", "", true
+}
+
+// retract fails a run closed on a changed context reference: the
+// snapshot is marked retracted, the run.retracted event marks the
+// already-streamed output, and the uncommitted output is discarded —
+// never silently revised (ADR 0028; M1b renders the retracted state).
+func (r *Runtime) retract(ctx context.Context, p training.Principal, run AiRun, snap AiContextSnapshot, reason, refID string) {
+	detail := fmt.Sprintf("context ref %s was %s; the run's output is discarded, never silently revised", refID, reason)
+	if err := r.store.RetractSnapshot(ctx, p, snap.ID, reason, r.now()); err != nil {
+		r.logger.Warn("harness snapshot retraction failed", "run", run.ID, "error", err)
+	}
+	r.appendEvent(ctx, p, run.ID, RunEventInput{
+		EventType: RunEventRetracted, EventKey: "run.retracted",
+		Payload: eventPayload(map[string]any{"reason": reason, "ref_id": refID}),
+	})
+	r.failRun(ctx, p, run.ID, "retracted", detail)
+	r.logger.Info("harness run retracted", "run", run.ID, "reason", reason)
+}
+
+// ---------- outcomes ----------
+
+// settleProviderError routes a provider/tool-loop failure: a user
+// cancel (the row already moved) finishes as cancelled; a deadline is
+// the provider timeout; anything else keeps the ai taxonomy's class.
+// The run's own context is usually cancelled here (that is what
+// unblocked the provider), so every terminal write runs uncancelled —
+// the outcome rows must survive the cancellation that caused them.
+func (r *Runtime) settleProviderError(ctx context.Context, p training.Principal, run AiRun, err error) {
+	cctx := context.WithoutCancel(ctx)
+	if cur, gerr := r.store.GetRun(cctx, p, run.ID); gerr == nil && cur.Status == RunStatusCancelled {
+		r.finishCanceled(cctx, p, run)
+		return
+	}
+	class := reasonClass(err)
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		class = "provider_timeout"
+	}
+	r.failRun(cctx, p, run.ID, class, err.Error())
+}
+
+func (r *Runtime) finishCanceled(ctx context.Context, p training.Principal, run AiRun) {
+	// The run may already be cancelled (CancelRun) — idempotent; the
+	// event key dedups. The DB writes must survive the cancelled
+	// context, so they run uncancelled.
+	cctx := context.WithoutCancel(ctx)
+	if _, err := r.store.CancelRun(cctx, p, run.ID, r.now()); err != nil {
+		r.logger.Warn("harness run cancel record failed", "run", run.ID, "error", err)
+	}
+	r.appendEvent(cctx, p, run.ID, RunEventInput{
+		EventType: RunEventCancelled, EventKey: "run.cancelled",
+	})
+	r.logger.Info("harness run cancelled", "run", run.ID)
+}
+
+// commit settles a completed run: the assistant message (with its
+// tool+label citations) persists, the run completes and the payload-free
+// audit row (ai.run.finish) writes in the same transaction, then the
+// terminal run.finished event records the finish reason and model.
+func (r *Runtime) commit(ctx context.Context, p training.Principal, run AiRun, final string, citations []Citation, result ToolLoopResult) {
+	if len([]rune(final)) > messageContentLimit {
+		final = string([]rune(final)[:messageContentLimit])
+	}
+	if _, err := r.store.CreateMessage(ctx, p, run.ConversationID, "assistant", final, citations, r.now()); err != nil {
+		r.failRun(ctx, p, run.ID, "storage", err.Error())
+		return
+	}
+	if _, err := r.store.CompleteRun(ctx, p, run.ID, result.Model, r.now()); err != nil {
+		r.logger.Warn("harness run completion failed", "run", run.ID, "error", err)
+	}
+	r.appendEvent(ctx, p, run.ID, RunEventInput{
+		EventType: RunEventFinished, EventKey: "run.finished",
+		Payload: eventPayload(map[string]any{
+			"finish_reason": result.FinishReason, "model": result.Model,
+		}),
+	})
+	// Payload-free: the run id and the outcome, never the content.
+	r.logger.Info("harness run completed", "run", run.ID,
+		"finish_reason", result.FinishReason, "tool_calls_cited", len(citations))
+}
+
+func (r *Runtime) failRun(ctx context.Context, p training.Principal, runID, class, detail string) {
+	if len([]rune(detail)) > maxFailureDetailRunes {
+		detail = string([]rune(detail)[:maxFailureDetailRunes])
+	}
+	// The terminal failure record outlives the caller's context: a
+	// cancel or a deadline that caused the failure must not lose the
+	// row that reports it.
+	cctx := context.WithoutCancel(ctx)
+	if _, err := r.store.FailRun(cctx, p, runID, class, detail, r.now()); err != nil {
+		r.logger.Warn("harness run failure record failed", "run", runID, "error", err)
+		return
+	}
+	r.appendEvent(cctx, p, runID, RunEventInput{
+		EventType: RunEventFailed, EventKey: "run.failed",
+		Payload: eventPayload(map[string]any{
+			"failure_class": class, "failure_detail": detail,
+		}),
+	})
+	r.logger.Warn("harness run failed", "run", runID, "class", class)
+}
+
+// ---------- run-event stream (app SSE, API_CONTRACT §4.2) ----------
+
+// EventsAfter replays a run's events strictly after the Last-Event-ID's
+// seq (the resume semantics: no duplicate, no lost). Malformed or
+// foreign Last-Event-IDs are ErrValidation.
+func (r *Runtime) EventsAfter(ctx context.Context, p training.Principal, runID, lastEventID string) ([]AiRunEvent, error) {
+	after, err := parseLastEventID(runID, lastEventID)
+	if err != nil {
+		return nil, err
+	}
+	return r.store.ListRunEvents(ctx, p, runID, after, 0)
+}
+
+// Subscribe returns the run's event stream: the persisted events after
+// Last-Event-ID first (the durable replay), then live events until a
+// terminal event or the subscriber's context ends. The returned cancel
+// func unregisters the subscriber. A live frame dropped on a full
+// buffer is honest — the client resyncs via Last-Event-ID replay, the
+// DB being the durability contract (the §4.1 invalidation stream's own
+// rule: SSE is an optimization, never the correctness mechanism).
+func (r *Runtime) Subscribe(ctx context.Context, p training.Principal, runID, lastEventID string) (<-chan AiRunEvent, func(), error) {
+	if _, err := r.store.GetRun(ctx, p, runID); err != nil {
+		return nil, nil, err
+	}
+	after, err := parseLastEventID(runID, lastEventID)
+	if err != nil {
+		return nil, nil, err
+	}
+	sub := &runSub{live: make(chan AiRunEvent, eventChanBuffer), done: make(chan struct{})}
+	r.mu.Lock()
+	r.subs[runID] = append(r.subs[runID], sub)
+	r.mu.Unlock()
+	unsub := func() {
+		r.mu.Lock()
+		list := r.subs[runID]
+		for i, s := range list {
+			if s == sub {
+				r.subs[runID] = append(list[:i], list[i+1:]...)
+				break
+			}
+		}
+		if len(r.subs[runID]) == 0 {
+			delete(r.subs, runID)
+		}
+		r.mu.Unlock()
+		sub.close()
+	}
+	out := make(chan AiRunEvent, eventChanBuffer)
+	go func() {
+		defer close(out)
+		defer unsub()
+		watermark := after
+		// Replay the durable events first (registered before the read, so
+		// no event can fall between replay and live).
+		evs, err := r.store.ListRunEvents(ctx, p, runID, after, 0)
+		if err != nil {
+			r.logger.Warn("harness event replay failed", "run", runID, "error", err)
+			return
+		}
+		for _, ev := range evs {
+			select {
+			case out <- ev:
+			case <-ctx.Done():
+				return
+			}
+			watermark = ev.Seq
+			if isTerminalRunEventType(ev.EventType) {
+				return
+			}
+		}
+		// Tail: live events, deduplicated by the watermark.
+		for {
+			select {
+			case ev := <-sub.live:
+				if ev.Seq <= watermark {
+					continue // already replayed — no duplicates
+				}
+				watermark = ev.Seq
+				select {
+				case out <- ev:
+				case <-ctx.Done():
+					return
+				}
+				if isTerminalRunEventType(ev.EventType) {
+					return
+				}
+			case <-sub.done:
+				// Terminal signalled: drain anything already buffered, then
+				// close. A dropped tail is honest — Last-Event-ID replay
+				// resyncs the client.
+			drain:
+				for {
+					select {
+					case ev := <-sub.live:
+						if ev.Seq <= watermark {
+							continue
+						}
+						watermark = ev.Seq
+						select {
+						case out <- ev:
+						default:
+						}
+						if isTerminalRunEventType(ev.EventType) {
+							break drain
+						}
+					default:
+						break drain
+					}
+				}
+				return
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out, unsub, nil
+}
+
+// appendEvent persists one run event and fans it out to the live
+// subscribers. Best effort with a warning: a failed append is a lost
+// live frame for this subscriber, but the run's outcome rows are the
+// correctness mechanism.
+func (r *Runtime) appendEvent(ctx context.Context, p training.Principal, runID string, in RunEventInput) {
+	ev, err := r.store.AppendRunEvent(ctx, p, runID, in)
+	if err != nil {
+		r.logger.Warn("harness run event append failed", "run", runID,
+			"event", in.EventType, "error", err)
+		return
+	}
+	r.fanout(runID, ev)
+}
+
+func (r *Runtime) fanout(runID string, ev AiRunEvent) {
+	r.mu.Lock()
+	subs := r.subs[runID]
+	terminal := isTerminalRunEventType(ev.EventType)
+	r.mu.Unlock()
+	for _, sub := range subs {
+		select {
+		case sub.live <- ev:
+		default:
+			// Buffer full: the subscriber resyncs via replay.
+		}
+		if terminal {
+			sub.close()
+		}
+	}
+}
+
+// ---------- helpers ----------
+
+func isTerminalRunEventType(t string) bool {
+	switch t {
+	case RunEventFinished, RunEventFailed, RunEventCancelled, RunEventInterrupted:
+		return true
+	}
+	return false
+}
+
+// parseLastEventID parses "<runID>:<seq>" (the SSE event id format,
+// API_CONTRACT §4.2); empty means "from the beginning".
+func parseLastEventID(runID, lastEventID string) (int, error) {
+	id := strings.TrimSpace(lastEventID)
+	if id == "" {
+		return 0, nil
+	}
+	rid, seqStr, ok := strings.Cut(id, ":")
+	if !ok || rid != runID {
+		return 0, fmt.Errorf("%w: Last-Event-ID %q does not belong to run %q", ErrValidation, id, runID)
+	}
+	seq, err := strconv.Atoi(seqStr)
+	if err != nil || seq < 0 {
+		return 0, fmt.Errorf("%w: malformed Last-Event-ID %q", ErrValidation, id)
+	}
+	return seq, nil
+}
+
+// assistantToolCalls collects the tool calls of the round's assistant
+// turns (the last turn carrying any).
+func assistantToolCalls(result ToolLoopResult) []ToolLoopToolCall {
+	var out []ToolLoopToolCall
+	for _, m := range result.Messages {
+		if m.Role == ToolLoopRoleAssistant && len(m.ToolCalls) > 0 {
+			out = m.ToolCalls
+		}
+	}
+	return out
+}
+
+// finalAnswer is the last assistant content of the round (the model's
+// narration; deltas were streamed events, this is the authoritative
+// text the commit persists).
+func finalAnswer(result ToolLoopResult) string {
+	var out string
+	for _, m := range result.Messages {
+		if m.Role == ToolLoopRoleAssistant && strings.TrimSpace(m.Content) != "" {
+			out = m.Content
+		}
+	}
+	return out
+}
+
+func eventPayload(v any) json.RawMessage {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return json.RawMessage(`{}`)
+	}
+	return b
+}

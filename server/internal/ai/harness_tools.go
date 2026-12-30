@@ -1,0 +1,315 @@
+// harness_tools.go — the M1a catalog: typed descriptors {name,
+// description, args JSON Schema} for every existing read-only training
+// and health tool (owner decision 2026-12-30, ADR 0027 open decision #4:
+// the positive allowlists of both registries, minus the write tools).
+// Payload size is not a constraint (local inference); the catalog is the
+// whole read-only surface.
+//
+// Two rules the file encodes:
+//   - The registry allowlists are positive, so the descriptors pin
+//     exactly those names; the drift test (harness_test.go) fails when a
+//     registry adds, renames or removes a tool the catalog does not
+//     carry, and when a write tool leaks in.
+//   - The qwen4-tools shim validates neither catalog nor arguments (M0),
+//     so the harness validates its own schemas and every model-provided
+//     argument set itself (validateHarnessArgs) before execution.
+package ai
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Harness domain labels (the ai.ToolCall dispatch vocabulary).
+const (
+	HarnessDomainTraining = "training"
+	HarnessDomainHealth   = "health"
+)
+
+// HarnessTool is one catalog entry: the tool's name, its domain (which
+// registry executes it) and its arguments JSON Schema. Descriptions are
+// pinned to the registries' own (the drift test asserts equality).
+type HarnessTool struct {
+	Name        string          `json:"name"`
+	Domain      string          `json:"domain"`
+	Description string          `json:"description"`
+	ArgsSchema  json.RawMessage `json:"args_schema"`
+}
+
+// Descriptor is the provider-facing shape (harness_provider.go).
+func (t HarnessTool) Descriptor() ToolDescriptor {
+	return ToolDescriptor{Name: t.Name, Description: t.Description, InputSchema: t.ArgsSchema}
+}
+
+// schemaJSON is the small literal-schema helper: object shape with
+// typed properties, a required list and (for date strings) the format
+// hint the validator enforces. The subset is what the registries'
+// parseArgs/parseHealthToolArgs accept — no more.
+func schemaJSON(properties, required string) json.RawMessage {
+	return json.RawMessage(`{"type":"object","properties":{` + properties + `},"required":[` + required + `]}`)
+}
+
+// harnessCatalog returns the full M1a catalog: the 10 read-only
+// training tools and the 5 health tools, in registry order.
+func harnessCatalog() []HarnessTool {
+	const (
+		limitProp = `"limit":{"type":"integer","minimum":1,"maximum":200}`
+		dateStr   = `"type":"string","format":"date"`
+	)
+	return []HarnessTool{
+		// --- training (training.ToolRegistry's positive allowlist) ---
+		{Name: "list_workouts", Domain: HarnessDomainTraining,
+			Description: "List the owner's immutable workout summaries with sync completeness metadata.",
+			ArgsSchema:  schemaJSON(limitProp, ``)},
+		{Name: "get_workout", Domain: HarnessDomainTraining,
+			Description: "Inspect one workout and its normalized exercises, sets, allowlisted provider-reported fields and annotations; archived raw payloads are excluded.",
+			ArgsSchema:  schemaJSON(`"session_id":{"type":"string"}`, `"session_id"`)},
+		{Name: "compare_periods", Domain: HarnessDomainTraining,
+			Description: "Compare reported session counts, duration and calories across UTC date windows; account-local timezone is not available in the provider payload.",
+			ArgsSchema: schemaJSON(
+				`"from_a":{`+dateStr+`},"to_a":{`+dateStr+`},"from_b":{`+dateStr+`},"to_b":{`+dateStr+`}`,
+				`"from_a","to_a","from_b","to_b"`)},
+		{Name: "exercise_progression", Domain: HarnessDomainTraining,
+			Description: "Report dated sets and reported loads for a named exercise across the owner's history.",
+			ArgsSchema:  schemaJSON(`"exercise":{"type":"string"}`, `"exercise"`)},
+		{Name: "weekly_summary", Domain: HarnessDomainTraining,
+			Description: "Summarize weekly training frequency, reported volume and consistency.",
+			ArgsSchema:  schemaJSON(``, ``)},
+		{Name: "list_plans", Domain: HarnessDomainTraining,
+			Description: "List the owner's Recuerdos training plans and their published state.",
+			ArgsSchema:  schemaJSON(``, ``)},
+		{Name: "list_exercises", Domain: HarnessDomainTraining,
+			Description: "List exercise names and IDs from the linked account's cloud catalogue for authoring a future plan.",
+			ArgsSchema:  schemaJSON(``, ``)},
+		{Name: "list_plan_versions", Domain: HarnessDomainTraining,
+			Description: "Inspect prior immutable revisions of one owner-scoped training plan.",
+			ArgsSchema:  schemaJSON(`"plan_id":{"type":"string"}`, `"plan_id"`)},
+		{Name: "list_preferences", Domain: HarnessDomainTraining,
+			Description: "Read the owner's structured exercise restrictions and equipment context.",
+			ArgsSchema:  schemaJSON(``, ``)},
+		// preview_plan_publish performs no remote write (its description
+		// says so; training.PublishPreview composes the payload without
+		// sending it) — it is read-only and stays in the catalog.
+		{Name: "preview_plan_publish", Domain: HarnessDomainTraining,
+			Description: "Preview the exact provider payload for an explicitly authorized future-plan publication; this tool performs no remote write.",
+			ArgsSchema: schemaJSON(
+				`"plan_id":{"type":"string"},"date":{`+dateStr+`}`,
+				`"plan_id","date"`)},
+		// --- health (health.ToolRegistry's positive allowlist) ---
+		{Name: "list_health_measurements", Domain: HarnessDomainHealth,
+			Description: "List the owner's recent Health measurement events as bounded summaries with per-value class and presence status.",
+			ArgsSchema: schemaJSON(
+				`"limit":{"type":"integer","minimum":1,"maximum":50},"cursor":{"type":"string"}`, ``)},
+		{Name: "get_health_measurement", Domain: HarnessDomainHealth,
+			Description: "One Health event in full owner-scoped detail: reported vs derived values labelled, frozen profile snapshot, quality flags.",
+			ArgsSchema:  schemaJSON(`"event_id":{"type":"string"}`, `"event_id"`)},
+		{Name: "health_trend", Domain: HarnessDomainHealth,
+			Description: "Owner-scoped canonical point series for one metric kind, grouped by comparability bucket (never silently combined); empty buckets are insufficient_data, never filled.",
+			ArgsSchema: schemaJSON(
+				`"kind":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200}`, ``)},
+		{Name: "health_period_summary", Domain: HarnessDomainHealth,
+			Description: "Counts, coverage and gaps over the owner's recent Health events — deterministic, no interpretation.",
+			ArgsSchema:  schemaJSON(`"limit":{"type":"integer","minimum":1,"maximum":50}`, ``)},
+		{Name: "compare_health_periods", Domain: HarnessDomainHealth,
+			Description: "Two bounded date ranges for one kind: per-bucket first/last/count/min/max. A bucket change inside a range refuses with a labelled reason; an empty range is insufficient_data.",
+			ArgsSchema: schemaJSON(
+				`"kind":{"type":"string"},"from":{`+dateStr+`},"to":{`+dateStr+`},"range_b_from":{`+dateStr+`}`,
+				`"from","to"`)},
+	}
+}
+
+// harnessWriteTools is the write set excluded from M1a (they return in
+// M1c through the proposal seam, ADR 0026 S5b). The drift test asserts
+// none of them is in the catalog.
+var harnessWriteTools = []string{
+	"create_plan", "update_plan", "replace_exercise", "set_preference", "annotate_session",
+}
+
+// harnessCatalogByName indexes the catalog for dispatch and validation.
+func harnessCatalogByName() map[string]HarnessTool {
+	out := map[string]HarnessTool{}
+	for _, t := range harnessCatalog() {
+		out[t.Name] = t
+	}
+	return out
+}
+
+// harnessDescriptors is the catalog in provider-wire shape.
+func harnessDescriptors() []ToolDescriptor {
+	tools := harnessCatalog()
+	out := make([]ToolDescriptor, 0, len(tools))
+	for _, t := range tools {
+		out = append(out, t.Descriptor())
+	}
+	return out
+}
+
+// harnessSchema is the decoded subset of one descriptor's args schema:
+// object shape with typed properties, a required list and the "date"
+// format. Anything outside the subset is documentation for the model,
+// not a validation rule (the registries re-check semantics anyway).
+type harnessSchema struct {
+	Type       string                     `json:"type"`
+	Properties map[string]harnessPropRule `json:"properties"`
+	Required   []string                   `json:"required"`
+}
+
+type harnessPropRule struct {
+	Type    string   `json:"type"`
+	Format  string   `json:"format"`
+	Minimum *float64 `json:"minimum"`
+	Maximum *float64 `json:"maximum"`
+	Enum    []string `json:"enum"`
+}
+
+// validateHarnessArgs validates model-provided tool arguments against
+// the descriptor's schema subset. The shim does not validate (M0), so
+// this is the harness's own boundary: JSON object shape, required
+// properties present and non-empty, per-property types, date format and
+// numeric bounds. Unknown properties are tolerated — the registries'
+// json.Unmarshal posture ignores them too; the schema documents, the
+// validator enforces what the registry actually checks.
+func validateHarnessArgs(tool HarnessTool, args json.RawMessage) error {
+	var schema harnessSchema
+	if err := json.Unmarshal(tool.ArgsSchema, &schema); err != nil {
+		return fmt.Errorf("%w: invalid args schema for tool %q", ErrValidation, tool.Name)
+	}
+	trimmed := bytes.TrimSpace(args)
+	if len(trimmed) == 0 {
+		trimmed = json.RawMessage(`{}`)
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	var doc map[string]json.RawMessage
+	if err := dec.Decode(&doc); err != nil {
+		return fmt.Errorf("%w: tool %q arguments must be a JSON object", ErrValidation, tool.Name)
+	}
+	// A trailing second document is malformed arguments, not a prefix.
+	var trailing json.RawMessage
+	if err := dec.Decode(&trailing); err == nil {
+		return fmt.Errorf("%w: tool %q arguments must be a single JSON object", ErrValidation, tool.Name)
+	}
+
+	for _, req := range schema.Required {
+		raw, ok := doc[req]
+		if !ok || string(raw) == "null" {
+			return fmt.Errorf("%w: tool %q requires %q", ErrValidation, tool.Name, req)
+		}
+		var s string
+		if err := json.Unmarshal(raw, &s); err == nil && strings.TrimSpace(s) == "" {
+			return fmt.Errorf("%w: tool %q requires non-empty %q", ErrValidation, tool.Name, req)
+		}
+	}
+
+	for name, raw := range doc {
+		rule, ok := schema.Properties[name]
+		if !ok {
+			continue // unknown property: tolerated, ignored (registry posture)
+		}
+		if string(raw) == "null" {
+			// A null optional property is absent for the registries'
+			// decoders; only a required property would have failed above.
+			continue
+		}
+		if err := validatePropValue(tool.Name, name, raw, rule); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// jsonNumberLiteral guards the numeric cases below: json.Number decodes
+// a JSON string ("20") as a number, so the literal's first byte must be
+// a sign or a digit — a string value is not a number here.
+func jsonNumberLiteral(raw json.RawMessage) bool {
+	b := bytes.TrimSpace(raw)
+	return len(b) > 0 && (b[0] == '-' || (b[0] >= '0' && b[0] <= '9'))
+}
+
+func validatePropValue(tool, prop string, raw json.RawMessage, rule harnessPropRule) error {
+	bad := func(format string, a ...any) error {
+		return fmt.Errorf("%w: tool %q argument %q: "+format,
+			append([]any{ErrValidation, tool, prop}, a...)...)
+	}
+	switch rule.Type {
+	case "string":
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return bad("must be a string")
+		}
+		if rule.Format == "date" {
+			if _, err := time.Parse(time.DateOnly, s); err != nil {
+				return bad("must be a YYYY-MM-DD date")
+			}
+		}
+		if len(rule.Enum) > 0 {
+			found := false
+			for _, e := range rule.Enum {
+				if e == s {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return bad("must be one of %v", rule.Enum)
+			}
+		}
+	case "integer":
+		if !jsonNumberLiteral(raw) {
+			return bad("must be an integer")
+		}
+		var n json.Number
+		if err := json.Unmarshal(raw, &n); err != nil {
+			return bad("must be an integer")
+		}
+		f, err := n.Float64()
+		if err != nil || f != float64(int64(f)) {
+			return bad("must be an integer")
+		}
+		if rule.Minimum != nil && f < *rule.Minimum {
+			return bad("must be >= %v", *rule.Minimum)
+		}
+		if rule.Maximum != nil && f > *rule.Maximum {
+			return bad("must be <= %v", *rule.Maximum)
+		}
+	case "number":
+		if !jsonNumberLiteral(raw) {
+			return bad("must be a number")
+		}
+		var n json.Number
+		if err := json.Unmarshal(raw, &n); err != nil {
+			return bad("must be a number")
+		}
+		if rule.Minimum != nil {
+			if f, err := n.Float64(); err != nil || f < *rule.Minimum {
+				return bad("must be >= %v", *rule.Minimum)
+			}
+		}
+		if rule.Maximum != nil {
+			if f, err := n.Float64(); err != nil || f > *rule.Maximum {
+				return bad("must be <= %v", *rule.Maximum)
+			}
+		}
+	case "boolean":
+		var b bool
+		if err := json.Unmarshal(raw, &b); err != nil {
+			return bad("must be a boolean")
+		}
+	case "object":
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return bad("must be an object")
+		}
+	case "array":
+		var a []json.RawMessage
+		if err := json.Unmarshal(raw, &a); err != nil {
+			return bad("must be an array")
+		}
+	default:
+		// No type rule: anything goes (the schema documents only).
+	}
+	return nil
+}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -28,14 +29,43 @@ type Config struct {
 	APIKey string
 	// Timeout bounds one provider call (AI_PROVIDER_TIMEOUT, default 90s).
 	Timeout time.Duration
+	// HarnessConcurrency is the per-process cap on harness runs executing
+	// concurrently (AI_HARNESS_CONCURRENCY, default 2). ADR 0027 D3 /
+	// owner decision 2026-12-30: above the cap a run waits in process in
+	// bounded FIFO order; the coach scheduler stays untouched and
+	// uncoordinated (no shared scheduler in M1a).
+	HarnessConcurrency int
+	// HarnessQueueTimeout bounds how long a queued run waits for a slot
+	// before a clear refusal (AI_HARNESS_QUEUE_TIMEOUT, default 30s).
+	// The wait is cancellable while it lasts.
+	HarnessQueueTimeout time.Duration
+	// HarnessMaxRounds caps the multi-round tool loop of one run
+	// (AI_HARNESS_MAX_ROUNDS, default 8): each round is one provider call
+	// plus its tool calls; the cap is the honest "the loop did not settle"
+	// bound, never an infinite retry.
+	HarnessMaxRounds int
 }
 
-const defaultProviderTimeout = 90 * time.Second
+const (
+	defaultProviderTimeout    = 90 * time.Second
+	defaultHarnessConcurrency = 2
+	// defaultHarnessQueueTimeout is the bounded FIFO wait above the cap
+	// (ADR 0027 D3): long enough for a queued chat run, short enough to
+	// refuse honestly instead of piling up.
+	defaultHarnessQueueTimeout = 30 * time.Second
+	defaultHarnessMaxRounds    = 8
+)
 
 // DefaultConfig returns production defaults with the environment applied
 // by the caller (mirrors identity.DefaultConfig posture).
 func DefaultConfig() Config {
-	return Config{Enabled: true, Timeout: defaultProviderTimeout}
+	return Config{
+		Enabled:             true,
+		Timeout:             defaultProviderTimeout,
+		HarnessConcurrency:  defaultHarnessConcurrency,
+		HarnessQueueTimeout: defaultHarnessQueueTimeout,
+		HarnessMaxRounds:    defaultHarnessMaxRounds,
+	}
 }
 
 // ConfigFromEnv parses and validates the AI_* surface via lookup, for
@@ -66,6 +96,36 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if cfg.Timeout <= 0 {
 		return cfg, errors.New("AI_PROVIDER_TIMEOUT must be positive")
+	}
+	if v := get("AI_HARNESS_CONCURRENCY"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return cfg, fmt.Errorf("AI_HARNESS_CONCURRENCY must be an integer: %w", err)
+		}
+		cfg.HarnessConcurrency = n
+	}
+	if cfg.HarnessConcurrency <= 0 {
+		return cfg, errors.New("AI_HARNESS_CONCURRENCY must be positive")
+	}
+	if v := get("AI_HARNESS_QUEUE_TIMEOUT"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return cfg, fmt.Errorf("AI_HARNESS_QUEUE_TIMEOUT must be a Go duration (e.g. 30s): %w", err)
+		}
+		cfg.HarnessQueueTimeout = d
+	}
+	if cfg.HarnessQueueTimeout <= 0 {
+		return cfg, errors.New("AI_HARNESS_QUEUE_TIMEOUT must be positive")
+	}
+	if v := get("AI_HARNESS_MAX_ROUNDS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return cfg, fmt.Errorf("AI_HARNESS_MAX_ROUNDS must be an integer: %w", err)
+		}
+		cfg.HarnessMaxRounds = n
+	}
+	if cfg.HarnessMaxRounds <= 0 {
+		return cfg, errors.New("AI_HARNESS_MAX_ROUNDS must be positive")
 	}
 	if cfg.BaseURL != "" {
 		u, err := url.Parse(cfg.BaseURL)
