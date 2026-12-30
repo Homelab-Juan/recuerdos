@@ -5,10 +5,13 @@ import {
   changeLine,
   jobErrorText,
   proposalHeadline,
+  toolLine,
+  TOOL_VERBS,
   weekdayName,
   type CoachAction,
   type CoachChange,
   type CoachPlanBundle,
+  type CoachProposedTool,
   type CoachProposal,
 } from './coach';
 
@@ -129,12 +132,39 @@ describe('proposalHeadline', () => {
     expect(proposalHeadline(p('debrief', { workout: { name: 'Leg day' } }))).toBe('Debrief: Leg day');
     expect(proposalHeadline(p('ask', { from: 'why one set less?' }))).toContain('why one set less?');
     expect(proposalHeadline(p('adapt'))).toBe('Mid-workout adjustments');
+    expect(proposalHeadline(p('toolplan'))).toBe('Waiting for your confirmation');
     expect(proposalHeadline(p('unknown-kind'))).toContain('proposal');
   });
 
   it('heads null honestly', () => {
     expect(proposalHeadline(null)).toBe('');
     expect(proposalHeadline(undefined)).toBe('');
+  });
+});
+
+describe('toolLine', () => {
+  it('prefers the description the foundation attached', () => {
+    const t: CoachProposedTool = { id: 't1', tool: 'log_workout', description: 'Log yesterday’s curls session' };
+    expect(toolLine(t)).toBe('Log yesterday’s curls session');
+  });
+
+  it('falls back to the verb table, then to the tool’s own name', () => {
+    expect(toolLine({ id: 't2', tool: 'create_routine' })).toBe('Create a routine');
+    expect(toolLine({ id: 't3', tool: 'log_bodyweight' })).toBe('Log a weigh-in');
+    expect(toolLine({ id: 't4', tool: 'brand_new_tool' })).toBe('brand_new_tool');
+    // A blank description is not a description.
+    expect(toolLine({ id: 't5', tool: 'update_routine', description: '   ' })).toBe('Update a routine');
+  });
+
+  it('the verb table covers exactly the six write tools', () => {
+    expect(Object.keys(TOOL_VERBS).sort()).toEqual([
+      'create_exercise',
+      'create_routine',
+      'delete_routine',
+      'log_bodyweight',
+      'log_workout',
+      'update_routine',
+    ]);
   });
 });
 

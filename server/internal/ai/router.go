@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -12,6 +13,8 @@ import (
 // §3.1). Slice 2b serves the training-tool intents; training_health_review
 // arrives with Slice 3 and finance_summary/finance_forecast with Slice 4 —
 // until then they refuse with a labelled reason rather than guessing.
+// The openGym tool-planning intents (ADR 0026 S5b) serve the tool
+// surface: workout_log reads, the six write intents plan a proposal.
 type Intent string
 
 const (
@@ -23,13 +26,26 @@ const (
 	IntentTrainingHealthReview Intent = "training_health_review" // Slice 3
 	IntentFinanceSummary       Intent = "finance_summary"        // Slice 4
 	IntentFinanceForecast      Intent = "finance_forecast"       // Slice 4
-	IntentUnsupported          Intent = "unsupported"
+	// ADR 0026 S5b: the openGym tool-planning intents. The write intents
+	// mirror their tool names; workout_log is the read intent over the
+	// same surface.
+	IntentWorkoutLog     Intent = "workout_log"
+	IntentLogWorkout     Intent = "log_workout"
+	IntentCreateRoutine  Intent = "create_routine"
+	IntentUpdateRoutine  Intent = "update_routine"
+	IntentDeleteRoutine  Intent = "delete_routine"
+	IntentCreateExercise Intent = "create_exercise"
+	IntentLogBodyweight  Intent = "log_bodyweight"
+	IntentUnsupported    Intent = "unsupported"
 )
 
-// servedIntents are the intents the 2b router can actually answer.
+// servedIntents are the intents the router can actually answer.
 var servedIntents = []Intent{
 	IntentTrainingSummary, IntentWorkoutDetail, IntentExerciseProgression,
 	IntentWeeklyReview, IntentPlanRequest,
+	IntentWorkoutLog, IntentLogWorkout, IntentCreateRoutine,
+	IntentUpdateRoutine, IntentDeleteRoutine, IntentCreateExercise,
+	IntentLogBodyweight,
 }
 
 // AskParams carries bounded, typed arguments the UI may supply (e.g.
@@ -47,6 +63,11 @@ type AskParams struct {
 	// SideBySide requests the ADR 0020 Training + Health bundle
 	// instead of the health-only tool set.
 	SideBySide bool `json:"side_by_side,omitempty"`
+	// OpenGym carries the openGym tool arguments (ADR 0026 S5b): required
+	// for the six write intents, optional for workout_log (defaults to
+	// {}). Validated and canonicalised by the router — a JSON object,
+	// bounded, sorted keys — so the plan's idempotency key is stable.
+	OpenGym json.RawMessage `json:"open_gym,omitempty"`
 }
 
 // ToolCall is one bounded tool invocation the router selected. Domain
@@ -74,6 +95,10 @@ const (
 	maxExerciseLen        = 200
 	maxPlanIDLen          = 64
 	weeklyReviewListLimit = 20
+	// maxOpenGymArgsLen bounds params.open_gym (S5b): the ask body is
+	// already capped at 32 KiB; the tool arguments stay half of it so a
+	// plan's fingerprint and stored args stay bounded.
+	maxOpenGymArgsLen = 16_000
 )
 
 // keywordRoutes is the 2b/3 heuristic — deterministic and honest about
@@ -87,6 +112,19 @@ var keywordRoutes = []struct {
 }{
 	{IntentTrainingHealthReview, true, []string{"training and health", "both training", "side by side", "training plus health", "training and weight"}},
 	{IntentExerciseProgression, false, []string{"progression", "personal record", "pr ", "best set", "heaviest", "top set"}},
+	// ADR 0026 S5b: the openGym tool-planning intents. The block sits
+	// above workout_detail / plan_request / health on purpose, so "log
+	// this workout" plans log_workout (not the detail read), "log my
+	// weight" plans log_bodyweight (not the health trend) and "add a
+	// routine" plans create_routine (not the plan read). Most-specific
+	// first inside the block; the reads never out-rank their writes.
+	{IntentWorkoutLog, false, []string{"workout log", "workout history", "logged workouts", "my logged workouts", "what did i log"}},
+	{IntentLogWorkout, false, []string{"log this workout", "log my workout", "log that workout", "log the workout", "log a workout", "log yesterday's workout", "log today's workout"}},
+	{IntentCreateRoutine, false, []string{"create a routine", "create routine", "add a routine", "new routine", "make a routine", "build a routine"}},
+	{IntentUpdateRoutine, false, []string{"update a routine", "update routine", "change a routine", "edit a routine", "rename a routine", "move a routine"}},
+	{IntentDeleteRoutine, false, []string{"delete a routine", "delete routine", "remove a routine", "delete the routine"}},
+	{IntentCreateExercise, false, []string{"create an exercise", "create exercise", "add an exercise", "new exercise", "custom exercise"}},
+	{IntentLogBodyweight, false, []string{"log my weight", "log my bodyweight", "log a weigh-in", "log my weigh-in", "i weighed"}},
 	{IntentWorkoutDetail, false, []string{"this workout", "that workout", "this session", "that session", "workout details", "session details"}},
 	{IntentPlanRequest, false, []string{"my plan", "my plans", "workout plan", "training plan", "routine", "template"}},
 	{IntentWeeklyReview, false, []string{"weekly review", "week review", "how was my week", "this week", "last week", "streak", "trained days"}},
@@ -102,7 +140,10 @@ func Route(question, hint string, params AskParams) RoutePlan {
 		switch Intent(h) {
 		case IntentTrainingSummary, IntentWorkoutDetail, IntentExerciseProgression,
 			IntentWeeklyReview, IntentPlanRequest, IntentTrainingHealthReview,
-			IntentFinanceSummary, IntentFinanceForecast:
+			IntentFinanceSummary, IntentFinanceForecast,
+			IntentWorkoutLog, IntentLogWorkout, IntentCreateRoutine,
+			IntentUpdateRoutine, IntentDeleteRoutine, IntentCreateExercise,
+			IntentLogBodyweight:
 			return buildPlan(Intent(h), params)
 		default:
 			return unsupportedPlan(fmt.Sprintf("unknown intent %q — the catalogue covers %s today", h, servedIntentList()))
@@ -209,11 +250,71 @@ func buildPlan(intent Intent, params AskParams) RoutePlan {
 			},
 			Scopes: []ScopeLabel{ScopeHealthTrend},
 		}
+	case IntentWorkoutLog:
+		// The openGym read intent (S5b): list_workouts over the principal's
+		// document. The arguments are optional ({} is valid — the tool
+		// bounds its own limit); a supplied object is validated and
+		// canonicalised like a write's.
+		args, ok, reason := canonicalOpenGymArgs(params.OpenGym)
+		if !ok {
+			return unsupportedPlan(fmt.Sprintf("workout_log tool arguments — %s", reason))
+		}
+		return RoutePlan{
+			Intent: intent,
+			Tools:  []ToolCall{{Name: "list_workouts", Args: args, Domain: "opengym"}},
+			Scopes: []ScopeLabel{ScopeTrainingSummary},
+		}
+	case IntentLogWorkout, IntentCreateRoutine, IntentUpdateRoutine,
+		IntentDeleteRoutine, IntentCreateExercise, IntentLogBodyweight:
+		// The six write intents (S5b): the same-named openGym tool, its
+		// arguments required — a write with no arguments is a guess, and
+		// the proposal refuses to guess. The intent name mirrors the tool
+		// name by design (toolplan.go's table).
+		if len(params.OpenGym) == 0 {
+			return unsupportedPlan(fmt.Sprintf("%s needs the tool arguments in params.open_gym — a write with no arguments is a guess", intent))
+		}
+		args, ok, reason := canonicalOpenGymArgs(params.OpenGym)
+		if !ok {
+			return unsupportedPlan(fmt.Sprintf("%s needs the tool arguments in params.open_gym — %s", intent, reason))
+		}
+		return RoutePlan{
+			Intent: intent,
+			Tools:  []ToolCall{{Name: string(intent), Args: args, Domain: "opengym"}},
+			Scopes: []ScopeLabel{ScopeTrainingDetail},
+		}
 	case IntentFinanceSummary, IntentFinanceForecast:
 		return unsupportedPlan("finance tools land with a later slice — the foundation covers training today")
 	default:
 		return unsupportedPlan(fmt.Sprintf("unknown intent %q", intent))
 	}
+}
+
+// canonicalOpenGymArgs validates and bounds the params.open_gym object:
+// a JSON object of at most maxOpenGymArgsLen bytes, re-rendered
+// canonically (sorted keys, json.Number fidelity) so the plan's
+// idempotency key is stable across re-plans. !ok carries the labelled
+// reason for the refusal.
+func canonicalOpenGymArgs(raw json.RawMessage) (json.RawMessage, bool, string) {
+	if len(raw) == 0 {
+		return json.RawMessage("{}"), true, ""
+	}
+	if len(raw) > maxOpenGymArgsLen {
+		return nil, false, fmt.Sprintf("larger than %d bytes", maxOpenGymArgsLen)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, false, "must be a JSON object"
+	}
+	if _, isObj := v.(map[string]any); !isObj {
+		return nil, false, "must be a JSON object"
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, false, "must be a JSON object"
+	}
+	return b, true, ""
 }
 
 type bundleArgs struct {

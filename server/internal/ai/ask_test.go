@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"recuerdos/internal/health"
+	"recuerdos/internal/opengym"
 	"recuerdos/internal/training"
 )
 
@@ -663,5 +664,248 @@ func TestAskExternalFailClosedService(t *testing.T) {
 	}
 	if resp.Answer == "" {
 		t.Fatal("empty baseline answer")
+	}
+}
+
+// ---------- ADR 0026 S5b: the openGym tool-plan seam ----------
+
+// openGymStub stands in for the openGym ToolRegistry: it records every
+// Execute (principal + tool + args) and answers with the envelope shape.
+// The write half's proposal path needs no provider at all — the stub
+// proves the read half executes and the write half does not.
+type openGymStub struct {
+	mu    sync.Mutex
+	calls []openGymCall
+}
+
+type openGymCall struct {
+	UserID string
+	Name   string
+	Args   string
+}
+
+func (s *openGymStub) Tools(opengym.Principal) []opengym.Tool { return nil }
+
+func (s *openGymStub) Execute(_ context.Context, p opengym.Principal, name string, args json.RawMessage) (any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls = append(s.calls, openGymCall{UserID: p.UserID, Name: name, Args: string(args)})
+	return map[string]any{
+		"data":         map[string]any{"workouts": []any{}, "unit": "kg"},
+		"completeness": map[string]any{"contract_version": "opengym-test/1"},
+	}, nil
+}
+
+func (s *openGymStub) callList() []openGymCall {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]openGymCall(nil), s.calls...)
+}
+
+// toolPlanSinkStub records the plans the service saves (the S5b seam).
+type toolPlanSinkStub struct {
+	mu    sync.Mutex
+	plans []toolPlanSave
+}
+
+type toolPlanSave struct {
+	UserID string
+	Plan   ToolProposal
+}
+
+func (s *toolPlanSinkStub) SaveToolPlan(_ context.Context, p training.Principal, plan ToolProposal) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.plans = append(s.plans, toolPlanSave{UserID: p.UserID, Plan: plan})
+	return nil
+}
+
+func (s *toolPlanSinkStub) saved() []toolPlanSave {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]toolPlanSave(nil), s.plans...)
+}
+
+// newTestServiceOpenGym builds a service with the openGym stub wired and
+// a fixed clock (the S5b test world).
+func newTestServiceOpenGym(t *testing.T, og OpenGymToolProvider, sink ToolPlanSink) *Service {
+	t.Helper()
+	svc := newTestService(t, DefaultConfig(), newStubProvider(), nil)
+	svc.opengym = og
+	svc.ToolPlans = sink
+	return svc
+}
+
+const openGymWriteArgs = `{"exercises":[{"exercise":"0032","sets":3,"reps":8}]}`
+
+// TestAskOpenGymWriteBecomesProposalNotApplied is the slice's core: the
+// write intent plans its tool — the proposal rides the response, the
+// answer waits for the confirmation, and the tool NEVER executes in the
+// answer path.
+func TestAskOpenGymWriteBecomesProposalNotApplied(t *testing.T) {
+	og := &openGymStub{}
+	svc := newTestServiceOpenGym(t, og, nil)
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{
+		Question: "log my curls",
+		Hint:     "log_workout",
+		Params:   AskParams{OpenGym: json.RawMessage(openGymWriteArgs)},
+	})
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if resp.Intent != IntentLogWorkout {
+		t.Errorf("intent = %q", resp.Intent)
+	}
+	if resp.Proposal == nil || len(resp.Proposal.Changes) != 1 {
+		t.Fatalf("write intent must carry the proposal: %+v", resp.Proposal)
+	}
+	call := resp.Proposal.Changes[0]
+	if call.Tool != "log_workout" || call.ID == "" || call.IdempotencyKey == "" {
+		t.Errorf("planned call = %+v", call)
+	}
+	if resp.Proposal.Intent != "log_workout" || resp.Proposal.Question != "log my curls" {
+		t.Errorf("proposal = %+v", resp.Proposal)
+	}
+	if !strings.Contains(resp.Answer, "Waiting for your confirmation") {
+		t.Errorf("answer = %q", resp.Answer)
+	}
+	if resp.Provider.Class != "deterministic" || resp.Provider.Degraded {
+		t.Errorf("provider = %+v, want the honest baseline", resp.Provider)
+	}
+	if len(resp.Citations) != 0 {
+		t.Errorf("no read ran, citations = %+v", resp.Citations)
+	}
+	if calls := og.callList(); len(calls) != 0 {
+		t.Fatalf("the write must not execute in the answer path: %+v", calls)
+	}
+}
+
+// TestAskOpenGymReadExecutesImmediately: the read intent runs its tool
+// in the answer path and cites it — no proposal.
+func TestAskOpenGymReadExecutesImmediately(t *testing.T) {
+	og := &openGymStub{}
+	svc := newTestServiceOpenGym(t, og, nil)
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{
+		Question: "what did i log",
+		Hint:     "workout_log",
+	})
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if resp.Intent != IntentWorkoutLog {
+		t.Errorf("intent = %q", resp.Intent)
+	}
+	if resp.Proposal != nil {
+		t.Errorf("a read intent must not carry a proposal: %+v", resp.Proposal)
+	}
+	calls := og.callList()
+	if len(calls) != 1 || calls[0].Name != "list_workouts" || calls[0].UserID != testOwner.UserID {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if len(resp.Citations) != 1 || resp.Citations[0].Tool != "list_workouts" {
+		t.Fatalf("citations = %+v", resp.Citations)
+	}
+	if resp.Provider.Class != "deterministic" {
+		t.Errorf("provider = %+v", resp.Provider)
+	}
+}
+
+// TestAskWriteOnlySkipsProviderEvenWhenConfigured: the homelab provider
+// is wired and enabled, but a write-only plan is the proposal — the model
+// is not asked and the consent gate is not consulted.
+func TestAskWriteOnlySkipsProviderEvenWhenConfigured(t *testing.T) {
+	fe := newFakeEngine(t)
+	srv := httptest.NewServer(fe)
+	defer srv.Close()
+	svc := newTestService(t, testProviderCfg(t, srv), newStubProvider(), nil)
+	svc.opengym = &openGymStub{}
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{
+		Question: "log my weight",
+		Hint:     "log_bodyweight",
+		Params:   AskParams{OpenGym: json.RawMessage(`{"weight":78.4}`)},
+	})
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if resp.Proposal == nil || len(resp.Proposal.Changes) != 1 ||
+		resp.Proposal.Changes[0].Tool != "log_bodyweight" {
+		t.Fatalf("proposal = %+v", resp.Proposal)
+	}
+	if resp.Provider.Class != "deterministic" || resp.Provider.Degraded {
+		t.Errorf("provider = %+v, want the baseline — the model was never asked", resp.Provider)
+	}
+	if fe.chatCalls != 0 {
+		t.Errorf("the provider answered %d times for a write-only plan", fe.chatCalls)
+	}
+}
+
+// TestAskToolPlanSinkReceivesPlanAndPrincipal: the sink seam carries the
+// plan and the session principal (never a tool argument), and the
+// idempotency key is stable across re-plans and principals (AGENTS §7).
+func TestAskToolPlanSinkReceivesPlanAndPrincipal(t *testing.T) {
+	sink := &toolPlanSinkStub{}
+	svc := newTestServiceOpenGym(t, &openGymStub{}, sink)
+	in := AskInput{
+		Question: "log my weight",
+		Hint:     "log_bodyweight",
+		Params:   AskParams{OpenGym: json.RawMessage(`{"weight":78.4}`)},
+	}
+	aliceResp, err := svc.Ask(context.Background(), testOwner, in)
+	if err != nil {
+		t.Fatalf("alice ask: %v", err)
+	}
+	bobResp, err := svc.Ask(context.Background(), testMember, in)
+	if err != nil {
+		t.Fatalf("bob ask: %v", err)
+	}
+	saved := sink.saved()
+	if len(saved) != 2 {
+		t.Fatalf("saved plans = %d, want 2", len(saved))
+	}
+	if saved[0].UserID != testOwner.UserID || saved[1].UserID != testMember.UserID {
+		t.Errorf("saved principals = %q/%q", saved[0].UserID, saved[1].UserID)
+	}
+	if saved[0].Plan.ID != aliceResp.Proposal.ID || saved[1].Plan.ID != bobResp.Proposal.ID {
+		t.Error("the saved plan must be the response's plan")
+	}
+	if saved[0].Plan.Intent != "log_bodyweight" || saved[0].Plan.Question != "log my weight" {
+		t.Errorf("saved plan = %+v", saved[0].Plan)
+	}
+	// Re-planning the same request: the same key, whatever the principal.
+	if aliceResp.Proposal.Changes[0].IdempotencyKey != bobResp.Proposal.Changes[0].IdempotencyKey {
+		t.Error("the key must be stable across re-plans")
+	}
+	// A different request fingerprints differently.
+	other, err := svc.Ask(context.Background(), testOwner, AskInput{
+		Question: "log my weight",
+		Hint:     "log_bodyweight",
+		Params:   AskParams{OpenGym: json.RawMessage(`{"weight":79.0}`)},
+	})
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if other.Proposal.Changes[0].IdempotencyKey == aliceResp.Proposal.Changes[0].IdempotencyKey {
+		t.Error("different args must plan a different key")
+	}
+}
+
+// TestAskNilToolPlanSinkStillProposals: without a sink the proposal
+// rides the response only — the confirm door has nothing to settle, and
+// the answer says so honestly.
+func TestAskNilToolPlanSinkStillProposals(t *testing.T) {
+	svc := newTestServiceOpenGym(t, &openGymStub{}, nil)
+	resp, err := svc.Ask(context.Background(), testOwner, AskInput{
+		Question: "log a set",
+		Hint:     "log_workout",
+		Params:   AskParams{OpenGym: json.RawMessage(openGymWriteArgs)},
+	})
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if resp.Proposal == nil || len(resp.Proposal.Changes) != 1 {
+		t.Fatalf("proposal = %+v", resp.Proposal)
+	}
+	if !strings.Contains(resp.Answer, "Waiting for your confirmation") {
+		t.Errorf("answer = %q", resp.Answer)
 	}
 }

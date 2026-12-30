@@ -58,6 +58,11 @@ type Service struct {
 	insights *InsightStore       // nil when no store is wired
 	logger   *slog.Logger
 	now      func() time.Time
+	// ToolPlans is the S5b sink: openGym write plans are saved there (the
+	// coach record's pending slot) so the proposal card can decide them.
+	// nil = the proposal rides the response only; nothing persists it and
+	// the confirm door has nothing to settle.
+	ToolPlans ToolPlanSink
 	// classOverride is the Slice-5 test seam proving the external
 	// fail-closed path end to end (consent gate → labelled fallback);
 	// "" derives the class from configuration.
@@ -148,7 +153,11 @@ type AskResponse struct {
 	UnvalidatedNumbers []string       `json:"unvalidated_numbers,omitempty"`
 	InsightID          string         `json:"insight_id,omitempty"`
 	Completeness       map[string]any `json:"completeness,omitempty"`
-	GeneratedAt        time.Time      `json:"generated_at"`
+	// Proposal is the S5b pending change list when the intent planned
+	// openGym writes: the writes wait for the person's decision on the
+	// coach card; any reads the plan carried executed and are cited above.
+	Proposal    *ToolProposal `json:"proposal,omitempty"`
+	GeneratedAt time.Time     `json:"generated_at"`
 }
 
 // Ask answers one question for one principal. The principal derives from
@@ -177,6 +186,39 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 		}, nil
 	}
 
+	// S5b: openGym write calls become the proposal — a pending change list
+	// for the coach card's door — while the plan's reads execute in the
+	// answer path. The split is by tool name (the registry's Write tags,
+	// pinned by the tests): neither the model nor the user chooses it.
+	writeCalls, readCalls := splitOpenGymWrites(plan.Tools)
+	var proposal *ToolProposal
+	if len(writeCalls) > 0 {
+		proposal = newToolProposal(plan, question, writeCalls, s.now())
+		if s.ToolPlans != nil {
+			if err := s.ToolPlans.SaveToolPlan(ctx, p, *proposal); err != nil {
+				// The answer is the product; the persisted pending is the
+				// add-on — a failing save degrades to a warn, like the
+				// insight save below.
+				s.logger.Warn("ai tool plan save failed", "error", err)
+			}
+		}
+		if len(readCalls) == 0 {
+			// Write-only plan: the proposal is the answer. No provider
+			// call, no consent gate, no citations — the deterministic
+			// line waits for the person's decision.
+			info := s.baselineProviderInfo()
+			s.audit(plan, info, "", 0, time.Since(start))
+			return AskResponse{
+				Intent:      plan.Intent,
+				Answer:      proposalAnswer(*proposal),
+				Provider:    info,
+				Citations:   []Citation{},
+				Proposal:    proposal,
+				GeneratedAt: gen,
+			}, nil
+		}
+	}
+
 	if s.training == nil {
 		info := ProviderInfo{Class: string(ClassDeterministic), Reason: "training_tools_unavailable"}
 		s.audit(plan, info, "", 0, time.Since(start))
@@ -185,16 +227,18 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 			Answer:      "Training tools are not available in this configuration (no persistent store), so there is nothing to summarise yet.",
 			Provider:    info,
 			Citations:   []Citation{},
+			Proposal:    proposal,
 			GeneratedAt: gen,
 		}, nil
 	}
 
-	// Execute the intent's minimum tool set with the server-derived
-	// principal; the model never chooses tools, scope or principal.
-	results := make([]ToolResult, 0, len(plan.Tools))
-	citations := make([]Citation, 0, len(plan.Tools))
+	// Execute the plan's read calls with the server-derived principal;
+	// the model never chooses tools, scope or principal. (The write calls
+	// are not here — they became the proposal above.)
+	results := make([]ToolResult, 0, len(readCalls))
+	citations := make([]Citation, 0, len(readCalls))
 	var entityIDs []string
-	for _, call := range plan.Tools {
+	for _, call := range readCalls {
 		raw, err := s.executeToolCall(ctx, p, call)
 		if err != nil {
 			s.logger.Warn("ai tool error", "intent", string(plan.Intent), "tool", call.Name, "error", err)
@@ -212,6 +256,7 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 				Answer:      renderDeterministic(AnswerRequest{Question: question, System: systemPrompt, Context: results}),
 				Provider:    info,
 				Citations:   citations,
+				Proposal:    proposal,
 				GeneratedAt: gen,
 			}, nil
 		}
@@ -287,6 +332,7 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 		Citations:          citations,
 		UnvalidatedNumbers: unvalidated,
 		Completeness:       completeness,
+		Proposal:           proposal,
 		GeneratedAt:        gen,
 	}
 

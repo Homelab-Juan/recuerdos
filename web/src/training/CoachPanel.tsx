@@ -30,9 +30,11 @@ import {
 import { ApiError } from '../auth/client';
 import {
   actionLook, bundleWeekRows, changeLine, jobErrorText, proposalHeadline,
+  toolLine,
   getCoachAccount, getCoachStatus, requestAsk, requestDebrief,
   requestPlan, requestReview, resolveCoachPending, undoCoach,
-  type CoachAction, type CoachAccount, type CoachChange, type CoachProposal,
+  type CoachAction, type CoachAccount, type CoachChange,
+  type CoachProposedTool, type CoachProposal,
   type CoachStatus,
 } from './coach';
 import {
@@ -128,21 +130,30 @@ function AccountDisclosure({ account }: { account: CoachAccount | null }) {
 
 type Selection = Record<string, 'accepted' | 'rejected'>;
 
-/** The per-change accept/reject list (review/create/adapt, and ask
- *  answers whose actions became changes). Stale changes start rejected —
- *  the plan moved under them. */
+/** The rows a proposal's decision list renders: review/create/adapt
+ *  rows are its changes; a toolplan's rows are its planned openGym tool
+ *  calls (ADR 0026 S5b). One pass serves both shapes — they carry the
+ *  same id/status decision fields. */
+function selectionRows(pending: CoachProposal): Array<{ id: string; status?: string }> {
+  return pending.kind === 'toolplan' ? pending.toolCalls ?? [] : pending.changes ?? [];
+}
+
+/** The per-change accept/reject list (review/create/adapt, ask answers
+ *  whose actions became changes, and a toolplan's planned calls). Stale
+ *  rows start rejected — the plan moved under them. */
 function useSelection(pending: CoachProposal | null) {
   const [selection, setSelection] = useState<Selection>({});
   useEffect(() => {
     if (!pending) { setSelection({}); return; }
     const init: Selection = {};
-    for (const c of pending.changes ?? []) init[c.id] = c.status === 'stale' ? 'rejected' : 'accepted';
+    for (const r of selectionRows(pending)) init[r.id] = r.status === 'stale' ? 'rejected' : 'accepted';
     setSelection(init);
-  }, [pending?.id, pending?.changes]);
+  }, [pending?.id, pending?.changes, pending?.toolCalls]);
   const set = (id: string, value: 'accepted' | 'rejected') =>
     setSelection((s) => ({ ...s, [id]: value }));
-  const accepted = (pending?.changes ?? []).filter((c) => selection[c.id] === 'accepted').map((c) => c.id);
-  const rejected = (pending?.changes ?? []).filter((c) => selection[c.id] === 'rejected').map((c) => c.id);
+  const rows = pending ? selectionRows(pending) : [];
+  const accepted = rows.filter((r) => selection[r.id] === 'accepted').map((r) => r.id);
+  const rejected = rows.filter((r) => selection[r.id] === 'rejected').map((r) => r.id);
   return { selection, set, accepted, rejected };
 }
 
@@ -171,6 +182,38 @@ function ChangeRow({
           color="green"
           onClick={() => onSet('accepted')}
           disabled={stale}
+        >Yes</Button>
+        <Button
+          size="xs"
+          variant={value === 'rejected' ? 'filled' : 'default'}
+          color="red"
+          onClick={() => onSet('rejected')}
+        >No</Button>
+      </Group>
+    </Group>
+  );
+}
+
+/** One planned tool call's row on a toolplan card (ADR 0026 S5b): the
+ *  same Yes/No decision shape as a change row, the tool's own line as
+ *  its label. Nothing writes until the decision — the server executes
+ *  the accepted calls on confirm. */
+function ToolRow({
+  tool, value, onSet,
+}: {
+  tool: CoachProposedTool;
+  value: 'accepted' | 'rejected' | undefined;
+  onSet: (v: 'accepted' | 'rejected') => void;
+}) {
+  return (
+    <Group justify="space-between" wrap="nowrap" gap="xs" data-testid={`coach-tool-${tool.id}`}>
+      <Text size="sm">{toolLine(tool)}</Text>
+      <Group gap={4} wrap="nowrap">
+        <Button
+          size="xs"
+          variant={value === 'accepted' ? 'filled' : 'default'}
+          color="green"
+          onClick={() => onSet('accepted')}
         >Yes</Button>
         <Button
           size="xs"
@@ -298,6 +341,16 @@ function ProposalCard({
           <Stack gap="xs" data-testid="coach-changes">
             {(pending.changes ?? []).map((c) => (
               <ChangeRow key={c.id} change={c} value={selection[c.id]} onSet={(v) => set(c.id, v)} exName={exName} />
+            ))}
+          </Stack>
+        )}
+
+        {/* toolplan: the planned openGym writes (ADR 0026 S5b) — the
+            same Yes/No decision shape, the tool's line as its label */}
+        {pending.kind === 'toolplan' && (
+          <Stack gap="xs" data-testid="coach-tools">
+            {(pending.toolCalls ?? []).map((t) => (
+              <ToolRow key={t.id} tool={t} value={selection[t.id]} onSet={(v) => set(t.id, v)} />
             ))}
           </Stack>
         )}

@@ -205,3 +205,115 @@ func TestRouteKeywordSpecificity(t *testing.T) {
 		t.Errorf("plan = %+v", plan)
 	}
 }
+
+// TestRouteOpenGymIntents pins the S5b design table: the six write
+// intents plan their same-named openGym tool at T-detail with required
+// arguments; workout_log is the read intent over list_workouts at
+// T-summary with optional arguments.
+func TestRouteOpenGymIntents(t *testing.T) {
+	writeIntents := []Intent{
+		IntentLogWorkout, IntentCreateRoutine, IntentUpdateRoutine,
+		IntentDeleteRoutine, IntentCreateExercise, IntentLogBodyweight,
+	}
+	for _, intent := range writeIntents {
+		// Missing arguments refuse with a reason naming params.open_gym.
+		plan := Route("whatever the question is", string(intent), AskParams{})
+		if plan.Intent != IntentUnsupported || !strings.Contains(plan.Reason, "open_gym") {
+			t.Fatalf("%s without args should refuse naming params.open_gym: %+v", intent, plan)
+		}
+		// With arguments: the same-named opengym tool, T-detail, args kept.
+		plan = Route("whatever the question is", string(intent), AskParams{OpenGym: json.RawMessage(`{"dry_run":true}`)})
+		if plan.Intent != intent {
+			t.Fatalf("%s: intent = %q, want the served intent", intent, plan.Intent)
+		}
+		if len(plan.Tools) != 1 {
+			t.Fatalf("%s: tools = %+v", intent, plan.Tools)
+		}
+		call := plan.Tools[0]
+		if call.Name != string(intent) || call.Domain != "opengym" {
+			t.Errorf("%s: tool = %+v, want the same-named opengym write", intent, call)
+		}
+		if len(plan.Scopes) != 1 || plan.Scopes[0] != ScopeTrainingDetail {
+			t.Errorf("%s: scopes = %v", intent, plan.Scopes)
+		}
+		args := toolArgMap(t, call.Args)
+		if args["dry_run"] != true {
+			t.Errorf("%s: args = %v, want the caller's arguments", intent, args)
+		}
+	}
+	// workout_log: the read intent — list_workouts, T-summary, and the
+	// arguments optional ({} is valid; a supplied object is kept).
+	plan := Route("x", "workout_log", AskParams{})
+	if plan.Intent != IntentWorkoutLog || len(plan.Tools) != 1 ||
+		plan.Tools[0].Name != "list_workouts" || plan.Tools[0].Domain != "opengym" {
+		t.Fatalf("workout_log plan = %+v", plan)
+	}
+	if len(plan.Scopes) != 1 || plan.Scopes[0] != ScopeTrainingSummary {
+		t.Errorf("workout_log scopes = %v", plan.Scopes)
+	}
+	if string(plan.Tools[0].Args) != "{}" {
+		t.Errorf("workout_log default args = %s, want {}", plan.Tools[0].Args)
+	}
+	plan = Route("x", "workout_log", AskParams{OpenGym: json.RawMessage(`{"limit":5}`)})
+	args := toolArgMap(t, plan.Tools[0].Args)
+	if args["limit"] != float64(5) {
+		t.Errorf("workout_log args = %v", args)
+	}
+}
+
+// TestRouteOpenGymKeywordSpecificity: the openGym block sits above
+// workout_detail / plan_request / health on purpose — "log this workout"
+// plans the write, "log my weight" plans the weigh-in, "add a routine"
+// plans the create — while the routes below it keep theirs. The write
+// intents still need the caller's arguments (params.open_gym rides with
+// the question, like every other bounded param); without them they
+// refuse with their own labelled reason, which is what proves the write
+// intent was reached at all.
+func TestRouteOpenGymKeywordSpecificity(t *testing.T) {
+	args := AskParams{OpenGym: json.RawMessage(`{"dry_run":true}`)}
+	cases := []struct {
+		q      string
+		want   Intent
+		params AskParams
+	}{
+		{"log this workout", IntentLogWorkout, args},
+		{"log my workout please", IntentLogWorkout, args},
+		{"log my weight", IntentLogBodyweight, args},
+		{"I weighed 78.4 this morning", IntentLogBodyweight, args},
+		{"add a routine", IntentCreateRoutine, args},
+		{"create a new routine", IntentCreateRoutine, args},
+		{"delete a routine", IntentDeleteRoutine, args},
+		{"update a routine", IntentUpdateRoutine, args},
+		{"add an exercise", IntentCreateExercise, args},
+		{"what did i log", IntentWorkoutLog, AskParams{}},
+		{"show my workout history", IntentWorkoutLog, AskParams{}},
+		// Regressions: the routes the block sits above must keep theirs.
+		{"show my workout plan", IntentPlanRequest, AskParams{}},
+		{"how is my weight trending", IntentTrainingHealthReview, AskParams{}},
+		{"weekly review of my training", IntentWeeklyReview, AskParams{}},
+		{"summarize my workouts", IntentTrainingSummary, AskParams{}},
+	}
+	for _, c := range cases {
+		if plan := Route(c.q, "", c.params); plan.Intent != c.want {
+			t.Errorf("question %q: intent = %q, want %q (%s)", c.q, plan.Intent, c.want, plan.Reason)
+		}
+	}
+	// Without the arguments the keyword-routed write intents refuse with
+	// their own reason naming params.open_gym — a workout_detail refusal
+	// would name session_id instead.
+	for _, q := range []string{"log this workout", "log my weight", "add a routine"} {
+		plan := Route(q, "", AskParams{})
+		if plan.Intent != IntentUnsupported || !strings.Contains(plan.Reason, "open_gym") {
+			t.Errorf("question %q without args: plan = %+v", q, plan)
+		}
+	}
+	// Keyword-routed workout_detail still wins its own phrases (and still
+	// needs the bounded session id).
+	if plan := Route("details of this workout", "", AskParams{}); plan.Intent != IntentUnsupported ||
+		!strings.Contains(plan.Reason, "session_id") {
+		t.Errorf("details of this workout: plan = %+v", plan)
+	}
+	if plan := Route("details of this workout", "", AskParams{SessionID: "s1"}); plan.Intent != IntentWorkoutDetail {
+		t.Errorf("details of this workout: intent = %q", plan.Intent)
+	}
+}

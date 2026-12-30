@@ -24,10 +24,17 @@ import (
 
 // Tool is a typed, server-side, principal-scoped operation available to the
 // AI layer (training.Tool's shape, deliberately: one seam for every domain).
+// Write marks the six tools that mutate the document: the orchestrator's
+// proposal-and-confirmation design (ADR 0026 S5b) plans them into a pending
+// change list instead of executing them in the answer path.
 type Tool struct {
 	Name        string
 	Description string
 	Run         func(ctx context.Context, args json.RawMessage) (any, error)
+	// Write is the read/write classification the S5b router splits a plan
+	// on. It is a catalog fact (the MCP server's own tools.json declares
+	// the same half), never a per-call decision.
+	Write bool
 }
 
 // ToolRegistry exposes the openGym tool catalog over one principal's engine
@@ -118,7 +125,7 @@ func (r *ToolRegistry) Tools(p Principal) []Tool {
 		return Tool{Name: name, Description: toolDescription(name), Run: bound(envelope(name, fn))}
 	}
 	write := func(name string, fn func(context.Context, json.RawMessage) (any, error)) Tool {
-		return Tool{Name: name, Description: toolDescription(name), Run: bound(envelope(name, fn))}
+		return Tool{Name: name, Description: toolDescription(name), Run: bound(envelope(name, fn)), Write: true}
 	}
 	tools := []Tool{
 		read("list_routines", r.listRoutines),

@@ -7,16 +7,20 @@ package coach
 import (
 	"bytes"
 	"encoding/json"
+
+	"recuerdos/internal/ai"
 )
 
 // Proposal is one pending proposal, whichever kind it is. Kind
 // discriminates the populated fields:
 //
-//	review   Summary, Evidence, Changes, Notes
-//	create   Bundle, Summary (iteration carries a revision's number)
-//	debrief  Summary, Score, Highlights, Watch, NextTime, Workout
-//	ask      Answer, Actions
-//	adapt    Summary, Changes (flat per-change fields), Focus, ActiveID
+//	review    Summary, Evidence, Changes, Notes
+//	create    Bundle, Summary (iteration carries a revision's number)
+//	debrief   Summary, Score, Highlights, Watch, NextTime, Workout
+//	ask       Answer, Actions
+//	adapt     Summary, Changes (flat per-change fields), Focus, ActiveID
+//	toolplan  Summary, ToolCalls (ADR 0026 S5b: the AI foundation's
+//	          planned openGym writes, waiting for the same decision door)
 //
 // PlanHash is the fingerprint the plan sat at when the proposal was
 // computed; PlanMoved and each change's Status are computed against the
@@ -37,6 +41,11 @@ type Proposal struct {
 	Evidence *Evidence `json:"evidence,omitempty"`
 	Changes  []Change  `json:"changes,omitempty"`
 	Notes    []string  `json:"notes,omitempty"`
+
+	// toolplan: the planned openGym tool calls (S5b). Resolve executes
+	// the accepted ones through the Service's ToolWriter, each with its
+	// idempotency key injected into the args.
+	ToolCalls []ai.ProposedTool `json:"toolCalls,omitempty"`
 
 	// create
 	Bundle *PlanBundle `json:"bundle,omitempty"`

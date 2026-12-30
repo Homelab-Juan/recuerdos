@@ -357,3 +357,66 @@ func TestAIHTTPInsightsLifecycle(t *testing.T) {
 		t.Fatalf("bob sees %d insights, want 0 (visibility = requester)", len(bobInsights))
 	}
 }
+
+// TestAIHTTPAskWriteIntentReturnsProposal: the S5b wire contract — a
+// write intent with params.open_gym answers 200 with the pending change
+// list in response.proposal (the ask route is the foundation's; the
+// coach card decides it later).
+func TestAIHTTPAskWriteIntentReturnsProposal(t *testing.T) {
+	w := newAIWorld(t, newStubProvider(), nil, DefaultConfig())
+	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aiAliceLogin, aiAlicePW)
+
+	rec := httpDo(t, w.handler, "POST", "/api/v1/ai/ask",
+		`{"question":"log a set","intent":"log_workout","params":{"open_gym":{"exercises":[{"exercise":"0032","sets":1,"reps":8}]}}}`,
+		aliceCookie, aliceCSRF)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ask: %d %s", rec.Code, rec.Body)
+	}
+	var resp struct {
+		Intent   string `json:"intent"`
+		Answer   string `json:"answer"`
+		Proposal *struct {
+			ID      string `json:"id"`
+			Intent  string `json:"intent"`
+			Changes []struct {
+				ID   string          `json:"id"`
+				Tool string          `json:"tool"`
+				Args json.RawMessage `json:"args"`
+				Key  string          `json:"idempotencyKey"`
+			} `json:"changes"`
+		} `json:"proposal"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v (%s)", err, rec.Body)
+	}
+	if resp.Intent != "log_workout" {
+		t.Errorf("intent = %q", resp.Intent)
+	}
+	if resp.Proposal == nil || len(resp.Proposal.Changes) != 1 {
+		t.Fatalf("proposal = %+v", resp.Proposal)
+	}
+	call := resp.Proposal.Changes[0]
+	if call.Tool != "log_workout" || call.ID == "" || call.Key == "" {
+		t.Errorf("planned call = %+v", call)
+	}
+	args := toolArgMap(t, call.Args)
+	if _, has := args["exercises"]; !has {
+		t.Errorf("args lost on the wire: %v", args)
+	}
+	if !strings.Contains(resp.Answer, "Waiting for your confirmation") {
+		t.Errorf("answer = %q", resp.Answer)
+	}
+
+	// The same route without the required arguments refuses with the
+	// labelled reason (422-shaped refusal inside a 200 answer, like every
+	// other unsupported plan).
+	rec = httpDo(t, w.handler, "POST", "/api/v1/ai/ask",
+		`{"question":"log a set","intent":"log_workout"}`, aliceCookie, aliceCSRF)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ask without args: %d %s", rec.Code, rec.Body)
+	}
+	m := decodeMap(t, rec)
+	if m["intent"] != "unsupported" || !strings.Contains(m["answer"].(string), "open_gym") {
+		t.Errorf("missing-args refusal = %v", m)
+	}
+}

@@ -68,6 +68,11 @@ type Service struct {
 	Log      *slog.Logger
 	Now      func() time.Time
 
+	// ToolWriter applies a settled toolplan's accepted calls (ADR 0026
+	// S5b): the openGym tool registry, wired in main.go. nil = the resolve
+	// answers honestly that the proposal cannot be applied yet.
+	ToolWriter ai.OpenGymToolProvider
+
 	store *Store
 
 	mu       sync.Mutex
@@ -831,6 +836,19 @@ func (s *Service) Resolve(ctx context.Context, p Principal, req ResolveRequest) 
 			}
 			result.Applied, result.Rejected = 1, 0
 		}
+	case "toolplan":
+		{
+			// S5b: execute the accepted tool calls through the openGym
+			// writer. The first error stops the run and the pending
+			// stands, so the decision can be retried — the write path's
+			// own guards (content dedupe, revision contract) make the
+			// retry safe.
+			applied, rejected, err := s.applyToolPlan(ctx, p, pending, req)
+			if err != nil {
+				return ResolveResult{}, err
+			}
+			result.Applied, result.Rejected = applied, rejected
+		}
 	default:
 		{
 			// ask / adapt: the decision is recorded; the card actions and the
@@ -857,8 +875,10 @@ func (s *Service) Resolve(ctx context.Context, p Principal, req ResolveRequest) 
 		ID: pending.ID, Kind: pending.Kind, Outcome: outcome,
 		Accepted: ptrInt(len(req.Accepted)), Rejected: ptrInt(len(req.Rejected)), At: nowMS,
 	})
-	// A read answer gives back the proposal it was asked beside.
-	if pending.Kind == "ask" || pending.Kind == "adapt" {
+	// A read answer or a settled toolplan gives back the proposal it was
+	// asked beside / displaced (S5b: a toolplan saved over a waiting
+	// review returns it once the decision is made).
+	if pending.Kind == "ask" || pending.Kind == "adapt" || pending.Kind == "toolplan" {
 		if prev := waitingProposal(decodeProposal(pending.Prev), nowMS); prev != nil {
 			rec2.Pending = prev
 		} else {

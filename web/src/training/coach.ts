@@ -23,7 +23,7 @@ import { ApiError, authedFetch } from '../auth/client';
  *  discriminates the populated fields (see proposal.go's matrix). */
 export interface CoachProposal {
   id: string;
-  kind: 'review' | 'create' | 'debrief' | 'ask' | 'adapt' | string;
+  kind: 'review' | 'create' | 'debrief' | 'ask' | 'adapt' | 'toolplan' | string;
   createdAt: number;
   expiresAt: number;
   planHash?: string;
@@ -37,6 +37,9 @@ export interface CoachProposal {
   evidence?: CoachEvidence | null;
   changes?: CoachChange[];
   notes?: string[];
+  // toolplan (ADR 0026 S5b): the planned openGym writes waiting for the
+  // same decision door; Resolve executes the accepted ones.
+  toolCalls?: CoachProposedTool[];
   // create:
   bundle?: CoachPlanBundle | null;
   // debrief:
@@ -103,6 +106,21 @@ export interface CoachAdaptFocus {
   exId: string;
   name: unknown;
   reason: string;
+}
+
+/** One planned openGym tool call inside a toolplan proposal (the
+ *  foundation's write intent, ADR 0026 S5b): what the card asks the
+ *  person to confirm, and what the server executes on their yes.
+ *  `status` is computed on read for change-shaped rows; planned tool
+ *  calls carry none — the optional field keeps one useSelection pass
+ *  serving both shapes. */
+export interface CoachProposedTool {
+  id: string;
+  tool: string;
+  args?: Record<string, unknown>;
+  idempotencyKey?: string;
+  description?: string;
+  status?: string;
 }
 
 export interface CoachActionItem {
@@ -421,6 +439,28 @@ export function changeLine(c: CoachChange, exName?: (id: string) => string | und
   }
 }
 
+/** The short verb each openGym write tool earns on the card — the
+ *  fallback when a planned call carries no description (older records,
+ *  or a tool named without its label). Mirrors the foundation's
+ *  openGymWriteVerbs (internal/ai/toolplan.go). */
+export const TOOL_VERBS: Record<string, string> = {
+  log_workout: 'Log a workout',
+  create_routine: 'Create a routine',
+  update_routine: 'Update a routine',
+  delete_routine: 'Delete a routine',
+  create_exercise: 'Add an exercise',
+  log_bodyweight: 'Log a weigh-in',
+};
+
+/** One line describing a planned tool call (S5b): the description the
+ *  foundation attached, else the verb table, else the tool's own name —
+ *  honest, never a wrong guess (the changeLine rule). */
+export function toolLine(t: CoachProposedTool): string {
+  const desc = t.description?.trim();
+  if (desc) return desc;
+  return TOOL_VERBS[t.tool] ?? t.tool;
+}
+
 /** A created plan's week as ordered rows (weekday number → routine
  *  name), for the card's schedule preview. */
 export function bundleWeekRows(
@@ -452,6 +492,7 @@ export function proposalHeadline(p: CoachProposal | null | undefined): string {
     case 'debrief': return p.workout?.name ? `Debrief: ${p.workout.name}` : 'Workout debrief';
     case 'ask': return p.from ? `The Coach’s answer${p.from ? ` to “${p.from}”` : ''}` : 'The Coach’s answer';
     case 'adapt': return 'Mid-workout adjustments';
+    case 'toolplan': return 'Waiting for your confirmation';
     default: return 'The Coach’s proposal';
   }
 }

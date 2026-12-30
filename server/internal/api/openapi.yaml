@@ -1396,7 +1396,11 @@ paths:
         unconfigured or unreachable — narrates the tool results. Citations
         and completeness metadata are attached server-side; answers are
         ephemeral (AiInsight persistence lands with Slice 2b). Prompts,
-        answers and tool payloads never enter logs.
+        answers and tool payloads never enter logs. ADR 0026 S5b: the
+        openGym write intents (log_workout, create_routine, …) plan their
+        tool calls instead of executing them — the response carries the
+        pending change list (proposal) and the coach card decides it; the
+        read intent (workout_log) executes immediately.
       security: [{ sessionCookie: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
@@ -1689,31 +1693,58 @@ components:
       additionalProperties: false
       properties:
         question: { type: string, minLength: 1, maxLength: 2000 }
-        intent: { type: string, enum: [training_summary, workout_detail, exercise_progression, weekly_review, plan_request, training_health_review, finance_summary, finance_forecast], description: Optional UI-provided intent hint; unknown hints and staged intents refuse with a labelled reason }
+        intent: { type: string, enum: [training_summary, workout_detail, exercise_progression, weekly_review, plan_request, training_health_review, finance_summary, finance_forecast, workout_log, log_workout, create_routine, update_routine, delete_routine, create_exercise, log_bodyweight], description: Optional UI-provided intent hint; unknown hints and staged intents refuse with a labelled reason }
         params: { $ref: '#/components/schemas/AiAskParams' }
         save: { type: boolean, description: Persist the answer as an AiInsight (DOMAIN_MODEL §5.3); the response then carries insight_id }
     AiAskParams:
       type: object
       additionalProperties: false
-      description: Bounded, typed arguments for intents that need them (workout_detail needs session_id; exercise_progression needs exercise; plan_request optionally takes plan_id; training_health_review takes kind — a v1 registry metric, default weight — and side_by_side for the ADR 0020 bundle). Validated and bounded by the router; a principal/scope never appears here.
+      description: Bounded, typed arguments for intents that need them (workout_detail needs session_id; exercise_progression needs exercise; plan_request optionally takes plan_id; training_health_review takes kind — a v1 registry metric, default weight — and side_by_side for the ADR 0020 bundle; the openGym write intents and workout_log take open_gym — required for writes, optional for the read). Validated and bounded by the router; a principal/scope never appears here.
       properties:
         session_id: { type: string, maxLength: 64 }
         exercise: { type: string, maxLength: 200 }
         plan_id: { type: string, maxLength: 64 }
         kind: { type: string, maxLength: 64 }
         side_by_side: { type: boolean }
+        open_gym: { type: object, additionalProperties: true, description: The openGym tool arguments (ADR 0026 S5b) — required for the six write intents (a write with no arguments refuses), optional for workout_log ({} is valid). Bounded (≤16,000 bytes) and canonicalised (sorted keys) by the router, so a plan's idempotency key is stable across re-plans. }
     AiAskResponse:
       type: object
       required: [intent, answer, provider, citations, generated_at]
       properties:
-        intent: { type: string, enum: [training_summary, workout_detail, exercise_progression, weekly_review, plan_request, training_health_review, finance_summary, finance_forecast, unsupported] }
+        intent: { type: string, enum: [training_summary, workout_detail, exercise_progression, weekly_review, plan_request, training_health_review, finance_summary, finance_forecast, workout_log, log_workout, create_routine, update_routine, delete_routine, create_exercise, log_bodyweight, unsupported] }
         answer: { type: string }
         provider: { $ref: '#/components/schemas/AiProviderInfo' }
         citations: { type: array, items: { $ref: '#/components/schemas/AiCitation' } }
         unvalidated_numbers: { type: array, items: { type: string }, description: Numeric claims not traceable to the request's tool output after the bounded repair retry — labelled, never silently passed; absent when clean }
         insight_id: { type: string, description: Present when save persisted the answer as an AiInsight }
+        proposal: { $ref: '#/components/schemas/AiToolProposal' }
         completeness: { type: object, additionalProperties: true, description: The first tool result's completeness metadata (sync snapshot, covered windows, derivation/contract versions); absent when no tool ran }
         generated_at: { type: string, format: date-time }
+    AiToolProposal:
+      type: object
+      required: [id, intent, question, createdAt, changes]
+      description: >
+        The S5b pending change list: openGym write calls the plan produced
+        instead of executing them. The write tools wait for the person's
+        decision on the coach card (the coach record's pending slot); the
+        proposal's id settles the decision (a second resolve is a no-op).
+      properties:
+        id: { type: string }
+        intent: { type: string, description: The write intent that planned the calls }
+        question: { type: string, description: The question that asked (bounded, 500 runes) }
+        createdAt: { type: string, format: date-time }
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/AiProposedTool' }
+    AiProposedTool:
+      type: object
+      required: [id, tool]
+      properties:
+        id: { type: string }
+        tool: { type: string, description: One of the six openGym write tools }
+        args: { type: object, additionalProperties: true, description: The canonicalised tool arguments (sorted keys, number fidelity) }
+        idempotencyKey: { type: string, description: Stable sha256 fingerprint of tool + canonical args (AGENTS §7) — re-planning the same request yields the same key; injected into the args at apply time }
+        description: { type: string, description: The short card label for the planned call }
     AiProviderInfo:
       type: object
       required: [class, degraded]
