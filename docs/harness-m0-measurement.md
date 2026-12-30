@@ -186,4 +186,8 @@ outside the measured subset may be assumed.
    `health_period_summary`, or `list_workouts` + `health_trend`).
 
 No capacity constant, scheduler change or tool-pair choice is made by this
-record.
+record. **Resolution (owner 2026-12-30):** decision #2 → cap default **2**,
+above-cap **bounded FIFO wait**, coach **independent/uncoordinated**;
+decision #4 → seed the **full existing read-only training/health catalog**
+(positive allowlists, minus write tools). Both are recorded in
+[ADR 0027](decisions/0027-personal-ai-harness-runtime.md).

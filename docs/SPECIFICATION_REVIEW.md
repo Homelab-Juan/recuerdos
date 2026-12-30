@@ -832,7 +832,7 @@ choice, eval thresholds, quotation limits, KB curation, etc.) are recorded in
 the ADRs. No code, schema, route, dependency or deployment was added; nothing
 was committed or pushed by this documentation change.
 
-## 3w. Owner approval addendum (2026-12-30) — ADRs 0027–0029 Accepted; M0 first
+## 3w. Owner approval addendum (2026-12-30) — ADRs 0027–0029 Accepted; M0 complete; M1a unblocked
 
 The owner explicitly approved [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
@@ -847,9 +847,11 @@ configuration/behavior measurements (ADR 0027 D3) and the FTS5/no-vector
 verification on `modernc.org/sqlite` v1.64.0 are recorded in
 [harness-m0-measurement.md](harness-m0-measurement.md) with regression
 tests in `server/internal/platform/fts5_test.go`. M0 is evidence only: it
-makes no capacity-policy decision. **M1a has not started**: it awaits the
-owner's capacity-policy/coach-coordination decision (#2) and seed tool-pair
-choice (#4). No runtime code, migration, route, UI, dependency install,
+makes no capacity-policy decision. **M1a is unblocked**: the owner resolved decision #2 (cap default
+**2**, above-cap **bounded FIFO wait**, coach **independent/uncoordinated**)
+and decision #4 (**all existing read-only training/health tools** — "all
+that's needed for a useful assistant; all will be in local models") on
+2026-12-30. No runtime code, migration, route, UI, dependency install,
 vendoring or deployment exists yet, and no existing AI slice, provider
 adapter, coach scheduler, ADR 0026 S5b proposal seam or ADR 0021 boundary
 changes. The open owner decisions inside the ADRs (M1a capacity policy, MCP

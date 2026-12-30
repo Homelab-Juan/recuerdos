@@ -188,7 +188,7 @@ the milestone that introduces the capability.
     pending the openScale client milestone and block real-device
     ingestion, not the mock-client backend.
 
-### 2.1 Personal AI Harness gates (ADR 0027/0028, Accepted — M0 complete, M1a not started)
+### 2.1 Personal AI Harness gates (ADR 0027/0028, Accepted — M0 complete, M1a unblocked)
 
 All gates are **release blockers for the slice that introduces them** and
 require two-principal authorization tests plus payload-free audit/log
@@ -210,17 +210,19 @@ assertions (SECURITY §8/§10.8–11).
   no capacity decision. The FTS5/no-vector checks run as
   `go test ./internal/platform -run 'TestSQLite(FTS5|Vec)'`.
 - **M1a — reduced backend-only read-only vertical slice (ADR 0027 D6).** Fake
-  provider end-to-end **plus** a live-Pyroclast smoke; exactly **two existing
-  read-only training/health tools** wired through the provider seam; one
+  provider end-to-end **plus** a live-Pyroclast smoke; **all existing
+  read-only training/health tools** (both registries' positive allowlists,
+  minus write tools) wired through the provider seam; one
   conversation/run path; multi-round streaming tool loop; persisted ordered
   run events with app SSE `Last-Event-ID` replay producing **no duplicate or
   lost events**; cancellation propagates; reference-only context snapshots
   (refs + hashes, no payload copy); deleted/superseded refs fail closed; no
   write tools in the catalog; no memory/search, skills, MCP, finance
   expansion, chat UI, scheduler or exercise similarity; one configurable
-  per-process concurrency cap + cancellation; existing coach scheduler
-  untouched; two-principal conversation/run isolation; no payloads in
-  audit/logs; AI-disabled core-app regression still passes.
+  per-process concurrency cap (default **2**) + bounded FIFO wait above cap
+  (cancellable while waiting) + cancellation; existing coach scheduler
+  untouched and uncoordinated; two-principal conversation/run isolation; no
+  payloads in audit/logs; AI-disabled core-app regression still passes.
 - **M1b — mobile-first chat UI (ADR 0027 D6).** Left chat FAB opposite the
   existing right `+` FAB; truthful states for pending/streaming/tool
   call/proposal/retracted/failed; retracted streamed output visibly marked

@@ -3,8 +3,8 @@
 - **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
   [ROADMAP Milestone 15](../../ROADMAP.md). **M0 complete (2026-12-30):**
   measurements recorded in
-  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a not
-  started** pending owner decisions; no harness runtime code exists yet
+  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a unblocked**
+  — owner decisions #2 and #4 recorded 2026-12-30 below
 - **Extends:** ADR 0019 (AI foundation and provider classes), ADR 0020
   (training/health tool surface), ADR 0021 (Speediance cloud history and
   confirmed plan publishing), ADR 0023/0024 (external-egress programme and
@@ -46,9 +46,10 @@ What already exists and stays as-is:
 
 This ADR is **Accepted (owner 2026-12-30)**: implementation is tracked in
 ROADMAP Milestone 15. **M0 is complete (2026-12-30)** — evidence is recorded
-in [harness-m0-measurement.md](../harness-m0-measurement.md) — and **M1a has
-not started**. Each future milestone is an independently testable code
-slice with its own acceptance bar.
+in [harness-m0-measurement.md](../harness-m0-measurement.md); the owner
+resolved decisions #2 (capacity) and #4 (seed tool catalog) on
+**2026-12-30**, so **M1a is unblocked and next**. Each future milestone is
+an independently testable code slice with its own acceptance bar.
 
 ## Decisions
 
@@ -100,11 +101,16 @@ no capacity-policy decision. This **retracts the old assumption of a fixed
 3-slot limit** recorded in the ADR 0019 probe note. Pyroclast's documented
 API has **no `/v1/embeddings`**; retrieval therefore starts with **FTS5**.
 
-**M1a capacity policy:** a single configurable per-process concurrency cap
-derived from M0 measurements, plus run cancellation. **No shared scheduler,
-fairness or queueing layer in M1a.** The existing coach scheduler stays
-untouched; coordination between harness runs and coach jobs is added only if
-M0 measurements show real contention.
+**M1a capacity policy (owner decision 2026-12-30):** a single configurable
+per-process concurrency cap **defaulting to 2**, derived from M0
+measurements, plus run cancellation. Above the cap, a new run **waits in
+process in bounded FIFO order** (deterministic order; cancellable while
+waiting; bounded wait timeout before a clear refusal) — no unbounded queue.
+**No shared scheduler, fairness or queueing layer in M1a.** The existing
+coach scheduler stays untouched and **uncoordinated**; harness runs and
+coach jobs keep independent caps, because M0 measured no coach contention
+and the owner chose independence. Coordination is revisited only if
+observed contention justifies it.
 
 ### D4 — MCP client, pinned and bounded
 
@@ -142,7 +148,7 @@ injection (consistent with SECURITY_AND_PRIVACY rules).
 | Milestone | Scope | Explicitly excluded |
 |---|---|---|
 | **M0** | **Complete (2026-12-30).** Documentation + Pyroclast installed-config/measurement (D3) + FTS5 verification on `modernc.org/sqlite` v1.64.0, no embeddings probe. Results recorded in [harness-m0-measurement.md](../harness-m0-measurement.md) **before** capacity decisions; FTS5/no-vector regression tests added. | Any capacity/scheduler decision |
-| **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path, two existing read-only training/health tools, multi-round streaming tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay, cancellation, reference-only context snapshots, audit/transcript/run separation, one configurable per-process concurrency cap (below). | Shared scheduler/fairness/queue layer, memory/search, skills, MCP, write tools, chat UI, finance expansion, exercise similarity |
+| **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path, **all existing read-only training/health tools** (the positive allowlists of both registries, minus write tools — owner decision 2026-12-30, decision #4), multi-round streaming tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay, cancellation, reference-only context snapshots, audit/transcript/run separation, one configurable per-process concurrency cap, default **2**, above-cap **bounded FIFO wait**, cancellable while waiting (below). | Shared scheduler/fairness/queue layer, memory/search, skills, MCP, write tools, chat UI, finance expansion, exercise similarity |
 | **M1b** | Mobile-first chat UI + streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/retracted/failed states; **no offline chat persistence claims**. | Offline chat |
 | **M1c** | Write proposals + approval flow reusing the existing proposal seam (`ai.ToolProposal`/`ai.ToolPlanSink`): idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. Models never mutate directly. | Direct model mutation |
 | **M2** | Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. NO remote Speediance mutations; ADR 0021 boundary unchanged. | Remote writes |
@@ -153,8 +159,9 @@ injection (consistent with SECURITY_AND_PRIVACY rules).
 | **M7** | Delegation/background review. | — |
 
 **M1a acceptance bar:** independently testable end-to-end with a fake
-provider plus a live-Pyroclast smoke; exactly two existing read-only
-training/health tools wired through the provider seam; multi-round read-only
+provider plus a live-Pyroclast smoke; every existing read-only training
+and health tool (the positive allowlists, minus writes) wired through the
+provider seam; multi-round read-only
 tool use; app SSE resume produces no duplicate/lost events; cancellation
 propagates; deleted/superseded context refs fail closed; no write tools in
 the catalog; two-principal conversation/run isolation; no payloads in
@@ -182,14 +189,21 @@ Per milestone (details in TESTING_STRATEGY and SPECIFICATION_REVIEW):
 
 1. ~~Approve ADRs 0027–0029~~ — **done (owner 2026-12-30)**; the remaining
    open decisions below are unaffected by the approval.
-2. Pyroclast M0 results ([record](../harness-m0-measurement.md)) →
-   concurrency policy (cap value/default, above-cap behavior) and
-   coach-coordination choice — **open; M1a blocked on it**.
+2. ~~Pyroclast M0 results → concurrency policy and coach-coordination
+   choice~~ — **done (owner 2026-12-30)**: cap default **2**; above-cap
+   behavior **bounded FIFO wait** (cancellable while waiting); coach
+   coordination **independent** (existing coach scheduler untouched, no
+   shared scheduler in M1a). M0 evidence:
+   [record](../harness-m0-measurement.md).
 3. MCP allowlist, credential storage, and future stdio/OAuth/server-exposure
    questions.
-4. Which two existing read-only training/health tools seed M1a (if the
-   default pair is not preferred), and the read-only finance tool scope for
-   later expansion.
+4. ~~Which two existing read-only training/health tools seed M1a~~ —
+   **done (owner 2026-12-30)**: seed the **full existing read-only
+   training/health catalog** (the positive allowlists of both registries,
+   minus write tools): owner quoted *"all that's needed for a useful
+   assistant. I'm not afraid of sending data, all will be in local models
+   :)"* — payload size is not a constraint, local inference is. The
+   read-only finance tool scope for later expansion remains open.
 5. Chat/COACH UI consolidation.
 6. Exercise constraint-tag curation (M2).
 7. Vector thresholds (if ever needed).

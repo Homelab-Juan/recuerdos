@@ -366,10 +366,10 @@ Attachments/vision and bank-statement parsing are future features requiring
 their own consent and accuracy gates.
 
 **Harness sequence (Accepted — ADR 0027, owner 2026-12-30; M0 complete,
-M1a not started):** M0 Pyroclast
+M1a unblocked):** M0 Pyroclast
 configuration/measurement + FTS5 verification (complete; results in
 [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a reduced backend-only
-read-only slice (one conversation/run path, two existing read-only
+read-only slice (one conversation/run path, all existing read-only
 training/health tools, streaming tool loop, durable app SSE replay,
 cancellation, reference-only snapshots, one configurable per-process cap; no
 scheduler, memory/search, skills, MCP, write tools, chat UI or exercise

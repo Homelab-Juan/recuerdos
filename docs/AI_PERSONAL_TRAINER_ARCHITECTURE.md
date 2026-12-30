@@ -557,7 +557,7 @@ Open items are owner/device-gated (external provider selection, GM2
 publishing checks, U-36 scope choice, the Speediance reconnect for live
 sync).
 
-### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a not started)
+### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a unblocked)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
@@ -567,13 +567,14 @@ subsection **supersedes the §7 table for all future work**; §7 remains the
 historical record of the already implemented/recorded slices. The ADRs are
 **Accepted (owner 2026-12-30)**. M0 is complete (measurements in
 [harness-m0-measurement.md](harness-m0-measurement.md) with FTS5/no-vector
-tests); M1a has not started pending owner decisions — no harness runtime
-code, migration, endpoint or UI exists yet.
+tests); the owner resolved decisions #2 (capacity) and #4 (tool catalog) on
+2026-12-30, so **M1a is unblocked** — no harness runtime code, migration,
+endpoint or UI exists yet.
 
 | Milestone | Scope | Exclusions / gates |
 |---|---|---|
 | **M0** | Documentation + Pyroclast installed-config inspection and measurement: concurrency/parallelism, queueing, 429/timeout/hang above configured concurrency, streaming occupancy, cancellation freeing capacity, multi-round/parallel/malformed tool calls, schema limits, structured output. Verify FTS5 on `modernc.org/sqlite` v1.64.0 (FTS5 compiled, no FTS3/4); no embeddings probe (Pyroclast has no `/v1/embeddings`). Record results before any capacity decision. | Retracts the old fixed **3-slot assumption** (ADR 0019 probe note was a historical observation, not a limit). No capacity/scheduler decision before results. |
-| **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path using **two existing read-only training/health tools**, streaming multi-round tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay/dedup, cancellation, reference-only context snapshots, transcript/audit/run separation, one configurable per-process concurrency cap derived from M0. | No shared scheduler/fairness/queue layer (existing coach scheduler untouched); no memory/search, skills, MCP, write tools, chat UI, finance expansion, or exercise similarity. Acceptance: fake-provider end-to-end + live-Pyroclast smoke; resume no duplicate/lost events; cancellation; deleted/superseded refs fail closed; no write tools; two-principal isolation; no payload logs. |
+| **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path using **all existing read-only training/health tools** (positive allowlists, minus writes — owner decision 2026-12-30), streaming multi-round tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay/dedup, cancellation, reference-only context snapshots, transcript/audit/run separation, one configurable per-process concurrency cap derived from M0. | No shared scheduler/fairness/queue layer (existing coach scheduler untouched); no memory/search, skills, MCP, write tools, chat UI, finance expansion, or exercise similarity. Acceptance: fake-provider end-to-end + live-Pyroclast smoke; resume no duplicate/lost events; cancellation; deleted/superseded refs fail closed; no write tools; two-principal isolation; no payload logs. |
 | **M1b** | Mobile-first chat UI and streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/tool/retracted/failed states; no offline chat persistence claims. | No offline chat durability promise. |
 | **M1c** | Write proposals + approval flow reusing the existing `ai.ToolProposal`/`ai.ToolPlanSink` seam (ADR 0026 S5b); idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. | Models never mutate directly. |
 | **M2** | Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. | No remote Speediance mutations; ADR 0021 boundary unchanged. Exercise similarity lives here, not M1a. |
@@ -742,7 +743,7 @@ makes openGym the house training plane.
    marks ADR 0015 "implementation in progress"; `ARCHITECTURE.md` status note is M4-era.
    Reconcile these in Slice 0 so the AI contract is built on a current OpenAPI baseline.
 
-### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a not started)
+### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a unblocked)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md) (embedded harness
 runtime, three persistence planes, M0 Pyroclast measurement, exact MCP
@@ -758,9 +759,9 @@ or ADR 0026 S5b. The §7.1 milestone sequence supersedes §7 for future work.
 All three ADRs are **Accepted (owner 2026-12-30)**; implementation is
 tracked in ROADMAP Milestone 15. M0 is complete (measurements in
 [harness-m0-measurement.md](harness-m0-measurement.md) with FTS5/no-vector
-tests); M1a has not started pending owner decisions; no harness runtime
-code, migration, endpoint or UI exists yet, and no U-item is closed by
-them.
+tests); the owner resolved decisions #2 (capacity) and #4 (tool catalog) on
+2026-12-30, so **M1a is unblocked**; no harness runtime code, migration,
+endpoint or UI exists yet, and no U-item is closed by them.
 
 ---
 
