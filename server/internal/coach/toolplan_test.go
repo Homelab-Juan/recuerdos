@@ -1,8 +1,9 @@
 // toolplan_test.go — ADR 0026 S5b: the coach's half of the tool-plan
 // loop — the pending slot, the displaced pending's ride on Prev, the
 // resolve's apply/reject/key-injection rules, the stop-on-first-error
-// rule, the resolve-ID no-op, and one integration over the REAL
-// openGym registry: a planned create_routine lands in the document.
+// rule AND the saved:false payload stop (the write tools' "nothing was
+// saved" signal), the resolve-ID no-op, and one integration over the
+// REAL openGym registry: a planned create_routine lands in the document.
 package coach
 
 import (
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -258,6 +260,43 @@ func TestResolveToolPlanFirstErrorStopsRun(t *testing.T) {
 	}
 	rec := readRec(t, w.s, w.p)
 	if rec.Pending == nil || rec.Pending.ID != "plan-1" {
+		t.Fatalf("the pending must stand for the retry: %+v", rec.Pending)
+	}
+}
+
+// TestResolveToolPlanSavedFalseStopsRun: the openGym write tools signal
+// "nothing was saved" as a PAYLOAD (saved:false + problems), never as an
+// error — a delete planned over a missing expected_revision. The run
+// must stop there with the payload's own text (ToolStopError), the
+// pending must stand for the retry, and the call must NOT count applied:
+// the card would otherwise settle with "applied" while the document
+// never moved (xhigh review of 6cb016ed, finding 1).
+func TestResolveToolPlanSavedFalseStopsRun(t *testing.T) {
+	w := newToolPlanWorld(t)
+	w.s.ToolWriter = &opengym.ToolRegistry{Engine: w.doc}
+	plan := ai.ToolProposal{
+		ID: "plan-del", Intent: "delete_routine", Question: "delete the old routine",
+		CreatedAt: time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC),
+		Changes: []ai.ProposedTool{{
+			ID: "call-del", Tool: "delete_routine",
+			Args:           json.RawMessage(`{"routine_id":"0001","confirm":true}`),
+			IdempotencyKey: "key-del",
+		}},
+	}
+	savePlan(t, w, plan)
+	_, err := w.s.Resolve(w.ctx, w.p, ResolveRequest{ID: "plan-del", Accepted: []string{"call-del"}})
+	var stop *ToolStopError
+	if !errors.As(err, &stop) {
+		t.Fatalf("resolve err = %v, want the typed saved:false stop", err)
+	}
+	if stop.Tool != "delete_routine" {
+		t.Errorf("stop.Tool = %q, want delete_routine", stop.Tool)
+	}
+	if !strings.Contains(stop.Message, "revision") {
+		t.Errorf("the stop must carry the payload's honest text: %q", stop.Message)
+	}
+	rec := readRec(t, w.s, w.p)
+	if rec.Pending == nil || rec.Pending.ID != "plan-del" {
 		t.Fatalf("the pending must stand for the retry: %+v", rec.Pending)
 	}
 }

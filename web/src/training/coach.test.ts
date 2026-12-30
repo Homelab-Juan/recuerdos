@@ -5,6 +5,7 @@ import {
   changeLine,
   jobErrorText,
   proposalHeadline,
+  selectionRows,
   toolLine,
   TOOL_VERBS,
   weekdayName,
@@ -139,6 +140,35 @@ describe('proposalHeadline', () => {
   it('heads null honestly', () => {
     expect(proposalHeadline(null)).toBe('');
     expect(proposalHeadline(undefined)).toBe('');
+  });
+});
+
+describe('selectionRows', () => {
+  const p = (extra: Partial<CoachProposal> = {}): CoachProposal => ({
+    id: 'p1',
+    kind: 'review',
+    createdAt: 0,
+    expiresAt: 0,
+    ...extra,
+  });
+
+  it('a toolplan decides its planned tool calls, every other kind its changes', () => {
+    const tp = p({
+      kind: 'toolplan',
+      toolCalls: [{ id: 't1', tool: 'log_workout' }],
+      changes: [{ id: 'c1', type: 'sets', target: {} }],
+    });
+    expect(selectionRows(tp).map((r) => r.id)).toEqual(['t1']);
+
+    const rv = p({ changes: [{ id: 'c1', type: 'sets', target: {}, status: 'stale' }] });
+    // The rows ARE the decision fields' carriers (id/status read straight
+    // off them), so pin the whole rows, fields and all.
+    expect(selectionRows(rv)).toEqual([{ id: 'c1', type: 'sets', target: {}, status: 'stale' }]);
+  });
+
+  it('missing lists are empty, never a crash', () => {
+    expect(selectionRows(p())).toEqual([]);
+    expect(selectionRows(p({ kind: 'toolplan' }))).toEqual([]);
   });
 });
 

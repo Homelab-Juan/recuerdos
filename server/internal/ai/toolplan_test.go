@@ -99,7 +99,8 @@ func TestInjectIdempotencyKey(t *testing.T) {
 
 // TestDescribeProposedToolAndProposalAnswer: the card lines are the
 // verbs, bounded; an unknown tool names itself; the write-only answer
-// waits for the confirmation.
+// waits for the confirmation when a card is waiting — and labels the
+// degradation when none is (finding 5a).
 func TestDescribeProposedToolAndProposalAnswer(t *testing.T) {
 	for tool, verb := range openGymWriteVerbs {
 		if describeProposedTool(tool) != verb {
@@ -113,12 +114,19 @@ func TestDescribeProposedToolAndProposalAnswer(t *testing.T) {
 		t.Errorf("description must stay bounded, got %d runes", len([]rune(got)))
 	}
 	plan := ToolProposal{Changes: []ProposedTool{{Tool: "log_workout"}, {Tool: "log_bodyweight"}}}
-	ans := proposalAnswer(plan)
+	ans := proposalAnswer(plan, true)
 	if !strings.HasPrefix(ans, "Waiting for your confirmation — ") {
 		t.Errorf("answer = %q", ans)
 	}
 	if !strings.Contains(ans, "Log a workout") || !strings.Contains(ans, "Log a weigh-in") {
 		t.Errorf("answer must name every planned call: %q", ans)
+	}
+	degraded := proposalAnswer(plan, false)
+	if !strings.Contains(degraded, "Ready when you are") || !strings.Contains(degraded, "No card is waiting") {
+		t.Errorf("the unsaved plan must be labelled, not claimed: %q", degraded)
+	}
+	if !strings.Contains(degraded, "Log a workout") || !strings.Contains(degraded, "Log a weigh-in") {
+		t.Errorf("the degradation must still name every planned call: %q", degraded)
 	}
 }
 

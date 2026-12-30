@@ -364,6 +364,10 @@ func TestAIHTTPInsightsLifecycle(t *testing.T) {
 // coach card decides it later).
 func TestAIHTTPAskWriteIntentReturnsProposal(t *testing.T) {
 	w := newAIWorld(t, newStubProvider(), nil, DefaultConfig())
+	// The wire test's service gets a sink so the answer's "waiting" line
+	// is true on the wire too (the nil-sink degradation is pinned in the
+	// package's own tests).
+	w.svc.ToolPlans = &toolPlanSinkStub{}
 	aliceCookie, aliceCSRF := loginCookies(t, w.handler, aiAliceLogin, aiAlicePW)
 
 	rec := httpDo(t, w.handler, "POST", "/api/v1/ai/ask",

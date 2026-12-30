@@ -261,6 +261,22 @@ func TestRouteOpenGymIntents(t *testing.T) {
 	}
 }
 
+// TestRouteDeleteRoutineNeedsConfirm: the router never reads the
+// document, so it cannot know a deletion — and a delete planned without
+// confirm could never save (the tool waits for an explicit yes first).
+// The refusal is at plan time, labelled (xhigh review of 6cb016ed,
+// finding 2); with confirm the plan exists.
+func TestRouteDeleteRoutineNeedsConfirm(t *testing.T) {
+	plan := Route("delete a routine", "", AskParams{OpenGym: json.RawMessage(`{"routine_id":"0001"}`)})
+	if plan.Intent != IntentUnsupported || !strings.Contains(plan.Reason, "confirm") {
+		t.Fatalf("plan without confirm = %+v, want the labelled refusal", plan)
+	}
+	plan = Route("delete a routine", "delete_routine", AskParams{OpenGym: json.RawMessage(`{"routine_id":"0001","confirm":true}`)})
+	if plan.Intent != IntentDeleteRoutine || len(plan.Tools) != 1 || plan.Tools[0].Name != "delete_routine" {
+		t.Fatalf("plan with confirm = %+v, want the delete_routine plan", plan)
+	}
+}
+
 // TestRouteOpenGymKeywordSpecificity: the openGym block sits above
 // workout_detail / plan_request / health on purpose — "log this workout"
 // plans the write, "log my weight" plans the weigh-in, "add a routine"
@@ -282,7 +298,7 @@ func TestRouteOpenGymKeywordSpecificity(t *testing.T) {
 		{"I weighed 78.4 this morning", IntentLogBodyweight, args},
 		{"add a routine", IntentCreateRoutine, args},
 		{"create a new routine", IntentCreateRoutine, args},
-		{"delete a routine", IntentDeleteRoutine, args},
+		{"delete a routine", IntentDeleteRoutine, AskParams{OpenGym: json.RawMessage(`{"dry_run":true,"confirm":true}`)}},
 		{"update a routine", IntentUpdateRoutine, args},
 		{"add an exercise", IntentCreateExercise, args},
 		{"what did i log", IntentWorkoutLog, AskParams{}},

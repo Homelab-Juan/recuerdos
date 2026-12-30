@@ -211,13 +211,21 @@ func describeProposedTool(tool string) string {
 
 // proposalAnswer is the deterministic answer line of a write-only plan:
 // the provider is not asked and the consent gate is not consulted — the
-// proposal is the answer until the person decides.
-func proposalAnswer(p ToolProposal) string {
+// proposal is the answer until the person decides. pendingSaved says
+// whether the plan reached the decision door: when it did not (no sink
+// wired, or the save failed), the answer labels the degradation instead
+// of claiming a card is waiting (xhigh review of 6cb016ed, finding 5a) —
+// the proposal rides the answer itself either way.
+func proposalAnswer(p ToolProposal, pendingSaved bool) string {
 	descs := make([]string, 0, len(p.Changes))
 	for _, c := range p.Changes {
 		descs = append(descs, describeProposedTool(c.Tool))
 	}
-	return "Waiting for your confirmation — " + strings.Join(descs, "; ") + "."
+	if pendingSaved {
+		return "Waiting for your confirmation — " + strings.Join(descs, "; ") + "."
+	}
+	return "Ready when you are — " + strings.Join(descs, "; ") +
+		". No card is waiting: the confirmation could not be saved on this instance, so the proposal rides this answer."
 }
 
 // cutRunes bounds a string to at most n runes (the ai package's own; the

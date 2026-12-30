@@ -30,7 +30,7 @@ import {
 import { ApiError } from '../auth/client';
 import {
   actionLook, bundleWeekRows, changeLine, jobErrorText, proposalHeadline,
-  toolLine,
+  selectionRows, toolLine,
   getCoachAccount, getCoachStatus, requestAsk, requestDebrief,
   requestPlan, requestReview, resolveCoachPending, undoCoach,
   type CoachAction, type CoachAccount, type CoachChange,
@@ -130,14 +130,6 @@ function AccountDisclosure({ account }: { account: CoachAccount | null }) {
 
 type Selection = Record<string, 'accepted' | 'rejected'>;
 
-/** The rows a proposal's decision list renders: review/create/adapt
- *  rows are its changes; a toolplan's rows are its planned openGym tool
- *  calls (ADR 0026 S5b). One pass serves both shapes — they carry the
- *  same id/status decision fields. */
-function selectionRows(pending: CoachProposal): Array<{ id: string; status?: string }> {
-  return pending.kind === 'toolplan' ? pending.toolCalls ?? [] : pending.changes ?? [];
-}
-
 /** The per-change accept/reject list (review/create/adapt, ask answers
  *  whose actions became changes, and a toolplan's planned calls). Stale
  *  rows start rejected — the plan moved under them. */
@@ -180,6 +172,7 @@ function ChangeRow({
           size="xs"
           variant={value === 'accepted' ? 'filled' : 'default'}
           color="green"
+          aria-pressed={value === 'accepted'}
           onClick={() => onSet('accepted')}
           disabled={stale}
         >Yes</Button>
@@ -187,6 +180,7 @@ function ChangeRow({
           size="xs"
           variant={value === 'rejected' ? 'filled' : 'default'}
           color="red"
+          aria-pressed={value === 'rejected'}
           onClick={() => onSet('rejected')}
         >No</Button>
       </Group>
@@ -213,12 +207,14 @@ function ToolRow({
           size="xs"
           variant={value === 'accepted' ? 'filled' : 'default'}
           color="green"
+          aria-pressed={value === 'accepted'}
           onClick={() => onSet('accepted')}
         >Yes</Button>
         <Button
           size="xs"
           variant={value === 'rejected' ? 'filled' : 'default'}
           color="red"
+          aria-pressed={value === 'rejected'}
           onClick={() => onSet('rejected')}
         >No</Button>
       </Group>

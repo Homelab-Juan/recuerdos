@@ -741,10 +741,12 @@ const openGymWriteArgs = `{"exercises":[{"exercise":"0032","sets":3,"reps":8}]}`
 // TestAskOpenGymWriteBecomesProposalNotApplied is the slice's core: the
 // write intent plans its tool — the proposal rides the response, the
 // answer waits for the confirmation, and the tool NEVER executes in the
-// answer path.
+// answer path. The sink records the save: the "waiting" line is true
+// because a card is waiting.
 func TestAskOpenGymWriteBecomesProposalNotApplied(t *testing.T) {
 	og := &openGymStub{}
-	svc := newTestServiceOpenGym(t, og, nil)
+	sink := &toolPlanSinkStub{}
+	svc := newTestServiceOpenGym(t, og, sink)
 	resp, err := svc.Ask(context.Background(), testOwner, AskInput{
 		Question: "log my curls",
 		Hint:     "log_workout",
@@ -777,6 +779,9 @@ func TestAskOpenGymWriteBecomesProposalNotApplied(t *testing.T) {
 	}
 	if calls := og.callList(); len(calls) != 0 {
 		t.Fatalf("the write must not execute in the answer path: %+v", calls)
+	}
+	if saved := sink.saved(); len(saved) != 1 || saved[0].Plan.ID != resp.Proposal.ID {
+		t.Errorf("the plan must be saved through the sink: %+v", saved)
 	}
 }
 
@@ -891,7 +896,7 @@ func TestAskToolPlanSinkReceivesPlanAndPrincipal(t *testing.T) {
 
 // TestAskNilToolPlanSinkStillProposals: without a sink the proposal
 // rides the response only — the confirm door has nothing to settle, and
-// the answer says so honestly.
+// the answer says so honestly: it does not claim a card is waiting.
 func TestAskNilToolPlanSinkStillProposals(t *testing.T) {
 	svc := newTestServiceOpenGym(t, &openGymStub{}, nil)
 	resp, err := svc.Ask(context.Background(), testOwner, AskInput{
@@ -905,7 +910,10 @@ func TestAskNilToolPlanSinkStillProposals(t *testing.T) {
 	if resp.Proposal == nil || len(resp.Proposal.Changes) != 1 {
 		t.Fatalf("proposal = %+v", resp.Proposal)
 	}
-	if !strings.Contains(resp.Answer, "Waiting for your confirmation") {
-		t.Errorf("answer = %q", resp.Answer)
+	if !strings.Contains(resp.Answer, "Ready when you are") || !strings.Contains(resp.Answer, "No card is waiting") {
+		t.Errorf("the unsaved plan must be labelled, not claimed: %q", resp.Answer)
+	}
+	if !strings.Contains(resp.Answer, "Log a workout") {
+		t.Errorf("the answer must still name the planned call: %q", resp.Answer)
 	}
 }

@@ -83,7 +83,13 @@ func (t *toolPlanSink) SaveToolPlan(ctx context.Context, p training.Principal, p
 // in order, through the openGym tool writer. The first error stops the
 // run: the pending stands and the decision can be retried — the write
 // path's own guards (logWorkout's content dedupe, the routine tools'
-// revision contract) make re-running the earlier calls safe. There is no
+// revision contract) make re-running the earlier calls safe. A call
+// whose PAYLOAD says nothing was saved (saved:false — a name collision,
+// a delete without its explicit yes, a stale expected_revision) stops
+// the run the same way, as a ToolStopError carrying the payload's own
+// honest text: the write tools signal "nothing was saved" as a payload,
+// never as an error, and counting such a call applied would settle the
+// card with a lie (xhigh review of 6cb016ed, finding 1). There is no
 // undo snapshot for a toolplan: the ring reverts coach change-sets, and
 // a logged workout is "what happened" — the same argument the apply
 // layer already makes for the debrief.
@@ -104,10 +110,77 @@ func (s *Service) applyToolPlan(ctx context.Context, p Principal, pending *Propo
 		if err != nil {
 			return applied, len(req.Rejected), err
 		}
-		if _, err := s.ToolWriter.Execute(ctx, p, call.Tool, args); err != nil {
+		res, err := s.ToolWriter.Execute(ctx, p, call.Tool, args)
+		if err != nil {
 			return applied, len(req.Rejected), err
+		}
+		if msg, stopped := toolSavedNothing(call.Tool, res); stopped {
+			return applied, len(req.Rejected), &ToolStopError{Tool: call.Tool, Message: msg}
 		}
 		applied++
 	}
 	return applied, len(req.Rejected), nil
+}
+
+// ToolStopError is a toolplan run's typed stop: an accepted call
+// executed, but the write tool's payload said NOTHING was saved
+// (saved:false). The run stops there and the pending stands — the
+// decision can be retried with settled arguments — and the resolve
+// handler surfaces Message (the payload's own honest text) instead of
+// the fixed internal error.
+type ToolStopError struct {
+	Tool    string
+	Message string
+}
+
+func (e *ToolStopError) Error() string {
+	return "toolplan call " + e.Tool + " saved nothing: " + e.Message
+}
+
+// toolSavedNothing reads one Execute payload: ok when the write tool
+// answered saved:false — the openGym tools' "nothing was saved" signal.
+// The stop message is the payload's own: its `message` when it carries
+// one (the conflict/confirmation lines), else the first problem's text,
+// else the `next` guidance, else the dry-run or bare fallback. The
+// payload round-trips through JSON so every problem shape reads one way
+// — the handlers build them as logProblem structs in one path and plain
+// maps in another, and this package cannot name the former.
+func toolSavedNothing(tool string, res any) (string, bool) {
+	m, ok := res.(map[string]any)
+	if !ok {
+		return "", false
+	}
+	saved, isBool := m["saved"].(bool)
+	if !isBool || saved {
+		return "", false
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return "the tool saved nothing", true // an unreadable payload is still a stop
+	}
+	var gen map[string]any
+	if json.Unmarshal(raw, &gen) != nil {
+		return "the tool saved nothing", true
+	}
+	if msg, ok := gen["message"].(string); ok && msg != "" {
+		return msg, true
+	}
+	if probs, ok := gen["problems"].([]any); ok {
+		for _, item := range probs {
+			pm, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if text, ok := pm["problem"].(string); ok && text != "" {
+				return text, true
+			}
+		}
+	}
+	if next, ok := gen["next"].(string); ok && next != "" {
+		return next, true
+	}
+	if dry, ok := gen["dry_run"].(bool); ok && dry {
+		return tool + " was planned as a dry run — it shows what would save, and saves nothing", true
+	}
+	return tool + " saved nothing", true
 }

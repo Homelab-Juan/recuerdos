@@ -123,6 +123,16 @@ export interface CoachProposedTool {
   status?: string;
 }
 
+/** The rows a proposal's decision list renders: review/create/adapt
+ *  rows are its changes; a toolplan's rows are its planned openGym tool
+ *  calls (ADR 0026 S5b). One pass serves both shapes — they carry the
+ *  same id/status decision fields. (Lives here, not in CoachPanel.tsx,
+ *  so the decision-list logic is unit-tested — xhigh review of
+ *  6cb016ed, finding 4.) */
+export function selectionRows(pending: CoachProposal): Array<{ id: string; status?: string }> {
+  return pending.kind === 'toolplan' ? pending.toolCalls ?? [] : pending.changes ?? [];
+}
+
 export interface CoachActionItem {
   id: string;
   sets: number;

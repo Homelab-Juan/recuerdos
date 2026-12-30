@@ -326,12 +326,13 @@ func run() error {
 	}
 	coachSvc := coach.NewService(db, docEngine, coachProvider, cfg.AI, cfg.Coach, logger)
 	coachHandler = &coach.Handler{Service: coachSvc, Identity: idSvc}
-	// ADR 0026 S5b: the orchestrator's two ends. The foundation saves
-	// write-tool plans through the coach's pending slot (the S4
-	// decision door), and the coach's resolve applies the accepted
-	// calls through the same openGym registry the router planned
-	// against. Without a provider both stay nil-safe: no plans save,
-	// no resolve fires.
+	// ADR 0026 S5b: the orchestrator's two ends, wired
+	// unconditionally — provider-less included, because the router plans
+	// deterministically: that is exactly how the e2e boot exercises the
+	// loop. The foundation saves write-tool plans through the coach's
+	// pending slot (the S4 decision door), and the coach's resolve
+	// applies the accepted calls through the SAME openGym registry the
+	// router planned against. One catalog, one writer.
 	aiSvc.ToolPlans = coach.NewToolPlanSink(coachSvc)
 	coachSvc.ToolWriter = ogTools
 	if n, rerr := coachSvc.RecoverOrphans(context.Background()); rerr != nil {

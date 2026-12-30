@@ -192,6 +192,12 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 	// pinned by the tests): neither the model nor the user chooses it.
 	writeCalls, readCalls := splitOpenGymWrites(plan.Tools)
 	var proposal *ToolProposal
+	// planSaved says whether the proposal reached the decision door. The
+	// write-only answer claims a card is waiting ONLY when one is
+	// waiting — a nil sink (test-only wiring) or a failed save degrades
+	// to a labelled line instead of a claim (xhigh review of 6cb016ed,
+	// finding 5a). The proposal rides the answer either way.
+	planSaved := false
 	if len(writeCalls) > 0 {
 		proposal = newToolProposal(plan, question, writeCalls, s.now())
 		if s.ToolPlans != nil {
@@ -200,6 +206,8 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 				// add-on — a failing save degrades to a warn, like the
 				// insight save below.
 				s.logger.Warn("ai tool plan save failed", "error", err)
+			} else {
+				planSaved = true
 			}
 		}
 		if len(readCalls) == 0 {
@@ -210,7 +218,7 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 			s.audit(plan, info, "", 0, time.Since(start))
 			return AskResponse{
 				Intent:      plan.Intent,
-				Answer:      proposalAnswer(*proposal),
+				Answer:      proposalAnswer(*proposal, planSaved),
 				Provider:    info,
 				Citations:   []Citation{},
 				Proposal:    proposal,

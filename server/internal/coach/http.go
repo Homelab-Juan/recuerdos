@@ -332,6 +332,15 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request) {
 		Dismissed: rb.Dismissed, Schedule: rb.Schedule,
 	})
 	if err != nil {
+		var stop *ToolStopError
+		if errors.As(err, &stop) {
+			// The accepted call ran but the write tool's payload said
+			// nothing was saved (saved:false): surface the payload's own
+			// honest text, and the pending stands for a retry with
+			// settled arguments (xhigh review of 6cb016ed, finding 1).
+			writeErr(w, http.StatusConflict, "tool_not_saved", stop.Message)
+			return
+		}
 		writeErr(w, http.StatusInternalServerError, "internal_error", "the coach could not apply the decision")
 		return
 	}

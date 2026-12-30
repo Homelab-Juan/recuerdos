@@ -277,6 +277,22 @@ func buildPlan(intent Intent, params AskParams) RoutePlan {
 		if !ok {
 			return unsupportedPlan(fmt.Sprintf("%s needs the tool arguments in params.open_gym — %s", intent, reason))
 		}
+		// delete_routine's confirm is a tool-required field the router
+		// cannot know — it never reads the document — and a plan without
+		// it could never save (the tool waits for an explicit yes). Refuse
+		// at plan time with the labelled reason rather than plan a doomed
+		// call (xhigh review of 6cb016ed, finding 2). expected_revision
+		// stays the caller's: a stale one surfaces at resolve as the
+		// payload's own honest text (finding 1).
+		if intent == IntentDeleteRoutine {
+			var probe map[string]any
+			if json.Unmarshal(args, &probe) != nil {
+				probe = map[string]any{}
+			}
+			if c, ok := probe["confirm"].(bool); !ok || !c {
+				return unsupportedPlan(fmt.Sprintf("%s needs confirm: true in params.open_gym — the router will not guess a deletion", intent))
+			}
+		}
 		return RoutePlan{
 			Intent: intent,
 			Tools:  []ToolCall{{Name: string(intent), Args: args, Domain: "opengym"}},
