@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,7 +31,10 @@ var (
 	ErrRunNotFound          = errors.New("ai: run not found")
 	ErrMessageNotFound      = errors.New("ai: message not found")
 	ErrSnapshotNotFound     = errors.New("ai: context snapshot not found")
+	ErrProposalNotFound     = errors.New("ai: proposal not found")
 	ErrConversationBusy     = errors.New("ai: conversation already has an active run")
+	ErrProposalStale        = errors.New("ai: proposal is stale — its run retracted")
+	ErrProposalResolved     = errors.New("ai: proposal is already resolved")
 	ErrHarnessUnavailable   = errors.New("ai: harness store unavailable")
 )
 
@@ -62,6 +66,85 @@ const (
 // harnessRunStartOperation is the ai_idempotency operation for run
 // starts — the reuse PlanStore's table made for it (no new table).
 const harnessRunStartOperation = "ai.run.start"
+
+// harnessProposalResolveOperation is the ai_idempotency operation for
+// proposal decisions (M1c): the same reuse pattern as the run start —
+// same key + same fingerprint replays the original outcome once; a
+// different fingerprint is a conflict (AGENTS §7).
+const harnessProposalResolveOperation = "ai.proposal.resolve"
+
+// Proposal status vocabulary (ai_proposals.status, ADR 0027 M1c). A
+// proposal is pending until every change is decided; a retracted run's
+// pending proposal is marked stale, never silently discarded (DESIGN
+// §5.1 — the UI labels stale proposals; retry starts a new run).
+const (
+	ProposalStatusPending  = "pending"
+	ProposalStatusStale    = "stale"
+	ProposalStatusResolved = "resolved"
+)
+
+// Per-change outcome vocabulary (ai_proposals.outcomes). Rejection is
+// terminal per change; a conflict carries the write's own honest text
+// and keeps the proposal decidable — the coach's retry rule (the write
+// path's own guards make the retry safe).
+const (
+	ProposalOutcomePending  = "pending"
+	ProposalOutcomeApplied  = "applied"
+	ProposalOutcomeConflict = "conflict"
+	ProposalOutcomeRejected = "rejected"
+)
+
+// AiProposalOutcome is one change's decision outcome: what the card row
+// reports after the decision. Message carries the write's own honest
+// text when the write stopped the resolve (a stale revision, a payload
+// that saved nothing) — never a generic label.
+type AiProposalOutcome struct {
+	Outcome string `json:"outcome"`
+	Message string `json:"message,omitempty"`
+}
+
+// AiProposal is one run's write proposal (ADR 0027 M1c; the ADR 0026
+// S5b seam reused through the harness): the write calls a run proposed
+// instead of executing them, and the decision that settled them. Models
+// never mutate directly — the proposal is the answer until the person
+// decides (the ask path's proposalAnswer rule).
+type AiProposal struct {
+	ID             string                       `json:"id"`
+	RunID          string                       `json:"run_id"`
+	ConversationID string                       `json:"conversation_id"`
+	Status         string                       `json:"status"`
+	Changes        []ProposedTool               `json:"changes"`
+	Outcomes       map[string]AiProposalOutcome `json:"outcomes"`
+	CreatedAt      time.Time                    `json:"created_at"`
+	DecidedAt      *time.Time                   `json:"decided_at,omitempty"`
+}
+
+// ResolveProposalInput is the person's decision on one proposal (the
+// coach's ResolveRequest shape, harness-local): per-change accept/reject
+// lists plus the required Idempotency-Key.
+type ResolveProposalInput struct {
+	ProposalID     string
+	Accepted       []string
+	Rejected       []string
+	IdempotencyKey string
+}
+
+// ProposalStop is an early stop on the resolve path: the write that
+// stopped the run and the honest message it carried (the coach's
+// ToolStopError rule — the payload's own text, never a generic label).
+type ProposalStop struct {
+	Tool    string `json:"tool"`
+	Message string `json:"message"`
+}
+
+// ResolveProposalResult is what the decision did: the proposal as it
+// stands after the settle, plus — when execution stopped before every
+// change was decided — the stop's honest text. The proposal stays
+// decidable in that case (the coach's retry rule).
+type ResolveProposalResult struct {
+	Proposal AiProposal    `json:"proposal"`
+	Stop     *ProposalStop `json:"stop,omitempty"`
+}
 
 // messageContentLimit bounds one message's content (runes). User content
 // is bounded tighter at the runtime boundary (maxQuestionRunes); this is
@@ -205,6 +288,26 @@ func fingerprintRunStart(in StartRunInput) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// fingerprintProposalResolve is the idempotency fingerprint of one
+// decision (the same pattern): the canonicalised decision payload —
+// the proposal id plus the sorted change-id lists, so the same decision
+// in a different order replays, and the same key on a different
+// proposal is a reuse conflict.
+func fingerprintProposalResolve(proposalID string, accepted, rejected []string) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s", proposalID,
+		strings.Join(sortedIDs(accepted), ","), strings.Join(sortedIDs(rejected), ","))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// sortedIDs returns a sorted copy (the fingerprint's canonicalisation;
+// a nil slice joins as the empty string).
+func sortedIDs(in []string) []string {
+	out := append([]string(nil), in...)
+	sort.Strings(out)
+	return out
+}
+
 // contentHash hashes one message's content — the snapshot's
 // supersession basis (a changed content is a new revision, never a
 // silent switch).
@@ -213,8 +316,9 @@ func contentHash(content string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// HarnessStore persists the six transcript tables (migration 00018)
-// plus the run-start idempotency record in ai_idempotency.
+// HarnessStore persists the transcript tables (migration 00018) plus
+// the write-proposal plane (migration 00019, ADR 0027 M1c) and the
+// run-start / proposal-decision idempotency records in ai_idempotency.
 type HarnessStore struct {
 	DB *sql.DB
 	// Now is the store's clock (nil = wall time); the runtime injects its
@@ -1140,6 +1244,254 @@ func (s *HarnessStore) ListToolCalls(ctx context.Context, p training.Principal, 
 		out = append(out, call)
 	}
 	return out, rows.Err()
+}
+
+// ---------- proposals (ADR 0027 M1c; ADR 0026 S5b seam) ----------
+
+// CreateProposal persists a run's proposal with its FIRST proposed
+// change: the proposal is durable from the first write call on — it
+// survives the run, and a retraction marks it stale instead of silently
+// discarding it (DESIGN §5.1). Multiple write calls in one run append
+// to the same proposal (ONE proposal with N changes — the coach
+// pattern), never a second card.
+func (s *HarnessStore) CreateProposal(ctx context.Context, p training.Principal, run AiRun, change ProposedTool, now time.Time) (AiProposal, error) {
+	changes, err := json.Marshal([]ProposedTool{change})
+	if err != nil {
+		return AiProposal{}, err
+	}
+	id := newID()
+	if _, err := s.DB.ExecContext(ctx, `
+		INSERT INTO ai_proposals (id, run_id, conversation_id, household_id, owner_user_id,
+			status, changes, outcomes, created_at)
+		VALUES (?,?,?,?,?, 'pending', ?, '{}', ?)`,
+		id, run.ID, run.ConversationID, p.HouseholdID, p.UserID,
+		string(changes), fmtTime(now)); err != nil {
+		return AiProposal{}, err
+	}
+	return AiProposal{
+		ID: id, RunID: run.ID, ConversationID: run.ConversationID,
+		Status: ProposalStatusPending, Changes: []ProposedTool{change},
+		Outcomes: map[string]AiProposalOutcome{}, CreatedAt: now.UTC(),
+	}, nil
+}
+
+// AppendProposalChange adds one more proposed change to a run's
+// proposal. A proposal that was already resolved becomes pending again:
+// a new undecided change arrived and the card is decidable once more.
+// A stale proposal stays stale (retraction is terminal for the run
+// that retracted it).
+func (s *HarnessStore) AppendProposalChange(ctx context.Context, p training.Principal, id string, change ProposedTool, now time.Time) error {
+	prop, err := s.GetProposal(ctx, p, id)
+	if err != nil {
+		return err
+	}
+	changes := append(orEmpty(prop.Changes), change)
+	changesJSON, err := json.Marshal(changes)
+	if err != nil {
+		return err
+	}
+	status := prop.Status
+	var decided any
+	if status == ProposalStatusResolved {
+		status = ProposalStatusPending
+	} else if prop.DecidedAt != nil {
+		decided = fmtTime(*prop.DecidedAt)
+	}
+	if _, err := s.DB.ExecContext(ctx, `
+		UPDATE ai_proposals SET changes=?, status=?, decided_at=?
+		WHERE id=? AND household_id=? AND owner_user_id=?`,
+		string(changesJSON), status, decided, id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	return nil
+}
+
+// GetProposal reads one proposal, owner-scoped: another principal's
+// (or a deleted run's) proposal is hidden ≡ missing.
+func (s *HarnessStore) GetProposal(ctx context.Context, p training.Principal, id string) (AiProposal, error) {
+	return s.getProposal(ctx, s.DB, p, id)
+}
+
+func (s *HarnessStore) getProposal(ctx context.Context, ex executor, p training.Principal, id string) (AiProposal, error) {
+	var prop AiProposal
+	var changesJSON, outcomesJSON, created string
+	var decided sql.NullString
+	err := ex.QueryRowContext(ctx, `
+		SELECT run_id, conversation_id, status, changes, outcomes, created_at, decided_at
+		FROM ai_proposals
+		WHERE id=? AND household_id=? AND owner_user_id=?`,
+		id, p.HouseholdID, p.UserID).Scan(
+		&prop.RunID, &prop.ConversationID, &prop.Status,
+		&changesJSON, &outcomesJSON, &created, &decided)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AiProposal{}, ErrProposalNotFound
+	}
+	if err != nil {
+		return AiProposal{}, err
+	}
+	prop.ID = id
+	s.scanProposalPayloads(&prop, changesJSON, outcomesJSON)
+	prop.CreatedAt = parseTime(created)
+	if decided.Valid {
+		t := parseTime(decided.String)
+		prop.DecidedAt = &t
+	}
+	return prop, nil
+}
+
+// scanProposalPayloads decodes the changes/outcomes JSON columns; an
+// unreadable column degrades to empty, never to a failed read (the row
+// is the record; the payloads are its content).
+func (s *HarnessStore) scanProposalPayloads(prop *AiProposal, changesJSON, outcomesJSON string) {
+	prop.Changes = []ProposedTool{}
+	if json.Unmarshal([]byte(changesJSON), &prop.Changes) != nil || prop.Changes == nil {
+		prop.Changes = []ProposedTool{}
+	}
+	prop.Outcomes = map[string]AiProposalOutcome{}
+	if json.Unmarshal([]byte(outcomesJSON), &prop.Outcomes) != nil || prop.Outcomes == nil {
+		prop.Outcomes = map[string]AiProposalOutcome{}
+	}
+}
+
+// ListProposals lists a conversation's proposals, newest first, bounded
+// (the conversation check first: another principal's conversation is
+// hidden ≡ missing — the ListMessages rule).
+func (s *HarnessStore) ListProposals(ctx context.Context, p training.Principal, conversationID string, limit int) ([]AiProposal, error) {
+	if _, err := s.getConversation(ctx, s.DB, p, conversationID); err != nil {
+		return nil, err
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id FROM ai_proposals
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?
+		ORDER BY created_at DESC, id DESC LIMIT ?`,
+		conversationID, p.HouseholdID, p.UserID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]AiProposal, 0, len(ids))
+	for _, id := range ids {
+		prop, err := s.getProposal(ctx, s.DB, p, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, prop)
+	}
+	return out, nil
+}
+
+// MarkProposalStaleByRun fails a run's pending proposals closed (the
+// retraction path): pending → stale; resolved/stale rows stand. It
+// never silently discards — the UI labels stale proposals and retry
+// starts a new run (DESIGN §5.1). Returns how many rows it marked.
+func (s *HarnessStore) MarkProposalStaleByRun(ctx context.Context, p training.Principal, runID string, now time.Time) (int, error) {
+	res, err := s.DB.ExecContext(ctx, `
+		UPDATE ai_proposals SET status='stale'
+		WHERE run_id=? AND household_id=? AND owner_user_id=? AND status='pending'`,
+		runID, p.HouseholdID, p.UserID)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+// LookupProposalResolve is the decision's replay probe (the
+// LookupRunStart pattern): the same key with the same fingerprint
+// replays the proposal as it stands; a different fingerprint — or the
+// key's use on another proposal — is ErrIdempotencyReuse.
+func (s *HarnessStore) LookupProposalResolve(ctx context.Context, p training.Principal, proposalID, key, fingerprint string) (AiProposal, bool, error) {
+	prevFP, prevID, found, err := s.idemLookup(ctx, s.DB, p.UserID, harnessProposalResolveOperation, key)
+	if err != nil || !found {
+		return AiProposal{}, false, err
+	}
+	if prevFP != fingerprint || prevID != proposalID {
+		return AiProposal{}, false, ErrIdempotencyReuse
+	}
+	prop, err := s.GetProposal(ctx, p, proposalID)
+	if err != nil {
+		return AiProposal{}, false, err
+	}
+	return prop, true, nil
+}
+
+// ResolveProposalCommit settles one decision in a single transaction:
+// the outcomes/status/decided_at update, the payload-free audit row
+// (ai.proposal.resolve) and the idempotency record. A replayed key
+// with a different payload is ErrIdempotencyReuse (the StartRun
+// pattern: the in-transaction re-check makes the settle race-free).
+func (s *HarnessStore) ResolveProposalCommit(ctx context.Context, p training.Principal, id string, outcomes map[string]AiProposalOutcome, status string, decidedAt *time.Time, key, fingerprint string, now time.Time) (AiProposal, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return AiProposal{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	prevFP, prevID, found, err := s.idemLookup(ctx, tx, p.UserID, harnessProposalResolveOperation, key)
+	if err != nil {
+		return AiProposal{}, err
+	}
+	if found {
+		if prevFP != fingerprint || prevID != id {
+			return AiProposal{}, ErrIdempotencyReuse
+		}
+		prop, err := s.getProposal(ctx, tx, p, id)
+		if err != nil {
+			return AiProposal{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return AiProposal{}, err
+		}
+		return prop, nil
+	}
+
+	if outcomes == nil {
+		outcomes = map[string]AiProposalOutcome{}
+	}
+	outcomesJSON, err := json.Marshal(outcomes)
+	if err != nil {
+		return AiProposal{}, err
+	}
+	var decided any
+	if decidedAt != nil {
+		decided = fmtTime(*decidedAt)
+	}
+	res, err := tx.ExecContext(ctx, `
+		UPDATE ai_proposals SET outcomes=?, status=?, decided_at=?
+		WHERE id=? AND household_id=? AND owner_user_id=?`,
+		string(outcomesJSON), status, decided, id, p.HouseholdID, p.UserID)
+	if err != nil {
+		return AiProposal{}, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return AiProposal{}, ErrProposalNotFound
+	}
+	// Payload-free: the decision's shape and actor, never the payloads.
+	if err := commitAuditTx(ctx, tx, harnessProposalResolveOperation, p.UserID, p.HouseholdID); err != nil {
+		return AiProposal{}, err
+	}
+	if err := s.idemInsert(ctx, tx, p.UserID, harnessProposalResolveOperation, key, fingerprint, id, now); err != nil {
+		return AiProposal{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AiProposal{}, err
+	}
+	return s.GetProposal(ctx, p, id)
 }
 
 // ---------- context snapshots ----------

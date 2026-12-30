@@ -7,11 +7,13 @@
   `/finance/*`: online-only mutations, idempotency keys, expected-revision
   concurrency, cursor pagination, single-leg-safe transfer projections).
   M13 (ADR 0021) adds the owner-private Training/Speediance routes in §2,
-  including explicit create-only plan publishing. No SSE, budgets,
-  splits/tags, attachments or export endpoint exists yet. **Personal AI
-  Harness routes in §3.7 and the run-event stream in §4 are *Accepted but not
-  implemented* (ADRs 0027–0029, owner 2026-12-30; M0 complete, M1a not
-  started); none is registered today.**
+  including explicit create-only plan publishing. No app invalidation
+  stream (§4.1), budgets, splits/tags, attachments or export endpoint
+  exists yet. **The Personal AI Harness conversation/run/cancel routes,
+  the run-event stream in §4 and the M1c proposal routes in §3.7 are
+  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M1c complete);
+  memory, skills and MCP administration remain *Accepted but not
+  implemented*.**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -176,6 +178,7 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `POST /api/v1/training/plans/{id}/preview`, `POST /api/v1/training/plans/{id}/publish` | ADR 0021: separate publisher previews an exact create-only future-template payload. PWA must refresh the preview after a schedule-date change and obtain explicit confirmation; server requires CSRF and authorization. No remote template update/delete, machine control, or AI publish tool. Reservation failure is `502 reservation_failed` with the created template code; uncertain outcomes are `409 publish_outcome_unknown` and must not be blindly retried |
 | `GET|POST /api/v1/training/preferences` | M13: owner-scoped structured exercise/equipment preferences; online-only writes |
 | `GET\|POST /api/v1/ai/conversations`, `GET /api/v1/ai/conversations/{id}`, `GET .../{id}/messages`, `POST .../{id}/runs`, `GET /api/v1/ai/runs/{id}`, `POST /api/v1/ai/runs/{id}/cancel`, `GET /api/v1/ai/runs/{id}/events` | M1a (ADR 0027): owner-private conversations + idempotent harness runs + the resumable run-event SSE. Session+CSRF on mutations; run start requires `Idempotency-Key` (`400`/`409 idempotency_key_reuse`); `409 conversation_busy` while a run is active; hidden≡missing `404`; `503 provider_unconfigured` when no provider (the AI-disabled app keeps working). Events stream `id: <runID>:<seq>` frames with `Last-Event-ID` replay/dedup; orphaned runs are marked `interrupted` at startup |
+| `GET /api/v1/ai/conversations/{id}/proposals`, `POST /api/v1/ai/proposals/{id}/resolve` | M1c (ADR 0027; the ADR 0026 S5b seam reused through the harness): a run's write-tool calls are captured into ONE proposal with N changes instead of executing in-run — models never mutate directly. Session-only read (newest first; `limit` clamps 1..200); the decision requires Origin+CSRF+`Idempotency-Key`: accepted changes execute in order with their idempotency keys injected, rejected ones settle terminally; replay-safe (`409 idempotency_key_reuse`), stale revisions ride the write's own honest text as `conflict` outcomes, retracted runs mark pending proposals `stale` (`409 proposal_stale`), all-decided resolves (`409 proposal_resolved` afterwards). Payload-free audit `ai.proposal.resolve` |
 | `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`, non-production): list for `X-Poc-Principal` principal |
 | `POST /api/v1/poc/notes` | PoC only: idempotent create (see §1.5); `201`/`200 replayed`/`409`/`422` |
 | `GET /*` (static) | Embedded PWA + SPA fallback; unknown `/api/` ⇒ `404 not_found` |
@@ -447,13 +450,14 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE *Implemented*; the rest proposed)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals *Implemented*; memory/skills/MCP proposed)
 
-**Status: the M1a conversations/messages/runs routes and the run-event SSE
-exist (`server/internal/ai/harness_http.go`; exact schemas in the embedded
-OpenAPI as `AiConversation`/`AiMessage`/`AiRun`/`AiRunEvent` + request
-bodies). Proposals, memory, skills and MCP administration remain design
-commitments, not implemented endpoints.** Shapes follow §1 conventions
+**Status: the M1a conversations/messages/runs routes, the run-event SSE and
+the M1c proposal routes exist (`server/internal/ai/harness_http.go`; exact
+schemas in the embedded OpenAPI as `AiConversation`/`AiMessage`/`AiRun`/
+`AiRunEvent`/`AiProposal` + request bodies). Memory, skills and MCP
+administration remain design commitments, not implemented endpoints.**
+Shapes follow §1 conventions
 (principal-derived scope, idempotency on mutations, optimistic
 `expectedRevision`, hidden≡missing, no caller-supplied owner/visibility/
 origin/confidence).
@@ -499,23 +503,50 @@ origin/confidence).
     **retracted** events when a ref is deleted/superseded/invalidated
     mid-run. Uncommitted output is never committed; active-run revalidation
     fails closed before model calls, tool calls and final commit.
-  - Streaming tool loop is bounded to the read-only authorized typed tool
-    catalog in M1a: the full existing training/health read-only catalog
-    (both registries' positive allowlists minus write tools — 15 tools;
-    owner decision 2026-12-30, ADR 0027 D6); no write tools until M1c.
+  - Streaming tool loop: the authorized typed tool catalog is the full
+    training/health read-only catalog (15 tools; owner decision
+    2026-12-30, ADR 0027 D6) PLUS — since M1c — the five proposal-gated
+    training writes (20 tools; drift-pinned against both registries'
+    allowlists): a write call inside a run is captured into the run's
+    proposal, never executed in-run (the model proposes; the person
+    decides). openGym writes stay on the coach ask-path.
   - *Implemented error shapes:* `400 invalid_body`/`missing_idempotency_key`,
     `404 not_found` (hidden≡missing), `409 conversation_busy`/
-    `idempotency_key_reuse`, `422 validation_failed`, `503
-    provider_unconfigured`/`harness_unavailable` (the AI-disabled app keeps
-    working; routes register regardless).
-- **Proposals (ADR 0027 M1c; reuses the existing `ai.ToolProposal`/
-  `ai.ToolPlanSink` seam, ADR 0026 S5b):**
-  - `GET /ai/proposals` — owner-scoped pending/review list.
-  - `POST /ai/proposals/{id}/approve` — `Idempotency-Key` + expected
-    revision; applies through the normal authorized domain mutation path
-    (models never mutate directly); stale revision `409 record_conflict`.
-  - `POST /ai/proposals/{id}/reject` — terminal rejection; pending proposals
-    from a deleted/invalidated source become stale.
+    `idempotency_key_reuse`/`proposal_stale`/`proposal_resolved`, `422
+    validation_failed`, `503 provider_unconfigured`/`harness_unavailable`
+    (the AI-disabled app keeps working; routes register regardless).
+- **Proposals (ADR 0027 M1c; the ADR 0026 S5b seam reused through the
+  harness — *Implemented*):**
+  - `GET /ai/conversations/{id}/proposals` — *Implemented:* the
+    conversation's write proposals, newest first (`limit` clamps 1..200,
+    default 50 — a malformed limit falls back to the default, never a
+    400); a session-only read — the chat loads proposals on panel open and
+    after each terminal run (proposal state is a first-class artifact of
+    the conversation, never a run event). Another principal's conversation
+    → `404` hidden≡missing. The first write-tool call of a run persists
+    the run's proposal; later calls append to it: ONE proposal with N
+    changes, each carrying its canonicalised args, stable idempotency key
+    and card line. The honest tool result ("proposed — waiting for the
+    person's decision") rides back to the model and the run completes
+    normally.
+  - `POST /ai/proposals/{id}/resolve` — *Implemented:* the person's
+    decision; body `{accepted, rejected}` (change-id lists), Origin +
+    CSRF + required `Idempotency-Key` (`400 missing_idempotency_key`).
+    Accepted changes execute in order through the authorized domain
+    registry with their idempotency keys injected (models never mutate
+    directly); rejected changes settle terminally. Same key + same
+    decision replays the original outcome once; same key + different
+    payload is `409 idempotency_key_reuse`. The first error stops the
+    settle and the proposal stays decidable (the coach's retry rule): a
+    stale revision is that change's `conflict` outcome carrying the
+    write's own honest text (no silent overwrite). All changes decided
+    (applied|rejected) resolve the proposal; payload-free audit
+    `ai.proposal.resolve`.
+  - Lifecycle: proposal `status ∈ {pending, stale, resolved}`; per-change
+    outcome `∈ {pending, applied, conflict, rejected}`; no expiry. A
+    retracted run marks its pending proposals `stale` (never silently
+    discarded; retry starts a new run) — resolving a stale proposal is
+    `409 proposal_stale`, a resolved one `409 proposal_resolved`.
 - **Personal Context memory (ADR 0028; M3):**
   - `GET /ai/memory` — owner/shared-visibility-scoped list (active, pending
     review, superseded-history only if owner permitted); no cross-principal
@@ -628,12 +659,12 @@ non-negotiable from day one.
 
 ## 6. Explicit non-claims
 
-No SSE endpoint, no budgets/splits/tags/attachments/export endpoint, and
-no generated client exists today. **No Personal AI Harness endpoint exists
-today:** no conversation/run/cancel/run-event-SSE/proposal/memory CRUD or
-search/skill-list/MCP-admin route is registered; ADRs 0027–0029 are
-**Accepted (owner 2026-12-30)** but implementation has not started — no code,
-schema or route exists yet.
+No app invalidation stream (§4.1), no budgets/splits/tags/attachments/
+export endpoint, and no generated client exists today. **Personal AI
+Harness: the M1a–M1c routes exist** (conversations/messages/runs/cancel/
+run-event-SSE + the M1c proposal routes — §3.7 *Implemented*); memory CRUD/
+search, skill-list and MCP-admin routes are **not registered** (ADRs
+0027–0029 **Accepted**, owner 2026-12-30; M3/M4/M6).
 MCP is client-only (Recuerdos is not exposed as an MCP server), and no
 vector/embedding endpoint exists. *M8 verification:* router
 registration and OpenAPI agree — no export/SSE/attachment/AI route is

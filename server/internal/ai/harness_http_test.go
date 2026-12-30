@@ -34,6 +34,14 @@ type harnessHTTPWorld struct {
 
 func newHarnessHTTPWorld(t *testing.T, provider ToolLoopProvider, tune func(Config) Config) *harnessHTTPWorld {
 	t.Helper()
+	return newHarnessHTTPWorldWithTools(t, provider, nil, nil, tune)
+}
+
+// newHarnessHTTPWorldWithTools mirrors newHarnessHTTPWorld with the
+// domain tool providers wired (the M1c proposal tests' resolve path
+// executes through them). Same identity/mux/world shape.
+func newHarnessHTTPWorldWithTools(t *testing.T, provider ToolLoopProvider, trainingProv ToolProvider, healthProv HealthToolProvider, tune func(Config) Config) *harnessHTTPWorld {
+	t.Helper()
 	ctx := context.Background()
 	db, err := platform.OpenSQLite(":memory:")
 	if err != nil {
@@ -75,7 +83,7 @@ func newHarnessHTTPWorld(t *testing.T, provider ToolLoopProvider, tune func(Conf
 	if tune != nil {
 		cfg = tune(cfg)
 	}
-	rt, err := NewRuntime(store, provider, nil, nil, cfg, nil)
+	rt, err := NewRuntime(store, provider, trainingProv, healthProv, cfg, nil)
 	if err != nil {
 		t.Fatalf("new runtime: %v", err)
 	}

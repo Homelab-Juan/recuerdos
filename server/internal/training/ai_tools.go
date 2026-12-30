@@ -26,7 +26,10 @@ func (r *ToolRegistry) Execute(ctx context.Context, p Principal, name string, ar
 	if p.UserID == "" || p.HouseholdID == "" {
 		return nil, ErrUnauthenticated
 	}
-	for _, tool := range r.Tools(p) {
+	// The whole catalog — reads AND the five proposal-gated writes
+	// (ADR 0027 M1c): the proposal's resolve path is the writes' door
+	// inside a harness run; the ask path's router never plans them.
+	for _, tool := range r.allTools(p) {
 		if tool.Name == name {
 			b := args
 			if len(b) == 0 {
@@ -68,8 +71,12 @@ func withMeta(data any, meta map[string]any) any {
 	return map[string]any{"data": data, "completeness": meta}
 }
 
-// Tools returns the training tool catalog bound to the resolved principal.
-func (r *ToolRegistry) Tools(p Principal) []Tool {
+// allTools builds the full training tool catalog bound to the resolved
+// principal: the ten reads and the five proposal-gated writes (ADR 0027
+// M1c). Tools/WriteTools partition it; Execute searches the whole set —
+// the proposal's resolve path is the writes' door, and the harness
+// catalog drift test compares against both halves.
+func (r *ToolRegistry) allTools(p Principal) []Tool {
 	s := r.Service
 	bound := func(fn func(context.Context, json.RawMessage) (any, error)) func(context.Context, json.RawMessage) (any, error) {
 		return fn
@@ -418,19 +425,47 @@ func (r *ToolRegistry) Tools(p Principal) []Tool {
 		},
 	}
 	// This registry is an AI-facing capability boundary, not a convenience
-	// wrapper around every Service method. Mutations remain in the explicit
-	// PWA/API flow and are not invocable by a model until a separate reviewed
-	// proposal-and-confirmation design exists. Keep the allowlist positive so
-	// adding a tool never silently grants write capability.
+	// wrapper around every Service method. The positive-allowlist posture
+	// is unchanged: adding a tool never silently grants write capability.
+	// M1c (ADR 0027, ADR 0026 S5b seam) is the reviewed
+	// proposal-and-confirmation design the writes waited for: they join
+	// the catalog proposal-gated — a write call inside a run becomes a
+	// proposal change, and only the person's decision executes it.
+	return tools
+}
+
+// Tools returns the read-only allowlist (the M1a harness catalog and the
+// ask path's execution surface): every tool whose positive allowlist
+// entry is a read.
+func (r *ToolRegistry) Tools(p Principal) []Tool {
 	readOnly := map[string]bool{
 		"list_workouts": true, "get_workout": true, "compare_periods": true,
 		"exercise_progression": true, "weekly_summary": true, "list_plans": true,
 		"list_exercises": true, "list_plan_versions": true, "list_preferences": true,
 		"preview_plan_publish": true,
 	}
+	all := r.allTools(p)
 	out := make([]Tool, 0, len(readOnly))
-	for _, tool := range tools {
+	for _, tool := range all {
 		if readOnly[tool.Name] {
+			out = append(out, tool)
+		}
+	}
+	return out
+}
+
+// WriteTools returns the five proposal-gated training writes (ADR 0027
+// M1c): cataloged in the harness, never executed inside a run — the
+// resolve path executes them on the person's decision, through Execute.
+func (r *ToolRegistry) WriteTools(p Principal) []Tool {
+	writes := map[string]bool{
+		"create_plan": true, "update_plan": true, "replace_exercise": true,
+		"set_preference": true, "annotate_session": true,
+	}
+	all := r.allTools(p)
+	out := make([]Tool, 0, len(writes))
+	for _, tool := range all {
+		if writes[tool.Name] {
 			out = append(out, tool)
 		}
 	}

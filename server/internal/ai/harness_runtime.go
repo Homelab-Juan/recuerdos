@@ -49,14 +49,14 @@ var errTrainingUnavailable = errors.New("ai: training tools unavailable")
 // harnessSystemPrompt is the run engine's stable system prefix. It must
 // not vary per request or per principal (the engine prefix-caches
 // repeated prompts — ask.go's rule).
-const harnessSystemPrompt = `You are the Recuerdos household assistant with typed read-only tools.
+const harnessSystemPrompt = `You are the Recuerdos household assistant with typed tools.
 Rules:
 - Call the tools when you need data; every number in your answer comes from a tool result.
 - Do not recompute, invent or estimate numbers; do not fill gaps narratively.
 - Label incomplete, truncated or missing data exactly as the completeness metadata labels it.
 - Refuse plainly: diagnosis, injury prediction, recovery scores, exact 1RM as a measurement, causation claims.
 - Name the tools you used in the answer.
-- You cannot mutate anything yet: write tools arrive later as proposals (ADR 0027 M1c).
+- You never mutate directly: a write tool proposes — the proposal waits for the person's decision (ADR 0027 M1c).
 - Plain text or markdown only; never HTML, SQL or code.`
 
 // queuedRun is one run waiting for a slot (or executing).
@@ -196,6 +196,15 @@ func (r *Runtime) ListToolCalls(ctx context.Context, p training.Principal, runID
 	return r.store.ListToolCalls(ctx, p, runID)
 }
 
+// ListProposals returns a conversation's write proposals, newest first
+// (the chat loads them on panel open and after each terminal run —
+// proposal state lives in the controller, not the run-event stream:
+// a proposal is a first-class artifact of the run/conversation, never
+// a run event; API_CONTRACT §3.7).
+func (r *Runtime) ListProposals(ctx context.Context, p training.Principal, conversationID string, limit int) ([]AiProposal, error) {
+	return r.store.ListProposals(ctx, p, conversationID, limit)
+}
+
 // GetSnapshot reads one context snapshot (its revalidation state).
 func (r *Runtime) GetSnapshot(ctx context.Context, p training.Principal, id string) (AiContextSnapshot, error) {
 	return r.store.GetSnapshot(ctx, p, id)
@@ -295,6 +304,193 @@ func (r *Runtime) CancelRun(ctx context.Context, p training.Principal, runID str
 		abort()
 	}
 	return run, nil
+}
+
+// ---------- proposal decisions (ADR 0027 M1c) ----------
+
+// ResolveProposal settles one proposal on the person's decision: the
+// accepted changes execute in order through the training registry with
+// their idempotency keys injected (the coach's applyToolPlan rule), the
+// rejected ones settle terminally.
+//
+// Idempotency (AGENTS §7): the same Idempotency-Key with the same
+// canonicalised decision replays the original outcome once; the same
+// key with a different payload is ErrIdempotencyReuse. The replay probe
+// runs before any execution — a replayed key never re-executes.
+//
+// The first error stops the settle and the proposal stays decidable (the
+// coach's retry rule): a stale revision is that change's conflict
+// outcome carrying the write's own honest text (no silent overwrite);
+// any other failure — or a payload that saved nothing — leaves the
+// change pending and surfaces the stop's message. All changes decided
+// (applied|rejected) resolve the proposal; a conflict or an undecided
+// remainder keeps it pending.
+func (r *Runtime) ResolveProposal(ctx context.Context, p training.Principal, in ResolveProposalInput) (ResolveProposalResult, error) {
+	key := strings.TrimSpace(in.IdempotencyKey)
+	if key == "" {
+		return ResolveProposalResult{}, ErrIdempotencyKeyReq
+	}
+	fingerprint := fingerprintProposalResolve(in.ProposalID, in.Accepted, in.Rejected)
+
+	// Replay probe first (the LookupRunStart pattern).
+	if prop, replayed, err := r.store.LookupProposalResolve(ctx, p, in.ProposalID, key, fingerprint); err != nil {
+		return ResolveProposalResult{}, err
+	} else if replayed {
+		return ResolveProposalResult{Proposal: prop}, nil
+	}
+
+	prop, err := r.store.GetProposal(ctx, p, in.ProposalID)
+	if err != nil {
+		return ResolveProposalResult{}, err
+	}
+	if prop.Status == ProposalStatusStale {
+		return ResolveProposalResult{}, ErrProposalStale
+	}
+	if prop.Status == ProposalStatusResolved {
+		return ResolveProposalResult{}, ErrProposalResolved
+	}
+	if err := validateProposalDecision(prop, in); err != nil {
+		return ResolveProposalResult{}, err
+	}
+
+	outcomes := cloneProposalOutcomes(prop.Outcomes)
+	accepted := idSet(in.Accepted)
+	rejected := idSet(in.Rejected)
+	var stop *ProposalStop
+
+propLoop:
+	for _, change := range prop.Changes {
+		switch {
+		case accepted[change.ID]:
+			if o, ok := outcomes[change.ID]; ok &&
+				(o.Outcome == ProposalOutcomeApplied || o.Outcome == ProposalOutcomeRejected) {
+				continue // a decided change stands (rejection is terminal)
+			}
+			if r.training == nil {
+				return ResolveProposalResult{}, errTrainingUnavailable
+			}
+			args, err := InjectIdempotencyKey(change.Args, change.IdempotencyKey)
+			if err != nil {
+				stop = &ProposalStop{Tool: change.Tool, Message: err.Error()}
+				break propLoop
+			}
+			res, err := r.training.Execute(ctx, p, change.Tool, args)
+			if err != nil {
+				if errors.Is(err, training.ErrConflict) {
+					// The write's own honest text rides the outcome;
+					// the proposal stays decidable — no silent
+					// overwrite, no generic label.
+					outcomes[change.ID] = AiProposalOutcome{
+						Outcome: ProposalOutcomeConflict,
+						Message: err.Error(),
+					}
+				}
+				stop = &ProposalStop{Tool: change.Tool, Message: err.Error()}
+				break propLoop
+			}
+			if msg, nothing := proposalSavedNothing(res); nothing {
+				// saved:false — the payload says nothing was saved:
+				// the stop rides the payload's own text and the change
+				// stands pending for a retry with settled arguments
+				// (the coach's ToolStopError rule).
+				stop = &ProposalStop{Tool: change.Tool, Message: msg}
+				break propLoop
+			}
+			outcomes[change.ID] = AiProposalOutcome{Outcome: ProposalOutcomeApplied}
+		case rejected[change.ID]:
+			if o, ok := outcomes[change.ID]; ok && o.Outcome == ProposalOutcomeApplied {
+				continue // it already happened — the record stands
+			}
+			outcomes[change.ID] = AiProposalOutcome{Outcome: ProposalOutcomeRejected}
+		}
+	}
+
+	// All changes decided (applied|rejected) → resolved. A conflict or
+	// an undecided remainder keeps the proposal decidable — the coach's
+	// retry rule; decided_at stamps only the resolved proposal.
+	status := ProposalStatusPending
+	var decidedAt *time.Time
+	allDecided := true
+	for _, change := range prop.Changes {
+		switch outcomes[change.ID].Outcome {
+		case ProposalOutcomeApplied, ProposalOutcomeRejected:
+		default:
+			allDecided = false
+		}
+	}
+	now := r.now()
+	if allDecided {
+		status = ProposalStatusResolved
+		decidedAt = &now
+	}
+	out, err := r.store.ResolveProposalCommit(ctx, p, prop.ID, outcomes, status, decidedAt, key, fingerprint, now)
+	if err != nil {
+		return ResolveProposalResult{}, err
+	}
+	return ResolveProposalResult{Proposal: out, Stop: stop}, nil
+}
+
+// validateProposalDecision checks the decision against the proposal's
+// changes: every named change exists and is decided at most once.
+// Changes named by neither list stay pending — the proposal simply
+// does not resolve while they wait.
+func validateProposalDecision(prop AiProposal, in ResolveProposalInput) error {
+	known := make(map[string]bool, len(prop.Changes))
+	for _, c := range prop.Changes {
+		known[c.ID] = true
+	}
+	seen := make(map[string]bool, len(in.Accepted)+len(in.Rejected))
+	for _, id := range append(append([]string{}, in.Accepted...), in.Rejected...) {
+		if !known[id] {
+			return fmt.Errorf("%w: unknown change %q in the decision", ErrValidation, id)
+		}
+		if seen[id] {
+			return fmt.Errorf("%w: change %q decided twice", ErrValidation, id)
+		}
+		seen[id] = true
+	}
+	return nil
+}
+
+// proposalSavedNothing reads one Execute payload: true when the write
+// tool answered saved:false — the seam's "nothing was saved" signal
+// (the coach's toolSavedNothing rule). The training writes signal
+// "nothing was saved" as errors, but the rule holds for any registry
+// that uses the payload shape: counting such a call applied would
+// settle the card with a lie. The {data, completeness} envelope is
+// unwrapped first (the registry's own shape).
+func proposalSavedNothing(res any) (string, bool) {
+	m, ok := res.(map[string]any)
+	if !ok {
+		return "", false
+	}
+	if data, ok := m["data"].(map[string]any); ok {
+		m = data
+	}
+	saved, isBool := m["saved"].(bool)
+	if !isBool || saved {
+		return "", false
+	}
+	if msg, ok := m["message"].(string); ok && msg != "" {
+		return msg, true
+	}
+	return "the tool saved nothing", true
+}
+
+func cloneProposalOutcomes(in map[string]AiProposalOutcome) map[string]AiProposalOutcome {
+	out := make(map[string]AiProposalOutcome, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func idSet(ids []string) map[string]bool {
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
 }
 
 // ---------- queue mechanics (bounded FIFO, ADR 0027 D3) ----------
@@ -460,6 +656,10 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 	catalog := harnessCatalogByName()
 	descriptors := harnessDescriptors()
 	var citations []Citation
+	// The M1c write-proposal seam: the first write-tool call of this run
+	// persists the run's proposal; later calls append to it; a retraction
+	// marks it stale. Local to the run — runs never share proposal state.
+	seam := &runProposals{}
 
 	for round := 0; round < r.maxRounds; round++ {
 		// Revalidate before every model call (fail closed).
@@ -501,7 +701,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 				r.retract(ctx, p, run, snap, reason, refID)
 				return
 			}
-			toolMsg, callCitations := r.executeOneToolCall(ctx, p, run, call, catalog)
+			toolMsg, callCitations := r.executeOneToolCall(ctx, p, run, call, catalog, seam)
 			msgs = append(msgs, toolMsg)
 			citations = append(citations, callCitations...)
 		}
@@ -547,12 +747,13 @@ func (r *Runtime) providerRound(ctx context.Context, p training.Principal, run A
 
 // executeOneToolCall validates one model-requested call against the
 // catalog (name + args schema — the shim validates neither, M0),
-// executes it through the domain registry with the derived principal,
-// persists the records and returns the tool message to feed back plus
-// any citation. Validation/execution errors ride back as tool results
-// (the model may correct within the round cap); unknown tools and bad
-// args never reach a registry.
-func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, run AiRun, call ToolLoopToolCall, catalog map[string]HarnessTool) (ToolLoopMessage, []Citation) {
+// executes it through the domain registry with the derived principal —
+// or, for the five proposal-gated writes (M1c), captures it into the
+// run's proposal instead — persists the records and returns the tool
+// message to feed back plus any citation. Validation/execution errors
+// ride back as tool results (the model may correct within the round
+// cap); unknown tools and bad args never reach a registry.
+func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, run AiRun, call ToolLoopToolCall, catalog map[string]HarnessTool, seam *runProposals) (ToolLoopMessage, []Citation) {
 	tool, known := catalog[call.Function.Name]
 	domain := ""
 	if known {
@@ -587,6 +788,11 @@ func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, 
 	default:
 		if verr := validateHarnessArgs(tool, argsJSON); verr != nil {
 			execErr = verr
+		} else if isHarnessWrite(tool.Name) {
+			// The M1c capture path: a write call is a proposal, never
+			// an in-run execution (the model proposes, the person
+			// decides). The run continues and completes normally.
+			return r.captureProposedWrite(ctx, p, run, call, tool, argsJSON, row, seam)
 		} else {
 			payload, execErr = r.executeToolCall(ctx, p, tool, argsJSON)
 		}
@@ -634,6 +840,87 @@ func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, 
 		Role: ToolLoopRoleTool, ToolCallID: call.ID, Name: call.Function.Name,
 		Content: string(resultDoc),
 	}, []Citation{{Tool: call.Function.Name, Labels: labels}}
+}
+
+// runProposals is one run's write-proposal state (ADR 0027 M1c): the
+// first write-tool call persists the run's proposal; later calls append
+// changes to it; a retraction marks it stale. The store owns durability
+// from the first write on — the proposal survives the run.
+type runProposals struct {
+	current *AiProposal
+}
+
+// captureProposedWrite is the M1c write path: a catalog write-tool call
+// inside a run is NOT executed. The runtime appends it to the run's
+// proposal — canonicalised args, the toolFingerprint idempotency key
+// and the card line (describeProposedTool's harness vocabulary) — and
+// returns an honest tool result to the model: "proposed — waiting for
+// the person's decision" (the ask path's proposalAnswer rule). The run
+// continues and completes normally; multiple write calls become ONE
+// proposal with N changes (the coach pattern). No citation rides a
+// proposal: nothing was read, and the label would be a lie.
+func (r *Runtime) captureProposedWrite(ctx context.Context, p training.Principal, run AiRun, call ToolLoopToolCall, tool HarnessTool, args json.RawMessage, row AiToolCall, seam *runProposals) (ToolLoopMessage, []Citation) {
+	canonical := canonicalizeArgs(args)
+	change := ProposedTool{
+		ID:             newID(),
+		Tool:           tool.Name,
+		Args:           canonical,
+		IdempotencyKey: toolFingerprint(tool.Name, canonical),
+		Description:    describeProposedTool(tool.Name),
+	}
+	fail := func(what string, err error) (ToolLoopMessage, []Citation) {
+		r.logger.Warn("harness proposal capture failed", "run", run.ID,
+			"tool", tool.Name, "step", what, "error", err)
+		resultDoc, _ := json.Marshal(map[string]any{
+			"error": "the proposal could not be saved on this instance",
+		})
+		if ferr := r.store.FinishToolCall(ctx, p, run.ID, row.Seq, "failed", resultDoc, r.now()); ferr != nil {
+			r.logger.Warn("harness tool call finish failed", "run", run.ID, "tool", tool.Name, "error", ferr)
+		}
+		r.appendEvent(ctx, p, run.ID, RunEventInput{
+			EventType: RunEventToolCallResult,
+			EventKey:  fmt.Sprintf("tool_result:%d", row.Seq),
+			Payload: eventPayload(map[string]any{
+				"call_seq": row.Seq, "tool": tool.Name, "status": "failed",
+			}),
+		})
+		return ToolLoopMessage{
+			Role: ToolLoopRoleTool, ToolCallID: call.ID, Name: tool.Name,
+			Content: string(resultDoc),
+		}, nil
+	}
+
+	if seam.current == nil {
+		prop, err := r.store.CreateProposal(ctx, p, run, change, r.now())
+		if err != nil {
+			return fail("create", err)
+		}
+		seam.current = &prop
+	} else if err := r.store.AppendProposalChange(ctx, p, seam.current.ID, change, r.now()); err != nil {
+		return fail("append", err)
+	}
+
+	resultDoc, _ := json.Marshal(map[string]any{
+		"proposed":    true,
+		"proposal_id": seam.current.ID,
+		"change_id":   change.ID,
+		"status":      ProposalStatusPending,
+		"message":     "proposed — waiting for the person's decision",
+	})
+	if ferr := r.store.FinishToolCall(ctx, p, run.ID, row.Seq, "ok", resultDoc, r.now()); ferr != nil {
+		r.logger.Warn("harness tool call finish failed", "run", run.ID, "tool", tool.Name, "error", ferr)
+	}
+	r.appendEvent(ctx, p, run.ID, RunEventInput{
+		EventType: RunEventToolCallResult,
+		EventKey:  fmt.Sprintf("tool_result:%d", row.Seq),
+		Payload: eventPayload(map[string]any{
+			"call_seq": row.Seq, "tool": tool.Name, "status": "ok",
+		}),
+	})
+	return ToolLoopMessage{
+		Role: ToolLoopRoleTool, ToolCallID: call.ID, Name: tool.Name,
+		Content: string(resultDoc),
+	}, nil
 }
 
 // executeToolCall dispatches one catalog tool to its domain registry.
@@ -698,6 +985,16 @@ func (r *Runtime) retract(ctx context.Context, p training.Principal, run AiRun, 
 	detail := fmt.Sprintf("context ref %s was %s; the run's output is discarded, never silently revised", refID, reason)
 	if err := r.store.RetractSnapshot(ctx, p, snap.ID, reason, r.now()); err != nil {
 		r.logger.Warn("harness snapshot retraction failed", "run", run.ID, "error", err)
+	}
+	// The run's proposal (if one was persisted) is marked stale in the
+	// same fail-closed path — never silently discarded (DESIGN §5.1:
+	// "pending proposals marked stale"; the UI labels stale proposals and
+	// retry starts a new run). The terminal write outlives the caller's
+	// context, like every other outcome row.
+	if n, err := r.store.MarkProposalStaleByRun(context.WithoutCancel(ctx), p, run.ID, r.now()); err != nil {
+		r.logger.Warn("harness proposal stale-mark failed", "run", run.ID, "error", err)
+	} else if n > 0 {
+		r.logger.Info("harness run's proposals marked stale", "run", run.ID, "count", n)
 	}
 	r.appendEvent(ctx, p, run.ID, RunEventInput{
 		EventType: RunEventRetracted, EventKey: "run.retracted",

@@ -72,11 +72,27 @@ var openGymWriteVerbs = map[string]string{
 	"log_bodyweight":  "Log a weigh-in",
 }
 
-// ProposedTool is one planned openGym write call: what the proposal card
-// asks the person to confirm, and what the coach's resolve executes on
-// their yes. Args are the canonicalised tool arguments (sorted keys,
-// number fidelity — the fingerprint basis); IdempotencyKey is stable
-// across re-plans of the same request; Description is the card's line.
+// harnessWriteVerbs is the short label each harness write tool earns on
+// the proposal card (ADR 0027 M1c): the same card-line rule as the ask
+// path's openGymWriteVerbs — the registry's Description is the
+// model-facing text and far too long for a card row. openGymWriteVerbs
+// stays for the ask path; these name the five proposal-gated training
+// writes (harnessWriteTools).
+var harnessWriteVerbs = map[string]string{
+	"create_plan":      "Create a plan",
+	"update_plan":      "Update a plan",
+	"replace_exercise": "Replace an exercise",
+	"set_preference":   "Set a preference",
+	"annotate_session": "Annotate a session",
+}
+
+// ProposedTool is one planned write call (the ask path's openGym writes
+// and the harness's five proposal-gated training writes, ADR 0027 M1c):
+// what the proposal card asks the person to confirm, and what the
+// resolve executes on their yes. Args are the canonicalised tool
+// arguments (sorted keys, number fidelity — the fingerprint basis);
+// IdempotencyKey is stable across re-plans of the same request;
+// Description is the card's line.
 type ProposedTool struct {
 	ID             string          `json:"id"`
 	Tool           string          `json:"tool"`
@@ -201,9 +217,14 @@ func canonicalizeArgs(raw json.RawMessage) json.RawMessage {
 
 // describeProposedTool is the card's line for one planned call: the short
 // verb, bounded. An unknown tool names itself — honest, never a wrong
-// guess (the changeLine rule).
+// guess (the changeLine rule). The ask path's openGym verbs come first;
+// the harness's write verbs (M1c) second — the two sets name disjoint
+// tools, so the order is documentation, not precedence.
 func describeProposedTool(tool string) string {
 	if v, ok := openGymWriteVerbs[tool]; ok && v != "" {
+		return v
+	}
+	if v, ok := harnessWriteVerbs[tool]; ok && v != "" {
 		return v
 	}
 	return cutRunes(tool, 80)

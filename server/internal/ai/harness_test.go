@@ -1646,7 +1646,7 @@ func TestHarnessCatalogDrift(t *testing.T) {
 	// The zero registries build their positive allowlists without a
 	// backing service (the Run closures are the only users of it): the
 	// drift test compares the catalog against exactly what the
-	// registries expose.
+	// registries expose — reads AND the M1c proposal-gated writes.
 	matched := map[string]bool{}
 	for _, tool := range (&training.ToolRegistry{}).Tools(p) {
 		c, ok := byName[tool.Name]
@@ -1656,6 +1656,20 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		}
 		if c.Domain != HarnessDomainTraining {
 			t.Errorf("catalog tool %q domain = %q, want training", tool.Name, c.Domain)
+		}
+		if c.Description != tool.Description {
+			t.Errorf("catalog description drift for %q:\n catalog: %q\n registry:  %q", tool.Name, c.Description, tool.Description)
+		}
+		matched[tool.Name] = true
+	}
+	for _, tool := range (&training.ToolRegistry{}).WriteTools(p) {
+		c, ok := byName[tool.Name]
+		if !ok {
+			t.Errorf("training write tool %q missing from the harness catalog (M1c catalog changed)", tool.Name)
+			continue
+		}
+		if c.Domain != HarnessDomainTraining {
+			t.Errorf("catalog write tool %q domain = %q, want training", tool.Name, c.Domain)
 		}
 		if c.Description != tool.Description {
 			t.Errorf("catalog description drift for %q:\n catalog: %q\n registry:  %q", tool.Name, c.Description, tool.Description)
@@ -1682,26 +1696,46 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		}
 	}
 
-	// No write tool in the catalog (owner decision 2026-12-30 #4: the
-	// positive allowlists minus writes; writes return in M1c).
+	// The write tools JOIN the catalog in M1c — proposal-gated, never
+	// executed in-run (the M1a "no write tools" assertion is historical:
+	// owner decision 2026-12-30 #4 predates the M1c proposal seam).
 	for _, write := range harnessWriteTools {
-		if _, ok := byName[write]; ok {
-			t.Errorf("write tool %q leaked into the M1a catalog", write)
+		if _, ok := byName[write]; !ok {
+			t.Errorf("write tool %q missing from the M1c catalog", write)
+		}
+		if !isHarnessWrite(write) {
+			t.Errorf("write tool %q is cataloged but not proposal-gated", write)
+		}
+	}
+	// The registry's write allowlist and the harness gate are the same
+	// five names (neither side drifts).
+	registryWrites := map[string]bool{}
+	for _, tool := range (&training.ToolRegistry{}).WriteTools(p) {
+		registryWrites[tool.Name] = true
+	}
+	if len(registryWrites) != len(harnessWriteTools) {
+		t.Fatalf("registry write allowlist = %v, harness gate = %v", registryWrites, harnessWriteTools)
+	}
+	for _, write := range harnessWriteTools {
+		if !registryWrites[write] {
+			t.Errorf("harness write gate names %q but the registry does not expose it", write)
 		}
 	}
 
-	// The exact expected set, pinned: 10 training + 5 health.
+	// The exact expected set, pinned: 15 reads + 5 proposal-gated writes.
 	got := make([]string, 0, len(byName))
 	for name := range byName {
 		got = append(got, name)
 	}
 	sort.Strings(got)
 	want := []string{
-		"compare_health_periods", "compare_periods", "exercise_progression",
-		"get_health_measurement", "get_workout", "health_period_summary",
-		"health_trend", "list_exercises", "list_health_measurements",
-		"list_plan_versions", "list_plans", "list_preferences", "list_workouts",
-		"preview_plan_publish", "weekly_summary",
+		"annotate_session", "compare_health_periods", "compare_periods",
+		"create_plan", "exercise_progression", "get_health_measurement",
+		"get_workout", "health_period_summary", "health_trend",
+		"list_exercises", "list_health_measurements", "list_plan_versions",
+		"list_plans", "list_preferences", "list_workouts",
+		"preview_plan_publish", "replace_exercise", "set_preference",
+		"update_plan", "weekly_summary",
 	}
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {

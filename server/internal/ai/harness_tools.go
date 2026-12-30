@@ -52,8 +52,12 @@ func schemaJSON(properties, required string) json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` + properties + `},"required":[` + required + `]}`)
 }
 
-// harnessCatalog returns the full M1a catalog: the 10 read-only
-// training tools and the 5 health tools, in registry order.
+// harnessCatalog returns the full catalog: the 15 read-only training and
+// health tools plus the 5 proposal-gated training writes (ADR 0027 M1c),
+// in registry order. A write-tool call inside a run is never executed —
+// it becomes a change on the run's proposal (isHarnessWrite gates the
+// capture); the drift test pins the catalog against both registry
+// allowlists (Tools + WriteTools).
 func harnessCatalog() []HarnessTool {
 	const (
 		limitProp = `"limit":{"type":"integer","minimum":1,"maximum":200}`
@@ -87,9 +91,39 @@ func harnessCatalog() []HarnessTool {
 		{Name: "list_plan_versions", Domain: HarnessDomainTraining,
 			Description: "Inspect prior immutable revisions of one owner-scoped training plan.",
 			ArgsSchema:  schemaJSON(`"plan_id":{"type":"string"}`, `"plan_id"`)},
+		// --- training writes (the M1c proposal-gated set; registry
+		// order). Cataloged so the model can propose them; the runtime
+		// captures a call instead of executing it (executeOneToolCall).
+		{Name: "create_plan", Domain: HarnessDomainTraining,
+			Description: "Create a future workout plan in Recuerdos (local only until explicitly published).",
+			ArgsSchema: schemaJSON(
+				`"name":{"type":"string"},"exercises":{"type":"array"}`,
+				`"name","exercises"`)},
+		{Name: "update_plan", Domain: HarnessDomainTraining,
+			Description: "Edit a future workout plan in Recuerdos with a revision guard; never modifies completed history.",
+			ArgsSchema: schemaJSON(
+				`"plan_id":{"type":"string"},"revision":{"type":"integer","minimum":1},`+
+					`"name":{"type":"string"},"exercises":{"type":"array"}`,
+				`"plan_id","revision","name","exercises"`)},
+		{Name: "replace_exercise", Domain: HarnessDomainTraining,
+			Description: "Replace one exercise in a future plan while preserving set count, rest and intended training objective.",
+			ArgsSchema: schemaJSON(
+				`"plan_id":{"type":"string"},"revision":{"type":"integer","minimum":1},`+
+					`"exercise_index":{"type":"integer","minimum":0},"replacement":{"type":"object"}`,
+				`"plan_id","revision","exercise_index","replacement"`)},
 		{Name: "list_preferences", Domain: HarnessDomainTraining,
 			Description: "Read the owner's structured exercise restrictions and equipment context.",
 			ArgsSchema:  schemaJSON(``, ``)},
+		{Name: "set_preference", Domain: HarnessDomainTraining,
+			Description: "Persist a structured exercise restriction, equipment note or preference for future plan adaptation.",
+			ArgsSchema: schemaJSON(
+				`"kind":{"type":"string"},"subject":{"type":"string"},"value":{"type":"string"}`,
+				`"kind","subject","value"`)},
+		{Name: "annotate_session", Domain: HarnessDomainTraining,
+			Description: "Attach a user-owned note to an immutable completed workout.",
+			ArgsSchema: schemaJSON(
+				`"session_id":{"type":"string"},"body":{"type":"string"}`,
+				`"session_id","body"`)},
 		// preview_plan_publish performs no remote write (its description
 		// says so; training.PublishPreview composes the payload without
 		// sending it) — it is read-only and stays in the catalog.
@@ -121,12 +155,29 @@ func harnessCatalog() []HarnessTool {
 	}
 }
 
-// harnessWriteTools is the write set excluded from M1a (they return in
-// M1c through the proposal seam, ADR 0026 S5b). The drift test asserts
-// none of them is in the catalog.
+// harnessWriteTools is the write set the M1c proposal seam gates (ADR
+// 0027 M1c; ADR 0026 S5b): the five training writes JOIN the catalog,
+// proposal-gated — a call inside a run is captured into the run's
+// proposal, never executed in-run. The drift test pins them against
+// training.ToolRegistry.WriteTools; the M1a "no write tools" assertion
+// is historical (owner decision 2026-12-30 #4 predates M1c).
 var harnessWriteTools = []string{
 	"create_plan", "update_plan", "replace_exercise", "set_preference", "annotate_session",
 }
+
+// harnessWriteSet indexes harnessWriteTools for the capture gate.
+var harnessWriteSet = func() map[string]bool {
+	out := make(map[string]bool, len(harnessWriteTools))
+	for _, name := range harnessWriteTools {
+		out[name] = true
+	}
+	return out
+}()
+
+// isHarnessWrite classifies one catalog tool as a proposal-gated write
+// (a catalog fact, never a per-call decision — the openGym
+// classification's own rule, toolplan.go).
+func isHarnessWrite(name string) bool { return harnessWriteSet[name] }
 
 // harnessCatalogByName indexes the catalog for dispatch and validation.
 func harnessCatalogByName() map[string]HarnessTool {

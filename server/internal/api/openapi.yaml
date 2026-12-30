@@ -1684,6 +1684,61 @@ paths:
         '409': { description: conversation_busy or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Validation' }
         '503': { description: Provider or harness unconfigured, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/conversations/{id}/proposals:
+    get:
+      summary: A conversation's write proposals (bounded, newest first)
+      operationId: listAiConversationProposals
+      description: >
+        The M1c proposal seam (ADR 0027 D6; ADR 0026 S5b): the write-tool
+        calls a run proposed instead of executing them, with the decision
+        that settled them. A session-only read — the chat loads proposals
+        on panel open and after each terminal run; proposal state is not
+        a run event. Another principal's conversation is hidden ≡
+        missing; the limit clamps to 1..200 (default 50).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200 }
+      responses:
+        '200': { description: Proposals, content: { application/json: { schema: { $ref: '#/components/schemas/AiProposalListResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/proposals/{id}/resolve:
+    post:
+      summary: Settle one proposal's decision (idempotent)
+      operationId: resolveAiProposal
+      description: >
+        The person's decision on a run's write proposal (ADR 0027 M1c):
+        per-change accept/reject lists; accepted changes execute in order
+        through the domain registry with their idempotency keys injected,
+        rejected ones settle terminally. Idempotency-Key is required: the
+        same key with the same decision replays the original outcome once;
+        the same key with a different payload is 409. The first error
+        stops the settle and the proposal stays decidable — a stale
+        revision rides the write's own honest text as a conflict outcome
+        (no silent overwrite). All changes decided resolve the proposal;
+        a conflict or an undecided remainder keeps it pending.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiResolveProposalRequest' }
+      responses:
+        '200': { description: The proposal as it stands after the settle, content: { application/json: { schema: { $ref: '#/components/schemas/AiResolveProposalResponse' } } } }
+        '400': { description: Invalid body or missing Idempotency-Key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: proposal_stale, proposal_resolved or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '503': { description: The training registry is not available, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/ai/runs/{id}:
     get:
       summary: One run's durable state (hidden ≡ missing)
@@ -2091,6 +2146,66 @@ components:
       required: [messages]
       properties:
         messages: { type: array, items: { $ref: '#/components/schemas/AiMessage' } }
+    AiProposal:
+      type: object
+      required: [id, run_id, conversation_id, status, changes, outcomes, created_at]
+      description: >
+        One run's write proposal (ADR 0027 M1c; the ADR 0026 S5b seam
+        reused through the harness): the write calls a run proposed
+        instead of executing them, and the decision that settled them.
+        Models never mutate directly — the proposal is the answer until
+        the person decides.
+      properties:
+        id: { type: string }
+        run_id: { type: string }
+        conversation_id: { type: string }
+        status: { type: string, enum: [pending, stale, resolved], description: A retraction marks the run's pending proposals stale (never discarded); a resolved proposal that gains a change becomes pending again }
+        changes: { type: array, items: { $ref: '#/components/schemas/AiProposalChange' } }
+        outcomes: { type: object, additionalProperties: { $ref: '#/components/schemas/AiProposalOutcome' }, description: Keyed by change id }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: string, format: date-time, description: Stamped only when every change is decided (the proposal resolved) }
+    AiProposalChange:
+      type: object
+      required: [id, tool]
+      description: >
+        One proposed write call. Note the camelCase field names: the
+        change rides the shared ProposedTool shape (the coach's card
+        line), while the proposal's own fields are snake_case.
+      properties:
+        id: { type: string }
+        tool: { type: string, description: One of the five proposal-gated training writes (create_plan, update_plan, replace_exercise, set_preference, annotate_session) }
+        args: { type: object, additionalProperties: true, description: The canonicalised tool arguments (sorted keys, number fidelity) }
+        idempotencyKey: { type: string, description: Stable sha256 fingerprint of tool + canonical args (AGENTS §7) — injected into the args at apply time }
+        description: { type: string, description: The short card line for the proposed call }
+    AiProposalOutcome:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [pending, applied, conflict, rejected], description: A conflict keeps the proposal decidable; a rejection is terminal; applied stands }
+        message: { type: string, description: The write's own honest text when it stopped the resolve (a stale revision, a payload that saved nothing) — never a generic label }
+    AiProposalListResponse:
+      type: object
+      required: [proposals]
+      properties:
+        proposals: { type: array, items: { $ref: '#/components/schemas/AiProposal' } }
+    AiResolveProposalRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        accepted: { type: array, items: { type: string }, description: Change ids to execute (in the proposal's order) }
+        rejected: { type: array, items: { type: string }, description: Change ids to settle terminally }
+    AiResolveProposalResponse:
+      type: object
+      required: [proposal]
+      properties:
+        proposal: { $ref: '#/components/schemas/AiProposal' }
+        stop:
+          type: object
+          description: The early stop when execution stopped before every change was decided (the proposal stays decidable)
+          required: [tool, message]
+          properties:
+            tool: { type: string }
+            message: { type: string, description: The payload's own honest text, never a generic label }
     AiRun:
       type: object
       required: [id, conversation_id, user_message_id, status, last_seq, created_at, updated_at]
