@@ -1,0 +1,142 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setCsrfToken } from '../auth/client';
+import {
+  cancelRun,
+  chatErrorFrom,
+  createConversation,
+  listConversations,
+  listMessages,
+  startRun,
+  ChatApiError,
+  type AiRun,
+} from './api';
+
+const RUN: AiRun = {
+  id: 'run-1',
+  conversation_id: 'conv-1',
+  user_message_id: 'msg-u1',
+  status: 'queued',
+  last_seq: 0,
+  created_at: '2026-12-30T00:00:00Z',
+  updated_at: '2026-12-30T00:00:00Z',
+};
+
+/** The last fetch call's (path, init) — for header/body assertions. */
+function lastCall(fetchMock: ReturnType<typeof vi.fn>): { path: string; init: RequestInit } {
+  const [path, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+  return { path, init };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setCsrfToken(null);
+});
+
+describe('chat api client', () => {
+  it('listConversations unwraps the { conversations } envelope', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ conversations: [{ id: 'c1', created_at: 'x', updated_at: 'y' }] }),
+          { status: 200 },
+        ),
+      ),
+    );
+    await expect(listConversations()).resolves.toEqual([
+      { id: 'c1', created_at: 'x', updated_at: 'y' },
+    ]);
+  });
+
+  it('listMessages unwraps the { messages } envelope (snake_case wire fields)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            messages: [
+              {
+                id: 'm1',
+                conversation_id: 'c1',
+                seq: 1,
+                role: 'assistant',
+                content: 'hi',
+                source_refs: [{ tool: 'weekly_summary', labels: ['truncated'] }],
+                redacted: false,
+                created_at: 'x',
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    const msgs = await listMessages('c1');
+    expect(msgs[0].source_refs?.[0].tool).toBe('weekly_summary');
+    expect(msgs[0].conversation_id).toBe('c1');
+  });
+
+  it('createConversation POSTs an optional bounded title', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ id: 'c1', created_at: 'x', updated_at: 'y' }), { status: 201 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await createConversation();
+    expect(lastCall(fetchMock).init.body).toBe('{}');
+    await createConversation('Week chat');
+    expect(JSON.parse((lastCall(fetchMock).init.body as string)).title).toBe('Week chat');
+  });
+
+  it('startRun carries the Idempotency-Key header and the JSON body', async () => {
+    setCsrfToken('csrf-1');
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(RUN), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const run = await startRun('conv-1', 'how was my week?', 'key-abc');
+    expect(run.id).toBe('run-1');
+    const { path, init } = lastCall(fetchMock);
+    expect(path).toBe('/api/v1/ai/conversations/conv-1/runs');
+    expect(init.method).toBe('POST');
+    const headers = new Headers(init.headers);
+    expect(headers.get('Idempotency-Key')).toBe('key-abc');
+    // authedFetch adds the in-memory CSRF token on unsafe methods.
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-1');
+    expect(JSON.parse(init.body as string)).toEqual({ content: 'how was my week?' });
+  });
+
+  it('cancelRun POSTs to the run cancel route', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ ...RUN, status: 'cancelled' }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const run = await cancelRun('run-1');
+    expect(run.status).toBe('cancelled');
+    expect(lastCall(fetchMock).path).toBe('/api/v1/ai/runs/run-1/cancel');
+  });
+
+  it('maps the honest error shapes onto ChatApiError kinds', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ code: 'conversation_busy', message: 'this conversation already has an active run' }),
+            { status: 409 },
+          ),
+      ),
+    );
+    const err = await startRun('c1', 'x', 'k').catch((e) => e);
+    expect(err).toBeInstanceOf(ChatApiError);
+    expect((err as ChatApiError).kind).toBe('conversation_busy');
+    expect((err as ChatApiError).status).toBe(409);
+  });
+
+  it('chatErrorFrom maps a network failure to unavailable — never queued durability', () => {
+    expect(chatErrorFrom(new TypeError('failed to fetch'))).toEqual({
+      kind: 'unavailable',
+      message: 'the server could not be reached',
+    });
+    expect(chatErrorFrom(new ChatApiError(503, 'provider_unconfigured', 'nope')).kind).toBe(
+      'provider_unconfigured',
+    );
+  });
+});
