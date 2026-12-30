@@ -76,6 +76,17 @@ func (h *HarnessHandler) Register(mux *http.ServeMux) {
 	// endpoint exists (the skills ship with the binary; a managed
 	// install would ride a later slice).
 	mux.Handle("GET /api/v1/ai/skills", auth(http.HandlerFunc(h.listSkills)))
+	// M6 MCP admin (ADR 0027 D4; the owner's decision 2026-12-30):
+	// OWNER-ONLY routes — the operator is the instance's owner, the
+	// partner's view is hidden ≡ missing (the household invitation
+	// precedent's owner middleware). The allowlist is runtime config
+	// (migration 00026, no restart); PUT upserts by name, DELETE
+	// removes. The credential is write-only: never returned, never
+	// logged (has_credential is the honest metadata).
+	owner := h.Identity.RequirePrincipal(true)
+	mux.Handle("GET /api/v1/ai/admin/mcp-servers", owner(http.HandlerFunc(h.listMCPServers)))
+	mux.Handle("PUT /api/v1/ai/admin/mcp-servers/{name}", origin(owner(csrf(http.HandlerFunc(h.upsertMCPServer)))))
+	mux.Handle("DELETE /api/v1/ai/admin/mcp-servers/{name}", origin(owner(csrf(http.HandlerFunc(h.deleteMCPServer)))))
 }
 
 const harnessBodyLimit = 32_768 // bounded like ask: 2000 runes worst-case JSON
@@ -541,6 +552,78 @@ func (h *HarnessHandler) listSkills(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"skills": skills})
 }
 
+// ---------- MCP admin (ADR 0027 D4 M6) ----------
+
+// listMCPServers serves the owner's allowlist (owner-only by the
+// route's middleware). The credential never rides: has_credential is
+// the honest metadata.
+func (h *HarnessHandler) listMCPServers(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	servers, err := h.Runtime.ListMCPServers(r.Context(), tp)
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	if servers == nil {
+		servers = []MCPServerDTO{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"servers": servers})
+}
+
+// upsertMCPServer upserts one allowlist entry BY NAME (the PUT
+// semantic — no idempotency key: PUT is idempotent by definition; the
+// audit records each call). The body carries url (required) +
+// credential (optional — omitted keeps the stored one, write-only) +
+// enabled (optional — absent keeps/creates enabled). Name validation
+// (non-empty, bounded, no "__") and URL validation (http(s) — stdio is
+// rejected at the door) live in the store (one validation path).
+func (h *HarnessHandler) upsertMCPServer(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		URL        string `json:"url"`
+		Credential string `json:"credential"`
+		Enabled    *bool  `json:"enabled"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, harnessBodyLimit))
+	if err := dec.Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+	dto, err := h.Runtime.UpsertMCPServer(r.Context(), tp, MCPServerInput{
+		Name:       r.PathValue("name"),
+		URL:        body.URL,
+		Credential: body.Credential,
+		Enabled:    body.Enabled,
+	}, h.Runtime.now())
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
+}
+
+// deleteMCPServer removes one allowlist entry (hidden ≡ missing: an
+// unknown name is 404, never a silent success). The run's tool set
+// picks the removal up at the next run start — the plane re-lists from
+// the allowlist; nothing is replayed.
+func (h *HarnessHandler) deleteMCPServer(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	if err := h.Runtime.DeleteMCPServer(r.Context(), tp, r.PathValue("name"), h.Runtime.now()); err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
 // ---------- run-event SSE (API_CONTRACT §4.2) ----------
 
 // runEvents streams one run's durable, ordered events. On connect the
@@ -594,7 +677,8 @@ func mapHarnessErr(w http.ResponseWriter, err error) {
 		errors.Is(err, ErrMessageNotFound),
 		errors.Is(err, ErrSnapshotNotFound),
 		errors.Is(err, ErrProposalNotFound),
-		errors.Is(err, ErrMemoryNotFound):
+		errors.Is(err, ErrMemoryNotFound),
+		errors.Is(err, ErrMCPServerNotFound):
 		writeErr(w, http.StatusNotFound, "not_found", "resource not found")
 	case errors.Is(err, ErrConversationBusy):
 		writeErr(w, http.StatusConflict, "conversation_busy", "this conversation already has an active run")

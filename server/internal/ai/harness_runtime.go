@@ -215,6 +215,25 @@ func (r *Runtime) GetSnapshot(ctx context.Context, p training.Principal, id stri
 	return r.store.GetSnapshot(ctx, p, id)
 }
 
+// ---------- MCP admin (ADR 0027 D4 M6 — the HTTP-layer seams) ----------
+
+// ListMCPServers returns the owner's MCP allowlist for the wire (the
+// credential never rides — has_credential is the honest metadata).
+func (r *Runtime) ListMCPServers(ctx context.Context, p training.Principal) ([]MCPServerDTO, error) {
+	return r.store.ListMCPServerDTOs(ctx, p)
+}
+
+// UpsertMCPServer upserts one allowlist entry by name (the PUT
+// semantic; the owner's M6 decision — runtime config, owner-only).
+func (r *Runtime) UpsertMCPServer(ctx context.Context, p training.Principal, in MCPServerInput, now time.Time) (MCPServerDTO, error) {
+	return r.store.UpsertMCPServer(ctx, p, in, now)
+}
+
+// DeleteMCPServer removes one allowlist entry (hidden ≡ missing).
+func (r *Runtime) DeleteMCPServer(ctx context.Context, p training.Principal, name string, now time.Time) error {
+	return r.store.DeleteMCPServer(ctx, p, name, now)
+}
+
 // ---------- memory (ADR 0028 M3 — the HTTP-layer seams) ----------
 
 // CreateMemoryItem is the direct user-declared path (the owner declares

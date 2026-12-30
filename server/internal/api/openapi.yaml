@@ -2019,6 +2019,67 @@ paths:
       responses:
         '200': { description: Installed skills, content: { application/json: { schema: { $ref: '#/components/schemas/AiSkillListResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/ai/admin/mcp-servers:
+    get:
+      summary: The owner's MCP server allowlist (owner-only)
+      operationId: listAiMCPServers
+      description: >
+        The M6 MCP admin surface (ADR 0027 D4; the owner's decision
+        2026-12-30): the allowlist is RUNTIME CONFIG (migration 00026,
+        no restart) and the admin routes are OWNER-ONLY — a household
+        member gets 403 (the partner's view is hidden ≡ missing). The
+        credential is write-only: it never rides any response;
+        has_credential is the honest metadata.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Allowlist entries (name order), content: { application/json: { schema: { $ref: '#/components/schemas/AiMCPServerListResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/ai/admin/mcp-servers/{name}:
+    put:
+      summary: Upsert one allowlist entry by name (owner-only)
+      operationId: upsertAiMCPServer
+      description: >
+        PUT semantics — no idempotency key (PUT is idempotent by
+        definition; the audit records each call). url is required and
+        must be http(s) (D4: Streamable HTTP only — stdio is rejected
+        at the door); credential is optional — omitted KEEPS the stored
+        credential (write-only: never returned, never logged), sending
+        a value rotates it; enabled is optional — absent keeps the
+        stored value on an update and enables on a create. Name
+        validation (non-empty, bounded, no "__" — the namespace
+        separator) lives in the store: one validation path.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiMCPServerInput' }
+      responses:
+        '200': { description: The upserted entry (the credential never rides), content: { application/json: { schema: { $ref: '#/components/schemas/AiMCPServer' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+    delete:
+      summary: Remove one allowlist entry (owner-only; hidden ≡ missing)
+      operationId: deleteAiMCPServer
+      description: >
+        An unknown name is 404, never a silent success. The run's tool
+        set picks the removal up at the next run start — the plane
+        re-lists from the allowlist; nothing is replayed (MCP 2026-07-28
+        has no stream resumption).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { type: object, properties: { deleted: { type: boolean } } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 components:
   securitySchemes:
     sessionCookie:
@@ -2540,6 +2601,37 @@ components:
       required: [skills]
       properties:
         skills: { type: array, items: { $ref: '#/components/schemas/AiSkill' } }
+    AiMCPServer:
+      type: object
+      required: [name, url, enabled, has_credential, created_at, updated_at]
+      description: >
+        One allowlist entry (ADR 0027 D4 M6). The credential NEVER
+        rides: has_credential is the honest metadata (write-only —
+        stored server-side, sent to the MCP server as a static Bearer
+        header, never returned by any route, never logged).
+      properties:
+        name: { type: string, description: The namespace key (mcp__<name>__<tool>); non-empty, bounded, no "__" }
+        url: { type: string, description: Streamable HTTP endpoint (http(s) only — stdio rejected at the door) }
+        enabled: { type: boolean }
+        has_credential: { type: boolean, description: Whether a server-side credential is stored (the credential itself never rides) }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AiMCPServerListResponse:
+      type: object
+      required: [servers]
+      properties:
+        servers: { type: array, items: { $ref: '#/components/schemas/AiMCPServer' } }
+    AiMCPServerInput:
+      type: object
+      required: [url]
+      description: >
+        One upsert's payload. credential omitted = keep the stored one
+        (write-only); a value rotates it. enabled omitted = keep the
+        stored value on update, enabled on create.
+      properties:
+        url: { type: string, description: Streamable HTTP endpoint (http(s) only) }
+        credential: { type: string, description: Optional static Bearer credential (write-only — never returned) }
+        enabled: { type: boolean }
     AiRun:
       type: object
       required: [id, conversation_id, user_message_id, status, last_seq, created_at, updated_at]
