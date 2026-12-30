@@ -38,11 +38,17 @@ func PrincipalFromContext(ctx context.Context) *Principal {
 // ClientIP returns the source IP honoring X-Forwarded-For only when a
 // trusted proxy is configured; otherwise the TCP peer address. Forwarded
 // headers are never trusted by default.
+//
+// The proxy appends the address it observed to the right of any
+// client-supplied entries, so only the rightmost entry is trusted. Using
+// the leftmost entry would let a client forge X-Forwarded-For and evade
+// per-IP throttling.
 func (s *Service) ClientIP(r *http.Request) string {
 	if s.cfg.TrustProxy {
 		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			first := strings.TrimSpace(strings.Split(xff, ",")[0])
-			if ip := net.ParseIP(first); ip != nil {
+			parts := strings.Split(xff, ",")
+			rightmost := strings.TrimSpace(parts[len(parts)-1])
+			if ip := net.ParseIP(rightmost); ip != nil {
 				return ip.String()
 			}
 		}

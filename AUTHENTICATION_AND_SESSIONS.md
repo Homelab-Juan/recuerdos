@@ -359,7 +359,10 @@ account's failure history.
 - Trusted proxies: `X-Forwarded-For` (client IP for throttling/audit)
   and `X-Forwarded-Proto` are honored **only** when `TRUST_PROXY` is
   explicitly enabled for a configured reverse proxy; otherwise the TCP
-  peer address is used and forwarded headers are ignored.
+  peer address is used and forwarded headers are ignored. With
+  `TRUST_PROXY` enabled only the **rightmost** `X-Forwarded-For` entry
+  (the address appended by the trusted proxy) is used; earlier entries are
+  untrusted client input.
 
 ### 12.5 Principal resolution and PoC isolation
 

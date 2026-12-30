@@ -221,11 +221,11 @@ this repo's CI. Still **not** claimed:
   offline multi-tab/discard cases flaked repeatedly under load). CI
   only builds+publishes the image; the Docker build still
   typechecks/compiles.
-- `TRUST_PROXY` uses the **first** `X-Forwarded-For` entry
-  (`identity/principal.go` `ClientIP`); behind Envoy (append semantics)
-  a LAN client could dilute per-IP login throttling (per-account
-  throttling is unaffected). LAN-only deployment bounds this; a
-  rightmost-entry fix is a follow-up code change.
+**Resolved follow-up (2026-12-30):** `TRUST_PROXY` now uses only the
+**rightmost** `X-Forwarded-For` entry (`identity/principal.go` `ClientIP`),
+i.e. the address appended by the trusted gateway, so client-supplied leading
+entries cannot dilute per-IP login throttling or audit identity. Multiple
+trusted proxy hops are not modelled (single-gateway deployment).
 
 ## 10. M10.10 deployment record (2026-12-13) + real-device acceptance
 
