@@ -482,6 +482,7 @@ export function ChatPanel({
       onClose={controller.closePanel}
       title={t('chat.title')}
       testId="chat-panel"
+      fill
       footer={
         <Stack gap="xs">
           {/* The truthful state row: text + data-state for e2e, aria-live polite. */}
@@ -541,7 +542,11 @@ export function ChatPanel({
         </Stack>
       }
     >
-      <Stack gap="sm">
+      {/* The fill chain (owner decision 2026-12-30): on mobile the
+          Sheet's body is a flex column; this Stack takes the remaining
+          height and the transcript below fills it, so the sheet uses
+          the full screen and the composer lands at its bottom. */}
+      <Stack gap="sm" style={{ flex: 1, minHeight: 0 }}>
         {controller.historyStatus === 'error' && (
           <Alert color="red" data-testid="chat-history-error">
             <Group gap="sm" wrap="nowrap">
@@ -580,10 +585,13 @@ export function ChatPanel({
         <ScrollArea
           data-testid="chat-messages"
           style={{
-            // Mobile: a bottom-sheet message region; desktop: fill the
-            // side panel above the composer (header + footer chrome is
-            // ~210px, so the sheet's footer lands near the panel bottom).
-            height: isDesktop ? 'calc(100dvh - 210px)' : '48dvh',
+            // Mobile: fill the sheet's middle via the Sheet fill flex
+            // chain (owner decision 2026-12-30 — full-screen chat);
+            // desktop: fill the side panel above the composer (header +
+            // footer chrome is ~210px, so the sheet's footer lands near
+            // the panel bottom).
+            height: isDesktop ? 'calc(100dvh - 210px)' : undefined,
+            flex: isDesktop ? undefined : 1,
             minHeight: 220,
           }}
           viewportRef={viewportRef}

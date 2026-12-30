@@ -180,14 +180,34 @@ test('chat: mobile-first FAB, truthful run states, cancel, honest failure, keybo
   await test.step('open: honest empty state, enabled composer, no offline/queued badge', async () => {
     await page.getByTestId('chat-fab').click();
     await expect(page.getByTestId('chat-input')).toBeVisible();
+    // Let the Drawer's 250ms enter transition settle: mid-flight the
+    // content is translated down, and the geometry assertions below
+    // measure the settled box.
+    await page.waitForTimeout(450);
     // Bottom-sheet geometry: the message region spans (nearly) the full
-    // viewport width and is tall — a mobile bottom sheet, not a
-    // centered dialog. (Measured: x=20, 350×405 at 390×844.)
+    // viewport width and FILLS the sheet — a full-screen mobile chat,
+    // not a centered dialog or a 48dvh sliver (owner decision
+    // 2026-12-30). Measured: x=20, ~350×559 at 390×844.
     const msgBox = await page.getByTestId('chat-messages').boundingBox();
     expect(msgBox).not.toBeNull();
     expect(msgBox!.x).toBeLessThanOrEqual(40);
     expect(msgBox!.width).toBeGreaterThanOrEqual(320);
-    expect(msgBox!.height).toBeGreaterThanOrEqual(380);
+    expect(msgBox!.height).toBeGreaterThanOrEqual(500);
+    // The sheet uses the screen: the content hits the 92dvh cap and the
+    // composer sits at its bottom (the Sheet fill flex chain pins it —
+    // a sticky footer never sticks DOWN). Measured: a 777px sheet with
+    // the composer within ~20px of the content bottom.
+    const sheetBox = await page
+      .locator('[data-testid="chat-panel"] .mantine-Drawer-content')
+      .boundingBox();
+    const inputBox = await page.getByTestId('chat-input').boundingBox();
+    expect(sheetBox).not.toBeNull();
+    expect(inputBox).not.toBeNull();
+    expect(sheetBox!.height).toBeGreaterThanOrEqual(700);
+    expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(845);
+    expect(
+      sheetBox!.y + sheetBox!.height - (inputBox!.y + inputBox!.height),
+    ).toBeLessThanOrEqual(96);
     // A fresh bootstrap has no conversations: honest empty state + composer.
     await expect(page.getByTestId('chat-empty')).toBeVisible();
     await expect(page.getByTestId('chat-input')).toBeEnabled();

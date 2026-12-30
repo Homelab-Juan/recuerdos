@@ -187,6 +187,17 @@ Every data surface handles, at minimum:
   squished its columns to 2–3 characters at phone width; the wrapper is
   a plain div, no tabIndex/role (the a11y choice is recorded in
   markdown.tsx).
+- **Mobile full-screen chat (2026-12-30).** On a phone the chat sheet
+  uses the screen: `Sheet` grows a `fill` variant (mobile only) that
+  makes the Drawer a flex column (content capped at 92dvh → body
+  `flex: 1`), the transcript region becomes `flex: 1` instead of a 48dvh
+  cap, and the composer — a sticky footer — lands at the sheet bottom.
+  A sticky footer never sticks DOWN, so pixel heights alone left a dead
+  band below the composer (the owner's iPhone screenshot is the record);
+  the flex chain fills whatever the footer needs. Desktop keeps the side
+  panel with its `calc(100dvh - 210px)` transcript height. The e2e pins
+  the geometry: sheet ≥ 700px tall at 390×844, composer within 96px of
+  the content bottom.
 - **No offline chat claims.** Chat history and run events require server
   connectivity; there is **no offline chat outbox/persistence promise** and
   no "saved on this device" or pending-sync badge for chat. Existing offline
