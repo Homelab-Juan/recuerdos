@@ -153,7 +153,10 @@ test('finance core: two-user shared/private flows and transfer privacy', async (
       { txnId: probeInfo.txnId, revision: probeInfo.revision },
     );
     await page.getByTestId('txn-edit-save').click();
-    await expect(page.getByTestId('finance-error')).toContainText('changed since you loaded it', {
+    // The stale-revision conflict is an async record, but the sheet
+    // speaks it through its own slot: the page-level alert would hide
+    // behind the drawer overlay (slice A, walker #9).
+    await expect(page.getByTestId('transaction-sheet-error')).toContainText('changed since you loaded it', {
       timeout: 15_000,
     });
   });
