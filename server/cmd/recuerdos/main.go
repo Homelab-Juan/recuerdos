@@ -271,9 +271,12 @@ func run() error {
 	// wiring; the registry carries the whole catalog from the day the
 	// router plans it.
 	docEngine := &opengym.DocEngine{DB: db}
+	// Hoisted so the coach's resolve can apply accepted tool calls
+	// through the SAME registry (S5b): one catalog, one writer.
+	ogTools := &opengym.ToolRegistry{Engine: docEngine}
 	aiSvc, err := ai.NewService(cfg.AI, trainingTools,
 		&health.ToolRegistry{Reads: healthReads},
-		&opengym.ToolRegistry{Engine: docEngine},
+		ogTools,
 		&ai.InsightStore{DB: db}, &ai.PlanStore{DB: db}, logger)
 	if err != nil {
 		return err
@@ -323,6 +326,14 @@ func run() error {
 	}
 	coachSvc := coach.NewService(db, docEngine, coachProvider, cfg.AI, cfg.Coach, logger)
 	coachHandler = &coach.Handler{Service: coachSvc, Identity: idSvc}
+	// ADR 0026 S5b: the orchestrator's two ends. The foundation saves
+	// write-tool plans through the coach's pending slot (the S4
+	// decision door), and the coach's resolve applies the accepted
+	// calls through the same openGym registry the router planned
+	// against. Without a provider both stay nil-safe: no plans save,
+	// no resolve fires.
+	aiSvc.ToolPlans = coach.NewToolPlanSink(coachSvc)
+	coachSvc.ToolWriter = ogTools
 	if n, rerr := coachSvc.RecoverOrphans(context.Background()); rerr != nil {
 		logger.Warn("coach orphan recovery failed", "error", rerr)
 	} else if n > 0 {
