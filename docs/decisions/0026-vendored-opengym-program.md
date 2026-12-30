@@ -167,12 +167,15 @@ deleted (argocd-apps-k8s `ee3b861`) and the gateway allow dropped
 webhook route 404, the feed route live on its engine target (401
 unauthenticated), `coach configured` + warmup cached on startup.
 
-**Landing beside this record:** the MCP tool surface on the engine (D6's
+**Landed beside this record:** the MCP tool surface on the engine (D6's
 deferral, taken up as S5a) — the 13-read/6-write catalog ported onto
-`ToolRegistry` over the document, the vendored EXDB as catalogue, the
-{data, completeness} envelope like every domain registry, positive allowlist.
-The write tools' exposure belongs to the orchestrator's proposal-and-
-confirmation design (S5b), not to the registry.
+`ToolRegistry` over the document (`79bda0bb`: the vendored EXDB as the
+catalogue, the {data, completeness} envelope like every domain registry,
+positive allowlist, every tool exercised end to end on a seeded document)
+and wired into the AI service as `ai.OpenGymToolProvider` (`30e75a00`).
+The sync gate regenerates the catalogue on every data refresh
+(`87878252`). The write tools' exposure belongs to the orchestrator's
+proposal-and-confirmation design (S5b), not to the registry.
 
 **Owner-side after the program:** hard-reload the PWA (the Training domain is
 now summary/workouts/plans/coach/settings; the settings' Weight feed syncs
