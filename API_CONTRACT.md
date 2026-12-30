@@ -9,9 +9,9 @@
   M13 (ADR 0021) adds the owner-private Training/Speediance routes in §2,
   including explicit create-only plan publishing. No SSE, budgets,
   splits/tags, attachments or export endpoint exists yet. **Personal AI
-  Harness routes in §3.7 and the run-event stream in §4 are *Proposed* only
-  (ADRs 0027–0029, documentation only, no code authorized); none is
-  registered today.**
+  Harness routes in §3.7 and the run-event stream in §4 are *Accepted but not
+  implemented* (ADRs 0027–0029, owner 2026-12-30; M0 is the first authorized
+  slice); none is registered today.**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -446,7 +446,7 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Proposed — ADRs 0027–0029; no code authorized)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; not implemented, M0 first)
 
 **Status: none of these routes exists today; exact schemas are fixed in the
 implementing milestone's OpenAPI change.** They are design commitments, not
@@ -557,7 +557,7 @@ Backpressure/flow control and multi-session fan-out rules are specified
 with the implementing milestone; the per-principal filtering above is
 non-negotiable from day one.
 
-### 4.2 Harness run-event stream (`GET /ai/runs/{id}/events`, base path `/api/v1` — Proposed, ADR 0027 M1a)
+### 4.2 Harness run-event stream (`GET /ai/runs/{id}/events`, base path `/api/v1` — Accepted, not implemented; ADR 0027 M1a)
 
 - Distinct contract from §4.1: session-authenticated, owner-scoped
   (`404` for another principal's/nonexistent run), CSRF n/a (GET).
@@ -597,7 +597,8 @@ No SSE endpoint, no budgets/splits/tags/attachments/export endpoint, and
 no generated client exists today. **No Personal AI Harness endpoint exists
 today:** no conversation/run/cancel/run-event-SSE/proposal/memory CRUD or
 search/skill-list/MCP-admin route is registered; ADRs 0027–0029 are
-Proposed documentation only and authorize no code, schema or route.
+**Accepted (owner 2026-12-30)** but implementation has not started — no code,
+schema or route exists yet.
 MCP is client-only (Recuerdos is not exposed as an MCP server), and no
 vector/embedding endpoint exists. *M8 verification:* router
 registration and OpenAPI agree — no export/SSE/attachment/AI route is

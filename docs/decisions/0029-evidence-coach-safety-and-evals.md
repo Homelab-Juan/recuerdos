@@ -1,6 +1,8 @@
 # ADR 0029 — Evidence Coach: grounding, safety boundaries and local-model evaluations
 
-- **Status:** **Proposed (documentation only — no code authorized)**
+- **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
+  [ROADMAP Milestone 15](../../ROADMAP.md) and nothing is implemented yet;
+  M0 is the first authorized slice
 - **Extends:** [ADR 0027 — Personal AI harness runtime](0027-personal-ai-harness-runtime.md)
   (D5 skills boundary; M4 milestone "Skills + Evidence Coach"), [ADR 0028 —
   Personal Context and deletion semantics](0028-personal-context-and-deletion-semantics.md)
@@ -40,8 +42,10 @@ its authors. Its shape maps onto this house almost exactly:
   be re-measured against the model that actually serves us (ADR 0019's
   validated instance; ADR 0027 D3's measure-before-deciding rule).
 
-This ADR records decisions only — no code, schema, deployment or vendoring is
-authorized by it, and there is **no new service and no agent framework**: the
+This ADR records decisions only — it is **Accepted (owner 2026-12-30)** and
+implementation is tracked in ROADMAP Milestone 15; nothing is implemented
+yet (no code, schema, deployment or vendoring exists today), and there is
+**no new service and no agent framework**: the
 ADR 0027 harness runtime hosts the Evidence Coach.
 
 ## Decisions
@@ -214,7 +218,9 @@ Rules:
 ## Open decisions
 
 1. **Owner approval of this ADR** and the companion documents (0027–0029) —
-   until then: Proposed decisions only; no code, schema or deployment authorized.
+   **approved (owner 2026-12-30)**; implementation is tracked in ROADMAP
+   Milestone 15 and nothing is implemented yet. The remaining open decisions
+   below are unaffected by the approval.
 2. **Hard-stop rule set and localization** — which symptoms/contexts fire, in
    which language, with which fixed notices.
 3. **Warning categories** — the non-emergency flag set that requires

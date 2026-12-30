@@ -679,7 +679,13 @@ training working set — Proposed, measure before build; measured working
 set ≪ 1 MB). U-20's narrowed selection, U-36's scope choice and the GM2
 publishing checks stay **Open** (owner/device-gated).
 
-## 3v. Personal AI Harness addendum (2026-12-30) — Proposed ADRs 0027–0029 (documentation only; no code authorized)
+## 3v. Personal AI Harness addendum (2026-12-30) — Proposed ADRs 0027–0029 (documentation only; no code authorized) — historical drafting record
+
+> **Forward pointer (2026-12-30):** ADRs 0027–0029 were **Accepted by the
+> owner on 2026-12-30** — see §3w. This section remains the historical
+> drafting record of the proposal; where it reads "Proposed"/"no code
+> authorized", acceptance now stands. Implementation is still **not
+> started**: M0 is the first authorized slice.
 
 The owner directed recording the revised Personal AI Harness plan as
 documentation and ADRs only. Three new decision records were drafted as
@@ -824,6 +830,29 @@ retention/physical purge, hard-stop rule set/localization, semantic verifier
 choice, eval thresholds, quotation limits, KB curation, etc.) are recorded in
 the ADRs. No code, schema, route, dependency or deployment was added; nothing
 was committed or pushed by this documentation change.
+
+## 3w. Owner approval addendum (2026-12-30) — ADRs 0027–0029 Accepted; M0 first
+
+The owner explicitly approved [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
+[ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
+[ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md) on
+**2026-12-30**: all three are now **Accepted (owner 2026-12-30)**. §3v
+remains the historical drafting record of the proposal; the approval and
+the implementation-pending status are recorded here and in the ADRs,
+`DECISIONS.md` and `ROADMAP.md` Milestone 15.
+
+**M0 is the first authorized slice:** measurement of the installed
+Pyroclast configuration/behavior (ADR 0027 D3) and FTS5 verification on
+`modernc.org/sqlite` v1.64.0, with results recorded before any capacity
+decision. Implementation of Milestone 15 has **not started**: no runtime
+code, migration, route, UI, dependency install, vendoring or deployment
+exists yet, and no existing AI slice, provider adapter, coach scheduler,
+ADR 0026 S5b proposal seam or ADR 0021 boundary changes. The open owner
+decisions inside the ADRs (M0 capacity policy, MCP
+allowlist/credential storage, owner-private vs shared memory rights,
+retention/physical purge, hard-stop rule set/localization, semantic
+verifier choice, eval thresholds, quotation limits, KB curation, etc.)
+remain open — approval of the ADRs closes no other question.
 
 ## 4. Recommended next milestone
 

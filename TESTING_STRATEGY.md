@@ -10,11 +10,12 @@
   retry classification), slice-2 Playwright e2e (5/5), M6 auth Go suite +
   Playwright auth e2e (3/3, `make auth-e2e`), and
   `make check` / `make cross` / `make litestream-poc`.
-- **Harness/Evidence Coach gates (2026-12-30, Proposed — documentation
-  only):** ADRs [0027](docs/decisions/0027-personal-ai-harness-runtime.md),
+- **Harness/Evidence Coach gates (2026-12-30, ADRs 0027–0029 Accepted —
+  implementation not started):** ADRs [0027](docs/decisions/0027-personal-ai-harness-runtime.md),
   [0028](docs/decisions/0028-personal-context-and-deletion-semantics.md),
-  [0029](docs/decisions/0029-evidence-coach-safety-and-evals.md) authorize
-  no code. The gates in §2.1–§2.2 are future acceptance bars for the
+  [0029](docs/decisions/0029-evidence-coach-safety-and-evals.md) are
+  **Accepted (owner 2026-12-30)**; M0 is the first authorized slice. The
+  gates in §2.1–§2.2 are future acceptance bars for the
   milestones they name; none is claimed implemented or run.
 - **M8 hardening coverage (implemented):** `finance/transfer_projection_test.go`
   (four transfer combinations at service + raw-HTTP level, viewer-aware
@@ -89,8 +90,8 @@
 | Device tests | Real iOS Safari/Home Screen PWA (OPFS, SW, outbox, eviction) | **Milestone 3 gate** — manual checklist, recorded evidence |
 | Build tests | CGO-free linux/amd64 + linux/arm64 builds (CI); arm64 *runtime* on target-class hardware when available | Every release candidate |
 | Backup/restore tests | Litestream file-replica demonstrator → in-cluster drill (verify, integrity, smoke) | Ops milestone + every migration-bearing release |
-| Harness tests (Proposed, §2.1) | M0 measurement record; M1a–M1c backend/UI/proposal suites; FTS5/no-vector checks; deletion/supersession/active-run; MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 when authorized |
-| Local-model eval harness (Proposed, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates | Evidence Coach enablement (M4) when authorized |
+| Harness tests (Accepted; not implemented, §2.1) | M0 measurement record; M1a–M1c backend/UI/proposal suites; FTS5/no-vector checks; deletion/supersession/active-run; MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 (M0 first) |
+| Local-model eval harness (Accepted; not implemented, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates | Evidence Coach enablement (M4) |
 
 ## 2. Mandatory acceptance tests (by invariant)
 
@@ -185,7 +186,7 @@ the milestone that introduces the capability.
     pending the openScale client milestone and block real-device
     ingestion, not the mock-client backend.
 
-### 2.1 Personal AI Harness gates (ADR 0027/0028, Proposed — no code authorized)
+### 2.1 Personal AI Harness gates (ADR 0027/0028, Accepted — implementation not started)
 
 All gates are **release blockers for the slice that introduces them** and
 require two-principal authorization tests plus payload-free audit/log
@@ -277,7 +278,7 @@ assertions (SECURITY §8/§10.8–11).
 - **M7 — delegation/background review.** Separate slice; no autonomous
   mutation; two-principal and audit tests as above.
 
-### 2.2 Evidence Coach gates (ADR 0029, Proposed — no code authorized)
+### 2.2 Evidence Coach gates (ADR 0029, Accepted — implementation not started)
 
 - **Skills boundary negatives.** Skill text is untrusted instructions; no
   scripts initially; permission metadata advisory; a skill cannot register
@@ -341,7 +342,7 @@ assertions (SECURITY §8/§10.8–11).
   runtime, Kubernetes, real Litestream backends, external providers.
   Milestone reports must list these as *not run* with reasons (AGENTS.md
   §§8, 11) until their gates run them.
-- **Local-model eval harness (Proposed, ADR 0029):** Evidence Coach
+- **Local-model eval harness (Accepted — ADR 0029; not implemented):** Evidence Coach
   acceptance evals run against the owner's actual Pyroclast
   model/quantization/shim and are **not** a CI substitute or claimed in CI;
   mock/golden fixtures gate the mechanics, while the live-model result record

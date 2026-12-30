@@ -116,15 +116,15 @@ and of exports. Records without provenance do not exist in v1.
 - **Audit/security logs:** retained server-side; period *proposed* ≥ 1 year
   online + in backups (U-24). Logs contain no payloads (SECURITY §8) so
   retention risk is low but nonzero (IPs, timings).
-- **Harness conversations/runs (ADR 0027/0028, Proposed — no code
-  authorized):** conversation messages, run events, tool-call metadata and
+- **Harness conversations/runs (ADR 0027/0028, Accepted — implementation
+  not started):** conversation messages, run events, tool-call metadata and
   tool-result payloads are retained until the owner deletes the conversation
   or an approved retention decision sets a shorter period (open: ADR 0028
   §Open decisions). Payload-free audit rows follow the audit retention above.
   **Context snapshots** store ordered refs + hashes, never memory text, are
   short-lived and cannot replay into a later run. Run transcripts are
   separate from audit rows and never collapsed into them.
-- **Personal Context memory (ADR 0028, Proposed):** active items and their
+- **Personal Context memory (ADR 0028, Accepted — not implemented):** active items and their
   revisions are retained until deleted, superseded or expired (`valid_until`);
   AI-inferred proposals stay pending until reviewed or rejected. Deletion
   leaves only a non-content propagation marker; FTS rows are derived and
@@ -146,7 +146,7 @@ and of exports. Records without provenance do not exist in v1.
   Hard purge is a later, operator-run, audited operation — **not** part
   of v1 user flows (and never a silent side effect of sync).
 - **Personal Context memory, conversations and derived harness data
-  (ADR 0028, Proposed — documentation only, no code authorized):** three
+  (ADR 0028, Accepted — implementation not started):** three
   operations never conflated, plus explicit derived-data rules:
   - **Memory deletion** purges the item, **all revisions and text**, and its
     FTS rows; only a **non-content deletion marker** remains for propagation.
@@ -279,7 +279,7 @@ and of exports. Records without provenance do not exist in v1.
   requesting user (not the household owner) holds consent over their
   private scope. Both members' consent is required to egress shared
   scope.
-- **Personal Context memory (ADR 0028, Proposed):** local/homelab use is
+- **Personal Context memory (ADR 0028, Accepted — not implemented):** local/homelab use is
   scoped to the authenticated principal; external egress receives memory only
   with **explicit scope labels and consented items**. MCP/third-party tools
   and RAG **never receive memory** unless explicitly selected/permitted, and
@@ -348,13 +348,13 @@ and of exports. Records without provenance do not exist in v1.
 - AI-estimated health values (if ever offered) are flagged estimates,
   excluded from trend computations unless the user explicitly accepts
   them as measurements (then provenance records the acceptance).
-- **AI-proposed Personal Context (ADR 0028, Proposed):** origin
+- **AI-proposed Personal Context (ADR 0028, Accepted — not implemented):** origin
   `ai_inferred`, immutable and server-stamped; confidence applies only to
   inferred items (AI cannot raise it); provenance records source refs and
   originating run/message/tool/evidence; default visibility `private`;
   pending until explicit user review. Approval/rejection are user actions
   audited payload-free; the inferred label stays visible to model and user.
-- **Evidence Coach outputs (ADR 0029, Proposed):** every cited claim and
+- **Evidence Coach outputs (ADR 0029, Accepted — not implemented):** every cited claim and
   figure carries a claim/source ref. Mechanical citation/provenance check
   (claim exists in run evidence set, source metadata matches, quoted span
   matches) proves **attribution only**, never semantic support; an answer is
@@ -398,7 +398,7 @@ and of exports. Records without provenance do not exist in v1.
   other members' data. Ragged body-composition kinds must not be
   lossily flattened. No health export ships before the SECURITY §8
   two-principal gate.
-- **Harness exports (ADR 0027/0028/0029, Proposed — not implemented):** a
+- **Harness exports (ADR 0027/0028/0029, Accepted — not implemented):** a
   future Personal Context export carries the requester's authorized items
   with origin, provenance, confidence (inferred only), visibility, validity
   and revision links; shared items only through their server-derived shared
@@ -435,8 +435,9 @@ none in v1.
 None of these block authoring the finance core; each blocks its own
 feature.
 
-**Harness/Personal Context governance decisions (ADR 0027–0029, Proposed —
-all open, no code authorized):** approval of ADRs 0027–0029; retention for
+**Harness/Personal Context governance decisions (ADR 0027–0029, Accepted —
+owner 2026-12-30; implementation not started):** the ADR approval itself is
+closed (owner 2026-12-30); the remaining decisions stay open — retention for
 run/tool excerpts, context snapshots and payload-free audit rows; superseded
 memory history visibility; shared-memory edit/delete rights; inferred default
 visibility/review and confidence representation; whether any memory may be

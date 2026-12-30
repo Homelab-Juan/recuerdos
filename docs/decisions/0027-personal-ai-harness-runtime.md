@@ -1,6 +1,8 @@
 # ADR 0027 — Personal AI Harness: embedded runtime, MCP, skills and milestones
 
-- **Status:** **Proposed (documentation only — no code authorized)**
+- **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
+  [ROADMAP Milestone 15](../../ROADMAP.md) and nothing is implemented yet;
+  M0 is the first authorized slice
 - **Extends:** ADR 0019 (AI foundation and provider classes), ADR 0020
   (training/health tool surface), ADR 0021 (Speediance cloud history and
   confirmed plan publishing), ADR 0023/0024 (external-egress programme and
@@ -40,8 +42,9 @@ What already exists and stays as-is:
 - ADR 0021's Speediance boundary — cloud history in, confirmed plans out,
   **no remote mutations** — is preserved unchanged.
 
-This ADR is documentation only: no runtime code, migrations or endpoints are
-authorized by it. Each future milestone is an independently testable code
+This ADR is **Accepted (owner 2026-12-30)**: implementation is tracked in
+ROADMAP Milestone 15 and nothing is implemented yet — M0 is the first
+authorized slice. Each future milestone is an independently testable code
 slice with its own acceptance bar.
 
 ## Decisions
@@ -168,7 +171,8 @@ Per milestone (details in TESTING_STRATEGY and SPECIFICATION_REVIEW):
 
 ## Open decisions (owner)
 
-1. Approve ADRs 0027–0029.
+1. ~~Approve ADRs 0027–0029~~ — **done (owner 2026-12-30)**; the remaining
+   open decisions below are unaffected by the approval.
 2. Pyroclast M0 results → concurrency policy and coach-coordination choice.
 3. MCP allowlist, credential storage, and future stdio/OAuth/server-exposure
    questions.

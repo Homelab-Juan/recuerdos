@@ -316,7 +316,8 @@ response is untrusted input: it is rendered as text, schema-validated,
 and never executed as SQL, HTML, or a mutation without the normal
 authorized mutation path and user confirmation.
 
-**Personal AI Harness (ADR 0027–0029, Proposed — documentation only):**
+**Personal AI Harness (ADR 0027–0029, Accepted — owner 2026-12-30;
+implementation not started, M0 first):**
 
 - **Conversations, runs, transcripts, SSE (ADR 0027).** The harness lives in
   `server/internal/ai` behind the existing session/CSRF/Origin seam. Every
@@ -444,7 +445,8 @@ authorized mutation path and user confirmation.
   (detail, list, aggregate, IDOR, differential) before enabling, and
   (c) never widen visibility. Unimplemented features are **deferred,
   not proven secure**.
-- **Harness audit/logs and Litestream (ADR 0027–0029, Proposed):** harness
+- **Harness audit/logs and Litestream (ADR 0027–0029, Accepted —
+  implementation not started):** harness
   security events (run start/cancel/fail-closed invalidation, memory
   create/review/delete/supersede, retrieval authorization denial, MCP server
   connect/disconnect, hard-stop fire, verifier unavailable) are audited
@@ -459,7 +461,7 @@ authorized mutation path and user confirmation.
   but **not selective erasure from Litestream backups** (exact limitation in
   DATA_GOVERNANCE §5 / ADR 0028 §6; object-storage retention/versioning can
   extend it; restore within retention may resurrect deleted data).
-- **Harness release gate (Proposed):** no harness conversation/run/SSE/
+- **Harness release gate (Accepted; not implemented):** no harness conversation/run/SSE/
   memory/retrieval/skills/MCP/Evidence-Coach endpoint is enabled until its
   slice's gates pass: two-principal authorization on every conversation/run/
   transcript/tool-result/context-snapshot/memory/retrieval/SSE path,
@@ -572,10 +574,10 @@ columns do not depend on that decision.
 | Own profile / sessions | own | own | suspended | login only |
 | Export | own authorized scope | own authorized scope | — | — |
 | AI insights/context | within own authorized scope | within own | — | — |
-| Conversations/runs/run events/app SSE (ADR 0027–0029, Proposed) | CRUD own (server-derived principal) | — (404) | — | — |
+| Conversations/runs/run events/app SSE (ADR 0027–0029, Accepted — not implemented) | CRUD own (server-derived principal) | — (404) | — | — |
 | Tool results/context snapshots | own authorized scope; refs only | — | — | — |
 | Personal Context memory — private | CRUD own (review/delete/supersede) | — (404) | — | — |
-| Personal Context memory — shared (Proposed; owner open decision) | server-derived shared policy | shared items per policy | — | — |
+| Personal Context memory — shared (Accepted; owner open decision) | server-derived shared policy | shared items per policy | — | — |
 | Pending AI-inferred memory proposals | review/reject own | — | — | — |
 | Memory search/retrieval | own authorized active/valid items only | own only | — | — |
 | MCP server allowlist/credentials | operator-only configuration | — | — | — |

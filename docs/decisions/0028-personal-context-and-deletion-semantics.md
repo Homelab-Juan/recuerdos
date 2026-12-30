@@ -1,6 +1,8 @@
 # ADR 0028 — Personal Context, memory persistence and deletion semantics
 
-- **Status:** Proposed (documentation only — no code authorized)
+- **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
+  [ROADMAP Milestone 15](../../ROADMAP.md) and nothing is implemented yet;
+  M0 is the first authorized slice
 - **Related:** [DATA_GOVERNANCE.md](../../DATA_GOVERNANCE.md),
   [SECURITY_AND_PRIVACY.md](../../SECURITY_AND_PRIVACY.md),
   [DOMAIN_MODEL.md](../../DOMAIN_MODEL.md),
@@ -31,8 +33,9 @@ a domain ledger: no balances to recompute, but a much richer copy topology
 This ADR decides what Personal Context is, where it persists, exactly what
 deletion/edit/supersession means for each copy kind, what the Litestream
 guarantee honestly promises, and what an active run owes when its refs change
-mid-flight. It records decisions only — no code, schema or deployment is
-authorized by this document.
+mid-flight. It is **Accepted (owner 2026-12-30)**: implementation is tracked
+in ROADMAP Milestone 15 and nothing is implemented yet — no code, schema or
+deployment exists today.
 
 ## Decisions
 
@@ -207,6 +210,7 @@ Stated exactly, because backups are the honest weak point (DATA_GOVERNANCE
   how it renders in UI and exports.
 - Whether **any memory may be copied into later conversation context**
   (the snapshot-ref-only rule of §4 may already forbid free reuse).
-- **Approval of this ADR** and the companion documents — until then this file
-  records Proposed decisions only; no code, schema or deployment is
-  authorized by it.
+- **Approval of this ADR** and the companion documents — **approved
+  (owner 2026-12-30)**; implementation is tracked in ROADMAP Milestone 15
+  and nothing is implemented yet. The remaining open decisions above are
+  unaffected by the approval.

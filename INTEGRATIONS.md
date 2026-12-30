@@ -627,17 +627,19 @@ Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
 
-## 14. Personal AI Harness integrations (Proposed — ADRs 0027–0029; no code authorized)
+## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; implementation not started)
 
-Documentation only: this section records integration boundaries for the
+This section records integration boundaries for the
 Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md),
-[ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)) and
-authorizes no code, dependency install or external connection. All §1
+[ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)); the
+ADRs are **Accepted (owner 2026-12-30)** but implementation has not started —
+M0 is the first authorized slice, and no code, dependency install or external
+connection exists yet. All §1
 boundary rules still apply; integrations stay independent and degradable,
 with no shared store, no new service and no plugin/agent framework.
 
-### 14.1 MCP client (M6, Proposed)
+### 14.1 MCP client (M6, implementation pending)
 
 - **Dependency pin:** exactly `github.com/modelcontextprotocol/go-sdk
   v1.9.1`. Minimum Go **1.26.0**; `server/go.mod` declares **go 1.27** and
@@ -664,7 +666,7 @@ with no shared store, no new service and no plugin/agent framework.
   registered today; any future admin surface must keep credentials
   write-only and never open a generic proxy/backdoor.
 
-### 14.2 Skills (M4, Proposed)
+### 14.2 Skills (M4, implementation pending)
 
 `agentskills.io`-format skills are **untrusted instructions, not a security
 boundary**: no scripts initially; permission metadata inside a skill is
@@ -676,7 +678,7 @@ Skills must not bypass the existing integration seams (GMVoice/Speediance/
 openGym/health providers) — any external connection remains an explicit
 allowlisted integration with its own consent and credentials.
 
-### 14.3 Evidence Coach (M4, Proposed; ADR 0029)
+### 14.3 Evidence Coach (M4, implementation pending; ADR 0029 Accepted)
 
 - **Upstream and licenses:** `0x2668/evidence-coach` — repository code MIT,
   repository text CC BY 4.0; quotations in its claims directory remain under
@@ -708,7 +710,7 @@ allowlisted integration with its own consent and credentials.
   sit behind these integration seams and the MCP allowlist — never inside a
   skill.
 
-### 14.4 Exercise library/similarity (M2, Proposed) — ADR 0021 unchanged
+### 14.4 Exercise library/similarity (M2, implementation pending) — ADR 0021 unchanged
 
 The exercise library/similarity slice (M2) is **read-only**: read-only
 Speediance library capture through the existing provider boundary, mappings,

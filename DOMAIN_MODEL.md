@@ -14,7 +14,10 @@ and registry/scale/validation tables Conditional-Proposed-frozen
 (ADR 0014/M10.1.2: logical canonical schema FROZEN; registry promotion
 gated on U-38 owner checks + formatter/golden vectors; U-48 physical
 DDL still open);
-AI material remains **Proposed**. Where this
+AI material carries **Accepted** ADRs — 0019/0020 implemented, and the
+Personal AI Harness ADRs 0027–0029 **Accepted (owner 2026-12-30)** with
+implementation not started (M0 first) — alongside the Proposed ADR
+0023/0024 programmes. Where this
 document says *Unresolved*, SPECIFICATION_REVIEW tracks the question;
 M7 closed U-1/U-2/U-5/U-6/U-7 and deferred U-3 (ADR 0009).
 
@@ -964,7 +967,7 @@ for training-citing insights it also records `derivation_version` and
 the sync snapshot (covered range + snapshot time) so a derivation or
 re-import change invalidates numbers the insight quoted (ADR 0012 D8).
 
-### 5.4 Personal AI Harness records (Proposed — ADR 0027/0028/0029; no code authorized)
+### 5.4 Personal AI Harness records (Accepted — ADR 0027/0028/0029; not implemented)
 
 Three **separate persistence planes** (ADR 0027 D2): authoritative domain
 records (§§4–5.3, unchanged); harness transcript/run records (below); and
@@ -1008,7 +1011,7 @@ under the ADRs.
   the normal authorized domain mutation path; statuses
   `pending | approved | rejected | stale`; pending proposals from a
   deleted/invalidated source become stale.
-- **Evidence KB records (M4, ADR 0029, Proposed):** `EvidenceSource`
+- **Evidence KB records (M4, ADR 0029, Accepted — not implemented):** `EvidenceSource`
   (citation metadata, provenance, license/redistribution flag, evidence
   level) and `EvidenceClaim` (structured claim summary + short attributed
   quotation span + source ref + evidence level + currency/expiry/conflict
@@ -1020,12 +1023,12 @@ under the ADRs.
   search), scoped exactly as their source and purged/invalidated with it.
   `modernc.org/sqlite/vec` is unimported; no embedding/vector records exist.
 
-### 5.5 Personal Context memory (Proposed — ADR 0028; M3; non-canonical)
+### 5.5 Personal Context memory (Accepted — ADR 0028; M3; non-canonical)
 
 **Non-canonical rule:** Personal Context is **user-scoped context, not
 canonical domain data**. It never duplicates or overrides the finance,
 health or training ledgers/measurements (which remain authoritative); items
-reference them and sit beside them. No DDL is authorized.
+reference them and sit beside them. No DDL exists yet (it lands with M3).
 
 `PersonalContextItem` (immutable revisions grouped by `topic_key`, linked
 via `supersedes`/`superseded_by`):
@@ -1122,8 +1125,8 @@ via `supersedes`/`superseded_by`):
   hash + client UUID (H-3); reported (incl. client-calculated) fields
   are immutable in v1 (H-5).
 
-**Personal AI Harness invariants (I-11–I-14; ADR 0027–0029 Proposed — no code
-authorized):**
+**Personal AI Harness invariants (I-11–I-14; ADR 0027–0029 Accepted —
+implementation not started):**
 
 - **I-11 Harness ownership & isolation:** every conversation, message, run,
   run event, tool call/result, context snapshot, memory item, retrieval
@@ -1330,10 +1333,10 @@ authorized):**
 | Health binding / ingestion credential | data subject confirms/controls; system ingest acts under the credential | data subject only (never another member, incl. via administration) |
 | Health metric registry — generic definitions | ingest/derivation process only | all current household members (generic only, no private data) |
 | AiInsight | system on behalf of requester | requester (within cited scope) |
-| AiConversation / messages / run / run events / tool results / context snapshot (Proposed) | system on behalf of requester (owner); owner may delete/cancel | requester only (never another member) |
-| AiProposal (Proposed) | system creates; requester approves/rejects | requester only |
-| Personal Context memory — private (Proposed) | owner (user-declared/review/delete/supersede); system stamps AI-inferred proposals | owner only |
-| Personal Context memory — shared (Proposed; owner open decision) | server-derived shared policy | server-derived shared scope only |
-| Evidence KB source/claim metadata (Proposed, M4) | operator/curation process (allowlisted evidence tools only) | authorized evidence-tool callers (generic KB, no private data) |
-| Harness hard-stop/audit rows (Proposed) | system (payload-free) | no member route without per-principal authorization; operator audit only |
-| FTS5 derived rows (Proposed, M5) | derived system, purged with source | same scope as source only (never cross-principal) |
+| AiConversation / messages / run / run events / tool results / context snapshot (Accepted; not implemented) | system on behalf of requester (owner); owner may delete/cancel | requester only (never another member) |
+| AiProposal (Accepted; not implemented) | system creates; requester approves/rejects | requester only |
+| Personal Context memory — private (Accepted; not implemented) | owner (user-declared/review/delete/supersede); system stamps AI-inferred proposals | owner only |
+| Personal Context memory — shared (Accepted; owner open decision) | server-derived shared policy | server-derived shared scope only |
+| Evidence KB source/claim metadata (Accepted, M4; not implemented) | operator/curation process (allowlisted evidence tools only) | authorized evidence-tool callers (generic KB, no private data) |
+| Harness hard-stop/audit rows (Accepted; not implemented) | system (payload-free) | no member route without per-principal authorization; operator audit only |
+| FTS5 derived rows (Accepted, M5; not implemented) | derived system, purged with source | same scope as source only (never cross-principal) |

@@ -10,8 +10,10 @@
   (see the §7 progress note). The **Personal AI Harness** plan
   ([ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
   [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md),
-  [ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md)) is **Proposed** and
-  authorizes no code, schema, endpoint or UI. Its milestone sequence (§7.1) replaces
+  [ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md)) is
+  **Accepted (owner 2026-12-30)**; implementation is tracked in ROADMAP
+  Milestone 15 and has not started — M0 is the first authorized slice, and no
+  code, schema, endpoint or UI exists yet. Its milestone sequence (§7.1) replaces
   the §7 table for all future work; §7 remains as the historical record.
 - **Baseline verified on branch `2.0` @ `b67bce98` (historical):** Finance and Health domains are
   implemented (44 finance + 14 health registered HTTP routes; migrations `00001`–`00011`);
@@ -209,7 +211,8 @@ ResponseValidator ── JSON schema + citation check + refusal rules
 AiInsight (optional explicit save) / ephemeral text response
 ```
 
-**2026-12-30 harness extension (Proposed — documentation only, ADR 0027):**
+**2026-12-30 harness extension (Accepted — ADR 0027, owner 2026-12-30;
+implementation not started):**
 the embedded runtime extends this provider/tool seam into a bounded,
 streaming, multi-turn conversation loop inside the existing Go monolith. It
 adds no agent framework, no service, no plugin framework and no vector
@@ -280,7 +283,7 @@ unapproved and `modernc.org/sqlite/vec` stays unimported.
   claims are a defect", `AI_ARCHITECTURE.md` §1.5).
 - Provider down / timeout / rate-limit / refusal degrades to deterministic tool results
   and the normal non-AI app; the UI never claims a fact the server did not compute.
-- **Personal Context (ADR 0028, Proposed):** user-scoped non-canonical memory
+- **Personal Context (ADR 0028, Accepted — not implemented):** user-scoped non-canonical memory
   is a third context source (bounded deterministic block of active/valid items
   plus typed `memory.search` with SQL prefilter before ranking/limit). It
   never overrides domain ledgers; origin, provenance, confidence (inferred
@@ -296,7 +299,7 @@ unapproved and `modernc.org/sqlite/vec` stays unimported.
   `2026-07-28` does **not** support `Last-Event-ID` stream resumption; after
   disconnect the MCP client re-subscribes/re-lists. These contracts are never
   conflated (ADR 0027 D4).
-- **Evidence Coach (ADR 0029, Proposed):** server-owned deterministic hard
+- **Evidence Coach (ADR 0029, Accepted — not implemented):** server-owned deterministic hard
   stops run before model generation; skills/MCP/retrieved content are
   untrusted; mechanical citation/provenance validation is separate from
   semantic support verification (citation matching alone is never "verified");
@@ -552,15 +555,16 @@ Open items are owner/device-gated (external provider selection, GM2
 publishing checks, U-36 scope choice, the Speediance reconnect for live
 sync).
 
-### 7.1 Personal AI Harness sequence (2026-12-30, Proposed — documentation only)
+### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — implementation not started, M0 first)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
 [ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md) specify the
 harness, Personal Context/deletion and Evidence Coach safety/evals. This
 subsection **supersedes the §7 table for all future work**; §7 remains the
-historical record of the already implemented/recorded slices. No code,
-migration, endpoint or UI is authorized by these documents.
+historical record of the already implemented/recorded slices. The ADRs are
+**Accepted (owner 2026-12-30)** but implementation has not started — no code,
+migration, endpoint or UI exists yet.
 
 | Milestone | Scope | Exclusions / gates |
 |---|---|---|
@@ -596,7 +600,8 @@ decision; `modernc.org/sqlite/vec` remains unimported.
   from deterministic aggregates.
 - No OPA/agent framework dependency: one `ProviderAdapter` interface, one deterministic
   `IntentRouter`, one typed `ToolRegistry`.
-- **Harness boundaries (Proposed — ADR 0027–0029):** embedded in the existing
+- **Harness boundaries (Accepted — ADR 0027–0029; implementation not
+  started):** embedded in the existing
   monolith behind session/CSRF/Origin; three separate persistence planes
   (domain records, transcript/run records, Personal Context memory); no new
   service, broker or vector DB; FTS5 initial retrieval (embeddings/`vec`
@@ -733,7 +738,7 @@ makes openGym the house training plane.
    marks ADR 0015 "implementation in progress"; `ARCHITECTURE.md` status note is M4-era.
    Reconcile these in Slice 0 so the AI contract is built on a current OpenAPI baseline.
 
-### 9.5 Personal AI Harness decisions (2026-12-30, Proposed — documentation only)
+### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — implementation not started)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md) (embedded harness
 runtime, three persistence planes, M0 Pyroclast measurement, exact MCP
@@ -746,8 +751,10 @@ source/license boundary, skills-not-security, deterministic hard stops vs
 warnings, mechanical citation vs semantic support, copyright limits,
 local-model evals) extend this architecture. They do **not** amend ADR 0021
 or ADR 0026 S5b. The §7.1 milestone sequence supersedes §7 for future work.
-All three ADRs are **Proposed**; no code, migration, endpoint or UI is
-authorized by them, and no U-item is closed by them.
+All three ADRs are **Accepted (owner 2026-12-30)**; implementation is
+tracked in ROADMAP Milestone 15 and has not started — M0 is the first
+authorized slice; no code, migration, endpoint or UI exists yet, and no
+U-item is closed by them.
 
 ---
 
@@ -765,7 +772,7 @@ authorized by them, and no U-item is closed by them.
 - **U-4 / U-8:** revoked-user end-state and per-user timezone override; both affect
   insight invalidation and day attribution.
 - **W-7 / U-65:** separate ADR required before any Speediance `push` publishing.
-- **Harness (ADR 0027–0029, Proposed):** owner approval of ADRs 0027–0029;
+- **Harness (ADR 0027–0029, Accepted — owner approval 2026-12-30):**
   M0 Pyroclast measurement results and the consequent per-process cap/coach
   coordination choice; which two read-only training/health tools seed M1a
   and later finance tool scope; app chat/coach UI consolidation; Personal

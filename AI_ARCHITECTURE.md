@@ -24,15 +24,18 @@
   selection, GM2 publishing checks, U-36 scope, Speediance reconnect).
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
-  **Personal AI Harness plan (2026-12-30, documentation only):**
+  **Personal AI Harness plan (2026-12-30, ADRs 0027–0029 Accepted —
+  implementation not started):**
   [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md) (embedded
   runtime, MCP, skills, milestones),
   [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md)
   (Personal Context, deletion and Litestream limits) and
   [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
   (Evidence Coach safety, grounding and local-model evaluations) are
-  **Proposed**. They authorize no code, migration, endpoint or UI; the
-  implemented slices above are unchanged.
+  **Accepted (owner 2026-12-30)**. Implementation is tracked in ROADMAP
+  Milestone 15 and has not started — M0 is the first authorized slice; no
+  code, migration, endpoint or UI exists yet, and the implemented slices
+  above are unchanged.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
@@ -46,7 +49,8 @@
   (Personal Context, memory persistence and deletion semantics) and
   [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
   (Evidence Coach grounding, safety and local-model evaluations) —
-  **Proposed (documentation only, 2026-12-30; no code authorized)**.
+  **Accepted (owner 2026-12-30; implementation pending Milestone 15 — M0
+  first; nothing implemented yet)**.
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;
   U-54 is resolved by ADR 0020's acceptance.
@@ -266,7 +270,7 @@ Tools are read-only in v1. Any future write-capable tool (e.g. "draft a
 transaction") must produce a **proposal** the user confirms through the
 normal offline-mutation path — models never mutate directly.
 
-### 5.1 Personal AI Harness runtime, MCP and skills (Proposed — ADRs 0027–0029)
+### 5.1 Personal AI Harness runtime, MCP and skills (Accepted — ADRs 0027–0029; implementation pending M15)
 
 - **Embedded runtime.** The harness lives in `server/internal/ai` behind
   the existing session/CSRF/Origin seam. No new service, broker, agent
@@ -274,7 +278,7 @@ normal offline-mutation path — models never mutate directly.
   planes: authoritative domain records; conversation/run/tool transcript
   records; Personal Context memory. Context snapshots are reference-only
   (ADR 0028 §4) and audit rows stay payload-free.
-- **MCP client (M6, Proposed).** Pin exactly
+- **MCP client (M6, implementation pending).** Pin exactly
   `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0;
   `server/go.mod` stays at its higher declared version). Protocol target
   `2026-07-28`: stateless requests, `server/discover`, tools-only
@@ -359,7 +363,8 @@ measured need, an approved embedding provider and a governance decision.
 Attachments/vision and bank-statement parsing are future features requiring
 their own consent and accuracy gates.
 
-**Harness sequence (Proposed, documentation only — ADR 0027):** M0 Pyroclast
+**Harness sequence (Accepted — ADR 0027, owner 2026-12-30; implementation
+not started, M0 first):** M0 Pyroclast
 configuration/measurement + FTS5 verification; M1a reduced backend-only
 read-only slice (one conversation/run path, two existing read-only
 training/health tools, streaming tool loop, durable app SSE replay,
