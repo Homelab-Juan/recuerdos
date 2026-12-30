@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -199,5 +200,124 @@ func TestCSPFrameSrcNamesTheEmbeddedPlane(t *testing.T) {
 	plain := get(t, testServer(), "/api/v1/healthz")
 	if csp := plain.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self';") {
 		t.Fatalf("unconfigured CSP lost the strict frame-src: %s", csp)
+	}
+}
+
+// flushWriter is a minimal ResponseWriter that implements http.Flusher. It
+// records the body as it is written and the body length at each Flush, so
+// tests can prove bytes arrived before subsequent writes.
+type flushWriter struct {
+	header  http.Header
+	body    bytes.Buffer
+	flushAt []int
+}
+
+func (w *flushWriter) Header() http.Header {
+	if w.header == nil {
+		w.header = http.Header{}
+	}
+	return w.header
+}
+
+func (w *flushWriter) Write(p []byte) (int, error) { return w.body.Write(p) }
+
+func (w *flushWriter) WriteHeader(int) {}
+
+func (w *flushWriter) Flush() { w.flushAt = append(w.flushAt, w.body.Len()) }
+
+// plainWriter implements only http.ResponseWriter — no optional interfaces.
+type plainWriter struct {
+	header http.Header
+	body   bytes.Buffer
+}
+
+func (w *plainWriter) Header() http.Header {
+	if w.header == nil {
+		w.header = http.Header{}
+	}
+	return w.header
+}
+
+func (w *plainWriter) Write(p []byte) (int, error) { return w.body.Write(p) }
+
+func (w *plainWriter) WriteHeader(int) {}
+
+// ADR 0027 M1a: statusRecorder must transparently expose http.Flusher and
+// Unwrap so handlers behind securityHeaders can flush through the middleware.
+func TestStatusRecorderFlushAndUnwrap(t *testing.T) {
+	var _ http.Flusher = (*statusRecorder)(nil)
+
+	fw := &flushWriter{}
+	rec := &statusRecorder{ResponseWriter: fw}
+	if got := rec.Unwrap(); got != http.ResponseWriter(fw) {
+		t.Fatalf("Unwrap returned %v, want the underlying writer", got)
+	}
+	rec.Flush()
+	if len(fw.flushAt) != 1 {
+		t.Fatalf("Flush did not forward: %d flushes reached the underlying writer", len(fw.flushAt))
+	}
+
+	// A non-Flushing underlying writer still satisfies http.Flusher through
+	// the recorder, and Flush is a safe no-op there.
+	pw := &plainWriter{}
+	rec = &statusRecorder{ResponseWriter: pw}
+	if _, ok := interface{}(rec).(http.Flusher); !ok {
+		t.Fatal("statusRecorder over a non-flusher lost http.Flusher")
+	}
+	rec.Flush() // must not panic
+
+	// Write/WriteHeader behavior and status tracking are unchanged.
+	rec = &statusRecorder{ResponseWriter: fw}
+	rec.WriteHeader(http.StatusTeapot)
+	if rec.status != http.StatusTeapot {
+		t.Fatalf("WriteHeader status not tracked: %d", rec.status)
+	}
+	if n, err := rec.Write([]byte("x")); err != nil || n != 1 {
+		t.Fatalf("Write: %d %v", n, err)
+	}
+	if fw.body.String() != "x" {
+		t.Fatalf("Write did not forward: %q", fw.body.String())
+	}
+}
+
+// ADR 0027 M1a: through the securityHeaders middleware (the same wrapper
+// Handler() installs), a handler must observe http.Flusher both directly
+// and via http.NewResponseController, and bytes must reach the writer as
+// they are flushed, not only at completion.
+func TestFlushThroughSecurityHeaders(t *testing.T) {
+	fw := &flushWriter{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/ai/runs/{id}/events", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		if _, err := io.WriteString(w, "event: opened\n\n"); err != nil {
+			t.Errorf("write: %v", err)
+		}
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			t.Errorf("ResponseController Flush: %v", err)
+		}
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		} else {
+			t.Error("handler lost http.Flusher through the middleware")
+		}
+		if _, err := io.WriteString(w, "event: done\n\n"); err != nil {
+			t.Errorf("write: %v", err)
+		}
+	})
+	handler := testServer().securityHeaders(mux)
+	handler.ServeHTTP(fw, httptest.NewRequest(http.MethodGet, "/api/v1/ai/runs/{id}/events", nil))
+
+	if got, want := fw.body.String(), "event: opened\n\nevent: done\n\n"; got != want {
+		t.Fatalf("body: %q, want %q", got, want)
+	}
+	// One flush via ResponseController, one via the direct Flusher: both
+	// reached the underlying writer.
+	if len(fw.flushAt) != 2 {
+		t.Fatalf("expected 2 forwarded flushes, got %d", len(fw.flushAt))
+	}
+	// The first flush saw exactly the first event: bytes arrive as they are
+	// written, which is what the SSE endpoint depends on.
+	if fw.flushAt[0] != len("event: opened\n\n") {
+		t.Fatalf("first flush saw %d bytes, want %d", fw.flushAt[0], len("event: opened\n\n"))
 	}
 }

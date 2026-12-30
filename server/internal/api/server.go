@@ -185,6 +185,23 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 	return r.ResponseWriter.Write(b)
 }
 
+// Unwrap exposes the embedded writer to http.ResponseController, which
+// walks the Unwrap chain to find optional interfaces the wrapper does not
+// forward on its own.
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+// Flush forwards to the underlying writer when it implements http.Flusher
+// (a safe no-op otherwise). SSE handlers behind this middleware (ADR 0027
+// M1a: GET /api/v1/ai/runs/{id}/events) must push events as they happen;
+// without this they would only see the buffering writer.
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
 // csp is the response Content-Security-Policy. 'wasm-unsafe-eval' is
 // required: the slice-2 browser SQLite persistence (wa-sqlite) compiles
 // its .wasm module, which 'script-src self' alone blocks. No 'unsafe-eval'
