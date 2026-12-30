@@ -1,11 +1,14 @@
 /**
- * useChat — the chat controller hook (M1b, ADR 0027 D6). Owns the
- * panel open state, the conversation load, the send flow (create-then-run
- * with a per-send Idempotency-Key), the run-event EventSource wiring and
- * the cancel. Server-authoritative throughout (DESIGN §5.1 "no offline
- * chat claims"): plain React state + authedFetch + EventSource, no
- * TanStack DB, no outbox — a network failure renders as *unavailable*,
- * never as queued durability.
+ * useChat — the chat controller hook (M1b, ADR 0027 D6; M1c proposals).
+ * Owns the panel open state, the conversation load, the send flow
+ * (create-then-run with a per-send Idempotency-Key), the run-event
+ * EventSource wiring, the cancel, and the conversation's write
+ * proposals (M1c: loaded with the transcript, refreshed after each
+ * terminal run, settled by resolveProposal with a fresh
+ * Idempotency-Key per click). Server-authoritative throughout
+ * (DESIGN §5.1 "no offline chat claims"): plain React state +
+ * authedFetch + EventSource, no TanStack DB, no outbox — a network
+ * failure renders as *unavailable*, never as queued durability.
  *
  * The hook lives in the authenticated shell (App), never inside the
  * panel: closing the panel does not kill an in-flight run's stream, and
@@ -19,8 +22,12 @@ import {
   createConversation,
   listConversations,
   listMessages,
+  listProposals,
+  resolveProposal as apiResolveProposal,
   startRun as apiStartRun,
   type AiMessage,
+  type AiProposal,
+  type AiProposalStop,
 } from './api';
 import {
   applyRunEvent,
@@ -85,6 +92,29 @@ export interface ChatController {
   cancel: () => void;
   /** Re-subscribe after a fatal stream loss (the replay dedupes). */
   retryStream: () => void;
+  /**
+   * The conversation's write proposals (newest first; M1c). Loaded with
+   * the transcript (panel open) and refreshed after each terminal run —
+   * proposal state is a first-class artifact of the conversation, never
+   * a run event (API_CONTRACT §3.7).
+   */
+  proposals: AiProposal[];
+  /** A resolve POST is in flight. */
+  resolving: boolean;
+  resolveError: SendError | null;
+  dismissResolveError: () => void;
+  /**
+   * The last resolve's early stop: the write that stopped the settle
+   * and the honest message it carried (the proposal stayed decidable).
+   * Cleared on the next decision.
+   */
+  proposalStop: AiProposalStop | null;
+  /**
+   * Settle one proposal's decision. The controller generates a FRESH
+   * Idempotency-Key per click: the server replays same-key + same-
+   * payload once, so a lost response never double-settles.
+   */
+  resolveProposal: (proposalId: string, accepted: string[], rejected: string[]) => Promise<void>;
 }
 
 export function useChat(onSessionExpired?: (reason: string) => void): ChatController {
@@ -95,12 +125,22 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
   const [run, setRun] = useState<ChatRunState>(initialChatState);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<SendError | null>(null);
+  // M1c proposals: the conversation's write proposals + the decision's
+  // honest states (server-authoritative; no offline claims).
+  const [proposals, setProposals] = useState<AiProposal[]>([]);
+  const [resolving, setResolving] = useState(false);
+  const [resolveError, setResolveError] = useState<SendError | null>(null);
+  const [proposalStop, setProposalStop] = useState<AiProposalStop | null>(null);
 
   const esRef = useRef<EventSource | null>(null);
   const runIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   // Generation counter: a stale load/refresh never clobbers a newer one.
   const loadGenRef = useRef(0);
+  // Proposal loads carry their OWN generation counter: they refresh
+  // alongside transcript loads but must never clobber (or be clobbered
+  // by) them — two loads, two counters.
+  const proposalGenRef = useRef(0);
   const onSessionExpiredRef = useRef(onSessionExpired);
   useEffect(() => {
     onSessionExpiredRef.current = onSessionExpired;
@@ -133,6 +173,24 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
     }
   }, []);
 
+  /** Re-pull the conversation's write proposals (the server is the only
+   *  authority). A separate generation counter from loadGenRef: proposal
+   *  loads run alongside transcript loads and must never clobber them. */
+  const refreshProposals = useCallback(async () => {
+    const convId = conversationIdRef.current;
+    if (!convId) {
+      setProposals([]);
+      return;
+    }
+    const gen = ++proposalGenRef.current;
+    try {
+      const props = await listProposals(convId);
+      if (gen === proposalGenRef.current) setProposals(props);
+    } catch {
+      /* a failed refresh never clobbers the proposals already on screen */
+    }
+  }, []);
+
   /** Load the most recent conversation + its messages (panel open). */
   const loadHistory = useCallback(async () => {
     const gen = ++loadGenRef.current;
@@ -144,6 +202,7 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
         conversationIdRef.current = null;
         setConversationId(null);
         setMessages([]);
+        setProposals([]);
         setHistoryStatus('ready');
         return;
       }
@@ -154,13 +213,16 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
       if (gen !== loadGenRef.current) return;
       setMessages(msgs);
       setHistoryStatus('ready');
+      // The proposals ride with the transcript: a panel open loads both
+      // (API_CONTRACT §3.7 — the chat loads proposals on panel open).
+      void refreshProposals();
     } catch (e) {
       if (gen === loadGenRef.current) {
         setHistoryStatus('error');
         mapError(e);
       }
     }
-  }, [mapError]);
+  }, [mapError, refreshProposals]);
 
   const openPanel = useCallback(() => {
     setOpened(true);
@@ -197,16 +259,20 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
           closeStream();
           runIdRef.current = null;
           // The terminal event committed (or discarded) the turn: reload
-          // the authoritative transcript (citations, invalidation stamps).
-          // On a committed run the draft bubble yields to the transcript
-          // the moment the reload lands — the same text never renders
-          // twice. A retracted/cancelled run keeps its draft visible
+          // the authoritative transcript (citations, invalidation stamps)
+          // AND the conversation's write proposals — a committed run may
+          // have captured one, a retraction marks the run's proposals
+          // stale (API_CONTRACT §3.7; DESIGN §5.1). On a committed run
+          // the draft bubble yields to the transcript the moment the
+          // reload lands — the same text never renders twice. A
+          // retracted/cancelled run keeps its draft visible
           // (marked/partial): it was never committed to the transcript.
           void refreshMessages().then(() => {
             if (type === 'run.finished') {
               setRun((prev) => (prev.committed ? { ...prev, streamedText: '' } : prev));
             }
           });
+          void refreshProposals();
         }
       };
       for (const type of RUN_EVENT_TYPES) es.addEventListener(type, onEvent(type));
@@ -218,7 +284,7 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
         }
       };
     },
-    [closeStream, refreshMessages],
+    [closeStream, refreshMessages, refreshProposals],
   );
 
   const send = useCallback(
@@ -272,7 +338,42 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
     subscribe(id); // a fresh EventSource: the server replays, the watermark dedupes
   }, [subscribe]);
 
+  /**
+   * Settle one proposal's decision (M1c): a FRESH Idempotency-Key per
+   * click — the server replays same-key + same-payload once, so a lost
+   * response never double-settles. The answer's proposal replaces the
+   * list entry (the server is the authority on what stands); its early
+   * stop — when execution stopped before every change was decided —
+   * rides proposalStop for an honest line (the proposal stays decidable).
+   */
+  const resolveProposalAction = useCallback(
+    async (proposalId: string, accepted: string[], rejected: string[]) => {
+      if (resolving) return;
+      setResolving(true);
+      setResolveError(null);
+      setProposalStop(null);
+      try {
+        const out = await apiResolveProposal(
+          proposalId,
+          accepted,
+          rejected,
+          crypto.randomUUID(),
+        );
+        setProposals((prev) =>
+          prev.map((p) => (p.id === out.proposal.id ? out.proposal : p)),
+        );
+        if (out.stop) setProposalStop(out.stop);
+      } catch (e) {
+        setResolveError(mapError(e));
+      } finally {
+        setResolving(false);
+      }
+    },
+    [resolving, mapError],
+  );
+
   const dismissSendError = useCallback(() => setSendError(null), []);
+  const dismissResolveError = useCallback(() => setResolveError(null), []);
 
   // Unmount (logout / principal switch): the stream goes with it.
   useEffect(() => {
@@ -298,5 +399,11 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
     send,
     cancel,
     retryStream,
+    proposals,
+    resolving,
+    resolveError,
+    dismissResolveError,
+    proposalStop,
+    resolveProposal: resolveProposalAction,
   };
 }

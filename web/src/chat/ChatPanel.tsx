@@ -10,6 +10,10 @@
  *   - the live draft bubble: streamed deltas, visibly marked RETRACTED
  *     when the run retracted (stays visible, never committed);
  *   - tool-call status lines (name + running/done/failed/cancelled);
+ *   - the M1c write-proposal cards under the transcript (the model
+ *     proposed; the card asks — per-row Yes/No + one confirm with a
+ *     fresh Idempotency-Key; honest outcomes, stale labelled with
+ *     actions disabled — API_CONTRACT §3.7);
  *   - the truthful state row (data-testid="chat-state" + data-state,
  *     aria-live="polite") — text states first, never colour alone;
  *   - the composer: Textarea (Enter sends, Shift+Enter newline) + send,
@@ -30,6 +34,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { Sheet } from '../shell/Sheet';
 import { t } from '../copy/en';
 import type { AiMessage } from './api';
+import { ProposalCard } from './ProposalCard';
 import { isRunActive, type ChatErrorKind, type ChatRunState } from './runtime';
 import type { ChatController } from './useChat';
 
@@ -249,6 +254,7 @@ export function ChatPanel({ controller }: { controller: ChatController }) {
   }, [
     controller.opened,
     controller.messages,
+    controller.proposals,
     run.streamedText,
     run.phase,
     run.toolCalls,
@@ -407,6 +413,38 @@ export function ChatPanel({ controller }: { controller: ChatController }) {
                 <MessageBubble key={m.id} msg={m} />
               ))}
             {showDraft && <DraftBubble run={run} />}
+            {/* The conversation's write proposals (M1c): under the
+                transcript, newest first. The controller owns their
+                state (load with the transcript + refresh after each
+                terminal run); the card renders the decision. */}
+            {controller.proposals.map((proposal) => (
+              <ProposalCard
+                key={proposal.id}
+                proposal={proposal}
+                busy={controller.resolving}
+                onResolve={(id, accepted, rejected) =>
+                  void controller.resolveProposal(id, accepted, rejected)
+                }
+              />
+            ))}
+            {controller.resolveError && (
+              <Alert
+                color="yellow"
+                onClose={controller.dismissResolveError}
+                data-testid="chat-proposal-error"
+              >
+                <Text size="sm">{t('chat.proposalFailed')}</Text>
+                {controller.resolveError.message !== '' && (
+                  <Text size="xs" c="dimmed">{controller.resolveError.message}</Text>
+                )}
+              </Alert>
+            )}
+            {controller.proposalStop && (
+              <Text size="xs" c="dimmed" data-testid="chat-proposal-stop">
+                {t('chat.proposalStopped', { tool: controller.proposalStop.tool })} —{' '}
+                {controller.proposalStop.message}
+              </Text>
+            )}
           </Stack>
         </ScrollArea>
       </Stack>

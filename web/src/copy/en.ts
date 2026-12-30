@@ -357,6 +357,20 @@ export const en = {
   'chat.toolDone': 'done',
   'chat.toolFailed': 'failed',
   'chat.toolCancelled': 'cancelled',
+  // --- chat proposals (M1c, ADR 0027 D6; API_CONTRACT §3.7) ---
+  // The model proposed; the card asks. Honest outcomes, stale labelled
+  // (retry starts a new run), no offline claims.
+  'chat.proposalHeadline': 'Waiting for your confirmation',
+  'chat.proposalStale': 'Stale',
+  'chat.proposalStaleHint': 'The run retracted — retry starts a new run.',
+  'chat.proposalAccept': 'Yes',
+  'chat.proposalReject': 'No',
+  'chat.proposalConfirm': 'Confirm',
+  'chat.proposalApplied': 'Applied',
+  'chat.proposalRejected': 'Rejected',
+  'chat.proposalConflict': 'The write stopped — this row changed nothing.',
+  'chat.proposalFailed': 'The decision could not be settled.',
+  'chat.proposalStopped': 'Stopped at {tool}',
 } as const;
 
 export type CopyKey = keyof typeof en;

@@ -180,3 +180,80 @@ export function chatErrorFrom(unknown: unknown): { kind: ChatErrorKind; message:
   }
   return { kind: 'unavailable', message: 'the server could not be reached' };
 }
+
+// --- M1c proposals (openapi.yaml AiProposal*; ADR 0027 D6) ---
+
+/**
+ * One proposed write call. NOTE the camelCase fields: the change rides
+ * the shared ProposedTool shape (the coach's card line — openapi.yaml
+ * AiProposalChange), while the proposal's own fields are snake_case.
+ */
+export interface AiProposalChange {
+  id: string;
+  tool: string;
+  args?: Record<string, unknown>;
+  idempotencyKey?: string;
+  description?: string;
+}
+
+export type AiProposalOutcomeKind = 'pending' | 'applied' | 'conflict' | 'rejected';
+
+export interface AiProposalOutcome {
+  outcome: AiProposalOutcomeKind;
+  /** The write's own honest text when it stopped the resolve — never a
+   *  generic label. */
+  message?: string;
+}
+
+export type AiProposalStatus = 'pending' | 'stale' | 'resolved';
+
+export interface AiProposal {
+  id: string;
+  run_id: string;
+  conversation_id: string;
+  status: AiProposalStatus;
+  changes: AiProposalChange[];
+  /** Keyed by change id. */
+  outcomes: Record<string, AiProposalOutcome>;
+  created_at: string;
+  decided_at?: string | null;
+}
+
+/** The early stop on the resolve path: the write that stopped the
+ *  settle and the honest message it carried. */
+export interface AiProposalStop {
+  tool: string;
+  message: string;
+}
+
+export interface AiResolveProposalResponse {
+  proposal: AiProposal;
+  stop?: AiProposalStop;
+}
+
+/** The conversation's write proposals, newest first (session-only read —
+ *  the chat loads them on panel open and after each terminal run). */
+export async function listProposals(conversationId: string): Promise<AiProposal[]> {
+  const body = await chatJSON<{ proposals: AiProposal[] }>(
+    `${BASE}/conversations/${encodeURIComponent(conversationId)}/proposals`,
+  );
+  return body.proposals;
+}
+
+/**
+ * Settle one proposal's decision: accepted changes execute in order
+ * with their idempotency keys injected, rejected ones settle
+ * terminally. The caller supplies a FRESH Idempotency-Key per decision
+ * (the server replays same-key + same-payload once).
+ */
+export async function resolveProposal(
+  proposalId: string,
+  accepted: string[],
+  rejected: string[],
+  idempotencyKey: string,
+): Promise<AiResolveProposalResponse> {
+  return chatJSON(`${BASE}/proposals/${encodeURIComponent(proposalId)}/resolve`, {
+    method: 'POST',
+    ...jsonBody({ accepted, rejected }, { 'Idempotency-Key': idempotencyKey }),
+  });
+}

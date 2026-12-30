@@ -6,8 +6,11 @@ import {
   createConversation,
   listConversations,
   listMessages,
+  listProposals,
+  resolveProposal,
   startRun,
   ChatApiError,
+  type AiProposal,
   type AiRun,
 } from './api';
 
@@ -138,5 +141,61 @@ describe('chat api client', () => {
     expect(chatErrorFrom(new ChatApiError(503, 'provider_unconfigured', 'nope')).kind).toBe(
       'provider_unconfigured',
     );
+  });
+
+  it('listProposals unwraps the { proposals } envelope (snake_case wire fields)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            proposals: [
+              {
+                id: 'prop-1',
+                run_id: 'run-1',
+                conversation_id: 'conv-1',
+                status: 'pending',
+                changes: [{ id: 'ch-1', tool: 'create_plan', idempotencyKey: 'fp-1' }],
+                outcomes: {},
+                created_at: 'x',
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    const props = await listProposals('conv-1');
+    expect(props[0].id).toBe('prop-1');
+    expect(props[0].status).toBe('pending');
+    // The change's fields are camelCase (the shared ProposedTool shape).
+    expect(props[0].changes[0].idempotencyKey).toBe('fp-1');
+  });
+
+  it('resolveProposal carries the Idempotency-Key header and both decision lists', async () => {
+    setCsrfToken('csrf-1');
+    const prop: AiProposal = {
+      id: 'prop-1',
+      run_id: 'run-1',
+      conversation_id: 'conv-1',
+      status: 'resolved',
+      changes: [{ id: 'ch-1', tool: 'create_plan' }],
+      outcomes: { 'ch-1': { outcome: 'applied' } },
+      created_at: 'x',
+      decided_at: 'y',
+    };
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ proposal: prop }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const out = await resolveProposal('prop-1', ['ch-1'], [], 'key-xyz');
+    expect(out.proposal.status).toBe('resolved');
+    const { path, init } = lastCall(fetchMock);
+    expect(path).toBe('/api/v1/ai/proposals/prop-1/resolve');
+    expect(init.method).toBe('POST');
+    const headers = new Headers(init.headers);
+    expect(headers.get('Idempotency-Key')).toBe('key-xyz');
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-1');
+    expect(JSON.parse(init.body as string)).toEqual({ accepted: ['ch-1'], rejected: [] });
   });
 });
