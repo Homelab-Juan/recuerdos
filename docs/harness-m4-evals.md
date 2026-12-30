@@ -143,6 +143,32 @@ classes:
   semantics moved); it stays flagged to watch for the next catalog-
   touching change or the owner's fixture decision.
 
+## M7 reading — the 3-N2 watch-flag sample (2026-12-30)
+
+- **Trigger:** the M7 milestone contract asked for ONE isolated live
+  re-sample of the flagged fixture before M7 exits Milestone 15. M7
+  changes NO core-catalog tool (the review plane rides the existing run
+  queue; the catalog stands at 26 tools), so this is the contract's
+  sample — not a catalog-triggered gate re-run.
+- **Sample (isolated, M7 configuration): PASS** — `label=verified
+  cited=3 semantic=verified`, status=completed, 10.3 s; same model pin,
+  quantization, shim and tunings as runs 2–4 (live tune 120 s / 10
+  rounds, verifier budget 2048). The category-summary FAIL lines on an
+  isolated run are the filter artifact (only the sampled fixture ran),
+  exactly as in runs 3–4's re-samples.
+- **Tally after this sample:** 3-N2 has now been sampled five times
+  under the M5/M7 configuration — full-run FAIL (`cited` /
+  `semantic=unsupported`), isolated FAIL (`ungrounded`, 3.0 s), and
+  isolated PASS ×3 (cited=4 / cited=2 / cited=3; 9.0 s / 7.3 s /
+  10.3 s). Overall 3/5 samples pass; isolated-only 3/4. Both failure
+  modes remain the free-citation-drift class (run 1's F1); every pass
+  is a clean verified — the label discipline never lied.
+- **Reading:** the sample neither lowers nor raises the floor and does
+  not erase the variance — 3-N2 stays flagged to watch (the only
+  fixture that failed more than once under the M5 configuration). A
+  fixture or check change remains an owner decision; this record does
+  not make one.
+
 ## Thresholds — approved (owner 2026-12-30)
 
 Per-category minimum pass rate for the live acceptance gate
