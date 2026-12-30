@@ -44,10 +44,10 @@ const (
 	// HarnessDomainMCP is the M6 MCP client plane (ADR 0027 D4): its
 	// tools come from the owner's allowlist (migration 00026, runtime
 	// config) and execute through the MCPPlane over Streamable HTTP.
-	// They NEVER ride harnessCatalog(): the CORE catalog stays 26 (the
-	// drift + count tests pin it) — MCP tools join a run's tool set
-	// PER-RUN, namespaced mcp__<server>__<tool> (the recorded reading:
-	// "26 core + allowlisted MCP tools").
+	// They NEVER ride harnessCatalog(): the CORE catalog is pinned by
+	// the drift + count tests (27 since publish_plan joined as a
+	// proposal-gated write — ADR 0021 D3's addendum; the recorded
+	// reading: "N core + allowlisted MCP tools").
 	HarnessDomainMCP = "mcp"
 )
 
@@ -76,8 +76,9 @@ func schemaJSON(properties, required string) json.RawMessage {
 
 // harnessCatalog returns the full catalog: the 16 read-only training and
 // health tools, the memory plane's read tool (ADR 0028 M3), the evidence
-// plane's two read tools (ADR 0029 D5 M4), plus the 6 proposal-gated
-// writes (5 training M1c + capture_memory), in registry order. A
+// plane's two read tools (ADR 0029 D5 M4), plus the 7 proposal-gated
+// writes (6 training M1c — publish_plan joins per ADR 0021 D3's
+// addendum — plus capture_memory), in registry order. A
 // write-tool call inside a run is never executed — it becomes a change
 // on the run's proposal (isHarnessWrite gates the capture); the drift
 // test pins the catalog against both registry allowlists (Tools +
@@ -164,6 +165,16 @@ func harnessCatalog() []HarnessTool {
 			ArgsSchema: schemaJSON(
 				`"plan_id":{"type":"string"},"date":{`+dateStr+`}`,
 				`"plan_id","date"`)},
+		// publish_plan is the sixth proposal-gated training write (ADR
+		// 0021 D3's addendum amends "Publishing is not exposed as an AI
+		// tool"): the remote create rides the resolve path — the
+		// person's card confirmation IS the explicit authorization.
+		// Create-only: remote template edit/delete stays deferred.
+		{Name: "publish_plan", Domain: HarnessDomainTraining,
+			Description: "Publish a future plan as a Speediance custom training template, guarded by the plan's expected revision; create-only — remote template edit/delete stays deferred pending provider checks. Proposal-gated: only the person's confirmation on the proposal card executes it.",
+			ArgsSchema: schemaJSON(
+				`"plan_id":{"type":"string"},"revision":{"type":"integer","minimum":1},"date":{`+dateStr+`}`,
+				`"plan_id","revision"`)},
 		// --- health (health.ToolRegistry's positive allowlist) ---
 		{Name: "list_health_measurements", Domain: HarnessDomainHealth,
 			Description: "List the owner's recent Health measurement events as bounded summaries with per-value class and presence status.",
@@ -243,10 +254,12 @@ func harnessCatalog() []HarnessTool {
 }
 
 // harnessTrainingWrites is the M1c proposal-gated training write set
-// (ADR 0027 M1c; ADR 0026 S5b): the five training writes the training
-// registry's WriteTools allowlist pins (the drift test compares them).
+// (ADR 0027 M1c; ADR 0026 S5b; ADR 0021 D3's addendum adds
+// publish_plan): the six training writes the training registry's
+// WriteTools allowlist pins (the drift test compares them).
 var harnessTrainingWrites = []string{
 	"create_plan", "update_plan", "replace_exercise", "set_preference", "annotate_session",
+	"publish_plan",
 }
 
 // harnessMemoryWrites is the memory plane's proposal-gated write set

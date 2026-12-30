@@ -4,8 +4,10 @@
 // (the resumption distinction at the run level — MCP streams have no
 // replayable history, so nothing is replayed between runs).
 //
-// The CORE catalog stays 26 throughout: the merge happens in the run
-// loop, never in harnessCatalog() (the drift + count tests pin that).
+// The CORE catalog stays at its pinned count throughout (27 since
+// publish_plan joined — ADR 0021 D3's addendum): the merge happens in
+// the run loop, never in harnessCatalog() (the drift + count tests pin
+// that).
 package ai
 
 import (

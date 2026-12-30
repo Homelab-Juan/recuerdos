@@ -500,8 +500,11 @@ source/deployment status record, **not** a claim of live compatibility:
 - **Plans and publishing:** Recuerdos owns editable local plan revisions.
   A separate publisher previews a create-only future template. The PWA
   requires the exact preview to match the selected schedule date and an
-  explicit confirmation. No AI tool can publish; no remote template update,
-  delete, or machine control is supported. A possibly completed remote write
+  explicit confirmation. Publishing reached the AI layer only through the
+  proposal-gated `publish_plan` write (ADR 0021 D3's addendum: the M1c
+  harness proposal gate captured it; the person's card confirmation is
+  the explicit authorization); no remote template update, delete, or
+  machine control is supported. A possibly completed remote write
   is parked and cannot be blindly retried or locally deleted; manual
   verification is required.
 - **Validation boundary:** the owner-authorized Recuerdos test deployment is

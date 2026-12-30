@@ -84,11 +84,13 @@ var harnessWriteVerbs = map[string]string{
 	"replace_exercise": "Replace an exercise",
 	"set_preference":   "Set a preference",
 	"annotate_session": "Annotate a session",
+	"publish_plan":     "Publish a plan",
 	"capture_memory":   "Capture a memory",
 }
 
 // ProposedTool is one planned write call (the ask path's openGym writes
-// and the harness's five proposal-gated training writes, ADR 0027 M1c):
+// and the harness's six proposal-gated training writes, ADR 0027 M1c —
+// publish_plan joins per ADR 0021 D3's addendum):
 // what the proposal card asks the person to confirm, and what the
 // resolve executes on their yes. Args are the canonicalised tool
 // arguments (sorted keys, number fidelity — the fingerprint basis);

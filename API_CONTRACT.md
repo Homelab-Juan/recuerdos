@@ -176,7 +176,7 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `GET /api/v1/training/status`, `POST /api/v1/training/connect|reconnect`, `DELETE /api/v1/training/connection`, `POST /api/v1/training/sync` | M13 (ADR 0021): authenticated owner-scoped Speediance cloud account link; connect/reconnect explicitly provisions a token, while sync is read-only and never logs in or writes remotely. Region/device type are pinned per connection. Sync uses inclusive monthly raw-history windows and covers only completely fetched/committed windows; credentials are not returned. Real-account/GM2 session-slot behavior remains unverified and is a production-use gate |
 | `GET /api/v1/training/library`, `GET /api/v1/training/workouts?limit=`, `GET /api/v1/training/workouts/{id}`, `POST /api/v1/training/workouts/{id}/annotations` | M13: owner-private normalized workout summaries/details and owner-authored annotations; hidden detail IDs return generic `404`. Internal provider archives are not serialized; no completed session is mutable. Units/timezone are honestly labelled as unverified/UTC where applicable |
 | `GET|POST /api/v1/training/plans`, `PUT|DELETE /api/v1/training/plans/{id}`, `GET /api/v1/training/plans/{id}/versions` | M13: owner-private Recuerdos plans with immutable revisions and optimistic revision checks; mutations are online-only. An unresolved remote publication outcome blocks another publish and local plan deletion |
-| `POST /api/v1/training/plans/{id}/preview`, `POST /api/v1/training/plans/{id}/publish` | ADR 0021: separate publisher previews an exact create-only future-template payload. PWA must refresh the preview after a schedule-date change and obtain explicit confirmation; server requires CSRF and authorization. No remote template update/delete, machine control, or AI publish tool. Reservation failure is `502 reservation_failed` with the created template code; uncertain outcomes are `409 publish_outcome_unknown` and must not be blindly retried |
+| `POST /api/v1/training/plans/{id}/preview`, `POST /api/v1/training/plans/{id}/publish` | ADR 0021: separate publisher previews an exact create-only future-template payload. PWA must refresh the preview after a schedule-date change and obtain explicit confirmation; server requires CSRF and authorization. No remote template update/delete or machine control; the AI layer reaches publishing only through the proposal-gated `publish_plan` write (ADR 0021 D3's addendum — the person's card confirmation is the explicit authorization). Reservation failure is `502 reservation_failed` with the created template code; uncertain outcomes are `409 publish_outcome_unknown` and must not be blindly retried |
 | `GET|POST /api/v1/training/preferences` | M13: owner-scoped structured exercise/equipment preferences; online-only writes |
 | `GET\|POST /api/v1/ai/conversations`, `GET /api/v1/ai/conversations/{id}`, `GET .../{id}/messages`, `POST .../{id}/runs`, `GET /api/v1/ai/runs/{id}`, `POST /api/v1/ai/runs/{id}/cancel`, `GET /api/v1/ai/runs/{id}/events` | M1a (ADR 0027): owner-private conversations + idempotent harness runs + the resumable run-event SSE. Session+CSRF on mutations; run start requires `Idempotency-Key` (`400`/`409 idempotency_key_reuse`); `409 conversation_busy` while a run is active; hidden≡missing `404`; `503 provider_unconfigured` when no provider (the AI-disabled app keeps working). Events stream `id: <runID>:<seq>` frames with `Last-Event-ID` replay/dedup; orphaned runs are marked `interrupted` at startup |
 | `GET /api/v1/ai/conversations/{id}/proposals`, `POST /api/v1/ai/proposals/{id}/resolve` | M1c (ADR 0027; the ADR 0026 S5b seam reused through the harness): a run's write-tool calls are captured into ONE proposal with N changes instead of executing in-run — models never mutate directly. Session-only read (newest first; `limit` clamps 1..200); the decision requires Origin+CSRF+`Idempotency-Key`: accepted changes execute in order with their idempotency keys injected, rejected ones settle terminally; replay-safe (`409 idempotency_key_reuse`), stale revisions ride the write's own honest text as `conflict` outcomes, retracted runs mark pending proposals `stale` (`409 proposal_stale`), all-decided resolves (`409 proposal_resolved` afterwards). Payload-free audit `ai.proposal.resolve` |
@@ -542,12 +542,13 @@ origin/confidence).
     2026-12-30, ADR 0027 D6; M2 adds `find_similar_exercises` — the
     embedded library's deterministic similarity tool, the owner's logged
     history marking the candidates), PLUS — since M1c — the five
-    proposal-gated training writes, PLUS — since M3 — the memory
+    proposal-gated training writes (six since `publish_plan` joined per
+    ADR 0021 D3's addendum), PLUS — since M3 — the memory
     plane's two tools (`memory.search` read + `capture_memory`
     proposal-gated write), PLUS — since M4 — the evidence plane's two
     tools (`evidence.search`/`evidence.get` reads), PLUS — since M5 —
-    the transcript corpus's `conversation.search` read: 26 tools
-    (20 reads + 6 writes),
+    the transcript corpus's `conversation.search` read: 27 tools
+    (20 reads + 7 writes),
     drift-pinned against both registries' allowlists AND the harness's
     own memory/evidence/conversation allowlists (`capture_memory` must
     never leak into the training registry): a write call inside a run is
@@ -668,8 +669,9 @@ origin/confidence).
     change recorded: substring match → token-OR + ranking.
   - Migration `00025` adds `ai_message_fts` + `ai_evidence_fts`
     (backfilled at migration time; synced at the write paths — no
-    triggers). The catalog stands at 26 tools (20 reads + 6 writes);
-    no HTTP search route is registered (nothing pins one).
+    triggers). The catalog stands at 27 tools (20 reads + 7 writes —
+    `publish_plan` joined as a proposal-gated write per ADR 0021 D3's
+    addendum); no HTTP search route is registered (nothing pins one).
 - **Skills/MCP administration (ADR 0027 D4/D5; skills M4 *Implemented*,
   MCP M6 *Implemented* 2026-12-30, owner-only):**
   - `GET /ai/skills` — *Implemented (M4):* the authenticated list of

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -452,6 +453,141 @@ func TestUnknownPublishOutcomeBlocksDuplicateRemoteWrite(t *testing.T) {
 	}
 	if len(w.commands) != before {
 		t.Errorf("blocked publish invoked remote binary: calls %d→%d", before, len(w.commands))
+	}
+}
+
+// TestPublishPlanToolBoundary pins publish_plan — the sixth
+// proposal-gated training write (ADR 0021 D3's addendum: the harness-era
+// proposal gate amends "Publishing is not exposed as an AI tool") — at
+// the tool boundary: it rides the WriteTools allowlist and never the
+// read-only one, it executes the same M13 Publish path the HTTP publish
+// handler uses (the attempt persists before the remote call; the
+// unknown outcome blocks the retry's remote create), and its failure
+// modes are the registry's honest sentinels: an unknown plan is
+// ErrNotFound (hidden≡missing — including for the second principal), a
+// stale revision is ErrConflict (the write's own text rides the resolve
+// outcome), and missing args are ErrValidation. None of them is a
+// silent create.
+func TestPublishPlanToolBoundary(t *testing.T) {
+	w := newTestWorld(t)
+	ctx := context.Background()
+	if _, err := w.service.Connect(ctx, w.owner, "owner@example.test", "ephemeral-password", "Global", 1); err != nil {
+		t.Fatal(err)
+	}
+	pl, err := w.service.CreatePlan(ctx, w.owner, Plan{
+		Name: "Pull", Exercises: []PlanExercise{{ID: "434", Title: "Row", Sets: []PlanSet{{Reps: 10, Weight: 20}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := &ToolRegistry{Service: w.service}
+
+	// The allowlist split: publish_plan is a proposal-gated write,
+	// never a read the ask path or the harness catalog executes in-run.
+	writes := map[string]bool{}
+	for _, tool := range registry.WriteTools(w.owner) {
+		writes[tool.Name] = true
+	}
+	if !writes["publish_plan"] {
+		t.Fatalf("WriteTools = %v, want publish_plan among the proposal-gated writes", writes)
+	}
+	if len(writes) != 6 {
+		t.Fatalf("WriteTools = %d writes, want 6", len(writes))
+	}
+	for _, tool := range registry.Tools(w.owner) {
+		if tool.Name == "publish_plan" {
+			t.Fatal("publish_plan leaked into the read-only allowlist")
+		}
+	}
+
+	publishArgs := func(planID string, rev int) json.RawMessage {
+		return json.RawMessage(`{"plan_id":"` + planID + `","revision":` + strconv.Itoa(rev) + `}`)
+	}
+
+	// Valid args execute the M13 publish path: exactly one remote
+	// create through the fake publisher, the result rides the
+	// {data, completeness} envelope, and the plan's published state
+	// lands — the same rules the HTTP handler gets.
+	commandsBefore := len(w.commands)
+	out, err := registry.Execute(ctx, w.owner, "publish_plan", publishArgs(pl.ID, pl.Revision))
+	if err != nil {
+		t.Fatalf("publish_plan: %v", err)
+	}
+	env, ok := out.(map[string]any)
+	if !ok {
+		t.Fatalf("envelope = %T, want the {data, completeness} map", out)
+	}
+	if _, has := env["completeness"]; !has {
+		t.Errorf("envelope = %+v, want completeness metadata", env)
+	}
+	res, ok := env["data"].(PublishResult)
+	if !ok {
+		t.Fatalf("data = %T, want PublishResult", env["data"])
+	}
+	if res.TemplateCode != "template-123" || res.Revision != pl.Revision {
+		t.Fatalf("publish result = %+v, want the fake publisher's template", res)
+	}
+	if len(w.commands) != commandsBefore+1 {
+		t.Errorf("publish binary calls %d→%d, want exactly one remote create", commandsBefore, len(w.commands))
+	}
+	stored, err := w.service.GetPlan(ctx, w.owner, pl.ID)
+	if err != nil || stored.PublishedRevision == nil || *stored.PublishedRevision != pl.Revision {
+		t.Fatalf("published state = %+v (%v), want revision %d published", stored, err, pl.Revision)
+	}
+
+	// Unknown plan / stale revision / missing args: the honest,
+	// non-retriable sentinels — never a silent create.
+	if _, err := registry.Execute(ctx, w.owner, "publish_plan", publishArgs("no-such-plan", 1)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown plan err = %v, want ErrNotFound", err)
+	}
+	moved, err := w.service.UpdatePlan(ctx, w.owner, pl.ID, Plan{
+		Name: "Pull v2", Exercises: pl.Exercises,
+	}, pl.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Execute(ctx, w.owner, "publish_plan", publishArgs(pl.ID, pl.Revision)); !errors.Is(err, ErrConflict) {
+		t.Errorf("stale revision err = %v, want ErrConflict", err)
+	}
+	if _, err := registry.Execute(ctx, w.owner, "publish_plan", publishArgs(pl.ID, moved.Revision)); err != nil {
+		t.Fatalf("fresh revision publish: %v", err)
+	}
+	if _, err := registry.Execute(ctx, w.owner, "publish_plan", json.RawMessage(`{}`)); !errors.Is(err, ErrValidation) {
+		t.Errorf("missing args err = %v, want ErrValidation", err)
+	}
+	if _, err := registry.Execute(ctx, w.owner, "publish_plan", publishArgs(pl.ID, 0)); !errors.Is(err, ErrValidation) {
+		t.Errorf("zero revision err = %v, want ErrValidation", err)
+	}
+
+	// Owner-scoped two-principal: the other household member's publish
+	// of the owner's plan is hidden ≡ missing (the plan never surfaces
+	// to another principal's scope).
+	other := Principal{UserID: w.otherID, HouseholdID: w.household}
+	if _, err := registry.Execute(ctx, other, "publish_plan", publishArgs(pl.ID, moved.Revision)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("other principal err = %v, want ErrNotFound", err)
+	}
+
+	// M13's unknown-outcome rule rides the tool too: a possibly
+	// completed remote create parks the plan — the tool reports the
+	// honest error and the retry never re-invokes the binary.
+	plan2, err := w.service.CreatePlan(ctx, w.owner, Plan{
+		Name: "Push", Exercises: []PlanExercise{{ID: "434", Title: "Row", Sets: []PlanSet{{Reps: 5}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.mu.Lock()
+	w.mode = "publish-unknown"
+	w.mu.Unlock()
+	before := len(w.commands)
+	if _, err := registry.Execute(ctx, w.owner, "publish_plan", publishArgs(plan2.ID, plan2.Revision)); !errors.Is(err, ErrPublishUnknown) {
+		t.Fatalf("unknown-outcome publish err = %v, want ErrPublishUnknown", err)
+	}
+	if _, err := registry.Execute(ctx, w.owner, "publish_plan", publishArgs(plan2.ID, plan2.Revision)); !errors.Is(err, ErrPublishUnknown) {
+		t.Errorf("retry err = %v, want ErrPublishUnknown", err)
+	}
+	if len(w.commands) != before+1 {
+		t.Errorf("binary calls %d→%d, want the unknown outcome to block the retry's remote create", before, len(w.commands))
 	}
 }
 

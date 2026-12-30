@@ -456,7 +456,7 @@ func TestReviewAuditPayloadFree(t *testing.T) {
 }
 
 func TestReviewToolNotInCatalog(t *testing.T) {
-	// The review plane adds NO catalog tool (the 26-tool drift test
+	// The review plane adds NO catalog tool (the 27-tool drift test
 	// stays green): review output is data, and the review worker is a
 	// provider path, not a tool. Segment matching — "preview_plan_
 	// publish" carries "review" inside "preview" and is not one.
@@ -467,8 +467,8 @@ func TestReviewToolNotInCatalog(t *testing.T) {
 			}
 		}
 	}
-	if len(harnessCatalog()) != 26 {
-		t.Errorf("catalog = %d tools, want 26 (M7 adds none)", len(harnessCatalog()))
+	if len(harnessCatalog()) != 27 {
+		t.Errorf("catalog = %d tools, want 27 (M7 adds none)", len(harnessCatalog()))
 	}
 }
 

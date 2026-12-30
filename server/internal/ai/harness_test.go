@@ -1661,8 +1661,9 @@ func TestHarnessCatalogDrift(t *testing.T) {
 
 	// M6 (ADR 0027 D4): MCP tools NEVER ride harnessCatalog() — they
 	// join a run's tool set per-run from the owner's allowlist (the
-	// reading: "26 core + allowlisted MCP tools"; the count test pins
-	// the core at 26). An MCP domain inside the catalog function would
+	// reading: "27 core + allowlisted MCP tools" (publish_plan joined
+	// the core as a proposal-gated write — ADR 0021 D3's addendum);
+	// the count test pins it). An MCP domain inside the catalog function would
 	// mean the merge moved into the code — say so loudly.
 	for _, tool := range catalog {
 		if tool.Domain == HarnessDomainMCP {
@@ -1800,7 +1801,7 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		}
 	}
 	// The registry's write allowlist and the harness's TRAINING write
-	// gate are the same five names (neither side drifts). capture_memory
+	// gate are the same six names (neither side drifts). capture_memory
 	// is harness-native (the memory allowlist check above pinned it) —
 	// the training registry does not and must not expose it.
 	registryWrites := map[string]bool{}
@@ -1821,10 +1822,11 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		}
 	}
 
-	// The exact expected set, pinned: 20 reads + 6 proposal-gated writes
+	// The exact expected set, pinned: 20 reads + 7 proposal-gated writes
 	// (the M3 memory plane's memory.search read + capture_memory write;
 	// the M4 evidence plane's evidence.search/evidence.get reads; the
-	// M5 transcript corpus's conversation.search read).
+	// M5 transcript corpus's conversation.search read; publish_plan
+	// joined the training writes per ADR 0021 D3's addendum).
 	got := make([]string, 0, len(byName))
 	for name := range byName {
 		got = append(got, name)
@@ -1838,8 +1840,8 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		"get_workout", "health_period_summary", "health_trend", "list_exercises",
 		"list_health_measurements", "list_plan_versions", "list_plans",
 		"list_preferences", "list_workouts", "memory.search",
-		"preview_plan_publish", "replace_exercise", "set_preference",
-		"update_plan", "weekly_summary",
+		"preview_plan_publish", "publish_plan", "replace_exercise",
+		"set_preference", "update_plan", "weekly_summary",
 	}
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {

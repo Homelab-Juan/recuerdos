@@ -214,7 +214,19 @@ The model receives three kinds of input, all built server-side:
    from the server-resolved principal and applies the same owner SQL checks
    as the API. It intentionally does not expose plan create/update,
    annotations, preference writes, or remote publication to a model; those
-   remain explicit user/API flows. The planned catalogue-gated
+   remain explicit user/API flows. **Addendum (2026-12-30, harness era):**
+   the M1c proposal gate (ADR 0027; the ADR 0026 S5b seam) superseded that
+   exclusivity for the harness catalog — the five training writes
+   (`create_plan`, `update_plan`, `replace_exercise`, `set_preference`,
+   `annotate_session`) joined it proposal-gated, and `publish_plan`
+   (ADR 0021 D3's addendum) is the sixth: a proposal-gated write that
+   publishes a future plan as a Speediance custom training template
+   (create-only; remote template edit/delete stays deferred pending
+   provider checks; the revision guard refuses a plan that moved since the
+   preview). A write call inside a run is captured into the run's proposal;
+   only the person's card confirmation executes it. The harness catalog
+   stands at 27 tools (20 reads + 7 writes), drift-pinned against both
+   allowlists. The planned catalogue-gated
    `muscle_distribution`, feedback consent scopes, model citations, and
    complete AI orchestration are not implemented. **Completeness metadata is
    returned on current tool results:** last-sync snapshot, covered windows,
@@ -337,9 +349,10 @@ normal offline-mutation path — models never mutate directly.
   (rendered as data — text blocks carry text, every other block type
   rides as its own JSON; annotations never ride the provider wire).
   Pagination and result TTLs are honored. The allowlisted servers join
-  a run's tool set PER-RUN (the CORE catalog stays 26 — the reading:
-  "26 core + allowlisted MCP tools"); a failed server degrades
-  honestly (no tools from it; the run continues). The operator
+  a run's tool set PER-RUN (the CORE catalog stays independent of it —
+  27 core + allowlisted MCP tools; `publish_plan` joined the core as a
+  proposal-gated write per ADR 0021 D3's addendum); a failed server
+  degrades honestly (no tools from it; the run continues). The operator
   allowlist IS the trust/consent decision for M6 (recorded with the
   owner's decision).
 - **SSE resumption is distinct from MCP.** App chat/run SSE is a separate
@@ -372,7 +385,9 @@ normal offline-mutation path — models never mutate directly.
   Persistence is the owner-scoped review plane (migration `00027`):
   hidden ≡ missing, a failed review is a record, records carry
   model/version; the audit is payload-free (`ai.review.*`). The core
-  catalog stays 26; no new dependency or external connection.
+  catalog is unchanged by M7 (`publish_plan`'s proposal-gated join is
+  ADR 0021 D3's addendum, not an M7 addition); no new dependency or
+  external connection.
 - **Retrieval and capacity.** FTS5 is the initial retrieval index —
   implemented over all three corpora (memory `ai_memory_fts` M3;
   conversation + evidence `ai_message_fts`/`ai_evidence_fts` M5,

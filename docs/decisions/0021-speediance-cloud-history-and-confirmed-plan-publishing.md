@@ -85,6 +85,19 @@ previously left the transport Proposed and excluded the CLI `push` capability.
   duplicate retry. Existing-template update/delete and automated recovery
   are deferred.
 
+  **Addendum (2026-12-30, harness era).** The M1c proposal gate
+  (ADR 0026 S5b; ADR 0027) amends the "Publishing is not exposed as an AI
+  tool" bullet above: `publish_plan` is now a proposal-gated write in the
+  typed training registry. A write call inside a run is captured into the
+  run's proposal — never executed in-run — and the person's confirmation
+  on the proposal card is the explicit authorization D3 demands; the tool
+  carries it into `Publish` as the authorized path. The M13 create-only
+  rules are unchanged: the attempt persists before the remote call, a
+  known auth rejection retries only after reconnect, an unknown outcome
+  blocks another remote create and local deletion, and there is no
+  automated duplicate retry. Remote template update/delete remains
+  deferred until the provider checks say otherwise.
+
 ### D4. Validation gate and owner-authorized self-test exception
 
 This implementation does not prove that `App_type: SOFTWARE` authentication

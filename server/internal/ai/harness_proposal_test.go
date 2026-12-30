@@ -409,6 +409,107 @@ func TestHarnessProposalStaleConflict(t *testing.T) {
 	}
 }
 
+// ---------- publish_plan: the sixth proposal-gated write ----------
+
+// TestHarnessProposalPublishPlan: publish_plan (ADR 0021 D3's
+// addendum — the harness-era proposal gate amends "Publishing is not
+// exposed as an AI tool") is captured like every M1c write: the call
+// inside a run becomes a proposal change carrying the card's own verb
+// line and the canonicalised args (plan_id/revision — what the card's
+// args summary reads to show WHICH plan at WHICH revision — plus the
+// schedule date), nothing executes in-run, and the person's decision
+// executes the publish through the registry with the idempotency key
+// injected under the run's principal.
+func TestHarnessProposalPublishPlan(t *testing.T) {
+	w := newHarnessWorld(t)
+	stub := &proposalWriteStub{}
+	fake := &fakeToolLoop{rounds: []fakeRound{
+		{toolCalls: []ToolLoopToolCall{{
+			ID: "call_pub", Type: "function",
+			Function: ToolLoopFunctionCall{Name: "publish_plan", Arguments: `{"plan_id":"p-1","revision":2,"date":"2027-01-05"}`},
+		}}, finish: "tool_calls"},
+		{content: "Proposed the publish — confirm the card.", finish: "stop"},
+	}}
+	rt := newHarnessRuntime(t, w, fake, stub, nil, nil)
+	ctx := context.Background()
+	conv, err := rt.CreateConversation(ctx, w.alice, "Publish")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := rt.StartRun(ctx, w.alice, StartRunInput{
+		ConversationID: conv.ID, Content: "publish my plan", IdempotencyKey: "k-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Wait()
+
+	// The run completed normally — a captured publish never fails the run.
+	got, err := rt.GetRun(ctx, w.alice, run.ID)
+	if err != nil || got.Status != RunStatusCompleted {
+		t.Fatalf("run = %+v (%v), want completed", got, err)
+	}
+	if calls := stub.callList(); len(calls) != 0 {
+		t.Fatalf("in-run registry calls = %+v, want none (publish is a proposal)", calls)
+	}
+
+	props, err := rt.ListProposals(ctx, w.alice, conv.ID, 10)
+	if err != nil || len(props) != 1 || len(props[0].Changes) != 1 {
+		t.Fatalf("proposals = %+v (%v), want one proposal with one change", props, err)
+	}
+	prop := props[0]
+	ch := prop.Changes[0]
+	if ch.Tool != "publish_plan" || prop.Status != ProposalStatusPending {
+		t.Fatalf("change = %+v, want a pending publish_plan change", ch)
+	}
+	// The card's mechanism: the verb line is the harness write verb and
+	// the canonicalised args carry the plan/revision/date triple — the
+	// preview payload itself rode the transcript (the model's earlier
+	// preview_plan_publish result), never the card.
+	if ch.Description != "Publish a plan" {
+		t.Errorf("card line = %q, want the publish verb", ch.Description)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(ch.Args, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["plan_id"] != "p-1" || m["revision"] != float64(2) || m["date"] != "2027-01-05" {
+		t.Errorf("change args = %s, want the plan/revision/date triple", ch.Args)
+	}
+	if ch.IdempotencyKey == "" {
+		t.Error("change missing its idempotency key")
+	}
+
+	// The decision executes the publish through the registry under the
+	// run's principal, with the idempotency key injected.
+	res, err := rt.ResolveProposal(ctx, w.alice, ResolveProposalInput{
+		ProposalID:     prop.ID,
+		Accepted:       []string{ch.ID},
+		IdempotencyKey: "decide-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := res.Proposal.Outcomes[ch.ID]; o.Outcome != ProposalOutcomeApplied {
+		t.Fatalf("outcome = %+v, want applied", o)
+	}
+	execCalls := stub.callList()
+	if len(execCalls) != 1 || execCalls[0].Tool != "publish_plan" {
+		t.Fatalf("resolve executed %+v, want publish_plan", execCalls)
+	}
+	if execCalls[0].UserID != w.alice.UserID {
+		t.Errorf("resolve executed under %q, want the principal", execCalls[0].UserID)
+	}
+	if !strings.Contains(string(execCalls[0].Args), "idempotency_key") {
+		t.Errorf("resolve args %s missing the injected idempotency_key", execCalls[0].Args)
+	}
+	for _, key := range []string{`"plan_id":"p-1"`, `"revision":2`, `"date":"2027-01-05"`} {
+		if !strings.Contains(string(execCalls[0].Args), key) {
+			t.Errorf("resolve args %s missing %s", execCalls[0].Args, key)
+		}
+	}
+}
+
 // ---------- retraction marks the proposal stale ----------
 
 // TestHarnessProposalRetractionStale: a run that captured a write and

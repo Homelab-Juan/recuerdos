@@ -910,7 +910,8 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 	descriptors := harnessDescriptors()
 
 	// M6 (ADR 0027 D4): the owner's allowlist joins THIS run's tool
-	// set. The core catalog stays 26 (the drift + count tests pin it);
+	// set. The core catalog is pinned by the drift + count tests (27
+	// since publish_plan joined — ADR 0021 D3's addendum);
 	// MCP tools ride per-run, namespaced mcp__<server>__<tool>, with
 	// the server's own description/schema as UNTRUSTED hints (D4/D5 —
 	// the descriptor's description is the model's hint channel, the
@@ -1055,7 +1056,8 @@ func (r *Runtime) providerRound(ctx context.Context, p training.Principal, run A
 // executeOneToolCall validates one model-requested call against the
 // catalog (name + args schema — the shim validates neither, M0),
 // executes it through the domain registry with the derived principal —
-// or, for the five proposal-gated writes (M1c), captures it into the
+// or, for the six proposal-gated writes (M1c; ADR 0021 D3's addendum
+// adds publish_plan), captures it into the
 // run's proposal instead — persists the records and returns the tool
 // message to feed back plus any citation. Validation/execution errors
 // ride back as tool results (the model may correct within the round

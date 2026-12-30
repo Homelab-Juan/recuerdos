@@ -28,9 +28,10 @@ func (r *ToolRegistry) Execute(ctx context.Context, p Principal, name string, ar
 	if p.UserID == "" || p.HouseholdID == "" {
 		return nil, ErrUnauthenticated
 	}
-	// The whole catalog — reads AND the five proposal-gated writes
-	// (ADR 0027 M1c): the proposal's resolve path is the writes' door
-	// inside a harness run; the ask path's router never plans them.
+	// The whole catalog — reads AND the six proposal-gated writes
+	// (ADR 0027 M1c; ADR 0021 D3's addendum): the proposal's resolve
+	// path is the writes' door inside a harness run; the ask path's
+	// router never plans them.
 	for _, tool := range r.allTools(p) {
 		if tool.Name == name {
 			b := args
@@ -74,8 +75,9 @@ func withMeta(data any, meta map[string]any) any {
 }
 
 // allTools builds the full training tool catalog bound to the resolved
-// principal: the ten reads and the five proposal-gated writes (ADR 0027
-// M1c). Tools/WriteTools partition it; Execute searches the whole set —
+// principal: the eleven reads and the six proposal-gated writes (ADR 0027
+// M1c; ADR 0021 D3's addendum adds publish_plan). Tools/WriteTools
+// partition it; Execute searches the whole set —
 // the proposal's resolve path is the writes' door, and the harness
 // catalog drift test compares against both halves.
 func (r *ToolRegistry) allTools(p Principal) []Tool {
@@ -519,6 +521,39 @@ func (r *ToolRegistry) allTools(p Principal) []Tool {
 				return withMeta(prev, r.completeness(ctx, p)), nil
 			}),
 		},
+		{
+			Name:        "publish_plan",
+			Description: "Publish a future plan as a Speediance custom training template, guarded by the plan's expected revision; create-only — remote template edit/delete stays deferred pending provider checks. Proposal-gated: only the person's confirmation on the proposal card executes it.",
+			Run: bound(func(ctx context.Context, args json.RawMessage) (any, error) {
+				var req struct {
+					PlanID   string `json:"plan_id"`
+					Revision int    `json:"revision"`
+					Date     string `json:"date"`
+				}
+				if err := json.Unmarshal(args, &req); err != nil {
+					return nil, fmt.Errorf("%w: invalid tool arguments", ErrValidation)
+				}
+				if strings.TrimSpace(req.PlanID) == "" {
+					return nil, fmt.Errorf("%w: plan_id required", ErrValidation)
+				}
+				if req.Revision < 1 {
+					return nil, fmt.Errorf("%w: revision required (the plan's expected revision)", ErrValidation)
+				}
+				// The proposal gate IS D3's explicit authorization
+				// (ADR 0021 D3's addendum): a write tool executes only
+				// through the resolve path, after the person's decision
+				// on the card — hence authorized=true here. M13's rules
+				// ride Publish itself: the attempt is persisted before
+				// the remote call, an unknown outcome blocks retries,
+				// and the revision guard refuses a plan that moved since
+				// the preview (the write's own honest conflict text).
+				res, err := s.Publish(ctx, p, req.PlanID, strings.TrimSpace(req.Date), req.Revision, true)
+				if err != nil {
+					return nil, err
+				}
+				return withMeta(res, r.completeness(ctx, p)), nil
+			}),
+		},
 	}
 	// This registry is an AI-facing capability boundary, not a convenience
 	// wrapper around every Service method. The positive-allowlist posture
@@ -551,13 +586,14 @@ func (r *ToolRegistry) Tools(p Principal) []Tool {
 	return out
 }
 
-// WriteTools returns the five proposal-gated training writes (ADR 0027
-// M1c): cataloged in the harness, never executed inside a run — the
-// resolve path executes them on the person's decision, through Execute.
+// WriteTools returns the six proposal-gated training writes (ADR 0027
+// M1c; ADR 0021 D3's addendum adds publish_plan): cataloged in the
+// harness, never executed inside a run — the resolve path executes them
+// on the person's decision, through Execute.
 func (r *ToolRegistry) WriteTools(p Principal) []Tool {
 	writes := map[string]bool{
 		"create_plan": true, "update_plan": true, "replace_exercise": true,
-		"set_preference": true, "annotate_session": true,
+		"set_preference": true, "annotate_session": true, "publish_plan": true,
 	}
 	all := r.allTools(p)
 	out := make([]Tool, 0, len(writes))

@@ -293,7 +293,7 @@ func TestConversationSearchSyncAtWritePaths(t *testing.T) {
 // over the transcript corpus: the run calls conversation.search, the
 // tool row is ok, and the result carries the matches + the honest
 // truncation label (total > page). The tool joins the catalog the
-// provider sees (26 tools) — the drift test pins it against the
+// provider sees (27 tools) — the drift test pins it against the
 // harness conversation allowlist.
 func TestConversationSearchToolInRun(t *testing.T) {
 	w := newHarnessWorld(t)
