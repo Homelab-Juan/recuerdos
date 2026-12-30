@@ -210,6 +210,57 @@ func (r *Runtime) GetSnapshot(ctx context.Context, p training.Principal, id stri
 	return r.store.GetSnapshot(ctx, p, id)
 }
 
+// ---------- memory (ADR 0028 M3 — the HTTP-layer seams) ----------
+
+// CreateMemoryItem is the direct user-declared path (the owner declares
+// a fact; it lands live, asserted, private unless declared shared).
+func (r *Runtime) CreateMemoryItem(ctx context.Context, p training.Principal, in MemoryItemInput) (AiMemoryItem, error) {
+	return r.store.CreateMemoryItem(ctx, p, in, r.now())
+}
+
+// GetMemory reads one memory item as the principal sees it.
+func (r *Runtime) GetMemory(ctx context.Context, p training.Principal, id string) (AiMemoryItem, error) {
+	return r.store.GetMemory(ctx, p, id)
+}
+
+// ListMemory lists the reviewable memory: the principal's own pending/
+// live items plus other members' shared live items (attribution).
+func (r *Runtime) ListMemory(ctx context.Context, p training.Principal, limit int) ([]AiMemoryItem, error) {
+	return r.store.ListMemory(ctx, p, limit)
+}
+
+// ApproveMemory is the §1.9 approval surface: a NEW user_declared LIVE
+// revision linked to the inferred source (origin flips via a new
+// revision, never mutation).
+func (r *Runtime) ApproveMemory(ctx context.Context, p training.Principal, id, key string) (AiMemoryItem, error) {
+	return r.store.ApproveMemory(ctx, p, id, key, r.now())
+}
+
+// RejectMemory is the terminal rejection (over pending or live).
+func (r *Runtime) RejectMemory(ctx context.Context, p training.Principal, id, key string) (AiMemoryItem, error) {
+	return r.store.RejectMemory(ctx, p, id, key, r.now())
+}
+
+// ReviseMemory is the owner's edit: an immutable new revision; the old
+// one is immediately excluded.
+func (r *Runtime) ReviseMemory(ctx context.Context, p training.Principal, id string, in MemoryItemInput, key string) (AiMemoryItem, error) {
+	return r.store.ReviseMemory(ctx, p, id, in, key, r.now())
+}
+
+// DeleteMemory is the deletion table's memory row: non-content markers,
+// purged text/FTS, dependency-linked proposals staled. The conversation
+// is untouched (delete memory without deleting the conversation).
+func (r *Runtime) DeleteMemory(ctx context.Context, p training.Principal, id, key string) (AiMemoryItem, error) {
+	return r.store.DeleteMemory(ctx, p, id, key, r.now())
+}
+
+// DeleteConversation is the deletion table's conversation row: the
+// tombstone + payload purges + sole-origin proposal discard + memory
+// provenance detach (the user-confirmed memory survives).
+func (r *Runtime) DeleteConversation(ctx context.Context, p training.Principal, id string) error {
+	return r.store.DeleteConversation(ctx, p, id, r.now())
+}
+
 // ---------- admission ----------
 
 // StartRun starts one run from a user message: the user message, the

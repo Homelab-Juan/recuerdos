@@ -418,9 +418,20 @@ func (s *HarnessStore) ListConversations(ctx context.Context, p training.Princip
 	return out, rows.Err()
 }
 
-// DeleteConversation soft-tombstones one conversation (the M3 lifecycle
-// proposed in API_CONTRACT §3.7): hidden ≡ missing afterwards; the
-// payload-free audit row survives.
+// DeleteConversation soft-tombstones one conversation AND carries out
+// the deletion table's conversation row (ADR 0028 §3): hidden ≡ missing
+// afterwards; the transcript messages' content is purged (redacted
+// markers remain); the run-event payloads and the tool-result payloads
+// are purged (the durable event ORDER survives — SSE replay/dedup keep
+// working on emptied payloads); the conversation's PENDING proposals
+// are discarded (sole origin: every proposal of the conversation
+// originates from it — resolved/stale records stay); and the memory
+// items' dangling message provenance is detached (source_message_id —
+// the user-confirmed memory SURVIVES conversation deletion; its
+// run/conversation refs keep the tombstoned row). The payload-free
+// audit row (ai.conversation.delete) survives. Conversation-derived
+// summaries: ai_insights carries no conversation link in M3 — the row's
+// summaries scope is documentation-only (DECISIONS/AI_ARCHITECTURE note).
 func (s *HarnessStore) DeleteConversation(ctx context.Context, p training.Principal, id string, now time.Time) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -437,6 +448,53 @@ func (s *HarnessStore) DeleteConversation(ctx context.Context, p training.Princi
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		return ErrConversationNotFound
+	}
+	// The transcript messages are personal data: content purged,
+	// redacted markers remain (the revalidation path reads them as
+	// "deleted"). invalidated_at stamps the purge instant.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE ai_messages SET content='', source_refs='[]', redacted=1, invalidated_at=?
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?`,
+		fmtTime(now), id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	// The run-event payloads are purged; the event ORDER (run_id+seq,
+	// the SSE replay/dedup basis) survives on emptied payloads.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE ai_run_events SET payload='{}'
+		WHERE household_id=? AND owner_user_id=?
+		  AND run_id IN (SELECT id FROM ai_runs WHERE conversation_id=? AND household_id=? AND owner_user_id=?)`,
+		p.HouseholdID, p.UserID, id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	// The tool-result payloads are purged (the tool records — names,
+	// statuses, args — stay; results were the copied personal data).
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE ai_tool_calls SET result=''
+		WHERE household_id=? AND owner_user_id=?
+		  AND run_id IN (SELECT id FROM ai_runs WHERE conversation_id=? AND household_id=? AND owner_user_id=?)`,
+		p.HouseholdID, p.UserID, id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	// Pending proposals originating solely from the conversation are
+	// DISCARDED (row delete — they waited on a decision for a context
+	// that no longer exists). Resolved/stale records stay: the proposal
+	// plane's history, never silently discarded.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM ai_proposals
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=? AND status='pending'`,
+		id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	// The memory items' dangling message provenance detaches: the
+	// user-confirmed memory SURVIVES (active memory outlives the
+	// conversation); the source_message_id ref goes dangling, the
+	// run/conversation refs keep the tombstoned row.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE ai_memory_items SET source_message_id=''
+		WHERE source_conversation_id=? AND household_id=? AND owner_user_id=?`,
+		id, p.HouseholdID, p.UserID); err != nil {
+		return err
 	}
 	if err := commitAuditTx(ctx, tx, "ai.conversation.delete", p.UserID, p.HouseholdID); err != nil {
 		return err

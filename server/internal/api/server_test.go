@@ -133,6 +133,36 @@ func TestOpenAPIServed(t *testing.T) {
 	}
 }
 
+// TestOpenAPIMemoryDisclosure pins the SERVED document against the M3
+// deletion disclosure: the exact Litestream text appears wherever
+// deletion is offered (both DELETE descriptions — the ai package pins
+// the const against the same literal, so the served document, the const
+// and the UI copy are pinned against one another).
+func TestOpenAPIMemoryDisclosure(t *testing.T) {
+	rec := get(t, testServer(), "/api/v1/openapi.yaml")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("openapi: %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if n := strings.Count(body, ai.MemoryLitestreamDisclosure); n < 2 {
+		t.Errorf("served openapi carries the deletion disclosure %d times, want ≥2 (memory + conversation deletes)", n)
+	}
+	for _, want := range []string{
+		"/api/v1/ai/memory:",
+		"/api/v1/ai/memory/{id}:",
+		"/api/v1/ai/memory/{id}/approve:",
+		"/api/v1/ai/memory/{id}/reject:",
+		"/api/v1/ai/memory/{id}/revise:",
+		"AiMemory:",
+		"AiMemoryWriteRequest:",
+		"AiMemoryListResponse:",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("served openapi missing %q", want)
+		}
+	}
+}
+
 func TestStaticAndSPAFallback(t *testing.T) {
 	s := testServer()
 	if rec := get(t, s, "/"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "app") {

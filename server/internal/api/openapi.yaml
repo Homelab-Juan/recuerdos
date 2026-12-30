@@ -1637,6 +1637,31 @@ paths:
         '200': { description: Conversation, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversation' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      summary: Delete one conversation (the deletion table's conversation row)
+      operationId: deleteAiConversation
+      description: >
+        Owner-only. The conversation hides (hidden ≡ missing) and the
+        deletion table's conversation row carries out (ADR 0028 §3):
+        transcript content purges (redacted markers remain), run-event
+        and tool-result payloads purge (the durable event ORDER
+        survives), sole-origin PENDING proposals are discarded
+        (resolved/stale records stay), and the memory items' dangling
+        message provenance detaches — the user-confirmed memory SURVIVES
+        conversation deletion. The payload-free audit row survives.
+        Disclosure (exact): removed from live state immediately; remains in backup history until retention expires and may reappear after restore within that window.
+        The physical-purge policy stays open (ADR 0028 §6). No
+        Idempotency-Key (the createConversation precedent); Origin +
+        CSRF are required.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200': { description: Deleted marker, content: { application/json: { schema: { type: object, required: [deleted], properties: { deleted: { type: boolean } } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/ai/conversations/{id}/messages:
     get:
       summary: A conversation's live transcript in seq order
@@ -1739,6 +1764,161 @@ paths:
         '409': { description: proposal_stale, proposal_resolved or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Validation' }
         '503': { description: The training registry is not available, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/memory:
+    get:
+      summary: The reviewable memory (pending queue + asserted items, bounded)
+      operationId: listAiMemory
+      description: >
+        The M3 memory plane (ADR 0028): the requester's own pending/live/
+        rejected items plus other household members' SHARED live items
+        (attribution — owner_name, never private metadata). Hidden ≡
+        missing for everything else. The limit clamps to 1..200 (default
+        50); a malformed or absent limit falls back to the default, never
+        a 400 — the list is a read, the clamp is the contract.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200 }
+      responses:
+        '200': { description: Memory items, content: { application/json: { schema: { $ref: '#/components/schemas/AiMemoryListResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      summary: Declare one memory item directly (the user-declared path)
+      operationId: createAiMemory
+      description: >
+        The owner declares a fact: it lands LIVE and asserted
+        (user_declared), private unless declared shared (visibility is
+        server-derived), never confidence-scored. The AI is not on this
+        path — captures ride the run's capture_memory proposal and land
+        pending ai_inferred (the §1.9 approval surface flips origin via a
+        new revision only). No Idempotency-Key (the createConversation
+        precedent); Origin + CSRF are required.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiMemoryWriteRequest' }
+      responses:
+        '201': { description: Memory item, content: { application/json: { schema: { $ref: '#/components/schemas/AiMemory' } } } }
+        '400': { description: Invalid body or unknown field, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/ai/memory/{id}:
+    get:
+      summary: One memory item (hidden ≡ missing)
+      operationId: getAiMemory
+      description: >
+        Superseded and deleted revisions are excluded (hidden ≡ missing);
+        a shared item reads for any household member with the owner's
+        attribution.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Memory item, content: { application/json: { schema: { $ref: '#/components/schemas/AiMemory' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      summary: Delete one memory item (the deletion table's memory row)
+      operationId: deleteAiMemory
+      description: >
+        Owner-only (members see shared items; only the owner mutates or
+        deletes). The item leaves live state immediately: the statement
+        text and its FTS row purge, non-content markers stay, and
+        dependency-linked proposals go stale. The conversation is
+        untouched (delete memory without deleting the conversation).
+        Idempotency-Key is required.
+        Disclosure (exact): removed from live state immediately; remains in backup history until retention expires and may reappear after restore within that window.
+        The physical-purge policy stays open (ADR 0028 §6).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: The deleted item (non-content markers), content: { application/json: { schema: { $ref: '#/components/schemas/AiMemory' } } } }
+        '400': { description: Missing Idempotency-Key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/memory/{id}/approve:
+    post:
+      summary: Approve a pending memory (the §1.9 approval surface)
+      operationId: approveAiMemory
+      description: >
+        Approval flips origin via a NEW user_declared LIVE revision
+        linked to the inferred source — never mutation, and the new
+        revision never inherits the inferred item's confidence (the
+        user's confirmation is what changes asserted status).
+        Idempotency-Key is required; a replayed key returns the original
+        revision. Approving over a live/rejected item is 409
+        (memory_not_decidable).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: The new user_declared revision, content: { application/json: { schema: { $ref: '#/components/schemas/AiMemory' } } } }
+        '400': { description: Missing Idempotency-Key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: memory_not_decidable or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/memory/{id}/reject:
+    post:
+      summary: Reject a memory (terminal)
+      operationId: rejectAiMemory
+      description: >
+        Rejection is terminal, over pending or live: the item leaves
+        injection and search immediately; the record stays as history
+        (never rewritten). Idempotency-Key is required; a replayed key
+        returns the original outcome.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': { description: The rejected item, content: { application/json: { schema: { $ref: '#/components/schemas/AiMemory' } } } }
+        '400': { description: Missing Idempotency-Key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: memory_not_decidable or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/memory/{id}/revise:
+    post:
+      summary: Revise one memory (the owner's edit)
+      operationId: reviseAiMemory
+      description: >
+        The owner's edit creates an IMMUTABLE new revision; the old one
+        is immediately excluded (its text purges per the deletion table's
+        supersession branch — no silent last-write-wins). Visibility
+        carries over server-stamped; origin/confidence are not
+        caller-supplied. Body shares the declaration wire shape (topic_key
+        and visibility may be omitted). Idempotency-Key is required.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiMemoryWriteRequest' }
+      responses:
+        '200': { description: The new revision, content: { application/json: { schema: { $ref: '#/components/schemas/AiMemory' } } } }
+        '400': { description: Invalid body or missing Idempotency-Key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: memory_not_decidable or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
   /api/v1/ai/runs/{id}:
     get:
       summary: One run's durable state (hidden ≡ missing)
@@ -2206,6 +2386,75 @@ components:
           properties:
             tool: { type: string }
             message: { type: string, description: The payload's own honest text, never a generic label }
+    AiMemoryWriteRequest:
+      type: object
+      required: [kind, statement]
+      additionalProperties: false
+      description: >
+        The direct declaration (POST /api/v1/ai/memory) and the owner's
+        edit (POST /api/v1/ai/memory/{id}/revise) share this wire shape
+        (snake_case, the harness resources' convention). topic_key is
+        required on the declaration path; on revise an omitted topic_key
+        carries over from the revised row. Dates are YYYY-MM-DD.
+        visibility/confidence are the direct path's declarations; the
+        revise path keeps the old row's visibility (server-stamped) —
+        unknown fields are a 400, invalid values a 422.
+      properties:
+        topic_key: { type: string, maxLength: 100, description: The topic the item asserts about (conflicts are per-topic; never silently merged) }
+        kind: { type: string, enum: [profile, preference, fact, goal, rule, constraint, habit], description: The closed kind set (ADR 0028 §1.2) }
+        statement: { type: string, maxLength: 500, description: The fact itself — a statement, not a payload (secrets and full documents are rejected) }
+        details: { type: object, additionalProperties: true, description: Bounded structured details (≤2000 bytes) }
+        domain_scope: { type: string, enum: [general, finance, health, training] }
+        entity_refs: { type: array, items: { type: string }, maxItems: 20 }
+        valid_from: { type: string, format: date }
+        valid_until: { type: string, format: date, description: Past this instant the item is expired — derived, never a status }
+        visibility: { type: string, enum: [private, shared], description: private is the default; shared carries household membership with attribution }
+        confidence: { type: string, enum: [low, medium, high], description: Inferred items only — a provisional discrete ordinal; user-declared items are asserted, never confidence-scored }
+    AiMemory:
+      type: object
+      required: [id, topic_key, kind, status, revision, origin, visibility, statement, domain_scope, source_kind, owner_user_id, conflicting, recorded_at, updated_at]
+      description: >
+        One memory revision (ADR 0028 §1–§2). Origin is immutable per
+        revision and server-stamped (the model never supplies it);
+        visibility is server-derived (inferred items default private);
+        a topic with two live rows is a conflict flagged for review,
+        never silently resolved. Provenance refs (source_run_id /
+        source_conversation_id / source_message_id / source_tool) are
+        omitted when absent; a conversation deletion detaches
+        source_message_id — the user-confirmed memory survives.
+      properties:
+        id: { type: string }
+        topic_key: { type: string }
+        kind: { type: string, enum: [profile, preference, fact, goal, rule, constraint, habit] }
+        status: { type: string, enum: [pending, live, rejected, superseded, deleted], description: Only pending and live items inject/search; superseded and rejected leave immediately on the decision }
+        revision: { type: integer, description: Monotonic within the topic (the expected-version basis; never last-write-wins) }
+        origin: { type: string, enum: [user_declared, ai_inferred], description: Immutable per revision; approval flips it via a NEW user_declared revision only }
+        confidence: { type: string, enum: [low, medium, high], description: Inferred items only; the AI cannot raise it and approval never inherits it }
+        visibility: { type: string, enum: [private, shared] }
+        statement: { type: string }
+        details: { type: object, additionalProperties: true }
+        domain_scope: { type: string, enum: [general, finance, health, training] }
+        entity_refs: { type: array, items: { type: string } }
+        valid_from: { type: string, format: date-time }
+        valid_until: { type: string, format: date-time }
+        supersedes: { type: string, description: The revision this one replaces (immutable new revision, never mutation) }
+        superseded_by: { type: string }
+        source_kind: { type: string, enum: [user, conversation], description: user = the direct declaration path; conversation = a run's capture_memory proposal (its provenance refs ride along) }
+        source_run_id: { type: string }
+        source_conversation_id: { type: string }
+        source_message_id: { type: string, description: Detached (empty) when the originating conversation is deleted }
+        source_tool: { type: string }
+        owner_user_id: { type: string }
+        owner_name: { type: string, description: Attribution for shared items (never private metadata of another member) }
+        conflicting: { type: boolean, description: A second live row on the same topic — surfaced for review, never silently resolved }
+        recorded_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time }
+    AiMemoryListResponse:
+      type: object
+      required: [memory]
+      properties:
+        memory: { type: array, items: { $ref: '#/components/schemas/AiMemory' } }
     AiRun:
       type: object
       required: [id, conversation_id, user_message_id, status, last_seq, created_at, updated_at]

@@ -52,6 +52,22 @@ func (h *HarnessHandler) Register(mux *http.ServeMux) {
 	// The app run-event SSE (API_CONTRACT §4.2): session-authenticated,
 	// CSRF n/a (GET), resumable via Last-Event-ID.
 	mux.Handle("GET /api/v1/ai/runs/{id}/events", auth(http.HandlerFunc(h.runEvents)))
+	// M3 memory (ADR 0028; API_CONTRACT §3.7): the review queue + the
+	// asserted items (session-only reads); the direct declaration
+	// (mutation: Origin + CSRF — no idempotency key, the
+	// createConversation precedent); the decisions (approve/reject/
+	// revise: Origin + CSRF + the required Idempotency-Key); the
+	// deletions (memory + conversation: Origin + CSRF; the memory
+	// deletion also carries the key — it is a decision-shaped mutation,
+	// the conversation deletion is not).
+	mux.Handle("GET /api/v1/ai/memory", auth(http.HandlerFunc(h.listMemory)))
+	mux.Handle("POST /api/v1/ai/memory", origin(auth(csrf(http.HandlerFunc(h.createMemory)))))
+	mux.Handle("GET /api/v1/ai/memory/{id}", auth(http.HandlerFunc(h.getMemory)))
+	mux.Handle("POST /api/v1/ai/memory/{id}/approve", origin(auth(csrf(http.HandlerFunc(h.approveMemory)))))
+	mux.Handle("POST /api/v1/ai/memory/{id}/reject", origin(auth(csrf(http.HandlerFunc(h.rejectMemory)))))
+	mux.Handle("POST /api/v1/ai/memory/{id}/revise", origin(auth(csrf(http.HandlerFunc(h.reviseMemory)))))
+	mux.Handle("DELETE /api/v1/ai/memory/{id}", origin(auth(csrf(http.HandlerFunc(h.deleteMemory)))))
+	mux.Handle("DELETE /api/v1/ai/conversations/{id}", origin(auth(csrf(http.HandlerFunc(h.deleteConversation)))))
 }
 
 const harnessBodyLimit = 32_768 // bounded like ask: 2000 runes worst-case JSON
@@ -274,6 +290,210 @@ func (h *HarnessHandler) resolveProposal(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, out)
 }
 
+// ---------- memory (ADR 0028 M3) ----------
+
+// MemoryLitestreamDisclosure is the EXACT deletion disclosure (§6/
+// Litestream): asserted wherever deletion is offered (the openapi
+// descriptions, the UI confirmations, the docs) — live deletion is
+// immediate; a restore within retention may resurrect the deleted data.
+// The physical-purge policy stays open (the ADR's open decision).
+const MemoryLitestreamDisclosure = "removed from live state immediately; remains in backup history until retention expires and may reappear after restore within that window."
+
+// memoryWriteRequest is the wire shape of the direct declaration and
+// the owner's edit (snake_case, the harness resources' convention).
+// Dates are YYYY-MM-DD; visibility/confidence are the direct path's
+// declarations (the revise path keeps the old row's visibility —
+// server-stamped).
+type memoryWriteRequest struct {
+	TopicKey    string         `json:"topic_key"`
+	Kind        string         `json:"kind"`
+	Statement   string         `json:"statement"`
+	Details     map[string]any `json:"details,omitempty"`
+	DomainScope string         `json:"domain_scope,omitempty"`
+	EntityRefs  []string       `json:"entity_refs,omitempty"`
+	ValidFrom   *string        `json:"valid_from,omitempty"`
+	ValidUntil  *string        `json:"valid_until,omitempty"`
+	Visibility  string         `json:"visibility,omitempty"`
+	Confidence  *string        `json:"confidence,omitempty"`
+}
+
+// memoryInput converts the wire shape into the store's creation input
+// (the date parsing + the store's validation boundary do the rest).
+func (req memoryWriteRequest) memoryInput() (MemoryItemInput, error) {
+	in := MemoryItemInput{
+		TopicKey: req.TopicKey, Kind: req.Kind, Statement: req.Statement,
+		Details: req.Details, DomainScope: req.DomainScope, EntityRefs: req.EntityRefs,
+		Visibility: req.Visibility, Confidence: req.Confidence,
+	}
+	var perr error
+	in.ValidFrom, perr = parseMemoryDate("valid_from", req.ValidFrom)
+	if perr != nil {
+		return MemoryItemInput{}, perr
+	}
+	in.ValidUntil, perr = parseMemoryDate("valid_until", req.ValidUntil)
+	if perr != nil {
+		return MemoryItemInput{}, perr
+	}
+	return in, nil
+}
+
+// decodeMemoryRequest decodes one bounded JSON body (DisallowUnknownFields
+// — the wire shape is the contract).
+func decodeMemoryRequest(w http.ResponseWriter, r *http.Request) (memoryWriteRequest, bool) {
+	var req memoryWriteRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, harnessBodyLimit))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return req, false
+	}
+	return req, true
+}
+
+func (h *HarnessHandler) listMemory(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	items, err := h.Runtime.ListMemory(r.Context(), tp, harnessListLimit(r))
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	if items == nil {
+		items = []AiMemoryItem{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"memory": items})
+}
+
+func (h *HarnessHandler) createMemory(w http.ResponseWriter, r *http.Request) {
+	req, ok := decodeMemoryRequest(w, r)
+	if !ok {
+		return
+	}
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	in, err := req.memoryInput()
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	item, err := h.Runtime.CreateMemoryItem(r.Context(), tp, in)
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func (h *HarnessHandler) getMemory(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	item, err := h.Runtime.GetMemory(r.Context(), tp, r.PathValue("id"))
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *HarnessHandler) approveMemory(w http.ResponseWriter, r *http.Request) {
+	idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if idemKey == "" {
+		writeErr(w, http.StatusBadRequest, "missing_idempotency_key", "Idempotency-Key header is required")
+		return
+	}
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	item, err := h.Runtime.ApproveMemory(r.Context(), tp, r.PathValue("id"), idemKey)
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *HarnessHandler) rejectMemory(w http.ResponseWriter, r *http.Request) {
+	idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if idemKey == "" {
+		writeErr(w, http.StatusBadRequest, "missing_idempotency_key", "Idempotency-Key header is required")
+		return
+	}
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	item, err := h.Runtime.RejectMemory(r.Context(), tp, r.PathValue("id"), idemKey)
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *HarnessHandler) reviseMemory(w http.ResponseWriter, r *http.Request) {
+	req, ok := decodeMemoryRequest(w, r)
+	if !ok {
+		return
+	}
+	idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if idemKey == "" {
+		writeErr(w, http.StatusBadRequest, "missing_idempotency_key", "Idempotency-Key header is required")
+		return
+	}
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	in, err := req.memoryInput()
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	item, err := h.Runtime.ReviseMemory(r.Context(), tp, r.PathValue("id"), in, idemKey)
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *HarnessHandler) deleteMemory(w http.ResponseWriter, r *http.Request) {
+	idemKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if idemKey == "" {
+		writeErr(w, http.StatusBadRequest, "missing_idempotency_key", "Idempotency-Key header is required")
+		return
+	}
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	item, err := h.Runtime.DeleteMemory(r.Context(), tp, r.PathValue("id"), idemKey)
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *HarnessHandler) deleteConversation(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	if err := h.Runtime.DeleteConversation(r.Context(), tp, r.PathValue("id")); err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
 // ---------- run-event SSE (API_CONTRACT §4.2) ----------
 
 // runEvents streams one run's durable, ordered events. On connect the
@@ -326,10 +546,13 @@ func mapHarnessErr(w http.ResponseWriter, err error) {
 		errors.Is(err, ErrRunNotFound),
 		errors.Is(err, ErrMessageNotFound),
 		errors.Is(err, ErrSnapshotNotFound),
-		errors.Is(err, ErrProposalNotFound):
+		errors.Is(err, ErrProposalNotFound),
+		errors.Is(err, ErrMemoryNotFound):
 		writeErr(w, http.StatusNotFound, "not_found", "resource not found")
 	case errors.Is(err, ErrConversationBusy):
 		writeErr(w, http.StatusConflict, "conversation_busy", "this conversation already has an active run")
+	case errors.Is(err, ErrMemoryNotDecidable):
+		writeErr(w, http.StatusConflict, "memory_not_decidable", "the memory item is not decidable in its current state")
 	case errors.Is(err, ErrProposalStale):
 		writeErr(w, http.StatusConflict, "proposal_stale", "the proposal's run retracted — retry starts a new run")
 	case errors.Is(err, ErrProposalResolved):
