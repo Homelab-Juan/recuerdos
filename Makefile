@@ -1,7 +1,7 @@
 .PHONY: help web-install web-dev web-build web-typecheck web-lint web-test \
 	server-build server-test server-vet server-run check cross static-sync \
 	poc-e2e auth-e2e finance-e2e offline-finance-e2e credit-e2e commitments-e2e \
-	health-e2e shell-e2e litestream-poc docs-check
+	health-e2e shell-e2e chat-e2e litestream-poc docs-check
 
 help: ## Show available targets
 	@grep -E '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -69,6 +69,9 @@ health-e2e: ## M10.9 health e2e: CLI bootstrap + serve (APP_ENV=test), then Play
 
 shell-e2e: ## Shell/navigation e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright shell spec
 	./web/e2e/run-shell-e2e.sh
+
+chat-e2e: ## M1b chat e2e: CLI bootstrap + hermetic stub tool-loop provider + serve, then Playwright chat spec
+	./web/e2e/run-chat-e2e.sh
 
 training-e2e: ## Training e2e (walker-audit emulations): CLI bootstrap + serve (APP_ENV=test), then Playwright training spec
 	./web/e2e/run-training-e2e.sh
