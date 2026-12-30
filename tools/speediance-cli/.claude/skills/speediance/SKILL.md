@@ -345,6 +345,25 @@ new days. Flags: `--days N` or `--from D --to D` (default: full history), `--uni
 (the Speediance account unit), `--map FILE` (exercise map override). The stats report goes to
 stderr; stdout stays parseable.
 
+### Map freshness (remap-report)
+
+```bash
+speediance-cli remap-report --json                       # live library vs the embedded exercise map
+speediance-cli remap-report --csv ~/Downloads/exercise-map-remap.csv
+speediance-cli remap-report --library library-details.json --map FILE
+```
+
+The diff a mapping pass curates from (the exercise map ships embedded; `--map`
+overrides). Every finding is classified: `unmapped` (a library name the map does
+not know), `stale` (a mapped openGym id gone from the current catalogue),
+`aliased` (the catalogue's alias table documents a replacement id), `retired`
+(a map entry whose Speediance name left the library — history rows still
+reference it, so pruning is a pass decision), `custom` (known customs, null
+openGym id). Read-only: nothing is written unless `--csv` names an artifact.
+Flags: `--library FILE` (a rich or frozen dump instead of the live fetch),
+`--map FILE`, `--csv FILE` (the review artifact), `--json` (the full report on
+stdout; the human summary goes to stderr).
+
 ## Full command reference
 
 | Command | What it does | `--json` |
@@ -356,6 +375,7 @@ stderr; stdout stays parseable.
 | `library [--search X] [--out FILE]` | Dump or search exercise catalog | ✓ |
 | `push <plan.json> [--dry-run] [--date D]` | Create a training program on the account, optionally reserving it on the calendar | ✓ |
 | `opengym-export [--out F] [--dry-run] [--days N] [--from D --to D] [--unit kg\|lbs] [--map F]` | Export the training history as an openGym import CSV | — |
+| `remap-report [--library F] [--map F] [--csv F]` | Diff the exercise library against the openGym exercise map — unmapped/stale/aliased/retired/custom findings for a mapping pass | ✓ |
 | `config show\|set\|path` | Manage `config.json` | ✓ (`show`) |
 | `version` | Build metadata (also `--version`) | ✓ |
 | `completion <shell>` | Shell completion (bash/zsh/fish/powershell) | — |

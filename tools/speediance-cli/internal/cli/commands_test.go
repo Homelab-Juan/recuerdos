@@ -65,10 +65,17 @@ func fakeAPIHandler(t *testing.T) http.HandlerFunc {
 			for _, m := range matches {
 				id := m[1]
 				v, _ := strconv.ParseInt(id, 10, 64)
+				// The row title mirrors the group walk (304 = Chest Press,
+				// 465 = Lateral Raise — the fake catalog's two exercises);
+				// any other id defaults.
+				title := "Chest Press"
+				if id == "465" {
+					title = "Lateral Raise"
+				}
 				// The rich fields are additive: FetchLibrary reads the flat
 				// mainMuscleGroupName, FetchLibraryDetails (--details) reads
 				// the lists + accessories + kind inputs below.
-				rows = append(rows, `{"id":`+id+`,"title":"Chest Press","mainMuscleGroupName":"Chest",`+
+				rows = append(rows, `{"id":`+id+`,"title":`+strconv.Quote(title)+`,"mainMuscleGroupName":"Chest",`+
 					`"mainMuscleGroupList":[{"muscleGroupName":"Chest"}],`+
 					`"auxiliaryMuscleGroupList":[{"muscleGroupName":"Triceps"}],`+
 					`"accessories":"4,1","isBarbell":1,"isSingleJoint":0,"isVbt":0,"isCustom":0,"isLeftRight":0,`+

@@ -184,6 +184,28 @@ day-idempotent — re-exporting only adds new days. Flags: `--days N` or `--from
 (default: full history), `--unit kg|lbs` (the Speediance account unit), `--map FILE`,
 `--out FILE` (default stdout). The stats report goes to stderr; stdout stays parseable.
 
+## 7. Map freshness (`remap-report`)
+
+```bash
+speediance-cli remap-report --json                     # live library vs the embedded exercise map
+speediance-cli remap-report --csv ~/Downloads/exercise-map-remap.csv
+speediance-cli remap-report --library library-details.json --map FILE
+```
+
+The diff behind a mapping pass (Recuerdos' ADR 0022 D3 — the exercise map is
+curated by explicit passes, never by the converter). Every finding is
+classified: `unmapped` (a library name the map does not know), `stale` (a
+mapped openGym id gone from the current catalogue), `aliased` (the catalogue's
+alias table documents a replacement id), `retired` (a map entry whose
+Speediance name left the library — history rows still reference it, so
+pruning is a pass decision), `custom` (known customs, null openGym id). The
+catalogue id set ships embedded (`internal/opengym/catalogue-ids.json`,
+generated from the openGym catalogue; a guard test pins it against drift in
+the monorepo). Read-only: nothing is written unless `--csv` names an artifact.
+Flags: `--library FILE` (a rich or frozen dump instead of the live fetch),
+`--map FILE` (default: the embedded map), `--csv FILE` (the review artifact),
+`--json` (the full report on stdout; the human summary goes to stderr).
+
 ## Conventions
 
 - **stdout is parseable** with `--json`; human hints, warnings, and logs go to **stderr**.
@@ -218,6 +240,7 @@ day-idempotent — re-exporting only adds new days. Flags: `--days N` or `--from
 | `today [--date D]` | every session on a day, auto-resolved to type-correct detail | yes |
 | `session <id> [--free\|--program\|--course]` | full, verbatim detail for one session; auto-detects type | yes |
 | `library` | dump exercise catalog to `library.json` (`--details`: the rich catalog — muscles, equipment, kind, custom tab included) | yes |
+| `remap-report` | diff the exercise library against the openGym exercise map — unmapped/stale/aliased/retired/custom findings for a mapping pass (`--library`, `--map`, `--csv`, `--json`) | yes |
 | `push <plan.json>` | create a program (`--dry-run` to preview, `--date D` to reserve it on the calendar) | yes |
 | `opengym-export` | export the training history as an openGym import CSV (`--out`, `--dry-run`, `--days`/`--from`/`--to`, `--unit`, `--map`) | — |
 | `config show\|set\|path` | manage `config.json` | yes (`show`) |

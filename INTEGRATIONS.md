@@ -558,7 +558,12 @@ Boundary rules added (same spirit as §1):
   thorough second pass on the first import's customs — **753 unique
   mapped names across 933 entries** (922 library + 11 session-only,
   including the cardio-summary names curated for push parity);
-  unmapped names import as custom exercises, nothing drops. Cadence: one
+  unmapped names import as custom exercises, nothing drops. Freshness is
+  on-demand: `remap-report` diffs the live library against the embedded map
+  plus an embedded catalogue id set (unmapped/stale/aliased/retired/custom
+  findings; the 2026-12-30 pass confirmed the map current — 0
+  unmapped/stale/aliased, 11 retired names kept for history re-export).
+  Cadence: one
   import click until the headless writer — `opengym-push` (E2b) — lands
   the same history into the state document by provenance note.
 - **openGym→Recuerdos** runs through signed webhooks
