@@ -25,7 +25,7 @@
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
   **Personal AI Harness plan (2026-12-30, ADRs 0027–0029 Accepted —
-  M0 complete, M1a not started):**
+  M0 complete, M1a in progress):**
   [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md) (embedded
   runtime, MCP, skills, milestones),
   [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md)
@@ -35,9 +35,14 @@
   **Accepted (owner 2026-12-30)**. Implementation is tracked in ROADMAP
   Milestone 15. M0 is complete: measurements are recorded in
   [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md) with
-  FTS5/no-vector regression tests; M1a has not started and awaits owner
-  decisions. No harness runtime code, migration, endpoint or UI exists yet,
-  and the implemented slices above are unchanged.
+  FTS5/no-vector regression tests; owner decisions #2 (capacity) and #4
+  (tool catalog) recorded 2026-12-30; M1a's backend vertical slice is
+  implemented — transcript plane (migration `00018`), bounded-FIFO
+  tool-loop runtime, the 15-tool read-only catalog, the
+  conversations/runs + run-event SSE routes and the homelab ToolLoop
+  adapter (`TestHarness*` suites green) — with the live-Pyroclast smoke
+  pending. No chat UI exists yet, and the implemented slices above are
+  unchanged.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
@@ -366,7 +371,7 @@ Attachments/vision and bank-statement parsing are future features requiring
 their own consent and accuracy gates.
 
 **Harness sequence (Accepted — ADR 0027, owner 2026-12-30; M0 complete,
-M1a unblocked):** M0 Pyroclast
+M1a in progress):** M0 Pyroclast
 configuration/measurement + FTS5 verification (complete; results in
 [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a reduced backend-only
 read-only slice (one conversation/run path, all existing read-only

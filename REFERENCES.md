@@ -4,7 +4,7 @@ Authoritative sources for architecture decisions and external package/API
 claims in this repository. **Access/verification date: 2026-12-12**
 (bootstrap/slice verification; §§1–4), **2026-12-13** (§5 kitchen
 research, M10.2), **2026-12-30** (§6 Personal AI Harness research —
-ADRs 0027–0029 Accepted 2026-12-30; M0 complete, M1a not started);
+ADRs 0027–0029 Accepted 2026-12-30; M0 complete, M1a in progress);
 package versions
 re-verified against lockfiles at M4 (2026-12-12). Prefer these over memory
 or blog posts; re-verify before upgrading any of them (AGENTS.md §3).
@@ -89,7 +89,7 @@ Cookidoo catalogue-download prohibition → en-US TOS §1.3.6 fetched
 text; Spain price/TOS mirror → **unverified, deliberately not asserted**
 (U-62). No live authenticated request was made for any system.
 
-## 6. Personal AI Harness (research 2026-12-30; ADRs 0027–0029 Accepted 2026-12-30 — M0 complete, M1a not started)
+## 6. Personal AI Harness (research 2026-12-30; ADRs 0027–0029 Accepted 2026-12-30 — M0 complete, M1a in progress)
 
 Anchors for [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md) and

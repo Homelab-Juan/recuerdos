@@ -16,7 +16,7 @@ gated on U-38 owner checks + formatter/golden vectors; U-48 physical
 DDL still open);
 AI material carries **Accepted** ADRs — 0019/0020 implemented, and the
 Personal AI Harness ADRs 0027–0029 **Accepted (owner 2026-12-30)** with
-M0 complete and M1a not started — alongside the Proposed ADR
+M0 complete and M1a in progress — alongside the Proposed ADR
 0023/0024 programmes. Where this
 document says *Unresolved*, SPECIFICATION_REVIEW tracks the question;
 M7 closed U-1/U-2/U-5/U-6/U-7 and deferred U-3 (ADR 0009).
@@ -1126,7 +1126,7 @@ via `supersedes`/`superseded_by`):
   are immutable in v1 (H-5).
 
 **Personal AI Harness invariants (I-11–I-14; ADR 0027–0029 Accepted —
-M0 complete, M1a not started):**
+M0 complete, M1a in progress):**
 
 - **I-11 Harness ownership & isolation:** every conversation, message, run,
   run event, tool call/result, context snapshot, memory item, retrieval
