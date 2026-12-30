@@ -98,7 +98,7 @@
 | Device tests | Real iOS Safari/Home Screen PWA (OPFS, SW, outbox, eviction) | **Milestone 3 gate** — manual checklist, recorded evidence |
 | Build tests | CGO-free linux/amd64 + linux/arm64 builds (CI); arm64 *runtime* on target-class hardware when available | Every release candidate |
 | Backup/restore tests | Litestream file-replica demonstrator → in-cluster drill (verify, integrity, smoke) | Ops milestone + every migration-bearing release |
-| Harness tests (Accepted; M0 complete, M1a complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b–M1c UI/proposal suites; deletion/supersession/active-run; MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 (M1a complete, M1b next) |
+| Harness tests (Accepted; M0 complete, M1a–M1b complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites (implemented); M1c proposal suites; deletion/supersession/active-run; MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 (M1a–M1b complete, M1c next) |
 | Local-model eval harness (Accepted; not implemented, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates | Evidence Coach enablement (M4) |
 
 ## 2. Mandatory acceptance tests (by invariant)
@@ -255,6 +255,14 @@ assertions (SECURITY §8/§10.8–11).
   and never committed; no offline chat durability claim (no queued/offline
   bar implying storage); keyboard/accessibility checks and 390px viewport
   coverage.
+  *Status (2026-12-30, complete):* the chat FAB + panel + the pure
+  run-event state machine are implemented (`web/src/chat/`); vitest
+  runtime/API suites cover every transition incl. replay dedupe, the
+  retraction pair and stream loss; the hermetic stub-provider Playwright
+  e2e (`make chat-e2e`) pins 390px FAB geometry, the pending →
+  streaming → tool-running → completed transcript, truthful cancel,
+  honest failure, keyboard/a11y and the desktop side panel. Retraction/
+  interrupted rendering is unit-covered only (the stub never retracts).
 - **M1c — write proposals (ADR 0026 S5b seam reuse).** Models never mutate
   directly; proposals go through `ai.ToolProposal`/`ai.ToolPlanSink`; same
   idempotency key+payload replays once, different payload `409`;

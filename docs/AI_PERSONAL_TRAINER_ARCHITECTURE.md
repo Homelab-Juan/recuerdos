@@ -15,8 +15,9 @@
   Milestone 15. M0 is complete (2026-12-30; evidence in
   [harness-m0-measurement.md](harness-m0-measurement.md)); M1a is
   complete (owner decisions #2/#4 recorded; the backend slice is
-  implemented, tested and live-smoke-verified 2026-12-30), and no chat UI
-  exists yet. Its milestone sequence (§7.1) replaces
+  implemented, tested and live-smoke-verified 2026-12-30); **M1b is
+  complete (2026-12-30)** — the mobile-first chat UI is implemented,
+  tested and e2e-verified. Its milestone sequence (§7.1) replaces
   the §7 table for all future work; §7 remains as the historical record.
 - **Baseline verified on branch `2.0` @ `b67bce98` (historical):** Finance and Health domains are
   implemented (44 finance + 14 health registered HTTP routes; migrations `00001`–`00011`);
@@ -558,7 +559,7 @@ Open items are owner/device-gated (external provider selection, GM2
 publishing checks, U-36 scope choice, the Speediance reconnect for live
 sync).
 
-### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a complete)
+### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M1b complete)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
@@ -571,13 +572,14 @@ historical record of the already implemented/recorded slices. The ADRs are
 tests); the owner resolved decisions #2 (capacity) and #4 (tool catalog) on
 2026-12-30, so **M1a ran and completed (2026-12-30)** — the backend
 runtime, migration, endpoints and homelab adapter exist and are tested
-(live-Pyroclast smoke passed); no chat UI exists yet.
+(live-Pyroclast smoke passed); **M1b ran and completed (2026-12-30)** —
+the chat UI is implemented, tested and e2e-verified.
 
 | Milestone | Scope | Exclusions / gates |
 |---|---|---|
 | **M0** | Documentation + Pyroclast installed-config inspection and measurement: concurrency/parallelism, queueing, 429/timeout/hang above configured concurrency, streaming occupancy, cancellation freeing capacity, multi-round/parallel/malformed tool calls, schema limits, structured output. Verify FTS5 on `modernc.org/sqlite` v1.64.0 (FTS5 compiled, no FTS3/4); no embeddings probe (Pyroclast has no `/v1/embeddings`). Record results before any capacity decision. | Retracts the old fixed **3-slot assumption** (ADR 0019 probe note was a historical observation, not a limit). No capacity/scheduler decision before results. |
 | **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path using **all existing read-only training/health tools** (positive allowlists, minus writes — owner decision 2026-12-30), streaming multi-round tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay/dedup, cancellation, reference-only context snapshots, transcript/audit/run separation, one configurable per-process concurrency cap derived from M0. | No shared scheduler/fairness/queue layer (existing coach scheduler untouched); no memory/search, skills, MCP, write tools, chat UI, finance expansion, or exercise similarity. Acceptance: fake-provider end-to-end + live-Pyroclast smoke; resume no duplicate/lost events; cancellation; deleted/superseded refs fail closed; no write tools; two-principal isolation; no payload logs. |
-| **M1b** | Mobile-first chat UI and streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/tool/retracted/failed states; no offline chat persistence claims. | No offline chat durability promise. |
+| **M1b** | **Complete (2026-12-30).** Mobile-first chat UI and streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/tool/retracted/failed states; no offline chat persistence claims. | No offline chat durability promise. |
 | **M1c** | Write proposals + approval flow reusing the existing `ai.ToolProposal`/`ai.ToolPlanSink` seam (ADR 0026 S5b); idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. | Models never mutate directly. |
 | **M2** | Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. | No remote Speediance mutations; ADR 0021 boundary unchanged. Exercise similarity lives here, not M1a. |
 | **M3** | Personal Context per ADR 0028 (structured constraints/habits, provenance, origin, confidence, visibility, validity, supersession/conflicts, SQL-prefiltered retrieval, pending review, deletion semantics). | No canonical ledger duplication/override. |
@@ -745,7 +747,7 @@ makes openGym the house training plane.
    marks ADR 0015 "implementation in progress"; `ARCHITECTURE.md` status note is M4-era.
    Reconcile these in Slice 0 so the AI contract is built on a current OpenAPI baseline.
 
-### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a complete)
+### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M1b complete)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md) (embedded harness
 runtime, three persistence planes, M0 Pyroclast measurement, exact MCP
@@ -764,7 +766,8 @@ tracked in ROADMAP Milestone 15. M0 is complete (measurements in
 tests); the owner resolved decisions #2 (capacity) and #4 (tool catalog) on
 2026-12-30, so **M1a ran and completed (2026-12-30)** — the backend
 runtime, migration, endpoints and homelab adapter exist and are tested
-(live-Pyroclast smoke passed); no chat UI exists yet, and no U-item is
+(live-Pyroclast smoke passed); **M1b ran and completed (2026-12-30)** —
+the chat UI is implemented, tested and e2e-verified, and no U-item is
 closed by them.
 
 ---

@@ -41,8 +41,9 @@
   tool-loop runtime, the 15-tool read-only catalog, the
   conversations/runs + run-event SSE routes and the homelab ToolLoop
   adapter (`TestHarness*` suites green) — and the live-Pyroclast smoke
-  passed (2026-12-30). No chat UI exists yet, and the implemented
-  slices above are unchanged.
+  passed (2026-12-30). M1b is complete (2026-12-30): the mobile-first
+  chat UI (left chat FAB, truthful run states, no offline chat claims)
+  exists and is e2e-tested; the implemented slices above are unchanged.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated

@@ -637,9 +637,10 @@ ADRs are **Accepted (owner 2026-12-30)**. M0 is complete (measurements in
 [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a is
 complete (owner decisions #2/#4 recorded 2026-12-30; live-Pyroclast
 smoke passed 2026-12-30): the backend runtime + HTTP surface exist, are
-tested and smoke-verified. No dependency install, chat UI
-or new external connection exists yet — the harness reuses the configured
-homelab endpoint. All §1
+tested and smoke-verified. M1b is
+complete (2026-12-30): the mobile-first chat UI exists and is e2e-tested.
+No dependency install or new external connection exists yet — the harness
+reuses the configured homelab endpoint. All §1
 boundary rules still apply; integrations stay independent and degradable,
 with no shared store, no new service and no plugin/agent framework.
 
