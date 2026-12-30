@@ -1589,6 +1589,164 @@ paths:
         '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/ai/conversations:
+    get:
+      summary: The requester's AI harness conversations (bounded, newest first)
+      operationId: listAiConversations
+      description: >
+        Owner-scoped private conversations (ADR 0027 M1a): another
+        principal's conversation is hidden ≡ missing, and the list only
+        ever contains the requester's own. The limit clamps to 1..200
+        (default 50); a malformed or absent limit falls back to the
+        default, never a 400 — the list is a read, the clamp is the
+        contract.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200 }
+      responses:
+        '200': { description: Conversations, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversationListResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      summary: Create one private AI conversation
+      operationId: createAiConversation
+      description: >
+        The title is optional and bounded (200 characters); scope derives
+        from the session, never from a caller-supplied field.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiCreateConversationRequest' }
+      responses:
+        '201': { description: Conversation created, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversation' } } } }
+        '400': { description: Invalid body, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/ai/conversations/{id}:
+    get:
+      summary: One conversation (hidden ≡ missing)
+      operationId: getAiConversation
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Conversation, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversation' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/conversations/{id}/messages:
+    get:
+      summary: A conversation's live transcript in seq order
+      operationId: listAiConversationMessages
+      description: >
+        User, assistant and tool turns as persisted; assistant turns
+        carry tool+label citations (labels only, never payloads) and
+        invalidation stamps when a cited source moved (DOMAIN_MODEL
+        §5.3).
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Messages, content: { application/json: { schema: { $ref: '#/components/schemas/AiMessageListResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/conversations/{id}/runs:
+    post:
+      summary: Start one harness run (idempotent)
+      operationId: startAiRun
+      description: >
+        Appends the user message and admits one run to the bounded-FIFO
+        runtime (ADR 0027 D3; owner decision 2026-12-30: per-process cap,
+        default 2 — above the cap a run waits in cancellable FIFO order
+        until the queue timeout refuses it with class queue_timeout).
+        Idempotency-Key is required: the same key with the same content
+        replays the original run; the same key with different content is
+        409. A conversation with an active run refuses a second start
+        (409 conversation_busy); a replayed key never hits that gate.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiStartRunRequest' }
+      responses:
+        '201': { description: Run admitted (queued) or replayed, content: { application/json: { schema: { $ref: '#/components/schemas/AiRun' } } } }
+        '400': { description: Invalid body or missing Idempotency-Key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: conversation_busy or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '503': { description: Provider or harness unconfigured, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/runs/{id}:
+    get:
+      summary: One run's durable state (hidden ≡ missing)
+      operationId: getAiRun
+      description: >
+        Status is one of queued, running, cancelled, completed, failed,
+        interrupted. A run left queued/running by a previous process is
+        marked interrupted at startup (orphan recovery) — say so plainly
+        rather than leaving a spinner that never resolves.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Run, content: { application/json: { schema: { $ref: '#/components/schemas/AiRun' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/runs/{id}/cancel:
+    post:
+      summary: Cancel a run (mid-run or while queued)
+      operationId: cancelAiRun
+      description: >
+        Cancellation propagates to the provider round and the tool work
+        (M0: closing the connection frees the engine slot promptly), and
+        the run is marked cancelled. Cancellation is an idempotent
+        terminal state: a second cancel returns the same run.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200': { description: Run (cancelled or already terminal), content: { application/json: { schema: { $ref: '#/components/schemas/AiRun' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/runs/{id}/events:
+    get:
+      summary: Run-event SSE — durable, ordered, resumable
+      operationId: streamAiRunEvents
+      description: >
+        Server-sent events (API_CONTRACT §4.2): on connect the server
+        replays every durable event after the client's Last-Event-ID
+        watermark, then tails live events until a terminal event or the
+        client leaves. Event ids are "<runID>:<seq>"; the database is the
+        durability contract and the stream the optimization — a dropped
+        frame is resynced by replay, never lost. Event types:
+        run.started, message.delta, tool_call_started, tool_call_result,
+        run.finished, run.failed, run.cancelled, run.retracted,
+        run.interrupted.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The client's resume watermark ("<runID>:<seq>").
+          schema: { type: string }
+      responses:
+        '200':
+          description: Event stream (one frame per durable event)
+          content:
+            text/event-stream:
+              schema: { $ref: '#/components/schemas/AiRunEvent' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 components:
   securitySchemes:
     sessionCookie:
@@ -1706,7 +1864,7 @@ components:
         plan_id: { type: string, maxLength: 64 }
         kind: { type: string, maxLength: 64 }
         side_by_side: { type: boolean }
-        open_gym: { type: object, additionalProperties: true, description: The openGym tool arguments (ADR 0026 S5b) — required for the six write intents (a write with no arguments refuses), optional for workout_log ({} is valid). Bounded (≤16,000 bytes) and canonicalised (sorted keys) by the router, so a plan's idempotency key is stable across re-plans. }
+        open_gym: { type: object, additionalProperties: true, description: "The openGym tool arguments (ADR 0026 S5b) — required for the six write intents (a write with no arguments refuses), optional for workout_log ({} is valid). Bounded (≤16,000 bytes) and canonicalised (sorted keys) by the router, so a plan's idempotency key is stable across re-plans." }
     AiAskResponse:
       type: object
       required: [intent, answer, provider, citations, generated_at]
@@ -1891,6 +2049,75 @@ components:
       required: [feedback]
       properties:
         feedback: { type: array, items: { $ref: '#/components/schemas/AiPlanFeedback' } }
+    AiCreateConversationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, maxLength: 200, description: Optional; bounded, never required }
+    AiStartRunRequest:
+      type: object
+      required: [content]
+      additionalProperties: false
+      properties:
+        content: { type: string, description: The user's turn (bounded by the request body limit) }
+    AiConversation:
+      type: object
+      required: [id, created_at, updated_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AiConversationListResponse:
+      type: object
+      required: [conversations]
+      properties:
+        conversations: { type: array, items: { $ref: '#/components/schemas/AiConversation' } }
+    AiMessage:
+      type: object
+      required: [id, conversation_id, seq, role, content, redacted, created_at]
+      properties:
+        id: { type: string }
+        conversation_id: { type: string }
+        seq: { type: integer, description: Monotonic within the conversation }
+        role: { type: string, enum: [user, assistant, tool] }
+        content: { type: string }
+        source_refs: { type: array, items: { $ref: '#/components/schemas/AiCitation' }, description: Tool+label citations (labels only, never payloads) }
+        redacted: { type: boolean, description: The transcript line was redacted }
+        invalidated_at: { type: string, format: date-time, description: Set when a cited source moved (DOMAIN_MODEL §5.3) }
+        created_at: { type: string, format: date-time }
+    AiMessageListResponse:
+      type: object
+      required: [messages]
+      properties:
+        messages: { type: array, items: { $ref: '#/components/schemas/AiMessage' } }
+    AiRun:
+      type: object
+      required: [id, conversation_id, user_message_id, status, last_seq, created_at, updated_at]
+      properties:
+        id: { type: string }
+        conversation_id: { type: string }
+        user_message_id: { type: string }
+        status: { type: string, enum: [queued, running, cancelled, completed, failed, interrupted] }
+        provider_class: { type: string }
+        model_id: { type: string }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        failure_class: { type: string, description: "e.g. provider_timeout, provider_unreachable, provider_bad_response, queue_timeout, round_cap, retracted, storage" }
+        failure_detail: { type: string }
+        last_seq: { type: integer, description: The run's last durable event seq (the SSE watermark basis) }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AiRunEvent:
+      type: object
+      required: [run_id, seq, event_type, payload, created_at]
+      properties:
+        run_id: { type: string }
+        seq: { type: integer, description: Per-run monotonic; the SSE event id is "<run_id>:<seq>" }
+        event_type: { type: string, enum: [run.started, message.delta, tool_call_started, tool_call_result, run.finished, run.failed, run.cancelled, run.retracted, run.interrupted] }
+        payload: { type: object, description: Authorized event payload (message.delta carries text; failures carry failure_class; retraction carries reason+ref_id) }
+        payload_ref: { type: string }
+        created_at: { type: string, format: date-time }
     Status:
       type: object
       required: [status]

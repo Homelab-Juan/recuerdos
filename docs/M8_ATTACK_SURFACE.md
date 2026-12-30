@@ -60,6 +60,16 @@ or GMVoice endpoint is registered.** Future implementations are gated
 on dedicated privacy tests and must reuse the server-authorized
 projections (ROADMAP Milestone 6 exit criteria; SECURITY §8/§11).
 
+> **Addendum (2026-12-30, M1a):** since this inventory the harness
+> run-event SSE (`GET /api/v1/ai/runs/{id}/events`, ADR 0027) is
+> registered — a distinct contract from §4.1's `/api/v1/events`:
+> session-authenticated, owner-scoped (hidden ≡ missing), CSRF n/a
+> (GET), durable-event replay via `Last-Event-ID`. The §4.1 app
+> invalidation stream, exports, attachments, budgets and split/tag
+> endpoints remain absent; the AI-tool absence now covers the harness
+> read-only catalog (15 tools, ADR 0027 D6) but still no write tools
+> until M1c.
+
 ## 3. Findings to fix in M8
 
 - **F-1 (transfer-kind disclosure).** `projectTransaction()` scrubbed

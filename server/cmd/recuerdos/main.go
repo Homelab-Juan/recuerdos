@@ -317,11 +317,15 @@ func run() error {
 	// the process context below so shutdown cancels them.
 	var coachHandler *coach.Handler
 	var coachProvider coach.Provider
+	// Hoisted so the harness runtime (ADR 0027 M1a) reuses the SAME
+	// provider seam: one endpoint configuration, two consumers.
+	var homelabProvider *ai.HomelabProvider
 	if cfg.AI.BaseURL != "" {
 		hp, hpErr := ai.NewHomelabProvider(cfg.AI)
 		if hpErr != nil {
 			return hpErr
 		}
+		homelabProvider = hp
 		coachProvider = coach.NewAIProvider(hp)
 	}
 	coachSvc := coach.NewService(db, docEngine, coachProvider, cfg.AI, cfg.Coach, logger)
@@ -346,6 +350,39 @@ func run() error {
 		logger.Warn("AI_PROVIDER_BASE_URL unset: coach inert, routes answer 503")
 	}
 
+	// ADR 0027 M1a: the personal AI harness. Its own bounded-FIFO
+	// runtime — the coach scheduler stays independent and uncoordinated
+	// (owner decision 2026-12-30). The homelab provider is reused when
+	// configured AND enabled (ask.go's gate); otherwise the runtime
+	// refuses runs honestly with 503 while conversations keep working.
+	// The domain tool registries are the SAME seams the ask path uses
+	// (positive allowlists; write tools stay unexposed until M13).
+	harnessStore := &ai.HarnessStore{DB: db}
+	var harnessProvider ai.ToolLoopProvider
+	if homelabProvider != nil && cfg.AI.Enabled {
+		harnessProvider = homelabProvider
+	}
+	harnessRT, harnessErr := ai.NewRuntime(harnessStore, harnessProvider,
+		trainingTools, &health.ToolRegistry{Reads: healthReads}, cfg.AI, logger)
+	if harnessErr != nil {
+		return harnessErr
+	}
+	harnessHandler := &ai.HarnessHandler{Runtime: harnessRT, Identity: idSvc}
+	// Runs left queued/running by a previous process are marked
+	// interrupted here — say so plainly rather than leaving a spinner
+	// that never resolves (same posture as the coach's recovery above).
+	if n, rerr := harnessRT.RecoverOrphans(context.Background()); rerr != nil {
+		logger.Warn("harness orphan recovery failed", "error", rerr)
+	} else if n > 0 {
+		logger.Info("harness: marked run(s) interrupted by restart", "count", n)
+	}
+	if harnessRT.Enabled() {
+		logger.Info("ai harness configured", "model", cfg.AI.Model,
+			"concurrency", cfg.AI.HarnessConcurrency)
+	} else {
+		logger.Warn("ai harness provider-less: conversations work, runs refuse 503")
+	}
+
 	ready := func(r *http.Request) bool { return platform.Ping(r.Context(), db) }
 
 	srv := &api.Server{
@@ -361,6 +398,7 @@ func run() error {
 		AI:         aiHandler,
 		OpenGym:    opengymHandler,
 		Coach:      coachHandler,
+		Harness:    harnessHandler,
 		// ADR 0025 D2: the PWA's CSP frame-src names the embedded plane.
 		OpenGymFrameOrigin: cfg.OpenGym.BaseURL,
 	}
@@ -393,6 +431,22 @@ func run() error {
 		logger.Info("shutting down")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		return httpServer.Shutdown(shutdownCtx)
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			return err
+		}
+		// Harness graceful shutdown: in-flight runs commit their
+		// outcomes within a bounded window; runs still going when the
+		// window elapses are marked interrupted at the next boot
+		// (RecoverOrphans) — the honest bound, never an infinite wait.
+		harnessDone := make(chan struct{})
+		go func() { harnessRT.Wait(); close(harnessDone) }()
+		harnessCtx, harnessCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		select {
+		case <-harnessDone:
+		case <-harnessCtx.Done():
+			logger.Warn("harness: shutdown window elapsed with runs in flight")
+		}
+		harnessCancel()
+		return nil
 	}
 }

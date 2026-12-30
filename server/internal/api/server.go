@@ -75,6 +75,13 @@ type Server struct {
 	// routes answer honestly 503 — an operator step, never a mock.
 	Coach *coach.Handler
 
+	// Harness is the M1a personal AI harness (ADR 0027): owner-scoped
+	// conversations, idempotent runs over the bounded-FIFO runtime and
+	// the resumable run-event SSE. Registered only when non-nil; with no
+	// provider configured the runtime refuses runs honestly (503) while
+	// the rest of the app keeps working.
+	Harness *ai.HarnessHandler
+
 	// OpenGymFrameOrigin is the origin the PWA frames (ADR 0025 D2). It
 	// names the response CSP's frame-src: without an explicit frame-src
 	// the cross-origin iframe falls back to default-src 'self' and the
@@ -108,6 +115,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.Coach != nil {
 		s.Coach.Register(mux)
+	}
+	if s.Harness != nil {
+		s.Harness.Register(mux)
 	}
 	if s.PocEnabled && s.PocStore != nil {
 		(&pocnotes.Handler{Store: s.PocStore}).Register(mux)

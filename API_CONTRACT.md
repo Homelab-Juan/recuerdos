@@ -175,6 +175,7 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `GET|POST /api/v1/training/plans`, `PUT|DELETE /api/v1/training/plans/{id}`, `GET /api/v1/training/plans/{id}/versions` | M13: owner-private Recuerdos plans with immutable revisions and optimistic revision checks; mutations are online-only. An unresolved remote publication outcome blocks another publish and local plan deletion |
 | `POST /api/v1/training/plans/{id}/preview`, `POST /api/v1/training/plans/{id}/publish` | ADR 0021: separate publisher previews an exact create-only future-template payload. PWA must refresh the preview after a schedule-date change and obtain explicit confirmation; server requires CSRF and authorization. No remote template update/delete, machine control, or AI publish tool. Reservation failure is `502 reservation_failed` with the created template code; uncertain outcomes are `409 publish_outcome_unknown` and must not be blindly retried |
 | `GET|POST /api/v1/training/preferences` | M13: owner-scoped structured exercise/equipment preferences; online-only writes |
+| `GET\|POST /api/v1/ai/conversations`, `GET /api/v1/ai/conversations/{id}`, `GET .../{id}/messages`, `POST .../{id}/runs`, `GET /api/v1/ai/runs/{id}`, `POST /api/v1/ai/runs/{id}/cancel`, `GET /api/v1/ai/runs/{id}/events` | M1a (ADR 0027): owner-private conversations + idempotent harness runs + the resumable run-event SSE. Session+CSRF on mutations; run start requires `Idempotency-Key` (`400`/`409 idempotency_key_reuse`); `409 conversation_busy` while a run is active; hidden≡missing `404`; `503 provider_unconfigured` when no provider (the AI-disabled app keeps working). Events stream `id: <runID>:<seq>` frames with `Last-Event-ID` replay/dedup; orphaned runs are marked `interrupted` at startup |
 | `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`, non-production): list for `X-Poc-Principal` principal |
 | `POST /api/v1/poc/notes` | PoC only: idempotent create (see §1.5); `201`/`200 replayed`/`409`/`422` |
 | `GET /*` (static) | Embedded PWA + SPA fallback; unknown `/api/` ⇒ `404 not_found` |
@@ -446,37 +447,67 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; not implemented, M0 complete / M1a not started)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE *Implemented*; the rest proposed)
 
-**Status: none of these routes exists today; exact schemas are fixed in the
-implementing milestone's OpenAPI change.** They are design commitments, not
-implemented endpoints. Shapes below are illustrative and follow §1
-conventions (principal-derived scope, idempotency on mutations, optimistic
+**Status: the M1a conversations/messages/runs routes and the run-event SSE
+exist (`server/internal/ai/harness_http.go`; exact schemas in the embedded
+OpenAPI as `AiConversation`/`AiMessage`/`AiRun`/`AiRunEvent` + request
+bodies). Proposals, memory, skills and MCP administration remain design
+commitments, not implemented endpoints.** Shapes follow §1 conventions
+(principal-derived scope, idempotency on mutations, optimistic
 `expectedRevision`, hidden≡missing, no caller-supplied owner/visibility/
 origin/confidence).
 
-- **Conversations/runs (ADR 0027; M1a backend, M1b UI):**
-  - `POST /ai/conversations` — create private conversation owned by the
-    session principal (server-derived; no `owner`/`visibility` input).
-  - `GET /ai/conversations`, `GET /ai/conversations/{id}` — owner-scoped
-    cursor list/detail; other principal → `404` hidden≡missing.
+- **Conversations/runs (ADR 0027; M1a backend *Implemented*, M1b UI):**
+  - `POST /ai/conversations` — *Implemented:* create private conversation
+    owned by the session principal (server-derived; no `owner`/`visibility`
+    input; optional bounded title).
+  - `GET /ai/conversations`, `GET /ai/conversations/{id}` — *Implemented:*
+    owner-scoped list (newest first; `limit` clamps 1..200, default 50 —
+    a malformed limit falls back to the default, never a 400) and detail;
+    another principal → `404` hidden≡missing.
+  - `GET /ai/conversations/{id}/messages` — *Implemented:* the live
+    transcript in seq order; assistant turns carry tool+label citations
+    (labels only) and invalidation stamps. Another principal's
+    conversation → `404`.
   - `DELETE /ai/conversations/{id}` — proposed M3 lifecycle: purges
     messages/run-event payloads/tool-result payloads/conversation-derived
     summaries per DATA_GOVERNANCE §5/ADR 0028 §3; payload-free audit
     metadata survives; confirmed memory survives with provenance detached.
-  - `POST /ai/conversations/{id}/runs` — start a run from a user message;
-    `Idempotency-Key` required; returns run ID (client may then stream).
-  - `GET /ai/runs/{id}` — run status/outcome summary (owner-scoped).
-  - `POST /ai/runs/{id}/cancel` — cancel an active run; idempotent terminal
-    state; cancellation propagates to provider/tool work.
-  - `GET /ai/runs/{id}/events` — **app run-event SSE** (see §4): durable,
-    ordered, resumable via `Last-Event-ID` replay/dedup; includes token
-    deltas, tool-start/result metadata, proposal events, and explicit
+  - `POST /ai/conversations/{id}/runs` — *Implemented:* start a run from
+    a user message; `Idempotency-Key` required (`400
+    missing_idempotency_key`); same key + same content replays the
+    original run, same key + different content is `409
+    idempotency_key_reuse`; a conversation with an active run refuses a
+    second start (`409 conversation_busy`; a replayed key never hits that
+    gate). Returns the queued run (client may then stream). Bounded-FIFO
+    admission: per-process cap `AI_HARNESS_CONCURRENCY` (default 2);
+    above the cap a run waits in cancellable FIFO order and the queue
+    timeout refuses it with failure class `queue_timeout`
+    (`AI_HARNESS_QUEUE_TIMEOUT`, default 30s).
+  - `GET /ai/runs/{id}` — *Implemented:* run status/outcome summary
+    (owner-scoped; `queued|running|cancelled|completed|failed|
+    interrupted`; a run left by a previous process is marked `interrupted`
+    at startup — orphan recovery).
+  - `POST /ai/runs/{id}/cancel` — *Implemented:* cancel an active run
+    (mid-run or while queued); idempotent terminal state; cancellation
+    propagates to provider/tool work (M0: closing the connection frees
+    the engine slot promptly).
+  - `GET /ai/runs/{id}/events` — **app run-event SSE** *Implemented* (see
+    §4): durable, ordered, resumable via `Last-Event-ID` replay/dedup;
+    includes token deltas, tool-start/result metadata and explicit
     **retracted** events when a ref is deleted/superseded/invalidated
     mid-run. Uncommitted output is never committed; active-run revalidation
     fails closed before model calls, tool calls and final commit.
-  - Streaming tool loop is bounded to read-only authorized typed tools in
-    M1a (two existing training/health tools); no write tools until M1c.
+  - Streaming tool loop is bounded to the read-only authorized typed tool
+    catalog in M1a: the full existing training/health read-only catalog
+    (both registries' positive allowlists minus write tools — 15 tools;
+    owner decision 2026-12-30, ADR 0027 D6); no write tools until M1c.
+  - *Implemented error shapes:* `400 invalid_body`/`missing_idempotency_key`,
+    `404 not_found` (hidden≡missing), `409 conversation_busy`/
+    `idempotency_key_reuse`, `422 validation_failed`, `503
+    provider_unconfigured`/`harness_unavailable` (the AI-disabled app keeps
+    working; routes register regardless).
 - **Proposals (ADR 0027 M1c; reuses the existing `ai.ToolProposal`/
   `ai.ToolPlanSink` seam, ADR 0026 S5b):**
   - `GET /ai/proposals` — owner-scoped pending/review list.
@@ -533,7 +564,7 @@ origin/confidence).
   future proposals (M5/M4/M7 and separate decision respectively); none is
   registered or implied implemented by this section.
 
-## 4. SSE events (proposed; not implemented)
+## 4. SSE events (§4.1 proposed; §4.2 *Implemented* in M1a)
 
 ### 4.1 App invalidation stream (`GET /api/v1/events`)
 
@@ -557,21 +588,25 @@ Backpressure/flow control and multi-session fan-out rules are specified
 with the implementing milestone; the per-principal filtering above is
 non-negotiable from day one.
 
-### 4.2 Harness run-event stream (`GET /ai/runs/{id}/events`, base path `/api/v1` — Accepted, not implemented; ADR 0027 M1a)
+### 4.2 Harness run-event stream (`GET /ai/runs/{id}/events`, base path `/api/v1` — *Implemented*; ADR 0027 M1a)
 
 - Distinct contract from §4.1: session-authenticated, owner-scoped
   (`404` for another principal's/nonexistent run), CSRF n/a (GET).
-- **Durable, ordered run events** with stable event IDs and monotonic
-  per-run sequence. Reconnect supplies **`Last-Event-ID`**; the server
-  replays events after that ID and dedups so the client observes **no lost
-  and no duplicate events**. (Exact replay window/retention is an open
-  decision, ADR 0027/0028.)
-- Event types are proposed: run state transitions, token deltas, tool-call
-  start/result metadata, proposal events, cancellation/terminal states,
-  and explicit **retracted** events for already-streamed output invalidated
-  by deletion/supersession/authorization loss. Payloads are authorized for
-  that principal only; no cross-principal or payload-free-audit violations.
-  Raw secrets/credentials never appear.
+- **Durable, ordered run events** with stable event IDs
+  (`id: <runID>:<seq>`) and a monotonic per-run sequence. Reconnect
+  supplies **`Last-Event-ID`**; the server replays events after that ID
+  and dedups so the client observes **no lost and no duplicate events**.
+  M1a replays the run's full durable event history (the events table is
+  the durability contract; the stream the optimization); a retention/
+  pruning window remains an open decision (ADR 0027/0028).
+- Event types (*Implemented*): `run.started`, `message.delta`,
+  `tool_call_started`, `tool_call_result`, `run.finished`, `run.failed`,
+  `run.cancelled`, `run.retracted`, `run.interrupted`. Proposal events
+  arrive with M1c. Payloads are authorized for that principal only; no
+  cross-principal or payload-free-audit violations. Raw
+  secrets/credentials never appear. Every frame flushes per event; the
+  stream closes after a terminal event (the client reconnects/replays
+  rather than holding an open stream on a finished run).
 - **Never conflate with MCP resumption:** MCP protocol `2026-07-28` has
   **no `Last-Event-ID` stream resumption** — MCP streams have no replayable
   history, so the MCP client re-subscribes/re-lists after disconnect. This
