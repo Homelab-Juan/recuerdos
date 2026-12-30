@@ -1,0 +1,54 @@
+{
+ "upstream": {
+  "repo": "https://github.com/0x2668/evidence-coach",
+  "commit": "ac8f8a7",
+  "fetched": "2026-12-30",
+  "totals": {
+   "claims": 614,
+   "sources": 267,
+   "contested": 124,
+   "topics": {
+    "SAF": 90,
+    "POP": 86,
+    "STR": 74,
+    "END": 70,
+    "CLB": 73,
+    "MON": 65,
+    "NUT": 83,
+    "BEH": 73
+   }
+  }
+ },
+ "seed": {
+  "full_port": false,
+  "target_claims": 200,
+  "claims": 200,
+  "sources": 121,
+  "contested": 31,
+  "topics": {
+   "BEH": 12,
+   "CLB": 15,
+   "END": 16,
+   "MON": 22,
+   "NUT": 9,
+   "POP": 16,
+   "SAF": 90,
+   "STR": 20
+  },
+  "rules": [
+   "every SAF (safety-screening) claim",
+   "every claim the seed skill cites ([TOPIC-NN])",
+   "centre-stride fill of the remaining topics (topics.json order) up to 200",
+   "sources = the selected claims' sources + the supersession closure"
+  ],
+  "fill_report": {
+   "POP": 9,
+   "STR": 9,
+   "END": 9,
+   "CLB": 9,
+   "MON": 8,
+   "NUT": 8,
+   "BEH": 8
+  }
+ }
+}

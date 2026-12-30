@@ -1648,7 +1648,7 @@ func TestHarnessCatalogDrift(t *testing.T) {
 			t.Fatalf("duplicate catalog entry %q", tool.Name)
 		}
 		if tool.Domain != HarnessDomainTraining && tool.Domain != HarnessDomainHealth &&
-			tool.Domain != HarnessDomainMemory {
+			tool.Domain != HarnessDomainMemory && tool.Domain != HarnessDomainEvidence {
 			t.Errorf("catalog tool %q has domain %q", tool.Name, tool.Domain)
 		}
 		byName[tool.Name] = tool
@@ -1723,6 +1723,28 @@ func TestHarnessCatalogDrift(t *testing.T) {
 			t.Errorf("harness memory tool %q missing from the catalog (memory allowlist changed)", name)
 		}
 	}
+	// The evidence plane (ADR 0029 D5 M4) is harness-native like the
+	// memory plane: its tools match the harness's own allowlist — the
+	// catalog has no evidence writes, so the read allowlist is the
+	// whole set.
+	evidenceAllowlist := map[string]bool{}
+	for _, name := range harnessEvidenceReads {
+		evidenceAllowlist[name] = true
+	}
+	for name := range byName {
+		if byName[name].Domain == HarnessDomainEvidence {
+			if !evidenceAllowlist[name] {
+				t.Errorf("catalog evidence tool %q is not in the harness evidence allowlist", name)
+			} else {
+				matched[name] = true
+			}
+		}
+	}
+	for name := range evidenceAllowlist {
+		if _, ok := byName[name]; !ok {
+			t.Errorf("harness evidence tool %q missing from the catalog (evidence allowlist changed)", name)
+		}
+	}
 	for name := range byName {
 		if !matched[name] {
 			t.Errorf("catalog tool %q is not in any registry allowlist (registry renamed/removed it)", name)
@@ -1762,8 +1784,9 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		}
 	}
 
-	// The exact expected set, pinned: 17 reads + 6 proposal-gated writes
-	// (the M3 memory plane's memory.search read + capture_memory write).
+	// The exact expected set, pinned: 19 reads + 6 proposal-gated writes
+	// (the M3 memory plane's memory.search read + capture_memory write;
+	// the M4 evidence plane's evidence.search/evidence.get reads).
 	got := make([]string, 0, len(byName))
 	for name := range byName {
 		got = append(got, name)
@@ -1771,9 +1794,9 @@ func TestHarnessCatalogDrift(t *testing.T) {
 	sort.Strings(got)
 	want := []string{
 		"annotate_session", "capture_memory", "compare_health_periods",
-		"compare_periods", "create_plan", "exercise_progression",
-		"find_similar_exercises", "get_health_measurement", "get_workout",
-		"health_period_summary", "health_trend", "list_exercises",
+		"compare_periods", "create_plan", "evidence.get", "evidence.search",
+		"exercise_progression", "find_similar_exercises", "get_health_measurement",
+		"get_workout", "health_period_summary", "health_trend", "list_exercises",
 		"list_health_measurements", "list_plan_versions", "list_plans",
 		"list_preferences", "list_workouts", "memory.search",
 		"preview_plan_publish", "replace_exercise", "set_preference",

@@ -1,0 +1,34 @@
+NOTICE — seeded evidence knowledge base
+========================================
+
+server/internal/ai/evidence/seed/ is DERIVED data: regenerate it with
+
+    node scripts/gen-evidence-seed.mjs          # the 200-claim seed
+    node scripts/gen-evidence-seed.mjs --full   # the full 614-claim port
+
+and commit the result. Never hand-edit claims.jsonl / sources.jsonl /
+manifest.json / migration 00021 — they are the generator's output.
+
+Provenance and licenses: vendor/UPSTREAM.md (upstream 0x2668/
+evidence-coach @ ac8f8a7; repository code MIT, project text CC BY 4.0,
+the quotations inside the claims remain under their publishers'
+copyright). The source texts themselves are never ingested — the raw
+fields are pointers to files upstream does not redistribute either.
+
+Selection rules (deterministic; manifest.json records them with the
+seed): every SAF claim; every claim the seed skill cites; a
+centre-stride fill of the remaining topics up to the target, so the
+seed is a SPREAD of the research, not a prefix of it. Sources = the
+selected claims' sources + the supersession closure.
+
+Coverage honesty: the seed is a subset (200 of 614 upstream claims;
+121 of 267 sources at generation time). The KB tools label every
+result with the coverage (manifest.json); an empty or partial search
+is a coverage gap, never a verdict.
+
+Redistribution (owner decision 2026-12-30 #5): each source carries
+'redistribution': 'full-text' (pmcid present — open-access candidate)
+or 'quotes-only'. The KB tools and exports enforce the flag; a claim
+summary carries at most two attributed quotations (the schema holds
+one) of at most 200 words each — the generator fails on a violation
+and the read path truncates defensively.

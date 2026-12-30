@@ -32,6 +32,10 @@ const (
 	// drift test matches them against the harness-native allowlists
 	// (harnessMemoryReads/harnessMemoryWrites) instead.
 	HarnessDomainMemory = "memory"
+	// HarnessDomainEvidence is the M4 evidence knowledge base (ADR
+	// 0029 D5): harness-native like the memory plane — the drift test
+	// matches its tools against harnessEvidenceReads.
+	HarnessDomainEvidence = "evidence"
 )
 
 // HarnessTool is one catalog entry: the tool's name, its domain (which
@@ -58,12 +62,13 @@ func schemaJSON(properties, required string) json.RawMessage {
 }
 
 // harnessCatalog returns the full catalog: the 16 read-only training and
-// health tools, the memory plane's read tool (ADR 0028 M3), plus the 6
-// proposal-gated writes (5 training M1c + capture_memory), in registry
-// order. A write-tool call inside a run is never executed — it becomes a
-// change on the run's proposal (isHarnessWrite gates the capture); the
-// drift test pins the catalog against both registry allowlists (Tools +
-// WriteTools) and the harness-native memory allowlists.
+// health tools, the memory plane's read tool (ADR 0028 M3), the evidence
+// plane's two read tools (ADR 0029 D5 M4), plus the 6 proposal-gated
+// writes (5 training M1c + capture_memory), in registry order. A
+// write-tool call inside a run is never executed — it becomes a change
+// on the run's proposal (isHarnessWrite gates the capture); the drift
+// test pins the catalog against both registry allowlists (Tools +
+// WriteTools) and the harness-native memory/evidence allowlists.
 func harnessCatalog() []HarnessTool {
 	const (
 		limitProp = `"limit":{"type":"integer","minimum":1,"maximum":200}`
@@ -188,6 +193,26 @@ func harnessCatalog() []HarnessTool {
 					`"entity_refs":{"type":"array"},"valid_from":{`+dateStr+`},"valid_until":{`+dateStr+`},`+
 					`"confidence":{"type":"string","enum":["low","medium","high"]}`,
 				`"topic","kind","statement"`)},
+		// --- evidence (ADR 0029 D5 M4 — the seeded knowledge base;
+		// the HarnessStore executes these, never a registry). Every
+		// number the coach gives must trace to a claim here; the
+		// results carry the coverage label (an empty or partial search
+		// is a coverage gap, never a verdict) and each source's
+		// redistribution flag (the KB stores citation metadata, claim
+		// summaries and short attributed quotations — never the source
+		// texts). ---
+		{Name: "evidence.search", Domain: HarnessDomainEvidence,
+			Description: "Search the evidence knowledge base (upstream research claims): case-insensitive match over claim summaries, quotations, populations and uses; an exact claim ID matches directly. Results carry the source's attribution metadata and redistribution flag; contested claims carry the flag. Read-only: no remote write. An empty result means the seeded subset does not cover the query — a coverage gap, never a verdict.",
+			ArgsSchema: schemaJSON(
+				`"query":{"type":"string"},`+
+					`"topic":{"type":"string","enum":["SAF","POP","STR","END","CLB","MON","NUT","BEH"]},`+
+					`"contested":{"type":"boolean"},`+
+					`"limit":{"type":"integer","minimum":1,"maximum":20}`,
+				`"query"`)},
+		{Name: "evidence.get", Domain: HarnessDomainEvidence,
+			Description: "Fetch one evidence claim by ID (e.g. STR-01) with its full source metadata and the attributed quotation (≤200 words), or one source by key with the IDs of the claims it backs. Exactly one of id/source. The source texts themselves are never stored (the raw fields are pointers). An unknown ID is not in the seeded subset — a coverage fact, not an error.",
+			ArgsSchema: schemaJSON(
+				`"id":{"type":"string"},"source":{"type":"string"}`, ``)},
 	}
 }
 
@@ -208,6 +233,12 @@ var harnessMemoryWrites = []string{"capture_memory"}
 // harnessMemoryReads is the memory plane's read set: memory.search.
 // Harness-native like its write (the HarnessStore executes it).
 var harnessMemoryReads = []string{"memory.search"}
+
+// harnessEvidenceReads is the evidence plane's read set (ADR 0029 D5
+// M4): evidence.search + evidence.get. Harness-native like the memory
+// plane — the HarnessStore executes them over the GLOBAL knowledge
+// base; no registry does, and there are no evidence writes.
+var harnessEvidenceReads = []string{"evidence.search", "evidence.get"}
 
 // harnessWriteTools is the full write set the proposal seam gates: the
 // training writes JOIN the catalog proposal-gated — a call inside a run

@@ -1059,6 +1059,8 @@ func (r *Runtime) executeToolCall(ctx context.Context, p training.Principal, too
 			tool.Name, args)
 	case HarnessDomainMemory:
 		return r.executeMemoryToolCall(ctx, p, tool, args)
+	case HarnessDomainEvidence:
+		return r.executeEvidenceToolCall(ctx, p, tool, args)
 	default:
 		if r.training == nil {
 			return nil, errTrainingUnavailable
@@ -1109,6 +1111,107 @@ func (r *Runtime) executeMemoryToolCall(ctx context.Context, p training.Principa
 		}, nil
 	}
 	return nil, fmt.Errorf("%w: unknown memory tool %q", ErrValidation, tool.Name)
+}
+
+// executeEvidenceToolCall is the evidence plane's read path (ADR 0029
+// D5 M4): evidence.search/evidence.get execute through the HarnessStore
+// over the GLOBAL knowledge base — research is not personal data, so
+// the memory egress rule does not gate them (every provider class gets
+// them; the run's audit records the call payload-free). Every result
+// carries the coverage label: an empty or partial search is a coverage
+// gap, never a verdict (the M1a honesty vocabulary), and each source
+// rides its redistribution flag (owner decision #5).
+func (r *Runtime) executeEvidenceToolCall(ctx context.Context, p training.Principal, tool HarnessTool, args json.RawMessage) (any, error) {
+	switch tool.Name {
+	case "evidence.search":
+		var wire struct {
+			Query     string `json:"query"`
+			Topic     string `json:"topic"`
+			Contested *bool  `json:"contested"`
+			Limit     int    `json:"limit"`
+		}
+		if err := json.Unmarshal(args, &wire); err != nil {
+			return nil, fmt.Errorf("%w: evidence.search arguments must be a JSON object", ErrValidation)
+		}
+		if wire.Topic != "" && !evidenceTopicSet()[wire.Topic] {
+			return nil, fmt.Errorf("%w: evidence.search topic %q must be one of %v",
+				ErrValidation, wire.Topic, evidenceTopics)
+		}
+		matches, total, err := r.store.SearchEvidence(ctx, p, EvidenceSearchInput{
+			Query: wire.Query, Topic: wire.Topic, Contested: wire.Contested, Limit: wire.Limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if matches == nil {
+			matches = []EvidenceMatch{}
+		}
+		completeness := map[string]any{"truncated": total > len(matches)}
+		for k, v := range evidenceCoverageLabel() {
+			completeness[k] = v
+		}
+		return map[string]any{
+			"data":         map[string]any{"matches": matches, "total": total},
+			"completeness": completeness,
+		}, nil
+	case "evidence.get":
+		var wire struct {
+			ID     string `json:"id"`
+			Source string `json:"source"`
+		}
+		if err := json.Unmarshal(args, &wire); err != nil {
+			return nil, fmt.Errorf("%w: evidence.get arguments must be a JSON object", ErrValidation)
+		}
+		hasID, hasSource := strings.TrimSpace(wire.ID) != "", strings.TrimSpace(wire.Source) != ""
+		switch {
+		case hasID == hasSource:
+			// Both or neither: exactly one lookup key is required —
+			// an honest validation error, never a guessed mode.
+			return nil, fmt.Errorf("%w: evidence.get requires exactly one of \"id\" or \"source\"", ErrValidation)
+		case hasID:
+			claim, source, err := r.store.GetEvidenceClaim(ctx, p, strings.TrimSpace(wire.ID))
+			if err != nil {
+				return nil, err
+			}
+			if claim == nil {
+				// Not in the seed: a coverage fact, never an error.
+				return map[string]any{
+					"data":         map[string]any{"found": false, "id": strings.TrimSpace(wire.ID)},
+					"completeness": evidenceCoverageLabel(),
+				}, nil
+			}
+			completeness := map[string]any{}
+			if claim.QuoteTruncated {
+				completeness["quote_truncated"] = true
+			}
+			for k, v := range evidenceCoverageLabel() {
+				completeness[k] = v
+			}
+			return map[string]any{
+				"data":         map[string]any{"found": true, "claim": claim, "source": source},
+				"completeness": completeness,
+			}, nil
+		default:
+			source, ids, err := r.store.GetEvidenceSource(ctx, p, strings.TrimSpace(wire.Source))
+			if err != nil {
+				return nil, err
+			}
+			if source == nil {
+				return map[string]any{
+					"data":         map[string]any{"found": false, "source": strings.TrimSpace(wire.Source)},
+					"completeness": evidenceCoverageLabel(),
+				}, nil
+			}
+			if ids == nil {
+				ids = []string{}
+			}
+			return map[string]any{
+				"data":         map[string]any{"found": true, "source": source, "claim_ids": ids},
+				"completeness": evidenceCoverageLabel(),
+			}, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: unknown evidence tool %q", ErrValidation, tool.Name)
 }
 
 // memoryEgressAllowed is the egress rule for the always-injected memory
