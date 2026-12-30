@@ -150,6 +150,12 @@ func toolSavedNothing(tool string, res any) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	// The registry's Execute wraps the handler's payload in a
+	// {data, completeness} envelope — the saved:false lives under data.
+	// A bare payload (the test writers') reads as-is.
+	if data, ok := m["data"].(map[string]any); ok {
+		m = data
+	}
 	saved, isBool := m["saved"].(bool)
 	if !isBool || saved {
 		return "", false

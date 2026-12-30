@@ -222,7 +222,14 @@ func TestRouteOpenGymIntents(t *testing.T) {
 			t.Fatalf("%s without args should refuse naming params.open_gym: %+v", intent, plan)
 		}
 		// With arguments: the same-named opengym tool, T-detail, args kept.
-		plan = Route("whatever the question is", string(intent), AskParams{OpenGym: json.RawMessage(`{"dry_run":true}`)})
+		argsJSON := json.RawMessage(`{"dry_run":true}`)
+		if intent == IntentDeleteRoutine {
+			// delete_routine additionally refuses a plan without
+			// confirm:true (xhigh review of 6cb016ed, finding 2) —
+			// the router will not guess a deletion.
+			argsJSON = json.RawMessage(`{"dry_run":true,"confirm":true}`)
+		}
+		plan = Route("whatever the question is", string(intent), AskParams{OpenGym: argsJSON})
 		if plan.Intent != intent {
 			t.Fatalf("%s: intent = %q, want the served intent", intent, plan.Intent)
 		}
