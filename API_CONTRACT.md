@@ -11,11 +11,9 @@
   stream (§4.1), budgets, splits/tags, attachments or export endpoint
   exists yet. **The Personal AI Harness conversation/run/cancel routes,
   the run-event stream in §4, the M1c proposal routes, the M3 memory
-  routes + conversation deletion and the M4 skills/evidence/safety/
-  grounding routes in §3.7 are
-  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M5 complete);
-  MCP administration remains *Accepted but not
-  implemented*.**
+  routes + conversation deletion, the M4 skills/evidence/safety/
+  grounding routes and the M6 MCP-admin routes in §3.7 are
+  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M6 complete).**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -452,7 +450,7 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding + M5 FTS5 search tools *Implemented*; MCP proposed)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding + M5 FTS5 search tools + M6 MCP admin *Implemented*)
 
 **Status: the M1a conversations/messages/runs routes, the run-event SSE,
 the M1c proposal routes, the M3 memory routes + the conversation
@@ -655,21 +653,37 @@ origin/confidence).
     triggers). The catalog stands at 26 tools (20 reads + 6 writes);
     no HTTP search route is registered (nothing pins one).
 - **Skills/MCP administration (ADR 0027 D4/D5; skills M4 *Implemented*,
-  MCP M6 proposed, operator-owned):**
+  MCP M6 *Implemented* 2026-12-30, owner-only):**
   - `GET /ai/skills` — *Implemented (M4):* the authenticated list of
     installed `agentskills.io` advisory skill metadata (embedded files;
     no scripts; permission metadata advisory only; no upload/execution
     endpoint). Skill content reaches the model as untrusted instructions
     (labelled, never egress-gated); the route is metadata-only.
   - `GET /ai/admin/mcp-servers`, `PUT /ai/admin/mcp-servers/{name}`,
-    `DELETE /ai/admin/mcp-servers/{name}` — operator-only allowlist/config:
-    Streamable HTTP URLs, tools-only capability, static server-side
-    credential **write-only** (never returned/logged); protocol `2026-07-28`
-    with unsupported versions rejected; no stdio, no OAuth client flow, no
-    Recuerdos-as-server exposure, no vector extensions. Tool namespace
-    `mcp__<server>__<tool>`; annotations/results untrusted. Exact admin
-    placement/authorization is an owner/open decision (ADR 0027) and these
-    routes are not registered today.
+    `DELETE /ai/admin/mcp-servers/{name}` — *Implemented (M6):* the
+    operator allowlist, **owner-only** (the household invitation
+    precedent's owner middleware — a member gets `403`; the partner's
+    view is hidden ≡ missing; the store's owner-scope is the belt).
+    The allowlist is RUNTIME CONFIG (migration `00026`, no restart —
+    the owner's M6 decision 2026-12-30). PUT **upserts by name** (no
+    Idempotency-Key: PUT is idempotent by definition; the audit
+    records each call — `ai.mcp.server.upsert` /
+    `ai.mcp.server.delete`, payload-free): body `{url}` required
+    (http(s) only — stdio is rejected at the door, `422
+    validation_failed`), `{credential}` optional (**write-only** —
+    omitted KEEPS the stored credential, a value rotates it; never
+    returned, never logged; `has_credential` is the honest metadata),
+    `{enabled}` optional (absent keeps the stored value on update,
+    enables on create). Name validation (non-empty, bounded, no `__` —
+    the namespace separator) lives in the store: one validation path.
+    DELETE is hidden ≡ missing (an unknown name is `404`, never a
+    silent success). Streamable HTTP URLs, tools-only capability,
+    protocol `2026-07-28` with unsupported versions rejected; no stdio,
+    no OAuth client flow, no Recuerdos-as-server exposure, no vector
+    extensions. Tool namespace `mcp__<server>__<tool>`;
+    annotations/results untrusted; the namespaced tools join a run's
+    tool set per-run (the CORE catalog stays 26 — "26 core +
+    allowlisted MCP tools").
   - **Resumption is explicitly different:** app run-event SSE supports
     `Last-Event-ID` replay/dedup (§4); MCP `2026-07-28` has **no
     `Last-Event-ID` stream resumption** — on disconnect the MCP client
@@ -772,8 +786,9 @@ memory CRUD routes, the M4 skills route, the warnings-ack route and the
 evidence TOOL surface (`evidence.search`/`evidence.get`) are registered
 (§3.7 *Implemented*); the M5 transcript-search tool (`conversation.search`
 — the 26-tool catalog) is registered (§3.7 *Implemented*; tool-only, no
-HTTP route); MCP-admin routes are **not registered** (ADRs
-0027–0029 **Accepted**, owner 2026-12-30; M6).
+HTTP route); the M6 MCP-admin routes (owner-only allowlist CRUD) are
+registered (§3.7 *Implemented*; ADR 0027 D4, the owner's M6 decision
+2026-12-30 — runtime config, write-only credential).
 MCP is client-only (Recuerdos is not exposed as an MCP server), and no
 vector/embedding endpoint exists. *M8 verification:* router
 registration and OpenAPI agree — no export/SSE/attachment/AI route is

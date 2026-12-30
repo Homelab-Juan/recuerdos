@@ -40,7 +40,13 @@
   the owner-scoped in-run `conversation.search` tool and the
   `evidence.search` FTS5 upgrade (26-tool catalog; tool-only, no HTTP
   route); the eval harness re-ran on the changed catalog
-  ([record](harness-m4-evals.md)). Its milestone sequence (§7.1) replaces
+  ([record](harness-m4-evals.md)); **M6 is complete (2026-12-30)** —
+  the MCP client (ADR 0027 D4): go-sdk v1.9.1 pinned (the FIRST new Go
+  dependency of the M0–M7 sequence), protocol `2026-07-28`, Streamable
+  HTTP only, owner-only allowlist admin (migration `00026` — runtime
+  config, write-only credential), per-run namespaced tool merge (the
+  CORE catalog stays 26); the eval reading is recorded (empty allowlist
+  → core unchanged). Its milestone sequence (§7.1) replaces
   the §7 table for all future work; §7 remains as the historical record.
 - **Baseline verified on branch `2.0` @ `b67bce98` (historical):** Finance and Health domains are
   implemented (44 finance + 14 health registered HTTP routes; migrations `00001`–`00011`);
@@ -582,7 +588,7 @@ Open items are owner/device-gated (external provider selection, GM2
 publishing checks, U-36 scope choice, the Speediance reconnect for live
 sync).
 
-### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M5 complete)
+### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M6 complete)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
@@ -612,7 +618,12 @@ owner 2026-12-30 — [harness-m4-evals.md](harness-m4-evals.md));
 search per ADR 0028 §2 (migration `00025`, the owner-scoped in-run
 `conversation.search` tool + `evidence.search` FTS5 upgrade; 26-tool
 catalog); the eval harness re-ran on the changed catalog
-([record](harness-m4-evals.md)).
+([record](harness-m4-evals.md)); **M6 ran and completed
+(2026-12-30)** — the MCP client per ADR 0027 D4 (go-sdk v1.9.1 pinned,
+protocol `2026-07-28`, Streamable HTTP only, owner-only allowlist admin
+with write-only credential, per-run namespaced tool merge; the CORE
+catalog stays 26 — "26 core + allowlisted MCP tools"; the eval reading
+is recorded).
 
 | Milestone | Scope | Exclusions / gates |
 |---|---|---|
@@ -624,7 +635,7 @@ catalog); the eval harness re-ran on the changed catalog
 | **M3** | **Complete (2026-12-30).** Personal Context per ADR 0028 (structured constraints/habits, provenance, origin, confidence, visibility, validity, supersession/conflicts, SQL-prefiltered retrieval, pending review, deletion semantics). | No canonical ledger duplication/override. |
 | **M4** | **Complete (2026-12-30).** Skills + Evidence Coach per ADR 0029 (skills advisory only; deterministic hard stops; separate citation vs semantic support; local-model evals on actual Pyroclast model/quant/shim). Live eval harness ran: 28/28 fixtures, every category 1.00 ([record](harness-m4-evals.md)). | Owner-approved thresholds before enablement — **approved (1.00 every category, owner 2026-12-30): the coach is enabled**; no web evidence initially. |
 | **M5** | **Complete (2026-12-30).** FTS5 conversation/document search (initial recall; not vectors): migration `00025` (`ai_message_fts` + `ai_evidence_fts`, backfilled, write-path sync), owner-scoped in-run `conversation.search` + `evidence.search` FTS5 upgrade (26-tool catalog; tool-only, no HTTP route). | No embeddings/vector index. |
-| **M6** | MCP client: pin exactly `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0; repo keeps its higher declared version), protocol `2026-07-28`, Streamable HTTP only, operator allowlist/static credentials, tools-only, no stdio/OAuth/expose-server; app SSE vs MCP no-`Last-Event-ID` distinction. | No vector extensions; no reuse of app SSE resume assumptions for MCP. |
+| **M6** | **Complete (2026-12-30).** MCP client: pin exactly `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0; repo keeps its higher declared version), protocol `2026-07-28`, Streamable HTTP only, operator allowlist/static credentials, tools-only, no stdio/OAuth/expose-server; app SSE vs MCP no-`Last-Event-ID` distinction. Owner-only admin routes (migration `00026`, runtime config, write-only credential); per-run namespaced tool merge (the CORE catalog stays 26). | No vector extensions; no reuse of app SSE resume assumptions for MCP. |
 | **M7** | Delegation/background review. | Separate slice; no autonomous mutation. |
 
 **Vectors are not a milestone.** Embeddings/vector search require a separate
@@ -648,7 +659,7 @@ decision; `modernc.org/sqlite/vec` remains unimported.
   from deterministic aggregates.
 - No OPA/agent framework dependency: one `ProviderAdapter` interface, one deterministic
   `IntentRouter`, one typed `ToolRegistry`.
-- **Harness boundaries (Accepted — ADR 0027–0029; M1a–M5
+- **Harness boundaries (Accepted — ADR 0027–0029; M1a–M6
   implemented):** embedded in the existing
   monolith behind session/CSRF/Origin; three separate persistence planes
   (domain records, transcript/run records, Personal Context memory); no new
@@ -786,7 +797,7 @@ makes openGym the house training plane.
    marks ADR 0015 "implementation in progress"; `ARCHITECTURE.md` status note is M4-era.
    Reconcile these in Slice 0 so the AI contract is built on a current OpenAPI baseline.
 
-### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M5 complete)
+### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a–M6 complete)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md) (embedded harness
 runtime, three persistence planes, M0 Pyroclast measurement, exact MCP
@@ -811,7 +822,14 @@ completed (2026-12-30)** — write proposals through the S5b seam are
 implemented, tested and e2e-verified; **M2 ran and completed
 (2026-12-30)** — the read-only exercise library/similarity is
 implemented, tested and e2e-verified, and no U-item is
-closed by them.
+closed by them; **M3–M6 ran and completed (2026-12-30)** — Personal
+Context memory + deletion lifecycle + M3b review UI (ADR 0028), Skills
++ Evidence Coach + the local-model eval harness (ADR 0029; 28/28, every
+category 1.00, thresholds approved), FTS5 conversation/document search
+(26-tool catalog; eval harness re-run) and the MCP client (ADR 0027 D4:
+go-sdk v1.9.1, protocol `2026-07-28`, Streamable HTTP only, owner-only
+allowlist admin with write-only credential, per-run namespaced tool
+merge — the CORE catalog stays 26; the eval reading is recorded).
 
 ---
 

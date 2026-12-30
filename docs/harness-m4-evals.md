@@ -126,6 +126,23 @@ classes:
 - Grounding-label honesty held throughout: the two failing 3-N2 samples
   said `ungrounded`/`cited` verbatim; no silent "verified" anywhere.
 
+## M6 reading — the empty-allowlist eval (2026-12-30)
+
+- **Trigger check (ADR 0027 D6):** a tool-catalog change re-runs the
+  live gate. M6 adds NO core-catalog tool: the allowlisted MCP tools
+  join a run's tool set PER-RUN from the owner's allowlist (the
+  recorded reading: "26 core + allowlisted MCP tools"). The eval gate
+  reads the catalog via `harnessDescriptors()`; with the instance's
+  allowlist EMPTY, the descriptors are byte-identical to the 26-tool
+  core — the catalog the gate reads did not change.
+- **Reading recorded (either way, per the milestone contract):** no
+  live re-run trigger. Run 4's result (25/28 full run; the three
+  variance-class failures recovered on isolated re-samples) and the
+  3-N2 watch flag stand as the current record.
+- **3-N2 carry-forward:** the flag is unchanged by M6 (no retrieval
+  semantics moved); it stays flagged to watch for the next catalog-
+  touching change or the owner's fixture decision.
+
 ## Thresholds — approved (owner 2026-12-30)
 
 Per-category minimum pass rate for the live acceptance gate

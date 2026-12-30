@@ -627,7 +627,7 @@ Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
 
-## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M5 complete)
+## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M6 complete)
 
 This section records integration boundaries for the
 Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
@@ -661,12 +661,20 @@ backfilled, write-path sync), the owner-scoped in-run
 `conversation.search` tool and the `evidence.search` FTS5 upgrade (the
 catalog stands at 26 tools); tool-only — no HTTP route, no new
 dependency, no new external connection.
-No dependency install or new external connection exists yet — the harness
-reuses the configured homelab endpoint. All §1
-boundary rules still apply; integrations stay independent and degradable,
-with no shared store, no new service and no plugin/agent framework.
+M6 is complete (2026-12-30): the MCP client per ADR 0027 D4 —
+`github.com/modelcontextprotocol/go-sdk v1.9.1` pinned (the FIRST new
+Go dependency of the M0–M7 sequence; a library dependency, not a
+service), protocol `2026-07-28`, Streamable HTTP only, the owner's
+allowlist (migration `00026`, runtime config — owner-only admin
+routes, write-only credential), namespaced per-run tool merge (the
+CORE catalog stays 26). The allowlisted MCP servers are the harness's
+only new external connections — operator-configured and degradable (a
+failed server contributes no tools; the run continues). The homelab
+endpoint stays the only configured provider; no new service, broker or
+plugin framework. All §1 boundary rules still apply; integrations stay
+independent and degradable, with no shared store and no new service.
 
-### 14.1 MCP client (M6, implementation pending)
+### 14.1 MCP client (M6, implemented 2026-12-30)
 
 - **Dependency pin:** exactly `github.com/modelcontextprotocol/go-sdk
   v1.9.1`. Minimum Go **1.26.0**; `server/go.mod` declares **go 1.27** and
@@ -688,10 +696,29 @@ with no shared store, no new service and no plugin/agent framework.
   `Last-Event-ID` stream resumption — MCP streams have no replayable history;
   after a disconnect the MCP client re-subscribes/re-lists. Never reuse app
   SSE reconnect assumptions for MCP.
-- **Admin/config:** proposed allowlist/config route(s) in
-  [API_CONTRACT.md](API_CONTRACT.md) §3.7 are operator-owned and not
-  registered today; any future admin surface must keep credentials
-  write-only and never open a generic proxy/backdoor.
+- **Admin/config:** the allowlist/config routes in
+  [API_CONTRACT.md](API_CONTRACT.md) §3.7 are **registered (M6)** and
+  owner-only (the household invitation precedent — a member gets 403;
+  hidden ≡ missing); credentials stay write-only and no generic
+  proxy/backdoor exists (the plane dials only allowlisted URLs).
+
+*Implemented (M6, 2026-12-30):* the `MCPPlane` (per-server sessions +
+listings, process state — the allowlist is the durable record) over
+the pinned SDK; protocol `2026-07-28` negotiated via `server/discover`
+with version rejection; the owner-only admin routes (migration
+`00026`, write-only credential, payload-free audit, two-principal
+scope belt); the run-level merge (namespaced tools join the run's tool
+set per-run; the CORE catalog stays 26 — "26 core + allowlisted MCP
+tools"); MCP tool arguments pass the harness's own schema-subset
+validation (the typed-registry gate's MCP-shaped equivalent — the
+registries re-check semantics for native tools); the allowlist IS the
+trust/consent decision for M6 (recorded with the owner's decision —
+no additional per-scope gate). Tests: SDK-stub protocol level
+(namespace, untrusted rendering, real pagination, version rejection,
+transport negatives, credential header), plane logic (TTL caching,
+config-change re-dial, disconnect re-dial + re-list), admin CRUD
+(auth enforcement, validation, scope belt, audit), run level
+(integration, degradation, rebuild-per-run).
 
 ### 14.2 Skills (M4, implemented 2026-12-30)
 

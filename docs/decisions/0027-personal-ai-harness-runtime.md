@@ -74,7 +74,14 @@ lifecycle, M3b review UI); **M4 ran and completed (2026-12-30)** —
 Skills + Evidence Coach per ADR 0029 is implemented, tested and
 e2e-verified (skills surface, evidence KB + tools, safety plane,
 grounding, M4b chat UI, local-model eval harness); M5 (FTS5
-conversation/document search) is implemented; M6 is next. Each
+conversation/document search) is implemented; **M6 ran and completed
+(2026-12-30)** — the MCP client per D4 is implemented: go-sdk v1.9.1
+pinned (the first new Go dependency of the M0–M7 sequence), protocol
+`2026-07-28`, Streamable HTTP only, the owner's allowlist (migration
+`00026`, runtime config — owner-only admin routes, write-only
+credential), per-run namespaced tool merge (the CORE catalog stays 26)
+and the resumption distinction implemented at both levels; M7 is next.
+Each
 future milestone is an independently testable code slice with its own
 acceptance bar.
 
@@ -161,6 +168,26 @@ SSE is a separate contract with durable, ordered events and reconnect via
 after a disconnect the client re-subscribes/re-lists. The app SSE resume
 assumptions are never reused for MCP connections.
 
+**Implemented (M6, 2026-12-30).** The pin landed exactly as pinned:
+`github.com/modelcontextprotocol/go-sdk v1.9.1` is the FIRST new Go
+dependency of the M0–M7 sequence (dependency-policy record in the
+slice-1 commit — why + the alternatives D4 itself excluded); `go.mod`
+stays at go 1.27. Protocol `2026-07-28` is negotiated via
+`server/discover`; an unsupported negotiated version is REJECTED, never
+guessed. Streamable HTTP only — the stdio/OAuth-client-flow/
+Recuerdos-as-server negatives are tests, not just prose. The owner's
+M6 decision (2026-12-30, recorded): the allowlist is RUNTIME CONFIG
+(migration `00026`, no restart); the admin routes are OWNER-ONLY (the
+household invitation precedent — hidden ≡ missing); the credential is
+WRITE-ONLY (never returned, never logged — `has_credential` is the
+honest metadata); the operator allowlist IS the trust/consent decision
+for M6 (no additional per-scope gate); the CORE catalog stays 26 —
+allowlisted MCP tools join a run's tool set PER-RUN under
+`mcp__<server>__<tool>` (the reading: "26 core + allowlisted MCP
+tools"). The resumption distinction is implemented at both levels: a
+mid-run disconnect re-dials ONCE and re-lists fresh (never replayed);
+the tool set is rebuilt from the allowlist at every run start.
+
 ### D5 — Skills are instructions, not security
 
 Agentskills.io-format skill instructions are **not a security boundary**.
@@ -182,7 +209,7 @@ injection (consistent with SECURITY_AND_PRIVACY rules).
 | **M3** | **Complete (2026-12-30).** Personal Context per ADR 0028: memory plane (revision chains, live-only FTS5, server-stamped origin/provenance/confidence/visibility), run-loop integration (bounded injected block behind the egress rule, in-run `memory.search`, `capture_memory` through the proposal seam), the deletion table with the asserted Litestream disclosure, and the M3b review UI. The ADR 0028 open decisions are recorded as documented defaults (see that ADR); the list stays open. | Physical purge (open); revise UI (later slice) |
 | **M4** | **Complete (2026-12-30).** Skills + Evidence Coach per ADR 0029: advisory skills surface (embedded untrusted instructions, metadata-only `GET /ai/skills`), typed evidence KB (migration `00021`, vendored seed subset, 25-tool catalog with `evidence.search`/`evidence.get`, per-source redistribution flags enforced in tools AND exports), server-owned safety plane (migration `00022`: two hard stops + two warning categories, pre-screen before generation, payload-free ack gating writes), grounding (migration `00024`: mechanical citation/provenance check + separate semantic verifier on the same local model, label discipline), M4b chat UI, and the 8-category eval harness — live run 2: 28/28, every category 1.00; thresholds approved — 1.00 floor, coach enabled, owner 2026-12-30 ([record](../harness-m4-evals.md)). | — |
 | **M5** | **Complete (2026-12-30).** FTS5 conversation/document search per ADR 0028 §2 (initial recall; not vectors): migration `00025` (`ai_message_fts` + `ai_evidence_fts`, backfilled, write-path sync — no triggers); owner-scoped in-run `conversation.search` (26-tool catalog: 20 reads + 6 writes; tool-only, no HTTP route — recorded deviation like `memory.search`); `evidence.search` upgraded LIKE → FTS5 (weighted bm25; substring → token-OR semantics change recorded). Principal-scoped SQL prefilter before bm25/limit; deleted/redacted content never revives; two-principal differential + FTS5-only negatives; the eval harness re-ran on the changed catalog ([record](../harness-m4-evals.md)). | Vector search |
-| **M6** | MCP client as pinned in D4. | MCP server exposure, stdio, OAuth |
+| **M6** | **Complete (2026-12-30).** MCP client as pinned in D4: go-sdk v1.9.1 (the first new Go dep of M0–M7), protocol `2026-07-28` via `server/discover` (version rejection), Streamable HTTP only (stdio/OAuth/as-server negatives), owner-only allowlist admin (migration `00026` — runtime config, write-only credential, payload-free audit, two-principal scope belt), per-run namespaced tool merge (the CORE catalog stays 26), resumption distinction implemented (no `Last-Event-ID`; disconnect re-dials/re-lists; tool set rebuilt per run). | MCP server exposure, stdio, OAuth, vector extensions |
 | **M7** | Delegation/background review. | — |
 
 **M1a acceptance bar:** independently testable end-to-end with a fake
