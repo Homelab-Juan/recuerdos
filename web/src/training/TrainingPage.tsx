@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from '@tanstack/react-db';
 import {
   Alert,
@@ -23,6 +23,8 @@ import {
   Title,
 } from '@mantine/core';
 import { AppLink } from '../shell/router';
+import { usePrimaryAction, type PrimaryActionDef } from '../shell/PrimaryAction';
+import { Plus } from '@phosphor-icons/react';
 import { ApiError } from '../auth/client';
 import {
   annotateWorkout,
@@ -625,6 +627,20 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 			} catch (e) { handleError(e); }
 		}
 	};
+	// The domain's primary action on the phone (walker #12, taken as a
+	// product call): the log dialog. Desktop keeps the header button and
+	// the FAB is hiddenFrom sm, so both devices carry the same action.
+	const fabAction = useMemo<PrimaryActionDef>(
+		() => ({
+			label: 'Log a set',
+			icon: <Plus size={26} aria-hidden="true" />,
+			onPress: () => void openLog(),
+		}),
+		// openLog closes over the live rows (today's workout name) and
+		// the catalogue map: re-register when either moves, never per render.
+		[rows, nameToId],
+	);
+	usePrimaryAction(fabAction);
 	const submitLog = async () => {
 		const id = logExercise ? nameToId[logExercise.trim()] : undefined;
 		if (!logDate || !logName.trim() || !id) {

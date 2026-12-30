@@ -188,6 +188,14 @@ test('mobile: the tab bar is there with aria-current', async ({ page }) => {
   await page.goto('/training/summary');
   await expect(page.getByTestId('mobile-tab-bar')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('mobile-tab-training-summary')).toHaveAttribute('aria-current', 'page');
+  // The training domain's primary action on the phone (walker #12):
+  // the FAB carries the log dialog, the same action as the header button.
+  await page.goto('/training/workouts');
+  const fab = page.getByTestId('primary-action-btn');
+  await expect(fab).toBeVisible({ timeout: 30_000 });
+  await expect(fab).toHaveAttribute('aria-label', 'Log a set');
+  await fab.click();
+  await expect(page.getByRole('dialog', { name: 'Log a set' })).toBeVisible();
 });
 
 test('finance: the add-transaction sheet explains the empty state inside itself', async ({ page }) => {
