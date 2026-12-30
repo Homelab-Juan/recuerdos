@@ -549,3 +549,35 @@ trusted proxy hops are not modelled (single-gateway deployment).
   `index-CTosUbph.css` carrying the `.rz-md` markdown typography;
   Litestream replicating. Owner-side: hard-reload the PWA and ask
   the coach — the answer's bold/lists/tables now render.
+- **2026-12-30 rollout `sha-ff3acf5`** (scrollable chat tables,
+  owner decision 2026-12-30 — the owner's screenshot of the
+  per-character-squished plan table is the record; source
+  `ff3acf51`): every rendered table now sits in a `.rz-md-table`
+  overflow-x scroll wrapper (a PLAIN div — no tabIndex/role; the
+  a11y choice is recorded in markdown.tsx: touch/wheel/trackpad
+  scroll it, keyboard users scroll the page, a focusable nameless
+  region would need an i18n label). The table sizes to its content
+  (`width: max-content; min-width: 100%` — small tables still
+  stretch to the bubble) with a **16ch cell cap**, tuned so the
+  owner's longest header ("Reported volume", 15ch) stays on one
+  line while the Session column wraps at a readable measure; the
+  coach's five-column plan table scrolls left-to-right at phone
+  width instead of squishing columns per-character.
+  **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-ff3acf5@sha256:b2b485991e6bd2efc69d01fb677d2a50e963ebfeb504127032cc91201246156b`
+  pinned by `argocd-apps-k8s` `437ccda` (rolloutVersion 9). Built
+  locally (the hosted-runner queue stalls — the standing pattern).
+  No migrations (web-only slice). Verification: Argo `Synced/
+  Healthy` (after a hard-refresh annotation — the repo poll had not
+  fired yet); new pod `recuerdos-54cf86c77b-7tdz9` 2/2 Running, 0
+  restarts; startup lines clean (`sqlite store ready`, `ai harness
+  configured` concurrency 2, `recuerdos listening` :8080
+  production); `/api/v1/healthz` 200, `/auth/session` 401 (POC off),
+  `/ai/conversations` 401; the gateway serves the new bundle
+  `index-8WI8c-C7.js` + CSS `index-Dqh8KKER.css` carrying the
+  `.rz-md-table` rules (wrapper `overflow-x: auto`, table
+  `max-content`/`min-width: 100%`, 16ch cap — verified in the
+  served CSS, and the JS bundle references the wrapper class);
+  Litestream replicating. Owner-side: hard-reload the PWA — the
+  plan table scrolls left-to-right instead of squishing. Rollback:
+  repin `sha-c64f000` + its digest (no goose-down).
