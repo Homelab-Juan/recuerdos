@@ -9,7 +9,10 @@
   **M1b complete (2026-12-30)** — the mobile-first chat UI is
   implemented, tested and e2e-verified;
   **M1c complete (2026-12-30)** — write proposals through the ADR 0026
-  S5b seam are implemented, tested and e2e-verified
+  S5b seam are implemented, tested and e2e-verified;
+  **M2 complete (2026-12-30)** — read-only exercise library/similarity
+  is implemented, tested and e2e-verified (the 21-tool catalog; ADR 0021
+  unchanged)
 - **Extends:** ADR 0019 (AI foundation and provider classes), ADR 0020
   (training/health tool surface), ADR 0021 (Speediance cloud history and
   confirmed plan publishing), ADR 0023/0024 (external-egress programme and
@@ -57,8 +60,10 @@ resolved decisions #2 (capacity) and #4 (seed tool catalog) on
 slice is implemented, tested and live-smoke-verified; **M1b ran and
 completed (2026-12-30)** — the chat UI is implemented, tested and
 e2e-verified; **M1c ran and completed (2026-12-30)** — write proposals
-through the S5b seam are implemented, tested and e2e-verified; M2 is
-next. Each
+through the S5b seam are implemented, tested and e2e-verified;
+**M2 ran and completed (2026-12-30)** — read-only exercise
+library/similarity is implemented, tested and e2e-verified (no remote
+Speediance mutations; ADR 0021 unchanged); M3 is next. Each
 future milestone is an independently testable code slice with its own
 acceptance bar.
 
@@ -162,7 +167,7 @@ injection (consistent with SECURITY_AND_PRIVACY rules).
 | **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path, **all existing read-only training/health tools** (the positive allowlists of both registries, minus write tools — owner decision 2026-12-30, decision #4), multi-round streaming tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay, cancellation, reference-only context snapshots, audit/transcript/run separation, one configurable per-process concurrency cap, default **2**, above-cap **bounded FIFO wait**, cancellable while waiting (below). | Shared scheduler/fairness/queue layer, memory/search, skills, MCP, write tools, chat UI, finance expansion, exercise similarity |
 | **M1b** | **Complete (2026-12-30).** Mobile-first chat UI + streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/retracted/failed states; **no offline chat persistence claims**. | Offline chat |
 | **M1c** | **Complete (2026-12-30).** Write proposals + approval flow reusing the existing proposal seam (`ai.ToolProposal`/`ai.ToolPlanSink`): idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. Models never mutate directly. | Direct model mutation |
-| **M2** | Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. NO remote Speediance mutations; ADR 0021 boundary unchanged. | Remote writes |
+| **M2** | **Complete (2026-12-30).** Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. NO remote Speediance mutations; ADR 0021 boundary unchanged. | Remote writes |
 | **M3** | Personal Context as specified in ADR 0028. | — |
 | **M4** | Skills + Evidence Coach per ADR 0029. | — |
 | **M5** | FTS5 conversation/document search (initial recall; not vectors). | Vector search |

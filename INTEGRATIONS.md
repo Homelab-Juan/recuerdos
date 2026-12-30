@@ -627,7 +627,7 @@ Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
 
-## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M1c complete)
+## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M2 complete)
 
 This section records integration boundaries for the
 Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
@@ -641,7 +641,12 @@ tested and smoke-verified. M1b is
 complete (2026-12-30): the mobile-first chat UI exists and is e2e-tested.
 M1c is complete (2026-12-30): write proposals through the ADR 0026 S5b
 seam exist (five proposal-gated training writes; the resolve/decision
-surface) and are e2e-tested.
+surface) and are e2e-tested. M2 is
+complete (2026-12-30): the read-only exercise library/similarity —
+deterministic attribute-driven ranking over the embedded Speediance
+catalogue (`find_similar_exercises`, the 21-tool catalog) with
+owner-scoped logged-history marks — exists and is e2e-tested; no new
+remote connection (ADR 0021 unchanged).
 No dependency install or new external connection exists yet — the harness
 reuses the configured homelab endpoint. All §1
 boundary rules still apply; integrations stay independent and degradable,

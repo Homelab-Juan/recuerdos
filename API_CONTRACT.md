@@ -11,7 +11,7 @@
   stream (§4.1), budgets, splits/tags, attachments or export endpoint
   exists yet. **The Personal AI Harness conversation/run/cancel routes,
   the run-event stream in §4 and the M1c proposal routes in §3.7 are
-  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M1c complete);
+  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M2 complete);
   memory, skills and MCP administration remain *Accepted but not
   implemented*.**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
@@ -450,7 +450,7 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals *Implemented*; memory/skills/MCP proposed)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool *Implemented*; memory/skills/MCP proposed)
 
 **Status: the M1a conversations/messages/runs routes, the run-event SSE and
 the M1c proposal routes exist (`server/internal/ai/harness_http.go`; exact
@@ -664,7 +664,8 @@ non-negotiable from day one.
 No app invalidation stream (§4.1), no budgets/splits/tags/attachments/
 export endpoint, and no generated client exists today. **Personal AI
 Harness: the M1a–M1c routes exist** (conversations/messages/runs/cancel/
-run-event-SSE + the M1c proposal routes — §3.7 *Implemented*); memory CRUD/
+run-event-SSE + the M1c proposal routes — §3.7 *Implemented*; M2 adds no
+route — `find_similar_exercises` joins the §3.7 tool catalog); memory CRUD/
 search, skill-list and MCP-admin routes are **not registered** (ADRs
 0027–0029 **Accepted**, owner 2026-12-30; M3/M4/M6).
 MCP is client-only (Recuerdos is not exposed as an MCP server), and no

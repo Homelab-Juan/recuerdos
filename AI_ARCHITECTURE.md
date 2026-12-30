@@ -46,8 +46,12 @@
   exists and is e2e-tested. M1c is complete (2026-12-30): the five
   proposal-gated training writes are captured into proposals through
   the ADR 0026 S5b seam (models never mutate in-run), with the
-  resolve/decision surface, chat proposal cards and hermetic e2e; the
-  implemented slices above are unchanged.
+  resolve/decision surface, chat proposal cards and hermetic e2e.
+  M2 is complete (2026-12-30): read-only exercise library/similarity —
+  the embedded catalogue's deterministic attribute-driven ranking
+  (`find_similar_exercises`, the 21-tool catalog), owner-scoped
+  logged-history marks and the read-feeds-write composition regression;
+  ADR 0021 unchanged. The implemented slices above are unchanged.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
@@ -376,7 +380,7 @@ Attachments/vision and bank-statement parsing are future features requiring
 their own consent and accuracy gates.
 
 **Harness sequence (Accepted — ADR 0027, owner 2026-12-30; M0 complete,
-M1a–M1c complete):** M0 Pyroclast
+M1a–M2 complete):** M0 Pyroclast
 configuration/measurement + FTS5 verification (complete; results in
 [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a reduced backend-only
 read-only slice (one conversation/run path, all existing read-only
@@ -385,7 +389,8 @@ cancellation, reference-only snapshots, one configurable per-process cap; no
 scheduler, memory/search, skills, MCP, write tools, chat UI or exercise
 similarity); M1b mobile-first chat/streaming UI (complete); M1c write
 proposals and approval reusing the existing proposal seam (complete); M2
-exercise library/similarity; M3 Personal Context; M4 skills + Evidence
+exercise library/similarity (complete — deterministic attribute-driven
+ranking, no remote Speediance mutations); M3 Personal Context; M4 skills + Evidence
 Coach; M5 FTS5 search; M6 MCP client; M7 delegation/background review.
 Each future milestone is an independently testable slice; this document
 authorizes none of them.

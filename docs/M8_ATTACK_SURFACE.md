@@ -80,6 +80,14 @@ projections (ROADMAP Milestone 6 exit criteria; SECURITY §8/§11).
 > Origin+CSRF+Idempotency-Key) is owner-scoped (hidden ≡ missing) and
 > audited payload-free (`ai.proposal.resolve`).
 
+> **Addendum (2026-12-30, M2):** the harness catalog spans 21 tools —
+> `find_similar_exercises` joined the read-only set (ADR 0027 M2): a
+> deterministic attribute-driven ranking over the embedded Speediance
+> catalogue (no model judgment, no embeddings; no remote writes — ADR
+> 0021 unchanged). Candidates are the global library; the
+> `logged_by_owner`/`last_performed` marks are owner-scoped (bounded
+> scan; `truncated` rides the citation labels).
+
 ## 3. Findings to fix in M8
 
 - **F-1 (transfer-kind disclosure).** `projectTransaction()` scrubbed
