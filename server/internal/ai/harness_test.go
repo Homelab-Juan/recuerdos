@@ -1006,20 +1006,25 @@ func TestHarnessQueueTimeoutRefusal(t *testing.T) {
 	})
 
 	// The bounded wait expires: a clear refusal (queue_timeout), not an
-	// unbounded pile-up.
+	// unbounded pile-up. The refusal's row and its run.failed event land
+	// in two steps, so poll both together — a status flip alone is not
+	// yet the full record.
 	deadline := time.Now().Add(2 * time.Second)
 	var b AiRun
+	var types []string
 	for time.Now().Before(deadline) {
 		b, _ = rt.GetRun(ctx, w.alice, runB.ID)
 		if b.Status == RunStatusFailed {
-			break
+			types = harnessEventTypes(t, w, w.alice, runB.ID)
+			if len(types) == 1 && types[0] == RunEventFailed {
+				break
+			}
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	if b.Status != RunStatusFailed || b.FailureClass != "queue_timeout" {
 		t.Fatalf("queued run = %+v, want failed/queue_timeout", b)
 	}
-	types := harnessEventTypes(t, w, w.alice, runB.ID)
 	if len(types) != 1 || types[0] != RunEventFailed {
 		t.Fatalf("refused run events = %v", types)
 	}

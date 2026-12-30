@@ -15,14 +15,16 @@
 //     frees the provider slot promptly, so ctx cancellation is the
 //     runtime's cancel channel.
 //
-// Homelab adapter plan (later slice, not M1a acceptance): give
-// HomelabProvider a ToolLoop method that POSTs /v1/chat/completions with
-// `tools` + `stream: true`, reassembles `delta.tool_calls` frames by
-// index, forwards text deltas as ToolLoopEvent{Kind:"delta"} on the
-// request's Events channel, and returns the reassembled assistant turns
-// plus finish_reason. The fake provider in the tests is enough for M1a
-// acceptance; the live-Pyroclast smoke proves the same contract against
-// the installed engine.
+// Homelab adapter (implemented — homelab_toolloop.go): HomelabProvider.
+// ToolLoop POSTs /v1/chat/completions with `tools` + `stream: true`,
+// reassembles `delta.tool_calls` frames by index, forwards text deltas
+// as ToolLoopEvent{Kind:"delta"} on the request's Events channel, emits
+// the finish reason and the completed calls, and returns the
+// reassembled assistant turns plus finish_reason. The M0 evidence above
+// shaped the contract; TestHomelabToolLoopLive (AI_HARNESS_LIVE=1)
+// proves it against the installed engine, and the parity test pins the
+// adapter to the fake provider's reassembly. The fake stays the
+// deterministic M1a acceptance seam.
 package ai
 
 import (
@@ -122,10 +124,12 @@ type ToolLoopRequest struct {
 	Tools []ToolDescriptor
 	// ToolChoice is the choice policy (auto in M1a).
 	ToolChoice ToolChoice
-	// MaxTokens bounds one round's output (0 = the provider default).
+	// MaxTokens bounds one round's output (0 = answerMaxTokens, the ask
+	// path's bounded default — Answer's own fallback rule).
 	MaxTokens int
 	// Events receives streamed deltas/tool-call/finish frames; the
-	// provider closes it when the round ends. nil = non-streaming.
+	// runtime closes it when the round ends. nil = the caller consumes
+	// no frames (the deltas still accumulate into the result).
 	Events chan<- ToolLoopEvent
 }
 

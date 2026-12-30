@@ -771,6 +771,14 @@ func (r *Runtime) failRun(ctx context.Context, p training.Principal, runID, clas
 	// cancel or a deadline that caused the failure must not lose the
 	// row that reports it.
 	cctx := context.WithoutCancel(ctx)
+	// A cancel that raced this failure settles as cancelled: the row
+	// already moved, and the run.cancelled event is the honest record
+	// (the failure class would mislabel it — e.g. a storage error whose
+	// real cause was the user's cancel).
+	if cur, err := r.store.GetRun(cctx, p, runID); err == nil && cur.Status == RunStatusCancelled {
+		r.finishCanceled(cctx, p, cur)
+		return
+	}
 	if _, err := r.store.FailRun(cctx, p, runID, class, detail, r.now()); err != nil {
 		r.logger.Warn("harness run failure record failed", "run", runID, "error", err)
 		return
