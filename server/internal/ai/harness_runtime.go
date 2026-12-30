@@ -86,6 +86,7 @@ type Runtime struct {
 	provider     ToolLoopProvider
 	training     ToolProvider
 	health       HealthToolProvider
+	skills       *SkillStore
 	concurrency  int
 	queueTimeout time.Duration
 	maxRounds    int
@@ -138,6 +139,7 @@ func NewRuntime(store *HarnessStore, provider ToolLoopProvider, trainingProvider
 	return &Runtime{
 		store: store, provider: provider,
 		training: trainingProvider, health: healthProvider,
+		skills:       DefaultSkills(),
 		concurrency:  cfg.HarnessConcurrency,
 		queueTimeout: cfg.HarnessQueueTimeout,
 		maxRounds:    cfg.HarnessMaxRounds,
@@ -751,6 +753,20 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 				refs = append(refs, ContextRef{Kind: "memory", ID: it.ID, Hash: contentHash(it.Statement)})
 			}
 		}
+	}
+
+	// The skills block (ADR 0027 D5, ADR 0029 D2): the installed
+	// advisory instructions ride as UNTRUSTED system-role input,
+	// FIRST — before the memory block and the transcript. Skills ship
+	// with the binary and carry no personal data, so the memory
+	// egress rule does not gate them: every provider class gets them,
+	// labelled. They join no snapshot refs (nothing per-principal to
+	// revalidate — a skill cannot be deleted or superseded mid-run)
+	// and contribute no tools (the catalog is code, never skill text).
+	if block := buildSkillsBlock(r.skills.List()); block != "" {
+		msgs = append([]ToolLoopMessage{{
+			Role: ToolLoopRoleSystem, Content: block,
+		}}, msgs...)
 	}
 
 	snap, err := r.store.CreateContextSnapshot(ctx, p, run.ID, refs, r.now())

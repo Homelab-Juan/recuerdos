@@ -1982,6 +1982,21 @@ paths:
               schema: { $ref: '#/components/schemas/AiRunEvent' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/skills:
+    get:
+      summary: The installed advisory skills (metadata only)
+      operationId: listAiSkills
+      description: >
+        The M4 skills surface (ADR 0027 D5, ADR 0029 D2): installed
+        agentskills.io-format skills ship with the binary — advisory
+        instructions, not a security boundary. The route serves the
+        metadata (name/description/argument-hint + provenance/version/
+        license); the instruction body rides the runs' injected block
+        as untrusted input. No upload or execution endpoint exists.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Installed skills, content: { application/json: { schema: { $ref: '#/components/schemas/AiSkillListResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
 components:
   securitySchemes:
     sessionCookie:
@@ -2455,6 +2470,28 @@ components:
       required: [memory]
       properties:
         memory: { type: array, items: { $ref: '#/components/schemas/AiMemory' } }
+    AiSkill:
+      type: object
+      required: [id, name]
+      description: >
+        One installed skill's metadata (ADR 0029 D2). The instruction
+        body is not served here: it rides the runs' injected block as
+        untrusted input (like MCP/tool/RAG content). version/source/
+        license record the adaptation provenance (the re-eval
+        discipline: a skill change is a re-eval trigger).
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        argument_hint: { type: string }
+        version: { type: string }
+        source: { type: string, description: Upstream provenance (e.g. "0x2668/evidence-coach (adapted — see NOTICE)") }
+        license: { type: string, description: Repository licenses; publisher content stays per-source }
+    AiSkillListResponse:
+      type: object
+      required: [skills]
+      properties:
+        skills: { type: array, items: { $ref: '#/components/schemas/AiSkill' } }
     AiRun:
       type: object
       required: [id, conversation_id, user_message_id, status, last_seq, created_at, updated_at]

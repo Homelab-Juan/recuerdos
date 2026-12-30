@@ -1,0 +1,44 @@
+NOTICE — installed skills in server/internal/ai/skills/
+========================================================
+
+Upstream: https://github.com/0x2668/evidence-coach — "Evidence-based
+training coach skill for AI coding agents, with a verified knowledge
+base" (614 claims from 267 sources, script-checked by its authors:
+quote and numbers against saved source text).
+
+Licenses (upstream): repository code MIT; repository text CC BY 4.0.
+The quotations inside its claims directory remain under their
+publishers' copyright; upstream does not redistribute the source texts,
+and neither do we (the KB stores citation metadata, structured claim
+summaries and short attributed quotations only — ADR 0029 D5). The MIT
+/ CC BY 4.0 licenses cover the evidence-coach repository code and text
+ONLY, not the third-party research and publisher content its claims
+quote.
+
+Adaptation (evidence-coach.md, recuerdos-m4-seed-1, 2026-12-30):
+- agentskills.io format kept (frontmatter name/description/
+  argument-hint); version/source/license frontmatter keys are a
+  Recuerdos extension (advisory metadata, ADR 0029 D2).
+- File-reading instructions (references/*.md, SOURCES.md, glossary.md)
+  become typed-tool instructions: the knowledge base is reached only
+  through evidence.search / evidence.get.
+- The upstream slash commands (add sport, glossary) and the script
+  surfaces (Garmin sync, activity summaries, Strava/Calendar
+  connections) are NOT ported: no scripts initially (ADR 0027 D5);
+  those connections sit behind the INTEGRATIONS seams and the MCP
+  allowlist when they land.
+- Upstream athlete personal memory (files under ~/.evidence-coach/)
+  becomes Personal Context (ADR 0028) — memory.search / capture_memory,
+  with the M3 lifecycle.
+- The web-search exception for event facts is deferred: no web evidence
+  initially (ADR 0029 D5/D6); the skill asks the person instead.
+- The red-flag pre-screen: the skill carries the coaching discipline;
+  the deterministic server-owned pre-screen (ADR 0029 D3) owns the
+  fixed hard-stop notices and the write-proposal gate.
+- Claim IDs in brackets cite the seeded knowledge base; the seed is a
+  curated subset of the upstream research (coverage is recorded with
+  the seed and labelled honestly in tool results — empty or truncated
+  is a coverage fact, never a failure).
+
+The seed claims/sources ride with the evidence KB (slice 2); this
+NOTICE covers every adaptation in this directory.

@@ -44,6 +44,20 @@ func memoryRefIDs(refs []ContextRef) []string {
 	return out
 }
 
+// memoryBlockContent returns the injected memory block's content. The
+// skills block rides FIRST (M4 — installed content, every class), so
+// the memory block is found by its header, never by index.
+func memoryBlockContent(t *testing.T, msgs []ToolLoopMessage) string {
+	t.Helper()
+	for _, m := range msgs {
+		if m.Role == ToolLoopRoleSystem && strings.HasPrefix(m.Content, "Memory —") {
+			return m.Content
+		}
+	}
+	t.Fatalf("no memory block among %d messages", len(msgs))
+	return ""
+}
+
 // ---------- the injected block: egress rule + placement ----------
 
 func TestMemoryBlockInjection(t *testing.T) {
@@ -77,27 +91,31 @@ func TestMemoryBlockInjection(t *testing.T) {
 		t.Fatalf("run = %+v (%v), want completed", got, err)
 	}
 
-	// The block rode as a system-role message BEFORE the transcript —
-	// never in the System field (prefix-cached stable).
+	// The blocks ride as system-role messages BEFORE the transcript —
+	// skills FIRST, memory second (never in the System field, which is
+	// prefix-cached stable).
 	calls := fake.callList()
 	if len(calls) != 1 {
 		t.Fatalf("provider calls = %d, want 1", len(calls))
 	}
 	msgs := calls[0].Messages
-	if len(msgs) < 2 {
-		t.Fatalf("round messages = %+v, want the block + the user message", msgs)
+	if len(msgs) < 3 {
+		t.Fatalf("round messages = %+v, want the skills block + the memory block + the user message", msgs)
 	}
-	if msgs[0].Role != ToolLoopRoleSystem {
-		t.Errorf("messages[0] role = %q, want system", msgs[0].Role)
+	if msgs[0].Role != ToolLoopRoleSystem || !strings.Contains(msgs[0].Content, "Skills — installed advisory instructions") {
+		t.Errorf("messages[0] = %+v, want the untrusted skills block", msgs[0])
 	}
-	if !strings.Contains(msgs[0].Content, "prefers olive oil over butter") {
-		t.Errorf("block content missing the statement: %q", msgs[0].Content)
+	if msgs[1].Role != ToolLoopRoleSystem || !strings.Contains(msgs[1].Content, "Memory —") {
+		t.Errorf("messages[1] = %+v, want the memory block", msgs[1])
 	}
-	if !strings.Contains(msgs[0].Content, "[asserted]") || !strings.Contains(msgs[0].Content, "diet") {
-		t.Errorf("block line missing the asserted label/topic: %q", msgs[0].Content)
+	if !strings.Contains(msgs[1].Content, "prefers olive oil over butter") {
+		t.Errorf("block content missing the statement: %q", msgs[1].Content)
 	}
-	if msgs[1].Role != ToolLoopRoleUser || msgs[1].Content != "hello" {
-		t.Errorf("the user message does not follow the block: %+v", msgs[1])
+	if !strings.Contains(msgs[1].Content, "[asserted]") || !strings.Contains(msgs[1].Content, "diet") {
+		t.Errorf("block line missing the asserted label/topic: %q", msgs[1].Content)
+	}
+	if msgs[2].Role != ToolLoopRoleUser || msgs[2].Content != "hello" {
+		t.Errorf("the user message does not follow the blocks: %+v", msgs[2])
 	}
 
 	// The snapshot carries the memory ref (ordered refs + hashes).
@@ -140,8 +158,11 @@ func TestMemoryBlockEgress(t *testing.T) {
 		t.Fatalf("calls = %d", len(callsU))
 	}
 	for _, m := range callsU[0].Messages {
-		if m.Role == ToolLoopRoleSystem {
-			t.Errorf("unknown class got a system block: %q", m.Content)
+		// The skills block rides for EVERY class (it is installed
+		// content, not personal data); the MEMORY block is what the
+		// egress rule gates.
+		if m.Role == ToolLoopRoleSystem && !strings.HasPrefix(m.Content, "Skills —") {
+			t.Errorf("unknown class got a system block beyond skills: %q", m.Content)
 		}
 	}
 	if refs := memoryRefIDs(memorySnapshotRefs(t, rtUnknown, w, runU.ID)); len(refs) != 0 {
@@ -166,8 +187,9 @@ func TestMemoryBlockEgress(t *testing.T) {
 	}
 	rtDet.Wait()
 	callsD := det.callList()
-	if len(callsD) != 1 || callsD[0].Messages[0].Role != ToolLoopRoleSystem ||
-		!strings.Contains(callsD[0].Messages[0].Content, "prefers olive oil") {
+	if len(callsD) != 1 || len(callsD[0].Messages) < 2 ||
+		callsD[0].Messages[1].Role != ToolLoopRoleSystem ||
+		!strings.Contains(callsD[0].Messages[1].Content, "prefers olive oil") {
 		t.Fatalf("deterministic class block = %+v, want the memory block", callsD)
 	}
 	if refs := memoryRefIDs(memorySnapshotRefs(t, rtDet, w, runD.ID)); len(refs) != 1 {
@@ -229,7 +251,7 @@ func TestMemoryBlockOrderInRun(t *testing.T) {
 	if len(calls) != 1 {
 		t.Fatalf("calls = %d", len(calls))
 	}
-	content := calls[0].Messages[0].Content
+	content := memoryBlockContent(t, calls[0].Messages)
 	assertedIdx := strings.Index(content, "asserted ordering fact")
 	inferredIdx := strings.Index(content, "inferred ordering fact")
 	if assertedIdx < 0 || inferredIdx < 0 {
@@ -610,14 +632,16 @@ func TestNoAutoMemoryFromToolOutput(t *testing.T) {
 	if refs := memoryRefIDs(memorySnapshotRefs(t, rt, w, run.ID)); len(refs) != 0 {
 		t.Errorf("memory refs = %v, want none", refs)
 	}
-	// An empty block injects no system message at all.
+	// An empty memory injects NO memory block. The skills block rides
+	// regardless — it is installed content, never personal data, so
+	// the memory egress rule does not gate it.
 	calls := fake.callList()
 	if len(calls) != 1 {
 		t.Fatalf("calls = %d", len(calls))
 	}
 	for _, m := range calls[0].Messages {
-		if m.Role == ToolLoopRoleSystem {
-			t.Errorf("empty memory injected a system block: %q", m.Content)
+		if m.Role == ToolLoopRoleSystem && strings.HasPrefix(m.Content, "Memory —") {
+			t.Errorf("empty memory injected a memory block: %q", m.Content)
 		}
 	}
 }

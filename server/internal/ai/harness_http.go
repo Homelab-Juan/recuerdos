@@ -68,6 +68,11 @@ func (h *HarnessHandler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/ai/memory/{id}/revise", origin(auth(csrf(http.HandlerFunc(h.reviseMemory)))))
 	mux.Handle("DELETE /api/v1/ai/memory/{id}", origin(auth(csrf(http.HandlerFunc(h.deleteMemory)))))
 	mux.Handle("DELETE /api/v1/ai/conversations/{id}", origin(auth(csrf(http.HandlerFunc(h.deleteConversation)))))
+	// M4 skills (ADR 0027 D5, ADR 0029 D2): the installed advisory
+	// skills' metadata — session-only read. No upload/execution
+	// endpoint exists (the skills ship with the binary; a managed
+	// install would ride a later slice).
+	mux.Handle("GET /api/v1/ai/skills", auth(http.HandlerFunc(h.listSkills)))
 }
 
 const harnessBodyLimit = 32_768 // bounded like ask: 2000 runes worst-case JSON
@@ -492,6 +497,24 @@ func (h *HarnessHandler) deleteConversation(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+// ---------- skills (ADR 0027 D5, ADR 0029 D2 — M4) ----------
+
+// listSkills serves the installed agentskills.io-format skills'
+// METADATA (name/description/argument-hint + provenance/version/
+// license). The advisory instruction body is not served: it rides the
+// runs' injected block, and the route is the catalog, not an execution
+// surface (no upload/execution endpoint — API_CONTRACT §3.7).
+func (h *HarnessHandler) listSkills(w http.ResponseWriter, r *http.Request) {
+	if _, ok := harnessPrincipal(w, r); !ok {
+		return
+	}
+	skills := h.Runtime.skills.List()
+	if skills == nil {
+		skills = []AiSkill{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"skills": skills})
 }
 
 // ---------- run-event SSE (API_CONTRACT §4.2) ----------
