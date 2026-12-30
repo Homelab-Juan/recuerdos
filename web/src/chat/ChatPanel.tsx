@@ -37,8 +37,12 @@
  * No offline chat claims anywhere (DESIGN §5.1): no "saved on this
  * device", no queued/pending-sync badge — history errors render as
  * unavailable with a retry, network failures never imply durability.
- * Markdown-lite: assistant text renders as plain text with preserved
- * line breaks (no markdown dependency — AGENTS §3).
+ * Markdown (owner decision 2026-12-30): assistant answers render the
+ * model's markdown through MarkdownText (react-markdown + remark-gfm,
+ * exact-pinned — the seed skill shapes plans as tables); raw HTML is
+ * skipped, link URLs scheme-guarded, no innerHTML. User bubbles stay
+ * plain text (the person types plain text; the composer is a
+ * Textarea).
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
@@ -52,6 +56,7 @@ import type { AiMessage } from './api';
 import { MemoryItemRow, MemoryReviewCard } from './MemoryReviewCard';
 import { activeMemory, conflictingTopics, reviewQueue } from './memory';
 import { ProposalCard } from './ProposalCard';
+import { MarkdownText } from './markdown';
 import { isRunActive, type ChatErrorKind, type ChatRunState } from './runtime';
 import type { ChatController } from './useChat';
 
@@ -156,7 +161,9 @@ const assistantBubbleStyle = {
   borderRadius: 12,
   padding: '8px 12px',
   border: '1px solid var(--rz-border)',
-  whiteSpace: 'pre-wrap',
+  // No white-space here: the markdown renderer OWNS the whitespace
+  // (its .rz-md paragraphs carry the model's line breaks — pre-line);
+  // overflow-wrap stays (long tokens wrap inside the bubble).
   overflowWrap: 'anywhere',
 } as const;
 
@@ -237,7 +244,15 @@ function MessageBubble({ msg }: { msg: AiMessage }) {
       data-testid={isUser ? 'chat-msg-user' : 'chat-msg-assistant'}
       style={isUser ? userBubbleStyle : assistantBubbleStyle}
     >
-      <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</Text>
+      {isUser ? (
+        // User bubbles stay PLAIN text — the person types plain text
+        // (the composer is a Textarea); no markdown interpretation.
+        <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</Text>
+      ) : (
+        <Text size="sm" component="div">
+          <MarkdownText text={msg.content} />
+        </Text>
+      )}
       {!isUser && msg.grounding && <GroundingBlock grounding={msg.grounding} />}
       {!isUser && msg.source_refs && msg.source_refs.length > 0 && (
         <CitationChips refs={msg.source_refs} />
@@ -293,12 +308,8 @@ function DraftBubble({ run }: { run: ChatRunState }) {
             {t('chat.retractedBadge')}
           </Badge>
         )}
-        <Text
-          size="sm"
-          c={run.retracted ? 'dimmed' : undefined}
-          style={{ whiteSpace: 'pre-wrap' }}
-        >
-          {run.streamedText}
+        <Text size="sm" component="div" c={run.retracted ? 'dimmed' : undefined}>
+          <MarkdownText text={run.streamedText} />
         </Text>
       </Box>
     </Stack>

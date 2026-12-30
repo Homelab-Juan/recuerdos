@@ -322,6 +322,11 @@ test('chat: M1c write proposals — accept settles as applied, reject settles as
     await expect(page.getByTestId('chat-msg-assistant').last())
       .toContainText('Proposed a plan — confirm the card.', { timeout: 20_000 });
     await expect(page.getByTestId('chat-state')).toHaveAttribute('data-state', 'completed');
+    // The answer's markdown renders (owner decision 2026-12-30): the
+    // stub's `**Proposed a plan**` is a <strong>, not literal asterisks.
+    await expect(
+      page.getByTestId('chat-msg-assistant').last().getByRole('strong'),
+    ).toHaveText('Proposed a plan');
     // The card: the headline, the server's card line, the args preview.
     const card = page.getByTestId('chat-proposal').filter({ hasText: 'Create a plan' });
     await expect(card).toBeVisible();

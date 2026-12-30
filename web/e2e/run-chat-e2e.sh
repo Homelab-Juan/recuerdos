@@ -186,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "annotate" in last_user:
                     answer = ["Proposed a note — confirm the card."]
                 elif "plan" in last_user:
-                    answer = ["Proposed a plan — confirm the card."]
+                    answer = ["**Proposed a plan** — confirm the card."]
                 elif "similar" in last_user:
                     answer = ["Ranked the library — the candidates are above."]
                 elif "remember" in last_user:

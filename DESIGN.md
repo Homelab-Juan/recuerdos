@@ -162,6 +162,24 @@ Every data surface handles, at minimum:
   retry starting a new run against current state. Provider failure/timeout
   shows an honest error without fabricating an answer; the deterministic core
   app remains usable.
+- **Answer rendering (2026-12-30).** The assistant's answer — and the
+  streamed draft — render the model's markdown; the deployed chat had shown
+  raw `**Planning**` and `- ` list markers verbatim. User bubbles stay plain
+  text. Retracted dimming, the grounding block, citation chips, the
+  invalidated stamp and the tool-status lines are unchanged.
+  *Implementation:* `react-markdown` 10.1.0 + `remark-gfm` 4.0.1,
+  exact-pinned (peer `react >=18` accepts 19.3.1) — M1b's "no new markdown
+  dependency" posture changed by OWNER decision (alternatives:
+  `marked`+`dompurify`; a hand-rolled zero-dep renderer). remark-gfm earned
+  its place: the seed skill shapes plans as pipe tables (evidence-coach.md
+  "Give the plan as a table"). `skipHtml` is explicit (v10's default is
+  false) — raw HTML skipped, content kept, no innerHTML. Link URLs pass the
+  built-in urlTransform + a `components={{a}}` scheme guard: http(s) →
+  new-tab `rel="noopener noreferrer"`, mailto → in-tab, else literal text.
+  Typography is ONE approach — `.rz-md` in theme.css (dark-theme-safe
+  `var(--rz-*)` tokens; `white-space: pre-line` carries soft breaks, so the
+  bubble's pre-wrap moved into the renderer). Streaming degrades safely:
+  unclosed syntax renders literally, never crashes, never eats prose.
 - **No offline chat claims.** Chat history and run events require server
   connectivity; there is **no offline chat outbox/persistence promise** and
   no "saved on this device" or pending-sync badge for chat. Existing offline

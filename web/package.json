@@ -29,7 +29,9 @@
     "@tanstack/query-db-collection": "1.5.4",
     "@tanstack/react-db": "1.0.0-rc.1.8",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@babel/parser": "7.29.8",

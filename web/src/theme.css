@@ -120,3 +120,75 @@ body {
     font-size: 16px !important;
   }
 }
+
+/* Chat markdown (owner decision 2026-12-30): the renderer's typography
+   (web/src/chat/markdown.tsx). Dark-theme-safe via the --rz-* tokens
+   (both schemes resolve them). The renderer OWNS whitespace:
+   paragraphs/list items carry the model's single newlines as visible
+   line breaks (white-space: pre-line — the bubble's old pre-wrap
+   posture moved here); margins stay tight (chat bubbles). */
+.rz-md > *:first-child { margin-top: 0; }
+.rz-md > *:last-child { margin-bottom: 0; }
+.rz-md p { margin: 0 0 6px; white-space: pre-line; }
+.rz-md ul,
+.rz-md ol { margin: 0 0 6px; padding-left: 20px; }
+.rz-md li { margin: 0; white-space: pre-line; }
+.rz-md h1,
+.rz-md h2,
+.rz-md h3,
+.rz-md h4,
+.rz-md h5,
+.rz-md h6 {
+  margin: 8px 0 4px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.rz-md h1 { font-size: 1.2em; }
+.rz-md h2 { font-size: 1.12em; }
+.rz-md h3 { font-size: 1.05em; }
+.rz-md h4,
+.rz-md h5,
+.rz-md h6 { font-size: 1em; }
+.rz-md code {
+  background: var(--rz-surface-2);
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 0.85em;
+}
+.rz-md pre {
+  background: var(--rz-surface-2);
+  border: 1px solid var(--rz-border);
+  border-radius: 8px;
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+}
+.rz-md pre code {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  font-size: inherit;
+}
+.rz-md blockquote {
+  border-left: 3px solid var(--rz-border);
+  color: var(--rz-text-soft);
+  margin: 0 0 6px;
+  padding: 2px 10px;
+}
+.rz-md hr {
+  border: none;
+  border-top: 1px solid var(--rz-border);
+  margin: 8px 0;
+}
+.rz-md table {
+  border-collapse: collapse;
+  margin: 0 0 6px;
+}
+.rz-md th,
+.rz-md td {
+  border: 1px solid var(--rz-border);
+  padding: 3px 8px;
+  text-align: left;
+}
+.rz-md a { color: var(--rz-chip-info-fg); }
+.rz-md del { color: var(--rz-text-muted); }
