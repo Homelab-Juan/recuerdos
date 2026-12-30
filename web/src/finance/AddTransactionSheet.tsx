@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Group, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Group, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useLiveQuery } from '@tanstack/react-db';
 import { t } from '../copy/en';
 import { Sheet } from '../shell/Sheet';
@@ -54,11 +54,16 @@ export function AddTransactionSheet({
   const [payeeId, setPayeeId] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [confirmVoid, setConfirmVoid] = useState(false);
+  // The sheet's own failures render inside the sheet: a page-level alert
+  // hides behind the drawer overlay (walker audit, finance finding #9).
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const fail = (msg: string) => setSheetError(msg);
 
   // Reset/prefill on open (parity with the former inline forms).
   useEffect(() => {
     if (!opened) return;
     setConfirmVoid(false);
+    setSheetError(null);
     if (editing) {
       setSegment(editing.amountMinor < 0 ? 'expense' : 'income');
       setAmount(String(Math.abs(editing.amountMinor) / 100));
@@ -90,18 +95,18 @@ export function AddTransactionSheet({
   const submitCreate = () => {
     const acct = accounts.find((a) => a.id === (accountId ?? accounts[0]?.id));
     if (!acct) {
-      ctx.fail('Create an account first.');
+      fail('Create an account first.');
       return;
     }
     let magnitude: number;
     try {
       magnitude = parseAmountToMinor(amount);
     } catch (e) {
-      ctx.fail(errText(e));
+      fail(errText(e));
       return;
     }
     if (magnitude === 0) {
-      ctx.fail('Amount must not be zero.');
+      fail('Amount must not be zero.');
       return;
     }
     const now = new Date().toISOString();
@@ -141,7 +146,7 @@ export function AddTransactionSheet({
         },
       );
     } catch (e) {
-      ctx.fail(errText(e));
+      fail(errText(e));
     }
   };
 
@@ -149,22 +154,22 @@ export function AddTransactionSheet({
     const fromAcct = accounts.find((a) => a.id === (fromId ?? accounts[0]?.id));
     const toAcct = accounts.find((a) => a.id === (toId ?? accounts[1]?.id));
     if (!fromAcct || !toAcct) {
-      ctx.fail('Choose source and destination accounts.');
+      fail('Choose source and destination accounts.');
       return;
     }
     if (fromAcct.id === toAcct.id) {
-      ctx.fail('Source and destination must be different accounts.');
+      fail('Source and destination must be different accounts.');
       return;
     }
     let magnitude: number;
     try {
       magnitude = parseAmountToMinor(amount);
     } catch (e) {
-      ctx.fail(errText(e));
+      fail(errText(e));
       return;
     }
     if (magnitude <= 0) {
-      ctx.fail('Transfer amount must be positive.');
+      fail('Transfer amount must be positive.');
       return;
     }
     const now = new Date().toISOString();
@@ -222,7 +227,7 @@ export function AddTransactionSheet({
         },
       );
     } catch (e) {
-      ctx.fail(errText(e));
+      fail(errText(e));
     }
   };
 
@@ -232,7 +237,7 @@ export function AddTransactionSheet({
     try {
       magnitude = parseAmountToMinor(amount);
     } catch (e) {
-      ctx.fail(errText(e));
+      fail(errText(e));
       return;
     }
     try {
@@ -251,7 +256,7 @@ export function AddTransactionSheet({
         () => onClose(),
       );
     } catch (e) {
-      ctx.fail(errText(e));
+      fail(errText(e));
     }
   };
 
@@ -272,7 +277,7 @@ export function AddTransactionSheet({
         () => onClose(),
       );
     } catch (e) {
-      ctx.fail(errText(e));
+      fail(errText(e));
     }
   };
 
@@ -322,6 +327,7 @@ export function AddTransactionSheet({
       title={editing ? t('finance.editTransaction') : t('action.addTransaction')}
       testId="transaction-sheet"
       footer={footer}
+      error={sheetError}
     >
       <Stack gap="sm">
         {editing && (
@@ -366,14 +372,22 @@ export function AddTransactionSheet({
             />
           </>
         ) : editing ? null : (
-          <Select
-            label={t('finance.account')}
-            value={accountId ?? accounts[0]?.id ?? null}
-            onChange={setAccountId}
-            data-testid="txn-account-select"
-            data={accountOptions}
-            placeholder={t('finance.chooseAccount')}
-          />
+          <>
+            {accounts.length === 0 && (
+              <Alert color="yellow" data-testid="txn-no-accounts">
+                No accounts yet — create your first account on the Accounts page, then come back
+                and add your first transaction.
+              </Alert>
+            )}
+            <Select
+              label={t('finance.account')}
+              value={accountId ?? accounts[0]?.id ?? null}
+              onChange={setAccountId}
+              data-testid="txn-account-select"
+              data={accountOptions}
+              placeholder={t('finance.chooseAccount')}
+            />
+          </>
         )}
         <TextInput
           label={t('finance.amount')}

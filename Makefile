@@ -70,6 +70,9 @@ health-e2e: ## M10.9 health e2e: CLI bootstrap + serve (APP_ENV=test), then Play
 shell-e2e: ## Shell/navigation e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright shell spec
 	./web/e2e/run-shell-e2e.sh
 
+training-e2e: ## Training e2e (walker-audit emulations): CLI bootstrap + serve (APP_ENV=test), then Playwright training spec
+	./web/e2e/run-training-e2e.sh
+
 offline-finance-e2e: ## M9 offline finance e2e: CLI bootstrap + serve (APP_ENV=test), then Playwright offline spec
 	./web/e2e/run-offline-finance-e2e.sh
 

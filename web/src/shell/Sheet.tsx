@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Drawer } from '@mantine/core';
+import { Alert, Box, Drawer } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { t } from '../copy/en';
 
@@ -21,6 +21,7 @@ export function Sheet({
   children,
   footer,
   testId = 'sheet',
+  error,
 }: {
   opened: boolean;
   onClose: () => void;
@@ -28,6 +29,9 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
   testId?: string;
+  /** Rendered inside the sheet, above the content: a sheet's own errors
+   *  must not hide behind its overlay (the page-level alert does). */
+  error?: string | null;
 }) {
   // Synchronous first-render breakpoint: flipping Drawer's
   // position/size after mount wedges its transition state.
@@ -66,6 +70,7 @@ export function Sheet({
           : { content: { maxHeight: '92dvh', paddingBottom: 'env(safe-area-inset-bottom)' } }
       }
     >
+      {error && <Alert color="red" data-testid={`${testId}-error`}>{error}</Alert>}
       {children}
       {footer && (
         <Box

@@ -68,6 +68,7 @@ import {
   type DocState,
   type DocWorkoutRow,
 } from './doc';
+import { muscleList, plural } from './muscleLabels';
 import { jobErrorText, requestAdapt } from './coach';
 import { catalogue, dayPlan, exerciseData, muscleTargets, planning, recovery, streak, weighIns } from '../vendor/opengym/load';
 import { CoachPanel } from './CoachPanel';
@@ -200,7 +201,14 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
         const now = Date.now();
         const rows = mt.weeklyMuscleSets(state, today) as DashData['rows'];
         const fatigue = rec.fatigueOf((state.workouts ?? []) as never, now) as Record<string, number>;
-        const hints = (rec.recoveryHint(asLibState(state), { now, today, fatigue }) ?? []) as Array<never>;
+        // recoveryHint returns ONE hint object (or null) — the vendored lib's
+        // contract (recovery-hint.js:75). Casting it to an array made every
+        // real hint crash `.flatMap` and hid the whole dashboard in
+        // production. Wrap instead of cast.
+        const hint = rec.recoveryHint(asLibState(state), { now, today, fatigue }) as
+          | Record<string, unknown>
+          | null;
+        const hints = hint ? [hint] : [];
         setDash({
           counts: coverageCounts(rows),
           rows,
@@ -282,7 +290,7 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
             <Stack gap="xs">
               <Text fw={600}>Ready to train</Text>
               {dash.ready.length > 0 ? (
-                <Text size="sm">{dash.ready.length} muscle group(s) recovered: {dash.ready.join(', ')}</Text>
+                <Text size="sm">{plural(dash.ready.length, 'muscle group')} recovered: {muscleList(dash.ready)}</Text>
               ) : (
                 <Text size="sm" c="dimmed">Nothing fully recovered yet — fatigue is still doing its job.</Text>
               )}
@@ -293,7 +301,7 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
             <Stack gap="xs">
               <Text fw={600}>Streak</Text>
               <Text size="xxl" fw={700}>{dash.streakWeeks}</Text>
-              <Text size="sm" c="dimmed">consecutive week(s) with planned training done — the streak walk counts weeks, not days.</Text>
+              <Text size="sm" c="dimmed">{dash.streakWeeks === 1 ? 'one consecutive week' : `${dash.streakWeeks} consecutive weeks`} with a planned workout done — the streak counts weeks, not days.</Text>
             </Stack>
           </Card>
           <Card withBorder data-testid="dashboard-week">
@@ -302,7 +310,9 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
               {dash.tally ? (
                 <>
                   <Progress value={dash.tally.planned ? Math.round((dash.tally.done / dash.tally.planned) * 100) : 0} />
-                  <Text size="sm">{dash.tally.done} of {dash.tally.planned} planned workouts done</Text>
+                  {dash.tally.planned === 0
+                    ? <Text size="sm" c="dimmed">No planned workouts this week yet — fill the week in the plans editor, or ask the Coach.</Text>
+                    : <Text size="sm">{dash.tally.done} of {dash.tally.planned} planned workout{dash.tally.planned === 1 ? '' : 's'} done</Text>}
                 </>
               ) : <Text size="sm" c="dimmed">No plan to count down — log a set and the week speaks.</Text>}
               {dash.left ? <Text size="xs" c="dimmed">{dash.left.left} of {dash.left.of} remaining ({dash.left.done} done).</Text> : null}
@@ -329,7 +339,7 @@ function TrainingSummaryPage({ onSessionExpired }: { onSessionExpired: (reason: 
                   ))}
                 </>
               ) : (
-                <Text size="sm" c="dimmed">No weigh-ins in the document yet — the openScale feed (E2a) fills this; openGym never adds weight itself (ADR 0025 D1).</Text>
+                <Text size="sm" c="dimmed">No weigh-ins yet — pair a scale in Health and weigh in; the feed fills this card.</Text>
               )}
             </Stack>
           </Card>
@@ -422,8 +432,8 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
       setFeedNotice({
         ok: true,
         text: rep.unchanged
-          ? 'The training document already agrees — nothing pushed.'
-          : `Weight feed: ${rep.pushed} day(s) pushed, ${rep.replaced} replaced, ${rep.preserved} preserved (rev ${rep.revBefore} → ${rep.revAfter}).`,
+          ? 'Everything is already in sync — nothing to push.'
+          : `Weight feed: ${rep.pushed} day${rep.pushed === 1 ? '' : 's'} pushed, ${rep.replaced} replaced, ${rep.preserved} preserved (rev ${rep.revBefore} → ${rep.revAfter}).`,
       });
     } catch (e) {
       const text = e instanceof ApiError && e.status === 503
@@ -486,7 +496,7 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
       <Card withBorder data-testid="training-opengym-feed">
         <Stack>
           <Title order={3}>Weight feed</Title>
-          <Text size="sm" c="dimmed">Pushes the house's weight (openScale paired device; OkOK keeps body composition) into the training document — the engine is the record (ADR 0026). Training history lands headless via speediance-cli opengym-push.</Text>
+          <Text size="sm" c="dimmed">Pushes your weight feed into the training document — paired-scale weight, plus body composition from OkOK when it reports. Training history arrives from the machine's own sync.</Text>
           {feedNotice && <Alert color={feedNotice.ok ? 'green' : 'yellow'} data-testid="training-opengym-feed-notice">{feedNotice.text}</Alert>}
           <Group>
             <Button onClick={() => void feedOpenGym()} loading={feedWorking} disabled={!navigator.onLine}>Sync weights now</Button>
@@ -525,7 +535,14 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 	const { runtime, refreshing, lastRefreshed, refreshError, refresh, persisted } = useTrainingData();
 	const live = useLiveQuery((q) => q.from({ docWorkouts: runtime.docWorkouts }));
 	const sessionLive = useLiveQuery((q) => q.from({ workouts: runtime.workouts }));
-	const rows = [...(live.data ?? [])];
+	// The collection keeps insertion order (TanStack DB appends as syncs
+	// land); the history's contract — the engine's list_workouts — is
+	// newest-first. Sort at the paint layer so neither order leaks.
+	const rows = [...(live.data ?? [])].sort((a, b) => {
+		const ad = a.raw.d ?? '';
+		const bd = b.raw.d ?? '';
+		return ad < bd ? 1 : ad > bd ? -1 : 0;
+	});
 	const sessionByExternal = new Map<string, Workout>();
 	const caloriesByExternal: Record<string, number> = {};
 	for (const s of sessionLive.data ?? []) {
@@ -602,7 +619,7 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 	const submitLog = async () => {
 		const id = logExercise ? nameToId[logExercise.trim()] : undefined;
 		if (!logDate || !logName.trim() || !id) {
-			setLogError('Date, workout name and a catalogue exercise are required.');
+			setLogError('Date, workout name and an exercise are required.');
 			return;
 		}
 		const set: DocSet = logKind === 'reps'
@@ -672,17 +689,17 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
 	      <Group justify="space-between"><Title order={1}>Workout history</Title><Group gap="sm"><Button onClick={() => void openLog()} disabled={!navigator.onLine} data-testid="training-log-open">Log a set</Button><Button variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group></Group>
       {error && <Alert color="red">{error}</Alert>}
       {adaptNotice && <Alert color="green" onClose={() => setAdaptNotice(null)} data-testid="adapt-notice">{adaptNotice}</Alert>}
-      <Text size="sm" c="dimmed">The engine document is the record (ADR 0026): openGym's model, owned by Recuerdos. Calories and volume are the machine's sidecar, joined by provenance note.</Text>
+      <Text size="sm" c="dimmed">Your training history is the record. Calories and volume are the machine's numbers for the sessions synced from it.</Text>
 	      {!navigator.onLine && <Alert color="yellow">Showing cached workout summaries, which may be stale. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
 	      {!persisted && <Alert color="yellow">Browser offline storage is unavailable; training history is memory-only in this tab.</Alert>}
-	      {rows.length === 0 && !refreshing ? <Text c="dimmed">The document holds no workouts yet. Run `opengym-push --engine` after an M13 sync.</Text> : (
+	      {rows.length === 0 && !refreshing ? <Text c="dimmed">No workouts yet — log your first set (Workouts → Log a set) and the history starts here.</Text> : (
         <Table.ScrollContainer minWidth={720}><Table striped highlightOnHover><Table.Thead><Table.Tr><Table.Th>Date</Table.Th><Table.Th>Workout</Table.Th><Table.Th>Sets</Table.Th><Table.Th>Duration</Table.Th><Table.Th>Volume</Table.Th><Table.Th>Calories</Table.Th><Table.Th>Source</Table.Th></Table.Tr></Table.Thead><Table.Tbody>
-          {rows.map((row) => <Table.Tr key={row.id} onClick={() => void open(row)} style={{ cursor: 'pointer' }}><Table.Td>{row.d}</Table.Td><Table.Td>{row.name}</Table.Td><Table.Td>{row.setsDone}</Table.Td><Table.Td>{row.durationSecs ? `${Math.round(row.durationSecs / 60)} min` : '—'}</Table.Td><Table.Td>{row.volume ? Math.round(row.volume) : '—'}</Table.Td><Table.Td>{joinCalories(caloriesByExternal, row.raw) ?? '—'}</Table.Td><Table.Td><Badge variant="light" color={row.provenance === 'speediance' ? 'blue' : row.provenance === 'manual' ? 'gray' : 'grape'}>{row.provenance}</Badge></Table.Td></Table.Tr>)}
+          {rows.map((row) => <Table.Tr key={row.id} onClick={() => void open(row)} style={{ cursor: 'pointer' }}><Table.Td>{row.d}</Table.Td><Table.Td>{row.name}</Table.Td><Table.Td>{row.setsDone}</Table.Td><Table.Td>{row.durationSecs ? `${Math.round(row.durationSecs / 60)} min` : '—'}</Table.Td><Table.Td>{row.volume ? Math.round(row.volume) : '—'}</Table.Td><Table.Td>{joinCalories(caloriesByExternal, row.raw) ?? '—'}</Table.Td><Table.Td><Badge variant="light" color={row.provenance === 'speediance' ? 'blue' : row.provenance === 'manual' ? 'gray' : 'grape'}>{row.provenance === 'speediance' ? 'Speediance' : row.provenance === 'manual' ? 'Manual' : 'Imported'}</Badge></Table.Td></Table.Tr>)}
         </Table.Tbody></Table></Table.ScrollContainer>
       )}
-      <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.name || 'Workout detail'} size="lg">
+      <Modal opened={selected !== null} onClose={() => setSelected(null)} title={selected?.name || 'Workout detail'} size="lg" closeButtonProps={{ 'aria-label': 'Close' }}>
         {selected && <Stack>
-          <Text size="sm">Document workout {selected.id} · {selected.raw.d} · provenance {selected.provenance}{selected.note ? ` · note ${selected.note}` : ''}{joined ? ` · sidecar: ${joined.calories} kcal, volume ${joined.volume}` : ''}</Text>
+          <Text size="sm">{selected.raw.d} · {selected.provenance === 'speediance' ? 'synced from Speediance' : selected.provenance === 'manual' ? 'logged manually' : 'imported'}{selected.note ? ` · note ${selected.note}` : ''}{joined ? ` · sidecar: ${joined.calories} kcal, volume ${joined.volume}` : ''}</Text>
           {(selected.raw.entries ?? []).map((entry, i) => <Card withBorder key={entry.id}><Stack gap="xs"><Text fw={600}>{i + 1}. {names[entry.id] ?? entry.id}</Text>{(entry.sets ?? []).map((set, s) => <Text size="sm" key={s}>Set {s + 1}: {set.sec ? `${set.sec}s timed` : set.r ? `${set.r} reps × ${set.w ?? 0} kg` : `${set.min ?? 0} min @ ${set.speed ?? 0} km/h`}{set.done === false ? ' (not done)' : ''}{set.note ? ` · ${set.note}` : ''}</Text>)}{selected.raw.d === localISO() && <Group gap="xs"><Button size="xs" variant="light" onClick={() => { setAdaptFor({ entry: i, name: names[entry.id] ?? entry.id }); setAdaptReason('other'); setAdaptText(''); }} disabled={!navigator.onLine} data-testid={`adapt-ask-${i}`}>Ask coach</Button></Group>}</Stack></Card>)}
           {adaptFor && <Card withBorder data-testid="adapt-composer"><Stack gap="xs">
             <Text size="sm" fw={600}>Ask the Coach about {adaptFor.name}</Text>
@@ -691,14 +708,14 @@ function WorkoutsPage({ onSessionExpired }: { onSessionExpired: (reason: string)
             <Group justify="flex-end"><Button size="xs" variant="default" onClick={() => setAdaptFor(null)}>Cancel</Button><Button size="xs" onClick={() => void sendAdapt()} loading={adaptBusy} disabled={!navigator.onLine}>Send to the Coach</Button></Group>
           </Stack></Card>}
           {joined && <>
-            <Text size="sm">Provider session ID {joined.external_id} · sidecar fields the machine reported and openGym does not store (ADR 0025 E5)</Text>
+            <Text size="sm">The machine recorded this session as #{joined.external_id}; the annotations you add below live in the document.</Text>
             <Textarea label="Add a separate note or feedback" value={annotation} onChange={(e) => setAnnotation(e.currentTarget.value)} />
             <Button onClick={() => void addAnnotation()} disabled={!navigator.onLine || !annotation.trim()}>Save annotation</Button>
             {joined.annotations?.map((a) => <Text size="sm" c="dimmed" key={a.id}>{new Date(a.created_at).toLocaleString()}: {a.body}</Text>)}
           </>}
         </Stack>}
       </Modal>
-      <Modal opened={logOpen} onClose={() => setLogOpen(false)} title="Log a set" size="md">
+      <Modal opened={logOpen} onClose={() => setLogOpen(false)} title="Log a set" size="md" closeButtonProps={{ 'aria-label': 'Close' }}>
         <Stack gap="sm" data-testid="training-log-form">
           <Group grow>
             <TextInput label="Date" type="date" value={logDate} onChange={(e) => setLogDate(e.currentTarget.value)} />
@@ -1032,7 +1049,7 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
         {plan.publish_state === 'unknown' && <Alert color="yellow">A previous remote publish may have completed. Verify the Speediance account before attempting another publication.</Alert>}
         <Group><Button size="xs" variant="light" onClick={() => beginEdit(plan)} disabled={!navigator.onLine}>Edit</Button><Button size="xs" variant="light" onClick={() => void showHistory(plan)} loading={busy} disabled={!navigator.onLine}>Version history</Button><Button size="xs" variant="light" onClick={() => void doPreview(plan)} loading={busy} disabled={!navigator.onLine || plan.publish_state === 'unknown' || plan.publish_state === 'publishing'}>Preview publish</Button><Button size="xs" variant="subtle" color="red" onClick={async () => { if (window.confirm(`Delete plan “${plan.name}” from Recuerdos?`)) { try { await deletePlan(plan.id, plan.revision); await refresh(); } catch (e) { handleError(e); } } }} disabled={!navigator.onLine || plan.publish_state === 'unknown' || plan.publish_state === 'publishing'}>Delete</Button></Group>
       </Stack></Card>)}
-      <Modal opened={preview !== null} onClose={() => setPreview(null)} title="Preview Speediance publication" size="lg">
+      <Modal opened={preview !== null} onClose={() => setPreview(null)} title="Preview Speediance publication" size="lg" closeButtonProps={{ 'aria-label': 'Close' }}>
         {preview && <Stack>
           <Alert color="yellow">Review this exact remote payload. Changing the schedule date requires a refreshed preview before publishing.</Alert>
           <Text>Plan: {preview.plan.name} · Recuerdos revision {preview.value.revision}</Text>
@@ -1042,7 +1059,7 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
           <Group justify="flex-end"><Button variant="default" onClick={() => setPreview(null)}>Cancel</Button><Button color="blue" onClick={() => void doPublish()} loading={busy} disabled={!navigator.onLine || publishDate !== (preview.value.date ?? '')}>Confirm publish</Button></Group>
         </Stack>}
       </Modal>
-      <Modal opened={history !== null} onClose={() => setHistory(null)} title={`${history?.plan.name ?? 'Plan'} · revision history`} size="lg">
+      <Modal opened={history !== null} onClose={() => setHistory(null)} title={`${history?.plan.name ?? 'Plan'} · revision history`} size="lg" closeButtonProps={{ 'aria-label': 'Close' }}>
         {history && <Stack>{history.versions.map((version) => <Card withBorder key={version.revision}><Stack gap="xs"><Group justify="space-between"><Text fw={600}>Revision {version.revision}</Text><Badge>{version.source}</Badge></Group><Text size="sm">Saved {new Date(version.created_at).toLocaleString()} · {version.exercises.length} exercises</Text><Code block>{JSON.stringify(version.exercises, null, 2)}</Code></Stack></Card>)}</Stack>}
       </Modal>
     </Stack>

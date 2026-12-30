@@ -203,13 +203,17 @@ export interface CoachStatus {
   maxMessageLen: number;
 }
 
-/** The disclosure route's answer: who the coach talks to, what it reads. */
+/** The disclosure route's answer: who the coach talks to, what it reads.
+ *  `configured` false means the instance has no provider wired: the routes
+ *  answer honestly (503 on enqueue) and the panel says so instead of
+ *  pretending. */
 export interface CoachAccount {
   provider: string;
   model: string;
   host: string;
   categories: string[];
   version: number;
+  configured: boolean;
 }
 
 export interface CoachResolveBody {

@@ -1161,6 +1161,9 @@ type AccountInfo struct {
 	Host       string   `json:"host"`
 	Categories []string `json:"categories"`
 	Version    int      `json:"version"`
+	// Configured is false when no provider is wired: the panel then says
+	// "the Coach isn't configured" instead of offering triggers that 503.
+	Configured bool `json:"configured"`
 }
 
 // Account answers the disclosure route.
@@ -1179,6 +1182,7 @@ func (s *Service) Account() AccountInfo {
 		Host:       host,
 		Categories: DataCategories,
 		Version:    1,
+		Configured: s.Provider != nil && strings.TrimSpace(s.AICfg.BaseURL) != "" && s.Cfg.Enabled,
 	}
 }
 

@@ -7,6 +7,7 @@ import {
   appendRoutineEx,
   appendSet,
   applyAdaptChanges,
+  asLibState,
   coverageCounts,
   docWorkouts,
   durationSecs,
@@ -172,6 +173,48 @@ describe('the document facade (ADR 0026 S3)', () => {
     const missing = appendRoutineEx(renamed, 'nope', { id: '1' });
     expect(missing.found).toBe(false);
     expect(missing.state).toBe(renamed); // no clone when nothing matched
+  });
+});
+
+describe('the lib boundary and the history order (walker audit, slice A)', () => {
+  it('asLibState shapes a null document the way the engine does', () => {
+    const shaped = asLibState(null);
+    // The vendored lib's call sites assume these exist (S.workouts.filter,
+    // S.week![d]): a fresh profile must not hand them undefined.
+    expect(shaped.workouts).toEqual([]);
+    expect(shaped.routines).toEqual([]);
+    expect(shaped.week).toEqual({});
+    expect(shaped.dayPlan).toEqual({});
+    expect(shaped.exWeights).toEqual({});
+    expect(shaped.customEx).toEqual([]);
+    expect(shaped.bodyweight).toEqual([]);
+    expect(shaped.unit).toBe('kg');
+    expect(shaped.restSec).toBe(90);
+    expect(shaped.reminder).toEqual({ on: false, time: '08:00', tz: null });
+  });
+
+  it('asLibState lets stored fields win and skips stored nulls', () => {
+    const shaped = asLibState({ workouts: [strength], unit: 'lb' });
+    expect(shaped.workouts).toHaveLength(1);
+    expect(shaped.unit).toBe('lb');
+    expect(shaped.restSec).toBe(90); // untouched fields keep the default
+    // A stored null would crash the lib's guards; the boundary skips it.
+    const hostile = asLibState({ workouts: null as unknown as DocWorkout[] });
+    expect(hostile.workouts).toEqual([]);
+  });
+
+  it('docWorkouts lists newest first, stable within a day', () => {
+    // Mirrors the engine's list_workouts contract (reads.go: stable sort on
+    // `d` descending). The document stores insertion order; the UI must not.
+    const state: DocState = {
+      workouts: [
+        { id: 'old', d: '2026-12-01' },
+        { id: 'new', d: '2026-12-30' },
+        { id: 'mid1', d: '2026-12-15' },
+        { id: 'mid2', d: '2026-12-15' },
+      ],
+    };
+    expect(docWorkouts(state).map((w) => w.id)).toEqual(['new', 'mid1', 'mid2', 'old']);
   });
 });
 

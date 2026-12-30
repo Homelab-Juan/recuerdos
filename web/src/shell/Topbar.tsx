@@ -254,8 +254,8 @@ export function Topbar({
         onClose={closeMenu}
         position="top"
         padding="md"
-        withCloseButton={false}
-        title={t('menu.open')}
+        closeButtonProps={{ 'aria-label': t('common.close') }}
+        title={t('menu.title')}
         aria-label={t('menu.open')}
         data-testid="mobile-menu-panel"
         overlayProps={{ opacity: 0.55 }}

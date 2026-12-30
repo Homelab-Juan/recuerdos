@@ -424,8 +424,8 @@ export function FinanceSummaryPage({
         <Group gap="xs" align="center">
           <Text size="xs" c="dimmed" data-testid="summary-meta">
             {t('finance.totalsFor', {
-              from: summaryMeta.from,
-              to: summaryMeta.to,
+              from: longDate(summaryMeta.from),
+              to: longDate(summaryMeta.to),
               when: new Date(summaryMeta.syncedAt).toLocaleString(),
             })}
             {summaryMeta.stale ? t('finance.totalsStale') : ''}.

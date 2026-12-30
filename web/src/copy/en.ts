@@ -39,6 +39,7 @@ export const en = {
   'nav.domains': 'Domains',
   'auth.logout': 'Log out',
   'menu.open': 'Open menu',
+  'menu.title': 'Menu',
   'menu.account': 'Account',
   'menu.apiStatus': 'API status',
   'account.signedInAs': 'Signed in as {name}',

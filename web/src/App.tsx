@@ -612,6 +612,7 @@ export default function App() {
         onClose={() => setLogoutBlock(null)}
         title="Changes not yet synchronized"
         data-testid="logout-pending-modal"
+        closeButtonProps={{ 'aria-label': t('common.close') }}
       >
         {logoutBlock && (
           <Stack gap="sm">

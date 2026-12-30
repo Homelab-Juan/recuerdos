@@ -13,8 +13,28 @@ import type { CoachChange } from './coach';
 /** The vendored lib's own State type, for the calls that demand it: the
  *  document IS that shape at runtime; the cast lives here so the page never
  *  repeats it (ADR 0026 D2 — consumer-side strictness, lib-side permissiveness). */
+// The lib's State requires workouts/routines and its call sites read the
+// weekday plan with non-null assertions (S.week![d], S.workouts.filter): a
+// fresh profile whose document is null must still hand the lib a shaped
+// state, or the dashboard and the week editor answer raw JS errors until the
+// first set lands. This mirrors the engine's shapedState (server's
+// internal/opengym/docutil.go, itself mcp-state.js shaped()): the same
+// defaults under the stored fields, so one document reads the same on both
+// sides of the API.
+const LIB_DEFAULTS: Record<string, unknown> = {
+  unit: 'kg', restSec: 90, sound: true, lang: 'en', theme: 'dark', accent: 'lime',
+  body: 'male', targetW: null, bodyweight: [], routines: [], week: {}, dayPlan: {},
+  exWeights: {}, workouts: [], customEx: [], gifSize: 'full',
+  reminder: { on: false, time: '08:00', tz: null },
+};
+
 export function asLibState(state: DocState | null | undefined): State {
-  return (state ?? {}) as State;
+  const stored = (state ?? {}) as Record<string, unknown>;
+  const shaped: Record<string, unknown> = { ...LIB_DEFAULTS };
+  for (const [k, v] of Object.entries(stored)) {
+    if (v !== undefined && v !== null) shaped[k] = v;
+  }
+  return shaped as State;
 }
 
 /** A routine slot in the document (their RoutineSlot shape, minimally typed). */
@@ -156,7 +176,17 @@ export function recentWeighIns(
 
 export function docWorkouts(state: DocState | null | undefined): DocWorkout[] {
   const list = state?.workouts;
-  return Array.isArray(list) ? list.filter((w): w is DocWorkout => !!w && typeof w === 'object') : [];
+  const arr = Array.isArray(list)
+    ? list.filter((w): w is DocWorkout => !!w && typeof w === 'object')
+    : [];
+  // Newest first, mirroring the engine's list_workouts contract (reads.go:
+  // stable sort on `d` descending). The document stores workouts in
+  // insertion order; the UI list must not expose that.
+  return [...arr].sort((a, b) => {
+    const ad = a.d ?? '';
+    const bd = b.d ?? '';
+    return ad < bd ? 1 : ad > bd ? -1 : 0;
+  });
 }
 
 export function provenanceOf(w: DocWorkout): Provenance {

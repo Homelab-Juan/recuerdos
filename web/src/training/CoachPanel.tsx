@@ -111,6 +111,13 @@ function useCoachStatus(active: boolean, onSessionExpired: (reason: string) => v
  *  card and the header show — who it talks to and what it may read. */
 function AccountDisclosure({ account }: { account: CoachAccount | null }) {
   if (!account) return null;
+  if (!account.configured) {
+    return (
+      <Text size="xs" c="dimmed" data-testid="coach-disclosure">
+        Not configured — no AI provider is wired on this instance yet.
+      </Text>
+    );
+  }
   return (
     <Text size="xs" c="dimmed" data-testid="coach-disclosure">
       {account.model || account.provider}
@@ -366,6 +373,9 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
   const [consentOpen, setConsentOpen] = useState(false);
   const [consentBusy, setConsentBusy] = useState(false);
   const [showModal, setShowModal] = useState<{ title: string; lines: string[] } | null>(null);
+  // No provider on this instance: the enqueue routes answer 503 and the
+  // disclosure says so — the triggers must not pretend otherwise.
+  const coachOff = account !== null && !account.configured;
   const awaited = useRef<string | null>(null);
   const exdbRef = useRef<ExRow[]>([]);
 
@@ -639,6 +649,12 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
       {offline && <Alert color="yellow">The Coach needs a connection. Everything here reads cached state until you are back.</Alert>}
       {notice && <Alert color="green" onClose={() => setNotice(null)} data-testid="coach-notice">{notice}</Alert>}
       {error && <Alert color="red" onClose={() => setError(null)} data-testid="coach-error">{error}</Alert>}
+      {coachOff && (
+        <Alert color="yellow" data-testid="coach-unconfigured">
+          The Coach isn&apos;t configured on this instance — the operator needs to wire an AI provider
+          (AI_PROVIDER_BASE_URL and a model) on the server. Until then the Coach can&apos;t look around.
+        </Alert>
+      )}
 
       {/* the triggers */}
       <Card withBorder>
@@ -655,7 +671,7 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
             />
             <Button
               onClick={() => { void trigger(() => requestAsk(askText.trim())); setAskText(''); }}
-              disabled={offline || busy || !!running || !askText.trim()}
+              disabled={offline || busy || !!running || coachOff || !askText.trim()}
               data-testid="coach-ask-send"
             >Ask</Button>
           </Group>
@@ -664,14 +680,14 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
               variant="light"
               leftSection={<ClipboardText size={16} />}
               onClick={() => void trigger(() => requestReview())}
-              disabled={offline || busy || !!running}
+              disabled={offline || busy || !!running || coachOff}
               data-testid="coach-review"
             >Review my plan</Button>
             <Button
               variant="light"
               leftSection={<Sparkle size={16} />}
               onClick={() => void trigger(() => requestPlan({}))}
-              disabled={offline || busy || !!running}
+              disabled={offline || busy || !!running || coachOff}
               data-testid="coach-plan"
             >New plan</Button>
             <Button
@@ -683,7 +699,7 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
                 if (!latest) throw new ApiError(400, 'noworkout', 'There’s no workout to look at yet.');
                 return requestDebrief(latest.id);
               })}
-              disabled={offline || busy || !!running}
+              disabled={offline || busy || !!running || coachOff}
               data-testid="coach-debrief"
             >Debrief my last workout</Button>
           </Group>
@@ -775,6 +791,7 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
         onClose={() => { if (!consentBusy) setConsentOpen(false); }}
         title="The Coach needs your go-ahead"
         size="md"
+        closeButtonProps={{ 'aria-label': 'Close' }}
       >
         <Stack gap="sm">
           <Text size="sm">
@@ -791,7 +808,7 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
       </Modal>
 
       {/* an exercise's detail (the show action) */}
-      <Modal opened={showModal !== null} onClose={() => setShowModal(null)} title={showModal?.title ?? ''} size="sm">
+      <Modal opened={showModal !== null} onClose={() => setShowModal(null)} title={showModal?.title ?? ''} size="sm" closeButtonProps={{ 'aria-label': 'Close' }}>
         <Stack gap="xs">
           {(showModal?.lines ?? []).map((l, i) => <Text key={i} size="sm">{l}</Text>)}
           <Group justify="flex-end">

@@ -306,23 +306,29 @@ func run() error {
 
 	// ADR 0026 S4: the coach pipeline over the engine document. The
 	// provider is the foundation's homelab endpoint (pyroclast, ADR
-	// 0019); without one the routes answer honestly 503 — an operator
-	// step, never a mock proposal. Jobs interrupted by a restart are
-	// marked failed here; the cadence + warmup tickers join the process
-	// context below so shutdown cancels them.
+	// 0019). Without one the service is built with a nil provider and
+	// the routes answer honestly 503 ("The Coach isn't configured on
+	// this instance") — an operator step, never a mock proposal and
+	// never a bare 404 from a missing route. Jobs interrupted by a
+	// restart are marked failed here; the cadence + warmup tickers join
+	// the process context below so shutdown cancels them.
 	var coachHandler *coach.Handler
+	var coachProvider coach.Provider
 	if cfg.AI.BaseURL != "" {
 		hp, hpErr := ai.NewHomelabProvider(cfg.AI)
 		if hpErr != nil {
 			return hpErr
 		}
-		coachSvc := coach.NewService(db, docEngine, coach.NewAIProvider(hp), cfg.AI, cfg.Coach, logger)
-		coachHandler = &coach.Handler{Service: coachSvc, Identity: idSvc}
-		if n, rerr := coachSvc.RecoverOrphans(context.Background()); rerr != nil {
-			logger.Warn("coach orphan recovery failed", "error", rerr)
-		} else if n > 0 {
-			logger.Info("coach: cleared job(s) interrupted by restart", "count", n)
-		}
+		coachProvider = coach.NewAIProvider(hp)
+	}
+	coachSvc := coach.NewService(db, docEngine, coachProvider, cfg.AI, cfg.Coach, logger)
+	coachHandler = &coach.Handler{Service: coachSvc, Identity: idSvc}
+	if n, rerr := coachSvc.RecoverOrphans(context.Background()); rerr != nil {
+		logger.Warn("coach orphan recovery failed", "error", rerr)
+	} else if n > 0 {
+		logger.Info("coach: cleared job(s) interrupted by restart", "count", n)
+	}
+	if coachProvider != nil {
 		logger.Info("coach configured", "model", cfg.AI.Model, "enabled", cfg.Coach.Enabled)
 	} else {
 		logger.Warn("AI_PROVIDER_BASE_URL unset: coach inert, routes answer 503")

@@ -46,6 +46,13 @@ export function LoginScreen({
   const [showRecovery, setShowRecovery] = useState(false);
 
   const submit = () => {
+    // The Enter key bypasses the disabled button: guard here so a
+    // half-filled form gets human wording instead of the server's
+    // "loginName and password are required" (an API field name leaking).
+    if (!loginName.trim() || !password) {
+      setError('Enter your login identifier and password.');
+      return;
+    }
     setBusy(true);
     setError(null);
     void login(loginName.trim(), password)
@@ -82,6 +89,7 @@ export function LoginScreen({
             if (e.key === 'Enter') submit();
           }}
           autoComplete="current-password"
+          visibilityToggleFocusable
         />
         <Button onClick={submit} loading={busy} disabled={!loginName.trim() || !password} data-testid="login-btn">
           Log in
@@ -132,6 +140,7 @@ function RecoveryForm({ onLoggedIn }: { onLoggedIn: (s: SessionState) => void })
         data-testid="recovery-password"
         value={password}
         onChange={(e) => setPassword(e.currentTarget.value)}
+        visibilityToggleFocusable
       />
       <Button onClick={submit} disabled={!token.trim() || !password} data-testid="recovery-submit-btn">
         Set new password
@@ -199,6 +208,7 @@ export function InviteAcceptScreen({
               value={password}
               onChange={(e) => setPassword(e.currentTarget.value)}
               autoComplete="new-password"
+              visibilityToggleFocusable
             />
           </>
         )}
