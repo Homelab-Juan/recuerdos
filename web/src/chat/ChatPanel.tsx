@@ -389,8 +389,10 @@ export function ChatPanel({ controller }: { controller: ChatController }) {
         <ScrollArea
           data-testid="chat-messages"
           style={{
-            // Mobile: a bottom-sheet message region; desktop: fill the side panel.
-            height: isDesktop ? 'calc(100dvh - 330px)' : '48dvh',
+            // Mobile: a bottom-sheet message region; desktop: fill the
+            // side panel above the composer (header + footer chrome is
+            // ~210px, so the sheet's footer lands near the panel bottom).
+            height: isDesktop ? 'calc(100dvh - 210px)' : '48dvh',
             minHeight: 220,
           }}
           viewportRef={viewportRef}
