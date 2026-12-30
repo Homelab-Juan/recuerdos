@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../auth/client';
 import {
+  acknowledgeWarnings as apiAcknowledgeWarnings,
   approveMemory as apiApproveMemory,
   cancelRun as apiCancelRun,
   chatErrorFrom,
@@ -37,6 +38,7 @@ import {
 import { toMemoryItems, type MemoryItem } from './memory';
 import {
   applyRunEvent,
+  applyWarningsAck,
   beginRun,
   isRunActive,
   isTerminalRunEventType,
@@ -48,7 +50,10 @@ import {
   initialChatState,
 } from './runtime';
 
-/** Every SSE event type the harness emits (harness.go's vocabulary). */
+/** Every SSE event type the harness emits (harness.go's vocabulary):
+ *  the run lifecycle (M1b) plus the M4 safety plane's pre-screen
+ *  events (ADR 0029 D3 — run.prescreen ids marker, one run.hard_stop
+ *  per fired rule, the run's warnings). */
 const RUN_EVENT_TYPES: readonly string[] = [
   'run.started',
   'message.delta',
@@ -59,6 +64,9 @@ const RUN_EVENT_TYPES: readonly string[] = [
   'run.cancelled',
   'run.retracted',
   'run.interrupted',
+  'run.prescreen',
+  'run.hard_stop',
+  'run.warnings',
 ];
 
 export type HistoryStatus = 'loading' | 'ready' | 'error';
@@ -98,6 +106,18 @@ export interface ChatController {
   cancel: () => void;
   /** Re-subscribe after a fatal stream loss (the replay dedupes). */
   retryStream: () => void;
+  /**
+   * The M4 acknowledgment gate (ADR 0029 D3): payload-free POST to
+   * the run's acknowledge-warnings route. Idempotent BY STATE — the
+   * server's answer stamps warnings_acknowledged_at onto the run
+   * state (REST, never a stream event), unblocking the run's write
+   * proposals server-side. A failed ack renders honestly.
+   */
+  ackWarnings: () => Promise<void>;
+  /** An ack POST is in flight. */
+  ackBusy: boolean;
+  ackError: SendError | null;
+  dismissAckError: () => void;
   /**
    * The conversation's write proposals (newest first; M1c). Loaded with
    * the transcript (panel open) and refreshed after each terminal run —
@@ -162,6 +182,11 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState<SendError | null>(null);
   const [proposalStop, setProposalStop] = useState<AiProposalStop | null>(null);
+  // M4 acknowledgment gate (ADR 0029 D3): the ack's busy/error states
+  // (the server is the authority on the stamp; a failed ack renders
+  // honestly — never an optimistic "acknowledged").
+  const [ackBusy, setAckBusy] = useState(false);
+  const [ackError, setAckError] = useState<SendError | null>(null);
   // M3 memory (ADR 0028): the reviewable memory list + the actions'
   // honest states (server-authoritative; no offline claims).
   const [memory, setMemory] = useState<MemoryItem[]>([]);
@@ -170,6 +195,11 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
 
   const esRef = useRef<EventSource | null>(null);
   const runIdRef = useRef<string | null>(null);
+  // The ack target (M4): the LAST admitted run's id. The acknowledgment
+  // stays meaningful after the run goes terminal (the notices keep
+  // their record), so this ref is never nulled by terminal events —
+  // runIdRef is (cancel/retryStream only serve the ACTIVE run).
+  const lastRunIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   // Generation counter: a stale load/refresh never clobbers a newer one.
   const loadGenRef = useRef(0);
@@ -362,6 +392,7 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
         const idempotencyKey = crypto.randomUUID();
         const accepted = await apiStartRun(convId, trimmed, idempotencyKey);
         runIdRef.current = accepted.id;
+        lastRunIdRef.current = accepted.id;
         setRun(beginRun(accepted.id));
         // The run start persisted the user message atomically.
         void refreshMessages();
@@ -393,6 +424,31 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
     setRun((prev) => ({ ...prev, streamUnavailable: false, reconnecting: true }));
     subscribe(id); // a fresh EventSource: the server replays, the watermark dedupes
   }, [subscribe]);
+
+  /**
+   * The M4 acknowledgment gate (ADR 0029 D3): a REST mutation, NOT a
+   * stream event — the route's answer (the updated run) stamps
+   * warnings_acknowledged_at onto the run state via applyWarningsAck
+   * (a run mismatch never absorbs an older run's ack). Idempotent by
+   * state on the server; the write gate reads the same state, so an
+   * ack made while the run is active unblocks its remaining writes.
+   */
+  const ackWarnings = useCallback(async () => {
+    const id = lastRunIdRef.current;
+    if (!id || ackBusy) return;
+    setAckBusy(true);
+    setAckError(null);
+    try {
+      const updated = await apiAcknowledgeWarnings(id);
+      setRun((prev) =>
+        applyWarningsAck(prev, id, updated.warnings_acknowledged_at ?? null),
+      );
+    } catch (e) {
+      setAckError(mapError(e));
+    } finally {
+      setAckBusy(false);
+    }
+  }, [ackBusy, mapError]);
 
   /**
    * Settle one proposal's decision (M1c): a FRESH Idempotency-Key per
@@ -494,6 +550,7 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
   const dismissSendError = useCallback(() => setSendError(null), []);
   const dismissResolveError = useCallback(() => setResolveError(null), []);
   const dismissMemoryError = useCallback(() => setMemoryError(null), []);
+  const dismissAckError = useCallback(() => setAckError(null), []);
 
   // Unmount (logout / principal switch): the stream goes with it.
   useEffect(() => {
@@ -519,6 +576,10 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
     send,
     cancel,
     retryStream,
+    ackWarnings,
+    ackBusy,
+    ackError,
+    dismissAckError,
     proposals,
     resolving,
     resolveError,

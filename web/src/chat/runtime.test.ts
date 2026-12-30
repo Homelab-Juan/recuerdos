@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyRunEvent,
+  applyWarningsAck,
   beginRun,
   chatErrorKind,
   initialChatState,
@@ -42,6 +43,11 @@ describe('initialChatState / beginRun', () => {
     expect(s.toolCalls).toEqual([]);
     expect(s.committed).toBe(false);
     expect(s.retracted).toBe(false);
+    // The M4 safety plane starts empty (a run pre-screens on its own).
+    expect(s.hardStops).toEqual([]);
+    expect(s.warnings).toEqual([]);
+    expect(s.warningsAcknowledgedAt).toBeNull();
+    expect(s.prescreened).toBe(false);
   });
 
   it('beginRun admits a queued run and resets the previous turn', () => {
@@ -387,6 +393,127 @@ describe('out-of-order and unknown-event tolerance', () => {
     expect(s.phase).toBe('streaming');
     expect(s.watermark).toBe(2);
     expect(s).not.toBe(before);
+  });
+});
+
+describe('M4 safety plane (ADR 0029 D3)', () => {
+  const PRESCREEN = frame(1, 'run.prescreen', {
+    hard_stop_ids: ['emergency-referral'],
+    warning_ids: ['weak-evidence'],
+  });
+  const HARD_STOP = frame(2, 'run.hard_stop', {
+    rule_id: 'emergency-referral',
+    title: 'Emergency or same-day medical signs',
+    notice: 'Call the local emergency number (112 in the EU/UK).',
+  });
+  const WARNINGS = frame(3, 'run.warnings', {
+    warnings: [
+      {
+        rule_id: 'weak-evidence',
+        title: 'Weak or contested evidence',
+        detail: 'MON — contested: MON-07, MON-08',
+      },
+    ],
+  });
+
+  it('records the pre-screen marker, the fixed notices and the warnings — the phase never moves', () => {
+    let s = beginRun('run-1');
+    s = applyRunEvent(s, PRESCREEN);
+    expect(s.prescreened).toBe(true);
+    expect(s.phase).toBe('pending'); // the pre-screen runs BEFORE the first round
+    s = applyRunEvent(s, HARD_STOP);
+    expect(s.hardStops).toEqual([
+      {
+        ruleId: 'emergency-referral',
+        title: 'Emergency or same-day medical signs',
+        notice: 'Call the local emergency number (112 in the EU/UK).',
+      },
+    ]);
+    s = applyRunEvent(s, WARNINGS);
+    expect(s.warnings).toEqual([
+      {
+        ruleId: 'weak-evidence',
+        title: 'Weak or contested evidence',
+        detail: 'MON — contested: MON-07, MON-08',
+      },
+    ]);
+    expect(s.warningsAcknowledgedAt).toBeNull();
+    // Reading B: the gate is the write seam, not the answer — the run
+    // continues, so the lifecycle phase is untouched by all three.
+    expect(s.phase).toBe('pending');
+  });
+
+  it('replays are deduped by the watermark AND by rule id', () => {
+    let s = beginRun('run-1');
+    s = applyRunEvent(s, PRESCREEN);
+    s = applyRunEvent(s, HARD_STOP);
+    s = applyRunEvent(s, WARNINGS);
+    const before = s;
+    // A Last-Event-ID replay of an old seq: the same reference.
+    expect(applyRunEvent(s, HARD_STOP)).toBe(before);
+    // A duplicate rule at a NEWER seq: deduped by rule id, both lists.
+    const dupHard = applyRunEvent(s, frame(4, 'run.hard_stop', HARD_STOP.payload));
+    expect(dupHard.hardStops).toHaveLength(1);
+    const dupWarn = applyRunEvent(s, frame(5, 'run.warnings', WARNINGS.payload));
+    expect(dupWarn.warnings).toHaveLength(1);
+  });
+
+  it('beginRun resets the safety state — a new run pre-screens on its own', () => {
+    const populated = feedTranscript(beginRun('run-1'), [PRESCREEN, HARD_STOP, WARNINGS])
+      .states.at(-1)!;
+    // The reset is only meaningful against a populated state.
+    expect(populated.hardStops).toHaveLength(1);
+    expect(populated.warnings).toHaveLength(1);
+    const fresh = beginRun('run-2');
+    expect(fresh.hardStops).toEqual([]);
+    expect(fresh.warnings).toEqual([]);
+    expect(fresh.warningsAcknowledgedAt).toBeNull();
+    expect(fresh.prescreened).toBe(false);
+  });
+
+  it('records the blocked tool status — the write gate held the call, the run continues', () => {
+    let s = beginRun('run-1');
+    s = applyRunEvent(s, frame(1, 'run.started'));
+    s = applyRunEvent(
+      s,
+      frame(2, 'tool_call_started', { call_seq: 1, tool: 'create_plan', domain: 'training' }),
+    );
+    s = applyRunEvent(
+      s,
+      frame(3, 'tool_call_result', { call_seq: 1, tool: 'create_plan', status: 'blocked' }),
+    );
+    expect(s.toolCalls[0].status).toBe('blocked');
+    expect(s.phase).toBe('streaming'); // reading B: the run continues either way
+  });
+
+  it('malformed warning entries are skipped; the frame still counts', () => {
+    let s = beginRun('run-1');
+    s = applyRunEvent(
+      s,
+      frame(1, 'run.warnings', {
+        warnings: [null, 42, { title: 'no rule id' }, { rule_id: 'expiry-soon' }],
+      }),
+    );
+    expect(s.warnings).toEqual([{ ruleId: 'expiry-soon', title: '', detail: '' }]);
+    expect(s.watermark).toBe(1);
+    // A frame with no warnings list at all: tolerated, watermark only.
+    const before = s;
+    const empty = applyRunEvent(s, frame(2, 'run.warnings', {}));
+    expect(empty.warnings).toEqual(before.warnings);
+    expect(empty.watermark).toBe(2);
+  });
+
+  it('applyWarningsAck stamps the run state — a run mismatch is a no-op', () => {
+    let s = beginRun('run-1');
+    s = applyRunEvent(s, WARNINGS);
+    s = applyWarningsAck(s, 'run-1', '2026-12-30T12:00:00Z');
+    expect(s.warningsAcknowledgedAt).toBe('2026-12-30T12:00:00Z');
+    expect(s.warnings).toHaveLength(1); // the ack changes no notice
+    // A newer run's state never absorbs an older run's ack.
+    expect(applyWarningsAck(s, 'run-2', 'x')).toBe(s);
+    // Idempotent by state: a repeat stamps the same value.
+    const again = applyWarningsAck(s, 'run-1', '2026-12-30T12:00:00Z');
+    expect(again.warningsAcknowledgedAt).toBe('2026-12-30T12:00:00Z');
   });
 });
 

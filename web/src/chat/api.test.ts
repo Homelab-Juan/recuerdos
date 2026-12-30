@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setCsrfToken } from '../auth/client';
 import {
+  acknowledgeWarnings,
   cancelRun,
   chatErrorFrom,
   createConversation,
@@ -114,6 +115,63 @@ describe('chat api client', () => {
     const run = await cancelRun('run-1');
     expect(run.status).toBe('cancelled');
     expect(lastCall(fetchMock).path).toBe('/api/v1/ai/runs/run-1/cancel');
+  });
+
+  it('acknowledgeWarnings POSTs payload-free and returns the stamped run', async () => {
+    setCsrfToken('csrf-1');
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ ...RUN, warnings_acknowledged_at: '2026-12-30T12:00:00Z' }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const run = await acknowledgeWarnings('run-1');
+    // The client reads the stamped acknowledgment from the answer (the
+    // ack is a REST mutation, never a stream event).
+    expect(run.warnings_acknowledged_at).toBe('2026-12-30T12:00:00Z');
+    const { path, init } = lastCall(fetchMock);
+    expect(path).toBe('/api/v1/ai/runs/run-1/acknowledge-warnings');
+    expect(init.method).toBe('POST');
+    const headers = new Headers(init.headers);
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-1');
+    // Payload-free: the body carries no data (the idempotency is the
+    // server's state, never a key).
+    expect(JSON.parse(init.body as string)).toEqual({});
+  });
+
+  it('listMessages carries the M4 grounding record (wire fields as-is)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            messages: [
+              {
+                id: 'm1',
+                conversation_id: 'c1',
+                seq: 1,
+                role: 'assistant',
+                content: 'hi',
+                redacted: false,
+                grounding: {
+                  cited_claims: ['MON-07'],
+                  mechanical: 'passed',
+                  semantic: { status: 'verified', supported: true, strength: 'strong' },
+                  label: 'verified',
+                },
+                created_at: 'x',
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    const msgs = await listMessages('c1');
+    expect(msgs[0].grounding?.cited_claims).toEqual(['MON-07']);
+    expect(msgs[0].grounding?.label).toBe('verified');
+    expect(msgs[0].grounding?.semantic?.status).toBe('verified');
   });
 
   it('maps the honest error shapes onto ChatApiError kinds', async () => {

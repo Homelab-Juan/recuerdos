@@ -14,12 +14,19 @@
  * Wire contract (server/internal/ai/harness_http.go + harness_runtime.go
  * emit sites): SSE frame ids are "<runID>:<seq>"; event types are
  * run.started, message.delta, tool_call_started, tool_call_result,
- * run.finished, run.failed, run.cancelled, run.retracted, run.interrupted.
+ * run.finished, run.failed, run.cancelled, run.retracted, run.interrupted,
+ * plus the M4 safety plane (ADR 0029 D3): run.prescreen, run.hard_stop,
+ * run.warnings.
  * Payloads: message.delta {text}; tool_call_started {call_seq, tool,
- * domain}; tool_call_result {call_seq, tool, status}; run.started
+ * domain}; tool_call_result {call_seq, tool, status} — status includes
+ * 'blocked' (the M4 write gate held the call); run.started
  * {provider_class}; run.finished {finish_reason, model}; run.failed
  * {failure_class, failure_detail}; run.retracted {reason, ref_id};
- * run.cancelled {}; run.interrupted {reason}.
+ * run.cancelled {}; run.interrupted {reason}; run.prescreen
+ * {hard_stop_ids, warning_ids} (the ids-only audit marker);
+ * run.hard_stop {rule_id, title, notice} (the FIXED server-owned
+ * notice — one event per fired rule); run.warnings {warnings:
+ * [{rule_id, title, detail}]} (the acknowledgment gate's input).
  *
  * Two server rules this module encodes:
  *   1. Replay/dedupe — the server replays everything after Last-Event-ID;
@@ -44,13 +51,31 @@ export type ChatPhase =
   | 'retracted'
   | 'interrupted';
 
-export type ToolCallStatus = 'running' | 'ok' | 'failed' | 'cancelled';
+export type ToolCallStatus = 'running' | 'ok' | 'failed' | 'cancelled' | 'blocked';
 
 export interface ToolCallView {
   callSeq: number;
   tool: string;
   domain?: string;
   status: ToolCallStatus;
+}
+
+/** One fired hard stop (ADR 0029 D3): the rule's fixed server-owned
+ *  title + notice — rendered first, never removable by the model or
+ *  by an acknowledgment (the person's decision surface resolves it). */
+export interface RunHardStopView {
+  ruleId: string;
+  title: string;
+  notice: string;
+}
+
+/** One fired warning (ADR 0029 D3): the rule's fixed title plus the
+ *  server-assembled detail (contested claim IDs / expiring memory).
+ *  The person's acknowledgment gates the run's write proposals. */
+export interface RunWarningView {
+  ruleId: string;
+  title: string;
+  detail: string;
 }
 
 export interface ChatRunState {
@@ -73,6 +98,19 @@ export interface ChatRunState {
   retractionRefId?: string;
   failureClass?: string;
   failureDetail?: string;
+  /** The M4 safety plane (ADR 0029 D3): the run's fired hard stops —
+   *  the pre-screen ran and its notices arrived (run.prescreen +
+   *  one run.hard_stop per rule). Empty = no hard stop fired. */
+  hardStops: RunHardStopView[];
+  /** The run's fired warnings (the run.warnings event) — the
+   *  acknowledgment gate's input. Empty = nothing to acknowledge. */
+  warnings: RunWarningView[];
+  /** The person's acknowledgment timestamp (the ack route's answer,
+   *  REST not stream). null = unacked — write proposals stay gated. */
+  warningsAcknowledgedAt: string | null;
+  /** run.prescreen applied: the ids-only audit marker arrived (the
+   *  notices themselves ride run.hard_stop / run.warnings). */
+  prescreened: boolean;
 }
 
 /** One parsed SSE frame: the wire id "<runID>:<seq>" plus the event payload. */
@@ -133,6 +171,10 @@ export function initialChatState(): ChatRunState {
     toolCalls: [],
     committed: false,
     retracted: false,
+    hardStops: [],
+    warnings: [],
+    warningsAcknowledgedAt: null,
+    prescreened: false,
   };
 }
 
@@ -148,6 +190,10 @@ export function beginRun(runId: string): ChatRunState {
     toolCalls: [],
     committed: false,
     retracted: false,
+    hardStops: [],
+    warnings: [],
+    warningsAcknowledgedAt: null,
+    prescreened: false,
   };
 }
 
@@ -211,7 +257,22 @@ function int(v: unknown): number | undefined {
 }
 
 function toolStatus(v: unknown): ToolCallStatus | undefined {
-  return v === 'ok' || v === 'failed' || v === 'cancelled' ? v : undefined;
+  return v === 'ok' || v === 'failed' || v === 'cancelled' || v === 'blocked' ? v : undefined;
+}
+
+/** Parse the run.warnings payload's warning list (lenient: a malformed
+ *  entry is skipped, the frame still counts against the watermark). */
+function warningViews(raw: unknown): RunWarningView[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RunWarningView[] = [];
+  for (const item of raw) {
+    if (item === null || typeof item !== 'object') continue;
+    const w = item as Record<string, unknown>;
+    const ruleId = str(w.rule_id);
+    if (ruleId === undefined || out.some((v) => v.ruleId === ruleId)) continue;
+    out.push({ ruleId, title: str(w.title) ?? '', detail: str(w.detail) ?? '' });
+  }
+  return out;
 }
 
 /**
@@ -269,6 +330,40 @@ export function applyRunEvent(state: ChatRunState, ev: RunEventFrame): ChatRunSt
             : // Tolerate a result whose started frame never arrived.
               [...next.toolCalls, { callSeq, tool: str(ev.payload.tool) ?? `#${callSeq}`, status }];
         if (!isTerminalPhase(next.phase)) next.phase = 'streaming';
+      }
+      break;
+    }
+    // --- the M4 safety plane (ADR 0029 D3) ---
+    // The pre-screen runs BEFORE the first provider round and streams
+    // its findings: the ids-only audit marker, one run.hard_stop per
+    // fired rule (its FIXED server-owned notice), then the run's
+    // warnings. The run continues either way (reading B) — the gate is
+    // the write seam, never the phase: these events move no lifecycle
+    // state beyond the watermark.
+    case 'run.prescreen': {
+      next.prescreened = true;
+      break;
+    }
+    case 'run.hard_stop': {
+      const ruleId = str(ev.payload.rule_id);
+      if (ruleId !== undefined && !next.hardStops.some((hs) => hs.ruleId === ruleId)) {
+        next.hardStops = [
+          ...next.hardStops,
+          {
+            ruleId,
+            title: str(ev.payload.title) ?? '',
+            notice: str(ev.payload.notice) ?? '',
+          },
+        ];
+      }
+      break;
+    }
+    case 'run.warnings': {
+      const incoming = warningViews(ev.payload.warnings);
+      if (incoming.length > 0) {
+        const known = new Set(next.warnings.map((w) => w.ruleId));
+        const fresh = incoming.filter((w) => !known.has(w.ruleId));
+        if (fresh.length > 0) next.warnings = [...next.warnings, ...fresh];
       }
       break;
     }
@@ -333,4 +428,21 @@ export function markStreamDown(state: ChatRunState): ChatRunState {
     return state;
   }
   return { ...state, reconnecting: false, streamUnavailable: true };
+}
+
+/**
+ * The M4 acknowledgment gate's REST answer (ADR 0029 D3): the ack is
+ * NOT a stream event — the route returns the updated run and the
+ * controller stamps its warnings_acknowledged_at onto the run state.
+ * Idempotent by state (a repeat stamps the same timestamp; the server
+ * is the authority). A run mismatch is a no-op: a newer run's state
+ * never absorbs an older run's acknowledgment.
+ */
+export function applyWarningsAck(
+  state: ChatRunState,
+  runId: string,
+  acknowledgedAt: string | null,
+): ChatRunState {
+  if (state.runId !== runId) return state;
+  return { ...state, warningsAcknowledgedAt: acknowledgedAt };
 }

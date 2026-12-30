@@ -69,6 +69,30 @@ export interface AiCitation {
 
 export type AiMessageRole = 'user' | 'assistant' | 'tool';
 
+/** One assistant message's grounding record (ADR 0029 D4; the
+ *  ai_messages.grounding column). null/absent = the answer makes no
+ *  evidence claim — an uncited answer carries no record, never a
+ *  silent "verified". */
+export interface AiMessageGrounding {
+  /** The claim IDs the answer cites (first-appearance order). */
+  cited_claims: string[];
+  /** 'passed' | 'failed' — the mechanical attribution verdict. */
+  mechanical: string;
+  /** Mechanical failures ('CLAIM-ID: reason'), when the check failed. */
+  failures?: string[];
+  /** The semantic verifier's outcome (the separate same-model pass). */
+  semantic?: {
+    /** 'verified' | 'unsupported' | 'unvalidated'. */
+    status: string;
+    supported?: boolean;
+    strength?: string;
+  };
+  /** The label discipline: 'verified' only through the verifier;
+   *  'cited' = attribution passed, support unconfirmed; 'ungrounded'
+   *  = the mechanical check failed. */
+  label: string;
+}
+
 export interface AiMessage {
   id: string;
   conversation_id: string;
@@ -80,6 +104,8 @@ export interface AiMessage {
   redacted: boolean;
   /** Set when a cited source moved (DOMAIN_MODEL §5.3). */
   invalidated_at?: string | null;
+  /** The M4 grounding record (assistant messages with cited claims). */
+  grounding?: AiMessageGrounding | null;
   created_at: string;
 }
 
@@ -90,6 +116,22 @@ export type AiRunStatus =
   | 'completed'
   | 'failed'
   | 'interrupted';
+
+/** One fired hard stop on the run record (ADR 0029 D3): the FIXED
+ *  server-owned notice — never model-composed. */
+export interface AiRunHardStop {
+  rule_id: string;
+  title: string;
+  notice: string;
+}
+
+/** One fired warning on the run record: the rule's fixed title plus
+ *  the server-assembled detail (contested claims / expiring memory). */
+export interface AiRunWarning {
+  rule_id: string;
+  title: string;
+  detail: string;
+}
 
 export interface AiRun {
   id: string;
@@ -106,6 +148,12 @@ export interface AiRun {
   failure_detail?: string;
   /** The run's last durable event seq — the SSE watermark basis. */
   last_seq: number;
+  /** The M4 safety plane: the run's fired hard stops + warnings and
+   *  the person's acknowledgment stamp (''/absent = unacked — the
+   *  write-proposal gate reads it; the ack route stamps it). */
+  hard_stops?: AiRunHardStop[];
+  warnings?: AiRunWarning[];
+  warnings_acknowledged_at?: string;
   created_at: string;
   updated_at: string;
 }
@@ -159,6 +207,20 @@ export async function startRun(
 /** One run's durable state (hidden ≡ missing). */
 export async function getRun(id: string): Promise<AiRun> {
   return chatJSON(`${BASE}/runs/${encodeURIComponent(id)}`);
+}
+
+/**
+ * The M4 acknowledgment gate (ADR 0029 D3): payload-free POST, no
+ * Idempotency-Key — idempotent BY STATE (a run without warnings, or
+ * one already acknowledged, returns unchanged). The response is the
+ * updated run: the client reads the stamped warnings_acknowledged_at
+ * from it, and the write-proposal gate reads the same server state.
+ */
+export async function acknowledgeWarnings(id: string): Promise<AiRun> {
+  return chatJSON(`${BASE}/runs/${encodeURIComponent(id)}/acknowledge-warnings`, {
+    method: 'POST',
+    ...jsonBody({}),
+  });
 }
 
 /** Cancel a queued or running run (idempotent terminal state). */

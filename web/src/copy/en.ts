@@ -357,6 +357,21 @@ export const en = {
   'chat.toolDone': 'done',
   'chat.toolFailed': 'failed',
   'chat.toolCancelled': 'cancelled',
+  'chat.toolBlocked': 'blocked',
+  // --- M4 safety plane + grounding (ADR 0029 D3/D4) ---
+  // The hard-stop notices and warning titles/details are SERVER-OWNED
+  // fixed text (the rule table renders verbatim); these keys are only
+  // the UI's own chrome: the gate copy, the ack control, and the
+  // grounding label discipline (verified ONLY through the verifier).
+  'chat.claims': 'Claims',
+  'chat.groundingVerified': 'Evidence-verified',
+  'chat.groundingCited': 'Cited',
+  'chat.groundingUngrounded': 'Unverified — a citation did not match the evidence this run used.',
+  'chat.groundingUnsupported': 'The verifier did not confirm the claims.',
+  'chat.warningsAck': 'Got it',
+  'chat.warningsGated': 'Write proposals stay gated until the warnings are acknowledged.',
+  'chat.warningsAcked': 'Acknowledged',
+  'chat.ackFailed': 'The acknowledgment could not be recorded.',
   // --- chat proposals (M1c, ADR 0027 D6; API_CONTRACT §3.7) ---
   // The model proposed; the card asks. Honest outcomes, stale labelled
   // (retry starts a new run), no offline claims.

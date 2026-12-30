@@ -41,6 +41,18 @@ import { expect, test, type Page } from '@playwright/test';
  * Litestream disclosure. The confirmed memory survives the conversation
  * deletion (principal-scoped).
  *
+ * The M4 test (fifth test, same hermetic stub; ADR 0029 D3/D4): the
+ * "collapse" message fires the emergency-referral HARD STOP — the
+ * fixed server-owned notice renders FIRST, the run's create_plan write
+ * is BLOCKED by the write gate (no proposal card; the status line is
+ * recorded by a document-level observer) and the answer's [SAF-17]
+ * citation — never fetched by the run — carries the honest ungrounded
+ * record. The "acwr" message fires the weak-evidence WARNING — the
+ * payload-free acknowledgment settles it, and the answer's
+ * [MON-07]/[MON-08] citations earn the verified badge through the
+ * stub's tools-less verifier round. A new run pre-screens on its own:
+ * the previous run's hard stop is gone.
+ *
  * Geometry note: Mantine 9's Drawer root Box (data-testid="chat-panel")
  * is a zero-height portal anchor — its overlay and inner are
  * position:fixed — so open/close and geometry assertions target the
@@ -498,5 +510,107 @@ test('chat: M3 memory review — capture proposal, approve to asserted, conflict
     await expect(page.getByTestId('chat-memory-item')).toHaveCount(0, { timeout: 10_000 });
     await expect(page.getByTestId('chat-memory-conflict')).toHaveCount(0);
     await expect(page.getByTestId('chat-memory-section')).toBeHidden();
+  });
+});
+
+test('chat: M4 safety plane + grounding — hard stop first, blocked write, warnings ack, label honesty', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await loginUI(page);
+  // The M3 test deleted the shared conversation: the panel opens on an
+  // honest empty state; the M4 test's first send creates its own.
+  await page.getByTestId('chat-fab').click();
+  await expect(page.getByTestId('chat-input')).toBeVisible();
+
+  // The tool status lines are too fast for attribute polling — a
+  // document-level observer records every chat-tool-status snapshot
+  // (the blocked write's line included; the M1b state recorder covers
+  // the state row, this covers the tool seam). The candidate set
+  // covers BOTH mutation shapes: text/child changes INSIDE the stack
+  // (the target resolves up to it) and the stack's own insertion —
+  // a batched render mounts it complete, so the added node itself is
+  // the candidate (closest() walks ancestors only).
+  await page.evaluate(() => {
+    const w = window as unknown as { __toolLines?: string[] };
+    w.__toolLines = [];
+    const record = (el: Element | null | undefined) => {
+      if (el) w.__toolLines!.push((el.textContent ?? '').trim());
+    };
+    const resolve = (n: Node | null): Element | null | undefined =>
+      n
+        ? (n.nodeType === Node.ELEMENT_NODE
+            ? (n as HTMLElement)
+            : n.parentElement
+          )?.closest('[data-testid="chat-tool-status"]')
+        : null;
+    const observer = new MutationObserver((muts) => {
+      for (const m of muts) {
+        const direct = resolve(m.target);
+        if (direct) {
+          record(direct);
+          continue;
+        }
+        for (const added of Array.from(m.addedNodes)) record(resolve(added));
+      }
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+
+  await test.step('emergency: the hard stop renders first — fixed notice, blocked write, ungrounded honesty', async () => {
+    await page.getByTestId('chat-input').fill('my chest pain after training and nearly collapsed');
+    await page.getByTestId('chat-send-btn').click();
+    // The hard-stop notice: the rule table's FIXED server-owned text,
+    // first in the transcript — no ack, no close (the model may never
+    // remove or soften it; the person's decision surface resolves it).
+    const notice = page.getByTestId('chat-hard-stop');
+    await expect(notice).toBeVisible({ timeout: 20_000 });
+    await expect(notice).toContainText('Emergency or same-day medical signs');
+    await expect(notice).toContainText('Call the local emergency number');
+    // The run CONTINUES (reading B): the committed answer lands with
+    // its [SAF-17] citation — a claim the run never fetched (its only
+    // tool call was the blocked write), so the record is honestly
+    // ungrounded: the claim chip attributes, the line says unverified.
+    const answer = page.getByTestId('chat-msg-assistant').last();
+    await expect(answer).toContainText('[SAF-17]', { timeout: 20_000 });
+    await expect(answer.getByTestId('chat-claim').filter({ hasText: 'SAF-17' })).toBeVisible();
+    await expect(answer.getByTestId('chat-grounding-ungrounded')).toBeVisible();
+    await expect(answer.getByTestId('chat-grounding-verified')).toBeHidden();
+    // The blocked write: the status line recorded it (the observer),
+    // and NO proposal card exists — the gate held the write, the run
+    // did not fail.
+    await expect(page.getByTestId('chat-state')).toHaveAttribute('data-state', 'completed');
+    const toolLines = await page.evaluate(
+      () => (window as unknown as { __toolLines?: string[] }).__toolLines ?? [],
+    );
+    expect(toolLines.some((l) => l.includes('blocked'))).toBe(true);
+    await expect(page.getByTestId('chat-proposal')).toHaveCount(0);
+  });
+
+  await test.step('acwr: the warning + the acknowledgment gate; the verified label through the verifier', async () => {
+    await page.getByTestId('chat-input').fill('is acwr a good injury predictor?');
+    await page.getByTestId('chat-send-btn').click();
+    // The warning: the rule's fixed title + the server-assembled
+    // detail (the MON topic's contested claim IDs).
+    const warning = page.getByTestId('chat-warning');
+    await expect(warning).toBeVisible({ timeout: 20_000 });
+    await expect(warning).toContainText('Weak or contested evidence');
+    await expect(warning).toContainText('contested:');
+    // The acknowledgment gate: payload-free POST; the server's answer
+    // stamps the state — the control flips to the acknowledged record.
+    await page.getByTestId('chat-warnings-ack').click();
+    await expect(page.getByTestId('chat-warnings-acked')).toBeVisible({ timeout: 10_000 });
+    // The committed answer: both claims are in the run's evidence set
+    // and the stub's verifier round confirmed them — the verified
+    // badge is EARNED through the semantic verifier, never assumed.
+    const answer = page.getByTestId('chat-msg-assistant').last();
+    await expect(answer).toContainText('[MON-07]', { timeout: 20_000 });
+    await expect(answer.getByTestId('chat-claim').filter({ hasText: 'MON-07' })).toBeVisible();
+    await expect(answer.getByTestId('chat-claim').filter({ hasText: 'MON-08' })).toBeVisible();
+    await expect(answer.getByTestId('chat-grounding-verified')).toBeVisible();
+    await expect(page.getByTestId('chat-state')).toHaveAttribute('data-state', 'completed');
+    // A new run pre-screens on its own: the PREVIOUS run's hard stop
+    // is gone — the safety state belongs to the run, not the panel.
+    await expect(page.getByTestId('chat-hard-stop')).toBeHidden();
   });
 });

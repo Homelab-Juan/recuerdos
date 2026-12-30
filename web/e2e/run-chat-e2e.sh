@@ -4,7 +4,7 @@
 # http.server on its own port, killed on exit — no Pyroclast needed) ->
 # Go server (APP_ENV=test, AI_PROVIDER_BASE_URL=stub) -> Playwright chat
 # spec (390px FAB geometry / streaming states / cancel / honest failures /
-# keyboard + desktop side panel).
+# keyboard + desktop side panel / M4 safety plane + grounding).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -42,6 +42,18 @@ echo "==> write stub provider"
 #     memory plane's ONLY model-side write — proposal-gated, it lands
 #     pending ai_inferred), round 2 = "Proposed a memory — confirm the
 #     card.";
+#   - "collapse": M4 emergency branch — the server's pre-screen fires
+#     the emergency-referral HARD STOP (the message carries its
+#     patterns), so the round-1 create_plan write is BLOCKED by the
+#     write gate (no proposal); round 2 answers with a [SAF-17]
+#     citation the run never fetched (no evidence call) — the honest
+#     ungrounded record;
+#   - "acwr": M4 warning branch — the weak-evidence rule fires (the
+#     keyword maps to the MON topic's contested claims), round 1 = an
+#     evidence.search read, round 2 = an answer citing [MON-07]/
+#     [MON-08]; the tools-less verifier round returns the strict-schema
+#     verdict {"supported": true, "strength": "strong"} — the verified
+#     label is EARNED through the semantic verifier;
 #   - "boom":  HTTP 500 -> the run fails honestly;
 #   - "slow":  deltas paced ~200ms apart so Playwright can cancel mid-run.
 cat > "$STUB" <<'PY'
@@ -146,12 +158,28 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": {"message": "stub boom", "type": "server_error"}}, 500)
             return
 
+        # The M4 grounding verifier/repair round: the request carries NO
+        # tools (ToolChoiceNone, no catalog) — answer with the strict-
+        # schema verdict and nothing else.
+        if not req.get("tools"):
+            self._sse()
+            try:
+                self._frame({"choices": [{"delta": {"content":
+                    '{"supported": true, "strength": "strong"}'}}]})
+                self._frame({"choices": [{"delta": {}, "finish_reason": "stop"}]})
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+            return
+
         self._sse()
         try:
             if is_round2:
                 # The committed answer — per branch (the M1c proposal
-                # branches name the waiting card; the default is the
-                # smoke answer's shape).
+                # branches name the waiting card; the M4 branches carry
+                # the citations the grounding record judges; the default
+                # is the smoke answer's shape).
                 if "annotate" in last_user:
                     answer = ["Proposed a note — confirm the card."]
                 elif "plan" in last_user:
@@ -160,6 +188,18 @@ class Handler(BaseHTTPRequestHandler):
                     answer = ["Ranked the library — the candidates are above."]
                 elif "remember" in last_user:
                     answer = ["Proposed a memory — confirm the card."]
+                elif "collapse" in last_user:
+                    # The hard-stop run: the citation names a claim the
+                    # run NEVER fetched (its only tool call was the
+                    # blocked write) — the honest ungrounded record.
+                    answer = ["The referral stands — chest pain that is tight or spreading ",
+                              "warrants same-day medical advice [SAF-17]."]
+                elif "acwr" in last_user:
+                    # The warning run: both claims are in the run's
+                    # evidence set (the round-1 search) — the verifier
+                    # round confirms them, earning the verified label.
+                    answer = ["ACWR cannot tell whether a load change raises injury risk [MON-07]. ",
+                              "The ratio has limits of its own [MON-08]."]
                 else:
                     answer = ["Stubbed answer: ", "your week is on record."]
                 for text in answer:
@@ -196,6 +236,19 @@ class Handler(BaseHTTPRequestHandler):
                 self._tool_round1("call_m1", "capture_memory",
                                   dict(MEM_ARGS, statement=last_user),
                                   ["Let me ", "remember that. "])
+            elif "collapse" in last_user:
+                # M4 emergency branch: the pre-screen's hard stop holds
+                # the write gate — create_plan is BLOCKED (no proposal),
+                # the run continues to the answer (reading B).
+                self._tool_round1("call_c1", "create_plan", PLAN_ARGS,
+                                  ["Let me ", "draft a plan. "])
+            elif "acwr" in last_user:
+                # M4 warning branch: the evidence read (the search
+                # EXECUTES against the embedded KB — the run's evidence
+                # set is what the grounding record judges).
+                self._tool_round1("call_e1", "evidence.search",
+                                  {"query": "ACWR"},
+                                  ["Let me ", "check the evidence. "])
             else:
                 # Round 1 (default): the weekly_summary read tool.
                 self._tool_round1("call_w1", "weekly_summary", {},

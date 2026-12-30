@@ -19,6 +19,16 @@
  *     surfaced never silently resolved, and the two DISTINCT
  *     destructive confirmations (delete memory / delete conversation)
  *     each carrying the exact Litestream disclosure;
+ *   - the M4 safety plane (ADR 0029 D3): the run's fired hard stops
+ *     render FIRST as fixed server-owned notices (never removable —
+ *     the model may add warnings, never lift a hard stop) and the
+ *     warnings carry the payload-free acknowledgment that gates the
+ *     run's write proposals;
+ *   - the M4 grounding record (ADR 0029 D4): cited claim IDs as
+ *     attribution chips and the label discipline — "Evidence-verified"
+ *     ONLY through the semantic verifier, "Cited" when support is
+ *     unconfirmed, an honest unverified line when the mechanical
+ *     check failed;
  *   - the truthful state row (data-testid="chat-state" + data-state,
  *     aria-live="polite") — text states first, never colour alone;
  *   - the composer: Textarea (Enter sends, Shift+Enter newline) + send,
@@ -34,7 +44,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Alert, Badge, Box, Button, Group, Loader, Modal, ScrollArea, Stack, Text, Textarea, Title,
 } from '@mantine/core';
-import { ArrowUp, Check, X } from '@phosphor-icons/react';
+import { ArrowUp, Check, Warning, X } from '@phosphor-icons/react';
 import { useMediaQuery } from '@mantine/hooks';
 import { Sheet } from '../shell/Sheet';
 import { t } from '../copy/en';
@@ -113,7 +123,7 @@ function sendErrorCopy(kind: ChatErrorKind): string {
   }
 }
 
-function toolStatusCopy(status: 'running' | 'ok' | 'failed' | 'cancelled'): string {
+function toolStatusCopy(status: 'running' | 'ok' | 'failed' | 'cancelled' | 'blocked'): string {
   switch (status) {
     case 'running':
       return t('chat.toolRunning');
@@ -123,6 +133,8 @@ function toolStatusCopy(status: 'running' | 'ok' | 'failed' | 'cancelled'): stri
       return t('chat.toolFailed');
     case 'cancelled':
       return t('chat.toolCancelled');
+    case 'blocked':
+      return t('chat.toolBlocked');
   }
 }
 
@@ -164,6 +176,60 @@ function CitationChips({ refs }: { refs: NonNullable<AiMessage['source_refs']> }
   );
 }
 
+/**
+ * The M4 grounding record (ADR 0029 D4): cited claim IDs as
+ * attribution chips (labels only, never payloads) and the LABEL
+ * discipline — "Evidence-verified" ONLY when the label says so (the
+ * label itself is earned through the semantic verifier), "Cited" when
+ * attribution passed but support is unconfirmed, and an honest
+ * unverified line when the mechanical check failed. An uncited answer
+ * carries no record at all: absence is the truth, never a silent
+ * "verified".
+ */
+function GroundingBlock({ grounding }: { grounding: NonNullable<AiMessage['grounding']> }) {
+  return (
+    <Stack gap={4} mt={6} align="flex-start">
+      {grounding.cited_claims.length > 0 && (
+        <Group gap={4} data-testid="chat-claims">
+          <Text size="xs" c="dimmed">{t('chat.claims')}</Text>
+          {grounding.cited_claims.map((id) => (
+            <Badge key={id} size="sm" variant="outline" data-testid="chat-claim">
+              {id}
+            </Badge>
+          ))}
+        </Group>
+      )}
+      {grounding.label === 'verified' && (
+        <Badge
+          size="sm"
+          color="teal"
+          variant="light"
+          data-testid="chat-grounding-verified"
+        >
+          {t('chat.groundingVerified')}
+        </Badge>
+      )}
+      {grounding.label === 'cited' && (
+        <>
+          <Badge size="sm" variant="outline" data-testid="chat-grounding-cited">
+            {t('chat.groundingCited')}
+          </Badge>
+          {grounding.semantic?.status === 'unsupported' && (
+            <Text size="xs" c="orange" data-testid="chat-grounding-unsupported">
+              {t('chat.groundingUnsupported')}
+            </Text>
+          )}
+        </>
+      )}
+      {grounding.label === 'ungrounded' && (
+        <Text size="xs" c="orange" data-testid="chat-grounding-ungrounded">
+          {t('chat.groundingUngrounded')}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
 function MessageBubble({ msg }: { msg: AiMessage }) {
   const isUser = msg.role === 'user';
   return (
@@ -172,6 +238,7 @@ function MessageBubble({ msg }: { msg: AiMessage }) {
       style={isUser ? userBubbleStyle : assistantBubbleStyle}
     >
       <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</Text>
+      {!isUser && msg.grounding && <GroundingBlock grounding={msg.grounding} />}
       {!isUser && msg.source_refs && msg.source_refs.length > 0 && (
         <CitationChips refs={msg.source_refs} />
       )}
@@ -200,6 +267,10 @@ function DraftBubble({ run }: { run: ChatRunState }) {
                 <Loader size={12} />
               ) : tc.status === 'ok' ? (
                 <Check size={13} />
+              ) : tc.status === 'blocked' ? (
+                // The M4 write gate held the call (ADR 0029 D3): the
+                // run continues (reading B), the write did not happen.
+                <Warning size={13} />
               ) : (
                 <X size={13} />
               )}
@@ -230,6 +301,69 @@ function DraftBubble({ run }: { run: ChatRunState }) {
           {run.streamedText}
         </Text>
       </Box>
+    </Stack>
+  );
+}
+
+// ---------- the M4 safety notices ----------
+
+/**
+ * The M4 safety plane (ADR 0029 D3): the run's fired hard stops and
+ * warnings, rendered FIRST in the transcript. The notices are the
+ * rule table's FIXED server-owned text — the model may add warnings,
+ * never remove or soften a hard stop. A hard stop carries no
+ * acknowledgment (the person's decision surface resolves it, not the
+ * model and not an ack); the warnings carry the payload-free ack that
+ * gates the run's write proposals — the server's gate reads the same
+ * state this control stamps (an ack made mid-run unblocks the run's
+ * remaining writes).
+ */
+function SafetyNotices({
+  run,
+  controller,
+}: {
+  run: ChatRunState;
+  controller: ChatController;
+}) {
+  if (run.hardStops.length === 0 && run.warnings.length === 0) return null;
+  return (
+    <Stack gap="xs" align="flex-start" data-testid="chat-safety">
+      {run.hardStops.map((hs) => (
+        <Alert key={hs.ruleId} color="red" data-testid="chat-hard-stop">
+          <Text size="sm" fw={600}>{hs.title}</Text>
+          <Text size="sm">{hs.notice}</Text>
+        </Alert>
+      ))}
+      {run.warnings.map((w) => (
+        <Alert key={w.ruleId} color="yellow" data-testid="chat-warning">
+          <Text size="sm" fw={600}>{w.title}</Text>
+          {w.detail !== '' && <Text size="xs">{w.detail}</Text>}
+        </Alert>
+      ))}
+      {run.warnings.length > 0 &&
+        (run.warningsAcknowledgedAt === null ? (
+          <Group gap="xs" data-testid="chat-warnings-ack-row">
+            <Button
+              size="compact-xs"
+              variant="light"
+              loading={controller.ackBusy}
+              onClick={() => void controller.ackWarnings()}
+              data-testid="chat-warnings-ack"
+            >
+              {t('chat.warningsAck')}
+            </Button>
+            <Text size="xs" c="dimmed">{t('chat.warningsGated')}</Text>
+          </Group>
+        ) : (
+          <Text size="xs" c="dimmed" data-testid="chat-warnings-acked">
+            {t('chat.warningsAcked')}
+          </Text>
+        ))}
+      {controller.ackError && (
+        <Text size="xs" c="red" data-testid="chat-ack-error">
+          {t('chat.ackFailed')}
+        </Text>
+      )}
     </Stack>
   );
 }
@@ -282,6 +416,8 @@ export function ChatPanel({
     run.streamedText,
     run.phase,
     run.toolCalls,
+    run.hardStops,
+    run.warnings,
   ]);
 
   const onViewportScroll = () => {
@@ -444,6 +580,11 @@ export function ChatPanel({
           type="auto"
         >
           <Stack gap="sm" p="xs">
+            {/* The M4 safety plane (ADR 0029 D3): the run's fired hard
+                stops + warnings render FIRST — fixed server-owned
+                notices; the acknowledgment gate's control rides with
+                the warnings. */}
+            <SafetyNotices run={run} controller={controller} />
             {controller.messages
               // Tool turns are the model's plumbing, not the conversation.
               .filter((m) => m.role === 'user' || m.role === 'assistant')
