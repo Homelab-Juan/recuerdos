@@ -657,3 +657,48 @@ trusted proxy hops are not modelled (single-gateway deployment).
   rows show openGym's name and picture, and a chat plan proposal can
   now confirm the publish. Rollback: repin `sha-22e9bd6` + its digest
   (no goose-down).
+- **2026-12-31 rollout `sha-afd8c56`** (the Current card + Plans
+  regrouping the owner asked for — source commits `0a93a799` (Current
+  card) and `afd8c567` (Plans regrouping)): **1. Current card** —
+  `GET /api/v1/training/current?days=` is the owner's live view: on
+  demand it runs the read-only capability binary's `workouts --days N
+  --json` digest (clamped 1..31, default 7, window includes today) and
+  joins the account's future calendar reservations
+  (`training_publish_attempts`, `scheduled_date >= today`, owner-
+  scoped, date-ordered); `409 not_connected` / `401 reconnect_required`
+  as elsewhere, no cache, no remote write. The PWA paints it as the
+  Current card atop Workouts — recent Speediance sessions (source ·
+  as-of · state), the engine document's planned week (moved verbatim
+  out of Plans), and the reserved templates — each section with its
+  honest empty/error state. **2. Plans regrouping** — every surface on
+  the tab states its purpose (a plan is a reusable week you authored;
+  publishing reserves a template, it does not control the machine;
+  routines are the building blocks plans are made of); the exercise
+  catalogue collapses into a "Browse exercises" drawer (the repo's
+  Sheet primitive; rows, filter and Add-to-plan move in verbatim; the
+  lazy openGym chunks stay out of the shell); the routines card is
+  retitled "Routines (building blocks)"; published plan cards show
+  their publish date. Known limits: the live digest carries no
+  per-exercise detail (the synced sidecar owns that) and the cloud
+  exposes no calendar-list endpoint — programs scheduled inside the
+  Speediance app itself stay invisible; the planned week stays
+  client-computed (the vendored lib mirrors the server's openGym).
+  No migrations, no CLI change (`RECORDER_BINARIES.sha256` untouched —
+  no checksum chore); the AI catalog stays 27 (20 reads + 7 writes).
+  **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-afd8c56@sha256:847ff87e7623041fdac102c0774c73b61404a9c5810868a4ff1389458bf5f128`
+  pinned by `argocd-apps-k8s` `539f0c3` (rolloutVersion 12). Built
+  locally (the hosted-runner queue stalls — the standing pattern).
+  Verification: Argo `Synced/Healthy`; new pod
+  `recuerdos-7c455dcb9d-gr28b` 2/2 Running, 0 restarts; startup lines
+  clean (`sqlite store ready`, `ai harness configured` concurrency 2,
+  `recuerdos listening` :8080 production); `/api/v1/healthz` 200,
+  `/api/v1/auth/session` 401 (POC off), `/api/v1/ai/conversations` 401,
+  `/api/v1/training/current` 401 (the new route is live and auth-gated);
+  the gateway serves the new bundle `index-bjRGeCqG.js` (the
+  `training-current` and Browse-exercises markers present); Litestream
+  replicating (compaction monitor running, compaction complete).
+  Owner-side: hard-reload the PWA — Workouts leads with the Current
+  card (the connect CTA until the Speediance account is reconnected),
+  and Plans shows the purpose lines with the catalogue behind Browse
+  exercises. Rollback: repin `sha-6c0b704` + its digest (no goose-down).
