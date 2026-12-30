@@ -488,3 +488,43 @@ trusted proxy hops are not modelled (single-gateway deployment).
   POST 401, webhook POST 404. Owner-side pending: hard-reload the PWA
   (the body map, the coach's proposal card and the mobile FAB are new
   surfaces); reconnect the Speediance PWA.
+- **2026-12-30 rollout `sha-951a8f8`** (Personal AI Harness M0–M7,
+  ADRs 0027–0029, source `951a8f8d` — 53 commits since `ae056635`:
+  the chat/run harness runtime, the mobile-first chat UI, write
+  proposals through the S5b seam, exercise similarity, Personal
+  Context memory + deletion lifecycle, Skills + Evidence Coach
+  (safety pre-screen, grounding, evals), FTS5 search, the MCP client
+  + owner-only allowlist admin, delegation/background review;
+  migrations `00018`–`00027`; the 3-N2 owner decision closes the eval
+  record). **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-951a8f8@sha256:1f3f3325927dae16d32536083967ab4e45556b800fcdf46f89ba117d8a65a9c1`
+  pinned by `argocd-apps-k8s` `b32b5cf` (rolloutVersion 7). Built
+  LOCALLY when the hosted-runner queue stalled ~50 min (the queued CI
+  run `52810205583` republishes the same tag when capacity frees; the
+  Dockerfile is deterministic — same tree); the push needed an
+  owner-approved `write:packages` token refresh (the gh CLI token
+  lacked the scope). Migrations `00018`–`00027` applied cleanly at
+  startup (single migrator under Recreate; evidence: clean startup,
+  no error lines, the Litestream replica growing to 1.19 MB at txid
+  `…31e`). Verification: Argo `Synced/Healthy` (after a
+  hard-refresh annotation — the repo poll had not fired yet); new pod
+  `recuerdos-6bf4f96bdb-c96d2` 2/2 Running, 0 restarts; startup lines
+  `sqlite store ready`, `ai homelab provider configured`, `coach
+  configured`, `ai harness configured` (concurrency 2), `recuerdos
+  listening` :8080 production; `/api/v1/healthz` 200;
+  unauthenticated `/api/v1/auth/session` → 401
+  `{"authenticated":false}` (POC off); the harness surface registered
+  (`/api/v1/ai/conversations`, `/api/v1/ai/skills`,
+  `/api/v1/ai/admin/mcp-servers` → 401 unauthenticated); the gateway
+  serves the new bundle `index-DjSDBMQ2.js` carrying the chat UI
+  strings (`chat.conversation`/`chat.ack`/`chat.grounding`);
+  Litestream replicating (compaction + L0 retention monitors up);
+  Pyroclast serving the model the harness resolves via `/v1/models`.
+  No new env: `AI_PROVIDER_BASE_URL` (the coach's Pyroclast LAN
+  endpoint `http://10.50.1.34:8083`) is the harness's provider too;
+  the harness caps keep their defaults (concurrency 2, queue 30s, 8
+  rounds). Owner-side pending: the interactive login + first chat run
+  (the standing real-user check); hard-reload the PWA (the chat FAB
+  and the harness surfaces are new). Rollback: repin `sha-14e3817` +
+  its digest (no goose-down; replica-snapshot restore if migrations
+  ever need it).
