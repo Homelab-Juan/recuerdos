@@ -366,6 +366,19 @@ propLoop:
 				(o.Outcome == ProposalOutcomeApplied || o.Outcome == ProposalOutcomeRejected) {
 				continue // a decided change stands (rejection is terminal)
 			}
+			if change.Tool == "capture_memory" {
+				// The memory plane (ADR 0028 M3): capture executes
+				// through the store, not a registry — the change
+				// lands as ONE pending ai_inferred revision with the
+				// run's provenance, idempotent on the change's own key
+				// (a retried resolve replays the original item).
+				if err := r.captureMemoryChange(ctx, p, prop, change); err != nil {
+					stop = &ProposalStop{Tool: change.Tool, Message: err.Error()}
+					break propLoop
+				}
+				outcomes[change.ID] = AiProposalOutcome{Outcome: ProposalOutcomeApplied}
+				continue
+			}
 			if r.training == nil {
 				return ResolveProposalResult{}, errTrainingUnavailable
 			}
@@ -428,6 +441,22 @@ propLoop:
 		return ResolveProposalResult{}, err
 	}
 	return ResolveProposalResult{Proposal: out, Stop: stop}, nil
+}
+
+// captureMemoryChange executes one accepted capture_memory change
+// through the memory plane (ADR 0028 M3): the canonicalised args become
+// a MemoryItemInput (the store's validation boundary re-checks bounds,
+// kinds and the secret/payload heuristics), and CaptureMemory lands ONE
+// pending ai_inferred revision with the proposal's run provenance. The
+// change's own idempotency key carries the capture (a retried resolve
+// replays the original item, never a second pending row).
+func (r *Runtime) captureMemoryChange(ctx context.Context, p training.Principal, prop AiProposal, change ProposedTool) error {
+	in, err := memoryItemFromToolArgs(change.Args)
+	if err != nil {
+		return err
+	}
+	_, err = r.store.CaptureMemory(ctx, p, prop.RunID, change.IdempotencyKey, in, r.now())
+	return err
 }
 
 // validateProposalDecision checks the decision against the proposal's
@@ -646,6 +675,32 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 	}
 	refs = append(refs, ContextRef{Kind: "message", ID: userMsg.ID, Hash: contentHash(userMsg.Content)})
 	msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRoleUser, Content: userMsg.Content})
+
+	// The injected memory block (ADR 0028 §1.7): the bounded
+	// deterministic always-on context, subject to the egress rule —
+	// only local classes (homelab-llm/deterministic) get it; an
+	// external or unknown class gets NOTHING (fail closed until U-20's
+	// consent plumbing). The block rides as a system-role message
+	// BEFORE the transcript (the System field is prefix-cached stable —
+	// it must never vary per request), and its refs join the snapshot
+	// (ordered refs + hashes, never text — §4): revalidation covers
+	// them like every other ref, so a mid-run deletion/supersession/
+	// expiry fails the run closed instead of silently switching.
+	if memoryEgressAllowed(run.ProviderClass) {
+		items, merr := r.store.MemoryBlockItems(ctx, p, r.now())
+		if merr != nil {
+			r.failRun(ctx, p, run.ID, "storage", merr.Error())
+			return
+		}
+		if len(items) > 0 {
+			msgs = append([]ToolLoopMessage{{
+				Role: ToolLoopRoleSystem, Content: buildMemoryBlock(items, p),
+			}}, msgs...)
+			for _, it := range items {
+				refs = append(refs, ContextRef{Kind: "memory", ID: it.ID, Hash: contentHash(it.Statement)})
+			}
+		}
+	}
 
 	snap, err := r.store.CreateContextSnapshot(ctx, p, run.ID, refs, r.now())
 	if err != nil {
@@ -935,6 +990,8 @@ func (r *Runtime) executeToolCall(ctx context.Context, p training.Principal, too
 		return r.health.Execute(ctx,
 			health.Principal{UserID: p.UserID, HouseholdID: p.HouseholdID},
 			tool.Name, args)
+	case HarnessDomainMemory:
+		return r.executeMemoryToolCall(ctx, p, tool, args)
 	default:
 		if r.training == nil {
 			return nil, errTrainingUnavailable
@@ -943,23 +1000,114 @@ func (r *Runtime) executeToolCall(ctx context.Context, p training.Principal, too
 	}
 }
 
+// executeMemoryToolCall is the memory plane's read path (ADR 0028 §1.7):
+// memory.search executes through the HarnessStore — the SQL prefilter
+// scopes by principal/visibility/validity/conflicts BEFORE the ranking/
+// limit, and the search is audited payload-free. The model explicitly
+// selects this retrieval (the §1.8 "explicitly selected" clause), so it
+// runs for every provider class; the egress rule gates the ALWAYS-
+// INJECTED block, not the tool the model itself asked for.
+func (r *Runtime) executeMemoryToolCall(ctx context.Context, p training.Principal, tool HarnessTool, args json.RawMessage) (any, error) {
+	switch tool.Name {
+	case "memory.search":
+		var wire struct {
+			Query string `json:"query"`
+			Limit int    `json:"limit"`
+		}
+		if err := json.Unmarshal(args, &wire); err != nil {
+			return nil, fmt.Errorf("%w: memory.search arguments must be a JSON object", ErrValidation)
+		}
+		items, total, err := r.store.SearchMemory(ctx, p, wire.Query, wire.Limit, r.now())
+		if err != nil {
+			return nil, err
+		}
+		matches := make([]map[string]any, 0, len(items))
+		for _, it := range items {
+			match := map[string]any{
+				"id": it.ID, "topic_key": it.TopicKey, "kind": it.Kind,
+				"origin": it.Origin, "statement": it.Statement,
+				"domain_scope": it.DomainScope,
+			}
+			// Attribution: a shared item says who declared it.
+			if it.OwnerUserID != p.UserID && it.OwnerName != "" {
+				match["shared_by"] = it.OwnerName
+			}
+			matches = append(matches, match)
+		}
+		return map[string]any{
+			"data": map[string]any{"matches": matches, "total": total},
+			"completeness": map[string]any{
+				"truncated": total > len(matches),
+			},
+		}, nil
+	}
+	return nil, fmt.Errorf("%w: unknown memory tool %q", ErrValidation, tool.Name)
+}
+
+// memoryEgressAllowed is the egress rule for the always-injected memory
+// block (ADR 0028 §1.8): local classes (homelab-llm/deterministic —
+// LAN-only inference) get memory with no egress consent; an external or
+// unknown class gets NOTHING (fail closed until U-20 closes with
+// operator configuration and per-provider × per-scope consent). The run's
+// provider class IS the provider seam's name (admission stamps it —
+// Runtime.StartRun), so the mapping is natural: HomelabProvider.Name()
+// == string(ClassHomelabLLM), DeterministicPlanner.Name() ==
+// string(ClassDeterministic).
+func memoryEgressAllowed(class string) bool {
+	return ConsentGate{}.Evaluate(ProviderClass(class), nil).Allowed
+}
+
 // ---------- snapshot revalidation (ADR 0028 fail-closed) ----------
 
 // revalidate checks every reference of the run's snapshot: a missing or
 // redacted target is "deleted", a hash mismatch is "superseded". Both
 // fail closed — the run retracts, it never silently switches to the new
-// revision. A valid pass stamps the revalidation timestamp.
+// revision. Memory refs (ADR 0028 M3) carry their own reasons: deleted/
+// rejected (or hidden ≡ missing) → "deleted", superseded (status or
+// hash) → "superseded", past the validity window → "expired". A valid
+// pass stamps the revalidation timestamp.
 func (r *Runtime) revalidate(ctx context.Context, p training.Principal, snap AiContextSnapshot) (reason, refID string, ok bool) {
-	ids := make([]string, 0, len(snap.Refs))
+	msgIDs := make([]string, 0, len(snap.Refs))
+	memIDs := make([]string, 0, len(snap.Refs))
 	for _, ref := range snap.Refs {
-		ids = append(ids, ref.ID)
+		if ref.Kind == "memory" {
+			memIDs = append(memIDs, ref.ID)
+		} else {
+			msgIDs = append(msgIDs, ref.ID)
+		}
 	}
-	msgs, err := r.store.GetMessages(ctx, p, ids)
+	msgs, err := r.store.GetMessages(ctx, p, msgIDs)
 	if err != nil {
 		r.logger.Warn("harness snapshot revalidation query failed", "run", snap.RunID, "error", err)
 		return "unavailable", "", false
 	}
+	memItems, err := r.store.GetMemoryItems(ctx, p, memIDs)
+	if err != nil {
+		r.logger.Warn("harness memory revalidation query failed", "run", snap.RunID, "error", err)
+		return "unavailable", "", false
+	}
 	for _, ref := range snap.Refs {
+		if ref.Kind == "memory" {
+			// Markers included (GetMemoryItems): the reason must be
+			// precise — hidden ≡ missing is "deleted".
+			item, found := memItems[ref.ID]
+			if !found {
+				return "deleted", ref.ID, false
+			}
+			switch item.Status {
+			case MemoryStatusDeleted, MemoryStatusRejected:
+				return "deleted", ref.ID, false
+			case MemoryStatusSuperseded:
+				return "superseded", ref.ID, false
+			}
+			if ref.Hash != "" && contentHash(item.Statement) != ref.Hash {
+				return "superseded", ref.ID, false
+			}
+			if memoryOutOfWindow(item, r.now()) {
+				return "expired", ref.ID, false
+			}
+			continue
+		}
 		msg, found := msgs[ref.ID]
 		if !found {
 			return "deleted", ref.ID, false

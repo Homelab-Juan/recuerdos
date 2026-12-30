@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -833,4 +834,97 @@ func (s *HarnessStore) SearchMemory(ctx context.Context, p training.Principal, q
 		return nil, 0, err
 	}
 	return out, total, nil
+}
+
+// ---------- the injected block + the capture tool's wire shape ----------
+
+// buildMemoryBlock renders the always-injected bounded block (ADR 0028
+// §1.7): one labelled line per item, in the store's deterministic order
+// (user-declared first, recorded_at DESC, id ASC — MemoryBlockItems
+// already bounds it to MemoryBlockLimit). The inferred label is visible
+// to model and user (§1.9); shared items carry their attribution; the
+// block never re-states confidence (a provisional label, not a fact the
+// model should lean on) and never re-states visibility beyond the
+// shared attribution.
+func buildMemoryBlock(items []AiMemoryItem, viewer training.Principal) string {
+	var b strings.Builder
+	b.WriteString("Memory — what the person has confirmed or the AI inferred (bounded, asserted items first):\n")
+	for _, it := range items {
+		origin := "asserted"
+		if it.Origin == MemoryOriginAIInferred {
+			origin = "inferred"
+		}
+		attribution := ""
+		if it.OwnerUserID != viewer.UserID && it.OwnerName != "" {
+			attribution = " (shared by " + it.OwnerName + ")"
+		}
+		fmt.Fprintf(&b, "- [%s%s] %s: %s\n", origin, attribution, it.TopicKey, it.Statement)
+	}
+	return b.String()
+}
+
+// memoryToolArgs is capture_memory's wire shape (the snake_case harness
+// convention): the model supplies the item's content; visibility/origin/
+// status/confidence-shape are NOT model-controllable beyond the bounded
+// confidence proposal (visibility is not even offered — §1.6: the AI
+// cannot change it). The injected idempotency_key rides in the same
+// object (unknown properties tolerated — the registry posture).
+type memoryToolArgs struct {
+	Topic       string         `json:"topic"`
+	Kind        string         `json:"kind"`
+	Statement   string         `json:"statement"`
+	Details     map[string]any `json:"details"`
+	DomainScope string         `json:"domain_scope"`
+	EntityRefs  []string       `json:"entity_refs"`
+	ValidFrom   *string        `json:"valid_from"`
+	ValidUntil  *string        `json:"valid_until"`
+	Confidence  *string        `json:"confidence"`
+}
+
+// memoryItemFromToolArgs parses one capture_memory change's canonical
+// args into the creation input (the resolve path's seam). The store's
+// validation boundary re-checks every bound — this parse only shapes.
+func memoryItemFromToolArgs(args json.RawMessage) (MemoryItemInput, error) {
+	var wire memoryToolArgs
+	trimmed := bytes.TrimSpace(args)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		trimmed = json.RawMessage(`{}`)
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	if err := dec.Decode(&wire); err != nil {
+		return MemoryItemInput{}, fmt.Errorf("%w: capture_memory arguments must be a JSON object", ErrValidation)
+	}
+	var trailing json.RawMessage
+	if err := dec.Decode(&trailing); err == nil {
+		return MemoryItemInput{}, fmt.Errorf("%w: capture_memory arguments must be a single JSON object", ErrValidation)
+	}
+	in := MemoryItemInput{
+		TopicKey: wire.Topic, Kind: wire.Kind, Statement: wire.Statement,
+		Details: wire.Details, DomainScope: wire.DomainScope,
+		EntityRefs: wire.EntityRefs, Confidence: wire.Confidence,
+	}
+	var perr error
+	in.ValidFrom, perr = parseMemoryDate("valid_from", wire.ValidFrom)
+	if perr != nil {
+		return MemoryItemInput{}, perr
+	}
+	in.ValidUntil, perr = parseMemoryDate("valid_until", wire.ValidUntil)
+	if perr != nil {
+		return MemoryItemInput{}, perr
+	}
+	return in, nil
+}
+
+// parseMemoryDate parses one optional YYYY-MM-DD wire date into a UTC
+// instant (the schema's format hint; the registry's date posture).
+func parseMemoryDate(prop string, raw *string) (*time.Time, error) {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.DateOnly, strings.TrimSpace(*raw))
+	if err != nil {
+		return nil, fmt.Errorf("%w: capture_memory argument %q must be a YYYY-MM-DD date", ErrValidation, prop)
+	}
+	return &t, nil
 }

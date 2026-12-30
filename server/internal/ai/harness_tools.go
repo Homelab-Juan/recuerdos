@@ -27,6 +27,11 @@ import (
 const (
 	HarnessDomainTraining = "training"
 	HarnessDomainHealth   = "health"
+	// HarnessDomainMemory is the M3 memory plane (ADR 0028): its tools
+	// execute through the HarnessStore, not a domain registry — the
+	// drift test matches them against the harness-native allowlists
+	// (harnessMemoryReads/harnessMemoryWrites) instead.
+	HarnessDomainMemory = "memory"
 )
 
 // HarnessTool is one catalog entry: the tool's name, its domain (which
@@ -52,12 +57,13 @@ func schemaJSON(properties, required string) json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` + properties + `},"required":[` + required + `]}`)
 }
 
-// harnessCatalog returns the full catalog: the 15 read-only training and
-// health tools plus the 5 proposal-gated training writes (ADR 0027 M1c),
-// in registry order. A write-tool call inside a run is never executed —
-// it becomes a change on the run's proposal (isHarnessWrite gates the
-// capture); the drift test pins the catalog against both registry
-// allowlists (Tools + WriteTools).
+// harnessCatalog returns the full catalog: the 16 read-only training and
+// health tools, the memory plane's read tool (ADR 0028 M3), plus the 6
+// proposal-gated writes (5 training M1c + capture_memory), in registry
+// order. A write-tool call inside a run is never executed — it becomes a
+// change on the run's proposal (isHarnessWrite gates the capture); the
+// drift test pins the catalog against both registry allowlists (Tools +
+// WriteTools) and the harness-native memory allowlists.
 func harnessCatalog() []HarnessTool {
 	const (
 		limitProp = `"limit":{"type":"integer","minimum":1,"maximum":200}`
@@ -160,18 +166,56 @@ func harnessCatalog() []HarnessTool {
 			ArgsSchema: schemaJSON(
 				`"kind":{"type":"string"},"from":{`+dateStr+`},"to":{`+dateStr+`},"range_b_from":{`+dateStr+`}`,
 				`"from","to"`)},
+		// --- memory (ADR 0028 M3 — the Personal Context plane; the
+		// HarnessStore executes these, never a registry). ---
+		{Name: "memory.search", Domain: HarnessDomainMemory,
+			Description: "Search the person's memory: the SQL prefilter (principal/visibility/validity, conflict exclusion) scopes the matches, full-text ranking narrows within it. Pending, rejected, superseded, expired, conflicting and deleted items never surface. Read-only: no remote write.",
+			ArgsSchema: schemaJSON(
+				`"query":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":20}`,
+				`"query"`)},
+		// capture_memory is the memory plane's ONLY model-side write
+		// (proposal-gated like the training writes): the call lands as a
+		// pending ai_inferred item for the person's review — approval
+		// creates the asserted user-declared revision. The model never
+		// mutates memory directly, and never supplies visibility/origin/
+		// status (server-stamped; visibility is not even offered).
+		{Name: "capture_memory", Domain: HarnessDomainMemory,
+			Description: "Propose one memory item for the person's review: it lands pending (ai_inferred, private by default) and the person's approval creates the asserted user-declared revision. Secrets and full payloads are rejected; the model never mutates memory directly.",
+			ArgsSchema: schemaJSON(
+				`"topic":{"type":"string"},"kind":{"type":"string","enum":["profile","preference","fact","goal","rule","constraint","habit"]},`+
+					`"statement":{"type":"string"},"details":{"type":"object"},`+
+					`"domain_scope":{"type":"string","enum":["finance","health","training","general"]},`+
+					`"entity_refs":{"type":"array"},"valid_from":{`+dateStr+`},"valid_until":{`+dateStr+`},`+
+					`"confidence":{"type":"string","enum":["low","medium","high"]}`,
+				`"topic","kind","statement"`)},
 	}
 }
 
-// harnessWriteTools is the write set the M1c proposal seam gates (ADR
-// 0027 M1c; ADR 0026 S5b): the five training writes JOIN the catalog,
-// proposal-gated — a call inside a run is captured into the run's
-// proposal, never executed in-run. The drift test pins them against
-// training.ToolRegistry.WriteTools; the M1a "no write tools" assertion
-// is historical (owner decision 2026-12-30 #4 predates M1c).
-var harnessWriteTools = []string{
+// harnessTrainingWrites is the M1c proposal-gated training write set
+// (ADR 0027 M1c; ADR 0026 S5b): the five training writes the training
+// registry's WriteTools allowlist pins (the drift test compares them).
+var harnessTrainingWrites = []string{
 	"create_plan", "update_plan", "replace_exercise", "set_preference", "annotate_session",
 }
+
+// harnessMemoryWrites is the memory plane's proposal-gated write set
+// (ADR 0028 M3): capture_memory is the ONLY memory write the model gets
+// — the memory decisions (approve/reject/revise/delete) are the person's
+// surface, never tools. Harness-native: the HarnessStore executes it, no
+// registry does.
+var harnessMemoryWrites = []string{"capture_memory"}
+
+// harnessMemoryReads is the memory plane's read set: memory.search.
+// Harness-native like its write (the HarnessStore executes it).
+var harnessMemoryReads = []string{"memory.search"}
+
+// harnessWriteTools is the full write set the proposal seam gates: the
+// training writes JOIN the catalog proposal-gated — a call inside a run
+// is captured into the run's proposal, never executed in-run — plus the
+// memory plane's capture_memory (ADR 0028 M3). The drift test pins the
+// training half against training.ToolRegistry.WriteTools and the memory
+// half against harnessMemoryWrites.
+var harnessWriteTools = append(append([]string(nil), harnessTrainingWrites...), harnessMemoryWrites...)
 
 // harnessWriteSet indexes harnessWriteTools for the capture gate.
 var harnessWriteSet = func() map[string]bool {

@@ -73,17 +73,18 @@ var openGymWriteVerbs = map[string]string{
 }
 
 // harnessWriteVerbs is the short label each harness write tool earns on
-// the proposal card (ADR 0027 M1c): the same card-line rule as the ask
-// path's openGymWriteVerbs — the registry's Description is the
+// the proposal card (ADR 0027 M1c; ADR 0028 M3): the same card-line rule
+// as the ask path's openGymWriteVerbs — the registry's Description is the
 // model-facing text and far too long for a card row. openGymWriteVerbs
-// stays for the ask path; these name the five proposal-gated training
-// writes (harnessWriteTools).
+// stays for the ask path; these name the proposal-gated training writes
+// (harnessTrainingWrites) and the memory plane's capture_memory.
 var harnessWriteVerbs = map[string]string{
 	"create_plan":      "Create a plan",
 	"update_plan":      "Update a plan",
 	"replace_exercise": "Replace an exercise",
 	"set_preference":   "Set a preference",
 	"annotate_session": "Annotate a session",
+	"capture_memory":   "Capture a memory",
 }
 
 // ProposedTool is one planned write call (the ask path's openGym writes

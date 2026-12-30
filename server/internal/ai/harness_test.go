@@ -63,9 +63,19 @@ type fakeToolLoop struct {
 	calls      []fakeCallRecord
 	blockEvery bool
 	hook       func(round int)
+	// name overrides the seam's provider name (the run's provider
+	// class — admission stamps it from Name()). Empty keeps the
+	// historical "fake-tool-loop"; the memory-block tests set
+	// "homelab-llm"/"deterministic" to exercise the egress rule.
+	name string
 }
 
-func (f *fakeToolLoop) Name() string { return "fake-tool-loop" }
+func (f *fakeToolLoop) Name() string {
+	if f.name != "" {
+		return f.name
+	}
+	return "fake-tool-loop"
+}
 
 func (f *fakeToolLoop) ToolLoop(ctx context.Context, req ToolLoopRequest) (ToolLoopResult, error) {
 	f.mu.Lock()
@@ -1637,7 +1647,8 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		if _, dup := byName[tool.Name]; dup {
 			t.Fatalf("duplicate catalog entry %q", tool.Name)
 		}
-		if tool.Domain != HarnessDomainTraining && tool.Domain != HarnessDomainHealth {
+		if tool.Domain != HarnessDomainTraining && tool.Domain != HarnessDomainHealth &&
+			tool.Domain != HarnessDomainMemory {
 			t.Errorf("catalog tool %q has domain %q", tool.Name, tool.Domain)
 		}
 		byName[tool.Name] = tool
@@ -1690,6 +1701,28 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		}
 		matched[tool.Name] = true
 	}
+	// The memory plane (ADR 0028 M3) is harness-native: its tools
+	// match the harness's own allowlists, never a registry. Both the
+	// catalog's memory tools and the allowlists must agree — neither
+	// side drifts.
+	memoryAllowlist := map[string]bool{}
+	for _, name := range append(append([]string(nil), harnessMemoryReads...), harnessMemoryWrites...) {
+		memoryAllowlist[name] = true
+	}
+	for name := range byName {
+		if byName[name].Domain == HarnessDomainMemory {
+			if !memoryAllowlist[name] {
+				t.Errorf("catalog memory tool %q is not in the harness memory allowlist", name)
+			} else {
+				matched[name] = true
+			}
+		}
+	}
+	for name := range memoryAllowlist {
+		if _, ok := byName[name]; !ok {
+			t.Errorf("harness memory tool %q missing from the catalog (memory allowlist changed)", name)
+		}
+	}
 	for name := range byName {
 		if !matched[name] {
 			t.Errorf("catalog tool %q is not in any registry allowlist (registry renamed/removed it)", name)
@@ -1707,35 +1740,44 @@ func TestHarnessCatalogDrift(t *testing.T) {
 			t.Errorf("write tool %q is cataloged but not proposal-gated", write)
 		}
 	}
-	// The registry's write allowlist and the harness gate are the same
-	// five names (neither side drifts).
+	// The registry's write allowlist and the harness's TRAINING write
+	// gate are the same five names (neither side drifts). capture_memory
+	// is harness-native (the memory allowlist check above pinned it) —
+	// the training registry does not and must not expose it.
 	registryWrites := map[string]bool{}
 	for _, tool := range (&training.ToolRegistry{}).WriteTools(p) {
 		registryWrites[tool.Name] = true
 	}
-	if len(registryWrites) != len(harnessWriteTools) {
-		t.Fatalf("registry write allowlist = %v, harness gate = %v", registryWrites, harnessWriteTools)
+	if len(registryWrites) != len(harnessTrainingWrites) {
+		t.Fatalf("registry write allowlist = %v, harness training gate = %v", registryWrites, harnessTrainingWrites)
 	}
-	for _, write := range harnessWriteTools {
+	for _, write := range harnessTrainingWrites {
 		if !registryWrites[write] {
-			t.Errorf("harness write gate names %q but the registry does not expose it", write)
+			t.Errorf("harness training write gate names %q but the registry does not expose it", write)
+		}
+	}
+	for _, write := range harnessMemoryWrites {
+		if registryWrites[write] {
+			t.Errorf("memory write %q leaked into the training registry's write allowlist", write)
 		}
 	}
 
-	// The exact expected set, pinned: 16 reads + 5 proposal-gated writes.
+	// The exact expected set, pinned: 17 reads + 6 proposal-gated writes
+	// (the M3 memory plane's memory.search read + capture_memory write).
 	got := make([]string, 0, len(byName))
 	for name := range byName {
 		got = append(got, name)
 	}
 	sort.Strings(got)
 	want := []string{
-		"annotate_session", "compare_health_periods", "compare_periods",
-		"create_plan", "exercise_progression", "find_similar_exercises",
-		"get_health_measurement", "get_workout", "health_period_summary",
-		"health_trend", "list_exercises", "list_health_measurements",
-		"list_plan_versions", "list_plans", "list_preferences",
-		"list_workouts", "preview_plan_publish", "replace_exercise",
-		"set_preference", "update_plan", "weekly_summary",
+		"annotate_session", "capture_memory", "compare_health_periods",
+		"compare_periods", "create_plan", "exercise_progression",
+		"find_similar_exercises", "get_health_measurement", "get_workout",
+		"health_period_summary", "health_trend", "list_exercises",
+		"list_health_measurements", "list_plan_versions", "list_plans",
+		"list_preferences", "list_workouts", "memory.search",
+		"preview_plan_publish", "replace_exercise", "set_preference",
+		"update_plan", "weekly_summary",
 	}
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -1779,6 +1821,20 @@ func TestHarnessArgsValidation(t *testing.T) {
 		{"weekly_summary", `[1,2]`, false}, // not an object
 		{"weekly_summary", `"str"`, false},
 		{"weekly_summary", `{"a":1} {"b":2}`, false}, // trailing document
+		// M3 — the memory plane's wire boundary (ADR 0028).
+		{"memory.search", `{"query":"olive oil"}`, true},
+		{"memory.search", `{"query":"x","limit":5}`, true},
+		{"memory.search", `{}`, false},
+		{"memory.search", `{"query":""}`, false},
+		{"memory.search", `{"query":"x","limit":0}`, false},
+		{"memory.search", `{"query":"x","limit":21}`, false},
+		{"capture_memory", `{"topic":"diet","kind":"preference","statement":"prefers olive oil"}`, true},
+		{"capture_memory", `{"topic":"diet","kind":"preference","statement":"x","confidence":"low","domain_scope":"health","details":{"a":1},"entity_refs":["r"],"valid_from":"2026-01-01"}`, true},
+		{"capture_memory", `{"topic":"diet","statement":"x"}`, false},               // kind missing
+		{"capture_memory", `{"topic":"diet","kind":"mood","statement":"x"}`, false}, // the enum IS enforced
+		{"capture_memory", `{"kind":"fact","statement":"x"}`, false},                // topic missing
+		{"capture_memory", `{"topic":"diet","kind":"fact","statement":""}`, false},
+		{"capture_memory", `{"topic":"diet","kind":"fact","statement":"x","valid_from":"tomorrow"}`, false},
 	}
 	for _, c := range cases {
 		tool, ok := catalog[c.tool]
