@@ -207,10 +207,11 @@ PrimaryAction seam, so mobile carries the same action as the desktop header
 button; `8d421297`), and both xhigh reviews' fix rounds, every finding
 applied: B's (`c237ce79` — the l0 color-mix fallback, the focus ring, the
 retryable geometry fetch, the spec's imported date helper) and C's
-(`ceee578f` — the saved:false payload stop with its typed 409, the router's
-labelled delete-without-confirm refusal, the cross-seam ask→resolve→document
-pin, `selectionRows` out to tested ground, `aria-pressed` on the decision
-buttons, the labelled degradation when no card is waiting).
+(`ceee578f`, `14e3817e` — the saved:false payload stop with its typed 409,
+the router's labelled delete-without-confirm refusal, the cross-seam
+ask→resolve→document pin, `selectionRows` out to tested ground,
+`aria-pressed` on the decision buttons, the labelled degradation when no
+card is waiting).
 
 **Emulated tests, not memories:** the audit's findings are pinned —
 `web/e2e/training.spec.ts` (fresh-document truth, newest-first + volume

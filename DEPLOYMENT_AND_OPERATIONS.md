@@ -467,3 +467,24 @@ this repo's CI. Still **not** claimed:
   `prefix cached` lines of the previous record were the cold reads the
   ufw fix made possible). Owner-side pending: hard-reload the PWA;
   reconnect the Speediance PWA.
+- **2026-12-30 ADR 0026 walker audit + slices A/B/C:** image
+  `ghcr.io/homelab-juan/recuerdos-web:sha-14e3817@sha256:80bba7614af8c877f3ba1fe172c2dca94dd10cb938ad607c4370c52d89ce1c2e`
+  (source `14e3817e`, CI run `52660855138`) pinned by
+  `argocd-apps-k8s` `7868b3d` (rolloutVersion 6). What ships: the
+  walker-audit truth-telling round (`dbde1e55`, `45a84279` — the hint
+  wrap, the shaped lib boundary, newest-first history, the
+  coach-unconfigured door, copy truths, a11y naming, sheet errors
+  inside the sheet), the muscle body map (`e8ce68fd`, review fixes
+  `c237ce79`), the orchestrator (`6cb016ed` + wiring `6d81806c`, review
+  fixes `ceee578f` + `14e3817e` — the router plans the openGym surface,
+  the six writes become proposals through the S4 decision door, resolve
+  applies accepted calls through the SAME registry, and a saved:false
+  payload stops the run as a typed 409), the mobile Training FAB
+  (`8d421297`), and the ADR 0026 record + the `walker-shots/` evidence
+  mirror (`58a6951e`). Verification: Argo `Synced/Healthy` after a
+  hard-refresh annotation (the repo poll had not fired yet); new pod
+  2/2 Running, 0 restarts; startup `coach configured` + `recuerdos
+  listening` :8080 production; routes 401/401 (document + coach), feed
+  POST 401, webhook POST 404. Owner-side pending: hard-reload the PWA
+  (the body map, the coach's proposal card and the mobile FAB are new
+  surfaces); reconnect the Speediance PWA.
