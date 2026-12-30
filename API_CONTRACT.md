@@ -10,10 +10,11 @@
   including explicit create-only plan publishing. No app invalidation
   stream (§4.1), budgets, splits/tags, attachments or export endpoint
   exists yet. **The Personal AI Harness conversation/run/cancel routes,
-  the run-event stream in §4, the M1c proposal routes and the M3 memory
-  routes + conversation deletion in §3.7 are
-  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M3 complete);
-  skills and MCP administration remain *Accepted but not
+  the run-event stream in §4, the M1c proposal routes, the M3 memory
+  routes + conversation deletion and the M4 skills/evidence/safety/
+  grounding routes in §3.7 are
+  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M4 complete);
+  MCP administration remains *Accepted but not
   implemented*.**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
@@ -451,14 +452,20 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion *Implemented*; skills/MCP proposed)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding *Implemented*; MCP proposed)
 
 **Status: the M1a conversations/messages/runs routes, the run-event SSE,
-the M1c proposal routes AND the M3 memory routes + the conversation
-deletion exist (`server/internal/ai/harness_http.go`; exact schemas in
+the M1c proposal routes, the M3 memory routes + the conversation
+deletion AND the M4 skills route, the evidence tools, the run-level
+safety/grounding state and the warnings-ack route exist
+(`server/internal/ai/harness_http.go`; exact schemas in
 the embedded OpenAPI as `AiConversation`/`AiMessage`/`AiRun`/`AiRunEvent`/
-`AiProposal`/`AiMemory` + request bodies). Skills and MCP administration
-remain design commitments, not implemented endpoints.**
+`AiProposal`/`AiMemory` + request bodies). Skills are embedded advisory
+files served metadata-only; evidence access is a TOOL surface
+(`evidence.search`/`evidence.get`), not HTTP routes; the run's
+hard stops/warnings/grounding ride the run/message payloads and the SSE
+stream. MCP administration remains a design commitment, not an
+implemented endpoint.**
 Shapes follow §1 conventions
 (principal-derived scope, idempotency on mutations, optimistic
 `expectedRevision`, hidden≡missing, no caller-supplied owner/visibility/
@@ -622,10 +629,13 @@ origin/confidence).
     the list itself (no `/ai/memory/proposals`); search is the in-run
     tool (no `POST /ai/memory/search` HTTP route); revise is a keyed
     POST route (no PATCH/expectedRevision).
-- **Skills/MCP administration (ADR 0027 D4/D5; M4/M6, operator-owned):**
-  - `GET /ai/skills` — authenticated list of installed `agentskills.io`
-    advisory skill metadata (no scripts; permission metadata advisory only;
-    no upload/execution endpoint).
+- **Skills/MCP administration (ADR 0027 D4/D5; skills M4 *Implemented*,
+  MCP M6 proposed, operator-owned):**
+  - `GET /ai/skills` — *Implemented (M4):* the authenticated list of
+    installed `agentskills.io` advisory skill metadata (embedded files;
+    no scripts; permission metadata advisory only; no upload/execution
+    endpoint). Skill content reaches the model as untrusted instructions
+    (labelled, never egress-gated); the route is metadata-only.
   - `GET /ai/admin/mcp-servers`, `PUT /ai/admin/mcp-servers/{name}`,
     `DELETE /ai/admin/mcp-servers/{name}` — operator-only allowlist/config:
     Streamable HTTP URLs, tools-only capability, static server-side
@@ -640,10 +650,26 @@ origin/confidence).
     `Last-Event-ID` stream resumption** — on disconnect the MCP client
     re-subscribes/re-lists. Never reuse app SSE reconnect assumptions for
     MCP.
-- **Not authorized:** harness exports, evidence tools (`evidence.search`/
-  `evidence.get`), background delegation and vector/embedding endpoints are
-  future proposals (M5/M4/M7 and separate decision respectively); none is
-  registered or implied implemented by this section.
+- **Evidence tools + safety/grounding state (ADR 0029; M4 —
+  *Implemented*):**
+  - `evidence.search` / `evidence.get` — *Implemented as TOOLS, not HTTP
+    routes (recorded deviation, like `memory.search`):* the typed
+    evidence KB (migration `00021`; vendored `0x2668/evidence-coach`
+    seed subset — 200 claims / 121 sources / 31 contested) is reachable
+    only through the run's authorized tool catalog; unknown IDs answer
+    `found:false`; per-source redistribution flags are enforced here and
+    in exports.
+  - The run's safety state rides `AiRun` (`hard_stops`, `warnings`,
+    `warnings_acknowledged_at`) and the message's grounding record rides
+    `AiMessage.grounding`; the pre-screen/hard-stop/warnings reach the
+    client as durable SSE events (§4.2). The person's acknowledgment is
+    the payload-free route
+    `POST /ai/runs/{id}/acknowledge-warnings` — *Implemented (M4):*
+    idempotent by state, origin+CSRF, owner-scoped hidden≡missing.
+- **Not authorized:** harness exports, background delegation and
+  vector/embedding endpoints are future proposals (M5/M7 and a separate
+  decision respectively); none is registered or implied implemented by
+  this section.
 
 ## 4. SSE events (§4.1 proposed; §4.2 *Implemented* in M1a)
 
@@ -682,11 +708,14 @@ non-negotiable from day one.
   pruning window remains an open decision (ADR 0027/0028).
 - Event types (*Implemented*): `run.started`, `message.delta`,
   `tool_call_started`, `tool_call_result`, `run.finished`, `run.failed`,
-  `run.cancelled`, `run.retracted`, `run.interrupted`. Proposal events
-  arrive with M1c. Payloads are authorized for that principal only; no
-  cross-principal or payload-free-audit violations. Raw
-  secrets/credentials never appear. Every frame flushes per event; the
-  stream closes after a terminal event (the client reconnects/replays
+  `run.cancelled`, `run.retracted`, `run.interrupted`, and — with M4 —
+  `run.prescreen` (the pre-screen audit marker: rule ids, never
+  content), `run.hard_stop` (the fixed server-owned notice) and
+  `run.warnings`. M1c's recorded deviation: proposal state lives in the
+  controller, not the run-event stream. Payloads are authorized for that
+  principal only; no cross-principal or payload-free-audit violations.
+  Raw secrets/credentials never appear. Every frame flushes per event;
+  the stream closes after a terminal event (the client reconnects/replays
   rather than holding an open stream on a finished run).
 - **Never conflate with MCP resumption:** MCP protocol `2026-07-28` has
   **no `Last-Event-ID` stream resumption** — MCP streams have no replayable
@@ -713,9 +742,11 @@ No app invalidation stream (§4.1), no budgets/splits/tags/attachments/
 export endpoint, and no generated client exists today. **Personal AI
 Harness: the M1a–M1c routes exist** (conversations/messages/runs/cancel/
 run-event-SSE + the M1c proposal routes — §3.7 *Implemented*; M2 adds no
-route — `find_similar_exercises` joins the §3.7 tool catalog); memory CRUD/
-search, skill-list and MCP-admin routes are **not registered** (ADRs
-0027–0029 **Accepted**, owner 2026-12-30; M3/M4/M6).
+route — `find_similar_exercises` joins the §3.7 tool catalog); the M3
+memory CRUD routes, the M4 skills route, the warnings-ack route and the
+evidence TOOL surface (`evidence.search`/`evidence.get`) are registered
+(§3.7 *Implemented*); MCP-admin routes are **not registered** (ADRs
+0027–0029 **Accepted**, owner 2026-12-30; M6).
 MCP is client-only (Recuerdos is not exposed as an MCP server), and no
 vector/embedding endpoint exists. *M8 verification:* router
 registration and OpenAPI agree — no export/SSE/attachment/AI route is

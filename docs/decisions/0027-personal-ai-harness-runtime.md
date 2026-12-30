@@ -70,7 +70,10 @@ library/similarity is implemented, tested and e2e-verified (no remote
 Speediance mutations; ADR 0021 unchanged); **M3 ran and completed
 (2026-12-30)** — Personal Context per ADR 0028 is implemented, tested
 and e2e-verified (memory plane, run-loop integration, deletion
-lifecycle, M3b review UI); M4 is next. Each
+lifecycle, M3b review UI); **M4 ran and completed (2026-12-30)** —
+Skills + Evidence Coach per ADR 0029 is implemented, tested and
+e2e-verified (skills surface, evidence KB + tools, safety plane,
+grounding, M4b chat UI, local-model eval harness); M5 is next. Each
 future milestone is an independently testable code slice with its own
 acceptance bar.
 
@@ -176,7 +179,7 @@ injection (consistent with SECURITY_AND_PRIVACY rules).
 | **M1c** | **Complete (2026-12-30).** Write proposals + approval flow reusing the existing proposal seam (`ai.ToolProposal`/`ai.ToolPlanSink`): idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. Models never mutate directly. | Direct model mutation |
 | **M2** | **Complete (2026-12-30).** Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. NO remote Speediance mutations; ADR 0021 boundary unchanged. | Remote writes |
 | **M3** | **Complete (2026-12-30).** Personal Context per ADR 0028: memory plane (revision chains, live-only FTS5, server-stamped origin/provenance/confidence/visibility), run-loop integration (bounded injected block behind the egress rule, in-run `memory.search`, `capture_memory` through the proposal seam), the deletion table with the asserted Litestream disclosure, and the M3b review UI. The ADR 0028 open decisions are recorded as documented defaults (see that ADR); the list stays open. | Physical purge (open); revise UI (later slice) |
-| **M4** | Skills + Evidence Coach per ADR 0029. | — |
+| **M4** | **Complete (2026-12-30).** Skills + Evidence Coach per ADR 0029: advisory skills surface (embedded untrusted instructions, metadata-only `GET /ai/skills`), typed evidence KB (migration `00021`, vendored seed subset, 25-tool catalog with `evidence.search`/`evidence.get`, per-source redistribution flags enforced in tools AND exports), server-owned safety plane (migration `00022`: two hard stops + two warning categories, pre-screen before generation, payload-free ack gating writes), grounding (migration `00024`: mechanical citation/provenance check + separate semantic verifier on the same local model, label discipline), M4b chat UI, and the 8-category eval harness — live run 2: 28/28, every category 1.00; thresholds proposed, owner approval pending ([record](../harness-m4-evals.md)). | — |
 | **M5** | FTS5 conversation/document search (initial recall; not vectors). | Vector search |
 | **M6** | MCP client as pinned in D4. | MCP server exposure, stdio, OAuth |
 | **M7** | Delegation/background review. | — |

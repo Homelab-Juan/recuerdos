@@ -142,9 +142,9 @@ Every data surface handles, at minimum:
 | Planned vs actual (M10.2 vocabulary; post-Training-v1) | Planned, fulfilled, skipped, rescheduled, and *unknown* (e.g. unreadable imported detail) are distinct labelled states; planned-not-observed is never shown as 0 or as failure by implication |
 | AI harness run state (Accepted — ADR 0027–0029; M1b–M1c implemented 2026-12-30 — proposal cards live) | Explicit text states: *pending*, *streaming*, *tool running*, *proposal pending*, *cancelled*, *failed*, *invalidated*, *retracted*. No optimistic fake assistant text; no answer claim before run events commit. Retracted streamed output stays visibly retracted and is never presented as final; stale proposals are labelled stale. Cancel is available while active. No offline chat durability claim or queued/offline badge for chat |
 | AI pending memory (Accepted — ADR 0028; M3 + M3b implemented 2026-12-30 — review cards live) | AI-inferred memory shows "AI suggested — pending review" plus inferred label and default-private marker; approval/rejection controls create/resolve a revision; user-declared items are asserted (not confidence-scored); conflicts flagged for review; delete memory vs delete conversation are distinct actions naming their consequences, including the exact Litestream backup-retention disclosure |
-| Evidence Coach safety/grounding (Accepted — ADR 0029; not implemented) | Server-owned hard-stop notice is fixed text and replaces routine coaching when it fires (skills/model cannot override); warnings are visibly server-sourced and block write proposals until acknowledged. Citation/source chips show attribution only; "verified" appears **only** if semantic support passed — citation match alone is never labelled verified. Conflicts/expired constraints surface; no diagnosis; publisher content only as short attributed quotation |
+| Evidence Coach safety/grounding (Accepted — ADR 0029; M4 + M4b implemented 2026-12-30) | Server-owned hard-stop notice is fixed text and replaces routine coaching when it fires (skills/model cannot override); warnings are visibly server-sourced and block write proposals until acknowledged. Citation/source chips show attribution only; "verified" appears **only** if semantic support passed — citation match alone is never labelled verified. Conflicts/expired constraints surface; no diagnosis; publisher content only as short attributed quotation |
 
-### 5.1 Personal AI Harness chat UI (Accepted — ADR 0027–0029; M1b–M1c + M3 implemented 2026-12-30)
+### 5.1 Personal AI Harness chat UI (Accepted — ADR 0027–0029; M1b–M1c + M3 + M4 implemented 2026-12-30)
 
 - **Entry and navigation.** A mobile-first chat entry opens from a **left
   chat FAB opposite the existing right `+` FAB** (balanced thumb reach; it
@@ -191,16 +191,28 @@ Every data surface handles, at minimum:
   exact disclosure text (pinned by copy + e2e); another member's shared
   item renders with the owner's attribution and offers NO actions
   (owner-only mutation — the recorded M3 default).
-- **Evidence Coach UI.** A server-owned hard-stop notice is fixed text shown
-  before/without routine coaching when it fires; no skill or model output can
-  remove it. Warnings are visibly server-sourced and require explicit
-  acknowledgment before write-proposal controls become available, without
-  blocking read-only conversation. Citations/source chips show attribution
-  metadata; **"verified" is shown only when the separate semantic-support
-  verifier succeeded** — mechanical citation validation is never presented as
-  support. Conflicts and expired constraints surface; advice is not framed
-  as diagnosis; publisher content is short attributed quotation only under
-  redistribution rules. No web-evidence UI in the initial scope.
+- **Evidence Coach UI (M4b; implemented 2026-12-30).** A server-owned
+  hard-stop notice is fixed text shown before/without routine coaching
+  when it fires; no skill or model output can remove it. Warnings are
+  visibly server-sourced and require explicit acknowledgment before
+  write-proposal controls become available, without blocking read-only
+  conversation. Citations/source chips show attribution metadata;
+  **"verified" is shown only when the separate semantic-support
+  verifier succeeded** — mechanical citation validation is never
+  presented as support. Conflicts and expired constraints surface;
+  advice is not framed as diagnosis; publisher content is short
+  attributed quotation only under redistribution rules. No web-evidence
+  UI in the initial scope.
+  *Implementation:* the safety notices render FIRST in the transcript —
+  hard stops as unremovable fixed-notice alerts (no ack; the person's
+  decision surface resolves them), warnings carrying the payload-free
+  acknowledgment that gates the run's write proposals; the blocked
+  write's tool status line; and the grounding record on messages —
+  claim-ID chips (attribution only) and the label discipline
+  (Evidence-verified ONLY through the verifier, Cited when support is
+  unconfirmed, an honest unverified line on mechanical failure; absence
+  for uncited answers). Safety state belongs to the run: a new run
+  pre-screens on its own.
 - **Accessibility and privacy.** Use Mantine patterns/primitives; announce
   streaming/retraction politely (`aria-live`) without spamming; keyboard and
   390px viewport coverage apply. Render all model/tool/skill/MCP text as

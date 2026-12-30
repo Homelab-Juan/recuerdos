@@ -10,7 +10,13 @@
   exercise library/similarity is implemented and e2e-verified;
   **M3 complete (2026-12-30)** — Personal Context per ADR 0028 is
   implemented, tested and e2e-verified (memory plane, run-loop
-  integration, deletion lifecycle, M3b review UI)
+  integration, deletion lifecycle, M3b review UI); **M4 complete
+  (2026-12-30)** — the Evidence Coach is implemented, tested and
+  e2e-verified (skills surface, evidence KB + tools, safety plane,
+  grounding, M4b chat UI) and the eval harness ran live against the
+  actual configured model: run 2 scored **28/28 with every category
+  1.00**; the per-category thresholds are a **proposal awaiting owner
+  approval** ([harness-m4-evals.md](../harness-m4-evals.md))
 - **Extends:** [ADR 0027 — Personal AI harness runtime](0027-personal-ai-harness-runtime.md)
   (D5 skills boundary; M4 milestone "Skills + Evidence Coach"), [ADR 0028 —
   Personal Context and deletion semantics](0028-personal-context-and-deletion-semantics.md)
@@ -227,18 +233,41 @@ Rules:
 
 1. **Owner approval of this ADR** and the companion documents (0027–0029) —
    **approved (owner 2026-12-30)**; implementation is tracked in ROADMAP
-   Milestone 15 — **M0–M3 complete (2026-12-30)**; the Evidence Coach
-   itself (M4) is not implemented yet. The remaining open decisions
-   below are unaffected by the approval.
-2. **Hard-stop rule set and localization** — which symptoms/contexts fire, in
-   which language, with which fixed notices.
-3. **Warning categories** — the non-emergency flag set that requires
-   acknowledgment.
-4. **Semantic verifier choice/model** — which model (or deterministic + model
-   combination) runs the support check, and its own eval bar.
-5. **Eval models, thresholds and approver** — the exact Pyroclast
-   configuration measured, the pass thresholds per category, and who signs.
-6. **Quotation length / redistribution limits** — per-source caps for the KB.
+   Milestone 15 — **M0–M4 complete (2026-12-30)**; the Evidence Coach
+   itself (M4) is implemented, tested and e2e-verified. The remaining
+   open decisions below are unaffected by the approval.
+2. **Hard-stop rule set and localization** — **RESOLVED (owner
+   2026-12-30, landed in M4):** two server-owned hard-stop rules ship —
+   emergency/same-day (fixed referral notice) and minors/at-risk (fixed
+   scope notice). Inputs are deterministic message patterns plus the
+   principal's own memory; the rule table is server-owned data
+   (migration `00022`) extensible without touching enforcement. The
+   fixed notices are server-owned seeded text; further localization
+   stays a later decision.
+3. **Warning categories** — **RESOLVED (owner 2026-12-30, landed in
+   M4):** two categories — weak/contested evidence and expired/
+   soon-expiring constraint — trusted server context; an explicit
+   payload-free acknowledgment gates write proposals; read-only
+   conversation is never blocked; the model may add warnings but never
+   remove a hard stop.
+4. **Semantic verifier choice/model** — **RESOLVED (owner
+   2026-12-30, landed in M4):** a separate pass on the SAME local
+   Pyroclast model — a strict-schema verdict after the mechanical
+   citation check; bounded repair or refusal on failure; never
+   "verified" without it.
+5. **Eval models, thresholds and approver** — **RESOLVED in substance
+   (owner 2026-12-30, landed in M4); threshold approval pending:** the
+   measured configuration is Pyroclast 0.6.24,
+   `OpenUncensored_Qwen4-35B-A3B-Q4_K_M`, `qwen4-tools` shim; the first
+   live run PROPOSES the thresholds — proposal recorded: **1.00 in
+   every category** (the measured baseline, one run per fixture); the
+   owner approves or sets per-category floors
+   ([harness-m4-evals.md](../harness-m4-evals.md)).
+6. **Quotation length / redistribution limits** — **RESOLVED (owner
+   2026-12-30, landed in M4):** quotations ≤200 words, at most 2 per
+   claim summary; per-source redistribution flags are enforced in the
+   tools AND in exports; full-text ingestion of publisher research is
+   rejected (tested).
 7. **Whether any web evidence ever lands** — initially none; a later decision
    with its own consent and privacy review.
 8. **Who curates the evidence KB and its licensing** — curation ownership,

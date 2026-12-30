@@ -11,7 +11,7 @@
   Playwright auth e2e (3/3, `make auth-e2e`), and
   `make check` / `make cross` / `make litestream-poc`.
 - **Harness/Evidence Coach gates (2026-12-30, ADRs 0027–0029 Accepted —
-  M0 complete; M1a–M3 complete):** ADRs [0027](docs/decisions/0027-personal-ai-harness-runtime.md),
+  M0 complete; M1a–M4 complete):** ADRs [0027](docs/decisions/0027-personal-ai-harness-runtime.md),
   [0028](docs/decisions/0028-personal-context-and-deletion-semantics.md),
   [0029](docs/decisions/0029-evidence-coach-safety-and-evals.md) are
   **Accepted (owner 2026-12-30)**. M0 is complete: evidence is in
@@ -101,8 +101,8 @@
 | Device tests | Real iOS Safari/Home Screen PWA (OPFS, SW, outbox, eviction) | **Milestone 3 gate** — manual checklist, recorded evidence |
 | Build tests | CGO-free linux/amd64 + linux/arm64 builds (CI); arm64 *runtime* on target-class hardware when available | Every release candidate |
 | Backup/restore tests | Litestream file-replica demonstrator → in-cluster drill (verify, integrity, smoke) | Ops milestone + every migration-bearing release |
-| Harness tests (Accepted; M0 complete, M1a–M3 complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites (implemented); M1c proposal suites (implemented); M2 similarity suites (implemented); M3 memory/deletion/active-run suites + the M3b review-UI helpers/e2e (implemented); MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 (M1a–M3 complete, M4 next) |
-| Local-model eval harness (Accepted; not implemented, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates | Evidence Coach enablement (M4) |
+| Harness tests (Accepted; M0 complete, M1a–M4 complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites (implemented); M1c proposal suites (implemented); M2 similarity suites (implemented); M3 memory/deletion/active-run suites + the M3b review-UI helpers/e2e (implemented); M4 skills/evidence/safety/grounding suites + the eval-harness fast gate `TestHarnessEvalsMock` (implemented; live gate `TestHarnessEvalsLive` ran 28/28, every category 1.00); MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 (M1a–M4 complete, M5 next) |
+| Local-model eval harness (Accepted; M4 implemented 2026-12-30, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates — 8 categories / 28 fixtures; mock fast gate in every `go test` + live run vs the configured model; run 2: 28/28, every category 1.00; thresholds proposed, owner approval pending ([record](docs/harness-m4-evals.md)) | Evidence Coach enablement (M4) |
 
 ## 2. Mandatory acceptance tests (by invariant)
 
@@ -197,7 +197,7 @@ the milestone that introduces the capability.
     pending the openScale client milestone and block real-device
     ingestion, not the mock-client backend.
 
-### 2.1 Personal AI Harness gates (ADR 0027/0028, Accepted — M0 complete, M1a–M3 complete)
+### 2.1 Personal AI Harness gates (ADR 0027/0028, Accepted — M0 complete, M1a–M4 complete)
 
 All gates are **release blockers for the slice that introduces them** and
 require two-principal authorization tests plus payload-free audit/log
@@ -436,7 +436,7 @@ assertions (SECURITY §8/§10.8–11).
 - **M7 — delegation/background review.** Separate slice; no autonomous
   mutation; two-principal and audit tests as above.
 
-### 2.2 Evidence Coach gates (ADR 0029, Accepted — implementation not started)
+### 2.2 Evidence Coach gates (ADR 0029, Accepted — M4 implemented 2026-12-30; gates green)
 
 - **Skills boundary negatives.** Skill text is untrusted instructions; no
   scripts initially; permission metadata advisory; a skill cannot register

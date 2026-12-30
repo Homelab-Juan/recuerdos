@@ -25,7 +25,7 @@
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
   **Personal AI Harness plan (2026-12-30, ADRs 0027–0029 Accepted —
-  M0 complete, M1a complete):**
+  M0 complete, M1a–M4 complete):**
   [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md) (embedded
   runtime, MCP, skills, milestones),
   [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md)
@@ -51,7 +51,17 @@
   the embedded catalogue's deterministic attribute-driven ranking
   (`find_similar_exercises`, the 21-tool catalog), owner-scoped
   logged-history marks and the read-feeds-write composition regression;
-  ADR 0021 unchanged. The implemented slices above are unchanged.
+  ADR 0021 unchanged. M3 is complete (2026-12-30): Personal Context per
+  ADR 0028 — the memory plane (migration `00020`), the run-loop
+  integration and the deletion table with the M3b review UI. M4 is
+  complete (2026-12-30): Skills + Evidence Coach per ADR 0029 — the
+  advisory skills surface, the typed evidence KB (migration `00021`,
+  `evidence.search`/`evidence.get`), the server-owned safety plane
+  (migration `00022`, pre-screen before generation + payload-free ack),
+  grounding (migration `00024`, mechanical + semantic verification) and
+  the M4b chat UI; the eval harness ran live — 28/28, every category
+  1.00 (thresholds proposed, owner approval pending). The implemented
+  slices above are unchanged.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
@@ -65,7 +75,7 @@
   (Personal Context, memory persistence and deletion semantics) and
   [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
   (Evidence Coach grounding, safety and local-model evaluations) —
-  **Accepted (owner 2026-12-30; Milestone 15 — M0 complete, M1a–M3
+  **Accepted (owner 2026-12-30; Milestone 15 — M0 complete, M1a–M4
   complete)**.
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;
@@ -296,7 +306,7 @@ Tools are read-only in v1. Any future write-capable tool (e.g. "draft a
 transaction") must produce a **proposal** the user confirms through the
 normal offline-mutation path — models never mutate directly.
 
-### 5.1 Personal AI Harness runtime, MCP and skills (Accepted — ADRs 0027–0029; M1a–M3 implemented, M4–M7 pending)
+### 5.1 Personal AI Harness runtime, MCP and skills (Accepted — ADRs 0027–0029; M1a–M4 implemented, M5–M7 pending)
 
 - **Embedded runtime.** The harness lives in `server/internal/ai` behind
   the existing session/CSRF/Origin seam. No new service, broker, agent
@@ -318,9 +328,12 @@ normal offline-mutation path — models never mutate directly.
   `Last-Event-ID` replay/dedup. MCP `2026-07-28` does **not** support
   `Last-Event-ID` stream resumption; after disconnect the MCP client
   re-subscribes/re-lists. Never reuse app SSE resume assumptions for MCP.
-- **Skills.** `agentskills.io`-format skills are untrusted instructions,
-  not a security boundary; no scripts initially; permission metadata is
-  advisory only. The backend owns tools, consent, validation and safety.
+- **Skills (M4 implemented).** `agentskills.io`-format skills are untrusted
+  instructions, not a security boundary; no scripts initially; permission
+  metadata is advisory only. The backend owns tools, consent, validation
+  and safety. Embedded seed skill served metadata-only via
+  `GET /ai/skills`; skill text is injected as labelled untrusted
+  instructions and cannot override deterministic safety.
 - **Retrieval and capacity.** FTS5 is the initial retrieval index;
   embeddings and vectors require a separate approved decision. M0
   measures the installed Pyroclast model/shim before any capacity policy;
@@ -390,7 +403,7 @@ Attachments/vision and bank-statement parsing are future features requiring
 their own consent and accuracy gates.
 
 **Harness sequence (Accepted — ADR 0027, owner 2026-12-30; M0 complete,
-M1a–M3 complete):** M0 Pyroclast
+M1a–M4 complete):** M0 Pyroclast
 configuration/measurement + FTS5 verification (complete; results in
 [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a reduced backend-only
 read-only slice (one conversation/run path, all existing read-only
@@ -404,7 +417,12 @@ ranking, no remote Speediance mutations); M3 Personal Context
 (complete — the memory plane with revision chains + live-only FTS5,
 the run-loop block/search/capture integration, the deletion table with
 the asserted Litestream disclosure and the M3b review UI); M4 skills + Evidence
-Coach; M5 FTS5 search; M6 MCP client; M7 delegation/background review.
+Coach (complete — advisory skills surface, typed evidence KB + evidence
+tools, server-owned safety plane with pre-screen before generation and
+payload-free ack, grounding with mechanical + semantic verification, M4b
+chat UI; eval harness live 28/28 every category 1.00, thresholds proposed
+pending owner approval); M5 FTS5 search; M6 MCP client; M7
+delegation/background review.
 Each future milestone is an independently testable slice; this document
 authorizes none of them.
 

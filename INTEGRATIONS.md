@@ -627,7 +627,7 @@ Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
 
-## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M3 complete)
+## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M4 complete)
 
 This section records integration boundaries for the
 Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
@@ -685,7 +685,7 @@ with no shared store, no new service and no plugin/agent framework.
   registered today; any future admin surface must keep credentials
   write-only and never open a generic proxy/backdoor.
 
-### 14.2 Skills (M4, implementation pending)
+### 14.2 Skills (M4, implemented 2026-12-30)
 
 `agentskills.io`-format skills are **untrusted instructions, not a security
 boundary**: no scripts initially; permission metadata inside a skill is
@@ -697,7 +697,7 @@ Skills must not bypass the existing integration seams (GMVoice/Speediance/
 openGym/health providers) — any external connection remains an explicit
 allowlisted integration with its own consent and credentials.
 
-### 14.3 Evidence Coach (M4, implementation pending; ADR 0029 Accepted)
+### 14.3 Evidence Coach (M4, implemented 2026-12-30; ADR 0029 Accepted)
 
 - **Upstream and licenses:** `0x2668/evidence-coach` — repository code MIT,
   repository text CC BY 4.0; quotations in its claims directory remain under
