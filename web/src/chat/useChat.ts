@@ -359,6 +359,16 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
             }
           });
           void refreshProposals();
+          if (type === 'run.finished') {
+            // The M7 review arrives in the BACKGROUND (a committed run
+            // delegates its proposal's second opinion to the review
+            // queue — ADR 0027 D6): the immediate refresh above may
+            // race the worker, so ONE bounded delayed refresh surfaces
+            // the record when it lands — no user action required.
+            window.setTimeout(() => {
+              void refreshProposals();
+            }, 1200);
+          }
         }
       };
       for (const type of RUN_EVENT_TYPES) es.addEventListener(type, onEvent(type));

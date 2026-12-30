@@ -154,6 +154,10 @@ export interface AiRun {
   hard_stops?: AiRunHardStop[];
   warnings?: AiRunWarning[];
   warnings_acknowledged_at?: string;
+  /** The M7 explicit trigger's record over the run's answer — absent
+   *  until the review plane settles (the chat renders proposal
+   *  reviews; the run review is the DTO + durable trail: recorded). */
+  review?: AiReview | null;
   created_at: string;
   updated_at: string;
 }
@@ -232,6 +236,23 @@ export async function cancelRun(id: string): Promise<AiRun> {
 }
 
 /**
+ * The M7 explicit answer-review trigger (ADR 0027 D6): payload-free
+ * POST, no Idempotency-Key — the target IS the key. 202 {queued: true}
+ * delegates the review (the record was absent or failed — the honest
+ * retry); 200 {queued: false, review} replays an ok record. The review
+ * arrives as a background result on the run DTO (getRun); the run
+ * never blocks on it.
+ */
+export async function requestRunReview(
+  id: string,
+): Promise<{ review: AiReview | null; queued: boolean }> {
+  return chatJSON(`${BASE}/runs/${encodeURIComponent(id)}/review`, {
+    method: 'POST',
+    ...jsonBody({}),
+  });
+}
+
+/**
  * Map any send/load failure onto its honest UI shape: a ChatApiError/
  * ApiError keeps its mapped kind + the server's message; anything else
  * (a fetch network failure) is *unavailable* — never queued durability.
@@ -269,6 +290,36 @@ export interface AiProposalOutcome {
 
 export type AiProposalStatus = 'pending' | 'stale' | 'resolved';
 
+/** One concern flag of a background review record (M7, ADR 0027 D6). */
+export interface AiReviewFlag {
+  kind: string;
+  note?: string;
+}
+
+/** One background review record (M7): the reviewer's strict-schema
+ *  verdict over a pending write proposal (the automatic second
+ *  opinion) or a completed run's answer (the explicit trigger). DATA,
+ *  NEVER AUTHORITY — the record informs the person's decision at the
+ *  existing doors; it never approves, rejects or mutates. A failed
+ *  review is a record (state=failed), never a silent pass; absent ≡
+ *  not yet reviewed (no line, the honest empty state). */
+export interface AiReview {
+  id: string;
+  target_kind: 'proposal' | 'run';
+  target_id: string;
+  state: 'ok' | 'failed';
+  /** supports | concerns | unclear — absent when failed. */
+  verdict?: string;
+  flags?: AiReviewFlag[];
+  note?: string;
+  provider_class?: string;
+  model_id?: string;
+  /** target_missing | provider | malformed_verdict | queue_timeout. */
+  failure_class?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface AiProposal {
   id: string;
   run_id: string;
@@ -277,6 +328,10 @@ export interface AiProposal {
   changes: AiProposalChange[];
   /** Keyed by change id. */
   outcomes: Record<string, AiProposalOutcome>;
+  /** The M7 background second opinion — absent until the review plane
+   *  settles. The card still asks: the review informs, the person
+   *  decides. */
+  review?: AiReview | null;
   created_at: string;
   decided_at?: string | null;
 }

@@ -415,6 +415,83 @@ func (r *Runtime) reviewLoop(ctx context.Context, p training.Principal, qr *queu
 	r.settleReview(rctx, p, qr.reviewTarget, qr.runID, in)
 }
 
+// ---------- the explicit trigger + the surfacing attaches ----------
+
+// RequestRunReview is the EXPLICIT answer-review trigger's seam (the
+// owner asks for a review — no per-run review by default: provider
+// load, the 3-slot local instance, ~18s/run mean; recorded). The
+// target IS the key (no idempotency row — recorded): an existing ok
+// record REPLAYS (queued=false — the honest 200); a failed or absent
+// record re-enqueues (queued=true — the honest 202 retry). Every
+// request writes the payload-free ai.review.request audit row.
+func (r *Runtime) RequestRunReview(ctx context.Context, p training.Principal, runID string) (AiReview, bool, error) {
+	run, err := r.store.GetRun(ctx, p, runID)
+	if err != nil {
+		return AiReview{}, false, err // hidden ≡ missing
+	}
+	if run.Status != RunStatusCompleted {
+		return AiReview{}, false, ErrRunNotReviewable
+	}
+	if rec, err := r.store.GetReview(ctx, p, ReviewTargetRun, runID); err == nil && rec.State == ReviewStateOK {
+		if err := r.store.RecordReviewRequest(ctx, p); err != nil {
+			return AiReview{}, false, err
+		}
+		return rec, false, nil
+	}
+	if err := r.store.RecordReviewRequest(ctx, p); err != nil {
+		return AiReview{}, false, err
+	}
+	r.enqueueReview(p, ReviewTargetRun, runID, run.ConversationID)
+	return AiReview{}, true, nil
+}
+
+// attachProposalReviews batch-attaches the review records to proposals
+// (the list/detail surface): ONE owner-scoped query. A failed attach
+// is an honest absence — the proposals stand, the review line is
+// missing (never an empty shell, never a wrong record).
+func (r *Runtime) attachProposalReviews(ctx context.Context, p training.Principal, props []AiProposal) {
+	ids := make([]string, 0, len(props))
+	for _, prop := range props {
+		ids = append(ids, prop.ID)
+	}
+	reviews, err := r.store.ReviewsForProposals(ctx, p, ids)
+	if err != nil {
+		r.logger.Warn("proposal review attach failed", "error", err)
+		return
+	}
+	for i := range props {
+		if rev, ok := reviews[props[i].ID]; ok {
+			props[i].Review = &rev
+		}
+	}
+}
+
+// attachProposalReview attaches one proposal's review record (the
+// resolve response's surface — the record stands across the decision).
+func (r *Runtime) attachProposalReview(ctx context.Context, p training.Principal, prop *AiProposal) {
+	reviews, err := r.store.ReviewsForProposals(ctx, p, []string{prop.ID})
+	if err != nil {
+		r.logger.Warn("proposal review attach failed", "error", err)
+		return
+	}
+	if rev, ok := reviews[prop.ID]; ok {
+		prop.Review = &rev
+	}
+}
+
+// attachRunReview attaches the run's review record (the run DTO's
+// surface — GET /ai/runs/{id}).
+func (r *Runtime) attachRunReview(ctx context.Context, p training.Principal, run *AiRun) {
+	reviews, err := r.store.ReviewsForRuns(ctx, p, []string{run.ID})
+	if err != nil {
+		r.logger.Warn("run review attach failed", "error", err)
+		return
+	}
+	if rev, ok := reviews[run.ID]; ok {
+		run.Review = &rev
+	}
+}
+
 // settleReview writes the review record (+ the run-review trail event)
 // — the single finalization path for the worker AND the queue-expiry
 // refusal. The audit row (ai.review.complete) rides the record's own

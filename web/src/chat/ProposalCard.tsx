@@ -15,7 +15,11 @@
  *     conflict carries the write's own text and the row keeps its
  *     decision (confirm again — no re-apply-on-latest flow);
  *   - stale: labelled, actions disabled — the run retracted; retry
- *     starts a new run (DESIGN §5.1: never silently discarded).
+ *     starts a new run (DESIGN §5.1: never silently discarded);
+ *   - M7 background review (ADR 0027 D6): ONE honest line (plus the
+ *     bounded flag lines) when the review record exists — the review
+ *     INFORMS, the card still asks; a failed record says unavailable
+ *     (never a silent pass); no record means no line.
  *
  * Proposal state lives in the controller (useChat), not the run-event
  * stream: the card loads with the transcript and refreshes after each
@@ -34,6 +38,7 @@ import {
   initialSelection,
   isDecidable,
   outcomeView,
+  reviewView,
   type ProposalSelection,
 } from './proposal';
 
@@ -46,9 +51,18 @@ import {
  */
 function useProposalSelection(proposal: AiProposal) {
   const [selection, setSelection] = useState<ProposalSelection>({});
+  // The selection resets when the proposal's DECISION STATE changes —
+  // a decision landed (applied/rejected/conflict), a change joined the
+  // proposal — NOT when the same state arrives as fresh objects (the
+  // server is the authority: a background refresh must never wipe the
+  // person's in-progress decision; the M7 delayed refresh exposed
+  // exactly that race). The fingerprint is the honest reset key.
+  const decidedKey = proposal.changes
+    .map((c) => `${c.id}:${proposal.outcomes[c.id]?.outcome ?? ''}`)
+    .join('|');
   useEffect(() => {
     setSelection(initialSelection(proposal));
-  }, [proposal.id, proposal.changes, proposal.outcomes]);
+  }, [proposal.id, decidedKey]);
   const set = (id: string, value: 'accepted' | 'rejected') =>
     setSelection((s) => ({ ...s, [id]: value }));
   const { accepted, rejected } = decisionPayload(proposal, selection);
@@ -145,6 +159,11 @@ export function ProposalCard({
 }) {
   const decidable = isDecidable(proposal);
   const { selection, set, accepted, rejected } = useProposalSelection(proposal);
+  // The M7 background second opinion (ADR 0027 D6): ONE honest line
+  // (plus the bounded flag lines) when a review record exists. The
+  // review INFORMS — the card still asks; a failed record says
+  // unavailable (never a silent pass); no record means no line.
+  const review = reviewView(proposal.review);
 
   return (
     <Card withBorder data-testid="chat-proposal">
@@ -161,6 +180,35 @@ export function ProposalCard({
           <Text size="xs" c="dimmed" data-testid="chat-proposal-stale-hint">
             {t('chat.proposalStaleHint')}
           </Text>
+        )}
+        {review && (
+          <Stack gap={2} data-testid="chat-proposal-review">
+            <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+              {t('chat.proposalReview')}
+              {': '}
+              {review.verdict === 'unavailable'
+                ? t('chat.proposalReviewUnavailable')
+                : review.verdict}
+              {review.note !== '' ? ` — ${review.note}` : ''}
+            </Text>
+            {review.flags.map((f, i) => (
+              <Text
+                key={i}
+                size="xs"
+                c="dimmed"
+                style={{ overflowWrap: 'anywhere' }}
+                data-testid="chat-proposal-review-flag"
+              >
+                {f.kind}
+                {f.note !== '' ? `: ${f.note}` : ''}
+              </Text>
+            ))}
+            {review.moreFlags > 0 && (
+              <Text size="xs" c="dimmed" data-testid="chat-proposal-review-more">
+                +{review.moreFlags} more
+              </Text>
+            )}
+          </Stack>
         )}
         <Stack gap="xs">
           {proposal.changes.map((change) => (

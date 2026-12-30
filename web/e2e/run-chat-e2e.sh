@@ -158,14 +158,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": {"message": "stub boom", "type": "server_error"}}, 500)
             return
 
-        # The M4 grounding verifier/repair round: the request carries NO
-        # tools (ToolChoiceNone, no catalog) — answer with the strict-
-        # schema verdict and nothing else.
+        # The M4 grounding verifier/repair round AND the M7 review
+        # round BOTH carry NO tools (ToolChoiceNone, no catalog) — one
+        # merged strict-schema verdict serves both parsers: each parse
+        # is lenient about the other's keys (the house parse rule).
         if not req.get("tools"):
             self._sse()
             try:
                 self._frame({"choices": [{"delta": {"content":
-                    '{"supported": true, "strength": "strong"}'}}]})
+                    '{"supported": true, "strength": "strong", '
+                    '"verdict": "supports", "flags": [], '
+                    '"note": "stub reviewer: the material holds"}'}}]})
                 self._frame({"choices": [{"delta": {}, "finish_reason": "stop"}]})
             except (BrokenPipeError, ConnectionResetError):
                 pass

@@ -5,7 +5,7 @@
  * no React, no fetch.
  */
 import { describe, expect, it } from 'vitest';
-import type { AiProposal } from './api';
+import type { AiProposal, AiReview } from './api';
 import {
   argsSummary,
   changeLine,
@@ -13,6 +13,7 @@ import {
   initialSelection,
   isDecidable,
   outcomeView,
+  reviewView,
 } from './proposal';
 
 function proposal(overrides: Partial<AiProposal> = {}): AiProposal {
@@ -163,5 +164,67 @@ describe('argsSummary', () => {
   it('unknown shapes degrade to empty — the description carries the row', () => {
     expect(argsSummary({ id: 'c', tool: 'whatever' })).toBe('');
     expect(argsSummary({ id: 'c', tool: 'whatever', args: { nested: { deep: 1 } } })).toBe('');
+  });
+});
+
+// ---------- the M7 review line (ADR 0027 D6) ----------
+
+function review(overrides: Partial<AiReview> = {}): AiReview {
+  return {
+    id: 'rev-1',
+    target_kind: 'proposal',
+    target_id: 'prop-1',
+    state: 'ok',
+    verdict: 'supports',
+    flags: [],
+    note: 'the proposal follows the answer',
+    provider_class: 'fake',
+    model_id: 'fake-model',
+    created_at: '2026-12-30T00:00:00Z',
+    updated_at: '2026-12-30T00:00:00Z',
+    ...overrides,
+  };
+}
+
+describe('reviewView', () => {
+  it('no record means no line (absent ≡ not yet reviewed)', () => {
+    expect(reviewView(undefined)).toBeNull();
+    expect(reviewView(null)).toBeNull();
+  });
+
+  it('a failed record is the honest absence — unavailable, never a silent pass', () => {
+    const view = reviewView(review({ state: 'failed', verdict: undefined, note: '', failure_class: 'provider' }));
+    expect(view).not.toBeNull();
+    expect(view?.verdict).toBe('unavailable');
+    expect(view?.note).toBe('');
+    expect(view?.flags).toEqual([]);
+  });
+
+  it('an ok record carries the verdict, the note and the flags as-is', () => {
+    const view = reviewView(
+      review({
+        verdict: 'concerns',
+        flags: [{ kind: 'scope', note: 'exceeds the question' }],
+        note: 'one concern',
+      }),
+    );
+    expect(view?.verdict).toBe('concerns');
+    expect(view?.note).toBe('one concern');
+    expect(view?.flags).toEqual([{ kind: 'scope', note: 'exceeds the question' }]);
+    expect(view?.moreFlags).toBe(0);
+  });
+
+  it('the flags are display-bounded with the remainder counted', () => {
+    const flags = Array.from({ length: 8 }, (_, i) => ({ kind: `k${i}`, note: `n${i}` }));
+    const view = reviewView(review({ verdict: 'concerns', flags }));
+    expect(view?.flags).toHaveLength(3);
+    expect(view?.moreFlags).toBe(5);
+  });
+
+  it('a flag without a kind is dropped (the record keeps it; the card does not)', () => {
+    const view = reviewView(
+      review({ verdict: 'concerns', flags: [{ kind: '  ', note: 'x' }, { kind: 'scope' }] }),
+    );
+    expect(view?.flags).toEqual([{ kind: 'scope', note: '' }]);
   });
 });

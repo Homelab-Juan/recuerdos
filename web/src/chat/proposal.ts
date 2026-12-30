@@ -11,7 +11,7 @@
  * conflict keeps the proposal decidable, and a stale proposal is not
  * decidable at all (retry starts a new run — DESIGN §5.1).
  */
-import type { AiProposal, AiProposalChange, AiProposalOutcome } from './api';
+import type { AiProposal, AiProposalChange, AiProposalOutcome, AiReview } from './api';
 
 export type ProposalSelection = Record<string, 'accepted' | 'rejected'>;
 
@@ -91,6 +91,40 @@ export function outcomeView(outcome: AiProposalOutcome | undefined): {
 export function changeLine(change: AiProposalChange): string {
   const desc = change.description?.trim();
   return desc !== undefined && desc !== '' ? desc : change.tool;
+}
+
+/** The review record's view on the card (M7, ADR 0027 D6). `verdict`
+ *  is the record's own vocabulary (supports/concerns/unclear — data,
+ *  like the flag kinds and notes) or `unavailable` for a failed
+ *  record (the honest absence — never a silent pass). Flags are
+ *  display-bounded (3) with the remainder counted; the server's cap
+ *  (8) is the record's bound, this is the card's. */
+export interface ReviewView {
+  verdict: string;
+  note: string;
+  flags: { kind: string; note: string }[];
+  moreFlags: number;
+}
+
+/**
+ * The proposal's review line, or null when no record exists (absent ≡
+ * not yet reviewed — no line, the honest empty state). The review
+ * INFORMS: the card still asks (the review never decides).
+ */
+export function reviewView(review: AiReview | null | undefined): ReviewView | null {
+  if (!review) return null;
+  if (review.state !== 'ok') {
+    return { verdict: 'unavailable', note: '', flags: [], moreFlags: 0 };
+  }
+  const valid = (review.flags ?? []).filter((f) => f.kind.trim() !== '');
+  const flags = valid.slice(0, 3).map((f) => ({ kind: f.kind.trim(), note: (f.note ?? '').trim() }));
+  const note = (review.note ?? '').trim();
+  return {
+    verdict: review.verdict ?? 'unclear',
+    note,
+    flags,
+    moreFlags: Math.max(0, valid.length - flags.length),
+  };
 }
 
 function plural(count: number, word: string): string {

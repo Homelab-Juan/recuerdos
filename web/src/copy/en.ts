@@ -386,6 +386,12 @@ export const en = {
   'chat.proposalConflict': 'The write stopped — this row changed nothing.',
   'chat.proposalFailed': 'The decision could not be settled.',
   'chat.proposalStopped': 'Stopped at {tool}',
+  // The M7 background review line (ADR 0027 D6): the prefix + the
+  // failed record's word. The verdict words (supports/concerns/
+  // unclear) and the flag kinds/notes are the RECORD's own vocabulary
+  // — data, rendered as-is like the change's card line.
+  'chat.proposalReview': 'Background review',
+  'chat.proposalReviewUnavailable': 'unavailable',
   // --- chat memory (M3, ADR 0028; API_CONTRACT §3.7) ---
   // The review surface: AI suggestions wait for the person's decision
   // (approval creates the asserted user-declared revision); asserted

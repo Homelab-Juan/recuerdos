@@ -1952,6 +1952,55 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/runs/{id}/review:
+    post:
+      summary: Request the run's background answer review (the explicit trigger)
+      operationId: requestAiRunReview
+      description: >
+        The M7 explicit answer-review trigger (ADR 0027 D6): the owner
+        asks for a review of the run's answer — there is no per-run
+        review by default (provider load, the 3-slot local instance).
+        Payload-free (no body) and NO Idempotency-Key: the target IS
+        the key (recorded). Only a COMPLETED run is reviewable (a
+        queued/running run has no committed answer yet; a retracted one
+        never committed). The review is DELEGATED to the background
+        review plane — the same provider, the strict-schema verdict,
+        the run queue's cap — and arrives as a background result on
+        the run DTO (GET /ai/runs/{id}); the run never blocks on it.
+        An existing ok record REPLAYS (200, queued=false); an absent
+        or failed one re-enqueues (202, queued=true — the honest
+        retry). Every request writes the payload-free ai.review.request
+        audit row. The record is data, never authority: the answer
+        stands; the person decides.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Queued (the record was absent or failed — the honest retry)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review, queued]
+                properties:
+                  review: { type: object, nullable: true, additionalProperties: true, description: Always null while queued }
+                  queued: { type: boolean, enum: [true] }
+        '200':
+          description: Replayed (an ok record answers as-is — the target IS the key)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review, queued]
+                properties:
+                  review: { $ref: '#/components/schemas/AiReview' }
+                  queued: { type: boolean, enum: [false] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: Not reviewable (only a completed run's answer carries a review), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/ai/runs/{id}/acknowledge-warnings:
     post:
       summary: Acknowledge the run's warnings (the write-proposal gate)
@@ -2450,6 +2499,43 @@ components:
       required: [messages]
       properties:
         messages: { type: array, items: { $ref: '#/components/schemas/AiMessage' } }
+    AiReview:
+      type: object
+      required: [id, target_kind, target_id, state, created_at, updated_at]
+      description: >
+        One background review record (ADR 0027 D6; migration 00027):
+        the reviewer's strict-schema verdict over a pending write
+        proposal (the automatic second opinion) or a completed run's
+        answer (the explicit trigger). DATA, NEVER AUTHORITY — the
+        record informs the person's decision at the existing doors; it
+        never approves, rejects or mutates. A failed review is a
+        RECORD (state=failed + failure_class), never a silent pass.
+        Records that reached a provider carry the model/version stamp
+        like every eval artifact; a queue-timeout record (the worker
+        never ran) carries neither. Owner-scoped: the partner's view
+        is hidden ≡ missing (absent, never an empty shell).
+      properties:
+        id: { type: string }
+        target_kind: { type: string, enum: [proposal, run] }
+        target_id: { type: string }
+        state: { type: string, enum: [ok, failed] }
+        verdict: { type: string, enum: [supports, concerns, unclear], description: The reviewer's verdict — absent when failed }
+        flags:
+          type: array
+          description: Concern flags (capped at 8; the record is bounded whatever the model returns)
+          items: { $ref: '#/components/schemas/AiReviewFlag' }
+        note: { type: string, description: The reviewer's one-sentence note (bounded) }
+        provider_class: { type: string, description: The provider class that answered (absent when the worker never ran) }
+        model_id: { type: string, description: The model/version stamp (absent when the provider never answered) }
+        failure_class: { type: string, description: "target_missing, provider, malformed_verdict or queue_timeout — absent on ok records" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AiReviewFlag:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, description: The concern's short kind (e.g. grounding, safety, scope, honesty) }
+        note: { type: string, description: The reviewer's bounded note on the flag }
     AiProposal:
       type: object
       required: [id, run_id, conversation_id, status, changes, outcomes, created_at]
@@ -2466,6 +2552,7 @@ components:
         status: { type: string, enum: [pending, stale, resolved], description: A retraction marks the run's pending proposals stale (never discarded); a resolved proposal that gains a change becomes pending again }
         changes: { type: array, items: { $ref: '#/components/schemas/AiProposalChange' } }
         outcomes: { type: object, additionalProperties: { $ref: '#/components/schemas/AiProposalOutcome' }, description: Keyed by change id }
+        review: { $ref: '#/components/schemas/AiReview', description: The M7 background second opinion — absent until the review plane settles (absent ≡ not yet reviewed); data, never authority: the card still asks }
         created_at: { type: string, format: date-time }
         decided_at: { type: string, format: date-time, description: Stamped only when every change is decided (the proposal resolved) }
     AiProposalChange:
@@ -2662,6 +2749,7 @@ components:
             gated until the person acknowledges them.
           items: { $ref: '#/components/schemas/AiRunWarning' }
         warnings_acknowledged_at: { type: string, format: date-time, description: Absent while unacked — the write-proposal gate's state }
+        review: { $ref: '#/components/schemas/AiReview', description: The M7 explicit trigger's record over the run's answer — absent until the review plane settles (absent ≡ not yet reviewed); data, never authority: the answer stands }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     AiRunHardStop:

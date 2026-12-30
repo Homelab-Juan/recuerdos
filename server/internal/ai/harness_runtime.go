@@ -227,9 +227,15 @@ func (r *Runtime) ListMessages(ctx context.Context, p training.Principal, conver
 	return r.store.ListMessages(ctx, p, conversationID)
 }
 
-// GetRun reads one run (hidden ≡ missing).
+// GetRun reads one run (hidden ≡ missing). The M7 review record
+// rides the DTO (absent ≡ not yet reviewed — the honest empty state).
 func (r *Runtime) GetRun(ctx context.Context, p training.Principal, id string) (AiRun, error) {
-	return r.store.GetRun(ctx, p, id)
+	run, err := r.store.GetRun(ctx, p, id)
+	if err != nil {
+		return run, err
+	}
+	r.attachRunReview(ctx, p, &run)
+	return run, nil
 }
 
 // ListRuns lists the principal's runs, newest first; an empty
@@ -247,9 +253,15 @@ func (r *Runtime) ListToolCalls(ctx context.Context, p training.Principal, runID
 // (the chat loads them on panel open and after each terminal run —
 // proposal state lives in the controller, not the run-event stream:
 // a proposal is a first-class artifact of the run/conversation, never
-// a run event; API_CONTRACT §3.7).
+// a run event; API_CONTRACT §3.7). The M7 review records batch-attach
+// (ONE owner-scoped query; absent ≡ not yet reviewed).
 func (r *Runtime) ListProposals(ctx context.Context, p training.Principal, conversationID string, limit int) ([]AiProposal, error) {
-	return r.store.ListProposals(ctx, p, conversationID, limit)
+	props, err := r.store.ListProposals(ctx, p, conversationID, limit)
+	if err != nil {
+		return nil, err
+	}
+	r.attachProposalReviews(ctx, p, props)
+	return props, nil
 }
 
 // GetSnapshot reads one context snapshot (its revalidation state).

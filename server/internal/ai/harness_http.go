@@ -49,6 +49,10 @@ func (h *HarnessHandler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/ai/conversations/{id}/runs", origin(auth(csrf(http.HandlerFunc(h.startRun)))))
 	mux.Handle("GET /api/v1/ai/runs/{id}", auth(http.HandlerFunc(h.getRun)))
 	mux.Handle("POST /api/v1/ai/runs/{id}/cancel", origin(auth(csrf(http.HandlerFunc(h.cancelRun)))))
+	// The M7 explicit answer-review trigger (ADR 0027 D6): payload-free,
+	// no Idempotency-Key — the target IS the key (an ok record replays,
+	// a failed/absent one re-enqueues; recorded).
+	mux.Handle("POST /api/v1/ai/runs/{id}/review", origin(auth(csrf(http.HandlerFunc(h.requestRunReview)))))
 	// The M4 acknowledgment gate (ADR 0029 D3): payload-free, no
 	// idempotency key — idempotent BY STATE (a repeat stamps nothing).
 	mux.Handle("POST /api/v1/ai/runs/{id}/acknowledge-warnings", origin(auth(csrf(http.HandlerFunc(h.acknowledgeWarnings)))))
@@ -255,6 +259,31 @@ func (h *HarnessHandler) cancelRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, run)
 }
 
+// requestRunReview is the M7 explicit answer-review trigger's route
+// (ADR 0027 D6): payload-free (no body — the target is the path), no
+// Idempotency-Key (the target IS the key — recorded). A completed
+// run's review is delegated to the queue: 202 {queued: true} while the
+// review is absent/failed (the honest retry), 200 {queued: false}
+// when an ok record replays. The review arrives as a background
+// result on the run DTO (GET /ai/runs/{id}) — the run never blocks
+// on it.
+func (h *HarnessHandler) requestRunReview(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	rec, queued, err := h.Runtime.RequestRunReview(r.Context(), tp, r.PathValue("id"))
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	if queued {
+		writeJSON(w, http.StatusAccepted, map[string]any{"review": nil, "queued": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"review": rec, "queued": false})
+}
+
 // acknowledgeWarnings is the M4 acknowledgment gate's route
 // (ADR 0029 D3): payload-free (no body — the acknowledgment carries
 // no data), no Idempotency-Key (idempotent BY STATE: a run without
@@ -327,6 +356,9 @@ func (h *HarnessHandler) resolveProposal(w http.ResponseWriter, r *http.Request)
 		mapHarnessErr(w, err)
 		return
 	}
+	// The M7 review record rides the decision response too (the record
+	// stands across the decision; absent ≡ not yet reviewed).
+	h.Runtime.attachProposalReview(r.Context(), tp, &out.Proposal)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -678,10 +710,13 @@ func mapHarnessErr(w http.ResponseWriter, err error) {
 		errors.Is(err, ErrSnapshotNotFound),
 		errors.Is(err, ErrProposalNotFound),
 		errors.Is(err, ErrMemoryNotFound),
-		errors.Is(err, ErrMCPServerNotFound):
+		errors.Is(err, ErrMCPServerNotFound),
+		errors.Is(err, ErrReviewNotFound):
 		writeErr(w, http.StatusNotFound, "not_found", "resource not found")
 	case errors.Is(err, ErrConversationBusy):
 		writeErr(w, http.StatusConflict, "conversation_busy", "this conversation already has an active run")
+	case errors.Is(err, ErrRunNotReviewable):
+		writeErr(w, http.StatusConflict, "run_not_reviewable", "only a completed run's answer carries a review")
 	case errors.Is(err, ErrMemoryNotDecidable):
 		writeErr(w, http.StatusConflict, "memory_not_decidable", "the memory item is not decidable in its current state")
 	case errors.Is(err, ErrProposalStale):

@@ -328,6 +328,13 @@ test('chat: M1c write proposals — accept settles as applied, reject settles as
     await expect(card).toContainText('Waiting for your confirmation');
     await expect(card).toContainText('E2E proposal plan');
     await expect(card.getByTestId('chat-proposal-confirm')).toBeVisible();
+    // The M7 background second opinion (ADR 0027 D6): the review
+    // record rides the proposal — ONE honest line. It arrives in the
+    // BACKGROUND (the run committed first; the controller's bounded
+    // delayed refresh surfaces it when the record lands): expect()
+    // waits it out. The review informs; the card still asks.
+    await expect(card.getByTestId('chat-proposal-review'))
+      .toContainText('Background review: supports', { timeout: 10_000 });
   });
 
   await test.step('accept + confirm: the applied outcome settles the row', async () => {

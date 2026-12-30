@@ -35,7 +35,11 @@ var (
 	ErrConversationBusy     = errors.New("ai: conversation already has an active run")
 	ErrProposalStale        = errors.New("ai: proposal is stale — its run retracted")
 	ErrProposalResolved     = errors.New("ai: proposal is already resolved")
-	ErrHarnessUnavailable   = errors.New("ai: harness store unavailable")
+	// ErrRunNotReviewable is the explicit review trigger's door: only
+	// a COMPLETED run's answer carries a review (a queued/running run
+	// has no committed answer yet; a retracted one never committed).
+	ErrRunNotReviewable   = errors.New("ai: run is not reviewable — only a completed run's answer is")
+	ErrHarnessUnavailable = errors.New("ai: harness store unavailable")
 )
 
 // Run status vocabulary (ai_runs.status).
@@ -131,8 +135,13 @@ type AiProposal struct {
 	Status         string                       `json:"status"`
 	Changes        []ProposedTool               `json:"changes"`
 	Outcomes       map[string]AiProposalOutcome `json:"outcomes"`
-	CreatedAt      time.Time                    `json:"created_at"`
-	DecidedAt      *time.Time                   `json:"decided_at,omitempty"`
+	// Review is the M7 background second opinion over the proposal
+	// (ADR 0027 D6): nil until the review plane settles (absent ≡ not
+	// yet reviewed — the honest empty state). Data, never authority:
+	// the card still asks.
+	Review    *AiReview  `json:"review,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
 }
 
 // ResolveProposalInput is the person's decision on one proposal (the
@@ -217,8 +226,12 @@ type AiRun struct {
 	HardStops              []AiRunHardStop `json:"hard_stops,omitempty"`
 	Warnings               []AiRunWarning  `json:"warnings,omitempty"`
 	WarningsAcknowledgedAt string          `json:"warnings_acknowledged_at,omitempty"`
-	CreatedAt              time.Time       `json:"created_at"`
-	UpdatedAt              time.Time       `json:"updated_at"`
+	// Review is the M7 explicit-trigger's record over the run's answer
+	// (ADR 0027 D6): nil until the review plane settles (absent ≡ not
+	// yet reviewed). Data, never authority — the answer stands.
+	Review    *AiReview `json:"review,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // IsTerminalRunStatus reports whether a run can no longer change.

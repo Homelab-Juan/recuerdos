@@ -624,6 +624,7 @@ export function ChatPanel({
                 {controller.proposalStop.message}
               </Text>
             )}
+
             {/* M3 memory (ADR 0028): the review queue (pending AI
                 captures — approval creates the asserted user-declared
                 revision) + the asserted memory. The controller owns
