@@ -367,6 +367,11 @@ func run() error {
 	if harnessErr != nil {
 		return harnessErr
 	}
+	// M6 (ADR 0027 D4): the MCP client plane — process state over the
+	// owner's allowlist (migration 00026, runtime config, no restart).
+	// An empty allowlist is the honest default: no MCP tools, the core
+	// catalog unaffected. The plane is set once, before runs start.
+	harnessRT.SetMCPPlane(ai.NewMCPPlane(logger))
 	harnessHandler := &ai.HarnessHandler{Runtime: harnessRT, Identity: idSvc}
 	// Runs left queued/running by a previous process are marked
 	// interrupted here — say so plainly rather than leaving a spinner

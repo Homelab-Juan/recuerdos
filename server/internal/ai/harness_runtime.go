@@ -83,11 +83,16 @@ func (s *runSub) close() { s.once.Do(func() { close(s.done) }) }
 // wires the routes); principals derive from the session, never from a
 // caller-supplied field.
 type Runtime struct {
-	store        *HarnessStore
-	provider     ToolLoopProvider
-	training     ToolProvider
-	health       HealthToolProvider
-	skills       *SkillStore
+	store    *HarnessStore
+	provider ToolLoopProvider
+	training ToolProvider
+	health   HealthToolProvider
+	skills   *SkillStore
+	// mcp is the M6 MCP client plane (ADR 0027 D4): process state over
+	// the owner's allowlist (migration 00026). Nil = no MCP tools — the
+	// core catalog is unaffected (the honest empty state). Set once at
+	// wiring (SetMCPPlane), before runs start; read per run.
+	mcp          *MCPPlane
 	concurrency  int
 	queueTimeout time.Duration
 	maxRounds    int
@@ -162,6 +167,18 @@ func NewRuntime(store *HarnessStore, provider ToolLoopProvider, trainingProvider
 // is wired. (The AI-disabled core app still works — runs refuse
 // honestly rather than the runtime failing.)
 func (r *Runtime) Enabled() bool { return r != nil && r.provider != nil }
+
+// SetMCPPlane wires the M6 MCP client plane (ADR 0027 D4). NewRuntime
+// is positional and the plane is optional process state (an empty
+// allowlist is the honest default), so the setter avoids touching
+// every caller and test. Call it once at wiring, before runs start:
+// the field is read per run, never mutated afterwards.
+func (r *Runtime) SetMCPPlane(p *MCPPlane) {
+	if r == nil {
+		return
+	}
+	r.mcp = p
+}
 
 // ---------- reads (HTTP-layer seams) ----------
 
@@ -822,6 +839,44 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 
 	catalog := harnessCatalogByName()
 	descriptors := harnessDescriptors()
+
+	// M6 (ADR 0027 D4): the owner's allowlist joins THIS run's tool
+	// set. The core catalog stays 26 (the drift + count tests pin it);
+	// MCP tools ride per-run, namespaced mcp__<server>__<tool>, with
+	// the server's own description/schema as UNTRUSTED hints (D4/D5 —
+	// the descriptor's description is the model's hint channel, the
+	// same one the core catalog uses; annotations never ride the wire).
+	// A failed server degrades honestly: it contributes no tools this
+	// run and the run continues (the failure is logged payload-free).
+	// The tool set is REBUILT AT EVERY RUN START from the allowlist —
+	// MCP streams have no replayable history (no stream resumption),
+	// so nothing is replayed here; the plane re-dials/re-lists behind
+	// this call (the app SSE's Last-Event-ID assumptions never touch
+	// this path). MaxOpenConns(1): the allowlist read completes (rows
+	// closed) before the first dial — no connection is held across a
+	// tool call.
+	if r.mcp != nil {
+		configs, cerr := r.store.ListMCPServers(ctx, p)
+		if cerr != nil {
+			r.logger.Warn("mcp allowlist read failed", "run", run.ID, "error", cerr)
+		} else {
+			tools, failures := r.mcp.ToolsForRun(ctx, configs)
+			for _, f := range failures {
+				r.logger.Warn("mcp server degraded for run", "run", run.ID,
+					"server", f.Server, "error", f.Err)
+			}
+			for _, tool := range tools {
+				catalog[tool.NamespacedName] = HarnessTool{
+					Name:        tool.NamespacedName,
+					Domain:      HarnessDomainMCP,
+					Description: tool.Description,
+					ArgsSchema:  tool.InputSchema,
+				}
+				descriptors = append(descriptors, tool.Descriptor())
+			}
+		}
+	}
+
 	var citations []Citation
 	// The M1c write-proposal seam: the first write-tool call of this run
 	// persists the run's proposal; later calls append to it; a retraction
@@ -1158,6 +1213,15 @@ func (r *Runtime) executeToolCall(ctx context.Context, p training.Principal, too
 		return r.executeEvidenceToolCall(ctx, p, tool, args)
 	case HarnessDomainConversation:
 		return r.executeConversationToolCall(ctx, p, tool, args)
+	case HarnessDomainMCP:
+		if r.mcp == nil {
+			return nil, fmt.Errorf("%w: no MCP plane wired", ErrMCPUnavailable)
+		}
+		// The namespaced call (mcp__<server>__<tool>): the plane holds
+		// the session; the result renders as untrusted data (D4). A
+		// mid-run disconnect re-dials ONCE and retries ONCE inside the
+		// plane — the resumption distinction (re-list, never replay).
+		return r.mcp.Call(ctx, tool.Name, args)
 	default:
 		if r.training == nil {
 			return nil, errTrainingUnavailable

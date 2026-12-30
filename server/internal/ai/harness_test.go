@@ -1659,6 +1659,17 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		byName[tool.Name] = tool
 	}
 
+	// M6 (ADR 0027 D4): MCP tools NEVER ride harnessCatalog() — they
+	// join a run's tool set per-run from the owner's allowlist (the
+	// reading: "26 core + allowlisted MCP tools"; the count test pins
+	// the core at 26). An MCP domain inside the catalog function would
+	// mean the merge moved into the code — say so loudly.
+	for _, tool := range catalog {
+		if tool.Domain == HarnessDomainMCP {
+			t.Errorf("catalog tool %q has the MCP domain — MCP tools join per-run, never via harnessCatalog()", tool.Name)
+		}
+	}
+
 	// The zero registries build their positive allowlists without a
 	// backing service (the Run closures are the only users of it): the
 	// drift test compares the catalog against exactly what the

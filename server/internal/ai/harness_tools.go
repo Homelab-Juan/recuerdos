@@ -41,6 +41,14 @@ const (
 	// test matches its tool against harnessConversationReads. The
 	// person's own recall surface: no registry executes it.
 	HarnessDomainConversation = "conversation"
+	// HarnessDomainMCP is the M6 MCP client plane (ADR 0027 D4): its
+	// tools come from the owner's allowlist (migration 00026, runtime
+	// config) and execute through the MCPPlane over Streamable HTTP.
+	// They NEVER ride harnessCatalog(): the CORE catalog stays 26 (the
+	// drift + count tests pin it) — MCP tools join a run's tool set
+	// PER-RUN, namespaced mcp__<server>__<tool> (the recorded reading:
+	// "26 core + allowlisted MCP tools").
+	HarnessDomainMCP = "mcp"
 )
 
 // HarnessTool is one catalog entry: the tool's name, its domain (which
