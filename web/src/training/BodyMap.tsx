@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { regionLevel } from '../vendor/opengym/body-geometry-level';
 import type { MuscleWeights } from '../vendor/opengym/types/library';
 
@@ -83,7 +83,12 @@ function useBodyModel(): BodyModel | null {
           return CACHE;
         },
       );
-    PENDING.then((m) => { if (alive) setModel(m); }).catch(() => { /* the placeholder keeps its height; the summary text carries on */ });
+    PENDING.then((m) => { if (alive) setModel(m); }).catch(() => {
+      // Retryable: one failed geometry fetch must not poison the page's
+      // lifetime (upstream carries the same shape; this does not).
+      PENDING = null;
+      /* the placeholder keeps its height; the summary text carries on */
+    });
     return () => { alive = false; };
   }, []);
   return model;
@@ -126,8 +131,10 @@ export function bodyShade(level: number): string {
 const isSel = (selected: string | string[] | undefined, slug: string): boolean =>
   Array.isArray(selected) ? selected.includes(slug) : selected === slug;
 
-const HAIRLINE: CSSProperties = { stroke: 'var(--rz-surface)', strokeWidth: 2.5, strokeLinejoin: 'round' };
-const SELECTED_STROKE: CSSProperties = { stroke: 'var(--rz-text-soft)', strokeWidth: 7 };
+// The strokes live in classes, not inline styles: an inline stroke
+// outranks the scoped sheet, and the tappable map's :focus-visible ring
+// is a class rule (review of e8ce68fd, finding 2).
+const SEL_CLASS = 'rz-bm-sel';
 
 /** One view (front or back). See the file header for the one-button-per-
  *  muscle pattern; `silent` names the muscles the other view already names.
@@ -163,7 +170,7 @@ function View({
     >
       {mus.INERT.map((slug) =>
         (view.p[slug] || []).map((d, i) => (
-          <path key={slug + i} className="rz-bm-sil" d={d} style={{ fill: BM_SILHOUETTE, ...HAIRLINE }} />
+          <path key={slug + i} className="rz-bm-sil" d={d} style={{ fill: BM_SILHOUETTE }} />
         )),
       )}
       {mus.MUSCLES.map((slug) =>
@@ -176,11 +183,11 @@ function View({
           return (
             <path
               key={slug + i}
-              className="rz-bm-m"
+              className={sel ? `rz-bm-m ${SEL_CLASS}` : 'rz-bm-m'}
               d={d}
               data-muscle={slug}
               data-level={level}
-              style={{ fill: bodyShade(level), ...(sel ? SELECTED_STROKE : HAIRLINE) }}
+              style={{ fill: bodyShade(level) }}
               onClick={onMuscle ? () => onMuscle(slug) : undefined}
               onKeyDown={button ? (event) => activate(event, slug) : undefined}
               role={button ? 'button' : undefined}
@@ -199,19 +206,28 @@ function View({
 }
 
 /** The map's CSS: what inline styles cannot say (the focus ring, the
- *  tappable cursor, the reduced-motion guard) plus upstream's own safety
- *  net — Safari before 16.2 has no color-mix(), so there the ramp falls
- *  back to flat token steps keyed off data-level (index.css's @supports
- *  block, in house tokens). */
+ *  tappable cursor, the reduced-motion guard, the strokes — an inline
+ *  stroke would outrank this sheet) plus upstream's own safety net:
+ *  Safari before 16.2 has no color-mix(), so there the ramp falls back to
+ *  flat token steps keyed off data-level (index.css's @supports block, in
+ *  house tokens). The untrained base lives HERE, not in an inline custom
+ *  property: a custom property parses anywhere, so an inline
+ *  --rz-bm-base would survive the cascade on old Safari and die at
+ *  computed-value time (black fills); the class rule below lets the
+ *  @supports override win (review of e8ce68fd, finding 1). */
 function BodyMapStyle({ tappable }: { tappable: boolean }) {
   return (
     <style>{`
-.rz-bm-m{transition:fill 160ms ease}
+.rz-bm{--rz-bm-base:${BM_BASE}}
+.rz-bm-m{transition:fill 160ms ease;stroke:var(--rz-surface);stroke-width:2.5;stroke-linejoin:round}
+.rz-bm-m.${SEL_CLASS}{stroke:var(--rz-text-soft);stroke-width:7}
+.rz-bm-sil{stroke:var(--rz-surface);stroke-width:2.5;stroke-linejoin:round}
 @media (prefers-reduced-motion: reduce){.rz-bm-m{transition:none}}
 ${tappable
   ? '.rz-bm-tappable .rz-bm-m{cursor:pointer}\n.rz-bm-tappable .rz-bm-m:focus-visible{outline:none;stroke:var(--rz-text-soft);stroke-width:7;filter:drop-shadow(0 0 2px var(--rz-surface))}\n'
   : ''}
 @supports not (color: color-mix(in srgb, red 50%, blue)){
+.rz-bm{--rz-bm-base:var(--rz-surface-2)}
 .rz-bm-m{fill:var(--rz-surface-2)}
 .rz-bm-m[data-level="1"]{fill:var(--rz-border)}
 .rz-bm-m[data-level="2"]{fill:var(--rz-text-muted)}
@@ -268,14 +284,13 @@ export function BodyMap({ load, hits, onMuscle, selected, body = 'male', testId 
   return (
     <div
       data-testid={testId}
-      className={onMuscle ? 'rz-bm-tappable' : undefined}
+      className={onMuscle ? 'rz-bm rz-bm-tappable' : 'rz-bm'}
       style={{
         display: 'flex',
         gap: 6,
         justifyContent: 'center',
         alignItems: 'flex-start',
-        '--rz-bm-base': BM_BASE,
-      } as CSSProperties}
+      }}
     >
       <BodyMapStyle tappable={!!onMuscle} />
       {g && levels && model ? (

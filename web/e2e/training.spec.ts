@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { localISO } from '../src/training/doc';
 
 /**
  * Emulated-walker evidence (slice A): the findings from the click-around
@@ -16,7 +17,9 @@ import { expect, test, type Page } from '@playwright/test';
  * 8. The add-transaction sheet explains the empty state inside itself.
  * 9. The session survives a reload.
  * 10. (slice B, S3f) The body map shades the logged week and a fresh
- *     document keeps the card's honest empty state.
+ *     document keeps the card's honest empty state. It runs FOURTH: with
+ *     workers:1 and one shared database, position is load-bearing — test 1
+ *     holds the fresh-DB pin. Insert before it only at your peril.
  */
 
 const OWNER = 'owner1';
@@ -48,14 +51,10 @@ async function logSet(page: Page, opts: { date: string; name: string }) {
   await expect(dialog).toBeHidden({ timeout: 20_000 });
 }
 
-/** Today as the app writes it (doc.ts's localISO, mirrored): the dashboard's
- *  week filter is the profile's week over local dates, so a pin that needs
- *  "this week" must log its set into the current week. */
-function todayLocalISO(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+/** Today as the app writes it: the dashboard's week filter is the
+ *  profile's week over local dates, so a pin that needs "this week" must
+ *  log its set into the current week. (doc.ts's own helper, imported —
+ *  not mirrored — so a change of date basis moves both at once.) */
 
 test('training: a fresh document tells the truth instead of crashing', async ({ page }) => {
   test.setTimeout(180_000);
@@ -123,7 +122,7 @@ test('training: the body map shades the week and speaks in one sentence', async 
   // state — no map, no week to shade). Here the document already holds
   // sets: log one more into this week and the map must wake up with them.
   await page.goto('/training/workouts');
-  await logSet(page, { date: todayLocalISO(), name: 'Body map session' });
+  await logSet(page, { date: localISO(), name: 'Body map session' });
 
   await page.goto('/training/summary');
   const map = page.getByTestId('training-body-map');
