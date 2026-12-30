@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"recuerdos/internal/health"
+	"recuerdos/internal/opengym"
 	"recuerdos/internal/training"
 )
 
@@ -26,6 +27,18 @@ type ToolProvider interface {
 type HealthToolProvider interface {
 	Tools(p health.Principal) []health.Tool
 	Execute(ctx context.Context, p health.Principal, name string, args json.RawMessage) (any, error)
+}
+
+// OpenGymToolProvider is the ADR 0026 S5a seam over the openGym tool
+// registry — the 13-read/6-write catalog over the engine's state
+// document; opengym.ToolRegistry satisfies it directly (same envelope,
+// same positive allowlist). The registry ships the whole catalog; the
+// write tools' exposure belongs to the orchestrator's
+// proposal-and-confirmation design (S5b), which selects them per
+// answer — the seam carries them from the day the router plans them.
+type OpenGymToolProvider interface {
+	Tools(p opengym.Principal) []opengym.Tool
+	Execute(ctx context.Context, p opengym.Principal, name string, args json.RawMessage) (any, error)
 }
 
 // withMeta wraps a tool payload with its completeness envelope — the

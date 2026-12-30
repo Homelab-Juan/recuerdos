@@ -264,8 +264,16 @@ func run() error {
 	if trainingSvc != nil {
 		trainingTools = &training.ToolRegistry{Service: trainingSvc}
 	}
+	// ADR 0026 S5a: the openGym tool surface over the engine document,
+	// always wired — the engine answers honestly "no state" for a profile
+	// that never synced. The write tools' exposure belongs to the
+	// orchestrator's proposal-and-confirmation design (S5b), not to this
+	// wiring; the registry carries the whole catalog from the day the
+	// router plans it.
+	docEngine := &opengym.DocEngine{DB: db}
 	aiSvc, err := ai.NewService(cfg.AI, trainingTools,
 		&health.ToolRegistry{Reads: healthReads},
+		&opengym.ToolRegistry{Engine: docEngine},
 		&ai.InsightStore{DB: db}, &ai.PlanStore{DB: db}, logger)
 	if err != nil {
 		return err
@@ -285,8 +293,8 @@ func run() error {
 	// mirror and the seed at S3's end (the pod document froze at the
 	// seed, rev 11), the scoped-token client and the webhook receiver
 	// now — the pod itself retires with the close-out. The opengym
-	// package keeps those seams as tested records.
-	docEngine := &opengym.DocEngine{DB: db}
+	// package keeps those seams as tested records. (docEngine is built
+	// above, with the AI tool surface that reads the same document.)
 	opengymHandler := &opengym.Handler{
 		Feed: &opengym.Feed{
 			Client:  opengym.NewEngineTokenAPI(docEngine),

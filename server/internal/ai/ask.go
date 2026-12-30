@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"recuerdos/internal/health"
+	"recuerdos/internal/opengym"
 	"recuerdos/internal/training"
 )
 
@@ -49,11 +50,12 @@ type AskInput struct {
 // ephemeral answers are not insights.
 type Service struct {
 	cfg      Config
-	homelab  *HomelabProvider   // nil when unconfigured
-	training ToolProvider       // nil when training is unavailable
-	health   HealthToolProvider // nil when health is unavailable (Slice 3)
-	plans    *PlanStore         // nil when no plan store is wired (Slice 4)
-	insights *InsightStore      // nil when no store is wired
+	homelab  *HomelabProvider    // nil when unconfigured
+	training ToolProvider        // nil when training is unavailable
+	health   HealthToolProvider  // nil when health is unavailable (Slice 3)
+	opengym  OpenGymToolProvider // nil when the engine document has no tool surface (ADR 0026 S5a)
+	plans    *PlanStore          // nil when no plan store is wired (Slice 4)
+	insights *InsightStore       // nil when no store is wired
 	logger   *slog.Logger
 	now      func() time.Time
 	// classOverride is the Slice-5 test seam proving the external
@@ -80,21 +82,24 @@ func (s *Service) providerClass() ProviderClass {
 // NewService builds the orchestrator. A configured BaseURL that fails
 // validation errors (fail-closed startup); an empty BaseURL yields the
 // deterministic-only service. trainingProvider, healthProvider,
-// insightStore and planStore may be nil (the affected capability then
-// answers honestly that it is unavailable).
-func NewService(cfg Config, trainingProvider ToolProvider, healthProvider HealthToolProvider, insightStore *InsightStore, planStore *PlanStore, logger *slog.Logger) (*Service, error) {
+// openGymProvider, insightStore and planStore may be nil (the affected
+// capability then answers honestly that it is unavailable).
+func NewService(cfg Config, trainingProvider ToolProvider, healthProvider HealthToolProvider, openGymProvider OpenGymToolProvider, insightStore *InsightStore, planStore *PlanStore, logger *slog.Logger) (*Service, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	// A typed-nil registry (e.g. a nil *training.ToolRegistry passed as
-	// a ToolProvider) is not a nil interface; normalise both domain
-	// providers so the honest "tools unavailable" paths work in every
+	// a ToolProvider) is not a nil interface; normalise every domain
+	// provider so the honest "tools unavailable" paths work in every
 	// wiring mode (Slice 2a review H1).
 	if v := reflect.ValueOf(trainingProvider); v.Kind() == reflect.Pointer && v.IsNil() {
 		trainingProvider = nil
 	}
 	if v := reflect.ValueOf(healthProvider); v.Kind() == reflect.Pointer && v.IsNil() {
 		healthProvider = nil
+	}
+	if v := reflect.ValueOf(openGymProvider); v.Kind() == reflect.Pointer && v.IsNil() {
+		openGymProvider = nil
 	}
 	var hp *HomelabProvider
 	if strings.TrimSpace(cfg.BaseURL) != "" {
@@ -109,6 +114,7 @@ func NewService(cfg Config, trainingProvider ToolProvider, healthProvider Health
 		homelab:  hp,
 		training: trainingProvider,
 		health:   healthProvider,
+		opengym:  openGymProvider,
 		plans:    planStore,
 		insights: insightStore,
 		logger:   logger,
@@ -195,6 +201,9 @@ func (s *Service) Ask(ctx context.Context, p training.Principal, in AskInput) (A
 			reason := "tool_error"
 			if errors.Is(err, errHealthUnavailable) {
 				reason = "health_tools_unavailable"
+			}
+			if errors.Is(err, errOpenGymUnavailable) {
+				reason = "opengym_tools_unavailable"
 			}
 			info := ProviderInfo{Class: string(ClassDeterministic), Degraded: true, Reason: reason}
 			s.audit(plan, info, "", 0, time.Since(start))
@@ -372,17 +381,27 @@ func (s *Service) baselineProviderInfo() ProviderInfo {
 // wired) distinctly from a tool failure.
 var errHealthUnavailable = errors.New("ai: health tools unavailable")
 
+// errOpenGymUnavailable labels the openGym-domain gap (no engine tool
+// surface wired) distinctly from a tool failure (ADR 0026 S5a).
+var errOpenGymUnavailable = errors.New("ai: opengym tools unavailable")
+
 // executeToolCall dispatches one router-selected tool call to its
-// domain registry. The principal derives from the session in both
-// domains; a model- or user-supplied identity never reaches a tool.
+// domain registry. The principal derives from the session in every
+// domain; a model- or user-supplied identity never reaches a tool.
 func (s *Service) executeToolCall(ctx context.Context, p training.Principal, call ToolCall) (any, error) {
 	ph := health.Principal{UserID: p.UserID, HouseholdID: p.HouseholdID}
+	pg := opengym.Principal{UserID: p.UserID, HouseholdID: p.HouseholdID}
 	switch call.Domain {
 	case "health":
 		if s.health == nil {
 			return nil, errHealthUnavailable
 		}
 		return s.health.Execute(ctx, ph, call.Name, call.Args)
+	case "opengym":
+		if s.opengym == nil {
+			return nil, errOpenGymUnavailable
+		}
+		return s.opengym.Execute(ctx, pg, call.Name, call.Args)
 	case "ai":
 		return s.compareTrainingHealthPeriods(ctx, p, ph, call.Args)
 	default:

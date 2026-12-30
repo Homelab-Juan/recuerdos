@@ -83,7 +83,7 @@ func newAIWorld(t *testing.T, provider ToolProvider, healthProvider HealthToolPr
 	}
 	store := &InsightStore{DB: db}
 	plans := &PlanStore{DB: db}
-	svc, err := NewService(cfg, provider, healthProvider, store, plans, nil)
+	svc, err := NewService(cfg, provider, healthProvider, nil, store, plans, nil)
 	if err != nil {
 		t.Fatalf("ai service: %v", err)
 	}
