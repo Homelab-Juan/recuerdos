@@ -964,6 +964,107 @@ for training-citing insights it also records `derivation_version` and
 the sync snapshot (covered range + snapshot time) so a derivation or
 re-import change invalidates numbers the insight quoted (ADR 0012 D8).
 
+### 5.4 Personal AI Harness records (Proposed — ADR 0027/0028/0029; no code authorized)
+
+Three **separate persistence planes** (ADR 0027 D2): authoritative domain
+records (§§4–5.3, unchanged); harness transcript/run records (below); and
+Personal Context memory (§5.5). Audit rows stay payload-free (§1.4) and are
+never collapsed into transcripts. No DDL, migration or API shape is
+authorized by these definitions; exact columns are implementation-stage
+under the ADRs.
+
+- **`AiConversation { id, household_id, owner_user_id, title?, created_at, updated_at, deleted_at? }`**
+  — owner-private, server-derived owner, no shared/household conversation in
+  v1. Conversation deletion purges messages/run-event payloads/tool-result
+  payloads/conversation-derived summaries; payload-free audit metadata
+  survives (DATA_GOVERNANCE §5).
+- **`AiMessage { id, conversation_id, owner_user_id (derived), role, content, source_refs[], created_at, redacted_at?, invalidation_placeholder? }`**
+  — transcript content is personal data; linked generated content records
+  its source refs and is excluded/redacted or replaced when a source is
+  deleted/superseded. User-authored message text is removed by
+  message/conversation deletion, not automatically by memory deletion.
+- **`AiRun { id, conversation_id, owner_user_id, provider, model_id, status, idempotency_key, started_at, ended_at, invalidation_reason? }`**
+  — status vocabulary proposed: `queued | running | completed | cancelled |
+  failed | invalidated`; active runs revalidate refs before every model call,
+  tool call and final commit and fail closed on deleted/superseded/
+  unauthorized refs (no silent mid-flight revision switch).
+- **`AiRunEvent { id, run_id, owner_user_id (derived), seq, event_type, payload?, created_at, retracted_at? }`**
+  — durable, ordered app SSE events for `Last-Event-ID` replay/dedup; `seq`
+  monotonic per run; tokens/tool/proposal/terminal/retracted events;
+  payloads are personal data and never audit rows. Retention is an open
+  decision (ADR 0028).
+- **`AiToolCall { id, run_id, owner_user_id, tool_name, namespace?, args?, status, result_refs[], result_excerpt?, error_class?, started_at, ended_at }`**
+  — tool results reference canonical records via `result_refs` plus a
+  bounded display excerpt; source deletion/supersession redacts the excerpt
+  before conversation reopen/SSE replay. Tool names include
+  `mcp__<server>__<tool>` for MCP; annotations/results are untrusted data.
+- **`AiContextSnapshot { id, run_id, owner_user_id, ordered_refs[] (type,id,hash/revision), created_at }`**
+  — **reference-only** refs + hashes, never memory/record text; short-lived;
+  cannot replay into a later run; refs that are deleted/superseded/
+  unauthorized fail closed.
+- **`AiProposal { id, owner_user_id, origin_run_id?, kind, proposed_payload, status, expected_revision?, idempotency_key, created_at, resolved_at? }`**
+  — reuses the existing `ai.ToolProposal`/`ai.ToolPlanSink` proposal seam
+  (ADR 0026 S5b); models never mutate directly; approval applies through
+  the normal authorized domain mutation path; statuses
+  `pending | approved | rejected | stale`; pending proposals from a
+  deleted/invalidated source become stale.
+- **Evidence KB records (M4, ADR 0029, Proposed):** `EvidenceSource`
+  (citation metadata, provenance, license/redistribution flag, evidence
+  level) and `EvidenceClaim` (structured claim summary + short attributed
+  quotation span + source ref + evidence level + currency/expiry/conflict
+  refs). **No full-text publisher research** is stored or redistributed;
+  quotation/redistribution limits are owner-approved; evidence access is
+  only through typed authorized tools (`evidence.search`/`evidence.get`).
+  Mechanical citation/provenance checks are distinct from semantic support.
+- **FTS5 index rows (M5)** are derived rows (context/conversation/document
+  search), scoped exactly as their source and purged/invalidated with it.
+  `modernc.org/sqlite/vec` is unimported; no embedding/vector records exist.
+
+### 5.5 Personal Context memory (Proposed — ADR 0028; M3; non-canonical)
+
+**Non-canonical rule:** Personal Context is **user-scoped context, not
+canonical domain data**. It never duplicates or overrides the finance,
+health or training ledgers/measurements (which remain authoritative); items
+reference them and sit beside them. No DDL is authorized.
+
+`PersonalContextItem` (immutable revisions grouped by `topic_key`, linked
+via `supersedes`/`superseded_by`):
+
+- **Kinds (closed set):** `profile | preference | fact | goal | rule |
+  constraint | habit`.
+  - *Constraint*: target, mode (`avoid | limit | require`), optional
+    quantity/unit, domain/entity scope, validity.
+  - *Habit*: behaviour, cadence/frequency + period, optional trigger/context,
+    validity.
+  - *All kinds*: statement, domain scope (`finance | health | training |
+    general` + optional entity/domain refs), validity (`valid_from`/
+    `valid_until`, `recorded_at`), revision fields.
+- **Origin/provenance:** `origin` (`user_declared | ai_inferred`) is
+  **immutable and server-stamped** — never model/caller supplied.
+  Provenance records source kind, author, recording time and originating
+  run/message/tool/evidence refs. `confidence` applies **only to inferred
+  items** (user-declared items are asserted, not scored); AI cannot raise
+  confidence — explicit user confirmation is the only path to asserted
+  status, creating a **new `user_declared` revision linked to the inferred
+  source** (origin flips via new revision, never mutation).
+- **Visibility/pending:** `visibility` (`private | shared`) is
+  **server-derived** from persisted ownership/access policy, never
+  caller-supplied; inferred items default to `private`. AI cannot change
+  visibility, and inferred items cannot supersede/override/alter a
+  user-declared item without explicit user review. Inferred items remain
+  **pending review**; approval/rejection is a user action audited
+  payload-free. Conflicts on one topic are **flagged, not silently
+  overwritten**.
+- **Lifecycle/retrieval:** active items are injected via a bounded
+  deterministic block and via typed `memory.search` with a **SQL prefilter
+  before ranking/limit** (principal/visibility/validity). Pending,
+  rejected, superseded, expired, conflicting and deleted items are excluded
+  from both. Secrets/credentials and full financial/health payloads are
+  rejected. Deletion (memory vs conversation vs edit/supersession), copied
+  data redaction, active-run invalidation and the exact Litestream backup
+  limitation follow ADR 0028 §3–§6 and DATA_GOVERNANCE §5. The retrieval
+  surface never accepts model-supplied principal/owner/household/visibility.
+
 ## 6. Invariants (testable; see TESTING_STRATEGY)
 
 - **I-1** *(Finance:)* Money is integer minor units + ISO currency; no
@@ -1020,6 +1121,59 @@ re-import change invalidates numbers the insight quoted (ADR 0012 D8).
   upstream `updated_at` (push source) — replay detection is payload
   hash + client UUID (H-3); reported (incl. client-calculated) fields
   are immutable in v1 (H-5).
+
+**Personal AI Harness invariants (I-11–I-14; ADR 0027–0029 Proposed — no code
+authorized):**
+
+- **I-11 Harness ownership & isolation:** every conversation, message, run,
+  run event, tool call/result, context snapshot, memory item, retrieval
+  result and app SSE stream is scoped to the owning principal in SQL (no
+  shared/household conversation/context; hidden≡missing). Transcripts and
+  payload-free audit rows are separate planes; audit/logs carry no payloads.
+  Deletion/supersession propagates immediately to retrieval/FTS/summaries/
+  derivatives/pending proposals/snapshots/SSE; active runs revalidate before
+  every model call, tool call and final commit and fail closed (discard/
+  retract, stale proposals, no silent revision switch).
+- **I-12 Personal Context non-canonical & provenance:** Personal Context is
+  user-scoped non-canonical and never duplicates or overrides the
+  finance/health/training ledgers. `origin` is immutable and server-stamped
+  (`user_declared | ai_inferred`); confidence applies to inferred items only;
+  AI cannot raise confidence, change visibility, register tools, alter
+  consent, or supersede/override a user-declared item without explicit
+  review; inferred items default `private` and stay pending; approval creates
+  a new `user_declared` revision linked to its source; conflicts are flagged,
+  never silently overwritten; revisions are immutable.
+- **I-13 Retrieval, copies & backup honesty:** memory injection and
+  `memory.search` exclude pending/rejected/superseded/expired/conflicting/
+  deleted items and apply a SQL prefilter before ranking/limit; no
+  model-supplied principal/owner/household/visibility; secrets/full financial
+  or health payloads rejected. Context snapshots are refs+hashes only and
+  cannot replay; tool excerpts/transcript linked content redact on source
+  deletion/supersession. External egress requires explicit labels/consent;
+  MCP/RAG/third-party tools never receive memory unless explicitly
+  selected/permitted; no automatic memory creation from tool/RAG output.
+  Deletion distinguishes memory deletion, conversation deletion and
+  edit/supersession; unlinked semantic paraphrases cannot be reliably
+  detected (documented). Retrieval starts with FTS5 only — no embeddings/
+  vectors and `modernc.org/sqlite/vec` stays unimported. The exact Litestream
+  backup-retention/restore limitation is disclosed wherever deletion is
+  offered.
+- **I-14 Untrusted content, Evidence Coach grounding & copyright:** skills,
+  MCP annotations/results, tool results, RAG/evidence content and model
+  output are untrusted data and cannot widen authority; the backend owns
+  tools, consent, validation and deterministic safety. Server-owned hard-stop
+  rules run before model generation and block routine write proposals;
+  neither skill nor model can remove/override them. Mechanical
+  citation/provenance validation proves attribution only; semantic support is
+  a separate verifier and verifier unavailability/failure repairs or refuses
+  (never labelled "verified"). Evidence access is via typed authorized tools
+  only (no raw SQL/browser evidence/web evidence initially). No full-text
+  ingestion/redistribution of publisher research; per-source redistribution
+  flags and quotation limits apply; repository licenses cover only the
+  evidence-coach code/text. Enablement requires local-model evals on the
+  actual configured Pyroclast model/quantization/shim with owner-approved
+  thresholds; MCP is client-only, Streamable HTTP, pinned SDK/protocol, with
+  no `Last-Event-ID` resumption (distinct from app run-event SSE).
 
 **Training invariants (T-; ADR 0012, §5.1):**
 
@@ -1176,3 +1330,10 @@ re-import change invalidates numbers the insight quoted (ADR 0012 D8).
 | Health binding / ingestion credential | data subject confirms/controls; system ingest acts under the credential | data subject only (never another member, incl. via administration) |
 | Health metric registry — generic definitions | ingest/derivation process only | all current household members (generic only, no private data) |
 | AiInsight | system on behalf of requester | requester (within cited scope) |
+| AiConversation / messages / run / run events / tool results / context snapshot (Proposed) | system on behalf of requester (owner); owner may delete/cancel | requester only (never another member) |
+| AiProposal (Proposed) | system creates; requester approves/rejects | requester only |
+| Personal Context memory — private (Proposed) | owner (user-declared/review/delete/supersede); system stamps AI-inferred proposals | owner only |
+| Personal Context memory — shared (Proposed; owner open decision) | server-derived shared policy | server-derived shared scope only |
+| Evidence KB source/claim metadata (Proposed, M4) | operator/curation process (allowlisted evidence tools only) | authorized evidence-tool callers (generic KB, no private data) |
+| Harness hard-stop/audit rows (Proposed) | system (payload-free) | no member route without per-principal authorization; operator audit only |
+| FTS5 derived rows (Proposed, M5) | derived system, purged with source | same scope as source only (never cross-principal) |

@@ -1,0 +1,181 @@
+# ADR 0027 — Personal AI Harness: embedded runtime, MCP, skills and milestones
+
+- **Status:** **Proposed (documentation only — no code authorized)**
+- **Extends:** ADR 0019 (AI foundation and provider classes), ADR 0020
+  (training/health tool surface), ADR 0021 (Speediance cloud history and
+  confirmed plan publishing), ADR 0023/0024 (external-egress programme and
+  offline working set), ADR 0026 (vendored openGym program, proposal seam
+  S5b)
+- **Related:** [AI_PERSONAL_TRAINER_ARCHITECTURE.md](../AI_PERSONAL_TRAINER_ARCHITECTURE.md),
+  [SPECIFICATION_REVIEW.md](../SPECIFICATION_REVIEW.md),
+  [AI_ARCHITECTURE.md](../../AI_ARCHITECTURE.md),
+  [API_CONTRACT.md](../../API_CONTRACT.md),
+  [INTEGRATIONS.md](../../INTEGRATIONS.md),
+  [TESTING_STRATEGY.md](../../TESTING_STRATEGY.md),
+  [SECURITY_AND_PRIVACY.md](../../SECURITY_AND_PRIVACY.md)
+- **Companion ADRs:**
+  [0028 — personal context and deletion semantics](0028-personal-context-and-deletion-semantics.md),
+  [0029 — evidence coach safety and evals](0029-evidence-coach-safety-and-evals.md)
+
+## Context
+
+The AI foundation (ADR 0019/0020), the cited-insight pipeline, the
+proposal/confirm coach flow (ADR 0023/0024) and the openGym vendor program
+(ADR 0026) produced a working but request-shaped assistant: one ask, one
+answer, one insight. The owner's direction (2026-12-30) is a **Personal AI
+Harness** — a conversational, multi-turn runtime with persistent memory, tool
+calls, MCP servers and skills. The specification review
+(`docs/SPECIFICATION_REVIEW.md`) and the harness sketch in
+`AI_PERSONAL_TRAINER_ARCHITECTURE.md` describe the target shape; this ADR
+fixes its boundaries, its milestone sequence and what is *not* yet
+authorized.
+
+What already exists and stays as-is:
+
+- `ProviderAdapter`, the `HomelabLLMProvider` seam, `DeterministicPlanner`,
+  the consent gate, `AiInsight` persistence and the served training/health
+  tools (slices 2a–5, ADR 0019/0020/0023/0024).
+- The openGym proposal seam: `ai.ToolProposal` / `ai.ToolPlanSink` from ADR
+  0026 S5b, which the harness reuses rather than re-inventing.
+- ADR 0021's Speediance boundary — cloud history in, confirmed plans out,
+  **no remote mutations** — is preserved unchanged.
+
+This ADR is documentation only: no runtime code, migrations or endpoints are
+authorized by it. Each future milestone is an independently testable code
+slice with its own acceptance bar.
+
+## Decisions
+
+### D1 — The harness runtime is embedded in the existing Go modular monolith
+
+The runtime lives in `server/internal/ai`, extending the existing provider
+and tool seams as implementation lands. It sits behind the existing
+session/CSRF/Origin authentication. There is **no new service, no broker, no
+plugin framework, no agent framework and no vector database**. The modular
+monolith invariant (AGENTS §2.2) holds: the harness is a capability of the
+API, not a peer of it.
+
+### D2 — Three separate persistence planes
+
+1. **Authoritative domain records** — households, training, health, plans,
+   the existing tables. Unchanged semantics.
+2. **Harness transcript records** — conversations, runs, tool calls,
+   streamed events. A distinct plane with its own lifecycle.
+3. **Personal Context memory** — the long-term memory layer specified in
+   ADR 0028 (deletion/supersession semantics live there).
+
+The transcript and audit planes never collapse into each other: audit rows
+carry no payloads (existing rule), transcripts carry the conversation, and
+context references carried into a run are **reference-only snapshots** per
+ADR 0028 — a reference to a domain record or memory item, never a copy that
+outlives its target.
+
+### D3 — Provider runtime: measure before deciding capacity
+
+The provider seam is extended in implementation (not re-designed). Before any
+capacity decision, **M0 must inspect the installed Pyroclast configuration and
+measure actual model/shim behavior**:
+
+- concurrency and parallelism of the shim; queueing behaviour;
+- 429/timeout/hang behaviour above configured concurrency;
+- streaming occupancy and whether cancellation frees capacity;
+- multi-round tool calls, malformed tool arguments, parallel tool calls and
+  schema limits;
+- structured output (`response_format: json_schema`) reliability.
+
+This **retracts the old assumption of a fixed 3-slot limit** recorded in the
+ADR 0019 probe note. Pyroclast's documented API has **no `/v1/embeddings`**;
+retrieval therefore starts with **FTS5** (verified against
+`modernc.org/sqlite` v1.64.0 in M0: FTS5 compiled in, no FTS3/4).
+
+**M1a capacity policy:** a single configurable per-process concurrency cap
+derived from M0 measurements, plus run cancellation. **No shared scheduler,
+fairness or queueing layer in M1a.** The existing coach scheduler stays
+untouched; coordination between harness runs and coach jobs is added only if
+M0 measurements show real contention.
+
+### D4 — MCP client, pinned and bounded
+
+- Dependency: exactly `github.com/modelcontextprotocol/go-sdk v1.9.1`.
+- The SDK requires a minimum of Go 1.26.0; `server/go.mod` declares
+  go 1.27 — do not drop the toolchain below 1.26.0.
+- Target protocol **`2026-07-28`**: stateless requests/version metadata,
+  `server/discover`, tools-only capability advertisement. Reject unsupported
+  protocol versions rather than guessing compatibility.
+- Transport: **Streamable HTTP only**. No stdio, no OAuth client flow, and
+  Recuerdos is **not exposed as an MCP server** in this scope. Operator
+  allowlist of servers; static server-side credentials.
+- Tool namespace: `mcp__<server>__<tool>`. Tool annotations and results are
+  **untrusted** data. Pagination and result TTLs are honored. No vector
+  search and no "extensions" now.
+
+**CRITICAL distinction — app SSE vs MCP streams.** The Recuerdos app chat/run
+SSE is a separate contract with durable, ordered events and reconnect via
+`Last-Event-ID` replay/dedup. MCP `2026-07-28` does **not** support
+`Last-Event-ID` stream resumption: MCP streams have no replayable history, so
+after a disconnect the client re-subscribes/re-lists. The app SSE resume
+assumptions are never reused for MCP connections.
+
+### D5 — Skills are instructions, not security
+
+Agentskills.io-format skill instructions are **not a security boundary**.
+No scripts initially; permission metadata inside a skill is advisory. The
+backend owns tools, consent, validation and safety. A skill cannot register
+tools, alter consent, bypass validation or override deterministic safety.
+Skill text, like MCP/tool/RAG content, is untrusted data against prompt
+injection (consistent with SECURITY_AND_PRIVACY rules).
+
+### D6 — Milestones (documentation sequence; each a future testable slice)
+
+| Milestone | Scope | Explicitly excluded |
+|---|---|---|
+| **M0** | Documentation + Pyroclast installed-config/measurement (D3) + FTS5 verification on `modernc.org/sqlite` v1.64.0, no embeddings probe. Results recorded **before** capacity decisions. | Any capacity/scheduler decision |
+| **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path, two existing read-only training/health tools, multi-round streaming tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay, cancellation, reference-only context snapshots, audit/transcript/run separation, one configurable per-process concurrency cap (below). | Shared scheduler/fairness/queue layer, memory/search, skills, MCP, write tools, chat UI, finance expansion, exercise similarity |
+| **M1b** | Mobile-first chat UI + streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/retracted/failed states; **no offline chat persistence claims**. | Offline chat |
+| **M1c** | Write proposals + approval flow reusing the existing proposal seam (`ai.ToolProposal`/`ai.ToolPlanSink`): idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. Models never mutate directly. | Direct model mutation |
+| **M2** | Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. NO remote Speediance mutations; ADR 0021 boundary unchanged. | Remote writes |
+| **M3** | Personal Context as specified in ADR 0028. | — |
+| **M4** | Skills + Evidence Coach per ADR 0029. | — |
+| **M5** | FTS5 conversation/document search (initial recall; not vectors). | Vector search |
+| **M6** | MCP client as pinned in D4. | MCP server exposure, stdio, OAuth |
+| **M7** | Delegation/background review. | — |
+
+**M1a acceptance bar:** independently testable end-to-end with a fake
+provider plus a live-Pyroclast smoke; exactly two existing read-only
+training/health tools wired through the provider seam; multi-round read-only
+tool use; app SSE resume produces no duplicate/lost events; cancellation
+propagates; deleted/superseded context refs fail closed; no write tools in
+the catalog; two-principal conversation/run isolation; no payloads in
+audit/logs. Exercise similarity is **not** part of M1a (it is M2), and no
+shared scheduler or fairness/queueing layer is built in M1a.
+
+**Vectors are NOT a milestone.** Embeddings require a separate measured need,
+an approved non-Pyroclast embedding provider and a governance decision;
+`modernc.org/sqlite/vec` stays unimported until then.
+
+## Acceptance/test bar
+
+Per milestone (details in TESTING_STRATEGY and SPECIFICATION_REVIEW):
+
+- Deletion/supersession semantics for context references per ADR 0028.
+- Evidence Coach evals per ADR 0029.
+- App SSE resume (`Last-Event-ID` replay/dedup) tested separately from MCP
+  re-subscribe behaviour (D4).
+- Two-principal authorization tests for every conversation/run path
+  (AGENTS §8).
+- No payloads in audit/logs/metrics.
+- The app remains fully functional with `AI_ENABLED` off (AI-disabled app).
+
+## Open decisions (owner)
+
+1. Approve ADRs 0027–0029.
+2. Pyroclast M0 results → concurrency policy and coach-coordination choice.
+3. MCP allowlist, credential storage, and future stdio/OAuth/server-exposure
+   questions.
+4. Which two existing read-only training/health tools seed M1a (if the
+   default pair is not preferred), and the read-only finance tool scope for
+   later expansion.
+5. Chat/COACH UI consolidation.
+6. Exercise constraint-tag curation (M2).
+7. Vector thresholds (if ever needed).
+8. Separate Speediance research stream.

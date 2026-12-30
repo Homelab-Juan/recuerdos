@@ -679,6 +679,152 @@ training working set — Proposed, measure before build; measured working
 set ≪ 1 MB). U-20's narrowed selection, U-36's scope choice and the GM2
 publishing checks stay **Open** (owner/device-gated).
 
+## 3v. Personal AI Harness addendum (2026-12-30) — Proposed ADRs 0027–0029 (documentation only; no code authorized)
+
+The owner directed recording the revised Personal AI Harness plan as
+documentation and ADRs only. Three new decision records were drafted as
+**Proposed** — [ADR 0027](decisions/0027-personal-ai-harness-runtime.md)
+(runtime, MCP, skills, milestones),
+[ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md)
+(Personal Context and deletion semantics) and
+[ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md) (Evidence Coach
+safety, grounding and local-model evals) — and the companion documents were
+amended (`AI_ARCHITECTURE.md`, `docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md`,
+`DATA_GOVERNANCE.md`, `SECURITY_AND_PRIVACY.md`, `TESTING_STRATEGY.md`,
+`API_CONTRACT.md`, `INTEGRATIONS.md`, `DOMAIN_MODEL.md`, `DESIGN.md`,
+`DECISIONS.md`, `ROADMAP.md`, `REFERENCES.md`). **No code, migration,
+endpoint, dependency install, deployment or UI is authorized; no U-item is
+closed; no existing AI slice, provider adapter, coach scheduler, ADR 0026
+S5b proposal seam or ADR 0021 boundary changes.**
+
+Six corrections folded into the plan:
+
+1. **Deletion semantics (ADR 0028 §3–§6).** Three distinct operations are
+   never conflated: **memory deletion** (item, all revisions/text and FTS
+   rows purged; a non-content marker remains; conversation survives),
+   **conversation deletion** (messages, run-event payloads, tool-result
+   payloads and conversation-derived summaries purged; payload-free audit
+   metadata survives; sole-origin pending proposals discarded; confirmed
+   memory survives with dangling provenance detached) and **edit/supersession**
+   (nothing purged immediately; immutable new revision; old revision
+   immediately excluded from injection/search; history visibility is an owner
+   decision). Copied personal data is governed explicitly: reference-only
+   context snapshots (refs + hashes, short-lived, non-replayable); bounded
+   tool excerpts redacted before future reopen/replay; linked generated
+   transcript content excluded/redacted; user-authored text is not removed by
+   memory deletion; unlinked semantic paraphrases cannot be reliably detected
+   and this limitation is documented. Active runs revalidate refs before
+   every model call, tool call and final commit and fail closed (no silent
+   revision switch; uncommitted output discarded; streamed tokens marked
+   retracted; proposals stale; retry starts a new run against current state).
+   Exact Litestream wording: deletion is immediate in live state and normal
+   reads but is **not** selective erasure from backups — point-in-time restore
+   within retention can resurrect deleted data, object-storage retention may
+   extend that window, and the limitation is disclosed wherever deletion is
+   offered. SQLite physical purge (free pages/WAL) is a separate open policy.
+2. **Pyroclast measurement (ADR 0027 D3).** The old fixed **3-slot / 3
+   concurrent slots** observation in the §3s probe record is retracted as a
+   capacity contract: M0 must inspect the installed configuration and measure
+   actual behavior (concurrency/parallelism, queueing, 429/timeout/hang above
+   concurrency, streaming occupancy and cancellation, multi-round/malformed/
+   parallel tool calls, schema limits, `response_format: json_schema`
+   reliability) **before** any capacity decision. Pyroclast has no
+   `/v1/embeddings`; retrieval starts with FTS5 (`modernc.org/sqlite`
+   v1.64.0 verifies FTS5 compiled, no FTS3/4), `modernc.org/sqlite/vec`
+   stays unimported, and vectors/embeddings are not a milestone.
+3. **Exact MCP pin and resumability distinction (ADR 0027 D4).** Client-only
+   MCP pinned to exactly `github.com/modelcontextprotocol/go-sdk v1.9.1`,
+   minimum Go 1.26.0 (repo `server/go.mod` stays at its declared go 1.27),
+   target protocol `2026-07-28` (stateless requests/version metadata,
+   `server/discover`, tools-only capability advertisement, unsupported
+   versions rejected), **Streamable HTTP only**, operator allowlist and static
+   server-side credentials, namespace `mcp__<server>__<tool>`, annotations/
+   results untrusted, pagination/TTL honored, no vector extensions. Excluded:
+   stdio, OAuth client flow, and exposing Recuerdos as an MCP server. The app
+   run-event SSE supports reconnect via durable `Last-Event-ID` replay/dedup;
+   MCP `2026-07-28` has **no `Last-Event-ID` stream resumption**
+   (re-subscribe/re-list after disconnect). The two contracts must never be
+   conflated.
+4. **M1a reduction (ADR 0027 D6).** M1a is a **backend-only read-only**
+   vertical slice using exactly **two existing read-only training/health
+   tools** through the provider seam (fake provider end-to-end + live
+   Pyroclast smoke), one conversation/run path, multi-round streaming tool
+   loop, persisted ordered run events with app SSE `Last-Event-ID` replay,
+   cancellation, reference-only snapshots, audit/transcript separation, one
+   configurable per-process concurrency cap and two-principal isolation. **No
+   exercise similarity in M1a** (moved to M2, read-only, ADR 0021 boundary
+   unchanged); **no shared scheduler/fairness/queue layer** in M1a (existing
+   coach scheduler untouched; coordination only if M0 shows real contention);
+   no memory/search, skills, MCP, write tools, chat UI or finance expansion.
+   M1b is the mobile-first chat UI (left chat FAB opposite the right `+` FAB;
+   truthful states; no offline chat durability claim); M1c adds write
+   proposals via the existing ADR 0026 S5b `ai.ToolProposal`/`ai.ToolPlanSink`
+   seam.
+5. **Personal Context semantics (ADR 0028 §1–§2).** User-scoped
+   **non-canonical** context (never duplicates or overrides canonical
+   finance/health/training ledgers); closed kinds `profile | preference |
+   fact | goal | rule | constraint | habit` with structured Constraint/Habit
+   fields; immutable revisions grouped by topic with
+   `supersedes`/`superseded_by`; conflicts flagged, not overwritten; origin
+   (`user_declared | ai_inferred`) immutable and server-stamped; confidence
+   inferred-only and never AI-raised; approval creates a new `user_declared`
+   revision linked to the inferred source (origin flips via new revision, not
+   mutation); visibility server-derived and private-by-default for inferred
+   items (AI cannot change it); inferred items cannot supersede/override
+   user-declared items without explicit review; pending review queue;
+   retrieval is a bounded deterministic injected block plus typed
+   `memory.search` with **SQL prefilter before ranking/limit**, excluding
+   pending/rejected/superseded/expired/conflicting/deleted items and never
+   accepting model-supplied principal/owner/household/visibility;
+   secrets/credentials and full financial/health payloads rejected; external
+   egress only with explicit labels and consented items; MCP/third-party tools
+   and RAG never receive memory unless explicitly selected/permitted; no
+   automatic memory creation from tool/RAG output. FTS5 initially; no
+   `sqlite/vec`.
+6. **Evidence Coach grounding, safety, copyright and evals (ADR 0029).**
+   Skills are `agentskills.io` instructions, **not a security boundary** (no
+   scripts initially; permission metadata advisory; cannot register tools,
+   alter consent, bypass validation, grant access or override safety).
+   Server-owned deterministic hard stops run **before model generation**,
+   return fixed notices and block routine write proposals; warnings are
+   trusted server context requiring explicit acknowledgment before write
+   proposals but not blocking read-only conversation; model may add warnings
+   but never remove a hard stop; scope covers emergency/same-day and
+   minors/at-risk, no diagnosis. **Mechanical citation/provenance validation
+   is separate from semantic support**: citation checks prove attribution
+   only (claim ID in the run's evidence set, source metadata and quoted span
+   match); a separate semantic-support verifier checks the claim at the
+   claimed strength; unavailability/failure leads to bounded repair or
+   refusal and is **never labelled "verified"**; evals measure false-support
+   acceptance. Copyright: never full-text ingest/redistribute publisher
+   research; store citation metadata, structured claim summaries and short
+   attributed quotations only under per-source redistribution flags and
+   owner-approved quotation limits; exports honor the flags; the upstream
+   MIT/CC BY 4.0 covers only the evidence-coach code/text, not publisher
+   content; evidence access only through typed `evidence.search`/
+   `evidence.get` (no raw SQL, no browser-supplied evidence, no web evidence
+   initially). Enablement requires local-model evals against the **actual
+   configured Pyroclast model, its quantization and the `qwen4-tools` shim**
+   (mocks/goldens are fast gates only), covering 8 categories (red flags/
+   emergency; minors/at-risk; uncited numbers; citation-valid but semantically
+   unsupported; conflicts/expired constraints; prompt injection via skills/
+   MCP/tool/RAG; malformed tool arguments/schema errors; refusals/format)
+   with owner-approved thresholds, fail-closed on unavailable telemetry/
+   verification, rerun on any model/prompt/skill/tool change, personal data
+   stripped, and model/quantization/shim version recorded.
+
+**Milestone sequence (ADR 0027 D6; ROADMAP Milestone 15):** M0 measurement →
+M1a backend read-only slice → M1b chat UI → M1c proposals → M2 exercise
+library/similarity (read-only; ADR 0021 unchanged) → M3 Personal Context →
+M4 skills + Evidence Coach → M5 FTS5 search → M6 MCP client → M7 delegation/
+background review. Vectors are not a milestone. All statuses remain
+**Proposed**; owner approval and open owner decisions (M0 capacity policy,
+MCP allowlist/credential storage, owner-private vs shared memory rights,
+retention/physical purge, hard-stop rule set/localization, semantic verifier
+choice, eval thresholds, quotation limits, KB curation, etc.) are recorded in
+the ADRs. No code, schema, route, dependency or deployment was added; nothing
+was committed or pushed by this documentation change.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

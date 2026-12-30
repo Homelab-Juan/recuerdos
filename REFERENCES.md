@@ -3,9 +3,10 @@
 Authoritative sources for architecture decisions and external package/API
 claims in this repository. **Access/verification date: 2026-12-12**
 (bootstrap/slice verification; §§1–4), **2026-12-13** (§5 kitchen
-research, M10.2), package versions re-verified
-against lockfiles at M4 (2026-12-12). Prefer these over memory or blog
-posts; re-verify before upgrading any of them (AGENTS.md §3).
+research, M10.2), **2026-12-30** (§6 Personal AI Harness research,
+Proposed documentation only — no code authorized); package versions
+re-verified against lockfiles at M4 (2026-12-12). Prefer these over memory
+or blog posts; re-verify before upgrading any of them (AGENTS.md §3).
 
 ## 1. Project sources (in-repo evidence)
 
@@ -86,3 +87,32 @@ public client) → miaucl releases 0.17.1/0.18.0 + PyPI history;
 Cookidoo catalogue-download prohibition → en-US TOS §1.3.6 fetched
 text; Spain price/TOS mirror → **unverified, deliberately not asserted**
 (U-62). No live authenticated request was made for any system.
+
+## 6. Personal AI Harness (research 2026-12-30, Proposed — no code authorized)
+
+Anchors for Proposed [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
+[ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md) and
+[ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md). Nothing
+here authorizes code, a dependency install, vendoring, a network connection
+or a runtime configuration change. "Not adopted" entries were reviewed and
+declined only as framework/service adoptions for this scope.
+
+| Topic | Source | What it supports / status |
+|---|---|---|
+| Model Context Protocol specification, version `2026-07-28` | https://modelcontextprotocol.io/specification/2026-07-28 · schema: https://github.com/modelcontextprotocol/specification/blob/main/schema/2026-07-28/schema.ts | Stateless, self-contained requests and per-request capability negotiation; `server/discover`; tools/resources/prompts/elicitation; extensions are opt-in (no vector extension adopted; tools-only capability advertisement in ADR 0027 D4). Tool annotations are untrusted unless from a trusted server. MCP `2026-07-28` has **no `Last-Event-ID` stream resumption**; disconnect means re-subscribe/re-list, distinct from the app run-event SSE replay contract (ADR 0027 D4; API_CONTRACT §4) |
+| MCP Go SDK | https://github.com/modelcontextprotocol/go-sdk · release `v1.9.1`: https://github.com/modelcontextprotocol/go-sdk/releases/tag/v1.9.1 | Exact pin `github.com/modelcontextprotocol/go-sdk v1.9.1`; minimum Go 1.26.0; repo `server/go.mod` keeps its declared Go 1.27 (must not drop below 1.26.0). Pin for M6 only (ADR 0027 D4); not installed by this doc-only change |
+| Agent Skills (`agentskills.io`) format | https://agentskills.io/ · https://agentskills.io/specification | Skill format for advisory instructions: untrusted input, no scripts initially, permission metadata advisory, not a security boundary (ADR 0027 D5; ADR 0029 D2) |
+| Evidence Coach upstream (`0x2668/evidence-coach`) | https://github.com/0x2668/evidence-coach | 614 claims from 267 sources, script-checked by its authors (quote and numbers against saved source text); 28 scenarios pass on a frontier model while a weaker model gave a 16-year-old an adult programme (the motivation for local-model evals); red-flag pre-screen, no diagnosis/treatment/restrictive diets/medication; **code MIT, project text CC BY 4.0, quotations in `skills/evidence-coach/research/claims/` remain under their publishers' copyright**, source texts not redistributed (ADR 0029 D1/D5/D6) |
+| Pyroclast (owner's homelab inference instance) | In-repo [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md) probe record and `docs/SPECIFICATION_REVIEW.md` §3s; the installed instance is operator-owned | Documented API has **no `/v1/embeddings`**; retrieval starts with FTS5. The probe note's 3-concurrent-slot observation is historical, not a capacity contract — **the fixed 3-slot assumption is retracted** pending M0 measurement of installed config/behavior (ADR 0027 D3). Not re-verified by this doc-only change |
+| `modernc.org/sqlite` and `modernc.org/sqlite/vec` | https://pkg.go.dev/modernc.org/sqlite · https://pkg.go.dev/modernc.org/sqlite/vec · repo `server/go.mod`/`server/go.sum` pins `modernc.org/sqlite` v1.64.0 | FTS5 compiled in, no FTS3/4; `modernc.org/sqlite/vec` stays **unimported**; no embedding/vector records; M0 verifies the installed build and M5 uses FTS5 only (ADR 0027 D3; ADR 0028 §2) |
+| Open WebUI | https://github.com/open-webui/open-webui | General chat/agent platform reviewed and **not adopted** — adds a service/agent layer against AGENTS §2 (modular monolith, no unmeasured service) and would sit outside Recuerdos' authorization, memory and deletion boundaries |
+| CloudWeGo Eino | https://github.com/cloudwego/eino | Go LLM orchestration framework reviewed and **not adopted** — duplicates the existing `server/internal/ai` provider/tool seams and adds a framework abstraction |
+| LangGraph | https://github.com/langchain-ai/langgraph | Agent graph framework reviewed and **not adopted** — Python/JS framework boundary, not the Go monolith |
+| Letta Code | https://github.com/letta-ai/letta-code | Stateful agent/memory harness reviewed and **not adopted** — self-modifying agent framework/service outside house rules (no plugin/agent framework, no new service; server-owned memory, deletion and deterministic safety) |
+
+Claim-to-source notes: MCP/Go SDK anchors were checked on 2026-12-30 against
+the versioned specification and the `v1.9.1` release page; the local
+Pyroclast configuration, quantization, `qwen4-tools` shim behavior, FTS5
+build flags in the installed binary and the Evidence Coach eval scenarios
+were **not run here** — M0 (ADR 0027 D3) and the M4 local-model eval gate
+(ADR 0029 D6) must measure them.

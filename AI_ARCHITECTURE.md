@@ -24,13 +24,29 @@
   selection, GM2 publishing checks, U-36 scope, Speediance reconnect).
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
+  **Personal AI Harness plan (2026-12-30, documentation only):**
+  [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md) (embedded
+  runtime, MCP, skills, milestones),
+  [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md)
+  (Personal Context, deletion and Litestream limits) and
+  [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
+  (Evidence Coach safety, grounding and local-model evaluations) are
+  **Proposed**. They authorize no code, migration, endpoint or UI; the
+  implemented slices above are unchanged.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
   instance: the owner's `pyroclast` server) proceeds without an external
   provider choice; [ADR 0020](docs/decisions/0020-cross-domain-training-health-side-by-side-analysis.md)
   (**Accepted 2026-12-29** — U-54 resolved; Slice 3 implements the
-  side-by-side bundle).
+  side-by-side bundle);
+  [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md)
+  (Personal AI Harness embedded runtime, MCP, skills and milestones),
+  [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md)
+  (Personal Context, memory persistence and deletion semantics) and
+  [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
+  (Evidence Coach grounding, safety and local-model evaluations) —
+  **Proposed (documentation only, 2026-12-30; no code authorized)**.
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;
   U-54 is resolved by ADR 0020's acceptance.
@@ -57,6 +73,11 @@
 5. **Provenance or it didn't happen.** Answers that cite financial/health
    facts carry structured references to the records/tools that produced
    them (DOMAIN_MODEL §5.3); uncited quantitative claims are a defect.
+6. **Untrusted content carries no authority.** Skill instructions, MCP
+   tool definitions/annotations/results, retrieved documents, Personal
+   Context memory and model output are data. None may register tools,
+   change consent or visibility, bypass validation, or override a
+   deterministic safety rule (ADRs 0027–0029).
 
 ## 2. Provider classes and deterministic baseline (one adapter contract, three inference deployments)
 
@@ -75,6 +96,12 @@ principal + consent record, and egress is auditable. (Browser inference
 is the exception by definition — there the *model*, not data egress, is
 local; credentials still never ship to the client.)
 
+The 2026-12-28 live-probe note's "3 concurrent slots" is a **historical
+observation, not a guaranteed provider limit** (ADR 0027 D3). M0 must inspect
+the installed Pyroclast configuration and measure actual concurrency,
+queueing, failure behaviour, streaming occupancy, cancellation and
+multi-round tool calls before any capacity policy is chosen.
+
 ## 3. Provider adapters and capability negotiation
 
 Adapter capabilities (negotiated per provider/config, cached server-side):
@@ -90,6 +117,11 @@ server and injected as context instead of model-invoked tools; no
 structured output ⇒ server-side schema validation + repair/retry policy,
 and free-text fallbacks are labelled unvalidated. Capability absence is
 surfaced in UI, never papered over by sending raw data instead.
+
+Pyroclast's documented API has **no `/v1/embeddings` endpoint**; retrieval
+starts with SQLite **FTS5** (ADR 0027 D3/ADR 0028 §2). Embeddings, vector
+search and `modernc.org/sqlite/vec` remain unapproved and unimported until
+a separate measured need and governance decision.
 
 ## 4. Consent and data disclosure
 
@@ -111,10 +143,15 @@ surfaced in UI, never papered over by sending raw data instead.
 - Local-browser and local-homelab providers need no egress consent but
   still require the scope rules of §5 (a local model can still leak
   across principals if context assembly is sloppy — it must not be).
+- Personal Context memory is a distinct consented data scope (ADR 0028):
+  external egress carries only explicitly labelled, consented items;
+  MCP/third-party tools and RAG never receive memory unless explicitly
+  selected/permitted. The backend derives visibility and scope; neither a
+  model nor skill may change them.
 
 ## 5. Context assembly and deterministic tools
 
-The model receives two kinds of input, both built server-side:
+The model receives three kinds of input, all built server-side:
 
 1. **Deterministic tool results** — typed, authorized functions, e.g.
    (proposed names): `getAccountBalances(scope)`,
@@ -213,10 +250,53 @@ The model receives two kinds of input, both built server-side:
    turns within the same consented scope, and tool results. Context is
    assembled fresh per request from the principal's current rights
    (membership revoked mid-conversation ⇒ next request re-scopes).
+3. **Personal Context** — user-scoped, non-canonical memory (profile,
+   preference, fact, goal, rule, explicit constraint/habit; ADR 0028). It
+   is delivered through a bounded deterministic block of active, valid
+   items plus the typed `memory.search` tool, which applies authorization
+   and a SQL prefilter before ranking or limiting. The block and tool
+   exclude pending, rejected, superseded, expired, conflicting and deleted
+   items. Origin (`user_declared | ai_inferred`), provenance, confidence
+   (inferred only), visibility and validity are server-stamped; no
+   principal, owner, household or visibility is accepted from the model.
+   Personal Context never duplicates or overrides finance/health/training
+   ledgers, and AI-proposed items stay pending user review.
 
 Tools are read-only in v1. Any future write-capable tool (e.g. "draft a
 transaction") must produce a **proposal** the user confirms through the
 normal offline-mutation path — models never mutate directly.
+
+### 5.1 Personal AI Harness runtime, MCP and skills (Proposed — ADRs 0027–0029)
+
+- **Embedded runtime.** The harness lives in `server/internal/ai` behind
+  the existing session/CSRF/Origin seam. No new service, broker, agent
+  framework or vector database. It keeps three separate persistence
+  planes: authoritative domain records; conversation/run/tool transcript
+  records; Personal Context memory. Context snapshots are reference-only
+  (ADR 0028 §4) and audit rows stay payload-free.
+- **MCP client (M6, Proposed).** Pin exactly
+  `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0;
+  `server/go.mod` stays at its higher declared version). Protocol target
+  `2026-07-28`: stateless requests, `server/discover`, tools-only
+  capability advertisement, unsupported versions rejected. Streamable
+  HTTP only; operator allowlist; static server-side credentials; no
+  stdio, no OAuth client flow, and Recuerdos is not exposed as an MCP
+  server in this scope. Tool namespace `mcp__<server>__<tool>`;
+  annotations and results are untrusted data.
+- **SSE resumption is distinct from MCP.** App chat/run SSE is a separate
+  contract with durable, ordered events and reconnect via
+  `Last-Event-ID` replay/dedup. MCP `2026-07-28` does **not** support
+  `Last-Event-ID` stream resumption; after disconnect the MCP client
+  re-subscribes/re-lists. Never reuse app SSE resume assumptions for MCP.
+- **Skills.** `agentskills.io`-format skills are untrusted instructions,
+  not a security boundary; no scripts initially; permission metadata is
+  advisory only. The backend owns tools, consent, validation and safety.
+- **Retrieval and capacity.** FTS5 is the initial retrieval index;
+  embeddings and vectors require a separate approved decision. M0
+  measures the installed Pyroclast model/shim before any capacity policy;
+  M1a uses one configurable per-process cap and cancellation, with no
+  shared scheduler and no change to the existing coach scheduler (ADR 0027
+  D3).
 
 ## 6. Structured responses, provenance, errors
 
@@ -235,6 +315,12 @@ normal offline-mutation path — models never mutate directly.
   deferred with Kitchen itself, M10.2.1 — not active AI scope.)
   Ephemeral chat answers show citations inline where the
   provider/UI supports it.
+- **Citation validation is not semantic support (ADR 0029).** Mechanical
+  checks prove only that a cited claim ID/source metadata/quote span exists
+  and matches stored provenance. Whether the cited evidence actually
+  supports the statement at the claimed strength requires a separate
+  semantic-support verifier; if that verifier is unavailable or fails, the
+  response is repaired or refused and is **never** labelled "verified".
 - **Model limitations are stated in-product:** hallucination risk,
   staleness (context is a snapshot), and "not financial/medical advice"
   labelling, especially for health. Errors (provider down, timeout,
@@ -266,9 +352,24 @@ date alignment only — never a merged metric or merged/pooled context
 (U-54, discovery §8.1).
 **Explicitly out of scope for the initial AI implementation:** fine-tuning,
 embeddings, vector databases, RAG over raw documents, and any model
-infrastructure beyond calling a provider adapter. Attachments/vision and
-bank-statement parsing are future features requiring their own consent
-and accuracy gates.
+infrastructure beyond calling a provider adapter. **FTS5 is the approved
+initial retrieval index** (ADR 0027/0028); embeddings, vector search and
+`modernc.org/sqlite/vec` remain unapproved and unimported until a separate
+measured need, an approved embedding provider and a governance decision.
+Attachments/vision and bank-statement parsing are future features requiring
+their own consent and accuracy gates.
+
+**Harness sequence (Proposed, documentation only — ADR 0027):** M0 Pyroclast
+configuration/measurement + FTS5 verification; M1a reduced backend-only
+read-only slice (one conversation/run path, two existing read-only
+training/health tools, streaming tool loop, durable app SSE replay,
+cancellation, reference-only snapshots, one configurable per-process cap; no
+scheduler, memory/search, skills, MCP, write tools, chat UI or exercise
+similarity); M1b mobile-first chat/streaming UI; M1c write proposals and
+approval reusing the existing proposal seam; M2 exercise library/similarity;
+M3 Personal Context; M4 skills + Evidence Coach; M5 FTS5 search; M6 MCP
+client; M7 delegation/background review. Each future milestone is an
+independently testable slice; this document authorizes none of them.
 
 ## 8. Security invariants specific to AI (release blockers)
 
@@ -282,3 +383,29 @@ and accuracy gates.
    mutation.
 4. Prompts/contexts containing private data are never logged
    (SECURITY §8); provider-side retention is disclosed at consent time.
+5. Conversations, runs, run-event streams, Personal Context items, memory
+   retrieval and `memory.search` are authorized per principal in SQL;
+   two-principal tests are release blockers for every harness path
+   (SECURITY §10).
+6. Personal Context is non-canonical. Origin is immutable and server-set;
+   AI cannot change visibility, raise confidence, or supersede/override a
+   user-declared item without explicit user review; AI proposals remain
+   pending until confirmed.
+7. Deletion and supersession propagate immediately to retrieval, pending
+   proposals, summaries, FTS rows, context snapshots and SSE replay.
+   Active runs revalidate refs before every model call, tool call and final
+   commit and fail closed on a deleted/superseded/unauthorized ref; no
+   silent mid-flight revision switch. UI/docs state the Litestream backup
+   limitation honestly (ADR 0028 §6).
+8. Skill, MCP, retrieved-document, tool and model content is untrusted data
+   and cannot register tools, alter consent/visibility, bypass validation or
+   override deterministic server-owned safety. Evidence Coach hard stops run
+   server-side before model generation; skills are advisory only (ADR 0029).
+9. Evidence Coach grounding separates mechanical citation/provenance checks
+   from semantic support; a citation match alone is never "verified".
+   Local-model evaluations run on the actual configured Pyroclast model,
+   quantization and shim and must pass owner-approved thresholds before
+   enablement (ADR 0029).
+10. MCP protocol resumption and app SSE resumption are separate contracts:
+    app SSE supports durable ordered `Last-Event-ID` replay; MCP
+    `2026-07-28` has no `Last-Event-ID` stream resumption (ADR 0027 D4).

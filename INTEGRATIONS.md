@@ -626,3 +626,97 @@ CI's `sha256sum --check` gate catches drift in-image.
 Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
+
+## 14. Personal AI Harness integrations (Proposed — ADRs 0027–0029; no code authorized)
+
+Documentation only: this section records integration boundaries for the
+Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
+[ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md),
+[ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)) and
+authorizes no code, dependency install or external connection. All §1
+boundary rules still apply; integrations stay independent and degradable,
+with no shared store, no new service and no plugin/agent framework.
+
+### 14.1 MCP client (M6, Proposed)
+
+- **Dependency pin:** exactly `github.com/modelcontextprotocol/go-sdk
+  v1.9.1`. Minimum Go **1.26.0**; `server/go.mod` declares **go 1.27** and
+  must not be dropped below 1.26.0.
+- **Protocol:** target **`2026-07-28`** — stateless requests/version
+  metadata, `server/discover`, tools-only capability advertisement; reject
+  unsupported protocol versions rather than guessing compatibility.
+- **Transport/boundary:** **Streamable HTTP only**. Operator allowlist of
+  servers; static server-side credentials (never shipped to the browser,
+  never logged/returned). No stdio, no OAuth client flow, and Recuerdos is
+  **not exposed as an MCP server** in this scope.
+- **Tools:** namespace `mcp__<server>__<tool>`; annotations/results are
+  **untrusted data**; pagination and result TTLs honored; no vector search
+  or extensions. Every tool call passes the backend's typed registry,
+  authorization and consent gates exactly like a native tool.
+- **Resumption distinction (critical):** the Recuerdos app chat/run SSE is a
+  separate contract with durable, ordered events and reconnect via
+  `Last-Event-ID` replay/dedup. MCP `2026-07-28` does **not** support
+  `Last-Event-ID` stream resumption — MCP streams have no replayable history;
+  after a disconnect the MCP client re-subscribes/re-lists. Never reuse app
+  SSE reconnect assumptions for MCP.
+- **Admin/config:** proposed allowlist/config route(s) in
+  [API_CONTRACT.md](API_CONTRACT.md) §3.7 are operator-owned and not
+  registered today; any future admin surface must keep credentials
+  write-only and never open a generic proxy/backdoor.
+
+### 14.2 Skills (M4, Proposed)
+
+`agentskills.io`-format skills are **untrusted instructions, not a security
+boundary**: no scripts initially; permission metadata inside a skill is
+advisory only; a skill cannot register tools, alter consent, bypass
+validation, grant memory/tool access or override deterministic safety. The
+backend owns tools, authorization, consent, schema validation and safety.
+Skill text is untrusted against prompt injection like MCP/tool/RAG content.
+Skills must not bypass the existing integration seams (GMVoice/Speediance/
+openGym/health providers) — any external connection remains an explicit
+allowlisted integration with its own consent and credentials.
+
+### 14.3 Evidence Coach (M4, Proposed; ADR 0029)
+
+- **Upstream and licenses:** `0x2668/evidence-coach` — repository code MIT,
+  repository text CC BY 4.0; quotations in its claims directory remain under
+  their **publishers' copyright**, and source texts are not redistributed.
+  The repository licenses cover the evidence-coach code/text only, **not**
+  third-party research/publisher content.
+- **Vendoring boundary (if/when adapted — not now):** attribution plus
+  LICENSE/NOTICE at the vendored path (ADR 0026 vendored-lib pattern). Its
+  claims become **typed evidence KB rows and server-side typed evidence
+  tools** (`evidence.search`/`evidence.get`), not markdown the model reads;
+  athlete personal memory becomes **Personal Context** (ADR 0028), not files
+  in a skill directory. No new service, agent framework or vector database.
+- **Copyright:** never full-text ingest or redistribute publisher research;
+  the KB stores citation metadata, structured claim summaries and short
+  attributed quotations only, governed by **per-source redistribution flags**
+  and owner-approved quotation/redistribution limits. Exports honor the same
+  flags. No web evidence initially; any future web evidence needs its own
+  decision/consent review.
+- **Tools and safety:** evidence access only through typed authorized tools —
+  no raw SQL, no browser-supplied evidence. Server-owned deterministic
+  hard-stop pre-screen runs before model generation; skills/model cannot
+  override it; warnings require explicit acknowledgment before write
+  proposals. Mechanical citation/provenance validation is separate from
+  semantic support; verifier unavailable/failure repairs or refuses and is
+  never labelled "verified". Enablement requires local-model evals on the
+  actual configured Pyroclast model/quantization/shim with owner-approved
+  thresholds (ADR 0029; TESTING_STRATEGY §2.2).
+- Upstream's activity-file and Strava/Calendar connections, if ever landed,
+  sit behind these integration seams and the MCP allowlist — never inside a
+  skill.
+
+### 14.4 Exercise library/similarity (M2, Proposed) — ADR 0021 unchanged
+
+The exercise library/similarity slice (M2) is **read-only**: read-only
+Speediance library capture through the existing provider boundary, mappings,
+curated constraint tags and a deterministic similarity tool. It is **not**
+part of M1a. No remote Speediance mutations, no new publishing path and no AI
+publish tool are added; **ADR 0021's boundary is unchanged** (read-only
+cloud history sync, separate exact-preview + explicit-confirm create-only
+plan publishing, no remote update/delete/machine control), and the ADR 0026
+S5b `ai.ToolProposal`/`ai.ToolPlanSink` proposal seam is reused for any
+future write proposal. All exercise/library tools remain owner-scoped and
+never expose another member's history or use household aggregates.

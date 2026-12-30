@@ -116,6 +116,20 @@ and of exports. Records without provenance do not exist in v1.
 - **Audit/security logs:** retained server-side; period *proposed* ≥ 1 year
   online + in backups (U-24). Logs contain no payloads (SECURITY §8) so
   retention risk is low but nonzero (IPs, timings).
+- **Harness conversations/runs (ADR 0027/0028, Proposed — no code
+  authorized):** conversation messages, run events, tool-call metadata and
+  tool-result payloads are retained until the owner deletes the conversation
+  or an approved retention decision sets a shorter period (open: ADR 0028
+  §Open decisions). Payload-free audit rows follow the audit retention above.
+  **Context snapshots** store ordered refs + hashes, never memory text, are
+  short-lived and cannot replay into a later run. Run transcripts are
+  separate from audit rows and never collapsed into them.
+- **Personal Context memory (ADR 0028, Proposed):** active items and their
+  revisions are retained until deleted, superseded or expired (`valid_until`);
+  AI-inferred proposals stay pending until reviewed or rejected. Deletion
+  leaves only a non-content propagation marker; FTS rows are derived and
+  removed with the item. Superseded revision history is retained only if the
+  owner permits history visibility, otherwise purged (open decision).
 - **Backups:** retention/rotation per DEPLOYMENT_AND_OPERATIONS (proposed
   daily × 14 + weekly × 8 *starting point*, U-25) on separate storage;
   expired backups are deleted from the replica backend, not merely
@@ -131,6 +145,49 @@ and of exports. Records without provenance do not exist in v1.
   retained for sync reconciliation while tombstones are retained (§4).
   Hard purge is a later, operator-run, audited operation — **not** part
   of v1 user flows (and never a silent side effect of sync).
+- **Personal Context memory, conversations and derived harness data
+  (ADR 0028, Proposed — documentation only, no code authorized):** three
+  operations never conflated, plus explicit derived-data rules:
+  - **Memory deletion** purges the item, **all revisions and text**, and its
+    FTS rows; only a **non-content deletion marker** remains for propagation.
+    Snapshots containing its refs fail closed; dependency-linked summaries,
+    derivatives and pending proposals are invalidated. The user may delete
+    memory **without deleting the conversation**.
+  - **Conversation deletion** purges messages, run-event payloads,
+    tool-result payloads and conversation-derived summaries. **Payload-free
+    audit metadata survives.** Pending AI proposals originating **solely**
+    from that conversation are discarded; active **user-confirmed memory
+    survives** with dangling message provenance detached/redacted.
+  - **Edit/supersession** purges nothing immediately: an immutable **new
+    revision** is linked by `supersedes`/`superseded_by`; the old revision is
+    immediately excluded from injection/retrieval; derivatives from it are
+    invalidated/rebuilt; old revision text remains **only if the owner
+    permits history visibility**, otherwise purged. Conflicts are flagged,
+    never silently overwritten.
+  - **Derived-data invalidation:** deletion/supersession propagates
+    immediately to retrieval/FTS rows, summaries, derivatives, pending
+    proposals, context-snapshot resolution and SSE replay. An **active run**
+    revalidates its refs against current authorization, existence, validity
+    and supersession before **every model call, every tool call and the final
+    commit**. A deleted/superseded/now-unauthorized ref fails the run closed
+    with an explicit invalidation reason — never a silent mid-flight
+    revision switch. Uncommitted output is discarded; already-streamed tokens
+    are marked **retracted** in the UI and not committed; pending proposals
+    from the run become **stale**. Retry starts a new run against current
+    state.
+  - **Copied personal data:** context snapshots store ordered refs + hashes,
+    never memory text, are short-lived and cannot replay into a later run.
+    Tool results referencing canonical data store the canonical ref + a
+    bounded display excerpt; deletion/supersession of the source redacts the
+    excerpt before future conversation reopen/SSE replay. **Transcript
+    messages are personal data:** assistant messages and structured excerpts
+    generated from linked sources record their source refs; when a source is
+    deleted/superseded, linked generated content is excluded from future
+    model context and purged or replaced with an invalidation placeholder.
+    User-authored message text is conversation content, removed by
+    message/conversation deletion, **not automatically by memory deletion**.
+    Unlinked semantic paraphrases in free text cannot be reliably detected —
+    this limitation is documented, never overstated.
 - **User deletion:** v1 mechanics *Unresolved* (U-4): recommended shape —
   disable login + revoke sessions + revoke membership (SECURITY §5),
   retain private records inaccessible pending export/purge decision,
@@ -156,6 +213,21 @@ and of exports. Records without provenance do not exist in v1.
   out; they are not edited in place). This limitation (backups retain
   deleted data until rotation) must be stated honestly wherever deletion
   is offered in UI.
+- **Litestream exact limitation (ADR 0028 §6):** application deletion is
+  **immediate in the primary DB and normal reads** — it is **NOT selective
+  erasure from backups**. Litestream continuously replicates WAL/snapshots;
+  replicas retain **historical states for configured retention**. There is no
+  record-level purge; a **point-in-time restore within retention can resurrect
+  deleted data**, and object-storage versioning/lifecycle may extend that
+  window. The documented guarantee is: **"removed from live state
+  immediately; remains in backup history until retention expires and may
+  reappear after restore within that window."** Immediate backup erasure
+  would require shortening retention or wiping older recovery points; a
+  stronger guarantee needs a separate approved deletion-journal /
+  restore-reconciliation design. SQLite may retain deleted bytes in **free
+  pages/WAL** until secure delete/checkpoint/vacuum — the physical-purge
+  policy is separate from backup retention. This exact limitation must be
+  stated in the UI and docs wherever deletion is offered.
 
 ## 6. Consent and revocation
 
@@ -207,6 +279,19 @@ and of exports. Records without provenance do not exist in v1.
   requesting user (not the household owner) holds consent over their
   private scope. Both members' consent is required to egress shared
   scope.
+- **Personal Context memory (ADR 0028, Proposed):** local/homelab use is
+  scoped to the authenticated principal; external egress receives memory only
+  with **explicit scope labels and consented items**. MCP/third-party tools
+  and RAG **never receive memory** unless explicitly selected/permitted, and
+  there is **no automatic memory creation** from tool/RAG output — AI
+  proposals from any surface stay **pending review**. Memory consent is
+  distinct from external-egress consent and from model-training eligibility
+  (§9). The server derives visibility (`private | shared`), owner and scope;
+  inferred items default to private, and AI cannot alter origin, visibility,
+  confidence, consent or supersede/override a user-declared item without
+  explicit user review. User confirmation creates a new `user_declared`
+  revision linked to the inferred source (origin flips via a new revision,
+  never by mutation).
 
 ## 7. Import provenance and manual-import rules
 
@@ -263,6 +348,20 @@ and of exports. Records without provenance do not exist in v1.
 - AI-estimated health values (if ever offered) are flagged estimates,
   excluded from trend computations unless the user explicitly accepts
   them as measurements (then provenance records the acceptance).
+- **AI-proposed Personal Context (ADR 0028, Proposed):** origin
+  `ai_inferred`, immutable and server-stamped; confidence applies only to
+  inferred items (AI cannot raise it); provenance records source refs and
+  originating run/message/tool/evidence; default visibility `private`;
+  pending until explicit user review. Approval/rejection are user actions
+  audited payload-free; the inferred label stays visible to model and user.
+- **Evidence Coach outputs (ADR 0029, Proposed):** every cited claim and
+  figure carries a claim/source ref. Mechanical citation/provenance check
+  (claim exists in run evidence set, source metadata matches, quoted span
+  matches) proves **attribution only**, never semantic support; an answer is
+  labelled "verified" only after a separate semantic-support verifier
+  succeeds at the claimed strength, and verifier unavailability/failure
+  repairs (bounded) or refuses rather than labelling "verified". Hard-stop
+  rules and notices are server-owned (not model-authored).
 
 ## 9. Model-training eligibility (future, default OFF)
 
@@ -299,6 +398,17 @@ and of exports. Records without provenance do not exist in v1.
   other members' data. Ragged body-composition kinds must not be
   lossily flattened. No health export ships before the SECURITY §8
   two-principal gate.
+- **Harness exports (ADR 0027/0028/0029, Proposed — not implemented):** a
+  future Personal Context export carries the requester's authorized items
+  with origin, provenance, confidence (inferred only), visibility, validity
+  and revision links; shared items only through their server-derived shared
+  scope and never another member's private data. A future conversation export
+  carries only the requester's authorized conversation, with deleted or
+  superseded source excerpts redacted/replaced and secrets excluded; context
+  snapshots are ref-only and not exported as payloads. Evidence KB exports
+  honor per-source redistribution flags and quotation limits. No harness
+  export endpoint exists today; it must ship the SECURITY §8 two-principal
+  gate first.
 - Backups are complete-system (DB + config needed to restore service),
   on separate storage, access-controlled, restore-drill-verified
   (DEPLOYMENT_AND_OPERATIONS). A backup that has never been restored is
@@ -324,3 +434,17 @@ or implementation gates only. U-51 (payload archive) is **closed**:
 none in v1.
 None of these block authoring the finance core; each blocks its own
 feature.
+
+**Harness/Personal Context governance decisions (ADR 0027–0029, Proposed —
+all open, no code authorized):** approval of ADRs 0027–0029; retention for
+run/tool excerpts, context snapshots and payload-free audit rows; superseded
+memory history visibility; shared-memory edit/delete rights; inferred default
+visibility/review and confidence representation; whether any memory may be
+copied into later conversation context; Litestream
+retention/resurrection-window policy plus restore reconciliation/deletion
+ledger and SQLite physical-purge policy (secure delete, checkpoint/vacuum
+cadence); MCP allowlist/credential storage and future stdio/OAuth/server
+exposure; Evidence Coach hard-stop/warning rule sets and localization,
+semantic-verifier choice, owner-approved local-model eval thresholds, KB
+curation/licensing and quotation/redistribution limits; whether any web
+evidence ever lands (initially none).

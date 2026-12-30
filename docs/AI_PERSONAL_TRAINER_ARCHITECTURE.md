@@ -5,7 +5,15 @@
   **not** implement code, migrations, endpoints or UI, and does **not** amend any ADR.
   Where it departs from an accepted decision, the departure is called out in §9 as an
   explicit ADR/U-item reconsideration.
-- **Baseline verified on branch `2.0` @ `b67bce98`:** Finance and Health domains are
+  **Status update (2026-12-30, documentation only):** the baseline below is
+  historical (`b67bce98`); M13 and AI Slices 2a–5 are now implemented or recorded
+  (see the §7 progress note). The **Personal AI Harness** plan
+  ([ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
+  [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md),
+  [ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md)) is **Proposed** and
+  authorizes no code, schema, endpoint or UI. Its milestone sequence (§7.1) replaces
+  the §7 table for all future work; §7 remains as the historical record.
+- **Baseline verified on branch `2.0` @ `b67bce98` (historical):** Finance and Health domains are
   implemented (44 finance + 14 health registered HTTP routes; migrations `00001`–`00011`);
   Training and AI have **no** packages, migrations, routes or UI; no provider SDK or
   `AiInsight` storage exists. See the reconnaissance findings reflected throughout below.
@@ -13,8 +21,11 @@
   [ADR 0012](decisions/0012-canonical-training-domain-and-provider-neutral-architecture.md)
   (Training domain), [ADR 0013](decisions/0013-canonical-health-domain-and-body-composition-architecture.md)
   + [ADR 0014](decisions/0014-health-schema-freeze-resolution.md) (Health),
+  [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
+  [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md),
+  [ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md) (Personal AI Harness),
   [AI_ARCHITECTURE.md](../AI_ARCHITECTURE.md), [DOMAIN_MODEL.md](../DOMAIN_MODEL.md)
-  §§5.1–5.3/§6, [DATA_GOVERNANCE.md](../DATA_GOVERNANCE.md) §§1–10,
+  §§5.1–5.5/§6, [DATA_GOVERNANCE.md](../DATA_GOVERNANCE.md) §§1–11,
   [SECURITY_AND_PRIVACY.md](../SECURITY_AND_PRIVACY.md) §§3/4/7/8/10,
   [ARCHITECTURE.md](../ARCHITECTURE.md), [API_CONTRACT.md](../API_CONTRACT.md),
   [ROADMAP.md](../ROADMAP.md), [docs/training-domain-discovery.md](training-domain-discovery.md),
@@ -198,6 +209,17 @@ ResponseValidator ── JSON schema + citation check + refusal rules
 AiInsight (optional explicit save) / ephemeral text response
 ```
 
+**2026-12-30 harness extension (Proposed — documentation only, ADR 0027):**
+the embedded runtime extends this provider/tool seam into a bounded,
+streaming, multi-turn conversation loop inside the existing Go monolith. It
+adds no agent framework, no service, no plugin framework and no vector
+database. It keeps three separate persistence planes (authoritative domain
+records; conversation/run/tool transcript records; Personal Context memory),
+with reference-only context snapshots and payload-free audit rows. Skills and
+MCP/tool/retrieved content are untrusted instructions/data, never a security
+boundary; the backend owns tools, consent, validation and deterministic
+safety.
+
 ### 3.1 Intent routing and tool selection
 
 The router maps a question to one closed intent from a small catalogue:
@@ -233,6 +255,19 @@ Three provider classes remain behind one `ProviderAdapter` interface
    provider train-on-your-data terms check (DATA_GOVERNANCE §9), and CSP `connect-src`
    review (`SECURITY_AND_PRIVACY.md` §8.2).
 
+**Provider capacity and retrieval (ADR 0027 D3):** the "3 concurrent slots"
+in the 2026-12-28 probe note is a historical observation, **not** a fixed
+limit. M0 must inspect the installed Pyroclast configuration and measure
+actual concurrency/parallelism, queueing, 429/timeout/hang behaviour above
+configured concurrency, streaming occupancy, cancellation freeing capacity,
+multi-round/parallel/malformed tool calls, schema limits and structured
+output before any capacity decision. M1a uses one configurable per-process
+cap with cancellation and **no shared scheduler**; the existing coach
+scheduler stays untouched. Pyroclast has no `/v1/embeddings` endpoint, so
+initial retrieval is SQLite **FTS5** (verified in M0; `modernc.org/sqlite`
+v1.64.0 compiles FTS5, no FTS3/4). Embeddings/vector search remain
+unapproved and `modernc.org/sqlite/vec` stays unimported.
+
 ### 3.3 Bounded context and truthful failure
 
 - Context is assembled fresh per request from current rights; revocation mid-conversation
@@ -245,6 +280,28 @@ Three provider classes remain behind one `ProviderAdapter` interface
   claims are a defect", `AI_ARCHITECTURE.md` §1.5).
 - Provider down / timeout / rate-limit / refusal degrades to deterministic tool results
   and the normal non-AI app; the UI never claims a fact the server did not compute.
+- **Personal Context (ADR 0028, Proposed):** user-scoped non-canonical memory
+  is a third context source (bounded deterministic block of active/valid items
+  plus typed `memory.search` with SQL prefilter before ranking/limit). It
+  never overrides domain ledgers; origin, provenance, confidence (inferred
+  only), visibility (`private|shared`, server-derived), validity and
+  supersession/conflicts are enforced server-side. Deletion/supersession
+  propagates immediately, and active runs revalidate refs before every model
+  call, tool call and final commit (fail closed; retracted stream output; no
+  silent revision switch). The Litestream backup limitation is disclosed
+  honestly: deleted data leaves live state immediately but remains in backup
+  history until retention expires (ADR 0028 §6).
+- **App SSE vs MCP streams:** the proposed chat/run SSE contract uses durable
+  ordered events and reconnect via `Last-Event-ID` replay/dedup. MCP protocol
+  `2026-07-28` does **not** support `Last-Event-ID` stream resumption; after
+  disconnect the MCP client re-subscribes/re-lists. These contracts are never
+  conflated (ADR 0027 D4).
+- **Evidence Coach (ADR 0029, Proposed):** server-owned deterministic hard
+  stops run before model generation; skills/MCP/retrieved content are
+  untrusted; mechanical citation/provenance validation is separate from
+  semantic support verification (citation matching alone is never "verified");
+  local-model evaluations run on the actual Pyroclast model/quantization/shim
+  with owner-approved thresholds before enablement.
 
 ---
 
@@ -495,6 +552,33 @@ Open items are owner/device-gated (external provider selection, GM2
 publishing checks, U-36 scope choice, the Speediance reconnect for live
 sync).
 
+### 7.1 Personal AI Harness sequence (2026-12-30, Proposed — documentation only)
+
+[ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
+[ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
+[ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md) specify the
+harness, Personal Context/deletion and Evidence Coach safety/evals. This
+subsection **supersedes the §7 table for all future work**; §7 remains the
+historical record of the already implemented/recorded slices. No code,
+migration, endpoint or UI is authorized by these documents.
+
+| Milestone | Scope | Exclusions / gates |
+|---|---|---|
+| **M0** | Documentation + Pyroclast installed-config inspection and measurement: concurrency/parallelism, queueing, 429/timeout/hang above configured concurrency, streaming occupancy, cancellation freeing capacity, multi-round/parallel/malformed tool calls, schema limits, structured output. Verify FTS5 on `modernc.org/sqlite` v1.64.0 (FTS5 compiled, no FTS3/4); no embeddings probe (Pyroclast has no `/v1/embeddings`). Record results before any capacity decision. | Retracts the old fixed **3-slot assumption** (ADR 0019 probe note was a historical observation, not a limit). No capacity/scheduler decision before results. |
+| **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path using **two existing read-only training/health tools**, streaming multi-round tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay/dedup, cancellation, reference-only context snapshots, transcript/audit/run separation, one configurable per-process concurrency cap derived from M0. | No shared scheduler/fairness/queue layer (existing coach scheduler untouched); no memory/search, skills, MCP, write tools, chat UI, finance expansion, or exercise similarity. Acceptance: fake-provider end-to-end + live-Pyroclast smoke; resume no duplicate/lost events; cancellation; deleted/superseded refs fail closed; no write tools; two-principal isolation; no payload logs. |
+| **M1b** | Mobile-first chat UI and streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/tool/retracted/failed states; no offline chat persistence claims. | No offline chat durability promise. |
+| **M1c** | Write proposals + approval flow reusing the existing `ai.ToolProposal`/`ai.ToolPlanSink` seam (ADR 0026 S5b); idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. | Models never mutate directly. |
+| **M2** | Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. | No remote Speediance mutations; ADR 0021 boundary unchanged. Exercise similarity lives here, not M1a. |
+| **M3** | Personal Context per ADR 0028 (structured constraints/habits, provenance, origin, confidence, visibility, validity, supersession/conflicts, SQL-prefiltered retrieval, pending review, deletion semantics). | No canonical ledger duplication/override. |
+| **M4** | Skills + Evidence Coach per ADR 0029 (skills advisory only; deterministic hard stops; separate citation vs semantic support; local-model evals on actual Pyroclast model/quant/shim). | Owner-approved thresholds before enablement; no web evidence initially. |
+| **M5** | FTS5 conversation/document search (initial recall; not vectors). | No embeddings/vector index. |
+| **M6** | MCP client: pin exactly `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0; repo keeps its higher declared version), protocol `2026-07-28`, Streamable HTTP only, operator allowlist/static credentials, tools-only, no stdio/OAuth/expose-server; app SSE vs MCP no-`Last-Event-ID` distinction. | No vector extensions; no reuse of app SSE resume assumptions for MCP. |
+| **M7** | Delegation/background review. | Separate slice; no autonomous mutation. |
+
+**Vectors are not a milestone.** Embeddings/vector search require a separate
+measured need, an approved non-Pyroclast embedding provider and a governance
+decision; `modernc.org/sqlite/vec` remains unimported.
+
 ---
 
 ## 8. Constraints, non-goals and test bars
@@ -512,13 +596,28 @@ sync).
   from deterministic aggregates.
 - No OPA/agent framework dependency: one `ProviderAdapter` interface, one deterministic
   `IntentRouter`, one typed `ToolRegistry`.
+- **Harness boundaries (Proposed — ADR 0027–0029):** embedded in the existing
+  monolith behind session/CSRF/Origin; three separate persistence planes
+  (domain records, transcript/run records, Personal Context memory); no new
+  service, broker or vector DB; FTS5 initial retrieval (embeddings/`vec`
+  unapproved); skills, MCP/tool results, RAG content and model output are
+  untrusted data; deterministic server-owned safety cannot be overridden;
+  Personal Context is non-canonical with immutable server-set origin and
+  immediate deletion/supersession propagation (active runs fail closed);
+  Evidence Coach distinguishes mechanical citation validation from semantic
+  support and requires local-model evals on the actual configured Pyroclast
+  model/quantization/shim.
 
 **Mandatory tests beyond `make check`:** two-principal authorization at domain and HTTP
 boundaries for every new Training path and every tool; differential hidden≡missing;
 consent-egress negative tests; prompt-injection / untrusted-model-output tests; citation
 and completeness-metadata presence; semantic invalidation of saved insights on
 derivation/sync change; CLI fixture replay and response-drop/auth-failure tests;
-AI-disabled core-app test; plan revision/conflict and no-direct-mutation tests.
+AI-disabled core-app test; plan revision/conflict and no-direct-mutation tests; harness
+gates in TESTING_STRATEGY §2.1 (M0 measurements, M1a/M1b/M1c, deletion/supersession/
+active-run/Litestream, MCP protocol/resumption distinction, two-principal conversation/
+memory/transcript/retrieval) and §2.2 (Evidence Coach local-model evals, hard stops,
+semantic-support false-acceptance, copyright/redistribution).
 
 ---
 
@@ -634,6 +733,22 @@ makes openGym the house training plane.
    marks ADR 0015 "implementation in progress"; `ARCHITECTURE.md` status note is M4-era.
    Reconcile these in Slice 0 so the AI contract is built on a current OpenAPI baseline.
 
+### 9.5 Personal AI Harness decisions (2026-12-30, Proposed — documentation only)
+
+[ADR 0027](decisions/0027-personal-ai-harness-runtime.md) (embedded harness
+runtime, three persistence planes, M0 Pyroclast measurement, exact MCP
+pin/protocol/resumption boundary, skills advisory, M0–M7 sequence),
+[ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) (Personal
+Context model, retrieval prefilter, deletion/supersession propagation,
+active-run invalidation, exact Litestream limitation) and
+[ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md) (Evidence Coach
+source/license boundary, skills-not-security, deterministic hard stops vs
+warnings, mechanical citation vs semantic support, copyright limits,
+local-model evals) extend this architecture. They do **not** amend ADR 0021
+or ADR 0026 S5b. The §7.1 milestone sequence supersedes §7 for future work.
+All three ADRs are **Proposed**; no code, migration, endpoint or UI is
+authorized by them, and no U-item is closed by them.
+
 ---
 
 ## 10. Explicitly open questions
@@ -650,3 +765,15 @@ makes openGym the house training plane.
 - **U-4 / U-8:** revoked-user end-state and per-user timezone override; both affect
   insight invalidation and day attribution.
 - **W-7 / U-65:** separate ADR required before any Speediance `push` publishing.
+- **Harness (ADR 0027–0029, Proposed):** owner approval of ADRs 0027–0029;
+  M0 Pyroclast measurement results and the consequent per-process cap/coach
+  coordination choice; which two read-only training/health tools seed M1a
+  and later finance tool scope; app chat/coach UI consolidation; Personal
+  Context retention, superseded-history visibility, shared-memory edit/delete
+  rights, inferred default visibility/review and confidence representation;
+  harness endpoint/schema shapes and SSE replay window; MCP server allowlist,
+  credential storage and future stdio/OAuth/server-exposure questions;
+  Evidence Coach hard-stop/warning rule sets and localization, semantic
+  verifier choice, owner-approved local-model eval thresholds, KB
+  curation/licensing and quotation/redistribution limits; Litestream
+  retention/restore-reconciliation and SQLite physical-purge policy.

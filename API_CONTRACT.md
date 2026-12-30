@@ -8,7 +8,10 @@
   concurrency, cursor pagination, single-leg-safe transfer projections).
   M13 (ADR 0021) adds the owner-private Training/Speediance routes in §2,
   including explicit create-only plan publishing. No SSE, budgets,
-  splits/tags, attachments or export endpoint exists yet.
+  splits/tags, attachments or export endpoint exists yet. **Personal AI
+  Harness routes in §3.7 and the run-event stream in §4 are *Proposed* only
+  (ADRs 0027–0029, documentation only, no code authorized); none is
+  registered today.**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -443,7 +446,96 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
+### 3.7 Personal AI Harness (Proposed — ADRs 0027–0029; no code authorized)
+
+**Status: none of these routes exists today; exact schemas are fixed in the
+implementing milestone's OpenAPI change.** They are design commitments, not
+implemented endpoints. Shapes below are illustrative and follow §1
+conventions (principal-derived scope, idempotency on mutations, optimistic
+`expectedRevision`, hidden≡missing, no caller-supplied owner/visibility/
+origin/confidence).
+
+- **Conversations/runs (ADR 0027; M1a backend, M1b UI):**
+  - `POST /ai/conversations` — create private conversation owned by the
+    session principal (server-derived; no `owner`/`visibility` input).
+  - `GET /ai/conversations`, `GET /ai/conversations/{id}` — owner-scoped
+    cursor list/detail; other principal → `404` hidden≡missing.
+  - `DELETE /ai/conversations/{id}` — proposed M3 lifecycle: purges
+    messages/run-event payloads/tool-result payloads/conversation-derived
+    summaries per DATA_GOVERNANCE §5/ADR 0028 §3; payload-free audit
+    metadata survives; confirmed memory survives with provenance detached.
+  - `POST /ai/conversations/{id}/runs` — start a run from a user message;
+    `Idempotency-Key` required; returns run ID (client may then stream).
+  - `GET /ai/runs/{id}` — run status/outcome summary (owner-scoped).
+  - `POST /ai/runs/{id}/cancel` — cancel an active run; idempotent terminal
+    state; cancellation propagates to provider/tool work.
+  - `GET /ai/runs/{id}/events` — **app run-event SSE** (see §4): durable,
+    ordered, resumable via `Last-Event-ID` replay/dedup; includes token
+    deltas, tool-start/result metadata, proposal events, and explicit
+    **retracted** events when a ref is deleted/superseded/invalidated
+    mid-run. Uncommitted output is never committed; active-run revalidation
+    fails closed before model calls, tool calls and final commit.
+  - Streaming tool loop is bounded to read-only authorized typed tools in
+    M1a (two existing training/health tools); no write tools until M1c.
+- **Proposals (ADR 0027 M1c; reuses the existing `ai.ToolProposal`/
+  `ai.ToolPlanSink` seam, ADR 0026 S5b):**
+  - `GET /ai/proposals` — owner-scoped pending/review list.
+  - `POST /ai/proposals/{id}/approve` — `Idempotency-Key` + expected
+    revision; applies through the normal authorized domain mutation path
+    (models never mutate directly); stale revision `409 record_conflict`.
+  - `POST /ai/proposals/{id}/reject` — terminal rejection; pending proposals
+    from a deleted/invalidated source become stale.
+- **Personal Context memory (ADR 0028; M3):**
+  - `GET /ai/memory` — owner/shared-visibility-scoped list (active, pending
+    review, superseded-history only if owner permitted); no cross-principal
+    items.
+  - `POST /ai/memory` — create a `user_declared` item; server stamps owner,
+    origin, provenance, visibility, timestamps; caller-supplied
+    `origin`/`visibility`/`confidence` rejected or overwritten server-side
+    (implementation must choose *reject* and document it).
+  - `GET /ai/memory/{id}` — detail with revision/validity/provenance.
+  - `PATCH /ai/memory/{id}` — `expectedRevision`; immutable-revision edit
+    creates a new revision linked by `supersedes`/`superseded_by`; never
+    mutates history in place.
+  - `DELETE /ai/memory/{id}` — deletes item, all revisions/text and FTS rows
+    (non-content marker remains); **does not delete the conversation**;
+    derived summaries/pending proposals/snapshots invalidated; exact
+    Litestream disclosure applies.
+  - `POST /ai/memory/search` — typed search; authorization + **SQL prefilter
+    before ranking/limit**; excludes pending/rejected/superseded/expired/
+    conflicting/deleted; never accepts principal/owner/visibility from the
+    caller or model; excludes secrets/full financial/health payloads; audit
+    payload-free.
+  - `GET /ai/memory/proposals` and `POST /ai/memory/proposals/{id}/approve`
+    | `/reject` — review queue for AI-inferred items; approval creates a new
+    `user_declared` revision linked to the inferred source; origin never
+    flips in place.
+- **Skills/MCP administration (ADR 0027 D4/D5; M4/M6, operator-owned):**
+  - `GET /ai/skills` — authenticated list of installed `agentskills.io`
+    advisory skill metadata (no scripts; permission metadata advisory only;
+    no upload/execution endpoint).
+  - `GET /ai/admin/mcp-servers`, `PUT /ai/admin/mcp-servers/{name}`,
+    `DELETE /ai/admin/mcp-servers/{name}` — operator-only allowlist/config:
+    Streamable HTTP URLs, tools-only capability, static server-side
+    credential **write-only** (never returned/logged); protocol `2026-07-28`
+    with unsupported versions rejected; no stdio, no OAuth client flow, no
+    Recuerdos-as-server exposure, no vector extensions. Tool namespace
+    `mcp__<server>__<tool>`; annotations/results untrusted. Exact admin
+    placement/authorization is an owner/open decision (ADR 0027) and these
+    routes are not registered today.
+  - **Resumption is explicitly different:** app run-event SSE supports
+    `Last-Event-ID` replay/dedup (§4); MCP `2026-07-28` has **no
+    `Last-Event-ID` stream resumption** — on disconnect the MCP client
+    re-subscribes/re-lists. Never reuse app SSE reconnect assumptions for
+    MCP.
+- **Not authorized:** harness exports, evidence tools (`evidence.search`/
+  `evidence.get`), background delegation and vector/embedding endpoints are
+  future proposals (M5/M4/M7 and separate decision respectively); none is
+  registered or implied implemented by this section.
+
 ## 4. SSE events (proposed; not implemented)
+
+### 4.1 App invalidation stream (`GET /api/v1/events`)
 
 - `GET /api/v1/events` — `text/event-stream`, session-authenticated,
   CSRF n/a (GET), heartbeat comment lines every ~25 s (proposed).
@@ -465,6 +557,26 @@ Backpressure/flow control and multi-session fan-out rules are specified
 with the implementing milestone; the per-principal filtering above is
 non-negotiable from day one.
 
+### 4.2 Harness run-event stream (`GET /ai/runs/{id}/events`, base path `/api/v1` — Proposed, ADR 0027 M1a)
+
+- Distinct contract from §4.1: session-authenticated, owner-scoped
+  (`404` for another principal's/nonexistent run), CSRF n/a (GET).
+- **Durable, ordered run events** with stable event IDs and monotonic
+  per-run sequence. Reconnect supplies **`Last-Event-ID`**; the server
+  replays events after that ID and dedups so the client observes **no lost
+  and no duplicate events**. (Exact replay window/retention is an open
+  decision, ADR 0027/0028.)
+- Event types are proposed: run state transitions, token deltas, tool-call
+  start/result metadata, proposal events, cancellation/terminal states,
+  and explicit **retracted** events for already-streamed output invalidated
+  by deletion/supersession/authorization loss. Payloads are authorized for
+  that principal only; no cross-principal or payload-free-audit violations.
+  Raw secrets/credentials never appear.
+- **Never conflate with MCP resumption:** MCP protocol `2026-07-28` has
+  **no `Last-Event-ID` stream resumption** — MCP streams have no replayable
+  history, so the MCP client re-subscribes/re-lists after disconnect. This
+  §4.2 replay contract applies only to the Recuerdos app run-event SSE.
+
 ## 5. OpenAPI and client generation
 
 - `server/internal/api/openapi.yaml` is the source of truth, embedded in
@@ -482,7 +594,12 @@ non-negotiable from day one.
 ## 6. Explicit non-claims
 
 No SSE endpoint, no budgets/splits/tags/attachments/export endpoint, and
-no generated client exists today. *M8 verification:* router
+no generated client exists today. **No Personal AI Harness endpoint exists
+today:** no conversation/run/cancel/run-event-SSE/proposal/memory CRUD or
+search/skill-list/MCP-admin route is registered; ADRs 0027–0029 are
+Proposed documentation only and authorize no code, schema or route.
+MCP is client-only (Recuerdos is not exposed as an MCP server), and no
+vector/embedding endpoint exists. *M8 verification:* router
 registration and OpenAPI agree — no export/SSE/attachment/AI route is
 registered, and none was added as a placeholder; each must reuse the
 ADR 0010 authorized projections and ship dedicated two-principal

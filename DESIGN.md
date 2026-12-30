@@ -140,6 +140,67 @@ Every data surface handles, at minimum:
 | Logout with pending (M9 implemented) | Online: sync-now/stay modal (logout blocked). Offline: discard modal listing count + operation types with two-step confirmation. No "leave queued" option. The gate must aggregate **all** domains' queues — finance-only counting becomes a data-loss bug the moment a second offline domain exists (discovery §3.2) |
 | External source stale / unavailable (M10.2 vocabulary, retained generally; applies when training/health external projections land) | Every externally sourced card/widget shows *source · as-of · state*: **current**, **stale** (labelled with as-of + age, greyed), **unavailable** (last-known shown with as-of, or honest empty if never synced), **partial**. One source down never blocks Home or another domain; cached external data is never presented as current; unknown quantity ≠ 0. States in text, never colour alone |
 | Planned vs actual (M10.2 vocabulary; post-Training-v1) | Planned, fulfilled, skipped, rescheduled, and *unknown* (e.g. unreadable imported detail) are distinct labelled states; planned-not-observed is never shown as 0 or as failure by implication |
+| AI harness run state (Proposed — ADR 0027–0029; no code authorized) | Explicit text states: *pending*, *streaming*, *tool running*, *proposal pending*, *cancelled*, *failed*, *invalidated*, *retracted*. No optimistic fake assistant text; no answer claim before run events commit. Retracted streamed output stays visibly retracted and is never presented as final; stale proposals are labelled stale. Cancel is available while active. No offline chat durability claim or queued/offline badge for chat |
+| AI pending memory (Proposed — ADR 0028) | AI-inferred memory shows "AI suggested — pending review" plus inferred label and default-private marker; approval/rejection controls create/resolve a revision; user-declared items are asserted (not confidence-scored); conflicts flagged for review; delete memory vs delete conversation are distinct actions naming their consequences, including the exact Litestream backup-retention disclosure |
+| Evidence Coach safety/grounding (Proposed — ADR 0029) | Server-owned hard-stop notice is fixed text and replaces routine coaching when it fires (skills/model cannot override); warnings are visibly server-sourced and block write proposals until acknowledged. Citation/source chips show attribution only; "verified" appears **only** if semantic support passed — citation match alone is never labelled verified. Conflicts/expired constraints surface; no diagnosis; publisher content only as short attributed quotation |
+
+### 5.1 Personal AI Harness chat UI (Proposed — ADR 0027–0029; no code authorized)
+
+- **Entry and navigation.** A mobile-first chat entry opens from a **left
+  chat FAB opposite the existing right `+` FAB** (balanced thumb reach; it
+  does not replace domain navigation, the topbar, or Settings). It opens as a
+  sheet/full-screen mobile view; desktop may widen to a side panel. No
+  placeholder chat destination is registered before M1b ships.
+- **Mobile-first chat flow.** User message → *pending* → *streaming* →
+  tool-call status ("Checking training data…") → answer. Tool calls show
+  name/status and availability; MCP/skill content is rendered as untrusted
+  result data, never as instructions. A cancel control is available for an
+  active run and reports cancellation truthfully. If a source is deleted,
+  superseded or authorization is lost mid-run, the run fails closed: an
+  explicit *invalidated* state with reason, already-streamed tokens marked
+  **retracted** and never committed, pending proposals marked stale, and
+  retry starting a new run against current state. Provider failure/timeout
+  shows an honest error without fabricating an answer; the deterministic core
+  app remains usable.
+- **No offline chat claims.** Chat history and run events require server
+  connectivity; there is **no offline chat outbox/persistence promise** and
+  no "saved on this device" or pending-sync badge for chat. Existing offline
+  finance/training flows are unaffected. Storage/network failure is shown as
+  unavailable, not as queued durability.
+- **Write proposals.** Proposals render as reviewable cards (proposed change,
+  target, expected revision) using the existing proposal-card pattern
+  (ADR 0026 S5b). Approval goes through the normal authorized mutation path
+  and can surface a real conflict; rejection is terminal. Models never mutate
+  directly. `expectedRevision` conflicts use the existing conflict card
+  behavior.
+- **Personal Context and pending memory.** Pending AI-inferred items are
+  labelled "AI suggested — pending review", with the inferred label and
+  default-private marker, and explicit approve/reject controls. Approval
+  creates a new *user-declared* revision linked to its source (origin flips
+  via a new revision, never mutation); user-declared items are not
+  confidence-scored. Conflicting items on one topic are surfaced for review,
+  never silently resolved. "Delete memory" (purges item/revisions/text/FTS
+  rows, not the conversation) and "Delete conversation" (purges
+  messages/run payloads; confirmed memory survives with provenance detached)
+  are distinct destructive confirmations naming their consequences,
+  including the exact Litestream backup-retention/restore disclosure. Shared
+  visibility is server-derived and labelled; no cross-member placeholder.
+- **Evidence Coach UI.** A server-owned hard-stop notice is fixed text shown
+  before/without routine coaching when it fires; no skill or model output can
+  remove it. Warnings are visibly server-sourced and require explicit
+  acknowledgment before write-proposal controls become available, without
+  blocking read-only conversation. Citations/source chips show attribution
+  metadata; **"verified" is shown only when the separate semantic-support
+  verifier succeeded** — mechanical citation validation is never presented as
+  support. Conflicts and expired constraints surface; advice is not framed
+  as diagnosis; publisher content is short attributed quotation only under
+  redistribution rules. No web-evidence UI in the initial scope.
+- **Accessibility and privacy.** Use Mantine patterns/primitives; announce
+  streaming/retraction politely (`aria-live`) without spamming; keyboard and
+  390px viewport coverage apply. Render all model/tool/skill/MCP text as
+  plain text (never HTML), expose no other principal's data/IDs/placeholders
+  (hidden≡missing), and never render credentials/secrets. M1a is backend-only;
+  this UI is M1b and does not exist yet.
 
 ## 6. Forms and transaction entry
 

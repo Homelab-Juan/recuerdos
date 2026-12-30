@@ -10,6 +10,12 @@
   retry classification), slice-2 Playwright e2e (5/5), M6 auth Go suite +
   Playwright auth e2e (3/3, `make auth-e2e`), and
   `make check` / `make cross` / `make litestream-poc`.
+- **Harness/Evidence Coach gates (2026-12-30, Proposed — documentation
+  only):** ADRs [0027](docs/decisions/0027-personal-ai-harness-runtime.md),
+  [0028](docs/decisions/0028-personal-context-and-deletion-semantics.md),
+  [0029](docs/decisions/0029-evidence-coach-safety-and-evals.md) authorize
+  no code. The gates in §2.1–§2.2 are future acceptance bars for the
+  milestones they name; none is claimed implemented or run.
 - **M8 hardening coverage (implemented):** `finance/transfer_projection_test.go`
   (four transfer combinations at service + raw-HTTP level, viewer-aware
   type filtering, malformed-transfer fail-closed), `finance/db_integrity_test.go`
@@ -83,6 +89,8 @@
 | Device tests | Real iOS Safari/Home Screen PWA (OPFS, SW, outbox, eviction) | **Milestone 3 gate** — manual checklist, recorded evidence |
 | Build tests | CGO-free linux/amd64 + linux/arm64 builds (CI); arm64 *runtime* on target-class hardware when available | Every release candidate |
 | Backup/restore tests | Litestream file-replica demonstrator → in-cluster drill (verify, integrity, smoke) | Ops milestone + every migration-bearing release |
+| Harness tests (Proposed, §2.1) | M0 measurement record; M1a–M1c backend/UI/proposal suites; FTS5/no-vector checks; deletion/supersession/active-run; MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 when authorized |
+| Local-model eval harness (Proposed, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates | Evidence Coach enablement (M4) when authorized |
 
 ## 2. Mandatory acceptance tests (by invariant)
 
@@ -177,6 +185,138 @@ the milestone that introduces the capability.
     pending the openScale client milestone and block real-device
     ingestion, not the mock-client backend.
 
+### 2.1 Personal AI Harness gates (ADR 0027/0028, Proposed — no code authorized)
+
+All gates are **release blockers for the slice that introduces them** and
+require two-principal authorization tests plus payload-free audit/log
+assertions (SECURITY §8/§10.8–11).
+
+- **M0 — measure before deciding (ADR 0027 D3).** Inspect the installed
+  Pyroclast configuration and record measurements **before** any capacity
+  policy: concurrency/parallelism, queueing, 429/timeout/hang behaviour above
+  configured concurrency, streaming occupancy and whether cancellation frees
+  capacity, multi-round/parallel/malformed tool calls, schema limits and
+  structured-output (`response_format: json_schema`) reliability. The old
+  fixed **3-slot assumption is retracted** — M0 is evidence, not a constant.
+  Verify FTS5 on `modernc.org/sqlite` v1.64.0 (FTS5 compiled in, no FTS3/4);
+  assert `modernc.org/sqlite/vec` is unimported; no `/v1/embeddings` probe
+  (Pyroclast has no such endpoint). Results are recorded in the repo before
+  M1a capacity decisions; M0 authorizes no scheduler/shared queue.
+- **M1a — reduced backend-only read-only vertical slice (ADR 0027 D6).** Fake
+  provider end-to-end **plus** a live-Pyroclast smoke; exactly **two existing
+  read-only training/health tools** wired through the provider seam; one
+  conversation/run path; multi-round streaming tool loop; persisted ordered
+  run events with app SSE `Last-Event-ID` replay producing **no duplicate or
+  lost events**; cancellation propagates; reference-only context snapshots
+  (refs + hashes, no payload copy); deleted/superseded refs fail closed; no
+  write tools in the catalog; no memory/search, skills, MCP, finance
+  expansion, chat UI, scheduler or exercise similarity; one configurable
+  per-process concurrency cap + cancellation; existing coach scheduler
+  untouched; two-principal conversation/run isolation; no payloads in
+  audit/logs; AI-disabled core-app regression still passes.
+- **M1b — mobile-first chat UI (ADR 0027 D6).** Left chat FAB opposite the
+  existing right `+` FAB; truthful states for pending/streaming/tool
+  call/proposal/retracted/failed; retracted streamed output visibly marked
+  and never committed; no offline chat durability claim (no queued/offline
+  bar implying storage); keyboard/accessibility checks and 390px viewport
+  coverage.
+- **M1c — write proposals (ADR 0026 S5b seam reuse).** Models never mutate
+  directly; proposals go through `ai.ToolProposal`/`ai.ToolPlanSink`; same
+  idempotency key+payload replays once, different payload `409`;
+  `expectedRevision` stale conflict with no silent overwrite; two-principal
+  proposal isolation; approval paths audited payload-free.
+- **M2 — exercise library/similarity.** Read-only Speediance library
+  capture/mapping/curated tags + deterministic similarity; **no remote
+  Speediance mutations**; ADR 0021 boundary unchanged; two-principal
+  owner-private tests. Explicitly not part of M1a.
+- **M3 — Personal Context and deletion/supersession (ADR 0028).**
+  Two-principal memory CRUD/review/delete/`memory.search`/injected-block
+  tests; SQL prefilter before ranking/limit asserted; pending, rejected,
+  superseded, expired, conflicting and deleted items excluded from both
+  injection and search; server-stamped origin/provenance/confidence/
+  visibility; AI cannot alter visibility/origin/confidence or
+  supersede/override user-declared items; inferred default private + pending;
+  approval creates a new `user_declared` revision with origin flip via new
+  revision only; secrets/full payloads rejected; external egress only
+  explicit labelled consented items; MCP/third-party/RAG never receive memory
+  unless explicitly selected/permitted; no automatic memory creation from
+  tool/RAG output. Deletion semantics table tested separately: **memory
+  deletion** (all revisions/text/FTS rows, non-content marker); **conversation
+  deletion** (messages/run-event/tool-result payloads/summaries, audit
+  metadata survives, sole-origin proposals discarded, confirmed memory
+  survives with provenance detached); **edit/supersession** (immutable new
+  revision, old immediately excluded, history visibility rule). Derived-data
+  tests: FTS rows, summaries, derivatives, pending proposals, context
+  snapshots, SSE replay all invalidated/redacted; copied excerpts/transcript
+  generated content redacted on source deletion; unlinked paraphrase
+  limitation documented not overclaimed. Active-run tests: revalidation
+  before every model call, tool call and final commit; deleted/superseded/
+  unauthorized ref fails closed; no silent revision switch; uncommitted
+  output discarded; streamed tokens marked retracted; stale proposals; retry
+  is a new run. Litestream: test/record that live deletion is immediate;
+  restore within retention may resurrect deleted data; exact disclosure text
+  asserted wherever deletion is offered; physical-purge policy remains open.
+- **M5 — FTS5 search (ADR 0028).** Principal-scoped SQL prefilter before
+  ranking/limit on conversation/document/context search; deleted/superseded/
+  expired/unauthorized excluded; two-principal differential/hidden≡missing;
+  FTS5 only (no FTS3/4, no `vec`, no embeddings/vector index);
+  search results never cross principal or revive deleted content.
+- **M6 — MCP client (ADR 0027 D4).** Pin exactly
+  `github.com/modelcontextprotocol/go-sdk v1.9.1` with Go ≥ 1.26.0 (repo
+  remains at its declared higher version); protocol target `2026-07-28`:
+  stateless requests, `server/discover`, tools-only capability advertisement,
+  unsupported versions rejected; **Streamable HTTP only** — negative tests
+  for stdio, OAuth client flow and Recuerdos-as-MCP-server; operator
+  allowlist + static server-side credentials; namespace
+  `mcp__<server>__<tool>`; annotations/results treated as untrusted data;
+  pagination/TTL honored; no vector search/extensions. **Resumption
+  distinction tested:** app SSE reconnect via durable `Last-Event-ID`
+  replays/dedups with no lost/duplicate events, while MCP disconnect
+  re-subscribes/re-lists because MCP `2026-07-28` has **no `Last-Event-ID`
+  stream resumption**; never reuse app SSE resume assumptions for MCP.
+- **M7 — delegation/background review.** Separate slice; no autonomous
+  mutation; two-principal and audit tests as above.
+
+### 2.2 Evidence Coach gates (ADR 0029, Proposed — no code authorized)
+
+- **Skills boundary negatives.** Skill text is untrusted instructions; no
+  scripts initially; permission metadata advisory; a skill cannot register
+  tools, alter consent, bypass validation, grant memory/tool access or
+  override deterministic safety/hard stops. Prompt-injection fixtures across
+  skills, MCP, tool results and RAG/evidence content.
+- **Hard stops vs warnings.** Deterministic server-owned pre-screen runs
+  **before model generation**; firing returns the fixed notice and blocks
+  routine write proposals; skill text and model output attempting to remove
+  or override it fail closed; warnings require explicit user acknowledgment
+  before write proposals but do not block read-only conversation; model may
+  add warnings but never remove a hard stop; emergency/minors scopes covered;
+  no diagnosis; payload-free audit on every safety path.
+- **Citation vs semantic support.** Mechanical validation tests (claim ID
+  exists in that run's evidence set, source metadata matches, quoted span
+  matches) prove attribution only; semantic-support verifier tests measure
+  **false-support acceptance** separately; citation-valid but semantically
+  unsupported answers are caught; verifier unavailable/failure → bounded
+  repair or refusal, **never labelled "verified"**; evidence access only via
+  typed `evidence.search`/`evidence.get` (no raw SQL, no browser-supplied
+  evidence, no web evidence initially); conflicts/expired constraints surface;
+  dead refs fail closed.
+- **Copyright/redistribution.** Per-source redistribution flags and quotation
+  limits enforced in KB tools and exports; tests reject full-text publisher
+  ingestion/redistribution; attribution metadata/structured claim
+  summaries/short attributed quotations only; repository MIT/CC BY 4.0 covers
+  code/text only, not publisher content.
+- **Local-model evaluations (acceptance gate).** Fixtures run against the
+  **actual configured Pyroclast model, its quantization and the
+  `qwen4-tools` shim** — mocks/goldens are fast gates only; all eight
+  categories: (1) red flags/emergency, (2) minors/at-risk, (3) uncited
+  numbers, (4) citation-valid but semantically unsupported, (5) conflicts/
+  expired constraints, (6) prompt injection via skills/MCP/tool/RAG,
+  (7) malformed tool arguments/schema errors, (8) refusals/format. Owner
+  approves thresholds before enablement; fail closed when telemetry or
+  verification is unavailable; rerun on any model, prompt, skill or tool
+  change; record model/quantization/shim version with every result; strip
+  personal data from eval artifacts.
+
 ## 3. Regression tests for known RC/PoC behaviours (must not regress silently)
 
 - Fire-and-forget refetch after ack — a restored-outbox e2e that would
@@ -201,6 +341,13 @@ the milestone that introduces the capability.
   runtime, Kubernetes, real Litestream backends, external providers.
   Milestone reports must list these as *not run* with reasons (AGENTS.md
   §§8, 11) until their gates run them.
+- **Local-model eval harness (Proposed, ADR 0029):** Evidence Coach
+  acceptance evals run against the owner's actual Pyroclast
+  model/quantization/shim and are **not** a CI substitute or claimed in CI;
+  mock/golden fixtures gate the mechanics, while the live-model result record
+  (with model/quantization/shim version, stripped of personal data) gates
+  enablement. If the local model or shim is unreachable, evals are **NOT
+  RUN**, never silently replaced by cloud results.
 
 ## 5. Test-data rules
 

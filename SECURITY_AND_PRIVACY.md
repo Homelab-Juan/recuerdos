@@ -19,8 +19,10 @@ production builds/routes (see ADR 0006 and AUTHENTICATION_AND_SESSIONS §9).
 In priority order: (1) private financial records, balances and metadata of
 each household member; (2) shared household financial records;
 (3) credentials, password hashes, session tokens, invite tokens;
-(4) health measurements and workout history; (5) AI prompts/contexts and
-insight provenance; (6) backups and exports; (7) audit trails.
+(4) health measurements and workout history; (5) AI prompts/contexts,
+conversations, run transcripts/events, tool results, Personal Context
+memory, retrieval indexes and insight/evidence provenance; (6) backups and
+exports; (7) audit trails.
 Availability matters, but a confidentiality failure between household
 members is a **release blocker**, not a severity-graded defect
 (AGENTS.md §8).
@@ -56,6 +58,11 @@ members is a **release blocker**, not a severity-graded defect
 | T-25 | Profile-snapshot inference — age/sex/height in payloads, logs, or AI egress identifies the subject, matches a weigh-in to a household member, or leaks quasi-identifying inputs | No profile-based attribution ever; snapshot minimization (no DOB/name/email); log/AI-external exclusions; derivation-input handling (ADR 0013 D3/D7) |
 | T-26 | Scale history-buffer bulk upload — the app syncs stored multi-user scale history under one credential, depositing spouse/child readings before any per-person check | Per-event slot/binding check before storage; non-matching events dropped pre-storage; no quarantine/archive of unmapped events (ADR 0013 D3/D4) |
 | T-27 | Fabricated/replayed measurements — a stolen credential (or the holder) submits invented or stale weigh-ins bypassing the scale entirely | Digest credential + throttle + rotation; idempotency-key replay safety within own scope; server honestly cannot prove BLE genuineness from an app payload absent device attestation (U-38) |
+| T-28 | Cross-principal harness leakage — conversation, run event, transcript, tool result, context snapshot, retrieval result or app SSE stream exposes another member's private data | Per-principal SQL scope on every path; no household/shared conversation context; per-principal SSE filtering; hidden≡missing; two-principal suites (§7, §8, §10.8) |
+| T-29 | Memory/skill/MCP/RAG prompt injection or authority escalation — model or untrusted text alters owner/visibility/consent/origin/confidence, registers tools, or bypasses validation/safety | Server-derived immutable fields; AI proposals pending review; skills/MCP/tool/RAG/model content untrusted data; backend owns tools/consent/validation/safety; no model-supplied principal/visibility (§7, §10.9) |
+| T-30 | Deleted/superseded/expired/revoked data persists or resurrects via summaries, FTS, pending proposals, context snapshots, active runs, transcripts or backups | Immediate propagation; reference-only snapshots; redaction/invalidation placeholders; active-run revalidation and fail-closed discard/retract; exact Litestream disclosure (§7, §8, §10.10) |
+| T-31 | MCP transport/resumption confusion or allowlist bypass — stdio/OAuth/expose-server, unsupported protocol version, app SSE `Last-Event-ID` assumed for MCP, credential leakage | Pin SDK/protocol; Streamable HTTP only; operator allowlist/static server-side credentials; no stdio/OAuth/server exposure; MCP has no `Last-Event-ID` replay while app SSE does; payload-free logs (§7, §10.11) |
+| T-32 | Evidence Coach safety/grounding/copyright failure — red-flag miss on the local model, model/skill overrides hard stop, citation match presented as semantic support, publisher content redistributed | Deterministic server-owned pre-screen before generation; fixed notices; write proposals blocked under hard stop; separate semantic-support verifier fail-closed; no full-text publisher ingestion; per-source redistribution flags; local-model eval gate (§7, §10.12; ADR 0029) |
 
 Non-threats (accepted): the other household member legitimately sees the
 shared leg of a cross-visibility transfer — amount, date, description of
@@ -309,6 +316,82 @@ response is untrusted input: it is rendered as text, schema-validated,
 and never executed as SQL, HTML, or a mutation without the normal
 authorized mutation path and user confirmation.
 
+**Personal AI Harness (ADR 0027–0029, Proposed — documentation only):**
+
+- **Conversations, runs, transcripts, SSE (ADR 0027).** The harness lives in
+  `server/internal/ai` behind the existing session/CSRF/Origin seam. Every
+  conversation, run, run event, tool call/result, context snapshot and app
+  SSE stream is authorized per principal in SQL; there is no shared or
+  household conversation/context. Revocation/membership change re-scopes the
+  next request immediately and affects live/pending runs. Tool results,
+  transcripts and SSE payloads never contain another principal's data, and
+  resolve exactly as hidden≡missing for nonexistent IDs.
+- **Personal Context memory and retrieval (ADR 0028).** Memory is
+  user-scoped, non-canonical, server-owned: owner, visibility
+  (`private | shared`), origin (`user_declared | ai_inferred`), provenance
+  and validity are derived/stamped by the backend; the model/API never
+  supplies principal/owner/household/visibility. Inferred items default to
+  private and stay pending until explicit user review; AI cannot raise
+  confidence, flip origin, change visibility, or supersede/override a
+  user-declared item without explicit review (approval creates a new
+  `user_declared` revision linked to its source). `memory.search` applies
+  authorization and a **SQL prefilter before ranking/limit**, excludes
+  pending/rejected/superseded/expired/conflicting/deleted items, rejects
+  secrets/credentials and full financial or health payloads, and audits
+  payload-free. External egress needs explicit scope labels and consented
+  items; **MCP/third-party tools and RAG never receive memory unless
+  explicitly selected/permitted**, and there is no automatic memory creation
+  from tool/RAG output.
+- **Deletion/supersession and active runs (ADR 0028).** Deletion,
+  supersession, expiration and authorization loss propagate immediately to
+  retrieval/FTS, summaries, derivatives, pending proposals, context-snapshot
+  resolution and SSE replay. Context snapshots are reference-only (refs +
+  hashes, never memory text) and cannot replay into a later run. Tool
+  results/excerpts and transcript content linked to a source are redacted or
+  replaced with an invalidation placeholder on source deletion/supersession.
+  Every active run revalidates refs before each model call, tool call and
+  final commit and **fails closed** on a deleted/superseded/unauthorized
+  ref: uncommitted output discarded, streamed tokens marked retracted, not
+  committed; pending proposals become stale; no silent mid-flight revision
+  switch. Unlinked semantic paraphrases in free text cannot be reliably
+  detected — documented as a limitation.
+- **MCP, skills and untrusted content (ADR 0027 D4/D5).** MCP client is
+  pinned to `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go
+  1.26.0; repo keeps its higher declared version), protocol `2026-07-28`,
+  **Streamable HTTP only**, operator allowlist, static server-side
+  credentials, tools-only, no stdio, no OAuth client flow, and Recuerdos is
+  **not exposed as an MCP server** in this scope. Unsupported versions fail
+  closed. Tool namespace `mcp__<server>__<tool>`; MCP annotations/results are
+  untrusted data. **App chat/run SSE** has durable ordered events with
+  `Last-Event-ID` replay/dedup; MCP `2026-07-28` has **no `Last-Event-ID`
+  stream resumption** (re-subscribe/re-list after disconnect) — never reuse
+  app SSE assumptions for MCP. No vector extensions; `modernc.org/sqlite/vec`
+  stays unimported. `agentskills.io` skills are untrusted instructions, not a
+  security boundary: no scripts initially, permission metadata advisory only;
+  a skill cannot register tools, alter consent, bypass validation, grant
+  memory/tool access or override safety. The backend enforces tools,
+  authorization, consent, schema validation and deterministic safety.
+- **Evidence Coach (ADR 0029).** Server-owned deterministic hard-stop
+  pre-screen runs **before model generation**; when it fires it returns a
+  fixed server-owned emergency/same-day notice and blocks routine write
+  proposals for the run. Skills/model output cannot override or remove a hard
+  stop; warnings are trusted server context requiring explicit acknowledgment
+  before any write proposal but not blocking read-only conversation. No
+  diagnosis; advice stays at the strength evidence supports. Evidence access
+  is only through typed authorized tools (`evidence.search`/`evidence.get`) —
+  no raw SQL, browser-supplied evidence, or web evidence initially.
+  Mechanical citation/provenance validation (claim ID in-run, source metadata,
+  quoted span) proves attribution only; a **separate semantic-support
+  verifier** checks support at the claimed strength, and on unavailability or
+  failure the run repairs (bounded) or refuses — never labelled "verified".
+  The KB stores citation metadata, structured claim summaries and short
+  attributed quotations only; **never full-text ingestion/redistribution of
+  publisher research**; per-source redistribution flags govern allowlist and
+  exports. Enablement requires local-model evals on the **actual configured
+  Pyroclast model, quantization and shim** with owner-approved thresholds;
+  fail closed when telemetry/verification is unavailable; rerun on any model,
+  prompt, skill or tool change.
+
 ## 8. Exports, backups, logs, audit
 
 - **Export** returns only the requester's authorized scope, through the
@@ -361,6 +444,33 @@ authorized mutation path and user confirmation.
   (detail, list, aggregate, IDOR, differential) before enabling, and
   (c) never widen visibility. Unimplemented features are **deferred,
   not proven secure**.
+- **Harness audit/logs and Litestream (ADR 0027–0029, Proposed):** harness
+  security events (run start/cancel/fail-closed invalidation, memory
+  create/review/delete/supersede, retrieval authorization denial, MCP server
+  connect/disconnect, hard-stop fire, verifier unavailable) are audited
+  **payload-free** — actor, internal IDs, generic outcome/reason only; never
+  prompts, conversation text, tool results, memory contents, SSE payloads,
+  evidence quotations, credentials or provider responses. General logging
+  rules forbid the same payloads, and request logs keep the M8 route-pattern
+  rule (never raw paths carrying conversation/memory/run IDs). No audit
+  route is exposed to members without per-principal authorization. Backup
+  confidentiality covers the full DB including conversations, transcripts,
+  memory and FTS indexes; application deletion is immediate in live state
+  but **not selective erasure from Litestream backups** (exact limitation in
+  DATA_GOVERNANCE §5 / ADR 0028 §6; object-storage retention/versioning can
+  extend it; restore within retention may resurrect deleted data).
+- **Harness release gate (Proposed):** no harness conversation/run/SSE/
+  memory/retrieval/skills/MCP/Evidence-Coach endpoint is enabled until its
+  slice's gates pass: two-principal authorization on every conversation/run/
+  transcript/tool-result/context-snapshot/memory/retrieval/SSE path,
+  hidden≡missing and differential checks, deletion/supersession propagation
+  plus active-run fail-closed/retraction, payload-free audit/log assertions,
+  app-SSE `Last-Event-ID` replay/dedup tested separately from MCP
+  re-subscribe/no-resumption, no MCP stdio/OAuth/server-exposure, and
+  Evidence Coach local-model evals (actual Pyroclast model/quantization/shim)
+  plus hard-stop/semantic-support/copyright gates (ADR 0029;
+  TESTING_STRATEGY §2.1–§2.2). M1a is backend-only MCP-less and memory-less;
+  unbuilt features remain deferred, not proven secure.
 - **Training audit/logs (ADR 0012):** audit payload-free events for
   mapping create/change/unmap, credential issue/rotate/revoke,
   disconnect, re-attribution, sync auth-failure park, and the
@@ -462,6 +572,15 @@ columns do not depend on that decision.
 | Own profile / sessions | own | own | suspended | login only |
 | Export | own authorized scope | own authorized scope | — | — |
 | AI insights/context | within own authorized scope | within own | — | — |
+| Conversations/runs/run events/app SSE (ADR 0027–0029, Proposed) | CRUD own (server-derived principal) | — (404) | — | — |
+| Tool results/context snapshots | own authorized scope; refs only | — | — | — |
+| Personal Context memory — private | CRUD own (review/delete/supersede) | — (404) | — | — |
+| Personal Context memory — shared (Proposed; owner open decision) | server-derived shared policy | shared items per policy | — | — |
+| Pending AI-inferred memory proposals | review/reject own | — | — | — |
+| Memory search/retrieval | own authorized active/valid items only | own only | — | — |
+| MCP server allowlist/credentials | operator-only configuration | — | — | — |
+| Skills registry/config (Proposed) | operator/owner only | — | — | — |
+| Evidence KB queries/hard-stop records | own authorized evidence/read notices | own only | — | — |
 
 ## 10. Non-negotiable invariants (release blockers)
 
@@ -493,6 +612,42 @@ columns do not depend on that decision.
    two-principal health gate (§8) must pass before any health
    endpoint is enabled. A confidentiality failure between members
    via any health path is a release blocker (§1).
+8. Conversations, runs, run events, tool results, context snapshots,
+   Personal Context memory, retrieval and app SSE are authorized per
+   principal in SQL; no household/shared context bypass; never leak via
+   summaries, derivatives, errors or logs. Two-principal harness tests are
+   release blockers for every harness path.
+9. Personal Context is non-canonical with server-stamped immutable origin
+   and server-derived owner/visibility; AI cannot alter consent, origin,
+   confidence or visibility, register tools, bypass validation, or
+   supersede/override user-declared items without explicit review; AI
+   proposals stay pending; `memory.search` prefilters in SQL before
+   ranking/limit. Memory never reaches MCP/third-party tools/RAG/external
+   providers unless explicitly selected/permitted with consent.
+10. Deletion/supersession/expiration/authorization loss propagates
+    immediately to retrieval, FTS, summaries, derivatives, pending proposals,
+    snapshots and SSE replay. Active runs revalidate refs before every model
+    call, tool call and final commit and fail closed (discard/retract, no
+    silent revision switch). Context snapshots are refs-only. The exact
+    Litestream backup-retention limitation is disclosed wherever deletion is
+    offered.
+11. Skills, MCP results/annotations, tool results, RAG/evidence content and
+    model output are untrusted data; backend owns tools/consent/validation/
+    safety. MCP is pinned to `github.com/modelcontextprotocol/go-sdk v1.9.1`
+    (minimum Go 1.26.0), protocol `2026-07-28`, Streamable HTTP only,
+    operator allowlist, static server-side credentials, no stdio/OAuth/
+    server-exposure, no vector extensions. App SSE durable `Last-Event-ID`
+    replay is distinct from MCP's no-`Last-Event-ID` resumption. Skills carry
+    no scripts initially and permission metadata is advisory only.
+12. Evidence Coach deterministic hard stops are server-owned and run before
+    model generation; they block routine write proposals and cannot be
+    overridden by skills/model; warnings require explicit acknowledgment
+    before write proposals only. Mechanical citation/provenance validation is
+    separate from semantic support; unavailability/failure repairs or refuses
+    and is never labelled "verified". Publisher research is never ingested
+    full-text or redistributed; per-source redistribution flags apply.
+    Enablement requires local-model evals on the actual Pyroclast
+    model/quantization/shim with owner-approved thresholds.
 
 ## 11. M8 implementation record (Roadmap Milestone 6, 2026-12-12)
 
