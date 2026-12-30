@@ -264,34 +264,43 @@ func clampEvidenceQuote(q string) (string, bool) {
 	return strings.Join(words[:evidenceQuoteWordLimit], " ") + " …(quote truncated at the 200-word cap)", true
 }
 
-// likeEscape prepares a query fragment for a LIKE '%…%' match: the
-// wildcards and the escape character itself are literal.
-func likeEscape(q string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return "%" + strings.ToLower(r.Replace(q)) + "%"
-}
-
 // SearchEvidence runs one bounded search: the query matches claim
-// summaries, quotations, uses, populations and numbers (case-
-// insensitive substring; an exact claim ID also matches), the optional
-// topic/contested filters narrow it, and the ORDER BY is deterministic
-// (exact-ID hits first, then topic, id). Returns the matches and the
-// TOTAL (the truncation basis — the envelope labels it honestly).
+// summaries, quotations, uses, populations and numbers through the
+// FTS5 index (M5: the document corpus joins the house discipline —
+// the tokenised OR expression, bm25 ranking WITHIN the prefiltered
+// set, deterministic tie-break), the optional topic/contested filters
+// narrow it (the prefilter runs BEFORE ranking/limit), and an exact
+// claim ID still matches directly (the equality branch; ID hits order
+// first). Column weights: the claim summary is the document's primary
+// text, the quotation the attributed evidence; uses/populations are
+// context and numbers a data point. Returns the matches and the TOTAL
+// (the truncation basis — the envelope labels it honestly).
 func (s *HarnessStore) SearchEvidence(ctx context.Context, p training.Principal, in EvidenceSearchInput) ([]EvidenceMatch, int, error) {
 	limit := in.Limit
 	if limit <= 0 || limit > evidenceSearchMaxLimit {
 		limit = evidenceSearchDefaultLimit
 	}
-	pattern := likeEscape(in.Query)
+	match, ok := ftsExpression(in.Query)
+	if !ok {
+		return nil, 0, nil
+	}
 	idPattern := strings.ToLower(strings.TrimSpace(in.Query))
+	// The FTS match lives in its OWN subquery (the fts5 MATCH needs a
+	// pure match context — an OR disjunct at the top level loses it);
+	// the outer WHERE keeps the exact-ID equality branch and the
+	// topic/contested prefilter. ID-only hits carry a NULL score: the
+	// ID-first ordering disjunct separates them before bm25 runs.
+	join := evidenceJoin + `
+		LEFT JOIN (SELECT claim_id,
+			bm25(ai_evidence_fts, 4.0, 3.0, 2.0, 2.0, 1.0) AS score
+			FROM ai_evidence_fts WHERE ai_evidence_fts MATCH ?) f
+		ON f.claim_id = c.id`
 	var (
 		where []string
-		args  []any
+		args  = []any{match}
 	)
-	where = append(where, `(lower(c.summary) LIKE ? ESCAPE '\' OR lower(c.quote) LIKE ? ESCAPE '\' OR
-		lower(c.used_for) LIKE ? ESCAPE '\' OR lower(c.population) LIKE ? ESCAPE '\' OR
-		lower(c.number) LIKE ? ESCAPE '\' OR lower(c.id) = ?)`)
-	args = append(args, pattern, pattern, pattern, pattern, pattern, idPattern)
+	where = append(where, `(f.claim_id IS NOT NULL OR lower(c.id) = ?)`)
+	args = append(args, idPattern)
 	if in.Topic != "" {
 		where = append(where, "c.topic = ?")
 		args = append(args, in.Topic)
@@ -304,12 +313,12 @@ func (s *HarnessStore) SearchEvidence(ctx context.Context, p training.Principal,
 
 	var total int
 	if err := s.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*) `+evidenceJoin+` WHERE `+whereSQL, args...).Scan(&total); err != nil {
+		`SELECT COUNT(*) `+join+` WHERE `+whereSQL, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT `+evidenceSelectCols+` `+evidenceJoin+` WHERE `+whereSQL+`
-		ORDER BY (lower(c.id) = ?) DESC, c.topic ASC, c.id ASC
+		SELECT `+evidenceSelectCols+` `+join+` WHERE `+whereSQL+`
+		ORDER BY (lower(c.id) = ?) DESC, f.score ASC, c.id ASC
 		LIMIT ?`,
 		append(append([]any{}, args...), idPattern, limit)...)
 	if err != nil {

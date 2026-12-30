@@ -476,6 +476,16 @@ func (s *HarnessStore) DeleteConversation(ctx context.Context, p training.Princi
 		fmtTime(now), id, p.HouseholdID, p.UserID); err != nil {
 		return err
 	}
+	// The M5 transcript corpus loses its rows with the content (the
+	// live-only invariant): search never revives a deleted
+	// conversation's messages.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM ai_message_fts
+		WHERE message_id IN (SELECT id FROM ai_messages
+			WHERE conversation_id=? AND household_id=? AND owner_user_id=?)`,
+		id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
 	// The run-event payloads are purged; the event ORDER (run_id+seq,
 	// the SSE replay/dedup basis) survives on emptied payloads.
 	if _, err := tx.ExecContext(ctx, `
@@ -565,6 +575,17 @@ func (s *HarnessStore) CreateMessage(ctx context.Context, p training.Principal, 
 		VALUES (?,?,?,?,?,?,?,?,?,?)`,
 		id, p.HouseholdID, p.UserID, conversationID, seq, role, content, string(refsJSON), groundingJSON, fmtTime(now)); err != nil {
 		return AiMessage{}, err
+	}
+	// The M5 transcript index: live user/assistant messages enter the
+	// FTS5 corpus in the SAME tx (the house pattern — explicit writes,
+	// no triggers). System messages are not transcript vocabulary and
+	// never index.
+	if role != "system" {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO ai_message_fts (message_id, content) VALUES (?,?)`,
+			id, content); err != nil {
+			return AiMessage{}, err
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE ai_conversations SET updated_at=? WHERE id=? AND household_id=? AND owner_user_id=?`,
@@ -745,8 +766,16 @@ func (s *HarnessStore) listMessages(ctx context.Context, ex executor, p training
 // RedactMessage marks one message redacted (the ADR 0028 deletion
 // marker): the row survives, the live transcript loses it, audit
 // metadata stays. Hidden ≡ missing for every read path afterwards.
+// The M5 transcript index leaves its row in the SAME tx (the live-only
+// invariant): the prefilter already excludes redacted lines — the
+// delete keeps the invariant structural, not incidental.
 func (s *HarnessStore) RedactMessage(ctx context.Context, p training.Principal, id string, now time.Time) error {
-	res, err := s.DB.ExecContext(ctx, `
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `
 		UPDATE ai_messages SET redacted=1, invalidated_at=?
 		WHERE id=? AND household_id=? AND owner_user_id=? AND redacted=0`,
 		fmtTime(now), id, p.HouseholdID, p.UserID)
@@ -757,7 +786,11 @@ func (s *HarnessStore) RedactMessage(ctx context.Context, p training.Principal, 
 	if n == 0 {
 		return ErrMessageNotFound
 	}
-	return nil
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM ai_message_fts WHERE message_id=?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ---------- runs ----------
@@ -836,6 +869,13 @@ func (s *HarnessStore) StartRun(ctx context.Context, p training.Principal, in St
 			role, content, source_refs, created_at)
 		VALUES (?,?,?,?,?, 'user', ?, '[]', ?)`,
 		messageID, p.HouseholdID, p.UserID, conv.ID, seq, content, fmtTime(now)); err != nil {
+		return AiRun{}, false, err
+	}
+	// The M5 transcript index (the run's user message is transcript
+	// vocabulary; same tx, explicit write — the house pattern).
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO ai_message_fts (message_id, content) VALUES (?,?)`,
+		messageID, content); err != nil {
 		return AiRun{}, false, err
 	}
 	if _, err := tx.ExecContext(ctx, `

@@ -232,7 +232,8 @@ func TestEvidenceSearch(t *testing.T) {
 		t.Fatalf("id query = %+v, want STR-01 first", idMatches)
 	}
 
-	// Case-insensitive substring matching.
+	// Case-insensitive token matching (the unicode61 tokenizer folds
+	// case; both spellings must agree).
 	upper, totalUpper, err := w.store.SearchEvidence(ctx, p, EvidenceSearchInput{Query: "HYPERTROPHY", Limit: 20})
 	if err != nil {
 		t.Fatal(err)
@@ -245,8 +246,9 @@ func TestEvidenceSearch(t *testing.T) {
 		t.Errorf("case sensitivity: %d/%d vs %d/%d", totalUpper, len(upper), totalLower, len(lower))
 	}
 
-	// Empty ≠ failure: no match is a coverage fact with total 0.
-	empty, emptyTotal, err := w.store.SearchEvidence(ctx, p, EvidenceSearchInput{Query: "zzzqqx-no-such-evidence"})
+	// Empty ≠ failure: no match is a coverage fact with total 0 (the
+	// query's tokens match nothing in the seeded subset).
+	empty, emptyTotal, err := w.store.SearchEvidence(ctx, p, EvidenceSearchInput{Query: "zzzqqx"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,14 +370,24 @@ func TestEvidenceQuoteCap(t *testing.T) {
 	ctx := context.Background()
 
 	// A future port's drift: an over-long stored quote clamps at the
-	// cap and SAYS so — in search AND get.
+	// cap and SAYS so — in search AND get. The claim is inserted
+	// AFTER the migration backfill: a claim outside the seed carries
+	// its own FTS row (the KB's write path would too — the seed
+	// migration is not the only door).
 	long := strings.TrimSuffix(strings.Repeat("word ", 250), " ")
 	if _, err := w.db.ExecContext(ctx, `
 		INSERT INTO ai_evidence_claims (id, topic, source_key, summary, contested, used_for, quote, quote_ref, check_label)
 		VALUES ('TST-99', 'STR', 'ACSM2026-RT', 'synthetic over-long quote', 0, '', ?, 'pmc_x.txt', 'auto')`, long); err != nil {
 		t.Fatal(err)
 	}
-	matches, _, err := w.store.SearchEvidence(ctx, w.alice, EvidenceSearchInput{Query: "synthetic over-long"})
+	if _, err := w.db.ExecContext(ctx, `
+		INSERT INTO ai_evidence_fts (claim_id, summary, quote, used_for, population, number)
+		VALUES ('TST-99', 'synthetic over-long quote', ?, '', '', '')`, long); err != nil {
+		t.Fatal(err)
+	}
+	// "synthetic" is unique to TST-99 in the seeded subset — the OR'd
+	// token query finds exactly the drifted claim.
+	matches, _, err := w.store.SearchEvidence(ctx, w.alice, EvidenceSearchInput{Query: "synthetic"})
 	if err != nil {
 		t.Fatal(err)
 	}

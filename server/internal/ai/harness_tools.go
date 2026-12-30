@@ -202,7 +202,7 @@ func harnessCatalog() []HarnessTool {
 		// summaries and short attributed quotations — never the source
 		// texts). ---
 		{Name: "evidence.search", Domain: HarnessDomainEvidence,
-			Description: "Search the evidence knowledge base (upstream research claims): case-insensitive match over claim summaries, quotations, populations and uses; an exact claim ID matches directly. Results carry the source's attribution metadata and redistribution flag; contested claims carry the flag. Read-only: no remote write. An empty result means the seeded subset does not cover the query — a coverage gap, never a verdict.",
+			Description: "Search the evidence knowledge base (upstream research claims): full-text token match over claim summaries, quotations, uses, populations and numbers, bm25-ranked within the prefiltered set (the topic/contested filters scope it); an exact claim ID matches directly. Results carry the source's attribution metadata and redistribution flag; contested claims carry the flag. Read-only: no remote write. An empty result means the seeded subset does not cover the query — a coverage gap, never a verdict.",
 			ArgsSchema: schemaJSON(
 				`"query":{"type":"string"},`+
 					`"topic":{"type":"string","enum":["SAF","POP","STR","END","CLB","MON","NUT","BEH"]},`+

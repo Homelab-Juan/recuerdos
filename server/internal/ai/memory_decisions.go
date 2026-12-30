@@ -719,21 +719,10 @@ func (s *HarnessStore) MemoryBlockItems(ctx context.Context, p training.Principa
 	return out, nil
 }
 
-// memoryFtsExpression tokenises a search query into an OR'd, quoted
-// FTS5 expression: every whitespace-separated token is double-quoted
-// (internal quotes doubled), so special characters are inert and a
-// malformed-looking query still searches honestly. No tokens → no match.
-func memoryFtsExpression(query string) (string, bool) {
-	tokens := strings.Fields(query)
-	if len(tokens) == 0 {
-		return "", false
-	}
-	quoted := make([]string, 0, len(tokens))
-	for _, tok := range tokens {
-		quoted = append(quoted, `"`+strings.ReplaceAll(tok, `"`, `""`)+`"`)
-	}
-	return strings.Join(quoted, " OR "), true
-}
+// memoryFtsExpression is the shared house tokenizer (search.go's
+// ftsExpression — ONE discipline for all three M5 corpora); the alias
+// keeps the memory call sites reading as memory.
+func memoryFtsExpression(query string) (string, bool) { return ftsExpression(query) }
 
 // memoryPrefilter is the SQL prefilter that runs BEFORE the FTS
 // ranking/limit (§1.7): the one visibility rule, status live, the
