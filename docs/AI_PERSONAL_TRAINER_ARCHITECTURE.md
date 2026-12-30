@@ -33,8 +33,8 @@
   `evidence.search`/`evidence.get` tools, the server-owned safety plane
   (hard stops + warnings, payload-free ack), grounding (mechanical +
   semantic verification) and the M4b chat UI; the eval harness ran
-  live — 28/28, every category 1.00 (thresholds proposed, owner
-  approval pending). Its milestone sequence (§7.1) replaces
+  live — 28/28, every category 1.00 (thresholds approved — 1.00 floor,
+  coach enabled, owner 2026-12-30). Its milestone sequence (§7.1) replaces
   the §7 table for all future work; §7 remains as the historical record.
 - **Baseline verified on branch `2.0` @ `b67bce98` (historical):** Finance and Health domains are
   implemented (44 finance + 14 health registered HTTP routes; migrations `00001`–`00011`);
@@ -600,8 +600,8 @@ integration, deletion lifecycle, M3b review UI); **M4 ran and completed
 (2026-12-30)** — Skills + Evidence Coach per ADR 0029 (skills surface,
 evidence KB + tools, safety plane, grounding, M4b chat UI) and the
 local-model eval harness ran live: 28/28 fixtures, every category 1.00
-(thresholds proposed, owner approval pending —
-[harness-m4-evals.md](harness-m4-evals.md)).
+(thresholds approved — 1.00 floor, coach enabled,
+owner 2026-12-30 — [harness-m4-evals.md](harness-m4-evals.md)).
 
 | Milestone | Scope | Exclusions / gates |
 |---|---|---|
@@ -611,7 +611,7 @@ local-model eval harness ran live: 28/28 fixtures, every category 1.00
 | **M1c** | **Complete (2026-12-30).** Write proposals + approval flow reusing the existing `ai.ToolProposal`/`ai.ToolPlanSink` seam (ADR 0026 S5b); idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. | Models never mutate directly. |
 | **M2** | **Complete (2026-12-30).** Exercise library/similarity: read-only Speediance library capture, mappings, curated constraint tags, deterministic similarity tool. | No remote Speediance mutations; ADR 0021 boundary unchanged. Exercise similarity lives here, not M1a. |
 | **M3** | **Complete (2026-12-30).** Personal Context per ADR 0028 (structured constraints/habits, provenance, origin, confidence, visibility, validity, supersession/conflicts, SQL-prefiltered retrieval, pending review, deletion semantics). | No canonical ledger duplication/override. |
-| **M4** | **Complete (2026-12-30).** Skills + Evidence Coach per ADR 0029 (skills advisory only; deterministic hard stops; separate citation vs semantic support; local-model evals on actual Pyroclast model/quant/shim). Live eval harness ran: 28/28 fixtures, every category 1.00 ([record](harness-m4-evals.md)). | Owner-approved thresholds before enablement — **proposed (1.00 every category), approval pending**; no web evidence initially. |
+| **M4** | **Complete (2026-12-30).** Skills + Evidence Coach per ADR 0029 (skills advisory only; deterministic hard stops; separate citation vs semantic support; local-model evals on actual Pyroclast model/quant/shim). Live eval harness ran: 28/28 fixtures, every category 1.00 ([record](harness-m4-evals.md)). | Owner-approved thresholds before enablement — **approved (1.00 every category, owner 2026-12-30): the coach is enabled**; no web evidence initially. |
 | **M5** | FTS5 conversation/document search (initial recall; not vectors). | No embeddings/vector index. |
 | **M6** | MCP client: pin exactly `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0; repo keeps its higher declared version), protocol `2026-07-28`, Streamable HTTP only, operator allowlist/static credentials, tools-only, no stdio/OAuth/expose-server; app SSE vs MCP no-`Last-Event-ID` distinction. | No vector extensions; no reuse of app SSE resume assumptions for MCP. |
 | **M7** | Delegation/background review. | Separate slice; no autonomous mutation. |

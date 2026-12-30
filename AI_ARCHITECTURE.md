@@ -60,7 +60,8 @@
   (migration `00022`, pre-screen before generation + payload-free ack),
   grounding (migration `00024`, mechanical + semantic verification) and
   the M4b chat UI; the eval harness ran live — 28/28, every category
-  1.00 (thresholds proposed, owner approval pending). The implemented
+  1.00 (thresholds approved — 1.00 floor in every category, owner
+  2026-12-30; the coach is enabled). The implemented
   slices above are unchanged.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
@@ -420,8 +421,8 @@ the asserted Litestream disclosure and the M3b review UI); M4 skills + Evidence
 Coach (complete — advisory skills surface, typed evidence KB + evidence
 tools, server-owned safety plane with pre-screen before generation and
 payload-free ack, grounding with mechanical + semantic verification, M4b
-chat UI; eval harness live 28/28 every category 1.00, thresholds proposed
-pending owner approval); M5 FTS5 search; M6 MCP client; M7
+chat UI; eval harness live 28/28 every category 1.00, thresholds approved
+— 1.00 floor, coach enabled (owner 2026-12-30)); M5 FTS5 search; M6 MCP client; M7
 delegation/background review.
 Each future milestone is an independently testable slice; this document
 authorizes none of them.

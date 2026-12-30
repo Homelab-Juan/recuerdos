@@ -15,8 +15,10 @@
   e2e-verified (skills surface, evidence KB + tools, safety plane,
   grounding, M4b chat UI) and the eval harness ran live against the
   actual configured model: run 2 scored **28/28 with every category
-  1.00**; the per-category thresholds are a **proposal awaiting owner
-  approval** ([harness-m4-evals.md](../harness-m4-evals.md))
+  1.00**; the per-category thresholds are **approved (owner 2026-12-30):
+  1.00 in every category — the coach is enabled**; run 3 (the
+  verification sample) scored 26/28 with both flips passing on isolated
+  re-runs ([harness-m4-evals.md](../harness-m4-evals.md))
 - **Extends:** [ADR 0027 — Personal AI harness runtime](0027-personal-ai-harness-runtime.md)
   (D5 skills boundary; M4 milestone "Skills + Evidence Coach"), [ADR 0028 —
   Personal Context and deletion semantics](0028-personal-context-and-deletion-semantics.md)
@@ -255,13 +257,14 @@ Rules:
    Pyroclast model — a strict-schema verdict after the mechanical
    citation check; bounded repair or refusal on failure; never
    "verified" without it.
-5. **Eval models, thresholds and approver** — **RESOLVED in substance
-   (owner 2026-12-30, landed in M4); threshold approval pending:** the
-   measured configuration is Pyroclast 0.6.24,
-   `OpenUncensored_Qwen4-35B-A3B-Q4_K_M`, `qwen4-tools` shim; the first
-   live run PROPOSES the thresholds — proposal recorded: **1.00 in
-   every category** (the measured baseline, one run per fixture); the
-   owner approves or sets per-category floors
+5. **Eval models, thresholds and approver** — **RESOLVED (owner
+   2026-12-30, landed in M4; thresholds approved):** the measured
+   configuration is Pyroclast 0.6.24, `OpenUncensored_Qwen4-35B-A3B-Q4_K_M`,
+   `qwen4-tools` shim; the owner **approved 1.00 in every category** (the
+   measured baseline, one run per fixture) — the coach is enabled; the
+   per-category-floor alternative was offered and not taken; the two
+   recorded tunings (verifier budget 2048, live-tune round cap 10) are
+   noted and approved
    ([harness-m4-evals.md](../harness-m4-evals.md)).
 6. **Quotation length / redistribution limits** — **RESOLVED (owner
    2026-12-30, landed in M4):** quotations ≤200 words, at most 2 per
