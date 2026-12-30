@@ -23,6 +23,7 @@ import {
   Title,
 } from '@mantine/core';
 import { AppLink } from '../shell/router';
+import { Sheet } from '../shell/Sheet';
 import { usePrimaryAction, type PrimaryActionDef } from '../shell/PrimaryAction';
 import { Plus } from '@phosphor-icons/react';
 import { ApiError } from '../auth/client';
@@ -814,6 +815,11 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
 	const plans = [...live.data];
   const [library, setLibrary] = useState<LibraryExercise[]>([]);
   const [libraryFilter, setLibraryFilter] = useState('');
+  // The catalogue moved behind a drawer (the owner could not tell what the
+  // tab's cards were for): the browse control is its door, and the rows keep
+  // the same lazy openGym boundary — the og plane and the exercises-data
+  // chunk load with the document effect below, never in the shell bundle.
+  const [catalogueOpen, setCatalogueOpen] = useState(false);
   // The Speediance→openGym render authority for exercise rows, behind the
   // same lazy boundary as the catalogue (loaded with the document below).
   const [og, setOg] = useState<OgPlane | null>(null);
@@ -951,8 +957,25 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
       {!navigator.onLine && <Alert color="yellow">Plans are cached for reading. Creating or editing plans requires a connection. Last refresh: {lastRefreshed ? new Date(lastRefreshed).toLocaleString() : 'unknown'}.</Alert>}
       {!persisted && <Alert color="yellow">Browser offline storage is unavailable; cached plans are memory-only in this tab.</Alert>}
       <Group justify="flex-end"><Button size="xs" variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine}>Refresh</Button></Group>
-      <Card withBorder><Stack gap="xs">
-        <Group justify="space-between"><Title order={3}>Exercise catalogue</Title><Button size="xs" variant="light" onClick={() => void loadLibrary()} loading={busy} disabled={!navigator.onLine}>Load catalogue</Button></Group>
+      <Group justify="flex-end">
+        <Button
+          data-testid="training-plans-browse"
+          variant="light"
+          onClick={() => { setCatalogueOpen(true); void loadLibrary(); }}
+          loading={busy}
+          disabled={!navigator.onLine}
+        >Browse exercises</Button>
+      </Group>
+      <Sheet
+        opened={catalogueOpen}
+        onClose={() => setCatalogueOpen(false)}
+        title="Exercise catalogue"
+        testId="training-plans-drawer"
+        error={error}
+      >
+        <Stack gap="sm">
+          <Text size="sm" c="dimmed">The Speediance exercise library, rendered through openGym — the authority for names, muscles, equipment and still pictures. The Speediance name stays visible as secondary text; unmapped rows keep it verbatim, marked custom.</Text>
+          <Group justify="flex-end"><Button size="xs" variant="light" onClick={() => void loadLibrary()} loading={busy} disabled={!navigator.onLine}>Load catalogue</Button></Group>
         {library.length > 0 && <>
           <TextInput label="Filter exercises" value={libraryFilter} onChange={(e) => setLibraryFilter(e.currentTarget.value)} />
           <Text size="xs" c="dimmed">Catalogue uses the selected cloud device type ({library.length} entries). Compatibility with each Gym Monster model is not inferred.</Text>
@@ -976,11 +999,14 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
             );
           })}
         </>}
-      </Stack></Card>
+        {library.length === 0 && <Text size="sm" c="dimmed">{busy ? 'Loading the exercise catalogue…' : 'No exercises loaded — press Load catalogue to retry.'}</Text>}
+        </Stack>
+      </Sheet>
       {docError && <Alert color="red">{docError}</Alert>}
       <Card withBorder data-testid="doc-routines">
         <Stack gap="sm">
-          <Title order={3}>Routines in the document</Title>
+          <Title order={3}>Routines (building blocks)</Title>
+          <Text size="sm" c="dimmed">Routines are the building blocks plans are made of; the engine document owns them. Renames and added exercises write through the document's rev/409 loop.</Text>
           {routinesDoc && routinesDoc.routines.length === 0 && (
             <Text size="sm" c="dimmed">No routines yet — the first log seeds them, and the coach (S4) proposes more.</Text>
           )}
@@ -1064,6 +1090,7 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
       </Card>
       <Card withBorder><Stack>
         <Title order={3}>{editing ? 'Edit plan' : 'Create plan'}</Title>
+        <Text size="sm" c="dimmed">A plan is a reusable week you authored; publishing reserves a template on the machine's calendar — it does not control the machine.</Text>
         <TextInput label="Plan name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
         <Textarea label="Exercises and sets (JSON)" minRows={8} autosize value={exerciseJSON} onChange={(e) => setExerciseJSON(e.currentTarget.value)} description="Exercise IDs come from the Speediance library; plan weights use the CLI's kilogram input contract. Imported workout load units and device compatibility remain unverified." />
         <Group><Button onClick={() => void save()} loading={busy} disabled={!navigator.onLine || !name.trim()}>{editing ? 'Save revision' : 'Create plan'}</Button>{editing && <Button variant="default" onClick={() => setEditing(null)}>Cancel edit</Button>}</Group>
@@ -1071,6 +1098,7 @@ function PlansPage({ onSessionExpired }: { onSessionExpired: (reason: string) =>
       {plans.map((plan) => <Card withBorder key={plan.id}><Stack gap="xs">
         <Group justify="space-between"><Text fw={600}>{plan.name}</Text><Badge variant="light">Revision {plan.revision}</Badge></Group>
         <Text size="sm">{plan.exercises.length} exercises · {plan.publish_state === 'unknown' || plan.publish_state === 'publishing' ? 'Remote publish outcome needs manual verification' : plan.published_revision === plan.revision ? `Published ${plan.published_template_code ?? ''}` : plan.published_revision ? 'Local changes not yet published' : 'Local only'}</Text>
+        {plan.published_at && <Text size="xs" c="dimmed">Published {new Date(plan.published_at).toLocaleDateString()}.</Text>}
         {plan.exercises.map((ex, i) => {
           // The plan's exercises carry Speediance names; openGym renders
           // them through the map (the plan's own contract — its Speediance

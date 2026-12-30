@@ -76,6 +76,8 @@ test('training: a fresh document tells the truth instead of crashing', async ({ 
   await expect(page.getByTestId('training-plans')).toBeVisible({ timeout: 30_000 });
   // The week grid moved out of Plans into the Workouts page's Current card.
   await expect(page.getByTestId('doc-week')).toHaveCount(0);
+  // The catalogue moved behind the drawer: the browse control is its door.
+  await expect(page.getByTestId('training-plans-browse')).toBeVisible();
   await expect(page.getByText('Cannot read properties')).toHaveCount(0);
 
   // The Current card sits atop Workouts. The e2e boot has no Speediance
