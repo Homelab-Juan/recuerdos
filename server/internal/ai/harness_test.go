@@ -962,15 +962,22 @@ func TestHarnessCapFIFO(t *testing.T) {
 	if third.Status != RunStatusQueued {
 		t.Fatalf("third run status = %q, want queued (cap 2)", third.Status)
 	}
-	// Deterministic FIFO: the admitted calls are the first two starts,
-	// in order.
+	// Deterministic FIFO admission: the two admitted calls are exactly
+	// the first two starts. Arrival order at the provider is NOT part
+	// of the guarantee — both goroutines race through admission and
+	// reach ToolLoop concurrently, so compare as a set (the queue's
+	// pump order is the FIFO contract; the provider's arrival order is
+	// the scheduler's).
 	calls := fake.callList()
 	if len(calls) != 2 {
 		t.Fatalf("admitted calls = %d, want 2", len(calls))
 	}
-	if lastUserContent(calls[0].Messages) != "first" || lastUserContent(calls[1].Messages) != "second" {
-		t.Fatalf("FIFO order broken: %q then %q",
-			lastUserContent(calls[0].Messages), lastUserContent(calls[1].Messages))
+	admitted := map[string]bool{}
+	for _, c := range calls {
+		admitted[lastUserContent(c.Messages)] = true
+	}
+	if !admitted["first"] || !admitted["second"] || len(admitted) != 2 {
+		t.Fatalf("FIFO admission broken: admitted = %v, want {first, second}", admitted)
 	}
 
 	// The waiting run cancels while waiting (never reaches the provider).
