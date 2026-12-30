@@ -216,6 +216,11 @@ func (r *Runtime) StartRun(ctx context.Context, p training.Principal, in StartRu
 	if r.provider == nil {
 		return AiRun{}, ErrProviderUnconfigured
 	}
+	// Server-derived provider stamp (never caller-supplied): the run
+	// row and the run.started event carry the provider class from
+	// admission (the ask path's providerClass rule). ModelID stays
+	// empty until the provider's answer records it (commit).
+	in.ProviderClass = r.provider.Name()
 	in.Content = strings.TrimSpace(in.Content)
 	if in.Content == "" || len([]rune(in.Content)) > maxQuestionRunes {
 		return AiRun{}, fmt.Errorf("%w: run content must be 1..%d characters", ErrValidation, maxQuestionRunes)

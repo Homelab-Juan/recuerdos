@@ -358,6 +358,9 @@ func TestHarnessMultiRoundToolLoop(t *testing.T) {
 	if got.Status != RunStatusCompleted || got.ModelID != "fake-model" {
 		t.Fatalf("run = %+v, want completed with the fake model", got)
 	}
+	if got.ProviderClass != "fake-tool-loop" {
+		t.Fatalf("run provider class = %q, want the provider seam's name", got.ProviderClass)
+	}
 	if got.StartedAt == nil || got.FinishedAt == nil {
 		t.Fatalf("run timing not recorded: %+v", got)
 	}
