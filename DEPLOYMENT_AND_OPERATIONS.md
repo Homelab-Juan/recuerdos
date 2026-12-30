@@ -612,3 +612,48 @@ trusted proxy hops are not modelled (single-gateway deployment).
   hard-reload the PWA — the chat uses the full screen and the
   composer sits at the bottom. Rollback: repin `sha-ff3acf5` + its
   digest (no goose-down).
+- **2026-12-30 rollout `sha-6c0b704`** (the three-slice plan the owner
+  approved — source commits `e98cd403` (remap-report), `e805576a`
+  (openGym rendering), `cd8e6940` (publish_plan), plus the checksum
+  chore `6c0b7047`): **1. Map freshness** — `speediance-cli
+  remap-report` diffs the live library against the embedded exercise
+  map and an embedded openGym catalogue id set (unmapped / stale /
+  aliased / retired / custom findings; ADR 0022 D3's addendum records
+  the mechanism and the first pass). Its first live pass (EU,
+  device_type=1) confirmed the map current: 922 library exercises,
+  0 unmapped, 0 stale, 0 aliased, 172 custom, 11 retired (the
+  cardio-summary names + eight names that left the account — kept for
+  history re-export); review artifact
+  `~/Downloads/exercise-map-remap-2026-12-30.csv`. On-demand passes
+  only — no runtime flag (owner decision). **2. openGym rendering** —
+  the map is vendored into the PWA; history, plan and library exercise
+  rows render openGym's canonical name + muscles + still (openGym
+  origin via `VITE_OGYM_ORIGIN`) with the Speediance name as secondary
+  text; unmapped/stale/custom fall back to Speediance-verbatim with an
+  honest "custom" marker; a pending resolve renders unmarked (DESIGN
+  §5). The server API stays provider-neutral; the agent is untouched.
+  **3. AI ↔ account** — `publish_plan` is the sixth proposal-gated
+  write (ADR 0021 D3's addendum): the card line "Publish a plan" with
+  the plan + revision args, the person's confirmation is the explicit
+  authorization D3 demands, and M13's create-only rules ride unchanged;
+  remote template edit stays deferred pending the provider checks.
+  Catalog 27 (20 reads + 7 writes).
+  **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-6c0b704@sha256:2b2d01f73c23eeeb1231bac036f634cc90f476e2d33b63026846a5a389cf3653`
+  pinned by `argocd-apps-k8s` `e5dad8f` (rolloutVersion 11). Built
+  locally (the hosted-runner queue stalls — the standing pattern). The
+  Dockerfile's `RECORDER_BINARIES.sha256` gate caught the first build:
+  the local go1.27.5-X:nodwarf5 distribution produces different bytes
+  than the pinned golang:1.27-bookworm image, so the checksums are
+  regenerated inside the image toolchain (the chore commit records
+  it). No migrations. Verification: Argo `Synced/Healthy`; new pod
+  `recuerdos-6d5bcf6c44-zzrgj` 2/2 Running, 0 restarts; startup lines
+  clean (`sqlite store ready`, `ai harness configured` concurrency 2,
+  `recuerdos listening` :8080 production); `/api/v1/healthz` 200,
+  `/auth/session` 401 (POC off), `/ai/conversations` 401; the gateway
+  serves the new bundle `index-D4bLmmD0.js` (the `exercise-row` marker
+  present; the openGym media origin rides the lazy catalogue chunk);
+  Litestream replicating. Owner-side: hard-reload the PWA — exercise
+  rows show openGym's name and picture, and a chat plan proposal can
+  now confirm the publish. Rollback: repin `sha-22e9bd6` + its digest
+  (no goose-down).
