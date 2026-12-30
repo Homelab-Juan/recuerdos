@@ -448,3 +448,22 @@ this repo's CI. Still **not** claimed:
   the PWA — the Training domain is now summary/workouts/plans/coach/
   settings, and the settings' Weight feed syncs openScale weights into
   the document.
+- **2026-12-30 ADR 0026 S5a (the MCP surface on the engine):** image
+  `ghcr.io/homelab-juan/recuerdos-web:sha-cbf5aac@sha256:f1d98a7ed771a76929ef7a9fe7630781acd93f31288de94ec63317aa0835f0de`
+  (source `cbf5aacb`, CI run `52644826193`) pinned by
+  `argocd-apps-k8s` `e454d0a` (rolloutVersion 5). Ships: the 19-tool
+  tool surface over the engine document (`79bda0bb` — 13 reads + 6
+  writes, the vendored EXDB as catalogue, the {data, completeness}
+  envelope, every tool exercised end to end on a seeded document), its
+  wiring into the AI service as `ai.OpenGymToolProvider` (`30e75a00`),
+  the sync gate regenerating the Go catalogue on every data refresh
+  (`87878252`), and the ADR 0026 record (`edabe3e4`, `cbf5aacb`). The
+  router plans no openGym tools yet — the write tools' exposure belongs
+  to the orchestrator's proposal-and-confirmation design (S5b).
+  Verification: new pod 2/2 on the new pin; startup `coach configured`;
+  routes 401/401 (document + coach), feed POST 401, webhook POST 404;
+  the warmup stays silent because pyroclast's prefix is already cached
+  (warm pings only log when the prefix was actually re-read — the
+  `prefix cached` lines of the previous record were the cold reads the
+  ufw fix made possible). Owner-side pending: hard-reload the PWA;
+  reconnect the Speediance PWA.
