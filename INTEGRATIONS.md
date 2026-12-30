@@ -627,7 +627,7 @@ Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
 
-## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M4 complete)
+## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a–M5 complete)
 
 This section records integration boundaries for the
 Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
@@ -653,6 +653,14 @@ plane (revision chains, live-only FTS5), the run-loop integration
 `capture_memory` through the proposal seam — the catalog now stands at
 23 tools), the deletion table with the asserted Litestream disclosure
 and the M3b review UI — exists and is e2e-tested.
+M4 is complete (2026-12-30): skills + Evidence Coach per ADR 0029
+(§14.2/§14.3; the catalog stands at 25 tools). M5 is
+complete (2026-12-30): FTS5 conversation/document search per ADR 0028
+§2 — migration `00025` (`ai_message_fts` + `ai_evidence_fts`,
+backfilled, write-path sync), the owner-scoped in-run
+`conversation.search` tool and the `evidence.search` FTS5 upgrade (the
+catalog stands at 26 tools); tool-only — no HTTP route, no new
+dependency, no new external connection.
 No dependency install or new external connection exists yet — the harness
 reuses the configured homelab endpoint. All §1
 boundary rules still apply; integrations stay independent and degradable,

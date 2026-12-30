@@ -129,8 +129,11 @@ cover the approval paths (TESTING_STRATEGY).
 - `modernc.org/sqlite/vec` remains **unimported**: vector embeddings/search
   are **not approved** and need a separate decision (embeddings provider,
   model choice, refresh semantics).
-- Milestones: Personal Context memory lands **M3**; FTS5 documents land
-  **M5**. There is **no embeddings provider** in the picture (Pyroclast has
+- Milestones: Personal Context memory lands **M3** (complete
+  2026-12-30); FTS5 documents land **M5** (complete 2026-12-30 — the
+  conversation + evidence corpora, migration `00025`; `evidence.search`
+  on FTS5; the recall surfaces are in-run tools, no HTTP route). There
+  is **no embeddings provider** in the picture (Pyroclast has
   no `/v1/embeddings`).
 
 ### 3. Deletion semantics

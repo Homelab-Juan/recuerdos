@@ -13,7 +13,7 @@
   the run-event stream in §4, the M1c proposal routes, the M3 memory
   routes + conversation deletion and the M4 skills/evidence/safety/
   grounding routes in §3.7 are
-  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M4 complete);
+  *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M5 complete);
   MCP administration remains *Accepted but not
   implemented*.**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
@@ -452,7 +452,7 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding *Implemented*; MCP proposed)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding + M5 FTS5 search tools *Implemented*; MCP proposed)
 
 **Status: the M1a conversations/messages/runs routes, the run-event SSE,
 the M1c proposal routes, the M3 memory routes + the conversation
@@ -462,7 +462,9 @@ safety/grounding state and the warnings-ack route exist
 the embedded OpenAPI as `AiConversation`/`AiMessage`/`AiRun`/`AiRunEvent`/
 `AiProposal`/`AiMemory` + request bodies). Skills are embedded advisory
 files served metadata-only; evidence access is a TOOL surface
-(`evidence.search`/`evidence.get`), not HTTP routes; the run's
+(`evidence.search`/`evidence.get`), not HTTP routes; the M5 transcript
+search (`conversation.search`) and the FTS5-upgraded `evidence.search`
+are likewise TOOL surfaces, not HTTP routes; the run's
 hard stops/warnings/grounding ride the run/message payloads and the SSE
 stream. MCP administration remains a design commitment, not an
 implemented endpoint.**
@@ -526,10 +528,14 @@ origin/confidence).
     history marking the candidates), PLUS — since M1c — the five
     proposal-gated training writes, PLUS — since M3 — the memory
     plane's two tools (`memory.search` read + `capture_memory`
-    proposal-gated write): 23 tools (17 reads + 6 writes),
+    proposal-gated write), PLUS — since M4 — the evidence plane's two
+    tools (`evidence.search`/`evidence.get` reads), PLUS — since M5 —
+    the transcript corpus's `conversation.search` read: 26 tools
+    (20 reads + 6 writes),
     drift-pinned against both registries' allowlists AND the harness's
-    own memory allowlists (`capture_memory` must never leak into the
-    training registry): a write call inside a run is captured into
+    own memory/evidence/conversation allowlists (`capture_memory` must
+    never leak into the training registry): a write call inside a run is
+    captured into
     the run's proposal, never executed in-run (the model proposes; the
     person decides). openGym writes stay on the coach ask-path.
   - *Implemented error shapes:* `400 invalid_body`/`missing_idempotency_key`,
@@ -629,6 +635,25 @@ origin/confidence).
     the list itself (no `/ai/memory/proposals`); search is the in-run
     tool (no `POST /ai/memory/search` HTTP route); revise is a keyed
     POST route (no PATCH/expectedRevision).
+- **Transcript corpus search (ADR 0027 D6 M5; *Implemented*):**
+  - `conversation.search` — *Implemented as a TOOL, not an HTTP route
+    (recorded deviation, like `memory.search`):* the person's own
+    transcript across every conversation they own; the owner-scoped
+    SQL prefilter (household + owner; redacted and deleted lines
+    excluded) runs BEFORE the bm25 ranking/limit; deleted and redacted
+    content never surfaces and the search never crosses principal;
+    matches carry transcript attribution (role, conversation); the
+    audit is payload-free (`ai.conversation.search`). Result shape:
+    `{data:{matches,total}, completeness:{truncated}}`.
+  - `evidence.search` — *Upgraded LIKE → FTS5 (M5):* token-OR match
+    with weighted bm25 ranking (summary > quote > used_for/population >
+    number) inside the topic/contested prefilter; the exact-ID equality
+    branch is retained (ID hits order first); honest total. Semantics
+    change recorded: substring match → token-OR + ranking.
+  - Migration `00025` adds `ai_message_fts` + `ai_evidence_fts`
+    (backfilled at migration time; synced at the write paths — no
+    triggers). The catalog stands at 26 tools (20 reads + 6 writes);
+    no HTTP search route is registered (nothing pins one).
 - **Skills/MCP administration (ADR 0027 D4/D5; skills M4 *Implemented*,
   MCP M6 proposed, operator-owned):**
   - `GET /ai/skills` — *Implemented (M4):* the authenticated list of
@@ -667,7 +692,7 @@ origin/confidence).
     `POST /ai/runs/{id}/acknowledge-warnings` — *Implemented (M4):*
     idempotent by state, origin+CSRF, owner-scoped hidden≡missing.
 - **Not authorized:** harness exports, background delegation and
-  vector/embedding endpoints are future proposals (M5/M7 and a separate
+  vector/embedding endpoints are future proposals (M7 and a separate
   decision respectively); none is registered or implied implemented by
   this section.
 
@@ -745,7 +770,9 @@ run-event-SSE + the M1c proposal routes — §3.7 *Implemented*; M2 adds no
 route — `find_similar_exercises` joins the §3.7 tool catalog); the M3
 memory CRUD routes, the M4 skills route, the warnings-ack route and the
 evidence TOOL surface (`evidence.search`/`evidence.get`) are registered
-(§3.7 *Implemented*); MCP-admin routes are **not registered** (ADRs
+(§3.7 *Implemented*); the M5 transcript-search tool (`conversation.search`
+— the 26-tool catalog) is registered (§3.7 *Implemented*; tool-only, no
+HTTP route); MCP-admin routes are **not registered** (ADRs
 0027–0029 **Accepted**, owner 2026-12-30; M6).
 MCP is client-only (Recuerdos is not exposed as an MCP server), and no
 vector/embedding endpoint exists. *M8 verification:* router
