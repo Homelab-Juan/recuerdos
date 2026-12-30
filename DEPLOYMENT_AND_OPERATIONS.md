@@ -581,3 +581,34 @@ trusted proxy hops are not modelled (single-gateway deployment).
   Litestream replicating. Owner-side: hard-reload the PWA — the
   plan table scrolls left-to-right instead of squishing. Rollback:
   repin `sha-c64f000` + its digest (no goose-down).
+- **2026-12-30 rollout `sha-22e9bd6`** (full-screen mobile chat
+  sheet, owner decision 2026-12-30 — the owner's iPhone screenshot
+  of the chat stopping above the screen bottom is the record;
+  source `22e9bd63`): the mobile chat sheet now uses the screen.
+  `Sheet` grows a mobile-only `fill` variant — the Drawer becomes a
+  flex column (content capped at 92dvh → body `flex: 1`) and the
+  transcript region is `flex: 1` instead of a 48dvh cap, so the
+  composer (a sticky footer — which never sticks DOWN) lands at the
+  sheet bottom. The other 14 Sheet consumers are untouched
+  (`fill` defaults false); desktop keeps the side panel with its
+  `calc(100dvh - 210px)` transcript height. Verified with
+  Playwright at 390×844 (sheet 777px, transcript 595px, composer
+  20px above the content bottom; the plan table still scrolls
+  horizontally) and at 1280×800 (side panel unchanged); the e2e
+  pins the geometry (sheet ≥ 700px tall, composer within 96px of
+  the content bottom at 390×844).
+  **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-22e9bd6@sha256:08dd68b8c2ef495cc9d99d06b0e1ba76693abf5bf9ef5680e8d6e46eb51631d5`
+  pinned by `argocd-apps-k8s` `8f7b085` (rolloutVersion 10). Built
+  locally (the hosted-runner queue stalls — the standing pattern).
+  No migrations (web-only slice). Verification: Argo `Synced/
+  Healthy`; new pod `recuerdos-6ffd9df889-2g8bc` 2/2 Running, 0
+  restarts; startup lines clean (`sqlite store ready`, `ai harness
+  configured` concurrency 2, `recuerdos listening` :8080
+  production); `/api/v1/healthz` 200, `/auth/session` 401 (POC off),
+  `/ai/conversations` 401; the gateway serves the new bundle
+  `index-DQbMK2HO.js` + CSS `index-Dqh8KKER.css` (unchanged — the
+  fix is layout, not typography); Litestream replicating. Owner-side:
+  hard-reload the PWA — the chat uses the full screen and the
+  composer sits at the bottom. Rollback: repin `sha-ff3acf5` + its
+  digest (no goose-down).
