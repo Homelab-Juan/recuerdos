@@ -678,7 +678,7 @@ export default function App() {
     </AppShell>
     <PrimaryActionFab />
     <ChatFab onOpen={chat.openPanel} />
-    <ChatPanel controller={chat} />
+    <ChatPanel controller={chat} selfUserId={session?.user?.id} />
     </PrimaryActionProvider>
     </div>
   );

@@ -17,18 +17,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../auth/client';
 import {
+  approveMemory as apiApproveMemory,
   cancelRun as apiCancelRun,
   chatErrorFrom,
   createConversation,
+  deleteConversation as apiDeleteConversation,
+  deleteMemory as apiDeleteMemory,
   listConversations,
+  listMemory as apiListMemory,
   listMessages,
   listProposals,
+  rejectMemory as apiRejectMemory,
   resolveProposal as apiResolveProposal,
   startRun as apiStartRun,
   type AiMessage,
   type AiProposal,
   type AiProposalStop,
 } from './api';
+import { toMemoryItems, type MemoryItem } from './memory';
 import {
   applyRunEvent,
   beginRun,
@@ -115,6 +121,31 @@ export interface ChatController {
    * payload once, so a lost response never double-settles.
    */
   resolveProposal: (proposalId: string, accepted: string[], rejected: string[]) => Promise<void>;
+  /**
+   * The reviewable memory (ADR 0028 M3; principal-scoped, NOT
+   * conversation-scoped). The server's order is the contract (pending
+   * first, recorded_at DESC, id ASC); the client splits it via
+   * memory.ts, never re-sorts it. Loaded on panel open and refreshed
+   * after a resolve (an accepted capture_memory creates a pending
+   * item) and after every memory action.
+   */
+  memory: MemoryItem[];
+  /** A memory action is in flight. */
+  memoryBusy: boolean;
+  memoryError: SendError | null;
+  dismissMemoryError: () => void;
+  /** Approve a pending capture: the server creates the asserted
+   *  user-declared revision (a fresh Idempotency-Key per click). */
+  approveMemory: (id: string) => Promise<void>;
+  /** Reject terminally (over pending or live — a conflict resolves by
+   *  rejecting one row; nothing is silently overwritten). */
+  rejectMemory: (id: string) => Promise<void>;
+  /** Delete one memory item (the deletion table's memory row). */
+  deleteMemoryItem: (id: string) => Promise<void>;
+  /** Delete the bound conversation (the deletion table's conversation
+   *  row): the panel rebinds to the next-most-recent conversation (or
+   *  none); the confirmed memories survive (principal-scoped). */
+  deleteConversation: () => Promise<void>;
 }
 
 export function useChat(onSessionExpired?: (reason: string) => void): ChatController {
@@ -131,6 +162,11 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState<SendError | null>(null);
   const [proposalStop, setProposalStop] = useState<AiProposalStop | null>(null);
+  // M3 memory (ADR 0028): the reviewable memory list + the actions'
+  // honest states (server-authoritative; no offline claims).
+  const [memory, setMemory] = useState<MemoryItem[]>([]);
+  const [memoryBusy, setMemoryBusy] = useState(false);
+  const [memoryError, setMemoryError] = useState<SendError | null>(null);
 
   const esRef = useRef<EventSource | null>(null);
   const runIdRef = useRef<string | null>(null);
@@ -141,6 +177,9 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
   // alongside transcript loads but must never clobber (or be clobbered
   // by) them — two loads, two counters.
   const proposalGenRef = useRef(0);
+  // Memory loads carry theirs too (a principal-scoped list refreshes
+  // on its own cadence — panel open, resolves, memory actions).
+  const memoryGenRef = useRef(0);
   const onSessionExpiredRef = useRef(onSessionExpired);
   useEffect(() => {
     onSessionExpiredRef.current = onSessionExpired;
@@ -191,11 +230,28 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
     }
   }, []);
 
+  /** Re-pull the reviewable memory (the server is the only authority).
+   *  Its own generation counter: the list is principal-scoped and
+   *  refreshes on its own cadence — a stale load never clobbers a
+   *  newer one, and a failed refresh never clobbers what is on screen. */
+  const refreshMemory = useCallback(async () => {
+    const gen = ++memoryGenRef.current;
+    try {
+      const wire = await apiListMemory();
+      if (gen === memoryGenRef.current) setMemory(toMemoryItems(wire));
+    } catch {
+      /* a failed refresh never clobbers the memory already on screen */
+    }
+  }, []);
+
   /** Load the most recent conversation + its messages (panel open). */
   const loadHistory = useCallback(async () => {
     const gen = ++loadGenRef.current;
     setHistoryStatus('loading');
     try {
+      // The memory rides with the panel open (principal-scoped — it is
+      // NOT conversation-scoped and survives conversation deletion).
+      void refreshMemory();
       const convs = await listConversations();
       if (gen !== loadGenRef.current) return;
       if (convs.length === 0) {
@@ -222,7 +278,7 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
         mapError(e);
       }
     }
-  }, [mapError, refreshProposals]);
+  }, [mapError, refreshProposals, refreshMemory]);
 
   const openPanel = useCallback(() => {
     setOpened(true);
@@ -363,17 +419,81 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
           prev.map((p) => (p.id === out.proposal.id ? out.proposal : p)),
         );
         if (out.stop) setProposalStop(out.stop);
+        // An accepted capture_memory created a pending memory item:
+        // the review queue refreshes with the settle (the server is
+        // the authority on what stands).
+        void refreshMemory();
       } catch (e) {
         setResolveError(mapError(e));
       } finally {
         setResolving(false);
       }
     },
-    [resolving, mapError],
+    [resolving, mapError, refreshMemory],
   );
+
+  /** One memory action: busy + honest error states, then the list
+   *  refreshes from the server (the decision's answer replaces the
+   *  screen — never an optimistic edit). */
+  const memoryAction = useCallback(
+    async (fn: () => Promise<unknown>) => {
+      if (memoryBusy) return;
+      setMemoryBusy(true);
+      setMemoryError(null);
+      try {
+        await fn();
+        await refreshMemory();
+      } catch (e) {
+        setMemoryError(mapError(e));
+      } finally {
+        setMemoryBusy(false);
+      }
+    },
+    [memoryBusy, mapError, refreshMemory],
+  );
+
+  const approveMemoryAction = useCallback(
+    (id: string) => memoryAction(() => apiApproveMemory(id, crypto.randomUUID())),
+    [memoryAction],
+  );
+
+  const rejectMemoryAction = useCallback(
+    (id: string) => memoryAction(() => apiRejectMemory(id, crypto.randomUUID())),
+    [memoryAction],
+  );
+
+  const deleteMemoryItemAction = useCallback(
+    (id: string) => memoryAction(() => apiDeleteMemory(id, crypto.randomUUID())),
+    [memoryAction],
+  );
+
+  /** Delete the bound conversation: the server carries out the deletion
+   *  table's conversation row (payload purges, sole-origin pending
+   *  proposal discard, memory provenance detach — the confirmed memory
+   *  survives). The panel rebinds to the next-most-recent conversation
+   *  (or none) via a full history reload — no stale transcript. */
+  const deleteConversationAction = useCallback(async () => {
+    const convId = conversationIdRef.current;
+    if (!convId || memoryBusy) return;
+    setMemoryBusy(true);
+    setMemoryError(null);
+    try {
+      await apiDeleteConversation(convId);
+      conversationIdRef.current = null;
+      setConversationId(null);
+      setMessages([]);
+      setProposals([]);
+      await loadHistory();
+    } catch (e) {
+      setMemoryError(mapError(e));
+    } finally {
+      setMemoryBusy(false);
+    }
+  }, [memoryBusy, mapError, loadHistory]);
 
   const dismissSendError = useCallback(() => setSendError(null), []);
   const dismissResolveError = useCallback(() => setResolveError(null), []);
+  const dismissMemoryError = useCallback(() => setMemoryError(null), []);
 
   // Unmount (logout / principal switch): the stream goes with it.
   useEffect(() => {
@@ -405,5 +525,13 @@ export function useChat(onSessionExpired?: (reason: string) => void): ChatContro
     dismissResolveError,
     proposalStop,
     resolveProposal: resolveProposalAction,
+    memory,
+    memoryBusy,
+    memoryError,
+    dismissMemoryError,
+    approveMemory: approveMemoryAction,
+    rejectMemory: rejectMemoryAction,
+    deleteMemoryItem: deleteMemoryItemAction,
+    deleteConversation: deleteConversationAction,
   };
 }

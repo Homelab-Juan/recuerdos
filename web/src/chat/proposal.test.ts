@@ -150,6 +150,16 @@ describe('argsSummary', () => {
     expect(argsSummary({ id: 'c', tool: 'annotate_session', args: { session_id: 's-1' } })).toBe('session s-1');
   });
 
+  it('summarises the M3 capture_memory write: kind · topic', () => {
+    expect(
+      argsSummary({
+        id: 'c',
+        tool: 'capture_memory',
+        args: { topic: 'diet', kind: 'preference', statement: 'Prefers olive oil.' },
+      }),
+    ).toBe('preference · topic “diet”');
+  });
+
   it('unknown shapes degrade to empty — the description carries the row', () => {
     expect(argsSummary({ id: 'c', tool: 'whatever' })).toBe('');
     expect(argsSummary({ id: 'c', tool: 'whatever', args: { nested: { deep: 1 } } })).toBe('');

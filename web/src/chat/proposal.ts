@@ -127,6 +127,12 @@ export function argsSummary(change: AiProposalChange): string {
     parts.push([kind, subject].filter((s) => s !== '').join(' · '));
   }
 
+  // The M3 capture_memory proposal: the topic + the statement's shape
+  // (a bounded preview — the statement itself is the card's subject,
+  // the topic is what the row is ABOUT).
+  const topic = text(args.topic);
+  if (topic !== '') parts.push(`topic “${topic}”`);
+
   const sessionId = text(args.session_id);
   if (sessionId !== '') parts.push(`session ${sessionId}`);
 

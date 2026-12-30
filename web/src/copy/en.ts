@@ -371,6 +371,35 @@ export const en = {
   'chat.proposalConflict': 'The write stopped — this row changed nothing.',
   'chat.proposalFailed': 'The decision could not be settled.',
   'chat.proposalStopped': 'Stopped at {tool}',
+  // --- chat memory (M3, ADR 0028; API_CONTRACT §3.7) ---
+  // The review surface: AI suggestions wait for the person's decision
+  // (approval creates the asserted user-declared revision); asserted
+  // items are the user's own; conflicts are surfaced, never silently
+  // resolved. Both destructive confirmations carry the EXACT Litestream
+  // disclosure (server/internal/ai: MemoryLitestreamDisclosure — the
+  // e2e pins the text here too): live deletion is immediate; a restore
+  // within retention may resurrect the deleted data.
+  'chat.memoryHeadline': 'Memory',
+  'chat.memoryPendingHeadline': 'AI suggested — pending review',
+  'chat.memoryInferred': 'AI suggested',
+  'chat.memoryConfidence': 'Confidence: {confidence}',
+  'chat.memoryAsserted': 'Asserted by you',
+  'chat.memoryPrivateDefault': 'Private by default',
+  'chat.memoryShared': 'Shared with your household',
+  'chat.memorySharedBy': 'Shared by {owner}',
+  'chat.memoryConflict': 'Conflicting — two live memories on this topic; revise or reject one to resolve it.',
+  'chat.memoryConflictBadge': 'Conflicting',
+  'chat.memoryApprove': 'Approve',
+  'chat.memoryReject': 'Reject',
+  'chat.memoryDelete': 'Delete memory',
+  'chat.memoryDeleteTitle': 'Delete memory?',
+  'chat.memoryDeleteBody':
+    'Delete this memory? The conversation is not touched. It is removed from live state immediately; remains in backup history until retention expires and may reappear after restore within that window.',
+  'chat.conversationDelete': 'Delete conversation',
+  'chat.conversationDeleteTitle': 'Delete conversation?',
+  'chat.conversationDeleteBody':
+    'Delete this conversation? The transcript and run history are removed from live state immediately; remains in backup history until retention expires and may reappear after restore within that window. Pending proposals are discarded; confirmed memories survive.',
+  'chat.memoryFailed': 'The memory action could not be settled.',
 } as const;
 
 export type CopyKey = keyof typeof en;

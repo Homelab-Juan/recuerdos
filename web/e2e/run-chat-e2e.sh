@@ -38,6 +38,10 @@ echo "==> write stub provider"
 #   - "similar": round 1 = deltas + a find_similar_exercises read (the
 #     M2 library tool — it EXECUTES in-run against the embedded
 #     catalogue; no remote write, ADR 0021), round 2 = the answer;
+#   - "remember": round 1 = deltas + a capture_memory proposal (the M3
+#     memory plane's ONLY model-side write — proposal-gated, it lands
+#     pending ai_inferred), round 2 = "Proposed a memory — confirm the
+#     card.";
 #   - "boom":  HTTP 500 -> the run fails honestly;
 #   - "slow":  deltas paced ~200ms apart so Playwright can cancel mid-run.
 cat > "$STUB" <<'PY'
@@ -60,6 +64,14 @@ PLAN_ARGS = {
     "exercises": [{"id": "1", "title": "Squat", "sets": [{"reps": 10, "weight": 20}]}],
 }
 NOTE_ARGS = {"session_id": "sess-e2e", "body": "Felt strong today."}
+# The M3 capture_memory proposal's arguments. capture_memory is the
+# memory plane's ONLY model-side write (proposal-gated like the
+# training writes); the statement rides the user's own words so the
+# e2e's two captures carry DIFFERENT args — identical args would replay
+# the first capture's idempotency result (the change's key is a
+# fingerprint of tool + canonical args), and the conflict step needs
+# two distinct live rows on one topic.
+MEM_ARGS = {"topic": "diet", "kind": "preference"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -146,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
                     answer = ["Proposed a plan — confirm the card."]
                 elif "similar" in last_user:
                     answer = ["Ranked the library — the candidates are above."]
+                elif "remember" in last_user:
+                    answer = ["Proposed a memory — confirm the card."]
                 else:
                     answer = ["Stubbed answer: ", "your week is on record."]
                 for text in answer:
@@ -173,6 +187,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._tool_round1("call_s1", "find_similar_exercises",
                                   {"exercise": "bench press", "limit": 3},
                                   ["Let me ", "rank the library. "])
+            elif "remember" in last_user:
+                # M3: the memory plane's ONLY model-side write — a
+                # capture_memory proposal (the model never mutates
+                # memory directly; it lands pending ai_inferred). The
+                # statement is the user's own words: distinct sends
+                # carry distinct fingerprints (see MEM_ARGS above).
+                self._tool_round1("call_m1", "capture_memory",
+                                  dict(MEM_ARGS, statement=last_user),
+                                  ["Let me ", "remember that. "])
             else:
                 # Round 1 (default): the weekly_summary read tool.
                 self._tool_round1("call_w1", "weekly_summary", {},

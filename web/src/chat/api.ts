@@ -257,3 +257,154 @@ export async function resolveProposal(
     ...jsonBody({ accepted, rejected }, { 'Idempotency-Key': idempotencyKey }),
   });
 }
+
+// --- M3 memory (openapi.yaml AiMemory*; ADR 0028) ---
+//
+// The memory plane's wire types are SNAKE_CASE like the rest of the
+// harness resources; the client shape (camelCase) lives in memory.ts
+// (toMemoryItem) so the components never touch wire fields directly.
+
+export type AiMemoryKind =
+  | 'profile'
+  | 'preference'
+  | 'fact'
+  | 'goal'
+  | 'rule'
+  | 'constraint'
+  | 'habit';
+
+export type AiMemoryStatus = 'pending' | 'live' | 'rejected' | 'superseded' | 'deleted';
+
+/** Immutable per revision; the backend stamps it, the model never
+ *  supplies it (approval flips it via a NEW revision only). */
+export type AiMemoryOrigin = 'user_declared' | 'ai_inferred';
+
+/** Inferred items only — a provisional discrete ordinal; user-declared
+ *  items are asserted, never confidence-scored. */
+export type AiMemoryConfidence = 'low' | 'medium' | 'high';
+
+/** Server-derived: private is the default; shared carries household
+ *  membership with attribution. */
+export type AiMemoryVisibility = 'private' | 'shared';
+
+export interface AiMemory {
+  id: string;
+  topic_key: string;
+  kind: AiMemoryKind;
+  status: AiMemoryStatus;
+  revision: number;
+  origin: AiMemoryOrigin;
+  confidence?: AiMemoryConfidence;
+  visibility: AiMemoryVisibility;
+  statement: string;
+  details?: Record<string, unknown>;
+  domain_scope: string;
+  entity_refs?: string[];
+  valid_from?: string;
+  valid_until?: string;
+  supersedes?: string;
+  superseded_by?: string;
+  /** user = the direct declaration path; conversation = a run's
+   *  capture_memory proposal. */
+  source_kind: 'user' | 'conversation';
+  source_run_id?: string;
+  source_conversation_id?: string;
+  source_message_id?: string;
+  source_tool?: string;
+  owner_user_id: string;
+  /** Attribution for shared items (never private metadata). */
+  owner_name?: string;
+  /** A second live row on the same topic — surfaced for review, never
+   *  silently resolved. */
+  conflicting: boolean;
+  recorded_at: string;
+  updated_at: string;
+  deleted_at?: string;
+}
+
+/** The direct declaration's wire shape (the revise path shares it; an
+ *  omitted topic_key carries over from the revised row). */
+export interface AiMemoryWriteRequest {
+  topic_key?: string;
+  kind: AiMemoryKind;
+  statement: string;
+  details?: Record<string, unknown>;
+  domain_scope?: string;
+  entity_refs?: string[];
+  valid_from?: string;
+  valid_until?: string;
+  visibility?: AiMemoryVisibility;
+  confidence?: AiMemoryConfidence;
+}
+
+/** The reviewable memory: the requester's own pending/live items plus
+ *  other members' SHARED live items (attribution). The server's order
+ *  is the contract (pending first, recorded_at DESC, id ASC) — the
+ *  client splits it, never re-sorts it (memory.ts). */
+export async function listMemory(): Promise<AiMemory[]> {
+  const body = await chatJSON<{ memory: AiMemory[] }>(`${BASE}/memory`);
+  return body.memory;
+}
+
+/** One memory item (hidden ≡ missing; superseded/deleted excluded). */
+export async function getMemory(id: string): Promise<AiMemory> {
+  return chatJSON(`${BASE}/memory/${encodeURIComponent(id)}`);
+}
+
+/** Declare one memory item directly: it lands live + asserted
+ *  (user_declared), private unless declared shared. No Idempotency-Key
+ *  (the createConversation precedent). */
+export async function createMemory(req: AiMemoryWriteRequest): Promise<AiMemory> {
+  return chatJSON(`${BASE}/memory`, { method: 'POST', ...jsonBody(req) });
+}
+
+/** Approve a pending memory (the §1.9 approval surface): a NEW
+ *  user_declared LIVE revision — origin flips via a new revision only.
+ *  FRESH Idempotency-Key per click. */
+export async function approveMemory(id: string, idempotencyKey: string): Promise<AiMemory> {
+  return chatJSON(`${BASE}/memory/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    ...jsonBody({}, { 'Idempotency-Key': idempotencyKey }),
+  });
+}
+
+/** Reject a memory (terminal, over pending or live). FRESH
+ *  Idempotency-Key per click. */
+export async function rejectMemory(id: string, idempotencyKey: string): Promise<AiMemory> {
+  return chatJSON(`${BASE}/memory/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    ...jsonBody({}, { 'Idempotency-Key': idempotencyKey }),
+  });
+}
+
+/** The owner's edit: an immutable new revision; the old one is
+ *  immediately excluded. FRESH Idempotency-Key per click. */
+export async function reviseMemory(
+  id: string,
+  req: AiMemoryWriteRequest,
+  idempotencyKey: string,
+): Promise<AiMemory> {
+  return chatJSON(`${BASE}/memory/${encodeURIComponent(id)}/revise`, {
+    method: 'POST',
+    ...jsonBody(req, { 'Idempotency-Key': idempotencyKey }),
+  });
+}
+
+/** Delete one memory item (the deletion table's memory row): live
+ *  state immediately, backup history until retention expires. The
+ *  conversation is untouched. FRESH Idempotency-Key per click. */
+export async function deleteMemory(id: string, idempotencyKey: string): Promise<AiMemory> {
+  const url = `${BASE}/memory/${encodeURIComponent(id)}`;
+  return chatJSON<AiMemory>(url, {
+    method: 'DELETE',
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });
+}
+
+/** Delete one conversation (the deletion table's conversation row):
+ *  the tombstone + payload purges + sole-origin pending proposal
+ *  discard + memory provenance detach — the user-confirmed memory
+ *  survives. No Idempotency-Key (the createConversation precedent). */
+export async function deleteConversation(id: string): Promise<{ deleted: boolean }> {
+  return chatJSON(`${BASE}/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}

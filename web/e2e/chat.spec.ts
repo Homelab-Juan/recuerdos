@@ -31,6 +31,16 @@ import { expect, test, type Page } from '@playwright/test';
  * embedded library (no remote write, ADR 0021); the tool line and the
  * citation chip name the tool.
  *
+ * The M3 test (fourth test, same hermetic stub): "remember" messages
+ * propose capture_memory — the proposal settles, the review card waits
+ * ("AI suggested — pending review" + the inferred label + the
+ * default-private marker), approval creates the asserted
+ * user-declared revision, a second capture on the same topic surfaces
+ * the conflict (never silently resolved), and BOTH destructive
+ * confirmations (delete memory / delete conversation) carry the exact
+ * Litestream disclosure. The confirmed memory survives the conversation
+ * deletion (principal-scoped).
+ *
  * Geometry note: Mantine 9's Drawer root Box (data-testid="chat-panel")
  * is a zero-height portal anchor — its overlay and inner are
  * position:fixed — so open/close and geometry assertions target the
@@ -371,4 +381,122 @@ test('chat: M2 find_similar_exercises — the read-only tool line and citation n
   const toolEntry = states.find((s) => s.state === 'tool-running');
   expect(toolEntry).toBeTruthy();
   expect(toolEntry!.text).toContain('find_similar_exercises');
+});
+
+// The exact Litestream disclosure (server/internal/ai:
+// MemoryLitestreamDisclosure; web/src/copy/en.ts carries it verbatim in
+// both confirmation bodies — the e2e pins the text wherever deletion is
+// offered).
+const LITESTREAM_DISCLOSURE =
+  'removed from live state immediately; remains in backup history until ' +
+  'retention expires and may reappear after restore within that window.';
+
+test('chat: M3 memory review — capture proposal, approve to asserted, conflicts surfaced, deletes with disclosure', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await loginUI(page);
+  // The panel opens on the most recent conversation (the previous
+  // tests' shared one) — the memory surface is principal-scoped and
+  // rides with the panel open.
+  await page.getByTestId('chat-fab').click();
+  await expect(page.getByTestId('chat-input')).toBeVisible();
+
+  await test.step('capture: the run proposes a memory; the proposal settles', async () => {
+    await page.getByTestId('chat-input').fill('remember my olive oil habit');
+    await page.getByTestId('chat-send-btn').click();
+    await expect(page.getByTestId('chat-msg-assistant').last())
+      .toContainText('Proposed a memory — confirm the card.', { timeout: 20_000 });
+    const card = page.getByTestId('chat-proposal').filter({ hasText: 'Capture a memory' });
+    await expect(card).toBeVisible();
+    await card.getByTestId('chat-proposal-accept').click();
+    await card.getByTestId('chat-proposal-confirm').click();
+    await expect(card.getByTestId('chat-proposal-outcome')).toContainText('Applied');
+  });
+
+  await test.step('review: the pending card waits — inferred label + default-private marker', async () => {
+    const review = page.getByTestId('chat-memory-card');
+    await expect(review).toBeVisible({ timeout: 10_000 });
+    await expect(review.getByTestId('chat-memory-pending-headline'))
+      .toContainText('AI suggested — pending review');
+    await expect(review.getByTestId('chat-memory-inferred')).toContainText('AI suggested');
+    await expect(review.getByTestId('chat-memory-private')).toContainText('Private by default');
+    // The captured statement is the user's own words (the stub's
+    // capture_memory proposal carries them).
+    await expect(review.getByTestId('chat-memory-statement'))
+      .toContainText('remember my olive oil habit');
+  });
+
+  await test.step('approve: the asserted user-declared revision replaces the review card', async () => {
+    await page.getByTestId('chat-memory-card').getByTestId('chat-memory-approve').click();
+    // The pending capture left the review queue (superseded); the
+    // asserted row stands in its place (origin flipped via the NEW
+    // revision — never mutation).
+    await expect(page.getByTestId('chat-memory-card')).toBeHidden({ timeout: 10_000 });
+    const asserted = page.getByTestId('chat-memory-item');
+    await expect(asserted).toBeVisible();
+    await expect(asserted.getByTestId('chat-memory-asserted')).toContainText('Asserted by you');
+    await expect(asserted.getByTestId('chat-memory-statement'))
+      .toContainText('remember my olive oil habit');
+  });
+
+  await test.step('conflict: a second capture on the same topic surfaces — never silently resolved', async () => {
+    // A DIFFERENT statement (distinct idempotency fingerprint — the
+    // two captures must be two writes, not one replayed).
+    await page.getByTestId('chat-input').fill('remember my olive oil habit too');
+    await page.getByTestId('chat-send-btn').click();
+    const card = page.getByTestId('chat-proposal').filter({ hasText: 'Capture a memory' });
+    await expect(card.last()).toBeVisible({ timeout: 20_000 });
+    // Newest first: the pending capture card leads the list (the first
+    // capture's resolved record sits behind it — settled rows are the
+    // record, never re-decided).
+    await card.first().getByTestId('chat-proposal-accept').click();
+    await card.first().getByTestId('chat-proposal-confirm').click();
+    await page.getByTestId('chat-memory-card').first()
+      .getByTestId('chat-memory-approve').click();
+    // Two live rows on one topic: both rows carry the conflict badge,
+    // the hint explains it, and nothing was merged or overwritten.
+    await expect(page.getByTestId('chat-memory-item')).toHaveCount(2, { timeout: 10_000 });
+    await expect(page.getByTestId('chat-memory-conflict')).toHaveCount(2);
+    await expect(page.getByTestId('chat-memory-conflicts')).toBeVisible();
+    await expect(page.getByTestId('chat-memory-section')).toContainText(
+      'two live memories on this topic',
+    );
+  });
+
+  await test.step('delete conversation: the second distinct confirmation — the memory survives', async () => {
+    await page.getByTestId('chat-conversation-delete').click();
+    const modal = page.getByTestId('chat-confirm-modal');
+    await expect(modal).toContainText('Delete conversation?');
+    await expect(modal.getByTestId('chat-confirm-body')).toContainText(LITESTREAM_DISCLOSURE);
+    await modal.getByTestId('chat-confirm-ok').click();
+    // The panel rebinds honestly: the shared conversation was the only
+    // one, so its transcript is gone — and the confirmed memories
+    // SURVIVE (principal-scoped; their provenance detached, the items
+    // stand, conflicts and all). (The state row keeps the last run's
+    // terminal state — the run lifecycle is the panel's, not the
+    // conversation's; the transcript truth is the message list.)
+    await expect(page.getByTestId('chat-msg-user')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('chat-msg-assistant')).toHaveCount(0);
+    await expect(page.getByTestId('chat-memory-item')).toHaveCount(2);
+    await expect(page.getByTestId('chat-memory-conflict')).toHaveCount(2);
+    await expect(page.getByTestId('chat-conversation-delete')).toBeHidden();
+  });
+
+  await test.step('delete memory: the topic\'s whole live state goes with it — markers remain', async () => {
+    await page.getByTestId('chat-memory-delete').first().click();
+    const modal = page.getByTestId('chat-confirm-modal');
+    await expect(modal).toContainText('Delete memory?');
+    await expect(modal.getByTestId('chat-confirm-body')).toContainText(LITESTREAM_DISCLOSURE);
+    await modal.getByTestId('chat-confirm-ok').click();
+    // The deletion table's memory row: the topic's live/pending chain
+    // is deleted with its text purged (non-content markers + audit
+    // remain) — a conflicting pair cannot stand half-deleted. Delete
+    // memory WITHOUT a conversation is proven at the HTTP boundary
+    // (TestHarnessMemoryHTTP); the order above proved the reverse —
+    // the confirmed memory outlives the conversation.
+    await expect(page.getByTestId('chat-memory-item')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByTestId('chat-memory-conflict')).toHaveCount(0);
+    await expect(page.getByTestId('chat-memory-section')).toBeHidden();
+  });
 });

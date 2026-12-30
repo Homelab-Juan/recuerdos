@@ -14,6 +14,11 @@
  *     proposed; the card asks — per-row Yes/No + one confirm with a
  *     fresh Idempotency-Key; honest outcomes, stale labelled with
  *     actions disabled — API_CONTRACT §3.7);
+ *   - the M3 memory review surface (ADR 0028): pending AI captures as
+ *     review cards (approve/reject), asserted live items, conflicts
+ *     surfaced never silently resolved, and the two DISTINCT
+ *     destructive confirmations (delete memory / delete conversation)
+ *     each carrying the exact Litestream disclosure;
  *   - the truthful state row (data-testid="chat-state" + data-state,
  *     aria-live="polite") — text states first, never colour alone;
  *   - the composer: Textarea (Enter sends, Shift+Enter newline) + send,
@@ -27,13 +32,15 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  Alert, Badge, Box, Button, Group, Loader, ScrollArea, Stack, Text, Textarea,
+  Alert, Badge, Box, Button, Group, Loader, Modal, ScrollArea, Stack, Text, Textarea, Title,
 } from '@mantine/core';
 import { ArrowUp, Check, X } from '@phosphor-icons/react';
 import { useMediaQuery } from '@mantine/hooks';
 import { Sheet } from '../shell/Sheet';
 import { t } from '../copy/en';
 import type { AiMessage } from './api';
+import { MemoryItemRow, MemoryReviewCard } from './MemoryReviewCard';
+import { activeMemory, conflictingTopics, reviewQueue } from './memory';
 import { ProposalCard } from './ProposalCard';
 import { isRunActive, type ChatErrorKind, type ChatRunState } from './runtime';
 import type { ChatController } from './useChat';
@@ -229,7 +236,21 @@ function DraftBubble({ run }: { run: ChatRunState }) {
 
 // ---------- the panel ----------
 
-export function ChatPanel({ controller }: { controller: ChatController }) {
+/** The two DISTINCT destructive confirmations (the M3 deletion table):
+ *  delete ONE memory vs delete the CONVERSATION — different titles,
+ *  different bodies, both carrying the exact Litestream disclosure
+ *  (en.ts pins the text; the e2e asserts it). */
+type ConfirmDelete = { kind: 'memory'; id: string } | { kind: 'conversation' };
+
+export function ChatPanel({
+  controller,
+  selfUserId,
+}: {
+  controller: ChatController;
+  /** The signed-in principal's id (shared-item attribution: another
+   *  member's item shows their name, never their private data). */
+  selfUserId?: string;
+}) {
   // Same synchronous-first-render breakpoint posture as Sheet: flipping
   // the Drawer position/size after mount wedges its transition state.
   const mediaQuery = useMediaQuery('(min-width: 48em)');
@@ -239,6 +260,8 @@ export function ChatPanel({ controller }: { controller: ChatController }) {
   const isDesktop = mediaQuery ?? initialDesktop;
 
   const [draft, setDraft] = useState('');
+  // The two DISTINCT destructive confirmations (M3 deletion table).
+  const [confirmDelete, setConfirmDelete] = useState<ConfirmDelete | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   // Auto-follow the bottom on new events unless the user scrolled up.
   const followRef = useRef(true);
@@ -255,6 +278,7 @@ export function ChatPanel({ controller }: { controller: ChatController }) {
     controller.opened,
     controller.messages,
     controller.proposals,
+    controller.memory,
     run.streamedText,
     run.phase,
     run.toolCalls,
@@ -284,6 +308,20 @@ export function ChatPanel({ controller }: { controller: ChatController }) {
       e.preventDefault();
       void submit();
     }
+  };
+
+  /** The confirmation's action: the controller carries it out (fresh
+   *  Idempotency-Key per memory decision; the conversation deletion is
+   *  keyless — the createConversation precedent) and the server is the
+   *  authority on the answer. */
+  const confirmDeleteAction = async () => {
+    if (!confirmDelete) return;
+    if (confirmDelete.kind === 'memory') {
+      await controller.deleteMemoryItem(confirmDelete.id);
+    } else {
+      await controller.deleteConversation();
+    }
+    setConfirmDelete(null);
   };
 
   const emptyState =
@@ -445,9 +483,118 @@ export function ChatPanel({ controller }: { controller: ChatController }) {
                 {controller.proposalStop.message}
               </Text>
             )}
+            {/* M3 memory (ADR 0028): the review queue (pending AI
+                captures — approval creates the asserted user-declared
+                revision) + the asserted memory. The controller owns
+                the list (panel open + resolves + actions refresh it);
+                the cards render the decisions. Conflicts are surfaced,
+                never silently resolved. */}
+            {controller.memory.length > 0 && (
+              <Stack gap="xs" data-testid="chat-memory-section">
+                <Title order={4}>{t('chat.memoryHeadline')}</Title>
+                {reviewQueue(controller.memory).map((item) => (
+                  <MemoryReviewCard
+                    key={item.id}
+                    item={item}
+                    busy={controller.memoryBusy}
+                    onApprove={(id) => void controller.approveMemory(id)}
+                    onReject={(id) => void controller.rejectMemory(id)}
+                  />
+                ))}
+                {activeMemory(controller.memory).map((item) => (
+                  <MemoryItemRow
+                    key={item.id}
+                    item={item}
+                    selfUserId={selfUserId ?? ''}
+                    busy={controller.memoryBusy}
+                    onDelete={(id) => setConfirmDelete({ kind: 'memory', id })}
+                  />
+                ))}
+                {conflictingTopics(controller.memory).size > 0 && (
+                  <Text size="xs" c="orange" data-testid="chat-memory-conflicts">
+                    {t('chat.memoryConflict')}
+                  </Text>
+                )}
+              </Stack>
+            )}
+            {controller.memoryError && (
+              <Alert
+                color="yellow"
+                onClose={controller.dismissMemoryError}
+                data-testid="chat-memory-error"
+              >
+                <Text size="sm">{t('chat.memoryFailed')}</Text>
+                {controller.memoryError.message !== '' && (
+                  <Text size="xs" c="dimmed">{controller.memoryError.message}</Text>
+                )}
+              </Alert>
+            )}
+            {/* The conversation's own destructive action — DISTINCT
+                from the memory deletion (the deletion table's second
+                row; its own confirmation + disclosure). */}
+            {controller.conversationId !== null && (
+              <Group justify="flex-end" data-testid="chat-conversation-delete-row">
+                <Button
+                  size="compact-xs"
+                  variant="subtle"
+                  color="red"
+                  disabled={controller.memoryBusy}
+                  onClick={() => setConfirmDelete({ kind: 'conversation' })}
+                  data-testid="chat-conversation-delete"
+                >
+                  {t('chat.conversationDelete')}
+                </Button>
+              </Group>
+            )}
           </Stack>
         </ScrollArea>
       </Stack>
+      {/* The two DISTINCT destructive confirmations: delete ONE memory
+          vs delete the CONVERSATION — different titles, different
+          bodies, both carrying the exact Litestream disclosure (the
+          e2e asserts the text in both). */}
+      <Modal
+        opened={confirmDelete !== null}
+        onClose={() => {
+          if (!controller.memoryBusy) setConfirmDelete(null);
+        }}
+        title={
+          confirmDelete?.kind === 'conversation'
+            ? t('chat.conversationDeleteTitle')
+            : t('chat.memoryDeleteTitle')
+        }
+        size="sm"
+        data-testid="chat-confirm-modal"
+        closeButtonProps={{ 'aria-label': 'Close' }}
+      >
+        <Stack gap="sm">
+          <Text size="sm" data-testid="chat-confirm-body">
+            {confirmDelete?.kind === 'conversation'
+              ? t('chat.conversationDeleteBody')
+              : t('chat.memoryDeleteBody')}
+          </Text>
+          <Group justify="flex-end" gap="xs">
+            <Button
+              variant="default"
+              onClick={() => setConfirmDelete(null)}
+              disabled={controller.memoryBusy}
+              data-testid="chat-confirm-cancel"
+            >
+              {t('chat.cancel')}
+            </Button>
+            <Button
+              color="red"
+              loading={controller.memoryBusy}
+              onClick={() => void confirmDeleteAction()}
+              data-testid="chat-confirm-ok"
+            >
+              {confirmDelete?.kind === 'conversation'
+                ? t('chat.conversationDelete')
+                : t('chat.memoryDelete')}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Sheet>
   );
 }
