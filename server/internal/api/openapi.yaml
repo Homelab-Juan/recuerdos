@@ -2189,6 +2189,31 @@ components:
       properties:
         tool: { type: string }
         labels: { type: array, items: { type: string }, description: Completeness labels (derivation/contract versions, covered windows, truncation) — labels only, never payloads }
+    AiMessageGrounding:
+      type: object
+      required: [cited_claims, mechanical, label]
+      description: >
+        The M4 grounding record (ADR 0029 D4) on an assistant message:
+        the claims it cited, the mechanical attribution verdict and the
+        semantic verifier outcome. Citation proves attribution, NOT
+        semantic support — the label "verified" appears ONLY after the
+        separate verifier pass succeeded (DATA_GOVERNANCE §8). An
+        uncited answer carries NO grounding record (absence is honest).
+      properties:
+        cited_claims: { type: array, items: { type: string }, description: Claim IDs the answer cited (bracket form), first-appearance order }
+        mechanical: { type: string, enum: [passed, failed], description: Attribution check — cited IDs exist in the run's evidence set, stored source metadata and quotation match }
+        failures: { type: array, items: { type: string }, description: "Mechanical failures as \"CLAIM-ID: reason\" (outside-run-set, missing-in-kb, source-drift, metadata-drift, quote-drift)" }
+        semantic:
+          $ref: '#/components/schemas/GroundingSemantic'
+        label: { type: string, enum: [verified, cited, ungrounded], description: verified = mechanical passed AND the verifier supported; cited = attribution proven, support unproven; ungrounded = citations failed attribution }
+    GroundingSemantic:
+      type: object
+      required: [status]
+      description: The semantic verifier's outcome (a separate provider pass on the same model, strict-schema verdict).
+      properties:
+        status: { type: string, enum: [verified, unsupported, unvalidated], description: verified = supported; unsupported = the verdict said no (after the bounded repair); unvalidated = the verifier was unavailable or malformed after the bounded correction retry }
+        supported: { type: boolean }
+        strength: { type: string, enum: [strong, moderate, weak] }
     AiCapabilities:
       type: object
       required: [chat, toolCalling, structuredOutput, streaming]
@@ -2355,6 +2380,7 @@ components:
         role: { type: string, enum: [user, assistant, tool] }
         content: { type: string }
         source_refs: { type: array, items: { $ref: '#/components/schemas/AiCitation' }, description: Tool+label citations (labels only, never payloads) }
+        grounding: { $ref: '#/components/schemas/AiMessageGrounding', description: The M4 grounding record (ADR 0029 D4) — present only on cited assistant answers; an uncited answer carries none }
         redacted: { type: boolean, description: The transcript line was redacted }
         invalidated_at: { type: string, format: date-time, description: Set when a cited source moved (DOMAIN_MODEL §5.3) }
         created_at: { type: string, format: date-time }
@@ -2567,7 +2593,7 @@ components:
         run_id: { type: string }
         seq: { type: integer, description: Per-run monotonic; the SSE event id is "<run_id>:<seq>" }
         event_type: { type: string, enum: [run.started, message.delta, tool_call_started, tool_call_result, run.finished, run.failed, run.cancelled, run.retracted, run.interrupted, run.prescreen, run.hard_stop, run.warnings] }
-        payload: { type: object, description: Authorized event payload (message.delta carries text; run.prescreen carries rule ids only — ids, never content; run.hard_stop carries the fixed notice; failures carry failure_class; retraction carries reason+ref_id) }
+        payload: { type: object, description: Authorized event payload (message.delta carries text; run.prescreen carries rule ids only — ids, never content; run.hard_stop carries the fixed notice; failures carry failure_class; retraction carries reason+ref_id; run.finished carries finish_reason/model and — for a cited answer — the grounding summary: label, cited claim ids, verdict statuses) }
         payload_ref: { type: string }
         created_at: { type: string, format: date-time }
     Status:

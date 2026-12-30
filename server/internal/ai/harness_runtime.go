@@ -52,6 +52,7 @@ var errTrainingUnavailable = errors.New("ai: training tools unavailable")
 const harnessSystemPrompt = `You are the Recuerdos household assistant with typed tools.
 Rules:
 - Call the tools when you need data; every number in your answer comes from a tool result.
+- Cite evidence claims by ID in brackets — [STR-01], or [STR-01, STR-05] — whenever an evidence-tool claim supports what you state.
 - Do not recompute, invent or estimate numbers; do not fill gaps narratively.
 - Label incomplete, truncated or missing data exactly as the completeness metadata labels it.
 - Refuse plainly: diagnosis, injury prediction, recovery scores, exact 1RM as a measurement, causation claims.
@@ -145,8 +146,10 @@ func NewRuntime(store *HarnessStore, provider ToolLoopProvider, trainingProvider
 		maxRounds:    cfg.HarnessMaxRounds,
 		// One run may spend one provider timeout per round; the round cap
 		// makes the worst case finite — the honest bound, never an
-		// infinite retry.
-		runTimeout: time.Duration(cfg.HarnessMaxRounds+1) * cfg.Timeout,
+		// infinite retry. The M4 grounding budget (ADR 0029 D4) adds at
+		// most groundingMaxProviderRounds: the verifier, its bounded
+		// correction retry, ONE answer repair and the post-repair verdict.
+		runTimeout: time.Duration(cfg.HarnessMaxRounds+1+groundingMaxProviderRounds) * cfg.Timeout,
 		logger:     logger,
 		now:        func() time.Time { return time.Now().UTC() },
 		inflight:   map[string]string{},
@@ -805,6 +808,12 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 	// persists the run's proposal; later calls append to it; a retraction
 	// marks it stale. Local to the run — runs never share proposal state.
 	seam := &runProposals{}
+	// The M4 run-local evidence set (ADR 0029 D4): the claims THIS run's
+	// evidence tools return. Captured like the proposal seam — local to
+	// the run, never shared. The grounding stage checks the final
+	// answer's citations against it (attribution) and the store
+	// (provenance drift).
+	evidence := newRunEvidence()
 
 	for round := 0; round < r.maxRounds; round++ {
 		// Revalidate before every model call (fail closed).
@@ -827,12 +836,22 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 					"the provider finished without content")
 				return
 			}
+			// The M4 grounding stage (ADR 0029 D4): truncate to the
+			// content bound FIRST (the record must describe the PERSISTED
+			// text), then cite-check, verify and — within the bounded
+			// budget — repair. An uncited answer carries no grounding
+			// record. Grounding runs BEFORE the final revalidation: a ref
+			// that dies mid-grounding still fails the run closed.
+			if len([]rune(final)) > messageContentLimit {
+				final = string([]rune(final)[:messageContentLimit])
+			}
+			final, grounding := r.groundAnswer(ctx, p, run, msgs, final, evidence)
 			// Revalidate before the final commit (fail closed).
 			if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
 				r.retract(ctx, p, run, snap, reason, refID)
 				return
 			}
-			r.commit(ctx, p, run, final, citations, result)
+			r.commit(ctx, p, run, final, citations, grounding, result)
 			return
 		}
 
@@ -846,7 +865,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 				r.retract(ctx, p, run, snap, reason, refID)
 				return
 			}
-			toolMsg, callCitations := r.executeOneToolCall(ctx, p, run, call, catalog, seam)
+			toolMsg, callCitations := r.executeOneToolCall(ctx, p, run, call, catalog, seam, evidence)
 			msgs = append(msgs, toolMsg)
 			citations = append(citations, callCitations...)
 		}
@@ -898,7 +917,7 @@ func (r *Runtime) providerRound(ctx context.Context, p training.Principal, run A
 // message to feed back plus any citation. Validation/execution errors
 // ride back as tool results (the model may correct within the round
 // cap); unknown tools and bad args never reach a registry.
-func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, run AiRun, call ToolLoopToolCall, catalog map[string]HarnessTool, seam *runProposals) (ToolLoopMessage, []Citation) {
+func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, run AiRun, call ToolLoopToolCall, catalog map[string]HarnessTool, seam *runProposals, ev *runEvidence) (ToolLoopMessage, []Citation) {
 	tool, known := catalog[call.Function.Name]
 	domain := ""
 	if known {
@@ -992,6 +1011,14 @@ func (r *Runtime) executeOneToolCall(ctx context.Context, p training.Principal, 
 	}
 
 	tr := splitToolResult(call.Function.Name, payload)
+	if tool.Domain == HarnessDomainEvidence {
+		// The M4 run-local evidence set (ADR 0029 D4): a SUCCESSFUL
+		// evidence call adds its claims to this run's set — the only
+		// claims the grounding stage will accept as cited. Failed and
+		// blocked calls never reach here (they returned above), so they
+		// capture nothing.
+		ev.capture(tr.Data)
+	}
 	resultDoc, err := json.Marshal(tr)
 	if err != nil {
 		resultDoc = json.RawMessage(`{}`)
@@ -1410,26 +1437,43 @@ func (r *Runtime) finishCanceled(ctx context.Context, p training.Principal, run 
 // tool+label citations) persists, the run completes and the payload-free
 // audit row (ai.run.finish) writes in the same transaction, then the
 // terminal run.finished event records the finish reason and model.
-func (r *Runtime) commit(ctx context.Context, p training.Principal, run AiRun, final string, citations []Citation, result ToolLoopResult) {
+func (r *Runtime) commit(ctx context.Context, p training.Principal, run AiRun, final string, citations []Citation, grounding *AiMessageGrounding, result ToolLoopResult) {
 	if len([]rune(final)) > messageContentLimit {
 		final = string([]rune(final)[:messageContentLimit])
 	}
-	if _, err := r.store.CreateMessage(ctx, p, run.ConversationID, "assistant", final, citations, r.now()); err != nil {
+	if _, err := r.store.CreateMessage(ctx, p, run.ConversationID, "assistant", final, citations, grounding, r.now()); err != nil {
 		r.failRun(ctx, p, run.ID, "storage", err.Error())
 		return
 	}
 	if _, err := r.store.CompleteRun(ctx, p, run.ID, result.Model, r.now()); err != nil {
 		r.logger.Warn("harness run completion failed", "run", run.ID, "error", err)
 	}
+	payload := map[string]any{
+		"finish_reason": result.FinishReason, "model": result.Model,
+	}
+	// The M4 grounding outcome (ADR 0029 D4): label + cited claim IDs +
+	// verdict statuses — the summary, never the answer text. An uncited
+	// answer carries no grounding key (absence is the honest record).
+	if summary := groundingEventSummary(grounding); summary != nil {
+		payload["grounding"] = summary
+	}
 	r.appendEvent(ctx, p, run.ID, RunEventInput{
 		EventType: RunEventFinished, EventKey: "run.finished",
-		Payload: eventPayload(map[string]any{
-			"finish_reason": result.FinishReason, "model": result.Model,
-		}),
+		Payload: eventPayload(payload),
 	})
 	// Payload-free: the run id and the outcome, never the content.
 	r.logger.Info("harness run completed", "run", run.ID,
-		"finish_reason", result.FinishReason, "tool_calls_cited", len(citations))
+		"finish_reason", result.FinishReason, "tool_calls_cited", len(citations),
+		"grounding", groundingString(grounding))
+}
+
+// groundingString renders the grounding record for logs, or "" when
+// the answer carries none (payload-free: IDs + statuses only).
+func groundingString(g *AiMessageGrounding) string {
+	if g == nil {
+		return ""
+	}
+	return g.String()
 }
 
 func (r *Runtime) failRun(ctx context.Context, p training.Principal, runID, class, detail string) {

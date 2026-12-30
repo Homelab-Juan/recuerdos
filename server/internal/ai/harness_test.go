@@ -36,6 +36,7 @@ type fakeRound struct {
 	frames    []fakeFrame // split tool-call frames (index reassembly, M0)
 	finish    string      // "" = "stop"
 	block     bool        // wait for ctx cancellation, then return its error
+	err       error       // return this error instead of a round (the provider-failure path — the M4 grounding tests' verifier outage)
 }
 
 // fakeFrame is one streamed tool-call delta frame (the OpenAI
@@ -102,6 +103,9 @@ func (f *fakeToolLoop) ToolLoop(ctx context.Context, req ToolLoopRequest) (ToolL
 	}
 	if round >= len(f.rounds) {
 		return ToolLoopResult{}, fmt.Errorf("fake: no scripted round %d", round)
+	}
+	if rnd.err != nil {
+		return ToolLoopResult{}, rnd.err
 	}
 	finish := rnd.finish
 	if finish == "" {
@@ -1064,8 +1068,8 @@ func TestHarnessSnapshotRetraction(t *testing.T) {
 
 	// A prior transcript the new run's context consumes.
 	conv, _ := w.store.CreateConversation(ctx, w.alice, "Retract", w.now)
-	oldUser, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "old question", nil, w.now)
-	oldAssistant, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "assistant", "old answer", nil, w.now)
+	oldUser, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "old question", nil, nil, w.now)
+	oldAssistant, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "assistant", "old answer", nil, nil, w.now)
 
 	fake := &fakeToolLoop{rounds: []fakeRound{
 		{toolCalls: []ToolLoopToolCall{{
@@ -1342,7 +1346,7 @@ func TestHarnessOwnerScopedSQL(t *testing.T) {
 	ctx := context.Background()
 
 	conv, _ := w.store.CreateConversation(ctx, w.alice, "Scoped", w.now)
-	msg, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "hello", nil, w.now)
+	msg, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "hello", nil, nil, w.now)
 	run, _, _ := w.store.StartRun(ctx, w.alice, StartRunInput{
 		ConversationID: conv.ID, Content: "scoped run", IdempotencyKey: "k-1",
 	}, w.now)
@@ -1462,12 +1466,12 @@ func TestHarnessStoreMessageOrderingAndRedaction(t *testing.T) {
 	ctx := context.Background()
 	conv, _ := w.store.CreateConversation(ctx, w.alice, "Ordering", w.now)
 
-	m1, err := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "one", nil, w.now)
+	m1, err := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "one", nil, nil, w.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m2, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "assistant", "two", nil, w.now)
-	m3, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "three", nil, w.now)
+	m2, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "assistant", "two", nil, nil, w.now)
+	m3, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "three", nil, nil, w.now)
 	if m1.Seq != 1 || m2.Seq != 2 || m3.Seq != 3 {
 		t.Fatalf("seqs = %d/%d/%d", m1.Seq, m2.Seq, m3.Seq)
 	}

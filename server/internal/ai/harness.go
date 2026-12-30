@@ -178,9 +178,13 @@ type AiMessage struct {
 	Role           string     `json:"role"`
 	Content        string     `json:"content"`
 	SourceRefs     []Citation `json:"source_refs,omitempty"`
-	Redacted       bool       `json:"redacted"`
-	InvalidatedAt  *time.Time `json:"invalidated_at,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
+	// Grounding is the M4 grounding record (ADR 0029 D4): nil for an
+	// uncited answer or a non-assistant message — the label discipline
+	// of DATA_GOVERNANCE §8 lives here, never in a guess.
+	Grounding     *AiMessageGrounding `json:"grounding,omitempty"`
+	Redacted      bool                `json:"redacted"`
+	InvalidatedAt *time.Time          `json:"invalidated_at,omitempty"`
+	CreatedAt     time.Time           `json:"created_at"`
 }
 
 // AiRun is one run of the tool loop for one user message.
@@ -522,7 +526,7 @@ func (s *HarnessStore) DeleteConversation(ctx context.Context, p training.Princi
 // conversation must be the principal's own and live). Seq is assigned
 // per conversation inside the transaction: deterministic ordering for
 // replay and history. The conversation's updated_at moves with it.
-func (s *HarnessStore) CreateMessage(ctx context.Context, p training.Principal, conversationID, role, content string, sourceRefs []Citation, now time.Time) (AiMessage, error) {
+func (s *HarnessStore) CreateMessage(ctx context.Context, p training.Principal, conversationID, role, content string, sourceRefs []Citation, grounding *AiMessageGrounding, now time.Time) (AiMessage, error) {
 	content = strings.TrimSpace(content)
 	if role != "user" && role != "assistant" && role != "system" {
 		return AiMessage{}, fmt.Errorf("%w: message role must be user/assistant/system", ErrValidation)
@@ -546,12 +550,20 @@ func (s *HarnessStore) CreateMessage(ctx context.Context, p training.Principal, 
 	if err != nil {
 		return AiMessage{}, err
 	}
+	groundingJSON := ""
+	if grounding != nil {
+		b, merr := json.Marshal(grounding)
+		if merr != nil {
+			return AiMessage{}, merr
+		}
+		groundingJSON = string(b)
+	}
 	id := newID()
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO ai_messages (id, household_id, owner_user_id, conversation_id, seq,
-			role, content, source_refs, created_at)
-		VALUES (?,?,?,?,?,?,?,?,?)`,
-		id, p.HouseholdID, p.UserID, conversationID, seq, role, content, string(refsJSON), fmtTime(now)); err != nil {
+			role, content, source_refs, grounding, created_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		id, p.HouseholdID, p.UserID, conversationID, seq, role, content, string(refsJSON), groundingJSON, fmtTime(now)); err != nil {
 		return AiMessage{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -564,7 +576,7 @@ func (s *HarnessStore) CreateMessage(ctx context.Context, p training.Principal, 
 	}
 	msg := AiMessage{
 		ID: id, ConversationID: conversationID, Seq: seq, Role: role, Content: content,
-		SourceRefs: orEmpty(sourceRefs), CreatedAt: now.UTC(),
+		SourceRefs: orEmpty(sourceRefs), Grounding: grounding, CreatedAt: now.UTC(),
 	}
 	if msg.SourceRefs == nil {
 		msg.SourceRefs = []Citation{}
@@ -590,15 +602,15 @@ func (s *HarnessStore) GetMessage(ctx context.Context, p training.Principal, id 
 
 func (s *HarnessStore) getMessage(ctx context.Context, ex executor, p training.Principal, id string) (AiMessage, error) {
 	var msg AiMessage
-	var refsRaw string
+	var refsRaw, groundingRaw string
 	var created string
 	var invalidated sql.NullString
 	err := ex.QueryRowContext(ctx, `
-		SELECT id, conversation_id, seq, role, content, source_refs, redacted, invalidated_at, created_at
+		SELECT id, conversation_id, seq, role, content, source_refs, grounding, redacted, invalidated_at, created_at
 		FROM ai_messages
 		WHERE id=? AND household_id=? AND owner_user_id=?`,
 		id, p.HouseholdID, p.UserID).Scan(&msg.ID, &msg.ConversationID, &msg.Seq, &msg.Role,
-		&msg.Content, &refsRaw, &msg.Redacted, &invalidated, &created)
+		&msg.Content, &refsRaw, &groundingRaw, &msg.Redacted, &invalidated, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AiMessage{}, ErrMessageNotFound
 	}
@@ -614,6 +626,7 @@ func (s *HarnessStore) getMessage(ctx context.Context, ex executor, p training.P
 	if msg.SourceRefs == nil {
 		msg.SourceRefs = []Citation{}
 	}
+	msg.Grounding = decodeMessageGrounding(groundingRaw)
 	return msg, nil
 }
 
@@ -632,7 +645,7 @@ func (s *HarnessStore) GetMessages(ctx context.Context, p training.Principal, id
 	}
 	args = append(args, p.HouseholdID, p.UserID)
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, conversation_id, seq, role, content, source_refs, redacted, invalidated_at, created_at
+		SELECT id, conversation_id, seq, role, content, source_refs, grounding, redacted, invalidated_at, created_at
 		FROM ai_messages
 		WHERE id IN (`+strings.Join(placeholders, ",")+`) AND household_id=? AND owner_user_id=?`,
 		args...)
@@ -642,11 +655,11 @@ func (s *HarnessStore) GetMessages(ctx context.Context, p training.Principal, id
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var msg AiMessage
-		var refsRaw string
+		var refsRaw, groundingRaw string
 		var created string
 		var invalidated sql.NullString
 		if err := rows.Scan(&msg.ID, &msg.ConversationID, &msg.Seq, &msg.Role,
-			&msg.Content, &refsRaw, &msg.Redacted, &invalidated, &created); err != nil {
+			&msg.Content, &refsRaw, &groundingRaw, &msg.Redacted, &invalidated, &created); err != nil {
 			return nil, err
 		}
 		msg.CreatedAt = parseTime(created)
@@ -655,6 +668,7 @@ func (s *HarnessStore) GetMessages(ctx context.Context, p training.Principal, id
 			msg.InvalidatedAt = &t
 		}
 		_ = json.Unmarshal([]byte(refsRaw), &msg.SourceRefs)
+		msg.Grounding = decodeMessageGrounding(groundingRaw)
 		out[msg.ID] = msg
 	}
 	return out, rows.Err()
@@ -678,7 +692,7 @@ func (s *HarnessStore) listMessages(ctx context.Context, ex executor, p training
 		return nil, err
 	}
 	query := `
-		SELECT id, conversation_id, seq, role, content, source_refs, redacted, invalidated_at, created_at
+		SELECT id, conversation_id, seq, role, content, source_refs, grounding, redacted, invalidated_at, created_at
 		FROM ai_messages
 		WHERE conversation_id=? AND household_id=? AND owner_user_id=? AND redacted=0 AND role IN ('user','assistant')`
 	args := []any{conversationID, p.HouseholdID, p.UserID}
@@ -699,11 +713,11 @@ func (s *HarnessStore) listMessages(ctx context.Context, ex executor, p training
 	var out []AiMessage
 	for rows.Next() {
 		var msg AiMessage
-		var refsRaw string
+		var refsRaw, groundingRaw string
 		var created string
 		var invalidated sql.NullString
 		if err := rows.Scan(&msg.ID, &msg.ConversationID, &msg.Seq, &msg.Role,
-			&msg.Content, &refsRaw, &msg.Redacted, &invalidated, &created); err != nil {
+			&msg.Content, &refsRaw, &groundingRaw, &msg.Redacted, &invalidated, &created); err != nil {
 			return nil, err
 		}
 		msg.CreatedAt = parseTime(created)
@@ -715,6 +729,7 @@ func (s *HarnessStore) listMessages(ctx context.Context, ex executor, p training
 		if msg.SourceRefs == nil {
 			msg.SourceRefs = []Citation{}
 		}
+		msg.Grounding = decodeMessageGrounding(groundingRaw)
 		out = append(out, msg)
 	}
 	if err := rows.Err(); err != nil {

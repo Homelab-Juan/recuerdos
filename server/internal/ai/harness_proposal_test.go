@@ -401,8 +401,8 @@ func TestHarnessProposalRetractionStale(t *testing.T) {
 	// A prior transcript the new run's context consumes (the
 	// TestHarnessSnapshotRetraction shape).
 	conv, _ := w.store.CreateConversation(ctx, w.alice, "Retract", w.now)
-	oldUser, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "old question", nil, w.now)
-	oldAssistant, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "assistant", "old answer", nil, w.now)
+	oldUser, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "user", "old question", nil, nil, w.now)
+	oldAssistant, _ := w.store.CreateMessage(ctx, w.alice, conv.ID, "assistant", "old answer", nil, nil, w.now)
 
 	fake := &fakeToolLoop{rounds: []fakeRound{
 		{toolCalls: []ToolLoopToolCall{{

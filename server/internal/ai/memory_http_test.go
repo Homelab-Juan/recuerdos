@@ -38,7 +38,7 @@ func TestDeleteConversationLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.store.CreateMessage(ctx, w.alice, conv.ID, "assistant", "hello there", nil, now); err != nil {
+	if _, err := w.store.CreateMessage(ctx, w.alice, conv.ID, "assistant", "hello there", nil, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.db.ExecContext(ctx, `
