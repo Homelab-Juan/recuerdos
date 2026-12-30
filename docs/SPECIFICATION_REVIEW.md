@@ -685,7 +685,8 @@ publishing checks stay **Open** (owner/device-gated).
 > owner on 2026-12-30** — see §3w. This section remains the historical
 > drafting record of the proposal; where it reads "Proposed"/"no code
 > authorized", acceptance now stands. Implementation is still **not
-> started**: M0 is the first authorized slice.
+> started** at drafting; M0 is now complete — see §3w and
+> [harness-m0-measurement.md](harness-m0-measurement.md).
 
 The owner directed recording the revised Personal AI Harness plan as
 documentation and ADRs only. Three new decision records were drafted as
@@ -841,14 +842,17 @@ remains the historical drafting record of the proposal; the approval and
 the implementation-pending status are recorded here and in the ADRs,
 `DECISIONS.md` and `ROADMAP.md` Milestone 15.
 
-**M0 is the first authorized slice:** measurement of the installed
-Pyroclast configuration/behavior (ADR 0027 D3) and FTS5 verification on
-`modernc.org/sqlite` v1.64.0, with results recorded before any capacity
-decision. Implementation of Milestone 15 has **not started**: no runtime
-code, migration, route, UI, dependency install, vendoring or deployment
-exists yet, and no existing AI slice, provider adapter, coach scheduler,
-ADR 0026 S5b proposal seam or ADR 0021 boundary changes. The open owner
-decisions inside the ADRs (M0 capacity policy, MCP
+**M0 is complete (2026-12-30):** the installed Pyroclast
+configuration/behavior measurements (ADR 0027 D3) and the FTS5/no-vector
+verification on `modernc.org/sqlite` v1.64.0 are recorded in
+[harness-m0-measurement.md](harness-m0-measurement.md) with regression
+tests in `server/internal/platform/fts5_test.go`. M0 is evidence only: it
+makes no capacity-policy decision. **M1a has not started**: it awaits the
+owner's capacity-policy/coach-coordination decision (#2) and seed tool-pair
+choice (#4). No runtime code, migration, route, UI, dependency install,
+vendoring or deployment exists yet, and no existing AI slice, provider
+adapter, coach scheduler, ADR 0026 S5b proposal seam or ADR 0021 boundary
+changes. The open owner decisions inside the ADRs (M1a capacity policy, MCP
 allowlist/credential storage, owner-private vs shared memory rights,
 retention/physical purge, hard-stop rule set/localization, semantic
 verifier choice, eval thresholds, quotation limits, KB curation, etc.)

@@ -12,8 +12,10 @@
   [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md),
   [ADR 0029](decisions/0029-evidence-coach-safety-and-evals.md)) is
   **Accepted (owner 2026-12-30)**; implementation is tracked in ROADMAP
-  Milestone 15 and has not started — M0 is the first authorized slice, and no
-  code, schema, endpoint or UI exists yet. Its milestone sequence (§7.1) replaces
+  Milestone 15. M0 is complete (2026-12-30; evidence in
+  [harness-m0-measurement.md](harness-m0-measurement.md)); M1a has not
+  started pending owner decisions, and no harness code, schema, endpoint or
+  UI exists yet. Its milestone sequence (§7.1) replaces
   the §7 table for all future work; §7 remains as the historical record.
 - **Baseline verified on branch `2.0` @ `b67bce98` (historical):** Finance and Health domains are
   implemented (44 finance + 14 health registered HTTP routes; migrations `00001`–`00011`);
@@ -212,7 +214,7 @@ AiInsight (optional explicit save) / ephemeral text response
 ```
 
 **2026-12-30 harness extension (Accepted — ADR 0027, owner 2026-12-30;
-implementation not started):**
+M0 complete, M1a not started):**
 the embedded runtime extends this provider/tool seam into a bounded,
 streaming, multi-turn conversation loop inside the existing Go monolith. It
 adds no agent framework, no service, no plugin framework and no vector
@@ -555,7 +557,7 @@ Open items are owner/device-gated (external provider selection, GM2
 publishing checks, U-36 scope choice, the Speediance reconnect for live
 sync).
 
-### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — implementation not started, M0 first)
+### 7.1 Personal AI Harness sequence (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a not started)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](decisions/0028-personal-context-and-deletion-semantics.md) and
@@ -563,8 +565,10 @@ sync).
 harness, Personal Context/deletion and Evidence Coach safety/evals. This
 subsection **supersedes the §7 table for all future work**; §7 remains the
 historical record of the already implemented/recorded slices. The ADRs are
-**Accepted (owner 2026-12-30)** but implementation has not started — no code,
-migration, endpoint or UI exists yet.
+**Accepted (owner 2026-12-30)**. M0 is complete (measurements in
+[harness-m0-measurement.md](harness-m0-measurement.md) with FTS5/no-vector
+tests); M1a has not started pending owner decisions — no harness runtime
+code, migration, endpoint or UI exists yet.
 
 | Milestone | Scope | Exclusions / gates |
 |---|---|---|
@@ -738,7 +742,7 @@ makes openGym the house training plane.
    marks ADR 0015 "implementation in progress"; `ARCHITECTURE.md` status note is M4-era.
    Reconcile these in Slice 0 so the AI contract is built on a current OpenAPI baseline.
 
-### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — implementation not started)
+### 9.5 Personal AI Harness decisions (2026-12-30, ADRs 0027–0029 Accepted — M0 complete, M1a not started)
 
 [ADR 0027](decisions/0027-personal-ai-harness-runtime.md) (embedded harness
 runtime, three persistence planes, M0 Pyroclast measurement, exact MCP
@@ -752,9 +756,11 @@ warnings, mechanical citation vs semantic support, copyright limits,
 local-model evals) extend this architecture. They do **not** amend ADR 0021
 or ADR 0026 S5b. The §7.1 milestone sequence supersedes §7 for future work.
 All three ADRs are **Accepted (owner 2026-12-30)**; implementation is
-tracked in ROADMAP Milestone 15 and has not started — M0 is the first
-authorized slice; no code, migration, endpoint or UI exists yet, and no
-U-item is closed by them.
+tracked in ROADMAP Milestone 15. M0 is complete (measurements in
+[harness-m0-measurement.md](harness-m0-measurement.md) with FTS5/no-vector
+tests); M1a has not started pending owner decisions; no harness runtime
+code, migration, endpoint or UI exists yet, and no U-item is closed by
+them.
 
 ---
 

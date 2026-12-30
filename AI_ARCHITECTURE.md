@@ -25,7 +25,7 @@
   This document fixes the boundaries so the AI milestone cannot accidentally
   widen data access.
   **Personal AI Harness plan (2026-12-30, ADRs 0027–0029 Accepted —
-  implementation not started):**
+  M0 complete, M1a not started):**
   [ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md) (embedded
   runtime, MCP, skills, milestones),
   [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md)
@@ -33,9 +33,11 @@
   [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
   (Evidence Coach safety, grounding and local-model evaluations) are
   **Accepted (owner 2026-12-30)**. Implementation is tracked in ROADMAP
-  Milestone 15 and has not started — M0 is the first authorized slice; no
-  code, migration, endpoint or UI exists yet, and the implemented slices
-  above are unchanged.
+  Milestone 15. M0 is complete: measurements are recorded in
+  [docs/harness-m0-measurement.md](docs/harness-m0-measurement.md) with
+  FTS5/no-vector regression tests; M1a has not started and awaits owner
+  decisions. No harness runtime code, migration, endpoint or UI exists yet,
+  and the implemented slices above are unchanged.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
@@ -49,8 +51,8 @@
   (Personal Context, memory persistence and deletion semantics) and
   [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
   (Evidence Coach grounding, safety and local-model evaluations) —
-  **Accepted (owner 2026-12-30; implementation pending Milestone 15 — M0
-  first; nothing implemented yet)**.
+  **Accepted (owner 2026-12-30; Milestone 15 — M0 complete, M1a not
+  started)**.
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;
   U-54 is resolved by ADR 0020's acceptance.
@@ -363,9 +365,10 @@ measured need, an approved embedding provider and a governance decision.
 Attachments/vision and bank-statement parsing are future features requiring
 their own consent and accuracy gates.
 
-**Harness sequence (Accepted — ADR 0027, owner 2026-12-30; implementation
-not started, M0 first):** M0 Pyroclast
-configuration/measurement + FTS5 verification; M1a reduced backend-only
+**Harness sequence (Accepted — ADR 0027, owner 2026-12-30; M0 complete,
+M1a not started):** M0 Pyroclast
+configuration/measurement + FTS5 verification (complete; results in
+[docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a reduced backend-only
 read-only slice (one conversation/run path, two existing read-only
 training/health tools, streaming tool loop, durable app SSE replay,
 cancellation, reference-only snapshots, one configurable per-process cap; no

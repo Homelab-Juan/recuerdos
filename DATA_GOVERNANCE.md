@@ -146,7 +146,7 @@ and of exports. Records without provenance do not exist in v1.
   Hard purge is a later, operator-run, audited operation — **not** part
   of v1 user flows (and never a silent side effect of sync).
 - **Personal Context memory, conversations and derived harness data
-  (ADR 0028, Accepted — implementation not started):** three
+  (ADR 0028, Accepted — M0 complete, M1a not started):** three
   operations never conflated, plus explicit derived-data rules:
   - **Memory deletion** purges the item, **all revisions and text**, and its
     FTS rows; only a **non-content deletion marker** remains for propagation.
@@ -436,7 +436,7 @@ None of these block authoring the finance core; each blocks its own
 feature.
 
 **Harness/Personal Context governance decisions (ADR 0027–0029, Accepted —
-owner 2026-12-30; implementation not started):** the ADR approval itself is
+owner 2026-12-30; M0 complete, M1a not started):** the ADR approval itself is
 closed (owner 2026-12-30); the remaining decisions stay open — retention for
 run/tool excerpts, context snapshots and payload-free audit rows; superseded
 memory history visibility; shared-memory edit/delete rights; inferred default

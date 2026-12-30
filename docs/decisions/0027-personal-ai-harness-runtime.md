@@ -1,8 +1,10 @@
 # ADR 0027 — Personal AI Harness: embedded runtime, MCP, skills and milestones
 
 - **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
-  [ROADMAP Milestone 15](../../ROADMAP.md) and nothing is implemented yet;
-  M0 is the first authorized slice
+  [ROADMAP Milestone 15](../../ROADMAP.md). **M0 complete (2026-12-30):**
+  measurements recorded in
+  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a not
+  started** pending owner decisions; no harness runtime code exists yet
 - **Extends:** ADR 0019 (AI foundation and provider classes), ADR 0020
   (training/health tool surface), ADR 0021 (Speediance cloud history and
   confirmed plan publishing), ADR 0023/0024 (external-egress programme and
@@ -43,8 +45,9 @@ What already exists and stays as-is:
   **no remote mutations** — is preserved unchanged.
 
 This ADR is **Accepted (owner 2026-12-30)**: implementation is tracked in
-ROADMAP Milestone 15 and nothing is implemented yet — M0 is the first
-authorized slice. Each future milestone is an independently testable code
+ROADMAP Milestone 15. **M0 is complete (2026-12-30)** — evidence is recorded
+in [harness-m0-measurement.md](../harness-m0-measurement.md) — and **M1a has
+not started**. Each future milestone is an independently testable code
 slice with its own acceptance bar.
 
 ## Decisions
@@ -86,10 +89,16 @@ measure actual model/shim behavior**:
   schema limits;
 - structured output (`response_format: json_schema`) reliability.
 
-This **retracts the old assumption of a fixed 3-slot limit** recorded in the
-ADR 0019 probe note. Pyroclast's documented API has **no `/v1/embeddings`**;
-retrieval therefore starts with **FTS5** (verified against
-`modernc.org/sqlite` v1.64.0 in M0: FTS5 compiled in, no FTS3/4).
+**M0 completed (2026-12-30):** results are recorded in
+[harness-m0-measurement.md](../harness-m0-measurement.md) — installed
+configuration, concurrency/queueing (no 429 up to 5 concurrent; provider
+queues silently beyond 3 slots), cancellation freeing a slot, tool-call
+behavior (the shim does not validate tool definitions/arguments), supported
+`json_schema` subset, and FTS5 verification on `modernc.org/sqlite` v1.64.0
+(FTS5 compiled in; no FTS3/4; `modernc.org/sqlite/vec` unimported). M0 made
+no capacity-policy decision. This **retracts the old assumption of a fixed
+3-slot limit** recorded in the ADR 0019 probe note. Pyroclast's documented
+API has **no `/v1/embeddings`**; retrieval therefore starts with **FTS5**.
 
 **M1a capacity policy:** a single configurable per-process concurrency cap
 derived from M0 measurements, plus run cancellation. **No shared scheduler,
@@ -132,7 +141,7 @@ injection (consistent with SECURITY_AND_PRIVACY rules).
 
 | Milestone | Scope | Explicitly excluded |
 |---|---|---|
-| **M0** | Documentation + Pyroclast installed-config/measurement (D3) + FTS5 verification on `modernc.org/sqlite` v1.64.0, no embeddings probe. Results recorded **before** capacity decisions. | Any capacity/scheduler decision |
+| **M0** | **Complete (2026-12-30).** Documentation + Pyroclast installed-config/measurement (D3) + FTS5 verification on `modernc.org/sqlite` v1.64.0, no embeddings probe. Results recorded in [harness-m0-measurement.md](../harness-m0-measurement.md) **before** capacity decisions; FTS5/no-vector regression tests added. | Any capacity/scheduler decision |
 | **M1a** | Reduced backend-only read-only vertical slice: one conversation/run path, two existing read-only training/health tools, multi-round streaming tool loop through the provider seam, persisted ordered run events with app SSE `Last-Event-ID` replay, cancellation, reference-only context snapshots, audit/transcript/run separation, one configurable per-process concurrency cap (below). | Shared scheduler/fairness/queue layer, memory/search, skills, MCP, write tools, chat UI, finance expansion, exercise similarity |
 | **M1b** | Mobile-first chat UI + streaming states: left chat FAB opposite the existing right `+` FAB; truthful pending/streaming/retracted/failed states; **no offline chat persistence claims**. | Offline chat |
 | **M1c** | Write proposals + approval flow reusing the existing proposal seam (`ai.ToolProposal`/`ai.ToolPlanSink`): idempotency, `expectedRevision` stale conflicts, two-principal tests, coach proposal card. Models never mutate directly. | Direct model mutation |
@@ -173,7 +182,9 @@ Per milestone (details in TESTING_STRATEGY and SPECIFICATION_REVIEW):
 
 1. ~~Approve ADRs 0027–0029~~ — **done (owner 2026-12-30)**; the remaining
    open decisions below are unaffected by the approval.
-2. Pyroclast M0 results → concurrency policy and coach-coordination choice.
+2. Pyroclast M0 results ([record](../harness-m0-measurement.md)) →
+   concurrency policy (cap value/default, above-cap behavior) and
+   coach-coordination choice — **open; M1a blocked on it**.
 3. MCP allowlist, credential storage, and future stdio/OAuth/server-exposure
    questions.
 4. Which two existing read-only training/health tools seed M1a (if the

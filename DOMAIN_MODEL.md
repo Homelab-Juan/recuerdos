@@ -16,7 +16,7 @@ gated on U-38 owner checks + formatter/golden vectors; U-48 physical
 DDL still open);
 AI material carries **Accepted** ADRs — 0019/0020 implemented, and the
 Personal AI Harness ADRs 0027–0029 **Accepted (owner 2026-12-30)** with
-implementation not started (M0 first) — alongside the Proposed ADR
+M0 complete and M1a not started — alongside the Proposed ADR
 0023/0024 programmes. Where this
 document says *Unresolved*, SPECIFICATION_REVIEW tracks the question;
 M7 closed U-1/U-2/U-5/U-6/U-7 and deferred U-3 (ADR 0009).
@@ -967,7 +967,7 @@ for training-citing insights it also records `derivation_version` and
 the sync snapshot (covered range + snapshot time) so a derivation or
 re-import change invalidates numbers the insight quoted (ADR 0012 D8).
 
-### 5.4 Personal AI Harness records (Accepted — ADR 0027/0028/0029; not implemented)
+### 5.4 Personal AI Harness records (Accepted — ADR 0027/0028/0029; M0 complete, M1a not implemented)
 
 Three **separate persistence planes** (ADR 0027 D2): authoritative domain
 records (§§4–5.3, unchanged); harness transcript/run records (below); and
@@ -1126,7 +1126,7 @@ via `supersedes`/`superseded_by`):
   are immutable in v1 (H-5).
 
 **Personal AI Harness invariants (I-11–I-14; ADR 0027–0029 Accepted —
-implementation not started):**
+M0 complete, M1a not started):**
 
 - **I-11 Harness ownership & isolation:** every conversation, message, run,
   run event, tool call/result, context snapshot, memory item, retrieval

@@ -317,7 +317,7 @@ and never executed as SQL, HTML, or a mutation without the normal
 authorized mutation path and user confirmation.
 
 **Personal AI Harness (ADR 0027–0029, Accepted — owner 2026-12-30;
-implementation not started, M0 first):**
+M0 complete, M1a not started):**
 
 - **Conversations, runs, transcripts, SSE (ADR 0027).** The harness lives in
   `server/internal/ai` behind the existing session/CSRF/Origin seam. Every
@@ -446,7 +446,7 @@ implementation not started, M0 first):**
   (c) never widen visibility. Unimplemented features are **deferred,
   not proven secure**.
 - **Harness audit/logs and Litestream (ADR 0027–0029, Accepted —
-  implementation not started):** harness
+  M0 complete, M1a not started):** harness
   security events (run start/cancel/fail-closed invalidation, memory
   create/review/delete/supersede, retrieval authorization denial, MCP server
   connect/disconnect, hard-stop fire, verifier unavailable) are audited

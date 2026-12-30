@@ -627,15 +627,16 @@ Retire list (done): Zepp watch relay, Strava, device-link, the pod.
 Defer list (unchanged, ADR 0026 D6): push notifications (native-iOS
 horizon), the Apple-HealthKit path, household profiles beyond 1:1.
 
-## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; implementation not started)
+## 14. Personal AI Harness integrations (Accepted — ADRs 0027–0029; M0 complete, M1a not started)
 
 This section records integration boundaries for the
 Personal AI Harness ([ADR 0027](docs/decisions/0027-personal-ai-harness-runtime.md),
 [ADR 0028](docs/decisions/0028-personal-context-and-deletion-semantics.md),
 [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)); the
-ADRs are **Accepted (owner 2026-12-30)** but implementation has not started —
-M0 is the first authorized slice, and no code, dependency install or external
-connection exists yet. All §1
+ADRs are **Accepted (owner 2026-12-30)**. M0 is complete (measurements in
+[docs/harness-m0-measurement.md](docs/harness-m0-measurement.md)); M1a has
+not started pending owner decisions, and no harness code, dependency install
+or external connection exists yet. All §1
 boundary rules still apply; integrations stay independent and degradable,
 with no shared store, no new service and no plugin/agent framework.
 

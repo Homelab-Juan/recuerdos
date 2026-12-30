@@ -1,8 +1,10 @@
 # ADR 0028 — Personal Context, memory persistence and deletion semantics
 
 - **Status:** **Accepted (owner 2026-12-30)** — implementation is tracked in
-  [ROADMAP Milestone 15](../../ROADMAP.md) and nothing is implemented yet;
-  M0 is the first authorized slice
+  [ROADMAP Milestone 15](../../ROADMAP.md). **M0 complete (2026-12-30):**
+  measurements in
+  [harness-m0-measurement.md](../harness-m0-measurement.md); **M1a not
+  started** pending owner decisions; no harness runtime code exists yet
 - **Related:** [DATA_GOVERNANCE.md](../../DATA_GOVERNANCE.md),
   [SECURITY_AND_PRIVACY.md](../../SECURITY_AND_PRIVACY.md),
   [DOMAIN_MODEL.md](../../DOMAIN_MODEL.md),

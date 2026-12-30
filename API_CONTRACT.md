@@ -10,8 +10,8 @@
   including explicit create-only plan publishing. No SSE, budgets,
   splits/tags, attachments or export endpoint exists yet. **Personal AI
   Harness routes in §3.7 and the run-event stream in §4 are *Accepted but not
-  implemented* (ADRs 0027–0029, owner 2026-12-30; M0 is the first authorized
-  slice); none is registered today.**
+  implemented* (ADRs 0027–0029, owner 2026-12-30; M0 complete, M1a not
+  started); none is registered today.**
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -446,7 +446,7 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; not implemented, M0 first)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; not implemented, M0 complete / M1a not started)
 
 **Status: none of these routes exists today; exact schemas are fixed in the
 implementing milestone's OpenAPI change.** They are design commitments, not
