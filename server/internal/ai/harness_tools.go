@@ -36,6 +36,11 @@ const (
 	// 0029 D5): harness-native like the memory plane — the drift test
 	// matches its tools against harnessEvidenceReads.
 	HarnessDomainEvidence = "evidence"
+	// HarnessDomainConversation is the M5 transcript corpus (ADR 0027
+	// D6): harness-native like the memory/evidence planes — the drift
+	// test matches its tool against harnessConversationReads. The
+	// person's own recall surface: no registry executes it.
+	HarnessDomainConversation = "conversation"
 )
 
 // HarnessTool is one catalog entry: the tool's name, its domain (which
@@ -213,6 +218,19 @@ func harnessCatalog() []HarnessTool {
 			Description: "Fetch one evidence claim by ID (e.g. STR-01) with its full source metadata and the attributed quotation (≤200 words), or one source by key with the IDs of the claims it backs. Exactly one of id/source. The source texts themselves are never stored (the raw fields are pointers). An unknown ID is not in the seeded subset — a coverage fact, not an error.",
 			ArgsSchema: schemaJSON(
 				`"id":{"type":"string"},"source":{"type":"string"}`, ``)},
+		// --- conversation (ADR 0027 D6 M5 — the transcript corpus; the
+		// HarnessStore executes it, never a registry). The person's own
+		// recall surface: the model explicitly selects the retrieval
+		// (the ADR 0028 §1.8 pattern — memory.search's precedent), so
+		// it runs for every provider class; the egress rule gates the
+		// always-injected blocks, not the tool the model itself asked
+		// for. Cross-conversation recall: the run's OWN conversation
+		// window is already injected; this tool reaches the rest. ---
+		{Name: "conversation.search", Domain: HarnessDomainConversation,
+			Description: "Search the person's conversation history — their own transcript lines across every conversation they own: the owner-scoped SQL prefilter (redacted and deleted lines excluded) scopes the matches, full-text ranking narrows within it. Deleted and redacted content never surfaces. Read-only: no remote write. An empty result means the transcript does not cover the query — a coverage fact, never a verdict.",
+			ArgsSchema: schemaJSON(
+				`"query":{"type":"string"},"conversation_id":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":20}`,
+				`"query"`)},
 	}
 }
 
@@ -239,6 +257,13 @@ var harnessMemoryReads = []string{"memory.search"}
 // plane — the HarnessStore executes them over the GLOBAL knowledge
 // base; no registry does, and there are no evidence writes.
 var harnessEvidenceReads = []string{"evidence.search", "evidence.get"}
+
+// harnessConversationReads is the transcript corpus's read set (ADR
+// 0027 D6 M5): conversation.search. Harness-native like the memory and
+// evidence planes — the HarnessStore executes it over the principal's
+// OWN transcript; no registry does, and there are no conversation
+// writes from the model.
+var harnessConversationReads = []string{"conversation.search"}
 
 // harnessWriteTools is the full write set the proposal seam gates: the
 // training writes JOIN the catalog proposal-gated — a call inside a run

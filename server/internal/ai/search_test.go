@@ -11,6 +11,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"recuerdos/internal/training"
@@ -283,5 +284,105 @@ func TestConversationSearchSyncAtWritePaths(t *testing.T) {
 	}
 	if total != 1 || len(matches) != 1 || matches[0].Role != "assistant" {
 		t.Fatalf("rides search = %d/%d %+v, want the CreateMessage line", len(matches), total, matches)
+	}
+}
+
+// ---------- the in-run tool (the model's explicit selection) ----------
+
+// TestConversationSearchToolInRun is the memory.search in-run pattern
+// over the transcript corpus: the run calls conversation.search, the
+// tool row is ok, and the result carries the matches + the honest
+// truncation label (total > page). The tool joins the catalog the
+// provider sees (26 tools) — the drift test pins it against the
+// harness conversation allowlist.
+func TestConversationSearchToolInRun(t *testing.T) {
+	w := newHarnessWorld(t)
+	ctx := context.Background()
+	conv, err := w.store.CreateConversation(ctx, w.alice, "Recall", w.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, content := range []string{
+		"olive oil first mention",
+		"olive oil second mention",
+		"olive oil third mention",
+	} {
+		seedMessage(t, w, w.alice, conv.ID, "user", content)
+		_ = i
+	}
+
+	fake := &fakeToolLoop{
+		name: "homelab-llm",
+		rounds: []fakeRound{
+			{toolCalls: []ToolLoopToolCall{{
+				ID: "call_c1", Type: "function",
+				Function: ToolLoopFunctionCall{Name: "conversation.search",
+					Arguments: `{"query":"olive oil","limit":2}`},
+			}}, finish: "tool_calls"},
+			{content: "Three olive oil lines exist; two shown.", finish: "stop"},
+		},
+	}
+	rt := newHarnessRuntime(t, w, fake, nil, nil, nil)
+	run, err := rt.StartRun(ctx, w.alice, StartRunInput{
+		ConversationID: conv.ID, Content: "what did we discuss about olive oil?", IdempotencyKey: "k-csearch",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Wait()
+
+	got, err := rt.GetRun(ctx, w.alice, run.ID)
+	if err != nil || got.Status != RunStatusCompleted {
+		t.Fatalf("run = %+v (%v), want completed", got, err)
+	}
+
+	// The tool row is ok and its result carries the matches + the
+	// honest truncation label (total 4 > page 2 — the run's own user
+	// message is transcript too).
+	rows, err := rt.ListToolCalls(ctx, w.alice, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Status != "ok" || rows[0].ToolName != "conversation.search" {
+		t.Fatalf("tool rows = %+v, want one ok conversation.search", rows)
+	}
+	var result struct {
+		Data struct {
+			Matches []map[string]any `json:"matches"`
+			Total   int              `json:"total"`
+		} `json:"data"`
+		Completeness struct {
+			Truncated bool `json:"truncated"`
+		} `json:"completeness"`
+	}
+	if err := json.Unmarshal(rows[0].Result, &result); err != nil {
+		t.Fatalf("decode tool result: %v", err)
+	}
+	if result.Data.Total != 4 || len(result.Data.Matches) != 2 {
+		t.Errorf("result = total %d / %d matches, want 4/2 (the page is bounded, the total honest)",
+			result.Data.Total, len(result.Data.Matches))
+	}
+	if !result.Completeness.Truncated {
+		t.Errorf("completeness.truncated = false, want true (total > page)")
+	}
+	// The matches carry the transcript attribution (role +
+	// conversation), never another principal's lines.
+	for _, m := range result.Data.Matches {
+		if m["role"] != "user" || m["conversation_id"] != conv.ID {
+			t.Errorf("match = %+v, want the principal's own transcript line", m)
+		}
+	}
+	// The catalog the provider sees carries the new tool.
+	if len(fake.callList()) != 2 {
+		t.Fatalf("calls = %d, want 2", len(fake.callList()))
+	}
+	var sawTool bool
+	for _, tool := range fake.callList()[0].Tools {
+		if tool.Name == "conversation.search" {
+			sawTool = true
+		}
+	}
+	if !sawTool {
+		t.Error("conversation.search missing from the provider's tool catalog")
 	}
 }

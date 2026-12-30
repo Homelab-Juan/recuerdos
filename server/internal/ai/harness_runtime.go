@@ -1137,6 +1137,8 @@ func (r *Runtime) executeToolCall(ctx context.Context, p training.Principal, too
 		return r.executeMemoryToolCall(ctx, p, tool, args)
 	case HarnessDomainEvidence:
 		return r.executeEvidenceToolCall(ctx, p, tool, args)
+	case HarnessDomainConversation:
+		return r.executeConversationToolCall(ctx, p, tool, args)
 	default:
 		if r.training == nil {
 			return nil, errTrainingUnavailable
@@ -1187,6 +1189,53 @@ func (r *Runtime) executeMemoryToolCall(ctx context.Context, p training.Principa
 		}, nil
 	}
 	return nil, fmt.Errorf("%w: unknown memory tool %q", ErrValidation, tool.Name)
+}
+
+// executeConversationToolCall is the transcript corpus's read path
+// (ADR 0027 D6 M5): conversation.search executes through the
+// HarnessStore over the principal's OWN transcript — the SQL prefilter
+// (owner scope, live lines) scopes the matches BEFORE the bm25
+// ranking/limit, and the search is audited payload-free
+// ("ai.conversation.search", the memory.search pattern). The model
+// explicitly selects the retrieval (the §1.8 "explicitly selected"
+// clause), so it runs for every provider class; the egress rule gates
+// the always-injected blocks, not the tool the model itself asked for.
+// The transcript is the person's own text — the evidence corpus's
+// quotation/redistribution rules govern the KB, not the chat.
+func (r *Runtime) executeConversationToolCall(ctx context.Context, p training.Principal, tool HarnessTool, args json.RawMessage) (any, error) {
+	switch tool.Name {
+	case "conversation.search":
+		var wire struct {
+			Query          string `json:"query"`
+			ConversationID string `json:"conversation_id"`
+			Limit          int    `json:"limit"`
+		}
+		if err := json.Unmarshal(args, &wire); err != nil {
+			return nil, fmt.Errorf("%w: conversation.search arguments must be a JSON object", ErrValidation)
+		}
+		matches, total, err := r.store.SearchConversation(ctx, p, ConversationSearchInput{
+			Query:          wire.Query,
+			ConversationID: wire.ConversationID,
+			Limit:          wire.Limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out := make([]map[string]any, 0, len(matches))
+		for _, m := range matches {
+			out = append(out, map[string]any{
+				"id": m.ID, "conversation_id": m.ConversationID,
+				"role": m.Role, "content": m.Content, "created_at": m.CreatedAt,
+			})
+		}
+		return map[string]any{
+			"data": map[string]any{"matches": out, "total": total},
+			"completeness": map[string]any{
+				"truncated": total > len(out),
+			},
+		}, nil
+	}
+	return nil, fmt.Errorf("%w: unknown conversation tool %q", ErrValidation, tool.Name)
 }
 
 // executeEvidenceToolCall is the evidence plane's read path (ADR 0029

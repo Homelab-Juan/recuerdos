@@ -3,7 +3,7 @@
 // search/get semantics, the coverage labels (empty ≠ failure), the
 // quotation cap, the per-source redistribution flags, the two-principal
 // identity (research is not personal data), the runtime tool wiring
-// and the catalog shape (25 tools = 19 reads + 6 writes).
+// and the catalog shape (26 tools = 20 reads + 6 writes).
 package ai
 
 import (
@@ -462,11 +462,12 @@ func TestEvidenceRuntimeTool(t *testing.T) {
 	if len(calls) != 4 {
 		t.Fatalf("calls = %d, want 4", len(calls))
 	}
-	// The catalog the provider sees: 25 tools (19 reads + 6 writes),
-	// evidence.search/evidence.get among them.
+	// The catalog the provider sees: 26 tools (20 reads + 6 writes),
+	// evidence.search/evidence.get among them (M5 adds
+	// conversation.search — the transcript corpus).
 	catalog := harnessCatalog()
-	if len(catalog) != 25 {
-		t.Errorf("catalog = %d tools, want 25", len(catalog))
+	if len(catalog) != 26 {
+		t.Errorf("catalog = %d tools, want 26", len(catalog))
 	}
 	if len(calls[0].Tools) != len(catalog) {
 		t.Errorf("provider tools = %d, want %d", len(calls[0].Tools), len(catalog))
@@ -478,8 +479,8 @@ func TestEvidenceRuntimeTool(t *testing.T) {
 		}
 		reads++
 	}
-	if reads != 19 || len(catalog)-reads != 6 {
-		t.Errorf("catalog = %d reads + %d writes, want 19+6", reads, len(catalog)-reads)
+	if reads != 20 || len(catalog)-reads != 6 {
+		t.Errorf("catalog = %d reads + %d writes, want 20+6", reads, len(catalog)-reads)
 	}
 
 	toolMsg := func(callID string) map[string]any {

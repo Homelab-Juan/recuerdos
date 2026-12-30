@@ -1652,7 +1652,8 @@ func TestHarnessCatalogDrift(t *testing.T) {
 			t.Fatalf("duplicate catalog entry %q", tool.Name)
 		}
 		if tool.Domain != HarnessDomainTraining && tool.Domain != HarnessDomainHealth &&
-			tool.Domain != HarnessDomainMemory && tool.Domain != HarnessDomainEvidence {
+			tool.Domain != HarnessDomainMemory && tool.Domain != HarnessDomainEvidence &&
+			tool.Domain != HarnessDomainConversation {
 			t.Errorf("catalog tool %q has domain %q", tool.Name, tool.Domain)
 		}
 		byName[tool.Name] = tool
@@ -1749,6 +1750,27 @@ func TestHarnessCatalogDrift(t *testing.T) {
 			t.Errorf("harness evidence tool %q missing from the catalog (evidence allowlist changed)", name)
 		}
 	}
+	// The transcript corpus (ADR 0027 D6 M5) is harness-native like the
+	// memory/evidence planes: its tool matches the harness's own
+	// allowlist — there are no conversation writes from the model.
+	conversationAllowlist := map[string]bool{}
+	for _, name := range harnessConversationReads {
+		conversationAllowlist[name] = true
+	}
+	for name := range byName {
+		if byName[name].Domain == HarnessDomainConversation {
+			if !conversationAllowlist[name] {
+				t.Errorf("catalog conversation tool %q is not in the harness conversation allowlist", name)
+			} else {
+				matched[name] = true
+			}
+		}
+	}
+	for name := range conversationAllowlist {
+		if _, ok := byName[name]; !ok {
+			t.Errorf("harness conversation tool %q missing from the catalog (conversation allowlist changed)", name)
+		}
+	}
 	for name := range byName {
 		if !matched[name] {
 			t.Errorf("catalog tool %q is not in any registry allowlist (registry renamed/removed it)", name)
@@ -1788,9 +1810,10 @@ func TestHarnessCatalogDrift(t *testing.T) {
 		}
 	}
 
-	// The exact expected set, pinned: 19 reads + 6 proposal-gated writes
+	// The exact expected set, pinned: 20 reads + 6 proposal-gated writes
 	// (the M3 memory plane's memory.search read + capture_memory write;
-	// the M4 evidence plane's evidence.search/evidence.get reads).
+	// the M4 evidence plane's evidence.search/evidence.get reads; the
+	// M5 transcript corpus's conversation.search read).
 	got := make([]string, 0, len(byName))
 	for name := range byName {
 		got = append(got, name)
@@ -1798,7 +1821,8 @@ func TestHarnessCatalogDrift(t *testing.T) {
 	sort.Strings(got)
 	want := []string{
 		"annotate_session", "capture_memory", "compare_health_periods",
-		"compare_periods", "create_plan", "evidence.get", "evidence.search",
+		"compare_periods", "conversation.search", "create_plan",
+		"evidence.get", "evidence.search",
 		"exercise_progression", "find_similar_exercises", "get_health_measurement",
 		"get_workout", "health_period_summary", "health_trend", "list_exercises",
 		"list_health_measurements", "list_plan_versions", "list_plans",
