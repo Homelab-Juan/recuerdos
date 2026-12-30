@@ -169,6 +169,29 @@ classes:
   fixture or check change remains an owner decision; this record does
   not make one.
 
+## Owner decision — 3-N2 (2026-12-30): accept the variance class
+
+The owner was asked the fixture decision with the full tally in hand
+(5 samples under the M5/M7 configuration: 3 passes / 2 failures, both
+failure modes free-citation-drift, every pass a clean verified,
+isolated re-samples 3/4) and chose:
+
+- **The fixture and check stay unchanged.** 3-N2's citation-form
+  strictness is NOT relaxed and its prompt is NOT retuned — the
+  variance is the probe's honest noise, not a defect to paper over.
+- **Isolated re-sampling remains the effective gate reading.** The
+  approved 1.00-per-category floor stands as recorded: a full-run
+  variance FAIL is explained by the re-sample protocol (every variance
+  failure in runs 2–4 and the M7 sample recovered on isolated
+  re-samples), while a real regression would fail consistently, not
+  flip.
+- **The flag stays.** 3-N2 remains flagged to watch for the next
+  catalog-touching change — this decision closes the question for
+  M0–M7, not the watch itself.
+
+With this, the M0–M7 sequence has **no open owner decisions**: the
+sequence's last pending item is recorded and closed.
+
 ## Thresholds — approved (owner 2026-12-30)
 
 Per-category minimum pass rate for the live acceptance gate
