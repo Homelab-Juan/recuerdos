@@ -26,6 +26,11 @@ import { expect, test, type Page } from '@playwright/test';
  * reject + confirm settles it terminally as Rejected. Both cards stand
  * (newest first); the settled rows are the record.
  *
+ * The M2 test (third test, same hermetic stub): a "similar" message
+ * runs find_similar_exercises — the read EXECUTES in-run against the
+ * embedded library (no remote write, ADR 0021); the tool line and the
+ * citation chip name the tool.
+ *
  * Geometry note: Mantine 9's Drawer root Box (data-testid="chat-panel")
  * is a zero-height portal anchor — its overlay and inner are
  * position:fixed — so open/close and geometry assertions target the
@@ -336,4 +341,34 @@ test('chat: M1c write proposals — accept settles as applied, reject settles as
     // annotate card leads the list).
     await expect(page.getByTestId('chat-proposal')).toHaveCount(2);
   });
+});
+
+test('chat: M2 find_similar_exercises — the read-only tool line and citation name the tool', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await loginUI(page);
+  // The panel opens on the most recent conversation (the previous
+  // test's) — the read rides with it.
+  await page.getByTestId('chat-fab').click();
+  await expect(page.getByTestId('chat-input')).toBeVisible();
+
+  await installStateRecorder(page);
+  await page.getByTestId('chat-input').fill('find similar exercises');
+  await page.getByTestId('chat-send-btn').click();
+
+  // The read EXECUTED in-run (the embedded catalogue — no remote write):
+  // the committed answer lands like any read run's.
+  await expect(page.getByTestId('chat-msg-assistant').last())
+    .toContainText('Ranked the library', { timeout: 20_000 });
+  await expect(page.getByTestId('chat-state')).toHaveAttribute('data-state', 'completed');
+  // Tool attribution: the citation chip names the M2 tool (labels only).
+  await expect(
+    page.getByTestId('chat-citation').filter({ hasText: 'find_similar_exercises' }),
+  ).toBeVisible();
+  // The state machine recorded the tool round naming the tool.
+  const states = await recordedStates(page);
+  const toolEntry = states.find((s) => s.state === 'tool-running');
+  expect(toolEntry).toBeTruthy();
+  expect(toolEntry!.text).toContain('find_similar_exercises');
 });

@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"recuerdos/internal/opengym"
 	"recuerdos/internal/training"
 )
 
@@ -211,4 +213,140 @@ func mustExecute(t *testing.T, reg *training.ToolRegistry, ctx context.Context,
 		t.Fatalf("execute %s: %v", name, err)
 	}
 	return out
+}
+
+// ---------- composition: the read feeds the write (M2 × M1c) ----------
+
+// TestHarnessSimilarComposesReplaceExercise is the milestone's seam test:
+// a find_similar_exercises read executes in-run against the real registry
+// (its real ranking rides back to the model), the next round's
+// replace_exercise write — carrying one of those candidates as its
+// replacement title — is captured into the run's proposal (the M1c seam),
+// and the decision applies it: the plan's exercise becomes the candidate
+// the read ranked. One surface, three honest states: executed, proposed,
+// applied.
+func TestHarnessSimilarComposesReplaceExercise(t *testing.T) {
+	w := newHarnessWorld(t)
+	svc, err := training.NewService(w.db, &training.TokenStore{Dir: t.TempDir()},
+		training.Binaries{Provision: "/bin/true", Sync: "/bin/true", Publish: "/bin/true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := &training.ToolRegistry{Service: svc}
+	ctx := context.Background()
+
+	plan, err := svc.CreatePlan(ctx, w.alice, training.Plan{Name: "Base", Exercises: []training.PlanExercise{{
+		ID: "1", Title: "Barbell Bench Press", Sets: []training.PlanSet{{Reps: 5, Weight: 60}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The candidate the write carries: computed the same way the in-run
+	// read computes it (the registry delegates the ranking to opengym) —
+	// deterministic, and no parsing of the tool result needed.
+	top := opengym.FindSimilarExercises(opengym.SimilarQuery{Reference: "bench press", Limit: 1})
+	if len(top.Candidates) == 0 {
+		t.Fatal("bench press returned no candidates")
+	}
+	candName := top.Candidates[0].Name
+	titleJSON, err := json.Marshal(candName)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fake := &fakeToolLoop{rounds: []fakeRound{
+		{toolCalls: []ToolLoopToolCall{{
+			ID: "call_r1", Type: "function",
+			Function: ToolLoopFunctionCall{Name: "find_similar_exercises",
+				Arguments: `{"exercise":"bench press","limit":3}`},
+		}}, finish: "tool_calls"},
+		{toolCalls: []ToolLoopToolCall{{
+			ID: "call_w1", Type: "function",
+			Function: ToolLoopFunctionCall{Name: "replace_exercise", Arguments: `{"plan_id":"` + plan.ID + `","revision":1,"exercise_index":0,` +
+				`"replacement":{"id":"1","title":` + string(titleJSON) + `,"sets":[{"reps":5,"weight":60}]}}`},
+		}}, finish: "tool_calls"},
+		{content: "Replaced the bench press — confirm the card.", finish: "stop"},
+	}}
+	rt := newHarnessRuntime(t, w, fake, registry, nil, nil)
+	conv, err := rt.CreateConversation(ctx, w.alice, "Similar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := rt.StartRun(ctx, w.alice, StartRunInput{
+		ConversationID: conv.ID, Content: "what can replace my bench press?", IdempotencyKey: "k-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Wait()
+
+	got, err := rt.GetRun(ctx, w.alice, run.ID)
+	if err != nil || got.Status != RunStatusCompleted {
+		t.Fatalf("run = %+v (%v), want completed", got, err)
+	}
+
+	// Both tool calls stand as ok: the read executed, the capture
+	// succeeded (a proposal is a success, not a failure).
+	rows, _ := rt.ListToolCalls(ctx, w.alice, run.ID)
+	if len(rows) != 2 || rows[0].Status != "ok" || rows[1].Status != "ok" {
+		t.Fatalf("tool call rows = %+v, want two ok rows", rows)
+	}
+
+	// The read's REAL result rode back to the model: round 2's messages
+	// carry the ranking (the resolved anchor + the candidate the write
+	// then used), and the write's message is the honest "proposed" text.
+	calls := fake.callList()
+	if len(calls) != 3 {
+		t.Fatalf("provider calls = %d, want 3", len(calls))
+	}
+	var readResult, proposed string
+	for _, m := range calls[1].Messages {
+		if m.Role == ToolLoopRoleTool && m.Name == "find_similar_exercises" {
+			readResult = m.Content
+		}
+	}
+	if readResult == "" {
+		t.Fatal("find_similar_exercises result missing from round-2 messages")
+	}
+	if !strings.Contains(readResult, `"matched_by":"alias"`) || !strings.Contains(readResult, candName) {
+		t.Errorf("read result lacks the real ranking: %s", readResult)
+	}
+	for _, m := range calls[2].Messages {
+		if m.Role == ToolLoopRoleTool && m.Name == "replace_exercise" {
+			proposed = m.Content
+		}
+	}
+	if !strings.Contains(proposed, "proposed") {
+		t.Errorf("write result = %q, want the proposed text", proposed)
+	}
+
+	// ONE proposal, ONE change, carrying the candidate's title.
+	props, err := rt.ListProposals(ctx, w.alice, conv.ID, 10)
+	if err != nil || len(props) != 1 || len(props[0].Changes) != 1 {
+		t.Fatalf("proposals = %+v (%v), want one proposal with one change", props, err)
+	}
+	prop := props[0]
+	if prop.Changes[0].Tool != "replace_exercise" ||
+		!strings.Contains(string(prop.Changes[0].Args), candName) {
+		t.Fatalf("change = %+v, want replace_exercise carrying %q", prop.Changes[0], candName)
+	}
+
+	// The decision applies it: the plan's exercise becomes the candidate
+	// the read ranked — the composition's payoff.
+	res, err := rt.ResolveProposal(ctx, w.alice, ResolveProposalInput{
+		ProposalID:     prop.ID,
+		Accepted:       []string{prop.Changes[0].ID},
+		IdempotencyKey: "decide-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := res.Proposal.Outcomes[prop.Changes[0].ID]; o.Outcome != ProposalOutcomeApplied {
+		t.Fatalf("outcome = %+v (stop %+v), want applied", o, res.Stop)
+	}
+	after, err := svc.GetPlan(ctx, w.alice, plan.ID)
+	if err != nil || after.Revision != 2 || after.Exercises[0].Title != candName {
+		t.Fatalf("plan after resolve = %+v (%v), want rev 2 titled %q", after, err, candName)
+	}
 }

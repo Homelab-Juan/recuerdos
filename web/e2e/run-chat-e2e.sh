@@ -35,6 +35,9 @@ echo "==> write stub provider"
 #   - "plan":  round 1 = deltas + a create_plan tool_call (the M1c
 #     proposal seam), round 2 = "Proposed a plan — confirm the card.";
 #   - "annotate": the same shape with an annotate_session proposal;
+#   - "similar": round 1 = deltas + a find_similar_exercises read (the
+#     M2 library tool — it EXECUTES in-run against the embedded
+#     catalogue; no remote write, ADR 0021), round 2 = the answer;
 #   - "boom":  HTTP 500 -> the run fails honestly;
 #   - "slow":  deltas paced ~200ms apart so Playwright can cancel mid-run.
 cat > "$STUB" <<'PY'
@@ -141,6 +144,8 @@ class Handler(BaseHTTPRequestHandler):
                     answer = ["Proposed a note — confirm the card."]
                 elif "plan" in last_user:
                     answer = ["Proposed a plan — confirm the card."]
+                elif "similar" in last_user:
+                    answer = ["Ranked the library — the candidates are above."]
                 else:
                     answer = ["Stubbed answer: ", "your week is on record."]
                 for text in answer:
@@ -161,6 +166,13 @@ class Handler(BaseHTTPRequestHandler):
                 # M1c: a create_plan proposal (the e2e accepts it).
                 self._tool_round1("call_p1", "create_plan", PLAN_ARGS,
                                   ["Let me ", "draft a plan. "])
+            elif "similar" in last_user:
+                # M2: the read-only similarity tool — it executes in-run
+                # against the embedded catalogue (the server's real
+                # training registry); no proposal, no remote write.
+                self._tool_round1("call_s1", "find_similar_exercises",
+                                  {"exercise": "bench press", "limit": 3},
+                                  ["Let me ", "rank the library. "])
             else:
                 # Round 1 (default): the weekly_summary read tool.
                 self._tool_round1("call_w1", "weekly_summary", {},
