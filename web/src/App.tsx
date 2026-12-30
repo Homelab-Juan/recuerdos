@@ -30,6 +30,9 @@ import {
   type SessionState,
 } from './auth/client';
 import { InviteAcceptScreen, LoginScreen } from './auth/AuthScreens';
+import { ChatFab } from './chat/ChatFab';
+import { ChatPanel } from './chat/ChatPanel';
+import { useChat } from './chat/useChat';
 import { GlobalSettingsPage } from './settings/GlobalSettingsPage';
 import { scopedNamespace } from './auth/scoped';
 import { HealthSettingsPage } from './health/pages/HealthSettingsPage';
@@ -336,6 +339,12 @@ export default function App() {
       .catch(() => undefined)
       .finally(() => onSessionExpired('You have been logged out.'));
   }, [onSessionExpired]);
+
+  // M1b chat: the controller lives in the shell (not the panel) so a
+  // closed sheet does not kill an in-flight run's stream; a 401 anywhere
+  // in the chat surface follows the same session-expiry policy as the
+  // finance provider.
+  const chat = useChat(onSessionExpired);
 
   // Logout-with-pending policy (ADR 0011 D8, U-19): no "leave queued"
   // option. Pending + online blocks logout behind sync-now/stay;
@@ -668,6 +677,8 @@ export default function App() {
       </Modal>
     </AppShell>
     <PrimaryActionFab />
+    <ChatFab onOpen={chat.openPanel} />
+    <ChatPanel controller={chat} />
     </PrimaryActionProvider>
     </div>
   );

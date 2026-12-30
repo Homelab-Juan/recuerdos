@@ -321,6 +321,42 @@ export const en = {
   'health.dangerZone': 'Danger zone',
   'health.revokeDescription':
     'Revoking unpairs the scale app and revokes its credential, so it can no longer upload measurements. Measurements already received are kept.',
+  // --- chat (M1b, ADR 0027 D6; DESIGN §5.1) ---
+  // Honest, terse run states: text first, never colour alone; no offline
+  // chat durability claim anywhere (no "saved on this device", no queued
+  // badge — chat needs server connectivity).
+  'chat.open': 'Open chat',
+  'chat.title': 'Chat',
+  'chat.placeholder': 'Ask about your training or health…',
+  'chat.send': 'Send',
+  'chat.cancel': 'Cancel',
+  'chat.statePending': 'Pending…',
+  'chat.thinking': 'Thinking…',
+  'chat.stateStreaming': 'Streaming…',
+  'chat.stateTool': 'Checking {tool}…',
+  'chat.stateCompleted': 'Answered',
+  'chat.stateCancelled': 'Cancelled',
+  'chat.stateFailed': 'The run failed — no answer was produced.',
+  'chat.stateRetracted': 'Retracted — the streamed output was discarded, never committed.',
+  'chat.retractionReason': 'The cited context was {reason}.',
+  'chat.retractedBadge': 'Retracted',
+  'chat.stateInterrupted': 'Interrupted — the server restarted mid-run.',
+  'chat.stateReconnecting': 'Reconnecting…',
+  'chat.unavailable': 'Chat is unavailable right now — check your connection.',
+  'chat.loading': 'Loading your conversation…',
+  'chat.historyUnavailable': 'Chat history could not be loaded.',
+  'chat.retry': 'Retry',
+  'chat.emptyHint': 'No messages yet. Ask a question — answers come from your own server data.',
+  'chat.providerUnconfigured': 'AI is not configured on this instance.',
+  'chat.conversationBusy': 'This conversation already has an active run — wait for it to finish, or cancel it.',
+  'chat.sendFailed': 'Your message could not be sent.',
+  'chat.sessionExpired': 'Your session expired — please log in again.',
+  'chat.invalidated': 'Invalidated — a cited source changed.',
+  'chat.sources': 'Sources',
+  'chat.toolRunning': 'running',
+  'chat.toolDone': 'done',
+  'chat.toolFailed': 'failed',
+  'chat.toolCancelled': 'cancelled',
 } as const;
 
 export type CopyKey = keyof typeof en;
