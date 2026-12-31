@@ -1616,15 +1616,27 @@ paths:
         ever contains the requester's own. The limit clamps to 1..200
         (default 50); a malformed or absent limit falls back to the
         default, never a 400 — the list is a read, the clamp is the
-        contract.
+        contract. Ordered updated_at DESC, id ASC (most recently updated
+        first). Since ADR 0032 D1 the ?status= filter narrows the
+        archive state: active (the server default — an absent/empty
+        value means the same), archived or all; any other value is an
+        honest 422 validation_failed, never a silently different list.
+        Deleted conversations stay excluded from EVERY status (hidden ≡
+        missing regardless of the archive state).
       security: [{ sessionCookie: [] }]
       parameters:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 200 }
+        - name: status
+          in: query
+          required: false
+          description: Archive-state filter (ADR 0032 D1). Absent or empty means active (the default view).
+          schema: { type: string, enum: [active, archived, all], default: active }
       responses:
         '200': { description: Conversations, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversationListResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
     post:
       summary: Create one private AI conversation
       operationId: createAiConversation
@@ -1654,6 +1666,46 @@ paths:
         '200': { description: Conversation, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversation' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    patch:
+      summary: Rename and/or archive one conversation
+      operationId: updateAiConversation
+      description: >
+        The conversation's rename/archive (ADR 0032 D1): body
+        {title?, archived?} — at least one field is REQUIRED (a body
+        carrying neither is 422 validation_failed; the wire pointers
+        make "absent" and "present" distinct). Unknown fields are
+        rejected (DisallowUnknownFields — the wire shape is the
+        contract; 400 invalid_body). Owner + Origin + CSRF, NO
+        Idempotency-Key (the createConversation precedent: the body IS
+        the change, and a repeated archive/rename is idempotent by
+        state). Title: trimmed server-side; empty/whitespace CLEARS
+        the title (the next run's deterministic auto-title may re-
+        stamp); more than 200 runes is 422. Archive is REVERSIBLE
+        metadata: archived:true stamps archived_at (updated_at stamps
+        every change), archived:false restores EXPLICITLY, absent
+        leaves the state unchanged. Archiving never cancels an accepted
+        run (the run engine is untouched — it may complete and persist
+        messages/events); a NEW run on an archived conversation is
+        refused 409 conversation_archived until restore; reads
+        (detail/messages/proposals/snapshot/SSE) and proposal
+        resolution remain allowed while archived. Hidden ≡ missing;
+        payload-free audit ai.conversation.update.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiUpdateConversationRequest' }
+      responses:
+        '200': { description: The updated conversation, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversation' } } } }
+        '400': { description: Invalid body (unknown field or malformed JSON), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
     delete:
       summary: Delete one conversation (the deletion table's conversation row)
       operationId: deleteAiConversation
@@ -1678,6 +1730,33 @@ paths:
         '200': { description: Deleted marker, content: { application/json: { schema: { type: object, required: [deleted], properties: { deleted: { type: boolean } } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/ai/conversations/{id}/snapshot:
+    get:
+      summary: One conversation's reload/bootstrap snapshot (single read transaction)
+      operationId: getAiConversationSnapshot
+      description: >
+        The reload/bootstrap read (ADR 0032 D6): ONE consistent SQLite
+        read transaction returning the conversation, its live
+        transcript, its proposals, the run to resume, the resume
+        cursor and the transcript high-water — the client never races
+        itself between them and NEVER needs a second request to
+        determine the resume point. The run is the latest ACTIVE one,
+        else the latest run (null when the conversation has no runs);
+        last_event_id is that run's latest durable SSE event id
+        ("<runID>:<seq>", EMPTY STRING while the run has no events)
+        and feeds the SSE ?after= replay directly — the subscription
+        registers before replay, so an event occurring between
+        snapshot and subscription is neither missed nor applied twice.
+        transcript_high_water is the newest live transcript seq (0 when
+        empty; redacted and system rows are not transcript). Archived
+        conversations stay snapshottable (archive is a list/run gate,
+        never a read gate); hidden ≡ missing.
+      security: [{ sessionCookie: [] }]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: Snapshot, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversationSnapshot' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/ai/conversations/{id}/messages:
     get:
@@ -1707,6 +1786,17 @@ paths:
         replays the original run; the same key with different content is
         409. A conversation with an active run refuses a second start
         (409 conversation_busy); a replayed key never hits that gate.
+        A NEW start on an ARCHIVED conversation is refused 409
+        conversation_archived (ADR 0032 D1) — the archived gate precedes
+        the busy gate (the archive state is the honest, actionable
+        reason), while a replayed key still replays (a retry is not a
+        new run); the store re-checks archived_at inside the start's own
+        transaction, so archive and start linearize. The FIRST run of an
+        untitled conversation stamps the deterministic auto-title: the
+        first user content's first line, trimmed and bounded to 80
+        runes — server-side, never a model call; an explicit rename
+        overrides it and stays (the guard re-checks the empty title at
+        write time).
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -1723,7 +1813,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { description: Missing or invalid CSRF token or origin, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '409': { description: conversation_busy or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: conversation_busy, conversation_archived or idempotency_key_reuse, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Validation' }
         '503': { description: Provider or harness unconfigured, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/ai/conversations/{id}/proposals:
@@ -1944,7 +2034,14 @@ paths:
         Status is one of queued, running, cancelled, completed, failed,
         interrupted. A run left queued/running by a previous process is
         marked interrupted at startup (orphan recovery) — say so plainly
-        rather than leaving a spinner that never resolves.
+        rather than leaving a spinner that never resolves. The recovery
+        is idempotent across restarts: each orphan gets EXACTLY ONE
+        durable run.interrupted event (the event-key dedup makes the
+        append idempotent — a marker an earlier pass already left is
+        never duplicated) and the payload-free audit row, in the SAME
+        transaction as the status change; a second pass recovers zero.
+        Partial streamed content remains for honest display but never
+        gains a completed assistant message.
       security: [{ sessionCookie: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
@@ -2044,11 +2141,28 @@ paths:
       operationId: streamAiRunEvents
       description: >
         Server-sent events (API_CONTRACT §4.2): on connect the server
-        replays every durable event after the client's Last-Event-ID
-        watermark, then tails live events until a terminal event or the
-        client leaves. Event ids are "<runID>:<seq>"; the database is the
-        durability contract and the stream the optimization — a dropped
-        frame is resynced by replay, never lost. Event types:
+        resolves the resume cursor — the Last-Event-ID header when
+        present, otherwise the ?after= query parameter (ADR 0032 D6:
+        browsers cannot set Last-Event-ID on a fresh EventSource, so the
+        initial connection passes the snapshot's cursor as a query
+        parameter; later automatic reconnects use the standard header).
+        Both shapes normalize into the SAME durable strict-after replay
+        path: everything after the cursor replays first, then live
+        events tail until a terminal event or the client leaves — no
+        duplicates, no gaps. The subscription registers BEFORE the
+        replay, so an event occurring between the snapshot and the
+        subscription is neither missed nor applied twice. A foreign or
+        malformed cursor is an honest 422 validation_failed. Event ids
+        are "<runID>:<seq>"; the database is the durability contract and
+        the stream the optimization — a dropped frame is resynced by
+        replay, never lost. A resume whose cursor already sits at (or
+        past) the terminal event carries ZERO frames — the response
+        header flushes immediately, the honest "nothing after your
+        watermark" state. The stream closes after a terminal event. A
+        disconnect only detaches the observer: the server run survives
+        it (only the cancel endpoint cancels). Orphaned runs (a previous
+        process left them queued/running) are recovered at startup with
+        exactly one durable run.interrupted event each. Event types:
         run.started, message.delta, tool_call_started, tool_call_result,
         run.finished, run.failed, run.cancelled, run.retracted,
         run.interrupted, run.prescreen (the M4 pre-screen audit marker:
@@ -2060,7 +2174,17 @@ paths:
         - name: Last-Event-ID
           in: header
           required: false
-          description: The client's resume watermark ("<runID>:<seq>").
+          description: The client's resume watermark ("<runID>:<seq>"). Keeps precedence over ?after= when both are present (automatic reconnects).
+          schema: { type: string }
+        - name: after
+          in: query
+          required: false
+          description: >
+            The INITIAL resume cursor (ADR 0032 D6): the snapshot's
+            last_event_id — "<runID>:<seq>" or a bare numeric seq (the
+            conversation snapshot's cursor). Used only when the
+            Last-Event-ID header is absent; normalizes into the same
+            strict-after replay path.
           schema: { type: string }
       responses:
         '200':
@@ -2070,6 +2194,7 @@ paths:
               schema: { $ref: '#/components/schemas/AiRunEvent' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { description: Not found (hidden ≡ missing), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
   /api/v1/ai/skills:
     get:
       summary: The installed advisory skills (metadata only)
@@ -2478,6 +2603,19 @@ components:
       additionalProperties: false
       properties:
         title: { type: string, maxLength: 200, description: Optional; bounded, never required }
+    AiUpdateConversationRequest:
+      type: object
+      additionalProperties: false
+      description: >
+        The PATCH body (ADR 0032 D1): at least ONE of title/archived is
+        required — a body carrying neither is 422 validation_failed (no
+        required list: the pointers make "absent" and "present"
+        distinct, and the handler enforces the at-least-one rule).
+        Unknown fields are rejected (DisallowUnknownFields — 400
+        invalid_body; the wire shape is the contract).
+      properties:
+        title: { type: string, maxLength: 200, description: The rename — trimmed server-side; empty/whitespace CLEARS the title (the next run's deterministic auto-title may re-stamp); more than 200 runes is 422 validation_failed. }
+        archived: { type: boolean, description: 'true archives (stamps archived_at); false restores EXPLICITLY; absent leaves the archive state unchanged. Reversible metadata — archiving never cancels an accepted run.' }
     AiStartRunRequest:
       type: object
       required: [content]
@@ -2489,7 +2627,8 @@ components:
       required: [id, created_at, updated_at]
       properties:
         id: { type: string }
-        title: { type: string }
+        title: { type: string, description: "The conversation's title — absent while untitled. The FIRST run of an untitled conversation stamps the deterministic auto-title — the first user content's first line, trimmed and bounded to 80 runes, server-side (never a model call). An explicit PATCH rename overrides it and stays." }
+        archived_at: { type: ['string', 'null'], format: date-time, description: The reversible archive marker (ADR 0032 D1) — absent/null = active; stamped server-side on archive (never caller-supplied). Archiving never cancels an accepted run; a new run on an archived conversation is refused 409 conversation_archived until an explicit restore. }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     AiConversationListResponse:
@@ -2497,6 +2636,22 @@ components:
       required: [conversations]
       properties:
         conversations: { type: array, items: { $ref: '#/components/schemas/AiConversation' } }
+    AiConversationSnapshot:
+      type: object
+      required: [conversation, messages, proposals, run, last_event_id, transcript_high_water]
+      description: >
+        ONE consistent read of the conversation's reload/bootstrap state
+        (ADR 0032 D6): every field comes from a SINGLE SQLite read
+        transaction, so the client never races itself between the
+        transcript, the run and the resume cursor — and never needs a
+        second request to determine the resume point.
+      properties:
+        conversation: { $ref: '#/components/schemas/AiConversation' }
+        messages: { type: array, items: { $ref: '#/components/schemas/AiMessage' }, description: The live transcript in seq order (empty array, never null) }
+        proposals: { type: array, items: { $ref: '#/components/schemas/AiProposal' }, description: The conversation's write proposals (empty array, never null) }
+        run: { oneOf: [{ $ref: '#/components/schemas/AiRun' }, { type: 'null' }], description: The run to resume — the latest ACTIVE one, else the latest run; null when the conversation has no runs }
+        last_event_id: { type: string, description: "The resume cursor — that run's latest durable SSE event id (\"<runID>:<seq>\"); EMPTY STRING while the run has no events (always present on the wire). Feeds the SSE ?after= replay directly." }
+        transcript_high_water: { type: integer, minimum: 0, description: The newest live transcript seq the view reaches (0 when empty); redacted and system rows are not transcript. }
     AiMessage:
       type: object
       required: [id, conversation_id, seq, role, content, redacted, created_at]
@@ -2748,7 +2903,7 @@ components:
         model_id: { type: string }
         started_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
-        failure_class: { type: string, description: "e.g. provider_timeout, provider_unreachable, provider_bad_response, queue_timeout, round_cap, retracted, storage" }
+        failure_class: { type: string, description: "e.g. provider_timeout, provider_unreachable, provider_bad_response, queue_timeout, round_cap, retracted, storage, context_budget_exceeded (ADR 0032 D3: the assembled prompt cannot fit the effective capacity min(negotiated provider max, deployment maximum) — the honest failure BEFORE inference, never a silent truncation)" }
         failure_detail: { type: string }
         last_seq: { type: integer, description: The run's last durable event seq (the SSE watermark basis) }
         hard_stops:

@@ -15,6 +15,12 @@
   grounding routes, the M6 MCP-admin routes and the M7
   answer-review route in §3.7 are
   *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M7 complete).**
+  ADR 0032's persistent multi-conversation lifecycle slice is
+  *Implemented* too (owner 2026-12-31): conversation archive/rename,
+  the one-transaction reload snapshot, SSE `?after=` resume, the
+  deterministic auto-title and idempotent orphan recovery (§3.7);
+  its provider accounting + context-budget plane is internal
+  configuration (no new endpoint — §3.7).
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -179,7 +185,7 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `GET|POST /api/v1/training/plans`, `PUT|DELETE /api/v1/training/plans/{id}`, `GET /api/v1/training/plans/{id}/versions` | M13: owner-private Recuerdos plans with immutable revisions and optimistic revision checks; mutations are online-only. An unresolved remote publication outcome blocks another publish and local plan deletion |
 | `POST /api/v1/training/plans/{id}/preview`, `POST /api/v1/training/plans/{id}/publish` | ADR 0021: separate publisher previews an exact create-only future-template payload. PWA must refresh the preview after a schedule-date change and obtain explicit confirmation; server requires CSRF and authorization. No remote template update/delete or machine control; the AI layer reaches publishing only through the proposal-gated `publish_plan` write (ADR 0021 D3's addendum — the person's card confirmation is the explicit authorization). Reservation failure is `502 reservation_failed` with the created template code; uncertain outcomes are `409 publish_outcome_unknown` and must not be blindly retried |
 | `GET|POST /api/v1/training/preferences` | M13: owner-scoped structured exercise/equipment preferences; online-only writes |
-| `GET\|POST /api/v1/ai/conversations`, `GET /api/v1/ai/conversations/{id}`, `GET .../{id}/messages`, `POST .../{id}/runs`, `GET /api/v1/ai/runs/{id}`, `POST /api/v1/ai/runs/{id}/cancel`, `GET /api/v1/ai/runs/{id}/events` | M1a (ADR 0027): owner-private conversations + idempotent harness runs + the resumable run-event SSE. Session+CSRF on mutations; run start requires `Idempotency-Key` (`400`/`409 idempotency_key_reuse`); `409 conversation_busy` while a run is active; hidden≡missing `404`; `503 provider_unconfigured` when no provider (the AI-disabled app keeps working). Events stream `id: <runID>:<seq>` frames with `Last-Event-ID` replay/dedup; orphaned runs are marked `interrupted` at startup |
+| `GET\|POST /api/v1/ai/conversations`, `GET\|PATCH /api/v1/ai/conversations/{id}`, `GET .../{id}/snapshot`, `GET .../{id}/messages`, `POST .../{id}/runs`, `GET /api/v1/ai/runs/{id}`, `POST /api/v1/ai/runs/{id}/cancel`, `GET /api/v1/ai/runs/{id}/events` | M1a (ADR 0027) + ADR 0032 lifecycle: owner-private conversations + idempotent harness runs + the resumable run-event SSE. Session+CSRF on mutations; run start requires `Idempotency-Key` (`400`/`409 idempotency_key_reuse`); `409 conversation_busy` while a run is active; hidden≡missing `404`; `503 provider_unconfigured` when no provider (the AI-disabled app keeps working). ADR 0032: the list takes `?status=active\|archived\|all` (default active; `422` on a bad value); `PATCH {title?, archived?}` renames/archives (reversible; a new run on an archived conversation is `409 conversation_archived`; archiving never cancels an accepted run); `GET .../{id}/snapshot` is the one-transaction reload/bootstrap read with the SSE resume cursor; the event stream resumes strictly after `Last-Event-ID` or the initial `?after=` cursor (no duplicates/gaps); orphaned runs are marked `interrupted` at startup with exactly one durable `run.interrupted` event each |
 | `GET /api/v1/ai/conversations/{id}/proposals`, `POST /api/v1/ai/proposals/{id}/resolve` | M1c (ADR 0027; the ADR 0026 S5b seam reused through the harness): a run's write-tool calls are captured into ONE proposal with N changes instead of executing in-run — models never mutate directly. Session-only read (newest first; `limit` clamps 1..200); the decision requires Origin+CSRF+`Idempotency-Key`: accepted changes execute in order with their idempotency keys injected, rejected ones settle terminally; replay-safe (`409 idempotency_key_reuse`), stale revisions ride the write's own honest text as `conflict` outcomes, retracted runs mark pending proposals `stale` (`409 proposal_stale`), all-decided resolves (`409 proposal_resolved` afterwards). Payload-free audit `ai.proposal.resolve` |
 | `GET /api/v1/poc/notes` | PoC only (`POC_DEV_MODE=1`, non-production): list for `X-Poc-Principal` principal |
 | `POST /api/v1/poc/notes` | PoC only: idempotent create (see §1.5); `201`/`200 replayed`/`409`/`422` |
@@ -452,7 +458,7 @@ ADR 0013 D5 native prerequisites shipping first (see below).
   Export/SSE/AI health surfaces remain **unimplemented** and gated
   (SECURITY §8, ADR 0013 D8).
 
-### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding + M5 FTS5 search tools + M6 MCP admin + M7 review door *Implemented*)
+### 3.7 Personal AI Harness (Accepted — ADRs 0027–0029 + 0032; M1a conversations/runs/SSE + M1c proposals + M2 similarity tool + M3 memory/deletion + M4 skills/evidence tools/safety/grounding + M5 FTS5 search tools + M6 MCP admin + M7 review door + ADR 0032 lifecycle *Implemented*)
 
 **Status: the M1a conversations/messages/runs routes, the run-event SSE,
 the M1c proposal routes, the M3 memory routes + the conversation
@@ -471,7 +477,17 @@ records their semantics); the M7 answer-review route
 (`POST /ai/runs/{id}/review`) queues a background second opinion on a
 completed run's answer — the review record rides the run/proposal
 payloads (`AiReview`) and the durable event trail, and review records
-never mutate autonomously.**
+never mutate autonomously. ADR 0032's lifecycle slice is
+*Implemented* too: the conversation list's `?status=` filter,
+`PATCH` rename/archive, the one-transaction reload snapshot
+(`GET /ai/conversations/{id}/snapshot`), the SSE `?after=` initial
+resume cursor, the deterministic auto-title at the first run's
+admission, and idempotent startup orphan recovery (exactly one
+durable `run.interrupted` event per orphan) — exact schemas in the
+embedded OpenAPI (`AiUpdateConversationRequest`,
+`AiConversationSnapshot`, `AiConversation.archived_at`). The
+accounting + context-budget plane is internal configuration, not an
+HTTP surface (the bullet below records it).**
 Shapes follow §1 conventions
 (principal-derived scope, idempotency on mutations, optimistic
 `expectedRevision`, hidden≡missing, no caller-supplied owner/visibility/
@@ -482,9 +498,44 @@ origin/confidence).
     owned by the session principal (server-derived; no `owner`/`visibility`
     input; optional bounded title).
   - `GET /ai/conversations`, `GET /ai/conversations/{id}` — *Implemented:*
-    owner-scoped list (newest first; `limit` clamps 1..200, default 50 —
-    a malformed limit falls back to the default, never a 400) and detail;
-    another principal → `404` hidden≡missing.
+    owner-scoped list (newest activity first — `updated_at DESC, id
+    ASC`; `limit` clamps 1..200, default 50 — a malformed limit falls
+    back to the default, never a 400) and detail; another principal →
+    `404` hidden≡missing. ADR 0032 D1: the list takes `?status=
+    active|archived|all` (absent/empty means the active default; any
+    other value is an honest `422 validation_failed`, never a silently
+    different list); deleted conversations stay excluded from EVERY
+    status.
+  - `PATCH /ai/conversations/{id}` — *Implemented (ADR 0032 D1):* the
+    rename/archive. Body `{title?, archived?}` — at least one field
+    required (neither → `422 validation_failed`; the wire pointers make
+    "absent" and "present" distinct); unknown fields rejected
+    (`DisallowUnknownFields` → `400 invalid_body`). Origin + CSRF, NO
+    Idempotency-Key (the createConversation precedent — the body IS the
+    change; a repeated archive/rename is idempotent by state). Title:
+    trimmed server-side, ≤200 runes (`422` beyond); empty/whitespace
+    CLEARS the title (the next run's auto-title may re-stamp).
+    Archive is REVERSIBLE metadata: `archived:true` stamps
+    `archived_at`, `archived:false` restores explicitly, absent leaves
+    the state unchanged; `updated_at` stamps every change and the
+    payload-free audit `ai.conversation.update` rides the transaction.
+    Archiving NEVER cancels an accepted run (it may complete and
+    persist messages/events); a NEW run on an archived conversation is
+    refused `409 conversation_archived` until restore; reads (detail/
+    messages/proposals/snapshot/SSE) and proposal resolution remain
+    allowed while archived. Hidden ≡ missing.
+  - `GET /ai/conversations/{id}/snapshot` — *Implemented (ADR 0032
+    D6):* the reload/bootstrap read — ONE consistent SQLite read
+    transaction returning `{conversation, messages, proposals, run,
+    last_event_id, transcript_high_water}`; the client never needs a
+    second request to determine the resume point. `run` is the latest
+    ACTIVE run, else the latest run (`null` when the conversation has
+    no runs); `last_event_id` is that run's latest durable SSE event
+    id (`<runID>:<seq>`, EMPTY STRING while it has no events) and
+    feeds the SSE `?after=` replay directly; `transcript_high_water`
+    is the newest live transcript seq (0 when empty; redacted/system
+    rows are not transcript). Archived conversations stay snapshottable
+    (archive is a list/run gate, never a read gate); hidden ≡ missing.
   - `GET /ai/conversations/{id}/messages` — *Implemented:* the live
     transcript in seq order; assistant turns carry tool+label citations
     (labels only) and invalidation stamps. Another principal's
@@ -506,25 +557,51 @@ origin/confidence).
     original run, same key + different content is `409
     idempotency_key_reuse`; a conversation with an active run refuses a
     second start (`409 conversation_busy`; a replayed key never hits that
-    gate). Returns the queued run (client may then stream). Bounded-FIFO
-    admission: per-process cap `AI_HARNESS_CONCURRENCY` (default 2);
-    above the cap a run waits in cancellable FIFO order and the queue
-    timeout refuses it with failure class `queue_timeout`
-    (`AI_HARNESS_QUEUE_TIMEOUT`, default 30s).
+    gate). ADR 0032 D1: a NEW start on an ARCHIVED conversation is
+    refused `409 conversation_archived` — the archived gate precedes the
+    busy gate (the archive state is the honest, actionable reason),
+    while a replayed key still replays (a retry is not a new run); the
+    store re-checks `archived_at` inside the start's own transaction, so
+    archive and start linearize. The FIRST run of an untitled
+    conversation stamps the deterministic auto-title: the first user
+    content's first line, trimmed and bounded to 80 runes — server-side,
+    never a model call; an explicit rename overrides it and stays (the
+    guard re-checks the empty title at write time). Returns the queued
+    run (client may then stream). Bounded-FIFO admission: per-process
+    cap `AI_HARNESS_CONCURRENCY` (default 2); above the cap a run waits
+    in cancellable FIFO order and the queue timeout refuses it with
+    failure class `queue_timeout` (`AI_HARNESS_QUEUE_TIMEOUT`, default
+    30s).
   - `GET /ai/runs/{id}` — *Implemented:* run status/outcome summary
     (owner-scoped; `queued|running|cancelled|completed|failed|
     interrupted`; a run left by a previous process is marked `interrupted`
-    at startup — orphan recovery).
+    at startup — orphan recovery). ADR 0032 D6: the recovery is
+    idempotent across restarts — each orphan gets EXACTLY ONE durable
+    `run.interrupted` event (the event-key dedup makes the append
+    idempotent) and the payload-free audit row, in the SAME transaction
+    as the status change; a second pass recovers zero. Partial streamed
+    content remains for honest display but never gains a completed
+    assistant message.
   - `POST /ai/runs/{id}/cancel` — *Implemented:* cancel an active run
     (mid-run or while queued); idempotent terminal state; cancellation
     propagates to provider/tool work (M0: closing the connection frees
     the engine slot promptly).
   - `GET /ai/runs/{id}/events` — **app run-event SSE** *Implemented* (see
-    §4): durable, ordered, resumable via `Last-Event-ID` replay/dedup;
-    includes token deltas, tool-start/result metadata and explicit
+    §4): durable, ordered, resumable — the `Last-Event-ID` header when
+    present, otherwise the initial `?after=` query cursor (ADR 0032 D6:
+    browsers cannot set `Last-Event-ID` on a fresh EventSource, so the
+    reload connection passes the snapshot's `last_event_id` there; later
+    automatic reconnects use the standard header). Both shapes normalize
+    into the same durable strict-after replay path — no duplicates, no
+    gaps; the subscription registers before the replay, so an event
+    occurring between the snapshot and the subscription is neither
+    missed nor applied twice; a foreign/malformed cursor is `422`.
+    Includes token deltas, tool-start/result metadata and explicit
     **retracted** events when a ref is deleted/superseded/invalidated
     mid-run. Uncommitted output is never committed; active-run revalidation
-    fails closed before model calls, tool calls and final commit.
+    fails closed before model calls, tool calls and final commit. A
+    disconnect only detaches the observer — the server run survives it
+    (only the cancel endpoint cancels).
   - `POST /ai/runs/{id}/review` — *Implemented (M7):* the EXPLICIT
     answer-review door (ADR 0027 D6) — queue a background second
     opinion on a COMPLETED run's answer. Payload-free (no body — the
@@ -558,9 +635,10 @@ origin/confidence).
     person decides). openGym writes stay on the coach ask-path.
   - *Implemented error shapes:* `400 invalid_body`/`missing_idempotency_key`,
     `404 not_found` (hidden≡missing), `409 conversation_busy`/
-    `idempotency_key_reuse`/`proposal_stale`/`proposal_resolved`, `422
-    validation_failed`, `503 provider_unconfigured`/`harness_unavailable`
-    (the AI-disabled app keeps working; routes register regardless).
+    `conversation_archived`/`idempotency_key_reuse`/`proposal_stale`/
+    `proposal_resolved`, `422 validation_failed`, `503
+    provider_unconfigured`/`harness_unavailable` (the AI-disabled app
+    keeps working; routes register regardless).
 - **Proposals (ADR 0027 M1c; the ADR 0026 S5b seam reused through the
   harness — *Implemented*):**
   - `GET /ai/conversations/{id}/proposals` — *Implemented:* the
@@ -726,6 +804,42 @@ origin/confidence).
     the payload-free route
     `POST /ai/runs/{id}/acknowledge-warnings` — *Implemented (M4):*
     idempotent by state, origin+CSRF, owner-scoped hidden≡missing.
+- **Provider accounting + context budget (ADR 0032 D3/D4 — *Implemented*
+  as internal planes; NO new HTTP endpoint, env-var config only):**
+  - Every provider inference attempt — assistant rounds, retries and
+    compaction calls — records ONE payload-free `ai_provider_calls` row
+    (migration `00031`): run/conversation linkage, call kind +
+    round/attempt position, provider/model/shim identity, the effective
+    capacity the estimate was judged against, the estimator version +
+    estimated prompt tokens + component breakdown, the provider-reported
+    usage WHEN reported (NULL = not reported, never zero-for-unknown),
+    the outcome + failure class and the timestamps. No prompt or
+    completion payload rides. Owner-scoped like every plane (hidden ≡
+    missing); the rows calibrate the estimator (estimated vs actual per
+    run/model).
+  - Effective capacity is `min(negotiated provider max, deployment
+    maximum)` — the deployment maximum is ENFORCED:
+    `AI_HARNESS_CONTEXT_MAX_TOKENS` (default 131072). The output
+    reservation `AI_HARNESS_OUTPUT_RESERVE_TOKENS` (default 800) and the
+    safety margin `AI_HARNESS_SAFETY_MARGIN_TOKENS` (default 512) are
+    configurable (validation: they must leave room inside the maximum).
+    An assembled prompt that cannot fit the effective capacity fails
+    honestly BEFORE inference — the run's failure class
+    `context_budget_exceeded`, never a silent truncation.
+  - The compaction waterlines are validated defaults, not architectural
+    constants: `AI_HARNESS_COMPACTION_TRIGGER_RATIO` (default 0.70),
+    `AI_HARNESS_COMPACTION_TARGET_RATIO` (default 0.50 — must satisfy
+    `0 < target < trigger < 1`) and `AI_HARNESS_COMPACTION_ENABLED`
+    (default true). The token estimator is a versioned conservative
+    bytes/runes calibration (`bytes-runes-v1`; no tokenizer dependency)
+    whose version rides every accounting row.
+  - Compaction summaries are UNTRUSTED DERIVED DATA (ADR 0032 D4): they
+    never override user instructions, server-owned safety rules,
+    authorization or deterministic facts; they are never promoted into
+    Personal Context and never FTS-indexed (the immutable transcript
+    stays the historical-recall mechanism). No route serves them — the
+    checkpoint plane (D4/D5) has no HTTP surface yet (the ADR's status
+    records the implementation in progress).
 - **Not authorized:** harness exports, background delegation and
   vector/embedding endpoints are future proposals (M7 and a separate
   decision respectively); none is registered or implied implemented by
@@ -755,7 +869,7 @@ Backpressure/flow control and multi-session fan-out rules are specified
 with the implementing milestone; the per-principal filtering above is
 non-negotiable from day one.
 
-### 4.2 Harness run-event stream (`GET /ai/runs/{id}/events`, base path `/api/v1` — *Implemented*; ADR 0027 M1a)
+### 4.2 Harness run-event stream (`GET /ai/runs/{id}/events`, base path `/api/v1` — *Implemented*; ADR 0027 M1a + ADR 0032 D6)
 
 - Distinct contract from §4.1: session-authenticated, owner-scoped
   (`404` for another principal's/nonexistent run), CSRF n/a (GET).
@@ -766,6 +880,27 @@ non-negotiable from day one.
   M1a replays the run's full durable event history (the events table is
   the durability contract; the stream the optimization); a retention/
   pruning window remains an open decision (ADR 0027/0028).
+- **Initial resume cursor (ADR 0032 D6):** a fresh EventSource cannot
+  set `Last-Event-ID`, so the reload connection passes the conversation
+  snapshot's `last_event_id` as the `?after=` query parameter (`<runID>:<seq>`
+  or a bare numeric seq); the `Last-Event-ID` header keeps precedence
+  when both are present (automatic reconnects use the standard header).
+  Both shapes normalize into the same durable strict-after replay path,
+  and a foreign/malformed cursor is an honest `422 validation_failed`.
+  Subscription and replay are ordered — the subscription registers
+  BEFORE the replay — so an event occurring between the snapshot and
+  the subscription is neither missed nor applied twice. A resume whose
+  cursor already sits at (or past) the run's terminal event carries
+  zero frames: the response header flushes immediately (the honest
+  "nothing after your watermark" state).
+- **Disconnect-never-cancels (ADR 0032 D6):** a dropped connection only
+  detaches the observer — the server run survives it; only the cancel
+  endpoint cancels. A genuine process interruption is recovered at
+  startup idempotently: the orphan run is marked `interrupted` and
+  exactly ONE durable `run.interrupted` event is appended in the same
+  transaction (a second pass recovers zero); partial streamed events
+  remain for honest display but are never committed or presented as a
+  completed answer.
 - Event types (*Implemented*): `run.started`, `message.delta`,
   `tool_call_started`, `tool_call_result`, `run.finished`, `run.failed`,
   `run.cancelled`, `run.retracted`, `run.interrupted`, and — with M4 —
@@ -812,7 +947,13 @@ registered (§3.7 *Implemented*; ADR 0027 D4, the owner's M6 decision
 2026-12-30 — runtime config, write-only credential); the M7
 answer-review route (`POST /ai/runs/{id}/review` — the explicit
 background-review door, 202 queued / 200 replay) is registered
-(§3.7 *Implemented*).
+(§3.7 *Implemented*). ADR 0032's lifecycle slice is registered too
+(the `?status=` list filter, `PATCH` rename/archive, the snapshot
+reload read, the SSE `?after=` initial resume, the auto-title and the
+orphan recovery — §3.7/§4.2 *Implemented*); its compaction-checkpoint
+plane and provider accounting are INTERNAL — no compaction, summary or
+accounting HTTP route is registered, no route serves the summaries, and
+the budget plane rides env-var configuration only.
 MCP is client-only (Recuerdos is not exposed as an MCP server), and no
 vector/embedding endpoint exists. *M8 verification:* router
 registration and OpenAPI agree — no export/SSE/attachment/AI route is
