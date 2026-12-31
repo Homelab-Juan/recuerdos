@@ -715,3 +715,52 @@ trusted proxy hops are not modelled (single-gateway deployment).
   card (the connect CTA until the Speediance account is reconnected),
   and Plans shows the purpose lines with the catalogue behind Browse
   exercises. Rollback: repin `sha-6c0b704` + its digest (no goose-down).
+- **2026-12-31 rollout `sha-967d5cd`** (rolloutVersion 13 — session-rotation
+  fix + opt-in encrypted Speediance credentials; source commits `c0008735`
+  (ADR 0031) and `967d5cd8` (ADR 0030)): **1. Session rotation** — rotation
+  fires at most once per `SESSION_ROTATION_INTERVAL` measured from
+  `token_rotated_at`, via an atomic conditional UPDATE keyed on the matched
+  digest; the previous digest is accepted for a 2-minute grace without
+  re-rotating; the PWA rechecks `/api/v1/auth/session` once on a 401 before
+  clearing auth state. Fixes the logged-out-after-~24h defect. **2. Speediance
+  credentials (ADR 0030)** — connect/reconnect accept `remember` (default
+  false); with it the email/password are stored AES-256-GCM per connection
+  (HKDF key, AAD binding household/user/connection/account, `0600` files at
+  `DATA_DIR/secrets/speediance/<id>/credentials.enc`, outside SQLite) and an
+  expired/rejected token triggers at most one rate-limited (15 min) credential
+  -backed re-provisioning, parked on failure; publish retries once only on an
+  explicit auth rejection; provider locks are per-owner so different users
+  work concurrently. The PWA Training settings shows the opt-in checkbox and
+  honest `credential_storage`/`credentials_saved` status. Migrations 00028
+  (session rotation columns) + 00029 (`remember_credentials`, default 0).
+  **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-967d5cd@sha256:2b808702e6601f9d97556835debfa474b6cbd89253b319632965b21d92096334`
+  pinned by `argocd-apps-k8s` `8d38803`. Built locally (the hosted-runner
+  queue stalls — the standing pattern); `RECORDER_BINARIES.sha256` gate
+  passed (no CLI change). **New secret:** out-of-band
+  `recuerdos-speediance-key` (namespace `recuerdos`) holding
+  `SPEEDIANCE_CREDENTIAL_KEY` — a fresh base64 32-byte key generated
+  2026-12-31 (`openssl rand -base64 32`); the chart references it via
+  `secretKeyRef` (`speedianceCredentialKeySecret` value, same pattern as
+  `gmvoice-ai`), so the key never enters the repo. Without it the app boots
+  and reports `credential_storage=false`; `remember` fails closed with 422.
+  Key rotation: set `SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS` (env) to the old
+  key, restart, let connections re-encrypt lazily on read, then remove the
+  previous key (ADR 0030 D1; DEPLOYMENT §6). Verification: Argo `Synced/
+  Healthy` (operation succeeded 11:19Z); new pod `recuerdos-749765b9-782n5`
+  2/2 Running, 0 restarts; startup lines clean (`sqlite store ready`,
+  `ai harness configured` concurrency 2, `recuerdos listening` :8080
+  production); `/api/v1/healthz` + `/readyz` 200, `/api/v1/auth/session`,
+  `/api/v1/training/status`, `/api/v1/training/current` 401 (POC off,
+  routes live); the gateway serves the new bundle `index-kWUwFbdI.js`
+  carrying the "Remember credentials on the server" +
+  `credential_storage_unavailable` markers; Litestream replicating
+  (compaction + L0 retention lines); goose `goose_db_version` = 29 with
+  `training_connections.remember_credentials` and the three session
+  rotation columns verified from a read-only sidecar pod. Owner-side:
+  hard-reload the PWA — Training settings shows the opt-in remember
+  checkbox (off by default); connecting with it checked saves encrypted
+  credentials for automatic re-auth, and the account card reports whether
+  credentials are saved. Rollback: repin `sha-afd8c56` + its digest (no
+  goose-down — the new columns are nullable/additive and the old image
+  ignores them).
