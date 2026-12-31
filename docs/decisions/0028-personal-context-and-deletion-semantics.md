@@ -20,7 +20,8 @@
   [API_CONTRACT.md](../../API_CONTRACT.md),
   [AI_PERSONAL_TRAINER_ARCHITECTURE.md](../AI_PERSONAL_TRAINER_ARCHITECTURE.md),
   [ADR 0027 — Personal AI harness runtime](0027-personal-ai-harness-runtime.md),
-  [ADR 0029 — Evidence coach safety and evals](0029-evidence-coach-safety-and-evals.md)
+  [ADR 0029 — Evidence coach safety and evals](0029-evidence-coach-safety-and-evals.md),
+  [ADR 0032 — Persistent multi-conversation harness and compaction](0032-persistent-multi-conversation-and-compaction.md)
 
 ## Context
 
@@ -281,3 +282,75 @@ here; an owner confirmation may later promote or reverse any of them:
    get nothing — fail closed until U-20's labelled consent);
    `memory.search` runs for every provider class (the model's explicit
    selection).
+
+---
+
+## Addendum (2026-12-31) — Compaction summaries and derived checkpoints (ADR 0032 D5)
+
+[ADR 0032](0032-persistent-multi-conversation-and-compaction.md) introduces
+conversation compaction: versioned, immutable, conversation-scoped **summary
+checkpoints** with entry-level provenance (migration `00032`,
+`server/internal/ai/compaction_store.go`). They are a new copy kind under
+this ADR's deletion discipline. The rules below extend §3–§6 to the
+compaction plane; no decision above is rewritten.
+
+**A.1 Versioned entry-level provenance.** Each summary entry carries its OWN
+exact provenance refs — kinds `message | tool_result | evidence | memory |
+record`, each with an id (plus a content hash where the source has one) —
+never one global reference list. Refs must resolve to sources actually
+presented to the summarizer; unknown or invented refs reject the checkpoint.
+Incremental provenance resolves back to original sources, so a descendant
+checkpoint never hides a dead reference. (`record` refs are
+shape-validated inside the AI plane; their deep existence check is owned by
+the runtime's revalidation.)
+
+**A.2 Precise redaction only when safe; conservative invalidation otherwise.**
+On source deletion/supersession, an affected entry is precisely redacted only
+when **every** ref of **every** affected entry no longer resolves **and** no
+live descendant checkpoint carries the same entry id — the redacted entry
+keeps its row + provenance (the record) and its text is purged, while the
+checkpoint stays active for its other entries. The default is the
+conservative branch: invalidate the ENTIRE checkpoint **and all descendants**,
+purging derived payload text immediately (checkpoint summary → `{}`, entry
+text → empty with the redacted marker; token counts are accounting metadata
+and survive). An invalidated checkpoint keeps its marker row, never returns
+active, and the active head is cleared when the head's checkpoint is among
+the invalidated set.
+
+**A.3 Source deletion/supersession propagation.** One kind-agnostic walker
+applies the A.2 rules to every citing checkpoint, inside the caller's
+transaction after the source's marker is stamped. Wired triggers today:
+message redaction (`RedactMessage`) and the memory decisions —
+approve/revise/reject/delete (the `memory_decisions.go` hooks, plus the
+standalone `InvalidateMemorySource`); tool-result, evidence and record refs
+are resolved by the same resolver wherever their planes signal a
+deletion/supersession. This is §5's propagation rule applied to summaries —
+**Personal Context deletion cannot be bypassed through a summary**. A source
+that still resolves propagates nothing (the walk is a no-op).
+
+**A.4 Active-run revalidation.** §5's obligation extends to compaction refs:
+an active run revalidates its checkpoint references before **every model
+call and the final commit**. Invalidation retracts uncommitted output or
+fails the run closed; a stale summary is never silently swapped mid-run.
+
+**A.5 Conversation deletion.** Checkpoint content and lineage/head rows are
+removed in the SAME complete deletion transaction as transcript messages,
+run-event payloads, tool-result payloads, FTS rows and pending proposals:
+the head never outlives its conversation.
+
+**A.6 Summary status — three pinned rules.**
+
+1. Summaries are **never promoted into Personal Context** — compaction
+   creates no new memory-plane authority.
+2. Summaries are **not FTS-indexed** — FTS5 over the immutable transcript
+   remains the mechanism for recovering historical detail.
+3. Summaries are **untrusted derived data** — delimited, never overriding
+   user instructions, server-owned safety rules, authorization,
+   deterministic facts or authoritative domain records; summarization never
+   calls tools.
+
+**A.7 Litestream.** §6's exact limitation applies unchanged to the
+compaction plane: purged summary text is removed from live state
+immediately, but a restore within backup retention can resurrect it
+(DEPLOYMENT_AND_OPERATIONS §4 states the 0.5.20 bound: no retention config
+key, no explicit window claimed).

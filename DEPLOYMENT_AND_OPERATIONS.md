@@ -85,8 +85,17 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
   Litestream 0.5.20 has no retention config key (LTX level compaction
   governs; an invalid `retention` key only warns) — no explicit PITR
   window is claimed; treat the replica as recent-state backup and prove
-  it with drills. Replication-lag/PVC-fill alerting is still proposed
-  (sidecar liveness probe catches a hung daemon, not a full PVC).
+  it with drills. **Deletion/resurrection (ADR 0028 §6,
+  [ADR 0032 D5](docs/decisions/0032-persistent-multi-conversation-and-compaction.md)):**
+  application deletions — memory deletion, conversation deletion, message
+  redaction, compaction-checkpoint invalidation and summary payload purge
+  — are immediate in the live primary DB and normal reads, but NOT
+  selective erasure from the replica: a restore within the replica's
+  history can resurrect deleted data, **including purged compacted-summary
+  text**. No retention claim in 0.5.20 (no retention config key; the
+  window is unproven until drills prove it). Replication-lag/PVC-fill
+  alerting is still proposed (sidecar liveness probe catches a hung
+  daemon, not a full PVC).
 - **Restore drills (mandatory, scheduled):** restore latest replica to a
   scratch location, run `PRAGMA integrity_check`, boot the previous
   binary against it, smoke `/readyz` + a read. Record drill date/result.

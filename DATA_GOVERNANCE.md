@@ -189,6 +189,27 @@ and of exports. Records without provenance do not exist in v1.
     message/conversation deletion, **not automatically by memory deletion**.
     Unlinked semantic paraphrases in free text cannot be reliably detected —
     this limitation is documented, never overstated.
+  - **Compaction summaries / derived checkpoints (ADR 0032 D5):**
+    conversation compaction produces versioned, immutable summary
+    checkpoints with **entry-level provenance** — each entry carries its
+    own refs to messages, tool results, evidence, memory and domain
+    records (never one global reference list; unknown/invented refs reject
+    the checkpoint). On source deletion/supersession an entry is precisely
+    redacted **only when safe** (every affected entry's refs all gone and
+    no live descendant carries the same entry id); otherwise the **whole
+    checkpoint and all descendants are invalidated** and derived payload
+    text is purged immediately — an invalidated checkpoint never returns
+    active and the active head clears when it leaves. Message redaction
+    and memory approve/revise/reject/delete propagate through the same
+    walker inside their transactions: **Personal Context deletion cannot
+    be bypassed through a summary**. Active runs revalidate checkpoint
+    refs before every model call and the final commit. **Conversation
+    deletion** removes checkpoints, entries, provenance and the head in
+    the same complete deletion transaction. Summaries are **never
+    promoted into Personal Context**, are **not FTS-indexed** (FTS5 over
+    the immutable transcript remains the historical-recall mechanism) and
+    are **untrusted derived data**. The Litestream limitation below
+    applies unchanged to purged summary text.
 - **User deletion:** v1 mechanics *Unresolved* (U-4): recommended shape —
   disable login + revoke sessions + revoke membership (SECURITY §5),
   retain private records inaccessible pending export/purge decision,
