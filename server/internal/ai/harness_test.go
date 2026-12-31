@@ -52,6 +52,12 @@ type fakeCallRecord struct {
 	Round    int
 	Tools    []ToolDescriptor
 	Messages []ToolLoopMessage
+	// The request's framing surfaces (additive, D4's summarizer-call
+	// assertions): the system prefix, the tool-choice policy and the
+	// output bound the call carried.
+	System     string
+	ToolChoice ToolChoice
+	MaxTokens  int
 }
 
 // fakeToolLoop implements ToolLoopProvider: scripted multi-round
@@ -82,9 +88,12 @@ func (f *fakeToolLoop) ToolLoop(ctx context.Context, req ToolLoopRequest) (ToolL
 	f.mu.Lock()
 	round := len(f.calls)
 	f.calls = append(f.calls, fakeCallRecord{
-		Round:    round,
-		Tools:    append([]ToolDescriptor(nil), req.Tools...),
-		Messages: append([]ToolLoopMessage(nil), req.Messages...),
+		Round:      round,
+		Tools:      append([]ToolDescriptor(nil), req.Tools...),
+		Messages:   append([]ToolLoopMessage(nil), req.Messages...),
+		System:     req.System,
+		ToolChoice: req.ToolChoice,
+		MaxTokens:  req.MaxTokens,
 	})
 	var rnd fakeRound
 	if round < len(f.rounds) {

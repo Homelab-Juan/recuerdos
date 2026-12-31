@@ -73,7 +73,10 @@ type providerCallMeta struct {
 	// request — zero value = the request carries no blocks.
 	Prompt runPrompt
 	// Summary is the active compaction checkpoint's summary for THIS
-	// call's budget component ("" until compaction is wired; D4/D5).
+	// call's budget component (D4/D5). "" falls back to the run
+	// prompt's Summary (prompt.Summary) — the compaction plane's own
+	// calls and the grounded-answer repairs both judge through the
+	// prompt's summary without restating it.
 	Summary string
 	// OutputReservation overrides the budget's output reservation for
 	// this call (<= 0 = the request's MaxTokens, else the config's).
@@ -172,8 +175,9 @@ func (r *Runtime) finishProviderCall(ctx context.Context, p training.Principal, 
 
 // budgetInput judges the request through the calculator's components:
 // the stable system prefix, the injected blocks apart from the
-// transcript, the tool catalog, the summary (empty until compaction is
-// wired) and the transcript — the exact wire shape the provider sees.
+// transcript, the tool catalog, the summary (the compaction plane's
+// D4/D5 component) and the transcript — the exact wire shape the
+// provider sees.
 func (r *Runtime) budgetInput(meta providerCallMeta, req ToolLoopRequest) PromptBudgetInput {
 	// The injected blocks ride the wire as leading system-role turns;
 	// the budget counts them apart from the transcript (meta.Prompt
@@ -182,12 +186,20 @@ func (r *Runtime) budgetInput(meta providerCallMeta, req ToolLoopRequest) Prompt
 	for len(transcript) > 0 && transcript[0].Role == ToolLoopRoleSystem {
 		transcript = transcript[1:]
 	}
+	// The summary component: the call's own Summary, else the run
+	// prompt's — the grounded-answer repairs (and every other path
+	// that passes the prompt) count the summary their prompt carries
+	// without restating it here.
+	summary := meta.Summary
+	if summary == "" {
+		summary = meta.Prompt.Summary
+	}
 	return PromptBudgetInput{
 		System:            req.System,
 		Safety:            meta.Prompt.Safety,
 		Skills:            meta.Prompt.Skills,
 		PersonalContext:   meta.Prompt.PersonalContext,
-		Summary:           meta.Summary,
+		Summary:           summary,
 		Tools:             req.Tools,
 		Messages:          transcript,
 		OutputReservation: meta.OutputReservation,

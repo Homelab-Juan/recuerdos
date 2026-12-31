@@ -29,10 +29,6 @@ import (
 )
 
 const (
-	// harnessHistoryLimit bounds how many prior transcript lines a run
-	// feeds the model (the conversation window; payload size is not the
-	// constraint, prompt coherence is — owner decision 2026-12-30 #4).
-	harnessHistoryLimit = 20
 	// eventChanBuffer bounds the provider's streaming channel. Overflow
 	// drops live frames, never durable ones: the DB is the durability
 	// contract and the client resyncs via Last-Event-ID replay.
@@ -872,94 +868,26 @@ func (r *Runtime) execute(jr *queuedRun) {
 // assistant message. Every persistence step commits in its own
 // transaction (SetMaxOpenConns(1): no connection or transaction is held
 // across a provider call or a tool call).
+//
+// The context window is ADR 0032 D4's lazy compaction, not a fixed
+// count: the conversation's FULL live history is assembled into
+// transcript units (run/turn boundaries, tool integrity), the active
+// checkpoint's summary replaces exactly the covered units, and the
+// budget's waterlines decide when a compaction call fires and what
+// rides verbatim. Everything else — the snapshot's fail-closed
+// revalidation, the accounting ledger, the grounding stage — rides
+// unchanged.
 func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) {
 	userMsg, err := r.store.GetMessage(ctx, p, run.UserMessageID)
 	if err != nil {
 		r.failRun(ctx, p, run.ID, "storage", err.Error())
 		return
 	}
-	history, err := r.store.MessagesBefore(ctx, p, run.ConversationID, userMsg.Seq, harnessHistoryLimit)
-	if err != nil {
-		r.failRun(ctx, p, run.ID, "storage", err.Error())
-		return
-	}
 
-	// Reference-only context snapshot (ADR 0028): the transcript lines
-	// this run's model calls consume, by reference + content hash —
-	// never payload copies. Revalidated before every model call, every
-	// tool call and the final commit; deleted/superseded refs fail
-	// closed (retracted marker, uncommitted output discarded, no silent
-	// revision switch).
-	refs := make([]ContextRef, 0, len(history)+1)
-	prompt := runPrompt{Messages: make([]ToolLoopMessage, 0, len(history)+1)}
-	for _, m := range history {
-		refs = append(refs, ContextRef{Kind: "message", ID: m.ID, Hash: contentHash(m.Content)})
-		prompt.Messages = append(prompt.Messages, ToolLoopMessage{Role: ToolLoopRole(m.Role), Content: m.Content})
-	}
-	refs = append(refs, ContextRef{Kind: "message", ID: userMsg.ID, Hash: contentHash(userMsg.Content)})
-	prompt.Messages = append(prompt.Messages, ToolLoopMessage{Role: ToolLoopRoleUser, Content: userMsg.Content})
-
-	// The injected memory block (ADR 0028 §1.7): the bounded
-	// deterministic always-on context, subject to the egress rule —
-	// only local classes (homelab-llm/deterministic) get it; an
-	// external or unknown class gets NOTHING (fail closed until U-20's
-	// consent plumbing). The block rides as a system-role message
-	// BEFORE the transcript (the System field is prefix-cached stable —
-	// it must never vary per request), and its refs join the snapshot
-	// (ordered refs + hashes, never text — §4): revalidation covers
-	// them like every other ref, so a mid-run deletion/supersession/
-	// expiry fails the run closed instead of silently switching.
-	if memoryEgressAllowed(run.ProviderClass) {
-		items, merr := r.store.MemoryBlockItems(ctx, p, r.now())
-		if merr != nil {
-			r.failRun(ctx, p, run.ID, "storage", merr.Error())
-			return
-		}
-		if len(items) > 0 {
-			prompt.PersonalContext = buildMemoryBlock(items, p)
-			for _, it := range items {
-				refs = append(refs, ContextRef{Kind: "memory", ID: it.ID, Hash: contentHash(it.Statement)})
-			}
-		}
-	}
-
-	// The safety pre-screen (ADR 0029 D3, M4): deterministic
-	// server-owned rules evaluated BEFORE the first provider round,
-	// over the message + the principal's own live memory. Hard stops
-	// persist on the run record and ride as a TRUSTED system block
-	// (fixed notices — no personal data, every provider class gets
-	// them, like the skills block); warnings reference memory (their
-	// personal detail rides the run record + owner-scoped events,
-	// never the provider input). The run CONTINUES (owner reading B):
-	// the write seam gates proposals, the referral-guided answer
-	// completes. The block joins no snapshot refs (fixed server text,
-	// nothing per-principal to revalidate).
-	psBlock, psErr := r.applyPrescreen(ctx, p, run, userMsg.Content)
-	if psErr != nil {
-		r.failRun(ctx, p, run.ID, "storage", psErr.Error())
-		return
-	}
-	prompt.Safety = psBlock
-
-	// The skills block (ADR 0027 D5, ADR 0029 D2): the installed
-	// advisory instructions ride as UNTRUSTED system-role input,
-	// FIRST — before the safety block, the memory block and the
-	// transcript. Skills ship with the binary and carry no personal
-	// data, so the memory egress rule does not gate them: every
-	// provider class gets them, labelled. They join no snapshot refs
-	// (nothing per-principal to revalidate — a skill cannot be deleted
-	// or superseded mid-run) and contribute no tools (the catalog is
-	// code, never skill text).
-	if block := buildSkillsBlock(r.skills.List()); block != "" {
-		prompt.Skills = block
-	}
-
-	snap, err := r.store.CreateContextSnapshot(ctx, p, run.ID, refs, r.now())
-	if err != nil {
-		r.failRun(ctx, p, run.ID, "storage", err.Error())
-		return
-	}
-
+	// The tool set FIRST: the budget's tool component and the
+	// compaction verdict judge against the REAL catalog (the MCP
+	// allowlist merged in), and the compaction call's own fit gate
+	// needs the same numbers (D4/D5).
 	catalog := harnessCatalogByName()
 	descriptors := harnessDescriptors()
 
@@ -1001,6 +929,184 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 		}
 	}
 
+	// The conversation's FULL live history + the runs and tool calls
+	// behind it (ADR 0032 D4): the fixed count window is gone — the
+	// budget's waterlines bound what RIDES a prompt and compaction
+	// bounds what STAYS.
+	history, historyRuns, historyCalls, err := r.store.HistoryWindow(ctx, p, run.ConversationID, userMsg.Seq)
+	if err != nil {
+		r.failRun(ctx, p, run.ID, "storage", err.Error())
+		return
+	}
+	units := assembleTranscriptUnits(history, historyRuns, historyCalls)
+
+	// The active compaction checkpoint (D5), read + validated: its
+	// sources resolve AND its digest still matches the range. A stale
+	// head rides NO summary — everything stays verbatim — but the CAS
+	// still compares against it (the losing attempt fails safely).
+	head, headValid, err := r.activeCompactionHead(ctx, p, run.ConversationID)
+	if err != nil {
+		r.failRun(ctx, p, run.ID, "storage", err.Error())
+		return
+	}
+
+	// Reference-only context snapshot (ADR 0028): the transcript lines
+	// this run's model calls consume, by reference + content hash —
+	// never payload copies. Revalidated before every model call, every
+	// tool call and the final commit; deleted/superseded refs fail
+	// closed (retracted marker, uncommitted output discarded, no silent
+	// revision switch). The RIDING set is the uncovered units (the
+	// summary replaces exactly the covered ones) + the user message;
+	// the memory block's refs join it (ordered refs + hashes, never
+	// text — §4): revalidation covers them like every other ref, so a
+	// mid-run deletion/supersession/expiry fails the run closed instead
+	// of silently switching.
+	uncovered := uncoveredUnits(units, head, headValid)
+	prompt := runPrompt{
+		Messages: make([]ToolLoopMessage, 0, len(history)+1),
+	}
+	if headValid {
+		prompt.Summary = renderCompactionSummary(head.Entries)
+	}
+	for _, u := range uncovered {
+		prompt.Messages = append(prompt.Messages, u.Messages...)
+	}
+	prompt.Messages = append(prompt.Messages, ToolLoopMessage{Role: ToolLoopRoleUser, Content: userMsg.Content})
+	userRef := ContextRef{Kind: "message", ID: userMsg.ID, Hash: contentHash(userMsg.Content)}
+	msgRefs := make([]ContextRef, 0, len(history)+1)
+	for _, u := range uncovered {
+		msgRefs = append(msgRefs, u.Refs...)
+	}
+	msgRefs = append(msgRefs, userRef)
+	var memRefs []ContextRef
+
+	// The injected memory block (ADR 0028 §1.7): the bounded
+	// deterministic always-on context, subject to the egress rule —
+	// only local classes (homelab-llm/deterministic) get it; an
+	// external or unknown class gets NOTHING (fail closed until U-20's
+	// consent plumbing). The block rides as a system-role message
+	// BEFORE the transcript (the System field is prefix-cached stable —
+	// it must never vary per request), and its refs join the snapshot
+	// (ordered refs + hashes, never text — §4). The items also join
+	// the compaction plane's allowed-ref set: a summary entry may
+	// cite the memory a run was shown.
+	if memoryEgressAllowed(run.ProviderClass) {
+		items, merr := r.store.MemoryBlockItems(ctx, p, r.now())
+		if merr != nil {
+			r.failRun(ctx, p, run.ID, "storage", merr.Error())
+			return
+		}
+		if len(items) > 0 {
+			prompt.PersonalContext = buildMemoryBlock(items, p)
+			for _, it := range items {
+				memRefs = append(memRefs, ContextRef{Kind: "memory", ID: it.ID, Hash: contentHash(it.Statement)})
+			}
+		}
+	}
+	refs := append(msgRefs, memRefs...)
+
+	// The safety pre-screen (ADR 0029 D3, M4): deterministic
+	// server-owned rules evaluated BEFORE the first provider round,
+	// over the message + the principal's own live memory. Hard stops
+	// persist on the run record and ride as a TRUSTED system block
+	// (fixed notices — no personal data, every provider class gets
+	// them, like the skills block); warnings reference memory (their
+	// personal detail rides the run record + owner-scoped events,
+	// never the provider input). The run CONTINUES (owner reading B):
+	// the write seam gates proposals, the referral-guided answer
+	// completes. The block joins no snapshot refs (fixed server text,
+	// nothing per-principal to revalidate).
+	psBlock, psErr := r.applyPrescreen(ctx, p, run, userMsg.Content)
+	if psErr != nil {
+		r.failRun(ctx, p, run.ID, "storage", psErr.Error())
+		return
+	}
+	prompt.Safety = psBlock
+
+	// The skills block (ADR 0027 D5, ADR 0029 D2): the installed
+	// advisory instructions ride as UNTRUSTED system-role input,
+	// FIRST — before the safety block, the memory block and the
+	// transcript. Skills ship with the binary and carry no personal
+	// data, so the memory egress rule does not gate them: every
+	// provider class gets them, labelled. They join no snapshot refs
+	// (nothing per-principal to revalidate — a skill cannot be deleted
+	// or superseded mid-run) and contribute no tools (the catalog is
+	// code, never skill text).
+	if block := buildSkillsBlock(r.skills.List()); block != "" {
+		prompt.Skills = block
+	}
+
+	// The ADR 0032 D4 lazy trigger: the budget's verdict on the
+	// assembled prompt — the EXACT input callProvider will judge —
+	// gates a compaction call together with an eligible compactable
+	// prefix. The plan INSIDE compactContext decides WHAT compacts
+	// (the target waterline first, the fit gate second — the honest
+	// descent). A compaction failure fails the run with its own class;
+	// the prior checkpoint (if any) stays the head (the CAS preserved
+	// it). A no-op outcome (nothing eligible reached the waterline)
+	// leaves the prompt untouched.
+	activeCk := CompactionCheckpoint{}
+	if headValid {
+		activeCk = head
+	}
+	verdict := r.budget.Budget(r.providerContextMax(), PromptBudgetInput{
+		System:          harnessSystemPrompt,
+		Safety:          prompt.Safety,
+		Skills:          prompt.Skills,
+		PersonalContext: prompt.PersonalContext,
+		Summary:         prompt.Summary,
+		Tools:           descriptors,
+		Messages:        prompt.Messages,
+	})
+	if compactablePrefix(uncovered) > 0 && verdict.ShouldCompact {
+		outcome, cerr := r.compactContext(ctx, p, run, compactionInput{
+			conversationID: run.ConversationID,
+			units:          units,
+			uncovered:      uncovered,
+			head:           head,
+			headValid:      headValid,
+			prompt:         prompt,
+			userMsg:        ToolLoopMessage{Role: ToolLoopRoleUser, Content: userMsg.Content},
+			descriptors:    descriptors,
+			memoryRefs:     memorySourceRefsOf(memRefs),
+		})
+		if cerr != nil {
+			r.failRun(ctx, p, run.ID, compactionFailureClass(cerr), cerr.Error())
+			return
+		}
+		if outcome.checkpoint.ID != "" {
+			prompt.Summary = renderCompactionSummary(outcome.checkpoint.Entries)
+			uncovered = outcome.retained
+			activeCk = outcome.checkpoint
+			// The wire's transcript follows the RIDING set: the
+			// retained units' messages + the current user message —
+			// the compacted units are gone (the summary block above
+			// stands in for them).
+			prompt.Messages = make([]ToolLoopMessage, 0, len(uncovered)+1)
+			for _, u := range uncovered {
+				prompt.Messages = append(prompt.Messages, u.Messages...)
+			}
+			prompt.Messages = append(prompt.Messages, ToolLoopMessage{Role: ToolLoopRoleUser, Content: userMsg.Content})
+			// The snapshot's refs follow the RIDING set: the
+			// compacted units' messages are covered by the
+			// checkpoint (its own revalidation owns them); the
+			// retained ones + the user message + the memory refs
+			// are the run's context.
+			msgRefs = msgRefs[:0]
+			for _, u := range uncovered {
+				msgRefs = append(msgRefs, u.Refs...)
+			}
+			msgRefs = append(msgRefs, userRef)
+			refs = append(msgRefs, memRefs...)
+		}
+	}
+
+	snap, err := r.store.CreateContextSnapshot(ctx, p, run.ID, refs, r.now())
+	if err != nil {
+		r.failRun(ctx, p, run.ID, "storage", err.Error())
+		return
+	}
+
 	var citations []Citation
 	// The M1c write-proposal seam: the first write-tool call of this run
 	// persists the run's proposal; later calls append to it; a retraction
@@ -1014,8 +1120,9 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 	evidence := newRunEvidence()
 
 	for round := 0; round < r.maxRounds; round++ {
-		// Revalidate before every model call (fail closed).
-		if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
+		// Revalidate before every model call (fail closed): the
+		// snapshot's refs AND the checkpoint's sources + active marker.
+		if reason, refID, ok := r.revalidateContext(ctx, p, run, snap, activeCk); !ok {
 			r.retract(ctx, p, run, snap, reason, refID)
 			return
 		}
@@ -1045,7 +1152,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 			}
 			final, grounding := r.groundAnswer(ctx, p, run, prompt, final, evidence, round+1)
 			// Revalidate before the final commit (fail closed).
-			if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
+			if reason, refID, ok := r.revalidateContext(ctx, p, run, snap, activeCk); !ok {
 				r.retract(ctx, p, run, snap, reason, refID)
 				return
 			}
@@ -1059,7 +1166,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 				return
 			}
 			// Revalidate before every tool call (fail closed).
-			if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
+			if reason, refID, ok := r.revalidateContext(ctx, p, run, snap, activeCk); !ok {
 				r.retract(ctx, p, run, snap, reason, refID)
 				return
 			}
@@ -1072,9 +1179,94 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 		fmt.Sprintf("the tool loop exceeded %d rounds without settling", r.maxRounds))
 }
 
+// memorySourceRefsOf adapts the snapshot's memory refs into the
+// compaction plane's provenance-ref vocabulary (the same items, the
+// same hashes — the allowed-ref set's memory half).
+func memorySourceRefsOf(refs []ContextRef) []CompactionSourceRef {
+	out := make([]CompactionSourceRef, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, CompactionSourceRef{
+			Kind: CompactionSourceMemory, ID: ref.ID, Hash: ref.Hash,
+		})
+	}
+	return out
+}
+
+// activeCompactionHead reads the conversation's active checkpoint and
+// validates it for use (ADR 0032 D5): ErrCheckpointNotFound = none;
+// otherwise its sources must resolve AND its digest must still match
+// the range (validateCheckpoint — the CAS retry's fresh-head check is
+// the SAME shape). A stale head returns (the head, false, nil): the
+// summary rides nowhere and everything stays verbatim, but the head
+// stays the CAS's compare side — a compaction still supersedes it.
+func (r *Runtime) activeCompactionHead(ctx context.Context, p training.Principal, conversationID string) (CompactionCheckpoint, bool, error) {
+	ck, err := r.store.GetActiveCheckpoint(ctx, p, conversationID)
+	if err != nil {
+		if errors.Is(err, ErrCheckpointNotFound) {
+			return CompactionCheckpoint{}, false, nil
+		}
+		return CompactionCheckpoint{}, false, err
+	}
+	fresh, ok, verr := r.validateCheckpoint(ctx, p, conversationID, ck)
+	if verr != nil {
+		return CompactionCheckpoint{}, false, verr
+	}
+	if !ok {
+		r.logger.Info("harness compaction head stale",
+			"conversation", conversationID, "checkpoint", ck.ID)
+		return ck, false, nil
+	}
+	return fresh, true, nil
+}
+
+// revalidateContext is the run's full fail-closed check (ADR 0028 +
+// 0032 D5): the snapshot's refs first, then the active compaction
+// checkpoint — still the conversation's active head, its sources still
+// resolving and its digest still matching the range. Any failure
+// retracts via the EXISTING path (never a silent switch): a deleted
+// checkpoint reads "deleted", a superseded head or a drifted source
+// reads "superseded". An empty checkpoint (no summary rides) skips the
+// checkpoint half honestly.
+func (r *Runtime) revalidateContext(ctx context.Context, p training.Principal, run AiRun, snap AiContextSnapshot, ck CompactionCheckpoint) (reason, refID string, ok bool) {
+	if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
+		return reason, refID, false
+	}
+	if ck.ID == "" {
+		return "", "", true
+	}
+	cur, err := r.store.GetActiveCheckpoint(ctx, p, run.ConversationID)
+	if err != nil {
+		if errors.Is(err, ErrCheckpointNotFound) {
+			return "deleted", ck.ID, false
+		}
+		r.logger.Warn("harness checkpoint revalidation read failed", "run", run.ID, "error", err)
+		return "unavailable", "", false
+	}
+	if cur.ID != ck.ID {
+		return "superseded", ck.ID, false
+	}
+	problems, err := r.store.ValidateCheckpointSources(ctx, p, ck.ID)
+	if err != nil {
+		r.logger.Warn("harness checkpoint source revalidation failed", "run", run.ID, "error", err)
+		return "unavailable", "", false
+	}
+	if len(problems) > 0 {
+		return "superseded", problems[0].Ref.ID, false
+	}
+	digest, err := r.store.CompactionSourceDigest(ctx, p, run.ConversationID, ck.SourceStartSeq, ck.SourceEndSeq)
+	if err != nil {
+		r.logger.Warn("harness checkpoint digest revalidation failed", "run", run.ID, "error", err)
+		return "unavailable", "", false
+	}
+	if digest != ck.SourceDigest {
+		return "superseded", ck.ID, false
+	}
+	return "", "", true
+}
+
 // runPrompt is one run's prompt assembly (ADR 0032 D3/D4): the injected
 // system blocks — kept SEPARATE from the transcript so the budget's
-// components and the future compaction can address each part — and the
+// components and the compaction plane can address each part — and the
 // transcript the provider sees (history, the user message, and the
 // loop's assistant/tool turns). The wire still carries the blocks as
 // system-role turns first (wireMessages): the request shape is unchanged;
@@ -1086,16 +1278,23 @@ type runPrompt struct {
 	Safety string
 	// PersonalContext is the injected memory block (ADR 0028 §1.7).
 	PersonalContext string
+	// Summary is the active compaction checkpoint's rendered summary
+	// (ADR 0032 D4/D5): a delimited UNTRUSTED DERIVED DATA block that
+	// rides AFTER the injected blocks and BEFORE the transcript, and
+	// the budget counts it as the Summary component. "" until a valid
+	// checkpoint exists — the transcript alone is the honest state.
+	Summary string
 	// Messages is the transcript: the committed turns, the user message
 	// and the loop's assistant/tool turns.
 	Messages []ToolLoopMessage
 }
 
 // wireMessages is the request's Messages: the injected blocks as
-// system-role turns FIRST (skills, safety, memory — the wire order the
-// loop has always sent), then the transcript.
+// system-role turns FIRST (skills, safety, memory, then the compaction
+// summary — the wire order the loop has always sent), then the
+// transcript.
 func (rp runPrompt) wireMessages() []ToolLoopMessage {
-	msgs := make([]ToolLoopMessage, 0, len(rp.Messages)+3)
+	msgs := make([]ToolLoopMessage, 0, len(rp.Messages)+4)
 	appendBlock := func(content string) {
 		if content != "" {
 			msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRoleSystem, Content: content})
@@ -1104,6 +1303,7 @@ func (rp runPrompt) wireMessages() []ToolLoopMessage {
 	appendBlock(rp.Skills)
 	appendBlock(rp.Safety)
 	appendBlock(rp.PersonalContext)
+	appendBlock(rp.Summary)
 	return append(msgs, rp.Messages...)
 }
 

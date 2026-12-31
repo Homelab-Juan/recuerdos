@@ -881,10 +881,177 @@ func (s *HarnessStore) ListMessages(ctx context.Context, p training.Principal, c
 }
 
 // MessagesBefore returns up to limit live user/assistant messages of a
-// conversation strictly before beforeSeq, newest first — the run's
-// context window source (the runtime reverses and bounds it).
+// conversation strictly before beforeSeq, newest first — the bounded
+// read of the transcript plane (the runtime's context window source).
 func (s *HarnessStore) MessagesBefore(ctx context.Context, p training.Principal, conversationID string, beforeSeq, limit int) ([]AiMessage, error) {
 	return s.listMessages(ctx, s.DB, p, conversationID, beforeSeq, limit)
+}
+
+// HistoryWindow is the compaction runtime's assembly source (ADR 0032
+// D4): the conversation's ENTIRE live transcript strictly before
+// beforeSeq (oldest first), plus every run started by those messages
+// and every tool call those runs made. The old fixed count window is
+// gone — the budget's waterlines bound what RIDES a prompt and
+// compaction bounds what STAYS (D4/D5). Runs are keyed by
+// user_message_id; tool calls by run_id. Hidden ≡ missing like every
+// read of the plane.
+func (s *HarnessStore) HistoryWindow(ctx context.Context, p training.Principal, conversationID string, beforeSeq int) ([]AiMessage, map[string]AiRun, map[string][]AiToolCall, error) {
+	msgs, err := s.listMessages(ctx, s.DB, p, conversationID, beforeSeq, 0)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// listMessages already returns the oldest-first chronological
+	// order — the assembly's reading order; no second reversal.
+	runs := map[string]AiRun{}
+	calls := map[string][]AiToolCall{}
+	if len(msgs) == 0 {
+		return msgs, runs, calls, nil
+	}
+	msgIDs := make([]string, 0, len(msgs))
+	for _, m := range msgs {
+		msgIDs = append(msgIDs, m.ID)
+	}
+	args := append([]any{p.HouseholdID, p.UserID}, toAnySlice(msgIDs)...)
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(msgIDs)), ",")
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id, user_message_id, status, failure_class, failure_detail
+		FROM ai_runs
+		WHERE household_id=? AND owner_user_id=? AND user_message_id IN (`+placeholders+`)`,
+		args...)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	runIDs := make([]string, 0, len(msgIDs))
+	for rows.Next() {
+		var run AiRun
+		if err := rows.Scan(&run.ID, &run.UserMessageID, &run.Status,
+			&run.FailureClass, &run.FailureDetail); err != nil {
+			_ = rows.Close()
+			return nil, nil, nil, err
+		}
+		runs[run.UserMessageID] = run
+		runIDs = append(runIDs, run.ID)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, nil, nil, err
+	}
+	_ = rows.Close()
+	if len(runIDs) == 0 {
+		return msgs, runs, calls, nil
+	}
+	cargs := append([]any{p.HouseholdID, p.UserID}, toAnySlice(runIDs)...)
+	cplaceholders := strings.TrimSuffix(strings.Repeat("?,", len(runIDs)), ",")
+	crows, err := s.DB.QueryContext(ctx, `
+		SELECT run_id, seq, tool_name, args, result, status
+		FROM ai_tool_calls
+		WHERE household_id=? AND owner_user_id=? AND run_id IN (`+cplaceholders+`)
+		ORDER BY run_id ASC, seq ASC`, cargs...)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer func() { _ = crows.Close() }()
+	for crows.Next() {
+		var call AiToolCall
+		var argsRaw, resultRaw string
+		if err := crows.Scan(&call.RunID, &call.Seq, &call.ToolName,
+			&argsRaw, &resultRaw, &call.Status); err != nil {
+			return nil, nil, nil, err
+		}
+		call.Args = json.RawMessage(argsRaw)
+		if strings.TrimSpace(resultRaw) != "" {
+			call.Result = json.RawMessage(resultRaw)
+		}
+		calls[call.RunID] = append(calls[call.RunID], call)
+	}
+	return msgs, runs, calls, crows.Err()
+}
+
+// toAnySlice adapts a []string to the []any an IN-clause's args need
+// (the query builders' shared shape).
+func toAnySlice(ids []string) []any {
+	out := make([]any, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id)
+	}
+	return out
+}
+
+// CompactionSourceDigest is the canonical digest of one source range
+// (ADR 0032 D5): the sha256 hex over the range's live transcript + the
+// tool calls of its runs. The runtime computes it at CreateCheckpoint
+// time AND at revalidation time — ONE function both sides, so a
+// mid-life redaction or edit changes the digest and the checkpoint
+// fails closed instead of summarising a history that moved. Canonical
+// lines, in order:
+//
+//	m\x00<messageID>\x00<seq>\x00<role>\x00<contentHash>\n  — per live
+//	  (redacted=0, user/assistant) message with start <= seq < end,
+//	  seq ASC;
+//	t\x00<runID>\x00<callSeq>\x00<toolName>\x00<status>\x00<resultHash>\n
+//	  — per tool call of the runs whose user message is in the range
+//	  (run_id, call seq ASC).
+func (s *HarnessStore) CompactionSourceDigest(ctx context.Context, p training.Principal, conversationID string, start, end int) (string, error) {
+	h := sha256.New()
+	if start >= end {
+		return hex.EncodeToString(h.Sum(nil)), nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT id, seq, role, content
+		FROM ai_messages
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?
+		  AND redacted=0 AND role IN ('user','assistant') AND seq >= ? AND seq < ?
+		ORDER BY seq ASC`, conversationID, p.HouseholdID, p.UserID, start, end)
+	if err != nil {
+		return "", err
+	}
+	userMsgs := make([]string, 0, end-start)
+	for rows.Next() {
+		var id, role, content string
+		var seq int
+		if err := rows.Scan(&id, &seq, &role, &content); err != nil {
+			_ = rows.Close()
+			return "", err
+		}
+		if role == "user" {
+			userMsgs = append(userMsgs, id)
+		}
+		_, _ = fmt.Fprintf(h, "m\x00%s\x00%d\x00%s\x00%s\n",
+			id, seq, role, contentHash(content))
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return "", err
+	}
+	_ = rows.Close()
+	if len(userMsgs) > 0 {
+		uargs := append([]any{p.HouseholdID, p.UserID, conversationID}, toAnySlice(userMsgs)...)
+		uph := strings.TrimSuffix(strings.Repeat("?,", len(userMsgs)), ",")
+		crows, err := s.DB.QueryContext(ctx, `
+			SELECT tc.run_id, tc.seq, tc.tool_name, tc.status, tc.result
+			FROM ai_tool_calls tc
+			JOIN ai_runs r ON r.id = tc.run_id
+			WHERE r.household_id=? AND r.owner_user_id=? AND r.conversation_id=?
+			  AND r.user_message_id IN (`+uph+`)
+			ORDER BY tc.run_id ASC, tc.seq ASC`, uargs...)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = crows.Close() }()
+		for crows.Next() {
+			var runID, toolName, status, result string
+			var callSeq int
+			if err := crows.Scan(&runID, &callSeq, &toolName, &status, &result); err != nil {
+				return "", err
+			}
+			_, _ = fmt.Fprintf(h, "t\x00%s\x00%d\x00%s\x00%s\x00%s\n",
+				runID, callSeq, toolName, status, contentHash(result))
+		}
+		if err := crows.Err(); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func (s *HarnessStore) listMessages(ctx context.Context, ex executor, p training.Principal, conversationID string, beforeSeq, limit int) ([]AiMessage, error) {
