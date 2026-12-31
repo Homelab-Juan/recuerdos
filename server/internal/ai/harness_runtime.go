@@ -121,6 +121,15 @@ type Runtime struct {
 	logger        *slog.Logger
 	now           func() time.Time
 
+	// budget is the ADR 0032 D3 complete-prompt budget calculator: every
+	// provider call's estimate and the fit gate judge through it
+	// (NewRuntime validates the config fail-closed).
+	budget *PromptBudgetCalculator
+	// model is the configured model id (AI_PROVIDER_MODEL): the
+	// accounting row's model fallback when neither the request pins one
+	// nor the provider reports one pre-call.
+	model string
+
 	mu       sync.Mutex
 	queue    []*queuedRun
 	running  int
@@ -163,6 +172,17 @@ func NewRuntime(store *HarnessStore, provider ToolLoopProvider, trainingProvider
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = defaultProviderTimeout
 	}
+	// The ADR 0032 D3 budget surface: the zero-value Config is the
+	// "unset" shape (the other knobs' posture) — the production defaults
+	// stand. An explicitly set budget is validated fail-closed: startup
+	// is refused rather than half-configured.
+	if cfg.ContextBudget.ContextMaxTokens <= 0 {
+		cfg.ContextBudget = DefaultContextBudgetConfig()
+	}
+	budgetCalc, err := NewPromptBudgetCalculator(cfg.ContextBudget, nil)
+	if err != nil {
+		return nil, err
+	}
 	return &Runtime{
 		store: store, provider: provider,
 		training: trainingProvider, health: healthProvider,
@@ -182,6 +202,8 @@ func NewRuntime(store *HarnessStore, provider ToolLoopProvider, trainingProvider
 		reviewTimeout: 2 * cfg.Timeout,
 		logger:        logger,
 		now:           func() time.Time { return time.Now().UTC() },
+		budget:        budgetCalc,
+		model:         strings.TrimSpace(cfg.Model),
 		inflight:      map[string]string{},
 		aborts:        map[string]context.CancelFunc{},
 		subs:          map[string][]*runSub{},
@@ -869,13 +891,13 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 	// closed (retracted marker, uncommitted output discarded, no silent
 	// revision switch).
 	refs := make([]ContextRef, 0, len(history)+1)
-	msgs := make([]ToolLoopMessage, 0, len(history)+1)
+	prompt := runPrompt{Messages: make([]ToolLoopMessage, 0, len(history)+1)}
 	for _, m := range history {
 		refs = append(refs, ContextRef{Kind: "message", ID: m.ID, Hash: contentHash(m.Content)})
-		msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRole(m.Role), Content: m.Content})
+		prompt.Messages = append(prompt.Messages, ToolLoopMessage{Role: ToolLoopRole(m.Role), Content: m.Content})
 	}
 	refs = append(refs, ContextRef{Kind: "message", ID: userMsg.ID, Hash: contentHash(userMsg.Content)})
-	msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRoleUser, Content: userMsg.Content})
+	prompt.Messages = append(prompt.Messages, ToolLoopMessage{Role: ToolLoopRoleUser, Content: userMsg.Content})
 
 	// The injected memory block (ADR 0028 §1.7): the bounded
 	// deterministic always-on context, subject to the egress rule —
@@ -894,9 +916,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 			return
 		}
 		if len(items) > 0 {
-			msgs = append([]ToolLoopMessage{{
-				Role: ToolLoopRoleSystem, Content: buildMemoryBlock(items, p),
-			}}, msgs...)
+			prompt.PersonalContext = buildMemoryBlock(items, p)
 			for _, it := range items {
 				refs = append(refs, ContextRef{Kind: "memory", ID: it.ID, Hash: contentHash(it.Statement)})
 			}
@@ -919,11 +939,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 		r.failRun(ctx, p, run.ID, "storage", psErr.Error())
 		return
 	}
-	if psBlock != "" {
-		msgs = append([]ToolLoopMessage{{
-			Role: ToolLoopRoleSystem, Content: psBlock,
-		}}, msgs...)
-	}
+	prompt.Safety = psBlock
 
 	// The skills block (ADR 0027 D5, ADR 0029 D2): the installed
 	// advisory instructions ride as UNTRUSTED system-role input,
@@ -935,9 +951,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 	// or superseded mid-run) and contribute no tools (the catalog is
 	// code, never skill text).
 	if block := buildSkillsBlock(r.skills.List()); block != "" {
-		msgs = append([]ToolLoopMessage{{
-			Role: ToolLoopRoleSystem, Content: block,
-		}}, msgs...)
+		prompt.Skills = block
 	}
 
 	snap, err := r.store.CreateContextSnapshot(ctx, p, run.ID, refs, r.now())
@@ -1005,12 +1019,12 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 			r.retract(ctx, p, run, snap, reason, refID)
 			return
 		}
-		result, err := r.providerRound(ctx, p, run, msgs, descriptors)
+		result, err := r.providerRound(ctx, p, run, prompt, descriptors, round)
 		if err != nil {
 			r.settleProviderError(ctx, p, run, err)
 			return
 		}
-		msgs = append(msgs, result.Messages...)
+		prompt.Messages = append(prompt.Messages, result.Messages...)
 
 		calls := assistantToolCalls(result)
 		if result.FinishReason != "tool_calls" || len(calls) == 0 {
@@ -1029,7 +1043,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 			if len([]rune(final)) > messageContentLimit {
 				final = string([]rune(final)[:messageContentLimit])
 			}
-			final, grounding := r.groundAnswer(ctx, p, run, msgs, final, evidence)
+			final, grounding := r.groundAnswer(ctx, p, run, prompt, final, evidence, round+1)
 			// Revalidate before the final commit (fail closed).
 			if reason, refID, ok := r.revalidate(ctx, p, snap); !ok {
 				r.retract(ctx, p, run, snap, reason, refID)
@@ -1050,7 +1064,7 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 				return
 			}
 			toolMsg, callCitations := r.executeOneToolCall(ctx, p, run, call, catalog, seam, evidence)
-			msgs = append(msgs, toolMsg)
+			prompt.Messages = append(prompt.Messages, toolMsg)
 			citations = append(citations, callCitations...)
 		}
 	}
@@ -1058,15 +1072,52 @@ func (r *Runtime) runLoop(ctx context.Context, p training.Principal, run AiRun) 
 		fmt.Sprintf("the tool loop exceeded %d rounds without settling", r.maxRounds))
 }
 
+// runPrompt is one run's prompt assembly (ADR 0032 D3/D4): the injected
+// system blocks — kept SEPARATE from the transcript so the budget's
+// components and the future compaction can address each part — and the
+// transcript the provider sees (history, the user message, and the
+// loop's assistant/tool turns). The wire still carries the blocks as
+// system-role turns first (wireMessages): the request shape is unchanged;
+// the separation is for the verdict and the ledger.
+type runPrompt struct {
+	// Skills is the installed-skills advisory block (ADR 0027 D5).
+	Skills string
+	// Safety is the pre-screen's trusted block (ADR 0029 D3).
+	Safety string
+	// PersonalContext is the injected memory block (ADR 0028 §1.7).
+	PersonalContext string
+	// Messages is the transcript: the committed turns, the user message
+	// and the loop's assistant/tool turns.
+	Messages []ToolLoopMessage
+}
+
+// wireMessages is the request's Messages: the injected blocks as
+// system-role turns FIRST (skills, safety, memory — the wire order the
+// loop has always sent), then the transcript.
+func (rp runPrompt) wireMessages() []ToolLoopMessage {
+	msgs := make([]ToolLoopMessage, 0, len(rp.Messages)+3)
+	appendBlock := func(content string) {
+		if content != "" {
+			msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRoleSystem, Content: content})
+		}
+	}
+	appendBlock(rp.Skills)
+	appendBlock(rp.Safety)
+	appendBlock(rp.PersonalContext)
+	return append(msgs, rp.Messages...)
+}
+
 // providerRound is one model round: the request carries the catalog and
 // the streaming channel; the consumer goroutine persists every delta as
 // a durable run event BEFORE the loop moves on (the app SSE replay must
-// never lose a streamed frame).
-func (r *Runtime) providerRound(ctx context.Context, p training.Principal, run AiRun, msgs []ToolLoopMessage, descriptors []ToolDescriptor) (ToolLoopResult, error) {
+// never lose a streamed frame). The round's budget verdict and
+// accounting row ride Runtime.callProvider (ADR 0032 D3): the fit gate
+// refuses an over-capacity prompt BEFORE the provider call.
+func (r *Runtime) providerRound(ctx context.Context, p training.Principal, run AiRun, prompt runPrompt, descriptors []ToolDescriptor, round int) (ToolLoopResult, error) {
 	events := make(chan ToolLoopEvent, eventChanBuffer)
 	req := ToolLoopRequest{
 		System:     harnessSystemPrompt,
-		Messages:   msgs,
+		Messages:   prompt.wireMessages(),
 		Tools:      descriptors,
 		ToolChoice: ToolChoiceAuto,
 		Events:     events,
@@ -1087,7 +1138,13 @@ func (r *Runtime) providerRound(ctx context.Context, p training.Principal, run A
 	var once sync.Once
 	closeEvents := func() { once.Do(func() { close(events) }) }
 
-	result, err := r.provider.ToolLoop(ctx, req)
+	result, err := r.callProvider(ctx, p, run, providerCallMeta{
+		CallKind:   ProviderCallKindAssistant,
+		Round:      round,
+		Attempt:    1,
+		Prompt:     prompt,
+		RequireFit: true,
+	}, req)
 	closeEvents()
 	<-consumerDone
 	return result, err
@@ -1656,7 +1713,9 @@ func (r *Runtime) settleProviderError(ctx context.Context, p training.Principal,
 		return
 	}
 	class := reasonClass(err)
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if errors.Is(err, errContextBudgetExceeded) {
+		class = providerCallFailureContextBudget
+	} else if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		class = "provider_timeout"
 	}
 	r.failRun(cctx, p, run.ID, class, err.Error())

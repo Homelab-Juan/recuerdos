@@ -44,6 +44,12 @@ type Config struct {
 	// plus its tool calls; the cap is the honest "the loop did not settle"
 	// bound, never an infinite retry.
 	HarnessMaxRounds int
+	// ContextBudget is the ADR 0032 D3/D4 context-budget surface: the
+	// complete-prompt budget's deployment maximum, output reservation,
+	// safety margin and the compaction waterlines. Every provider call's
+	// estimate and the fit gate judge through it (the runtime owns the
+	// wiring; NewRuntime validates it fail-closed).
+	ContextBudget ContextBudgetConfig
 }
 
 const (
@@ -65,6 +71,7 @@ func DefaultConfig() Config {
 		HarnessConcurrency:  defaultHarnessConcurrency,
 		HarnessQueueTimeout: defaultHarnessQueueTimeout,
 		HarnessMaxRounds:    defaultHarnessMaxRounds,
+		ContextBudget:       DefaultContextBudgetConfig(),
 	}
 }
 
@@ -127,6 +134,14 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	if cfg.HarnessMaxRounds <= 0 {
 		return cfg, errors.New("AI_HARNESS_MAX_ROUNDS must be positive")
 	}
+	// The ADR 0032 D3 budget surface (AI_HARNESS_CONTEXT_MAX_TOKENS and
+	// friends): the standalone parser validates fail-closed — a malformed
+	// value refuses startup rather than half-configuring the budget.
+	budget, err := ContextBudgetConfigFromEnv(lookup)
+	if err != nil {
+		return cfg, err
+	}
+	cfg.ContextBudget = budget
 	if cfg.BaseURL != "" {
 		u, err := url.Parse(cfg.BaseURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

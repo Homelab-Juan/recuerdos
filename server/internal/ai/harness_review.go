@@ -235,11 +235,12 @@ func truncateRunes(s string, max int) string {
 
 // reviewRound is one separate provider pass on the reviewer's system
 // prompt — ToolChoice none, no catalog, the verifier's bound
-// (groundingVerifierMaxTokens). It returns the verdict, the model the
-// provider stamped, and a failure class ("" = ok): provider errors and
-// malformed verdicts are the caller's bounded-retry input, never a run
-// failure.
-func (r *Runtime) reviewRound(ctx context.Context, qr *queuedRun, system string, payload map[string]any, correction string) (reviewVerdict, string, string) {
+// (groundingVerifierMaxTokens). The call rides the accounting ledger
+// under the "review" kind at the target run's continuation position
+// (ADR 0032 D3). It returns the verdict, the model the provider
+// stamped, and a failure class ("" = ok): provider errors and malformed
+// verdicts are the caller's bounded-retry input, never a run failure.
+func (r *Runtime) reviewRound(ctx context.Context, p training.Principal, targetRun AiRun, targetKind, system string, payload map[string]any, correction string, round, attempt int) (reviewVerdict, string, string) {
 	doc, err := json.Marshal(payload)
 	if err != nil {
 		return reviewVerdict{}, "", reviewFailureMalformed
@@ -248,7 +249,11 @@ func (r *Runtime) reviewRound(ctx context.Context, qr *queuedRun, system string,
 	if correction != "" {
 		msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRoleUser, Content: correction})
 	}
-	res, err := r.provider.ToolLoop(ctx, ToolLoopRequest{
+	res, err := r.callProvider(ctx, p, targetRun, providerCallMeta{
+		CallKind: ProviderCallKindReview,
+		Round:    round,
+		Attempt:  attempt,
+	}, ToolLoopRequest{
 		System:     system,
 		Messages:   msgs,
 		ToolChoice: ToolChoiceNone,
@@ -256,13 +261,13 @@ func (r *Runtime) reviewRound(ctx context.Context, qr *queuedRun, system string,
 	})
 	if err != nil {
 		r.logger.Warn("background review provider round failed",
-			"target_kind", qr.reviewTarget, "target", qr.runID, "error", err)
+			"target_kind", targetKind, "target", targetRun.ID, "error", err)
 		return reviewVerdict{}, "", reviewFailureProvider
 	}
 	v, ok := parseReviewVerdict(finalAnswer(res))
 	if !ok {
 		r.logger.Warn("background review verdict malformed",
-			"target_kind", qr.reviewTarget, "target", qr.runID)
+			"target_kind", targetKind, "target", targetRun.ID)
 		return v, res.Model, reviewFailureMalformed
 	}
 	return v, res.Model, ""
@@ -273,44 +278,46 @@ func (r *Runtime) reviewRound(ctx context.Context, qr *queuedRun, system string,
 // — the record says what happened, never a silent pass. The proposal
 // review's answer is the conversation's last live assistant message
 // (recorded reading: the review runs within the queue bound, and the
-// record stamps what the reviewer saw).
-func (r *Runtime) reviewPayload(ctx context.Context, p training.Principal, qr *queuedRun) (map[string]any, bool) {
+// record stamps what the reviewer saw). The origin run rides back too:
+// the review's accounting rows link to it (run + conversation), even
+// when the trigger targeted its proposal.
+func (r *Runtime) reviewPayload(ctx context.Context, p training.Principal, qr *queuedRun) (map[string]any, AiRun, bool) {
 	switch qr.reviewTarget {
 	case ReviewTargetProposal:
 		prop, err := r.store.GetProposal(ctx, p, qr.runID)
 		if err != nil {
-			return nil, false
+			return nil, AiRun{}, false
 		}
 		run, err := r.store.GetRun(ctx, p, prop.RunID)
 		if err != nil {
-			return nil, false
+			return nil, AiRun{}, false
 		}
 		question, ok := r.messageContent(ctx, p, run.UserMessageID)
 		if !ok {
-			return nil, false
+			return nil, AiRun{}, false
 		}
 		answer, _ := r.lastAssistant(ctx, p, run.ConversationID)
 		return map[string]any{
 			"kind": "proposal", "question": question, "answer": answer,
 			"changes": prop.Changes,
-		}, true
+		}, run, true
 	case ReviewTargetRun:
 		run, err := r.store.GetRun(ctx, p, qr.runID)
 		if err != nil || run.Status != RunStatusCompleted {
-			return nil, false
+			return nil, AiRun{}, false
 		}
 		question, ok := r.messageContent(ctx, p, run.UserMessageID)
 		if !ok {
-			return nil, false
+			return nil, AiRun{}, false
 		}
 		answer, label := r.lastAssistant(ctx, p, run.ConversationID)
 		payload := map[string]any{"kind": "answer", "question": question, "answer": answer}
 		if label != "" {
 			payload["grounding_label"] = label
 		}
-		return payload, true
+		return payload, run, true
 	}
-	return nil, false
+	return nil, AiRun{}, false
 }
 
 // messageContent reads one message's content (hidden ≡ missing → ok).
@@ -377,7 +384,7 @@ func (r *Runtime) reviewLoop(ctx context.Context, p training.Principal, qr *queu
 	}
 	rctx := context.WithoutCancel(ctx)
 
-	payload, ok := r.reviewPayload(ctx, p, qr)
+	payload, targetRun, ok := r.reviewPayload(ctx, p, qr)
 	if !ok {
 		r.settleReview(rctx, p, qr.reviewTarget, qr.runID, ReviewInput{
 			State:         ReviewStateFailed,
@@ -386,11 +393,15 @@ func (r *Runtime) reviewLoop(ctx context.Context, p training.Principal, qr *queu
 		})
 		return
 	}
-	v, model, failureClass := r.reviewRound(ctx, qr, system, payload, "")
+	// The review's ledger position continues the target run's rounds
+	// (the review calls are the run's later inference attempts — they
+	// never collide with the tool loop's own positions, ADR 0032 D3).
+	round := r.nextLedgerRound(ctx, p, targetRun.ID)
+	v, model, failureClass := r.reviewRound(ctx, p, targetRun, qr.reviewTarget, system, payload, "", round, 1)
 	if failureClass != "" {
 		// ONE correction retry, then the honest failed record (the last
 		// word's class stands — never a silent pass).
-		if v2, model2, class2 := r.reviewRound(ctx, qr, system, payload, reviewVerdictCorrection()); class2 == "" {
+		if v2, model2, class2 := r.reviewRound(ctx, p, targetRun, qr.reviewTarget, system, payload, reviewVerdictCorrection(), round, 2); class2 == "" {
 			v, model, failureClass = v2, model2, ""
 		} else {
 			failureClass = class2

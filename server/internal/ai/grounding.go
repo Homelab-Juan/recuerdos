@@ -376,9 +376,12 @@ func groundingRepairInstruction(cited []string) string {
 
 func isSupported(v groundingVerdict) bool { return v.Supported != nil && *v.Supported }
 
-// verifierRound is one separate provider pass. Err/malformed return
+// verifierRound is one separate provider pass — the ledger's "grounding"
+// kind at its round/attempt position (the stage's calls continue the
+// run's round numbering after the settling round; the correction retry
+// shares the verifier's round as attempt 2). Err/malformed return
 // ok=false — the caller's bounded-retry logic, never a run failure.
-func (r *Runtime) verifierRound(ctx context.Context, run AiRun, answer string, cited []string, ev *runEvidence, correction string) (groundingVerdict, bool) {
+func (r *Runtime) verifierRound(ctx context.Context, p training.Principal, run AiRun, round, attempt int, answer string, cited []string, ev *runEvidence, correction string) (groundingVerdict, bool) {
 	entries := make([]map[string]any, 0, len(cited))
 	for _, id := range cited {
 		if e, ok := ev.entries[id]; ok {
@@ -393,7 +396,11 @@ func (r *Runtime) verifierRound(ctx context.Context, run AiRun, answer string, c
 	if correction != "" {
 		msgs = append(msgs, ToolLoopMessage{Role: ToolLoopRoleUser, Content: correction})
 	}
-	res, err := r.provider.ToolLoop(ctx, ToolLoopRequest{
+	res, err := r.callProvider(ctx, p, run, providerCallMeta{
+		CallKind: ProviderCallKindGrounding,
+		Round:    round,
+		Attempt:  attempt,
+	}, ToolLoopRequest{
 		System:     groundingVerifierSystem,
 		Messages:   msgs,
 		ToolChoice: ToolChoiceNone,
@@ -418,7 +425,13 @@ func (r *Runtime) verifierRound(ctx context.Context, run AiRun, answer string, c
 // — at most ONE correction retry and ONE answer repair. It returns the
 // (possibly repaired) answer and the record to persist. An uncited
 // answer returns nil: no evidence claim, no grounding record.
-func (r *Runtime) groundAnswer(ctx context.Context, p training.Principal, run AiRun, msgs []ToolLoopMessage, final string, ev *runEvidence) (string, *AiMessageGrounding) {
+//
+// baseRound is the run's next ledger round: the stage's provider calls
+// continue the run's round numbering after the settling round (the
+// verifier's round, its correction retry sharing the round as attempt
+// 2, the repair and the post-repair verdict each their own round) —
+// they never collide with the tool loop's own positions.
+func (r *Runtime) groundAnswer(ctx context.Context, p training.Principal, run AiRun, prompt runPrompt, final string, ev *runEvidence, baseRound int) (string, *AiMessageGrounding) {
 	cited := extractCitedClaims(final)
 	if len(cited) == 0 {
 		return final, nil
@@ -430,23 +443,23 @@ func (r *Runtime) groundAnswer(ctx context.Context, p training.Principal, run Ai
 		}
 	}
 
-	verdict, ok := r.verifierRound(ctx, run, final, cited, ev, "")
+	verdict, ok := r.verifierRound(ctx, p, run, baseRound, 1, final, cited, ev, "")
 	if ok && isSupported(verdict) {
 		return final, verifiedRecord(cited, verdict)
 	}
 	if !ok {
 		// Malformed or unavailable: ONE bounded retry with a correction
 		// (the ask.go validator pattern), then the honest label.
-		verdict, ok = r.verifierRound(ctx, run, final, cited, ev, groundingVerifierCorrection())
+		verdict, ok = r.verifierRound(ctx, p, run, baseRound, 2, final, cited, ev, groundingVerifierCorrection())
 		if !ok {
 			return final, unvalidatedRecord(cited)
 		}
 		if !isSupported(verdict) {
-			return r.repairGroundedAnswer(ctx, p, run, msgs, final, cited, ev)
+			return r.repairGroundedAnswer(ctx, p, run, prompt, final, cited, ev, baseRound+1)
 		}
 		return final, verifiedRecord(cited, verdict)
 	}
-	return r.repairGroundedAnswer(ctx, p, run, msgs, final, cited, ev)
+	return r.repairGroundedAnswer(ctx, p, run, prompt, final, cited, ev, baseRound+1)
 }
 
 // repairGroundedAnswer is the ONE bounded re-grounding round: the
@@ -456,12 +469,19 @@ func (r *Runtime) groundAnswer(ctx context.Context, p training.Principal, run Ai
 // re-checked attribution, one final verdict. A repair that delivers
 // nothing (error, empty, or an echo) leaves the ORIGINAL answer
 // standing, honestly labelled unsupported.
-func (r *Runtime) repairGroundedAnswer(ctx context.Context, p training.Principal, run AiRun, msgs []ToolLoopMessage, final string, cited []string, ev *runEvidence) (string, *AiMessageGrounding) {
-	res, err := r.provider.ToolLoop(ctx, ToolLoopRequest{
+//
+// round is the repair call's ledger round (the verifier's next round;
+// the post-repair verdict takes round+1).
+func (r *Runtime) repairGroundedAnswer(ctx context.Context, p training.Principal, run AiRun, prompt runPrompt, final string, cited []string, ev *runEvidence, round int) (string, *AiMessageGrounding) {
+	res, err := r.callProvider(ctx, p, run, providerCallMeta{
+		CallKind: ProviderCallKindGrounding,
+		Round:    round,
+		Attempt:  1,
+		Prompt:   prompt,
+	}, ToolLoopRequest{
 		System: harnessSystemPrompt,
-		Messages: append(append([]ToolLoopMessage(nil), msgs...),
-			ToolLoopMessage{Role: ToolLoopRoleUser, Content: groundingRepairInstruction(cited)},
-		),
+		Messages: append(prompt.wireMessages(),
+			ToolLoopMessage{Role: ToolLoopRoleUser, Content: groundingRepairInstruction(cited)}),
 		ToolChoice: ToolChoiceNone,
 	})
 	if err != nil {
@@ -487,7 +507,7 @@ func (r *Runtime) repairGroundedAnswer(ctx context.Context, p training.Principal
 			Failures: failures, Label: GroundingLabelUngrounded,
 		}
 	}
-	verdict, ok := r.verifierRound(ctx, run, repaired, repairedCited, ev, "")
+	verdict, ok := r.verifierRound(ctx, p, run, round+1, 1, repaired, repairedCited, ev, "")
 	switch {
 	case ok && isSupported(verdict):
 		return repaired, verifiedRecord(repairedCited, verdict)
