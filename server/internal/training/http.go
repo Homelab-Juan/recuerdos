@@ -89,6 +89,8 @@ func mapErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not_found", "resource not found")
 	case errors.Is(err, ErrConflict):
 		writeErr(w, http.StatusConflict, "conflict", "conflicting operation")
+	case errors.Is(err, ErrCredentialStorage):
+		writeErr(w, http.StatusUnprocessableEntity, "credential_storage_unavailable", "encrypted credential storage is unavailable; connect without remembering credentials")
 	case errors.Is(err, ErrValidation):
 		writeErr(w, http.StatusUnprocessableEntity, "validation_failed", "validation failed")
 	case errors.Is(err, ErrAPI):
@@ -141,6 +143,7 @@ func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {
 		Password   string `json:"password"`
 		Region     string `json:"region"`
 		DeviceType int    `json:"device_type"`
+		Remember   bool   `json:"remember"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		mapErr(w, err)
@@ -150,7 +153,7 @@ func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {
 	if req.DeviceType == 0 {
 		req.DeviceType = 1
 	}
-	c, err := h.Service.Connect(r.Context(), p, req.Email, req.Password, req.Region, req.DeviceType)
+	c, err := h.Service.Connect(r.Context(), p, req.Email, req.Password, req.Region, req.DeviceType, req.Remember)
 	if err != nil {
 		mapErr(w, err)
 		return

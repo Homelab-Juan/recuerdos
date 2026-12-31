@@ -21,6 +21,7 @@ var (
 	ErrPublishRequired   = errors.New("explicit publish authorization required")
 	ErrReservationFailed = errors.New("template created but calendar reservation failed")
 	ErrPublishUnknown    = errors.New("publish outcome is uncertain; do not retry")
+	ErrCredentialStorage = errors.New("encrypted credential storage is unavailable")
 )
 
 // Principal is the owner-scoped identity resolved from a Recuerdos session.
@@ -31,15 +32,16 @@ type Principal struct {
 
 // Connection is the owner's persisted Speediance account link.
 type Connection struct {
-	ID             string     `json:"-"`
-	Region         string     `json:"region"`
-	DeviceType     int        `json:"device_type"`
-	ExternalUserID string     `json:"-"`
-	State          string     `json:"state"`
-	SyncState      string     `json:"sync_state"`
-	LastSyncAt     *time.Time `json:"last_sync_at"`
-	LastErrorClass string     `json:"last_error_class"`
-	CreatedAt      time.Time  `json:"created_at"`
+	ID                  string     `json:"-"`
+	Region              string     `json:"region"`
+	DeviceType          int        `json:"device_type"`
+	ExternalUserID      string     `json:"-"`
+	State               string     `json:"state"`
+	SyncState           string     `json:"sync_state"`
+	RememberCredentials bool       `json:"remember_credentials"`
+	LastSyncAt          *time.Time `json:"last_sync_at"`
+	LastErrorClass      string     `json:"last_error_class"`
+	CreatedAt           time.Time  `json:"created_at"`
 }
 
 // Status is the owner-visible connection and synchronization state.
@@ -49,13 +51,19 @@ type Status struct {
 	LastSyncAt     *time.Time  `json:"last_sync_at"`
 	SyncState      string      `json:"sync_state"`
 	RequiresAction string      `json:"requires_action,omitempty"`
-	SessionCount   int         `json:"session_count"`
-	CoveredWindows int         `json:"covered_windows"`
-	PlanCount      int         `json:"plan_count"`
-	LastFetched    int         `json:"last_fetched"`
-	LastImported   int         `json:"last_imported"`
-	LastUpdated    int         `json:"last_updated"`
-	LastFailed     int         `json:"last_failed"`
+	// CredentialsSaved reports that this owner's connection has readable
+	// encrypted credentials on the server (never the secret itself).
+	CredentialsSaved bool `json:"credentials_saved"`
+	// CredentialStorage reports whether the server has a master key
+	// configured and can accept "remember" connections.
+	CredentialStorage bool `json:"credential_storage"`
+	SessionCount      int  `json:"session_count"`
+	CoveredWindows    int  `json:"covered_windows"`
+	PlanCount         int  `json:"plan_count"`
+	LastFetched       int  `json:"last_fetched"`
+	LastImported      int  `json:"last_imported"`
+	LastUpdated       int  `json:"last_updated"`
+	LastFailed        int  `json:"last_failed"`
 }
 
 // SyncResult reports one synchronization run.

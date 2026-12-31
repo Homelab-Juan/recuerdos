@@ -3,10 +3,19 @@ import { docWorkouts, rowOf, type DocState, type DocWorkoutRow } from './doc';
 
 export interface TrainingStatus {
   connected: boolean;
-  connection?: { region: string; device_type: number; state: string; sync_state: string; last_sync_at?: string | null } | null;
+  connection?: {
+    region: string;
+    device_type: number;
+    state: string;
+    sync_state: string;
+    remember_credentials: boolean;
+    last_sync_at?: string | null;
+  } | null;
   last_sync_at?: string | null;
   sync_state: string;
   requires_action?: string;
+  credentials_saved: boolean;
+  credential_storage: boolean;
   session_count: number;
   covered_windows: number;
   plan_count: number;
@@ -195,9 +204,15 @@ export interface CurrentFeed {
 export function getCurrent(days = 7, signal?: AbortSignal) {
   return request<CurrentFeed>(`/api/v1/training/current?days=${days}`, { signal });
 }
-export function connectSpeediance(email: string, password: string, region: 'Global' | 'EU', deviceType: number) {
+export function connectSpeediance(
+  email: string,
+  password: string,
+  region: 'Global' | 'EU',
+  deviceType: number,
+  remember = false,
+) {
   return request<TrainingStatus['connection']>('/api/v1/training/connect', {
-    method: 'POST', body: JSON.stringify({ email, password, region, device_type: deviceType }),
+    method: 'POST', body: JSON.stringify({ email, password, region, device_type: deviceType, remember }),
   });
 }
 export function disconnectSpeediance() {
@@ -297,6 +312,9 @@ export async function listDocWorkouts(): Promise<DocWorkoutRow[]> {
 export function readableTrainingError(error: unknown): string {
   if (error instanceof ApiError && error.code === 'reconnect_required') {
     return 'Your Speediance session expired. Reconnect the account to resume synchronization.';
+  }
+  if (error instanceof ApiError && error.code === 'credential_storage_unavailable') {
+    return 'Encrypted credential storage is not configured on the server. Connect without remembering credentials.';
   }
   if (error instanceof ApiError && error.code === 'upstream_failed') {
     return 'Speediance could not provide a complete response. This sync was not marked complete; retry later.';

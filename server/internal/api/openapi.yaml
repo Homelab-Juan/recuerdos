@@ -1158,7 +1158,15 @@ paths:
     post:
       summary: Provision a Speediance account token and bind it to the current Recuerdos user
       operationId: connectSpeediance
-      description: Credentials are forwarded once to a fixed provisioning binary over stdin. Passwords are never stored or logged. The resulting token is stored outside SQLite in a per-connection 0600 file.
+      description: |
+        Credentials are forwarded once to a fixed provisioning binary over stdin and never stored or
+        logged unless the caller opts in with `remember: true`. With `remember: true` the server
+        stores the email and password encrypted with AES-256-GCM (per-connection key derived via
+        HKDF, 0600 file outside SQLite) and may transparently re-authenticate when the provider
+        token expires or becomes unreadable. The connection is always scoped to the authenticated
+        Recuerdos user; no other user can read or refresh it. The resulting token is stored outside
+        SQLite in a per-connection 0600 file. A reconnect with `remember: false` forgets previously
+        saved credentials.
       security: [{ sessionCookie: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
@@ -1167,15 +1175,20 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/TrainingConnectRequest' }
       responses:
-        '200': { description: Connected account metadata (external user id and token are not returned), content: { application/json: { schema: { $ref: '#/components/schemas/TrainingConnection' } } } }
+        '200': { description: Connected account metadata (external user id, token and credentials are not returned), content: { application/json: { schema: { $ref: '#/components/schemas/TrainingConnection' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '429': { description: Provisioning rate limit; `Retry-After` is returned, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '422': { $ref: '#/components/responses/Validation' }
+        '422':
+          description: Validation error, or `credential_storage_unavailable` when `remember` is requested but server credential encryption is not configured.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '502': { description: Generic provisioning failure, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/training/reconnect:
     post:
       summary: Explicitly re-provision an expired Speediance session
       operationId: reconnectSpeediance
+      description: Same request and opt-in `remember` semantics as connect, including deleting previously stored credentials when `remember` is false.
       security: [{ sessionCookie: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
@@ -1187,11 +1200,15 @@ paths:
         '200': { description: Reconnected account metadata, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingConnection' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '429': { description: Provisioning rate limit; `Retry-After` is returned, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '422': { $ref: '#/components/responses/Validation' }
+        '422':
+          description: Validation error, or `credential_storage_unavailable` when `remember` is requested but server credential encryption is not configured.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '502': { description: Generic provisioning failure, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/training/connection:
     delete:
-      summary: Disconnect the owner's Speediance connection and delete its token
+      summary: Disconnect the owner's Speediance connection and delete its token and encrypted credentials
       operationId: disconnectSpeediance
       security: [{ sessionCookie: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
@@ -1202,7 +1219,7 @@ paths:
     post:
       summary: Synchronize a bounded overlapping history window
       operationId: syncTraining
-      description: API failure or authentication expiry never marks a window covered. Exit 2 parks for reconnect; exit 4 is failed/uncovered and non-retriable by default.
+      description: API failure or authentication expiry never marks a window covered. When the owner opted into remembered credentials, an explicit provider auth rejection triggers one rate-limited credential-backed re-authentication and a single retry of the same read-only command; otherwise or on failure exit 2 parks for reconnect. Exit 4 is failed/uncovered and non-retriable by default.
       security: [{ sessionCookie: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
@@ -3474,26 +3491,30 @@ components:
         password: { type: string, maxLength: 256, writeOnly: true }
         region: { type: string, enum: [Global, EU] }
         device_type: { type: integer, minimum: 1, maximum: 99, default: 1, description: Cloud catalogue/publish metadata only; history calls are account scoped. }
+        remember: { type: boolean, default: false, description: Opt in to server-side encrypted credential custody for automatic re-authentication. Only this Recuerdos user can use them. }
     TrainingConnection:
       type: object
-      required: [region, device_type, state, sync_state, last_sync_at, last_error_class, created_at]
+      required: [region, device_type, state, sync_state, remember_credentials, last_sync_at, last_error_class, created_at]
       properties:
         region: { type: string, enum: [Global, EU] }
         device_type: { type: integer }
         state: { type: string, enum: [active, disconnected] }
         sync_state: { type: string, enum: [idle, running, auth_expired, failed] }
+        remember_credentials: { type: boolean, description: Whether this owner opted into server-side encrypted credential custody. }
         last_sync_at: { type: [string, 'null'], format: date-time }
         last_error_class: { type: string, description: Generic class only; never upstream detail. }
         created_at: { type: string, format: date-time }
     TrainingStatus:
       type: object
-      required: [connected, connection, last_sync_at, sync_state, session_count, covered_windows, plan_count, last_fetched, last_imported, last_updated, last_failed]
+      required: [connected, connection, last_sync_at, sync_state, credentials_saved, credential_storage, session_count, covered_windows, plan_count, last_fetched, last_imported, last_updated, last_failed]
       properties:
         connected: { type: boolean }
         connection: { oneOf: [{ $ref: '#/components/schemas/TrainingConnection' }, { type: 'null' }] }
         last_sync_at: { type: [string, 'null'], format: date-time }
         sync_state: { type: string }
         requires_action: { type: string, enum: [reconnect] }
+        credentials_saved: { type: boolean, description: The caller's own active connection has opted in and its encrypted credentials are readable. }
+        credential_storage: { type: boolean, description: Whether the server is configured with a credential encryption master key; shared server capability, no per-user secret. }
         session_count: { type: integer }
         covered_windows: { type: integer }
         plan_count: { type: integer }

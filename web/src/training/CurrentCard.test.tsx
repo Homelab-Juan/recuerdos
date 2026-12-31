@@ -39,6 +39,8 @@ const statusOf = (over: Partial<TrainingStatus> = {}): TrainingStatus => ({
   connection: null,
   last_sync_at: null,
   sync_state: 'idle',
+  credentials_saved: false,
+  credential_storage: true,
   session_count: 0,
   covered_windows: 0,
   plan_count: 0,

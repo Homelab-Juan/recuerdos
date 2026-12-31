@@ -333,8 +333,14 @@ account's failure history.
 - Rotation: a fresh session on every login; rotation on password
   change and recovery redemption; periodic rotation on authenticated
   requests once a session is older than `SESSION_ROTATION_INTERVAL`
-  (default 24 h). Each device holds an independent session row;
-  logout, password change/recovery/admin-reset revoke rows
+  (default 24 h), measured from `token_rotated_at`, so a session rotates
+  at most once per interval (ADR 0031, migration `00028`). Rotation is an
+  atomic conditional update keyed on the matched token digest; concurrent
+  requests cannot install successive tokens from the same observed state.
+  The previous token digest is accepted for a 2-minute grace window without
+  re-rotating, and the PWA rechecks `/api/v1/auth/session` once on a 401
+  before clearing CSRF/auth state. Each device holds an independent session
+  row; logout, password change/recovery/admin-reset revoke rows
   immediately. Membership revocation kills that user's sessions in
   the household; disabling a user blocks resolution and login.
 - Cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`.
@@ -495,6 +501,8 @@ digests or raw session identifiers (test-asserted).
 | `APP_ORIGIN` | unset | Bare origin, e.g. `https://recuerdos.example` |
 | `TRUST_PROXY` | off | Honor `X-Forwarded-*` only behind a configured proxy |
 | `DATA_DIR` | unset (ephemeral) | Durable SQLite directory |
+| `SPEEDIANCE_CREDENTIAL_KEY` | unset | Base64 32-byte master key for opt-in encrypted Speediance remembered credentials; unset keeps token-only mode and fails `remember` closed |
+| `SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS` | unset | Optional old master key for lazy rotation; requires `SPEEDIANCE_CREDENTIAL_KEY` |
 | `PORT` | `8080` | |
 
 ### 12.12 Known limitations

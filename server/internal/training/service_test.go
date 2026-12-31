@@ -40,6 +40,11 @@ type testWorld struct {
 	providerUserID string
 	mode           string
 	commands       [][]string
+
+	provisionEmails     []string
+	provisionFail       bool
+	syncAuthFailures    int
+	publishAuthFailures int
 }
 
 func newTestWorld(t *testing.T) *testWorld {
@@ -81,6 +86,11 @@ func newTestWorld(t *testing.T) *testWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
+	credStore, err := NewCredentialStore(filepath.Join(dataDir, "secrets"), bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Credentials = credStore
 	w := &testWorld{
 		db: db, identity: ids, service: svc, ownerID: ownerID, otherID: otherID,
 		household: householdID, dataDir: dataDir,
@@ -108,11 +118,23 @@ func (w *testWorld) run(_ context.Context, binary string, args, env []string, st
 		if err := json.Unmarshal(stdin, &req); err != nil || req.Email == "" || req.Password == "" {
 			return runResult{Code: 1}, nil
 		}
-		out, _ := json.Marshal(map[string]string{"token": "token-owner", "user_id": w.providerUserID, "region": req.Region})
+		w.provisionEmails = append(w.provisionEmails, req.Email)
+		if w.provisionFail {
+			return runResult{Code: 1}, nil
+		}
+		token := "token-owner"
+		if w.provision > 1 {
+			token = "token-owner-" + strconv.Itoa(w.provision)
+		}
+		out, _ := json.Marshal(map[string]string{"token": token, "user_id": w.providerUserID, "region": req.Region})
 		return runResult{Stdout: out}, nil
 	case "/pinned/speediance-sync":
 		if len(args) == 0 {
 			return runResult{Code: 64}, nil
+		}
+		if w.syncAuthFailures > 0 {
+			w.syncAuthFailures--
+			return runResult{Code: 2}, nil
 		}
 		switch args[0] {
 		case "workouts":
@@ -148,6 +170,10 @@ func (w *testWorld) run(_ context.Context, binary string, args, env []string, st
 		_ = json.Unmarshal(stdin, &req)
 		if req.DryRun {
 			return runResult{Stdout: []byte(`{"payload":{"name":"Pull","actionLibraryList":[]},"plan_id":"plan","revision":1}`)}, nil
+		}
+		if w.publishAuthFailures > 0 {
+			w.publishAuthFailures--
+			return runResult{Code: 2}, nil
 		}
 		if w.mode == "publish-unknown" {
 			return runResult{Code: 1}, nil
@@ -208,7 +234,7 @@ func TestMonthlyWindowsAreInclusiveAndNonOverlapping(t *testing.T) {
 func TestConnectAndReconnectDoNotStartAutomaticSync(t *testing.T) {
 	w := newTestWorld(t)
 	for i := 1; i <= 2; i++ {
-		if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1); err != nil {
+		if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false); err != nil {
 			t.Fatal(err)
 		}
 		w.mu.Lock()
@@ -223,7 +249,7 @@ func TestConnectAndReconnectDoNotStartAutomaticSync(t *testing.T) {
 
 func TestConnectSyncReplayAuthParkingAndDisconnect(t *testing.T) {
 	w := newTestWorld(t)
-	conn, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "EU", 2)
+	conn, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "EU", 2, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +353,7 @@ func TestConnectSyncReplayAuthParkingAndDisconnect(t *testing.T) {
 
 func TestFailedOrIncompleteSyncNeverCoversWindow(t *testing.T) {
 	w := newTestWorld(t)
-	_, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1)
+	_, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +374,7 @@ func TestFailedOrIncompleteSyncNeverCoversWindow(t *testing.T) {
 
 func TestPlansAreOwnerScopedAndPublishNeedsUserAuthorization(t *testing.T) {
 	w := newTestWorld(t)
-	if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1); err != nil {
+	if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false); err != nil {
 		t.Fatal(err)
 	}
 	pl, err := w.service.CreatePlan(context.Background(), w.owner, Plan{
@@ -437,7 +463,7 @@ func TestPlansAreOwnerScopedAndPublishNeedsUserAuthorization(t *testing.T) {
 
 func TestUnknownPublishOutcomeBlocksDuplicateRemoteWrite(t *testing.T) {
 	w := newTestWorld(t)
-	if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1); err != nil {
+	if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := w.service.CreatePlan(context.Background(), w.owner, Plan{
@@ -483,7 +509,7 @@ func TestUnknownPublishOutcomeBlocksDuplicateRemoteWrite(t *testing.T) {
 func TestPublishPlanToolBoundary(t *testing.T) {
 	w := newTestWorld(t)
 	ctx := context.Background()
-	if _, err := w.service.Connect(ctx, w.owner, "owner@example.test", "ephemeral-password", "Global", 1); err != nil {
+	if _, err := w.service.Connect(ctx, w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false); err != nil {
 		t.Fatal(err)
 	}
 	pl, err := w.service.CreatePlan(ctx, w.owner, Plan{
@@ -605,7 +631,7 @@ func TestPublishPlanToolBoundary(t *testing.T) {
 
 func TestTokenMismatchParksSyncAndDoesNotCallBinary(t *testing.T) {
 	w := newTestWorld(t)
-	conn, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1)
+	conn, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,7 +657,7 @@ func TestInvalidRegionRejectedBeforeProvisioningWithoutCLIInvocation(t *testing.
 	w.mu.Lock()
 	before := len(w.commands)
 	w.mu.Unlock()
-	if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Unknown", 1); !errors.Is(err, ErrValidation) {
+	if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Unknown", 1, false); !errors.Is(err, ErrValidation) {
 		t.Fatalf("connect error = %v, want validation error", err)
 	}
 	w.mu.Lock()
@@ -644,12 +670,12 @@ func TestInvalidRegionRejectedBeforeProvisioningWithoutCLIInvocation(t *testing.
 
 func TestMembershipRevocationDisablesConnectionAndDeletesToken(t *testing.T) {
 	w := newTestWorld(t)
-	ownerConn, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1)
+	ownerConn, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.providerUserID = "speediance-member-account"
-	memberConn, err := w.service.Connect(context.Background(), w.other, "member@example.test", "ephemeral-password", "EU", 2)
+	memberConn, err := w.service.Connect(context.Background(), w.other, "member@example.test", "ephemeral-password", "EU", 2, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -836,7 +862,7 @@ func TestCurrentDigestAndReservationsAreOwnerScoped(t *testing.T) {
 	if _, err := w.service.Current(ctx, w.owner, 7); !errors.Is(err, ErrNotConnected) {
 		t.Fatalf("current without a connection err = %v, want ErrNotConnected", err)
 	}
-	if _, err := w.service.Connect(ctx, w.owner, "owner@example.test", "ephemeral-password", "Global", 1); err != nil {
+	if _, err := w.service.Connect(ctx, w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false); err != nil {
 		t.Fatal(err)
 	}
 	stamp := "2026-12-20T00:00:00Z"

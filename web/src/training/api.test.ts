@@ -22,10 +22,15 @@ describe('Speediance account integration API', () => {
     expect(calls[0].url).toBe('/api/v1/training/connect');
     expect(calls[0].init?.method).toBe('POST');
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
-      email: 'athlete@example.test', password: 'ephemeral-password', region: 'EU', device_type: 2,
+      email: 'athlete@example.test', password: 'ephemeral-password', region: 'EU', device_type: 2, remember: false,
     });
     expect(new Headers(calls[0].init?.headers).get('X-CSRF-Token')).toBe('csrf-test');
     expect(calls[0].url).not.toContain('ephemeral-password');
+
+    await connectSpeediance('athlete@example.test', 'ephemeral-password', 'Global', 1, true);
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual({
+      email: 'athlete@example.test', password: 'ephemeral-password', region: 'Global', device_type: 1, remember: true,
+    });
   });
 
   it('uses explicit sync windows and explicit publish revision confirmation', async () => {

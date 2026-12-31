@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -49,13 +50,14 @@ func main() {
 
 // appConfig is the process configuration parsed from the environment.
 type appConfig struct {
-	Port             string
-	DataDir          string
-	Identity         identity.Config
-	TrainingBinaries training.Binaries
-	AI               ai.Config
-	OpenGym          opengym.Config
-	Coach            coach.Config
+	Port                  string
+	DataDir               string
+	Identity              identity.Config
+	TrainingBinaries      training.Binaries
+	TrainingCredentialKey [][]byte
+	AI                    ai.Config
+	OpenGym               opengym.Config
+	Coach                 coach.Config
 }
 
 // parseConfig builds and validates the process config from the
@@ -162,8 +164,41 @@ func parseConfig(lookup func(string) (string, bool)) (*appConfig, error) {
 		}
 		return v
 	}
+	parseKey := func(name string) ([]byte, error) {
+		raw := strings.TrimSpace(get(name))
+		if raw == "" {
+			return nil, nil
+		}
+		key, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil {
+			return nil, errors.New(name + " must be a base64-encoded 32-byte key")
+		}
+		if len(key) != 32 {
+			return nil, errors.New(name + " must decode to exactly 32 bytes")
+		}
+		return key, nil
+	}
+	currentKey, err := parseKey("SPEEDIANCE_CREDENTIAL_KEY")
+	if err != nil {
+		return nil, err
+	}
+	previousKey, err := parseKey("SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS")
+	if err != nil {
+		return nil, err
+	}
+	if previousKey != nil && currentKey == nil {
+		return nil, errors.New("SPEEDIANCE_CREDENTIAL_KEY must be set when SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS is set")
+	}
+	var credentialKeys [][]byte
+	if currentKey != nil {
+		credentialKeys = append(credentialKeys, currentKey)
+	}
+	if previousKey != nil {
+		credentialKeys = append(credentialKeys, previousKey)
+	}
 	return &appConfig{
-		Port: port, DataDir: get("DATA_DIR"), Identity: cfg, AI: aiCfg, OpenGym: ogCfg, Coach: coachCfg,
+		TrainingCredentialKey: credentialKeys,
+		Port:                  port, DataDir: get("DATA_DIR"), Identity: cfg, AI: aiCfg, OpenGym: ogCfg, Coach: coachCfg,
 		TrainingBinaries: training.Binaries{
 			Provision: pathOr("SPEEDIANCE_PROVISION_BIN", "/usr/local/bin/recuerdos-provision"),
 			Sync:      pathOr("SPEEDIANCE_SYNC_BIN", "/usr/local/bin/speediance-sync"),
@@ -248,6 +283,11 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		credStore, err := training.NewCredentialStore(filepath.Join(cfg.DataDir, "secrets"), cfg.TrainingCredentialKey...)
+		if err != nil {
+			return err
+		}
+		trainingSvc.Credentials = credStore
 		idSvc.OnMembershipRevoked = trainingSvc.RevokeOwner
 		trainingHandler = &training.Handler{Service: trainingSvc, Identity: idSvc}
 	} else {

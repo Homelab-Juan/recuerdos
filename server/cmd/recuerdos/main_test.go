@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,5 +119,48 @@ func TestAdminRejectsDataDirMissingAndArgPasswords(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
 	if err := runAdmin([]string{"bootstrap", "--data-dir", dir, "somepassword"}, strings.NewReader(""), &strings.Builder{}); err == nil {
 		t.Fatal("password-as-argument must be rejected")
+	}
+}
+
+func TestParseConfigTrainingCredentialKeys(t *testing.T) {
+	current := bytes.Repeat([]byte{1}, 32)
+	previous := bytes.Repeat([]byte{2}, 32)
+	b64 := func(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
+
+	cfg, err := parseConfig(envLookup(nil))
+	if err != nil || len(cfg.TrainingCredentialKey) != 0 {
+		t.Fatalf("default credential keys = %v err=%v, want empty", cfg.TrainingCredentialKey, err)
+	}
+
+	cfg, err = parseConfig(envLookup(map[string]string{"SPEEDIANCE_CREDENTIAL_KEY": b64(current)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.TrainingCredentialKey) != 1 || !bytes.Equal(cfg.TrainingCredentialKey[0], current) {
+		t.Fatalf("current key = %v, want single parsed key", cfg.TrainingCredentialKey)
+	}
+
+	cfg, err = parseConfig(envLookup(map[string]string{
+		"SPEEDIANCE_CREDENTIAL_KEY":          b64(current),
+		"SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS": b64(previous),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.TrainingCredentialKey) != 2 || !bytes.Equal(cfg.TrainingCredentialKey[0], current) || !bytes.Equal(cfg.TrainingCredentialKey[1], previous) {
+		t.Fatalf("rotated keys = %v, want [current previous]", cfg.TrainingCredentialKey)
+	}
+
+	for name, env := range map[string]map[string]string{
+		"malformed base64":         {"SPEEDIANCE_CREDENTIAL_KEY": "not-base64!"},
+		"wrong length":             {"SPEEDIANCE_CREDENTIAL_KEY": b64([]byte("short"))},
+		"previous malformed":       {"SPEEDIANCE_CREDENTIAL_KEY": b64(current), "SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS": "not-base64!"},
+		"previous without current": {"SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS": b64(previous)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := parseConfig(envLookup(env)); err == nil {
+				t.Fatalf("expected startup refusal for %v", env)
+			}
+		})
 	}
 }

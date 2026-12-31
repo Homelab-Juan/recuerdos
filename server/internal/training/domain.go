@@ -780,10 +780,9 @@ func (s *Service) runPublisher(ctx context.Context, p Principal, planID, date st
 	if c == nil {
 		return nil, ErrNotConnected
 	}
-	tok, err := s.Secrets.Get(c.ID)
+	tok, err := s.currentToken(ctx, p, c)
 	if err != nil {
-		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
-		return nil, ErrAuthExpired
+		return nil, err
 	}
 	pl, err := s.GetPlan(ctx, p, planID)
 	if err != nil {
@@ -815,7 +814,28 @@ func (s *Service) runPublisher(ctx context.Context, p Principal, planID, date st
 	if err != nil {
 		return nil, err
 	}
-	if codeErr := classifyExit(res.Code); codeErr != nil {
+	codeErr := classifyExit(res.Code)
+	if errors.Is(codeErr, ErrAuthExpired) {
+		// An explicit authentication rejection (exit 2 / code 91) means the
+		// provider rejected the request before processing it. Refresh once
+		// with saved credentials and retry the same request; any other failure
+		// (including an uncertain transport result) is never retried.
+		if refreshed, ok := s.tryReauth(ctx, p, c); ok {
+			tok = refreshed
+			if err := (&TokenStore{}).putAt(tokenPath, tok); err != nil {
+				return nil, err
+			}
+			res, err = s.run(ctx, s.Binaries.Publish, nil, env, req, timeoutExtended)
+			if err != nil {
+				return nil, err
+			}
+			codeErr = classifyExit(res.Code)
+		}
+		if errors.Is(codeErr, ErrAuthExpired) {
+			_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		}
+	}
+	if codeErr != nil {
 		if res.Code == 3 {
 			return res.Stdout, ErrReservationFailed
 		}
@@ -826,8 +846,8 @@ func (s *Service) runPublisher(ctx context.Context, p Principal, planID, date st
 
 // PublishPreview returns the exact provider payload without any remote write.
 func (s *Service) PublishPreview(ctx context.Context, p Principal, planID, date string) (PublishPreview, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.lockOwner(p.HouseholdID, p.UserID)
+	defer unlock()
 	s.planMu.Lock()
 	defer s.planMu.Unlock()
 	out, err := s.runPublisher(ctx, p, planID, date, true)
@@ -861,8 +881,8 @@ func (s *Service) Publish(ctx context.Context, p Principal, planID, date string,
 	if !authorized {
 		return PublishResult{}, ErrPublishRequired
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.lockOwner(p.HouseholdID, p.UserID)
+	defer unlock()
 	s.planMu.Lock()
 	defer s.planMu.Unlock()
 	plBefore, err := s.GetPlan(ctx, p, planID)

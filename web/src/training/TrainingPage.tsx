@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Code,
   Group,
   Modal,
@@ -391,6 +392,7 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
   const [password, setPassword] = useState('');
   const [region, setRegion] = useState<string | null>('Global');
   const [deviceType, setDeviceType] = useState<number>(1);
+  const [remember, setRemember] = useState(false);
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [days, setDays] = useState<number>(7);
@@ -416,9 +418,11 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
     if (!region || !email.trim() || !password) return;
     setWorking(true); setError(null); setNotice(null);
     try {
-      await connectSpeediance(email, password, region as 'Global' | 'EU', deviceType);
+      await connectSpeediance(email, password, region as 'Global' | 'EU', deviceType, remember);
       setEmail(''); setPassword('');
-      setNotice('Account connected. Choose a history range and select Sync now to import workouts.');
+      setNotice(remember
+        ? 'Account connected. Encrypted credentials are saved for your user only. Choose a history range and select Sync now to import workouts.'
+        : 'Account connected. Choose a history range and select Sync now to import workouts.');
       await reload();
     } catch (e) {
       setError(readableTrainingError(e));
@@ -440,7 +444,7 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
   };
 
   const disconnect = async () => {
-    if (!window.confirm('Disconnect Speediance? Imported history and Recuerdos plans will remain. The saved token will be deleted.')) return;
+    if (!window.confirm('Disconnect Speediance? Imported history and Recuerdos plans will remain. The saved token and any encrypted credentials will be deleted.')) return;
     setWorking(true); setError(null);
     try {
       await disconnectSpeediance();
@@ -495,7 +499,14 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
             <Group justify="space-between"><Title order={3}>Speediance account</Title><Badge color={status?.sync_state === 'auth_expired' ? 'yellow' : 'green'}>{status?.sync_state}</Badge></Group>
             <Text size="sm">Connected · Region {status?.connection?.region} · Cloud catalogue/publish device type {status?.connection?.device_type}. Account identity is bound privately to your Recuerdos user.</Text>
             <Text size="sm" c="dimmed">Last success: {status?.last_sync_at ? new Date(status.last_sync_at).toLocaleString() : 'Never'}. Last run counts: fetched {status?.last_fetched ?? 0}, imported {status?.last_imported ?? 0}, updated {status?.last_updated ?? 0}, failed {status?.last_failed ?? 0}.</Text>
-            {status?.requires_action === 'reconnect' && <Alert color="yellow">The saved session token expired. Reconnect manually; unattended password login is never attempted.</Alert>}
+            <Text size="sm" c="dimmed">
+              {status?.credentials_saved
+                ? 'Encrypted credentials are saved on the server for this account. Only your Recuerdos user can use them to re-authenticate when the Speediance token expires.'
+                : status?.credential_storage === false
+                  ? 'Server credential encryption is not configured, so credentials are not saved; reconnect manually when the token expires.'
+                  : 'Credentials are not saved; reconnect manually when the Speediance token expires.'}
+            </Text>
+            {status?.requires_action === 'reconnect' && <Alert color="yellow">The saved session token expired. If saved credentials are available, Recuerdos retries sign-in automatically; otherwise reconnect manually.</Alert>}
             <Group align="end">
               <NumberInput label="History window (days)" min={1} max={3650} value={days} onChange={(v) => setDays(typeof v === 'number' ? v : 7)} />
               <Button onClick={() => void sync()} loading={working} disabled={!navigator.onLine}>Sync now</Button>
@@ -508,11 +519,19 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
           <Stack>
             <Title order={3}>Connect Speediance</Title>
             <Alert color="yellow">Connecting performs an explicit Speediance software login. It may affect the official app session; Gym Monster 2 and session-slot behavior have not been validated. Do not connect a real account until the owner-supervised checks in ADR 0021 are complete.</Alert>
-            <Text size="sm" c="dimmed">Credentials are sent over HTTPS for one provisioning request. Recuerdos stores only the resulting session token and account identity in protected per-connection storage.</Text>
+            <Text size="sm" c="dimmed">Credentials are sent over HTTPS for one provisioning request. Unless you opt in below, Recuerdos stores only the resulting session token and account identity in protected per-connection storage.</Text>
             <TextInput label="Speediance email" autoComplete="username" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
             <PasswordInput label="Speediance password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
             <Select label="Account region" data={['Global', 'EU']} value={region} onChange={setRegion} allowDeselect={false} />
             <NumberInput label="Cloud catalogue device type" min={1} max={99} value={deviceType} onChange={(v) => setDeviceType(typeof v === 'number' ? v : 1)} description="Used only for the exercise catalogue and publishing. History retrieval is account-scoped and does not send this value." />
+            <Checkbox
+              label="Remember credentials on the server"
+              description="Stored encrypted at rest. Only your Recuerdos user can use them to re-authenticate automatically when the Speediance token expires."
+              checked={remember}
+              onChange={(e) => setRemember(e.currentTarget.checked)}
+              disabled={status?.credential_storage === false}
+            />
+            {status?.credential_storage === false && <Text size="xs" c="dimmed">Server credential encryption is not configured. You can still connect, but you will need to reconnect manually when the token expires.</Text>}
             <Group>
               <Button onClick={() => void connect()} loading={working} disabled={!navigator.onLine || !email.trim() || !password || !region}>Connect</Button>
               {status?.requires_action === 'reconnect' && <Text size="sm">Reconnect uses an explicit account login; it may affect the Speediance app session. This cloud behavior has not been validated.</Text>}
@@ -537,6 +556,13 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
           <PasswordInput label="Speediance password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
           <Select label="Account region" data={['Global', 'EU']} value={region} onChange={setRegion} allowDeselect={false} />
           <NumberInput label="Cloud catalogue device type" min={1} max={99} value={deviceType} onChange={(v) => setDeviceType(typeof v === 'number' ? v : 1)} />
+          <Checkbox
+            label="Remember credentials on the server"
+            description="Encrypted at rest; leave unchecked to delete any previously saved credentials."
+            checked={remember}
+            onChange={(e) => setRemember(e.currentTarget.checked)}
+            disabled={status?.credential_storage === false}
+          />
           <Button onClick={() => void connect()} loading={working} disabled={!navigator.onLine || !email.trim() || !password || !region}>Reconnect</Button>
           <Text size="xs" c="dimmed">A fresh cloud login uses App_type SOFTWARE; whether that affects the official app session remains unverified.</Text>
         </Stack></Card>

@@ -156,14 +156,27 @@ Browser PWA ──HTTPS──▶ reverse proxy ──▶ recuerdos Pod (1 replic
   explicit **Sync now** action starts a read-only import for the selected
   range (up to 3,650 days). Tokens live outside
   SQLite at `DATA_DIR/secrets/speediance/<connection-id>/token.json` with
-  restrictive directory/file permissions; passwords are never retained.
-  Litestream currently replicates SQLite, not these token files. Include the
-  secret subtree in a separately protected backup/restore plan or require an
-  explicit owner reconnect after restoring the database. The owner has
-  authorized a single-user test rollout and will operate any account login;
-  this does not satisfy the still-open GM2/V2′ checks in ADR 0021 or establish
-  compatibility. The implementation agent will not use credentials or make
-  live Speediance requests.
+  restrictive directory/file permissions. Credentials are not retained by
+  default; only when a user opts in (`remember: true`) are email/password
+  stored encrypted with AES-256-GCM at
+  `DATA_DIR/secrets/speediance/<connection-id>/credentials.enc` (mode `0600`,
+  per-connection HKDF key + AAD binding; ADR 0030). Configure the master key
+  as `SPEEDIANCE_CREDENTIAL_KEY` (base64-encoded exactly 32 bytes); without
+  it `remember` fails closed with `422 credential_storage_unavailable` while
+  token-only connects still work. For key rotation set
+  `SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS` to the old key and
+  `SPEEDIANCE_CREDENTIAL_KEY` to the new key, restart, let connections read
+  (which lazily re-encrypts on read), then remove the previous key after all
+  active connections are re-encrypted; setting previous without current is
+  refused at startup. Losing the master key makes saved credentials
+  unreadable and requires reconnect/re-opt-in. Litestream currently
+  replicates SQLite, not these secret files. Include the secret subtree in a
+  separately protected backup/restore plan with the master key kept
+  separately; otherwise require an explicit owner reconnect after restoring
+  the database. The owner has authorized a single-user test rollout and will
+  operate any account login; this does not satisfy the still-open GM2/V2′
+  checks in ADR 0021 or establish compatibility. The implementation agent
+  will not use credentials or make live Speediance requests.
   At the owner's later request, Recuerdos namespace Cilium egress policies
   were removed (GitOps commits `812328f` and `905ae3b`). No namespace
   NetworkPolicy or cluster-wide Cilium policy was present at verification;

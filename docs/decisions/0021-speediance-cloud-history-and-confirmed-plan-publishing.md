@@ -48,6 +48,14 @@ previously left the transport Proposed and excluded the CLI `push` capability.
   connection. Reconnect is an explicit user action; no background login or
   sync-triggered reauthentication is allowed.
 
+  **Amended by [ADR 0030](0030-opt-in-speediance-credential-custody-and-auto-reauth.md)
+  (2026-12-31).** Ephemeral credentials remain the default. A user may
+  explicitly opt in (`remember: true`) to per-connection, server-side
+  encrypted credential custody; only then may the server perform a
+  bounded, rate-limited credential-backed re-authentication on an explicit
+  authentication rejection or missing/account-mismatched token, parking on
+  failure without loops. The sync CLI itself still never logs in.
+
 ### D2. Preserve owner-private history and honest data semantics
 
 - Training records, annotations, plans, preferences, status, and provider
@@ -84,6 +92,14 @@ previously left the transport Proposed and excluded the CLI `push` capability.
   deletion; it requires manual verification. There is no automated
   duplicate retry. Existing-template update/delete and automated recovery
   are deferred.
+
+  **Amended by [ADR 0030](0030-opt-in-speediance-credential-custody-and-auto-reauth.md)
+  (2026-12-31).** When the owner opted into remembered credentials, an
+  explicit provider auth rejection may be followed by one bounded
+  credential-backed re-authentication and a single retry of that publish
+  attempt; unknown outcomes are never retried and never trigger re-auth.
+  The duplicate-creation and manual-verification safeguards above are
+  unchanged.
 
   **Addendum (2026-12-30, harness era).** The M1c proposal gate
   (ADR 0026 S5b; ADR 0027) amends the "Publishing is not exposed as an AI

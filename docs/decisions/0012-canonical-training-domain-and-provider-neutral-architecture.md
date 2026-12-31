@@ -392,6 +392,15 @@ unmodified binary, and not a from-scratch direct API adapter.
    password re-login (`Token` is only `{token, user_id}`, `internal/auth/tokencache.go:12-16`)
    — and the fork performs none of it. Auth failure parks sync with a generic error (D3/D4),
    never a fallback credential and never a silent re-login.
+
+   **Amended by [ADR 0030](0030-opt-in-speediance-credential-custody-and-auto-reauth.md)
+   (2026-12-31).** The CLI/sync binary keeps this no-login guarantee unchanged.
+   Recuerdos may, only when the owner explicitly opted into remembered
+   credentials, invoke the separate provisioning binary once on an explicit
+   provider authentication rejection or missing token, with a 15-minute
+   per-connection rate limit, park on failure, and retry a read-only command
+   at most once. Without that opt-in, auth failure still parks for manual
+   reconnect.
 4. **Frozen wire contract unchanged.** The fork preserves every request header byte-for-byte
    — including the hardcoded `App_type: SOFTWARE` (`internal/api/client.go:143`, pinned by
    `internal/api/client_test.go:139`), `Versioncode: 40400`, `Mobiledevices`, and the

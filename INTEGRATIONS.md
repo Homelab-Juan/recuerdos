@@ -248,6 +248,9 @@ GM2 validation is claimed.** Owner-supervised V1/V3–V10/V12, CLI GM2 dry run,
 and V2′ software-slot non-displacement still gate real-account production use;
 failure blocks use and does not auto-select Option A. The fork's source-level
 no-auto-reauth tests do not prove official-app session non-displacement.
+ADR 0030 adds an opt-in, explicitly requested, bounded server-side
+re-authentication path for remembered credentials; the sync binary remains
+no-login and the software-slot validation gate stays open.
 
 ## 8. Kickoff checklist for any GMVoice adapter beyond the training slice
 
@@ -483,12 +486,31 @@ source/deployment status record, **not** a claim of live compatibility:
   executables and verifies their hashes. Provisioning is explicit user action;
   sync never logs in or performs remote writes. No physical Gym Monster
   communication exists.
-- **Connection and attribution:** credentials arrive only for provisioning,
-  are cleared from request state, and are not persisted. The resulting token
-  is stored in a per-connection restrictive secret file outside SQLite; the
-  external account ID and pinned region are bound to the owner-scoped
-  connection row. Household member access to another owner's connection or
-  history is hidden by server queries.
+- **Connection and attribution:** credentials arrive for provisioning and
+  are cleared from request state. By default they are not persisted; the
+  resulting token is stored in a per-connection restrictive secret file
+  outside SQLite; the external account ID and pinned region are bound to the
+  owner-scoped connection row. Household member access to another owner's
+  connection or history is hidden by server queries. Each Recuerdos user
+  connects their own Speediance account.
+- **Opt-in remembered credentials and automatic re-auth (ADR 0030, migration
+  `00029`):** connect/reconnect accept `remember` (default `false`). When
+  opted in, the email/password are stored encrypted (AES-256-GCM with a
+  per-connection HKDF key and AAD binding household, user, connection and
+  provider account) in `DATA_DIR/secrets/speediance/<id>/credentials.enc`
+  (mode `0600`) using `SPEEDIANCE_CREDENTIAL_KEY` (base64 32 bytes; optional
+  `SPEEDIANCE_CREDENTIAL_KEY_PREVIOUS` for lazy rotation). Without a key the
+  store fails closed (`422 credential_storage_unavailable`). Status exposes
+  only `credential_storage`, `credentials_saved` and
+  `connection.remember_credentials` booleans, never credential material.
+  Missing/mismatched tokens or explicit provider auth rejections trigger at
+  most one rate-limited (15 min per connection) credential-backed
+  re-provisioning through the provisioning binary, verified against the
+  bound external account/region; failures park as `auth_expired` without a
+  loop. Read-only commands retry once; publishing retries once only on an
+  explicit auth rejection, never on unknown outcomes. Reconnect with
+  `remember: false`, disconnect and membership revocation delete stored
+  credentials and tokens. The sync binary itself remains no-login.
 - **Synchronization:** raw list responses are read in inclusive monthly
   windows with per-session detail fetches. Owner-scoped natural-key upserts
   are idempotent. Windows are covered only after complete list/detail

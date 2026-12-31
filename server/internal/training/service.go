@@ -28,16 +28,22 @@ const (
 
 // Service owns the owner-scoped training domain and the Speediance boundary.
 type Service struct {
-	DB       *sql.DB
-	Secrets  *TokenStore
-	Binaries Binaries
-	Now      func() time.Time
-	Run      func(context.Context, string, []string, []string, []byte, time.Duration) (runResult, error)
+	DB          *sql.DB
+	Secrets     *TokenStore
+	Credentials *CredentialStore
+	Binaries    Binaries
+	Now         func() time.Time
+	Run         func(context.Context, string, []string, []string, []byte, time.Duration) (runResult, error)
 
-	mu                sync.Mutex
 	planMu            sync.Mutex
 	provisionMu       sync.Mutex
 	provisionAttempts map[string][]time.Time
+
+	locksMu    sync.Mutex
+	ownerLocks map[string]*sync.Mutex
+
+	reauthMu       sync.Mutex
+	reauthAttempts map[string]time.Time
 }
 
 func NewService(db *sql.DB, secrets *TokenStore, bins Binaries) (*Service, error) {
@@ -47,7 +53,69 @@ func NewService(db *sql.DB, secrets *TokenStore, bins Binaries) (*Service, error
 	if err := bins.validate(); err != nil {
 		return nil, err
 	}
-	return &Service{DB: db, Secrets: secrets, Binaries: bins, Now: time.Now, provisionAttempts: map[string][]time.Time{}}, nil
+	return &Service{
+		DB: db, Secrets: secrets, Binaries: bins, Now: time.Now,
+		provisionAttempts: map[string][]time.Time{},
+		ownerLocks:        map[string]*sync.Mutex{},
+		reauthAttempts:    map[string]time.Time{},
+	}, nil
+}
+
+// lockOwner serializes provider operations for one owner without blocking
+// other users. Different users' connection, sync, library, current and
+// publish operations can run concurrently (ADR 0030).
+func (s *Service) lockOwner(householdID, userID string) func() {
+	key := householdID + "|" + userID
+	s.locksMu.Lock()
+	if s.ownerLocks == nil {
+		s.ownerLocks = map[string]*sync.Mutex{}
+	}
+	m := s.ownerLocks[key]
+	if m == nil {
+		m = &sync.Mutex{}
+		s.ownerLocks[key] = m
+	}
+	s.locksMu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
+
+const reauthBackoff = 15 * time.Minute
+
+func (s *Service) allowReauth(connID string) bool {
+	now := s.now()
+	s.reauthMu.Lock()
+	defer s.reauthMu.Unlock()
+	if s.reauthAttempts == nil {
+		s.reauthAttempts = map[string]time.Time{}
+	}
+	if last, ok := s.reauthAttempts[connID]; ok && now.Sub(last) < reauthBackoff {
+		return false
+	}
+	s.reauthAttempts[connID] = now
+	return true
+}
+
+func (s *Service) credentialBinding(p Principal, c *Connection) CredentialBinding {
+	return CredentialBinding{
+		HouseholdID: p.HouseholdID, UserID: p.UserID,
+		ConnectionID: c.ID, ExternalUserID: c.ExternalUserID,
+	}
+}
+
+func (s *Service) deleteConnectionSecrets(id string) error {
+	var first error
+	if s.Credentials != nil {
+		if err := s.Credentials.Delete(id); err != nil {
+			first = err
+		}
+	}
+	if s.Secrets != nil {
+		if err := s.Secrets.Delete(id); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 func (s *Service) now() time.Time {
@@ -132,14 +200,15 @@ func (s *Service) activeConnection(ctx context.Context, p Principal) (*Connectio
 	var lastSync sql.NullString
 	var lastError sql.NullString
 	var created string
+	var remember int
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT c.id, c.region, c.device_type, c.external_user_id, c.state, c.sync_state, c.last_sync_at, c.last_error_class, c.created_at
+		SELECT c.id, c.region, c.device_type, c.external_user_id, c.state, c.sync_state, c.remember_credentials, c.last_sync_at, c.last_error_class, c.created_at
 		FROM training_connections c
 		JOIN household_memberships m ON m.user_id=c.owner_user_id AND m.household_id=c.household_id AND m.state='active'
 		JOIN users u ON u.id=c.owner_user_id AND u.state='active'
 		WHERE c.household_id = ? AND c.owner_user_id = ? AND c.state = 'active'`,
 		p.HouseholdID, p.UserID).
-		Scan(&c.ID, &c.Region, &c.DeviceType, &c.ExternalUserID, &c.State, &c.SyncState, &lastSync, &lastError, &created)
+		Scan(&c.ID, &c.Region, &c.DeviceType, &c.ExternalUserID, &c.State, &c.SyncState, &remember, &lastSync, &lastError, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -152,6 +221,7 @@ func (s *Service) activeConnection(ctx context.Context, p Principal) (*Connectio
 	if lastSync.Valid {
 		c.LastSyncAt = parseTime(lastSync.String)
 	}
+	c.RememberCredentials = remember != 0
 	if lastError.Valid {
 		c.LastErrorClass = lastError.String
 	}
@@ -164,8 +234,8 @@ func (s *Service) activeConnection(ctx context.Context, p Principal) (*Connectio
 // RevokeOwner is called synchronously after a household membership revocation.
 // It makes the connection unusable first, then deletes the protected token.
 func (s *Service) RevokeOwner(ctx context.Context, userID, householdID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.lockOwner(householdID, userID)
+	defer unlock()
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT id FROM training_connections WHERE household_id=? AND owner_user_id=?`, householdID, userID)
 	if err != nil {
@@ -191,36 +261,27 @@ func (s *Service) RevokeOwner(ctx context.Context, userID, householdID string) e
 		return err
 	}
 	for _, id := range ids {
-		if err := s.Secrets.Delete(id); err != nil {
+		if err := s.deleteConnectionSecrets(id); err != nil {
 			return err
 		}
 	}
 	return auditWith(ctx, s.DB, userID, householdID, "training.speediance.membership_revoked", s.now())
 }
 
-// Connect authenticates once via the capability-restricted provisioning binary,
-// stores only the resulting token, and binds external_user_id to this owner.
-// Email/password never leave this process and are never logged or persisted.
-func (s *Service) Connect(ctx context.Context, p Principal, email, password, region string, deviceType int) (*Connection, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if p.UserID == "" || p.HouseholdID == "" {
-		return nil, fmt.Errorf("%w: resolved principal required", ErrValidation)
-	}
-	email = strings.TrimSpace(email)
-	if email == "" || len(email) > 254 || !strings.Contains(email, "@") ||
-		password == "" || len(password) > 256 || (region != "Global" && region != "EU") || deviceType < 1 || deviceType > 99 {
-		return nil, fmt.Errorf("%w: email, password, exact region and valid cloud device type are required", ErrValidation)
-	}
-	if !s.allowProvision(p.UserID) {
-		return nil, ErrProvisionLimited
-	}
+type provisionedAccount struct {
+	Token  string `json:"token"`
+	UserID string `json:"user_id"`
+	Region string `json:"region"`
+}
+
+// provisionAccount runs the capability-restricted provisioning binary with
+// the credentials on stdin only. The request buffer is zeroed afterwards.
+func (s *Service) provisionAccount(ctx context.Context, email, password, region string) (provisionedAccount, error) {
 	req, err := json.Marshal(map[string]string{
 		"email": email, "password": password, "region": region,
 	})
-	password = ""
 	if err != nil {
-		return nil, err
+		return provisionedAccount{}, err
 	}
 	defer func() {
 		for i := range req {
@@ -229,29 +290,57 @@ func (s *Service) Connect(ctx context.Context, p Principal, email, password, reg
 	}()
 	controlled, err := os.MkdirTemp("", "speediance-env-*")
 	if err != nil {
-		return nil, err
+		return provisionedAccount{}, err
 	}
 	defer func() { _ = os.RemoveAll(controlled) }()
 	env := strictEnv("", "", "", controlled)
 	res, err := s.run(ctx, s.Binaries.Provision, nil, env, req, defaultCommandTimeout)
 	if err != nil {
-		return nil, err
+		return provisionedAccount{}, err
 	}
 	if codeErr := classifyExit(res.Code); codeErr != nil {
-		return nil, codeErr
+		return provisionedAccount{}, codeErr
 	}
-	var provisioned struct {
-		Token  string `json:"token"`
-		UserID string `json:"user_id"`
-		Region string `json:"region"`
+	var acct provisionedAccount
+	if err := json.Unmarshal(res.Stdout, &acct); err != nil || acct.Token == "" || acct.UserID == "" {
+		return provisionedAccount{}, fmt.Errorf("%w: incomplete provisioning response", ErrAPI)
 	}
-	if err := json.Unmarshal(res.Stdout, &provisioned); err != nil ||
-		provisioned.Token == "" || provisioned.UserID == "" {
-		return nil, fmt.Errorf("%w: incomplete provisioning response", ErrAPI)
+	if acct.Region != region {
+		return provisionedAccount{}, fmt.Errorf("%w: provisioning region mismatch", ErrValidation)
 	}
-	if provisioned.Region != region {
-		return nil, fmt.Errorf("%w: provisioning region mismatch", ErrValidation)
+	return acct, nil
+}
+
+// Connect authenticates once via the capability-restricted provisioning binary,
+// stores the resulting token, and binds external_user_id to this owner.
+// Email/password never leave this process and are never logged. With
+// remember=true the credentials are also stored encrypted outside SQLite
+// (AES-256-GCM with a per-connection HKDF-derived key) for opt-in automatic
+// re-authentication; remember=false deletes any previously saved credentials.
+func (s *Service) Connect(ctx context.Context, p Principal, email, password, region string, deviceType int, remember bool) (*Connection, error) {
+	unlock := s.lockOwner(p.HouseholdID, p.UserID)
+	defer unlock()
+	if p.UserID == "" || p.HouseholdID == "" {
+		return nil, fmt.Errorf("%w: resolved principal required", ErrValidation)
 	}
+	email = strings.TrimSpace(email)
+	if email == "" || len(email) > 254 || !strings.Contains(email, "@") ||
+		password == "" || len(password) > 256 || (region != "Global" && region != "EU") || deviceType < 1 || deviceType > 99 {
+		return nil, fmt.Errorf("%w: email, password, exact region and valid cloud device type are required", ErrValidation)
+	}
+	if remember && (s.Credentials == nil || !s.Credentials.Configured()) {
+		return nil, ErrCredentialStorage
+	}
+	if !s.allowProvision(p.UserID) {
+		return nil, ErrProvisionLimited
+	}
+	provisioned, err := s.provisionAccount(ctx, email, password, region)
+	if err != nil {
+		return nil, err
+	}
+	creds := SpeedianceCredentials{Email: email, Password: password}
+	password = ""
+	defer func() { creds.Password = "" }()
 
 	// One Speediance account belongs to at most one active Recuerdos owner.
 	var other int
@@ -271,18 +360,33 @@ func (s *Service) Connect(ctx context.Context, p Principal, email, password, reg
 		return nil, err
 	}
 	if old != nil && old.ExternalUserID == provisioned.UserID {
+		if remember {
+			if err := s.Credentials.Put(s.credentialBinding(p, old), creds); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.Secrets.Put(old.ID, Token{Token: provisioned.Token, UserID: provisioned.UserID}); err != nil {
 			return nil, err
 		}
+		if !remember && s.Credentials != nil {
+			if err := s.Credentials.Delete(old.ID); err != nil {
+				return nil, err
+			}
+		}
+		rememberInt := 0
+		if remember {
+			rememberInt = 1
+		}
 		now := fmtTime(s.now())
 		if _, err := s.DB.ExecContext(ctx, `
-			UPDATE training_connections SET region=?, device_type=?, sync_state='idle', last_error_class=NULL, updated_at=?
+			UPDATE training_connections SET region=?, device_type=?, remember_credentials=?, sync_state='idle', last_error_class=NULL, updated_at=?
 			WHERE id=? AND household_id=? AND owner_user_id=? AND state='active'`,
-			region, deviceType, now, old.ID, p.HouseholdID, p.UserID); err != nil {
+			region, deviceType, rememberInt, now, old.ID, p.HouseholdID, p.UserID); err != nil {
 			return nil, err
 		}
 		old.Region = region
 		old.DeviceType = deviceType
+		old.RememberCredentials = remember
 		old.SyncState = "idle"
 		old.LastErrorClass = ""
 		old.LastSyncAt = nil
@@ -292,16 +396,24 @@ func (s *Service) Connect(ctx context.Context, p Principal, email, password, reg
 		return old, nil
 	}
 	id := newID()
-	if err := s.Secrets.Put(id, Token{Token: provisioned.Token, UserID: provisioned.UserID}); err != nil {
-		return nil, err
-	}
 	cleanup := true
 	defer func() {
 		if cleanup {
-			_ = s.Secrets.Delete(id)
+			_ = s.deleteConnectionSecrets(id)
 		}
 	}()
-
+	if remember {
+		if err := s.Credentials.Put(s.credentialBinding(p, &Connection{ID: id, ExternalUserID: provisioned.UserID}), creds); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.Secrets.Put(id, Token{Token: provisioned.Token, UserID: provisioned.UserID}); err != nil {
+		return nil, err
+	}
+	rememberInt := 0
+	if remember {
+		rememberInt = 1
+	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -316,9 +428,9 @@ func (s *Service) Connect(ctx context.Context, p Principal, email, password, reg
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO training_connections
-			(id, household_id, owner_user_id, region, device_type, external_user_id, state, sync_state, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, 'active', 'idle', ?, ?)`,
-		id, p.HouseholdID, p.UserID, region, deviceType, provisioned.UserID, now, now); err != nil {
+			(id, household_id, owner_user_id, region, device_type, external_user_id, state, sync_state, remember_credentials, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 'active', 'idle', ?, ?, ?)`,
+		id, p.HouseholdID, p.UserID, region, deviceType, provisioned.UserID, rememberInt, now, now); err != nil {
 		return nil, err
 	}
 	if err := auditWith(ctx, tx, p.UserID, p.HouseholdID, "training.speediance.connect", s.now()); err != nil {
@@ -328,20 +440,20 @@ func (s *Service) Connect(ctx context.Context, p Principal, email, password, reg
 		return nil, err
 	}
 	if old != nil {
-		_ = s.Secrets.Delete(old.ID)
+		_ = s.deleteConnectionSecrets(old.ID)
 	}
 	cleanup = false
 	return &Connection{
 		ID: id, Region: region, DeviceType: deviceType, ExternalUserID: provisioned.UserID,
-		State: "active", SyncState: "idle", CreatedAt: s.now(),
+		State: "active", SyncState: "idle", RememberCredentials: remember, CreatedAt: s.now(),
 	}, nil
 }
 
 // Disconnect stops sync and deletes the protected token while retaining
 // imported canonical history under its owner (ADR 0012 D3).
 func (s *Service) Disconnect(ctx context.Context, p Principal) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.lockOwner(p.HouseholdID, p.UserID)
+	defer unlock()
 	c, err := s.activeConnection(ctx, p)
 	if err != nil || c == nil {
 		return err
@@ -363,7 +475,7 @@ func (s *Service) Disconnect(ctx context.Context, p Principal) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return s.Secrets.Delete(c.ID)
+	return s.deleteConnectionSecrets(c.ID)
 }
 
 func (s *Service) Status(ctx context.Context, p Principal) (Status, error) {
@@ -371,7 +483,10 @@ func (s *Service) Status(ctx context.Context, p Principal) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	st := Status{SyncState: "idle"}
+	st := Status{
+		SyncState:         "idle",
+		CredentialStorage: s.Credentials != nil && s.Credentials.Configured(),
+	}
 	if c == nil {
 		return st, nil
 	}
@@ -381,6 +496,11 @@ func (s *Service) Status(ctx context.Context, p Principal) (Status, error) {
 	st.SyncState = c.SyncState
 	if c.SyncState == "auth_expired" {
 		st.RequiresAction = "reconnect"
+	}
+	if c.RememberCredentials && s.Credentials != nil && s.Credentials.Configured() {
+		if _, err := s.Credentials.Get(s.credentialBinding(p, c)); err == nil {
+			st.CredentialsSaved = true
+		}
 	}
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM training_sessions WHERE household_id=? AND owner_user_id=?`,
 		p.HouseholdID, p.UserID).Scan(&st.SessionCount)
@@ -419,6 +539,97 @@ func (s *Service) UnreadableSessionCount(ctx context.Context, p Principal) (int,
 	return n, err
 }
 
+func (s *Service) parkAuthExpired(ctx context.Context, p Principal, c *Connection, class string) {
+	_ = s.setSyncState(ctx, c.ID, p, "auth_expired", class)
+	_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.auth_parked")
+}
+
+// currentToken resolves the connection token, automatically refreshing it
+// once from saved encrypted credentials when the token file is missing or
+// bound to a different provider account.
+func (s *Service) currentToken(ctx context.Context, p Principal, c *Connection) (Token, error) {
+	class := "auth"
+	tok, err := s.Secrets.Get(c.ID)
+	if err == nil && tok.UserID != c.ExternalUserID {
+		class = "identity_mismatch"
+		err = ErrAuthExpired
+	}
+	if err == nil {
+		return tok, nil
+	}
+	if refreshed, ok := s.tryReauth(ctx, p, c); ok {
+		return refreshed, nil
+	}
+	s.parkAuthExpired(ctx, p, c, class)
+	return Token{}, ErrAuthExpired
+}
+
+// tryReauth runs at most one credential-backed provisioning login per
+// connection per backoff window. The decrypted password is only forwarded to
+// the provisioning binary on stdin and is never logged or audited.
+func (s *Service) tryReauth(ctx context.Context, p Principal, c *Connection) (Token, bool) {
+	if s.Credentials == nil || !s.Credentials.Configured() || !c.RememberCredentials {
+		return Token{}, false
+	}
+	if !s.allowReauth(c.ID) {
+		return Token{}, false
+	}
+	creds, err := s.Credentials.Get(s.credentialBinding(p, c))
+	if err != nil {
+		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.reauth_failed")
+		return Token{}, false
+	}
+	acct, err := s.provisionAccount(ctx, creds.Email, creds.Password, c.Region)
+	creds.Password = ""
+	if err == nil && (acct.UserID != c.ExternalUserID || acct.Region != c.Region) {
+		err = fmt.Errorf("%w: reauthentication account or region mismatch", ErrValidation)
+	}
+	if err != nil {
+		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.reauth_failed")
+		return Token{}, false
+	}
+	tok := Token{Token: acct.Token, UserID: acct.UserID}
+	if err := s.Secrets.Put(c.ID, tok); err != nil {
+		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
+		_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.reauth_failed")
+		return Token{}, false
+	}
+	if _, err := s.DB.ExecContext(ctx, `
+		UPDATE training_connections SET sync_state=CASE WHEN sync_state='running' THEN 'running' ELSE 'idle' END, last_error_class=NULL, updated_at=?
+		WHERE id=? AND household_id=? AND owner_user_id=? AND state='active'`,
+		fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID); err == nil && c.SyncState != "running" {
+		c.SyncState = "idle"
+		c.LastErrorClass = ""
+	}
+	_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.reauth")
+	return tok, true
+}
+
+// runAuthedSyncCommand runs a read-only provider sync command. On an explicit
+// authentication rejection (exit 2) it attempts one credential-backed
+// reauthentication, refreshes the temporary token file, and retries the same
+// read-only command once. The final result is classified by the caller.
+func (s *Service) runAuthedSyncCommand(ctx context.Context, p Principal, c *Connection, args, env []string, tokenPath string, tok *Token, timeout time.Duration) (runResult, error) {
+	res, err := s.run(ctx, s.Binaries.Sync, args, env, nil, timeout)
+	if err != nil {
+		return res, err
+	}
+	if !errors.Is(classifyExit(res.Code), ErrAuthExpired) {
+		return res, nil
+	}
+	refreshed, ok := s.tryReauth(ctx, p, c)
+	if !ok {
+		return res, nil
+	}
+	*tok = refreshed
+	if err := (&TokenStore{}).putAt(tokenPath, refreshed); err != nil {
+		return runResult{}, err
+	}
+	return s.run(ctx, s.Binaries.Sync, args, env, nil, timeout)
+}
+
 type cliSummary struct {
 	TrainingID     json.Number `json:"trainingId"`
 	ID             json.Number `json:"id"`
@@ -434,8 +645,8 @@ type cliSummary struct {
 }
 
 func (s *Service) Library(ctx context.Context, p Principal) ([]LibraryExercise, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.lockOwner(p.HouseholdID, p.UserID)
+	defer unlock()
 	c, err := s.activeConnection(ctx, p)
 	if err != nil {
 		return nil, err
@@ -443,10 +654,9 @@ func (s *Service) Library(ctx context.Context, p Principal) ([]LibraryExercise, 
 	if c == nil {
 		return nil, ErrNotConnected
 	}
-	tok, err := s.Secrets.Get(c.ID)
-	if err != nil || tok.UserID != c.ExternalUserID {
-		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
-		return nil, ErrAuthExpired
+	tok, err := s.currentToken(ctx, p, c)
+	if err != nil {
+		return nil, err
 	}
 	controlled, err := os.MkdirTemp("", "speediance-library-*")
 	if err != nil {
@@ -458,7 +668,7 @@ func (s *Service) Library(ctx context.Context, p Principal) ([]LibraryExercise, 
 		return nil, err
 	}
 	env := strictEnv(tokenPath, c.Region, strconv.Itoa(c.DeviceType), controlled)
-	res, err := s.run(ctx, s.Binaries.Sync, []string{"library", "--json", "--out", filepath.Join(controlled, "library.json")}, env, nil, timeoutExtended)
+	res, err := s.runAuthedSyncCommand(ctx, p, c, []string{"library", "--json", "--out", filepath.Join(controlled, "library.json")}, env, tokenPath, &tok, timeoutExtended)
 	if err != nil {
 		return nil, err
 	}
@@ -490,8 +700,8 @@ func (s *Service) Current(ctx context.Context, p Principal, days int) (CurrentFe
 	if days > maxCurrentDays {
 		days = maxCurrentDays
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.lockOwner(p.HouseholdID, p.UserID)
+	defer unlock()
 	c, err := s.activeConnection(ctx, p)
 	if err != nil {
 		return CurrentFeed{}, err
@@ -499,10 +709,9 @@ func (s *Service) Current(ctx context.Context, p Principal, days int) (CurrentFe
 	if c == nil {
 		return CurrentFeed{}, ErrNotConnected
 	}
-	tok, err := s.Secrets.Get(c.ID)
-	if err != nil || tok.UserID != c.ExternalUserID {
-		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
-		return CurrentFeed{}, ErrAuthExpired
+	tok, err := s.currentToken(ctx, p, c)
+	if err != nil {
+		return CurrentFeed{}, err
 	}
 	controlled, err := os.MkdirTemp("", "speediance-current-*")
 	if err != nil {
@@ -514,7 +723,7 @@ func (s *Service) Current(ctx context.Context, p Principal, days int) (CurrentFe
 		return CurrentFeed{}, err
 	}
 	env := strictEnv(tokenPath, c.Region, strconv.Itoa(c.DeviceType), controlled)
-	res, err := s.run(ctx, s.Binaries.Sync, []string{"workouts", "--days", strconv.Itoa(days), "--json"}, env, nil, timeoutExtended)
+	res, err := s.runAuthedSyncCommand(ctx, p, c, []string{"workouts", "--days", strconv.Itoa(days), "--json"}, env, tokenPath, &tok, timeoutExtended)
 	if err != nil {
 		return CurrentFeed{}, err
 	}
@@ -562,8 +771,8 @@ func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, 
 	if days > maxTrainingSyncDays {
 		days = maxTrainingSyncDays
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := s.lockOwner(p.HouseholdID, p.UserID)
+	defer unlock()
 
 	c, err := s.activeConnection(ctx, p)
 	if err != nil {
@@ -572,16 +781,9 @@ func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, 
 	if c == nil {
 		return SyncResult{}, ErrNotConnected
 	}
-	tok, err := s.Secrets.Get(c.ID)
+	tok, err := s.currentToken(ctx, p, c)
 	if err != nil {
-		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "auth")
-		_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.auth_parked")
-		return SyncResult{}, ErrAuthExpired
-	}
-	if tok.UserID != c.ExternalUserID {
-		_ = s.setSyncState(ctx, c.ID, p, "auth_expired", "identity_mismatch")
-		_ = s.audit(ctx, p.UserID, p.HouseholdID, "training.speediance.auth_parked")
-		return SyncResult{}, ErrAuthExpired
+		return SyncResult{}, err
 	}
 	if c.LastSyncAt != nil && s.now().Sub(*c.LastSyncAt) < time.Minute {
 		return SyncResult{}, ErrSyncBusy
@@ -633,7 +835,7 @@ func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, 
 			return out, err
 		}
 		listArgs := []string{"workouts", "--from", window[0], "--to", window[1], "--provider-raw", "--json"}
-		res, err := s.run(ctx, s.Binaries.Sync, listArgs, env, nil, timeoutExtended)
+		res, err := s.runAuthedSyncCommand(ctx, p, c, listArgs, env, tokenPath, &tok, timeoutExtended)
 		if err != nil {
 			_ = s.setSyncState(ctx, c.ID, p, "failed", "internal")
 			return out, err
@@ -690,7 +892,7 @@ func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, 
 			if err := s.renewLease(ctx, c.ID, p); err != nil {
 				return out, err
 			}
-			dres, err := s.run(ctx, s.Binaries.Sync, detailArgs, env, nil, defaultCommandTimeout)
+			dres, err := s.runAuthedSyncCommand(ctx, p, c, detailArgs, env, tokenPath, &tok, defaultCommandTimeout)
 			if err != nil {
 				_ = s.setSyncState(ctx, c.ID, p, "failed", "api")
 				return out, err
