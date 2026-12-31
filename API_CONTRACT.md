@@ -15,12 +15,14 @@
   grounding routes, the M6 MCP-admin routes and the M7
   answer-review route in §3.7 are
   *Implemented* (ADRs 0027–0029, owner 2026-12-30; M1a–M7 complete).**
-  ADR 0032's persistent multi-conversation lifecycle slice is
+  ADR 0032 (persistent multi-conversation + automatic compaction) is
   *Implemented* too (owner 2026-12-31): conversation archive/rename,
   the one-transaction reload snapshot, SSE `?after=` resume, the
   deterministic auto-title and idempotent orphan recovery (§3.7);
-  its provider accounting + context-budget plane is internal
-  configuration (no new endpoint — §3.7).
+  its provider accounting + context-budget and compaction planes are
+  internal runtime state/configuration (no new endpoint — §3.7); the
+  live Pyroclast compaction evaluation is recorded in
+  [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md).
 - Normative companions: [SECURITY_AND_PRIVACY.md](SECURITY_AND_PRIVACY.md)
   (authorization + transfer projection), [DOMAIN_MODEL.md](DOMAIN_MODEL.md)
   (entities/invariants), [AUTHENTICATION_AND_SESSIONS.md](AUTHENTICATION_AND_SESSIONS.md)
@@ -838,8 +840,9 @@ origin/confidence).
     authorization or deterministic facts; they are never promoted into
     Personal Context and never FTS-indexed (the immutable transcript
     stays the historical-recall mechanism). No route serves them — the
-    checkpoint plane (D4/D5) has no HTTP surface yet (the ADR's status
-    records the implementation in progress).
+    checkpoint plane (D4/D5) is internal runtime state with no HTTP
+    surface (ADR 0032 implemented; live compaction evals recorded in
+    [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md)).
 - **Not authorized:** harness exports, background delegation and
   vector/embedding endpoints are future proposals (M7 and a separate
   decision respectively); none is registered or implied implemented by

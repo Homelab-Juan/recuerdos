@@ -1,6 +1,6 @@
 # ADR 0032 — Persistent multi-conversation harness and automatic conversation compaction
 
-- **Status:** Accepted (implementation in progress, 2026-12-31)
+- **Status:** Accepted; implementation complete (2026-12-31). Live Pyroclast compaction eval: 6/6 pass. Separate Evidence Coach cross-validation: latest full run 25/28; the existing 1.00 threshold is unchanged and the known N2 citation-drift variance is recorded in [docs/harness-compaction-evals.md](../../docs/harness-compaction-evals.md).
 - **Extends:** ADR 0027 (Personal AI Harness runtime), ADR 0028
   (Personal Context and deletion semantics), ADR 0029 (Evidence Coach safety,
   grounding and evaluations)

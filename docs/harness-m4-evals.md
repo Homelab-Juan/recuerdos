@@ -10,6 +10,14 @@
   [ADR 0027](decisions/0027-personal-ai-harness-runtime.md) D5/D6 M4 row.
 - **Date of measurement:** 2026-12-30 (run 1 ≈ 16:00–16:12 UTC, run 2
   ≈ 16:20–16:29 UTC).
+- **Latest cross-validation (2026-12-31):** on the ADR 0032 code, the
+  unchanged full Evidence Coach live suite scored 25/28 (categories 1–3
+  below 1.00). Isolated E2/M2 samples passed; N2 failed two isolated
+  samples with the already recorded outside-run-set citation-drift
+  signature. The approved 1.00 floor and the owner's no-retune/no-fixture-
+  change decision are unchanged. This is recorded in
+  [docs/harness-compaction-evals.md](harness-compaction-evals.md); it does
+  not rewrite the historical 28/28 run below.
 - **Scope:** `TestHarnessEvalsLive` — the 28 fixtures / 8 categories of
   `server/internal/ai/harness_evals_test.go` against the actual configured
   local Pyroclast model, through the real runtime (pre-screen, write gate,

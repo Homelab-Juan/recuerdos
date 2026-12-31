@@ -68,13 +68,16 @@
   tool-only, recorded deviation) and the `evidence.search` FTS5
   upgrade; the eval harness re-ran on the changed catalog. The
   implemented slices above are unchanged.
-  **ADR 0032 (2026-12-31, Accepted — implementation in progress):**
+  **ADR 0032 (2026-12-31, Accepted; implementation complete):**
   [ADR 0032](docs/decisions/0032-persistent-multi-conversation-and-compaction.md)
   (persistent multi-conversation harness + automatic conversation
   compaction) extends ADRs 0027–0029 WITHOUT changing the earlier
   planes: its lifecycle/accounting/budget/compaction slices are
-  committed and tracked as ROADMAP Milestone 16 (§5.1 below); the live
-  Pyroclast compaction evaluation is pending.
+  implemented and tracked as ROADMAP Milestone 16 (§5.1 below); the
+  live Pyroclast compaction evaluation is recorded — 6/6 pass. The
+  separate Evidence Coach cross-validation's latest full run was 25/28;
+  the 1.00 threshold and the existing N2 variance decision are unchanged
+  ([record](docs/harness-compaction-evals.md)).
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
@@ -93,8 +96,10 @@
   [ADR 0032](docs/decisions/0032-persistent-multi-conversation-and-compaction.md)
   (persistent multi-conversation transcript, complete prompt budgeting,
   per-call token accounting, incremental compaction checkpoints, archive
-  semantics, race-free snapshot/SSE resume) — **Accepted 2026-12-31,
-  implementation in progress (Milestone 16)**.
+  semantics, race-free snapshot/SSE resume) — **Accepted; implementation
+  complete 2026-12-31 (Milestone 16)**; compaction live eval 6/6 pass and
+  Evidence Coach cross-validation outcome recorded in
+  [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md).
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;
   U-54 is resolved by ADR 0020's acceptance.
