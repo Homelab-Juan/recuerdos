@@ -591,10 +591,13 @@ func autoTitleFromContent(content string) string {
 // are purged (the durable event ORDER survives — SSE replay/dedup keep
 // working on emptied payloads); the conversation's PENDING proposals
 // are discarded (sole origin: every proposal of the conversation
-// originates from it — resolved/stale records stay); and the memory
+// originates from it — resolved/stale records stay); the memory
 // items' dangling message provenance is detached (source_message_id —
 // the user-confirmed memory SURVIVES conversation deletion; its
-// run/conversation refs keep the tombstoned row). The payload-free
+// run/conversation refs keep the tombstoned row); and the compaction
+// plane — checkpoints, entries, provenance and the active head — is
+// purged in the SAME transaction (ADR 0032 D5: the derived summary
+// leaves with its conversation). The payload-free
 // audit row (ai.conversation.delete) survives. Conversation-derived
 // summaries: ai_insights carries no conversation link in M3 — the row's
 // summaries scope is documentation-only (DECISIONS/AI_ARCHITECTURE note).
@@ -669,6 +672,34 @@ func (s *HarnessStore) DeleteConversation(ctx context.Context, p training.Princi
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE ai_memory_items SET source_message_id=''
 		WHERE source_conversation_id=? AND household_id=? AND owner_user_id=?`,
+		id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	// ADR 0032 D5: the compaction plane is conversation-derived payload
+	// — the checkpoints, their entries/provenance AND the active head
+	// are purged in the SAME complete deletion transaction (the lineage
+	// leaves with the content; the head never outlives its conversation).
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM ai_compaction_provenance
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?`,
+		id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM ai_compaction_entries
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?`,
+		id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM ai_compaction_head
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?`,
+		id, p.HouseholdID, p.UserID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM ai_compaction_checkpoints
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?`,
 		id, p.HouseholdID, p.UserID); err != nil {
 		return err
 	}
@@ -936,6 +967,15 @@ func (s *HarnessStore) RedactMessage(ctx context.Context, p training.Principal, 
 	}
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM ai_message_fts WHERE message_id=?`, id); err != nil {
+		return err
+	}
+	// ADR 0032 D5: the redacted message is a dead provenance source —
+	// propagate to the compaction checkpoints citing it (precise entry
+	// redaction when every affected entry's refs are all gone and no
+	// descendant depends on them; the conservative whole-checkpoint +
+	// descendant invalidation otherwise). The marker above is already
+	// stamped, so the resolver reads the redaction honestly.
+	if err := s.propagateSourceInvalidation(ctx, tx, p, CompactionSourceMessage, id, now); err != nil {
 		return err
 	}
 	return tx.Commit()
