@@ -45,12 +45,22 @@ const toolLoopFrameCap = 1 << 20
 // omitempty, tool_calls omitempty, tool_call_id/name for tool turns),
 // so they marshal verbatim.
 type toolLoopBody struct {
-	Model      string             `json:"model"`
-	Messages   []ToolLoopMessage  `json:"messages"`
-	Tools      []toolLoopWireTool `json:"tools,omitempty"`
-	ToolChoice string             `json:"tool_choice,omitempty"`
-	MaxTokens  int                `json:"max_tokens,omitempty"`
-	Stream     bool               `json:"stream"`
+	Model         string                 `json:"model"`
+	Messages      []ToolLoopMessage      `json:"messages"`
+	Tools         []toolLoopWireTool     `json:"tools,omitempty"`
+	ToolChoice    string                 `json:"tool_choice,omitempty"`
+	MaxTokens     int                    `json:"max_tokens,omitempty"`
+	Stream        bool                   `json:"stream"`
+	StreamOptions *toolLoopStreamOptions `json:"stream_options,omitempty"`
+}
+
+// toolLoopStreamOptions rides `stream_options`: the OpenAI-compatible
+// request for the engine's token accounting in the stream's final
+// frames (include_usage — the ADR 0032 D3 actuals). Engines that do
+// not know the key ignore it: the usage simply stays unreported (the
+// result's Usage stays nil — the honest NULL, never zero).
+type toolLoopStreamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
 }
 
 // toolLoopWireTool is the OpenAI tool shape: the descriptor's
@@ -67,10 +77,12 @@ type toolLoopWireToolRuntime struct {
 }
 
 // toolLoopChunk is one SSE data frame (a subset of the OpenAI streaming
-// chunk): delta.content fragments, delta.tool_calls fragments and the
-// choice's finish_reason. reasoning_content is deliberately absent —
+// chunk): delta.content fragments, delta.tool_calls fragments, the
+// choice's finish_reason and the usage frame (stream_options.
+// include_usage — the final frame's `choices: []` + `usage` carry the
+// round's token accounting; reasoning_content is deliberately absent —
 // Answer's rule: chain-of-thought is not user-facing and never leaks
-// into turns or logs.
+// into turns or logs).
 type toolLoopChunk struct {
 	Choices []struct {
 		Delta struct {
@@ -87,6 +99,7 @@ type toolLoopChunk struct {
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
+	Usage *chatUsage `json:"usage,omitempty"`
 }
 
 // ToolLoop answers one round of the harness's multi-round tool loop.
@@ -119,6 +132,10 @@ func (p *HomelabProvider) ToolLoop(ctx context.Context, req ToolLoopRequest) (To
 		Messages:  toolLoopWireMessages(req),
 		MaxTokens: maxTokens,
 		Stream:    true,
+		// The usage request (ADR 0032 D3): the engine reports the
+		// round's token accounting in the stream's final frames; an
+		// engine that ignores the key simply reports no usage.
+		StreamOptions: &toolLoopStreamOptions{IncludeUsage: true},
 	}
 	if len(req.Tools) > 0 {
 		body.Tools = toolLoopWireTools(req.Tools)
@@ -274,7 +291,10 @@ type toolLoopTurnAcc struct {
 // persists them as durable message.delta events BEFORE the loop moves
 // on); completed tool calls emit as tool_call events after the stream
 // (the fake provider's frame order: deltas first, calls last); the
-// finish reason emits once, when the engine claims it.
+// finish reason emits once, when the engine claims it. The usage frame
+// (stream_options.include_usage) is CAPTURED, not discarded: the last
+// usage seen is the round's reported accounting (a nil result — the
+// honest "not reported" — when the engine sent none).
 func (p *HomelabProvider) toolLoopSSE(ctx context.Context, req ToolLoopRequest, body io.Reader, model string) (ToolLoopResult, error) {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), toolLoopFrameCap)
@@ -283,6 +303,7 @@ func (p *HomelabProvider) toolLoopSSE(ctx context.Context, req ToolLoopRequest, 
 	cur := &toolLoopTurnAcc{calls: newToolCallAccumulator()}
 	finish := ""
 	finishSent := false
+	var usage *ToolLoopUsage
 	closeTurn := func() {
 		if cur.content.Len() == 0 && len(cur.calls.order) == 0 {
 			return // a repeated finish frame adds no empty turn
@@ -306,6 +327,13 @@ func (p *HomelabProvider) toolLoopSSE(ctx context.Context, req ToolLoopRequest, 
 		var chunk toolLoopChunk
 		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
 			return ToolLoopResult{}, fmt.Errorf("%w: decoding stream frame: %v", ErrProviderBadResponse, err)
+		}
+		if chunk.Usage != nil {
+			// The usage frame: capture the round's reported accounting.
+			// The LAST usage seen wins (engines that repeat it send the
+			// cumulative figure); nil wire fields stay nil — not
+			// reported, never zero.
+			usage = toolLoopUsageFromWire(*chunk.Usage)
 		}
 		if len(chunk.Choices) == 0 {
 			continue // usage-only or keep-alive chunks
@@ -371,7 +399,53 @@ func (p *HomelabProvider) toolLoopSSE(ctx context.Context, req ToolLoopRequest, 
 			}
 		}
 	}
-	return ToolLoopResult{Messages: msgs, FinishReason: finish, Model: model}, nil
+	return ToolLoopResult{Messages: msgs, FinishReason: finish, Model: model, Usage: usage}, nil
+}
+
+// toolLoopUsageFromWire maps the wire usage frame onto the seam's
+// reported-usage shape: a nil wire field is "not reported" (stays nil —
+// the accounting row's NULL, never zero); a zero total_tokens means the
+// engine reported no total (nil).
+func toolLoopUsageFromWire(u chatUsage) *ToolLoopUsage {
+	out := &ToolLoopUsage{
+		PromptTokens:     u.PromptTokens,
+		CompletionTokens: u.CompletionTokens,
+	}
+	if u.Details != nil {
+		out.CachedTokens = u.Details.CachedTokens
+	}
+	if u.TotalTokens > 0 {
+		total := int64(u.TotalTokens)
+		out.TotalTokens = &total
+	}
+	return out
+}
+
+// ---------- shim identity (ADR 0032 D3 accounting) ----------
+
+// The seam assertion: HomelabProvider reports its serving shim's
+// identity when the engine's /health does (the orchestrator records it
+// per call; an unreported shim stays the honest empty/unknown).
+var _ ToolLoopShimIdentity = (*HomelabProvider)(nil)
+
+// ShimID reports the serving shim's id — the engine's reported shim (or
+// engine) identity; "" when the engine reports neither.
+func (p *HomelabProvider) ShimID() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.shimID
+}
+
+// ShimVersion reports the serving shim's version — the explicit
+// ToolLoopShimVersionUnknown when the engine does not report one (the
+// accounting record carries it as-is; blank is never a value).
+func (p *HomelabProvider) ShimVersion() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.shimVersion != "" {
+		return p.shimVersion
+	}
+	return ToolLoopShimVersionUnknown
 }
 
 // toolLoopSend forwards one frame; a nil channel means the caller

@@ -133,13 +133,46 @@ type ToolLoopRequest struct {
 	Events chan<- ToolLoopEvent
 }
 
+// ToolLoopUsage is the provider-reported token usage for one round (the
+// OpenAI usage shape the streaming adapter captures from the engine's
+// usage frames — stream_options.include_usage). A nil field is the
+// honest "not reported": the accounting row stores NULL for it, never
+// zero (ADR 0032 D3).
+type ToolLoopUsage struct {
+	PromptTokens     *int64
+	CompletionTokens *int64
+	CachedTokens     *int64
+	TotalTokens      *int64
+}
+
+// ToolLoopShimVersionUnknown is the explicit unknown for the shim
+// version when the engine does not report one (ADR 0032 D3: the
+// accounting record carries it as-is — blank is never a value).
+const ToolLoopShimVersionUnknown = "unknown"
+
+// ToolLoopShimIdentity is the OPTIONAL identity seam (ADR 0032 D3): a
+// provider that knows its serving shim reports the shim's id and
+// version for the per-call accounting record. Providers that do not
+// implement it are recorded with the honest unknowns ("" /
+// ToolLoopShimVersionUnknown). HomelabProvider implements it (the
+// engine's /health report); the fake seam does not.
+type ToolLoopShimIdentity interface {
+	// ShimID reports the serving shim's id ("" = not reported).
+	ShimID() string
+	// ShimVersion reports the shim's version
+	// (ToolLoopShimVersionUnknown when the engine does not report one).
+	ShimVersion() string
+}
+
 // ToolLoopResult is one round's outcome: the assistant turns produced
 // (content and/or tool_calls), the finish reason (stop/tool_calls/
-// length/…) and the model that answered.
+// length/…), the model that answered and the provider-reported usage
+// (nil / nil fields = not reported).
 type ToolLoopResult struct {
 	Messages     []ToolLoopMessage
 	FinishReason string
 	Model        string
+	Usage        *ToolLoopUsage
 }
 
 // ToolLoopProvider is the harness's provider seam (ADR 0027 D3). One

@@ -49,6 +49,12 @@ type HomelabProvider struct {
 	probed         bool
 	probeFailUntil time.Time
 	lastProbeErr   error
+	// shimID/shimVersion are the serving shim's identity when the
+	// engine's /health reports it (the ADR 0032 D3 accounting); empty =
+	// not reported (ShimID stays ""; ShimVersion reports the explicit
+	// unknown). Written only by probeNow, under p.mu.
+	shimID      string
+	shimVersion string
 	// coachRungs remembers, per model, where the coach's compat ladder
 	// settled (ai/coach.go): the rung index a schema-constrained request
 	// may start from. Absent = the top rung.
@@ -121,6 +127,13 @@ func (p *HomelabProvider) probeNow(ctx context.Context) error {
 	var health struct {
 		Tools  bool `json:"tools"`
 		MaxCtx int  `json:"max_ctx"`
+		// The shim identity (the ADR 0032 D3 accounting): the engine's
+		// reported shim/engine name and version, all optional — an
+		// absent key is the honest unknown, never a guess.
+		Engine      string `json:"engine"`
+		Version     string `json:"version"`
+		Shim        string `json:"shim"`
+		ShimVersion string `json:"shim_version"`
 	}
 	if err := p.get(ctx, "/health", &health); err != nil {
 		return err
@@ -146,6 +159,17 @@ func (p *HomelabProvider) probeNow(ctx context.Context) error {
 		MaxContextTokens: health.MaxCtx,
 	}
 	p.model = model
+	// The shim identity: the reported shim when present, else the
+	// engine's own identity; the version likewise (the explicit unknown
+	// is ShimVersion()'s job, homelab_toolloop.go).
+	p.shimID = strings.TrimSpace(health.Shim)
+	if p.shimID == "" {
+		p.shimID = strings.TrimSpace(health.Engine)
+	}
+	p.shimVersion = strings.TrimSpace(health.ShimVersion)
+	if p.shimVersion == "" {
+		p.shimVersion = strings.TrimSpace(health.Version)
+	}
 	p.probed = true
 	return nil
 }

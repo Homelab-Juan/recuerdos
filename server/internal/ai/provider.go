@@ -108,6 +108,26 @@ type chatRequest struct {
 	Stream    bool          `json:"stream,omitempty"`
 }
 
+// chatUsage is the OpenAI usage shape shared by the non-streaming reply
+// and the streaming chunk's final usage frame (stream_options.
+// include_usage): the provider's token accounting for one call. The
+// pointer fields are the honest "not reported" — the accounting row
+// stores NULL for them, never zero (ADR 0032 D3). TotalTokens stays a
+// plain int: the historical wire field the ask/coach paths consume.
+type chatUsage struct {
+	PromptTokens     *int64            `json:"prompt_tokens,omitempty"`
+	CompletionTokens *int64            `json:"completion_tokens,omitempty"`
+	TotalTokens      int               `json:"total_tokens"`
+	Details          *chatUsageDetails `json:"prompt_tokens_details,omitempty"`
+}
+
+// chatUsageDetails is the usage's prompt-details subset: the tokens the
+// engine's prefix cache served (cached_tokens — the homelab engine
+// reports it on the repeated system prefix, ask.go's rule).
+type chatUsageDetails struct {
+	CachedTokens *int64 `json:"cached_tokens,omitempty"`
+}
+
 // chatResponse is the /v1/chat/completions reply (subset). reasoning_content
 // is deliberately absent: the engine's chain-of-thought is not user-facing
 // and must not leak into answers or logs.
@@ -118,7 +138,5 @@ type chatResponse struct {
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Usage struct {
-		TotalTokens int `json:"total_tokens"`
-	} `json:"usage"`
+	Usage chatUsage `json:"usage"`
 }

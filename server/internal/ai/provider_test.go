@@ -308,3 +308,167 @@ func TestAssembleMessagesTruncatesAtRuneBoundary(t *testing.T) {
 		t.Errorf("truncated message too long: %d bytes", len(user))
 	}
 }
+
+// ---------- usage accounting (ADR 0032 D3) ----------
+
+// sseUsageFrame is the streaming usage frame (stream_options.
+// include_usage): `choices: []` + the usage object — the prompt/
+// completion/cached token accounting the engine reports in the stream's
+// final frames. cached < 0 omits the details block (the engine that
+// reports no cached tokens).
+func sseUsageFrame(prompt, completion, cached int64) string {
+	usage := map[string]any{
+		"prompt_tokens":     prompt,
+		"completion_tokens": completion,
+		"total_tokens":      prompt + completion,
+	}
+	if cached >= 0 {
+		usage["prompt_tokens_details"] = map[string]any{"cached_tokens": cached}
+	}
+	b, err := json.Marshal(map[string]any{"choices": []any{}, "usage": usage})
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// TestHomelabToolLoopUsageParsing: the streaming adapter REQUESTS the
+// usage (stream_options.include_usage) and CAPTURES the engine's usage
+// frame — prompt/completion/cached tokens ride the result instead of
+// the usage-only chunk being discarded.
+func TestHomelabToolLoopUsageParsing(t *testing.T) {
+	fe := newSSEEngine(t)
+	fe.frames = []string{
+		sseContentDelta("ok"),
+		sseFinish("stop"),
+		sseUsageFrame(1234, 56, 789),
+	}
+	p := newToolLoopTestProvider(t, fe)
+
+	res, err := p.ToolLoop(context.Background(), toolLoopReqEvents(nil))
+	if err != nil {
+		t.Fatalf("tool loop: %v", err)
+	}
+	if res.Usage == nil {
+		t.Fatal("usage = nil, want the captured usage frame")
+	}
+	if res.Usage.PromptTokens == nil || *res.Usage.PromptTokens != 1234 {
+		t.Errorf("prompt_tokens = %v, want 1234", res.Usage.PromptTokens)
+	}
+	if res.Usage.CompletionTokens == nil || *res.Usage.CompletionTokens != 56 {
+		t.Errorf("completion_tokens = %v, want 56", res.Usage.CompletionTokens)
+	}
+	if res.Usage.CachedTokens == nil || *res.Usage.CachedTokens != 789 {
+		t.Errorf("cached_tokens = %v, want 789", res.Usage.CachedTokens)
+	}
+	if res.Usage.TotalTokens == nil || *res.Usage.TotalTokens != 1290 {
+		t.Errorf("total_tokens = %v, want 1290", res.Usage.TotalTokens)
+	}
+
+	// The wire request carried the usage request.
+	fe.mu.Lock()
+	body := fe.lastChat
+	fe.mu.Unlock()
+	opts, _ := body["stream_options"].(map[string]any)
+	if opts == nil || opts["include_usage"] != true {
+		t.Errorf("stream_options = %v, want include_usage true", body["stream_options"])
+	}
+}
+
+// TestHomelabToolLoopMissingUsage: an engine that reports NO usage
+// frame leaves the result's Usage nil — the honest "not reported"
+// (the accounting row's NULL, never zero). A usage frame WITHOUT the
+// details block reports no cached tokens (nil, not zero).
+func TestHomelabToolLoopMissingUsage(t *testing.T) {
+	t.Run("no usage frame", func(t *testing.T) {
+		fe := newSSEEngine(t)
+		fe.frames = []string{sseContentDelta("ok"), sseFinish("stop")}
+		p := newToolLoopTestProvider(t, fe)
+		res, err := p.ToolLoop(context.Background(), toolLoopReqEvents(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Usage != nil {
+			t.Errorf("usage = %+v, want nil (not reported)", res.Usage)
+		}
+	})
+
+	t.Run("usage frame without details", func(t *testing.T) {
+		fe := newSSEEngine(t)
+		fe.frames = []string{
+			sseContentDelta("ok"),
+			sseFinish("stop"),
+			sseUsageFrame(100, 10, -1), // no prompt_tokens_details
+		}
+		p := newToolLoopTestProvider(t, fe)
+		res, err := p.ToolLoop(context.Background(), toolLoopReqEvents(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Usage == nil {
+			t.Fatal("usage = nil, want the captured frame")
+		}
+		if res.Usage.CachedTokens != nil {
+			t.Errorf("cached_tokens = %v, want nil (no details reported — never zero)", res.Usage.CachedTokens)
+		}
+	})
+}
+
+// TestHomelabToolLoopUsageWithToolCalls: the usage capture does not
+// break the streaming tool-call assembly — the reassembled calls AND
+// the usage both ride (the M0 contract stays intact).
+func TestHomelabToolLoopUsageWithToolCalls(t *testing.T) {
+	fe := newSSEEngine(t)
+	fe.frames = []string{
+		sseRoleDelta(),
+		sseToolCallDelta(0, "call_1", "weekly_summary", `{"limit":20}`),
+		sseFinish("tool_calls"),
+		sseUsageFrame(999, 21, 500),
+	}
+	p := newToolLoopTestProvider(t, fe)
+	events := make(chan ToolLoopEvent, 16)
+
+	res, err := p.ToolLoop(context.Background(), toolLoopReqEvents(events))
+	if err != nil {
+		t.Fatalf("tool loop: %v", err)
+	}
+	if len(res.Messages) != 1 || len(res.Messages[0].ToolCalls) != 1 {
+		t.Fatalf("messages = %+v, want one assistant turn with one call", res.Messages)
+	}
+	call := res.Messages[0].ToolCalls[0]
+	if call.ID != "call_1" || call.Function.Name != "weekly_summary" ||
+		call.Function.Arguments != `{"limit":20}` {
+		t.Errorf("reassembled call = %+v (usage capture broke the assembly)", call)
+	}
+	if res.FinishReason != "tool_calls" {
+		t.Errorf("finish_reason = %q", res.FinishReason)
+	}
+	if res.Usage == nil || res.Usage.PromptTokens == nil || *res.Usage.PromptTokens != 999 {
+		t.Errorf("usage = %+v, want the captured frame", res.Usage)
+	}
+	calls := toolLoopEventsOfKind(collectToolLoopEvents(t, events), "tool_call")
+	if len(calls) != 1 || calls[0].ToolCall == nil || calls[0].ToolCall.ID != "call_1" {
+		t.Errorf("tool_call events = %+v", calls)
+	}
+}
+
+// TestHomelabShimIdentity: the shim identity seam (ADR 0032 D3) — the
+// engine's reported identity rides (the fake's health reports
+// engine "fake"), and the UNREPORTED version is the explicit unknown
+// (never blank).
+func TestHomelabShimIdentity(t *testing.T) {
+	fe := newSSEEngine(t)
+	fe.frames = []string{sseContentDelta("ok"), sseFinish("stop")}
+	p := newToolLoopTestProvider(t, fe)
+
+	if _, err := p.ToolLoop(context.Background(), toolLoopReqEvents(nil)); err != nil {
+		t.Fatal(err)
+	}
+	var seam ToolLoopShimIdentity = p
+	if got := seam.ShimID(); got != "fake" {
+		t.Errorf("ShimID = %q, want the engine's reported identity %q", got, "fake")
+	}
+	if got := seam.ShimVersion(); got != ToolLoopShimVersionUnknown {
+		t.Errorf("ShimVersion = %q, want the explicit unknown %q", got, ToolLoopShimVersionUnknown)
+	}
+}
