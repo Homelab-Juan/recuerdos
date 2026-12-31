@@ -143,6 +143,16 @@ func (s *HarnessStore) ApproveMemory(ctx context.Context, p training.Principal, 
 	if err := s.idemInsert(ctx, tx, p.UserID, harnessMemoryApproveOperation, key, fingerprint, newID, now); err != nil {
 		return AiMemoryItem{}, err
 	}
+	// ADR 0032 D5: the pending row is superseded — a dead provenance
+	// source. Propagate INSIDE this tx (the supersession marker above is
+	// already stamped, so the resolver reads it honestly): checkpoints
+	// citing the superseded revision invalidate (precisely or
+	// conservatively). The common approval shape — nothing cited the
+	// inferred row, the memory simply becomes live under the new
+	// revision — walks to a no-op.
+	if err := s.propagateSourceInvalidation(ctx, tx, p, CompactionSourceMemory, id, now); err != nil {
+		return AiMemoryItem{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return AiMemoryItem{}, err
 	}
@@ -197,6 +207,13 @@ func (s *HarnessStore) RejectMemory(ctx context.Context, p training.Principal, i
 		return AiMemoryItem{}, err
 	}
 	if err := s.idemInsert(ctx, tx, p.UserID, harnessMemoryRejectOperation, key, fingerprint, id, now); err != nil {
+		return AiMemoryItem{}, err
+	}
+	// ADR 0032 D5: rejection removes the pending/live source — the row
+	// stays as the record (text kept), but the ref no longer resolves.
+	// Propagate INSIDE this tx so checkpoints citing it cannot survive
+	// the rejection through a summary.
+	if err := s.propagateSourceInvalidation(ctx, tx, p, CompactionSourceMemory, id, now); err != nil {
 		return AiMemoryItem{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -291,6 +308,14 @@ func (s *HarnessStore) ReviseMemory(ctx context.Context, p training.Principal, i
 		return AiMemoryItem{}, err
 	}
 	if err := s.idemInsert(ctx, tx, p.UserID, harnessMemoryReviseOperation, key, fingerprint, newID, now); err != nil {
+		return AiMemoryItem{}, err
+	}
+	// ADR 0032 D5: the old revision is superseded and purged — summaries
+	// that used it must not survive through compaction. Propagate INSIDE
+	// this tx (the supersession + FTS purge above are already stamped):
+	// precise entry redaction when safe, conservative whole-checkpoint +
+	// descendant invalidation otherwise.
+	if err := s.propagateSourceInvalidation(ctx, tx, p, CompactionSourceMemory, id, now); err != nil {
 		return AiMemoryItem{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -388,6 +413,14 @@ func (s *HarnessStore) DeleteMemory(ctx context.Context, p training.Principal, i
 		return AiMemoryItem{}, err
 	}
 	if err := s.idemInsert(ctx, tx, p.UserID, harnessMemoryDeleteOperation, key, fingerprint, id, now); err != nil {
+		return AiMemoryItem{}, err
+	}
+	// ADR 0032 D5: the item is deleted — a dead provenance source for
+	// every checkpoint that cited it. Propagate INSIDE this tx (the
+	// markers above are stamped): precise entry redaction when safe,
+	// conservative whole-checkpoint + descendant invalidation otherwise.
+	// Personal Context deletion cannot be bypassed through a summary.
+	if err := s.propagateSourceInvalidation(ctx, tx, p, CompactionSourceMemory, id, now); err != nil {
 		return AiMemoryItem{}, err
 	}
 	if err := tx.Commit(); err != nil {
