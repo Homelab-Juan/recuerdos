@@ -162,6 +162,22 @@ func summaryDoc(entries ...compactionSummaryWireEntry) string {
 	return string(b)
 }
 
+func TestCompactionProvenancePromptSplitsKindFromID(t *testing.T) {
+	for _, want := range []string{
+		"split at the FIRST colon",
+		`{"kind":"tool_result","id":"RUN:1"}`,
+		"never put tool_result: inside the id",
+	} {
+		if !strings.Contains(compactionSummarizerSystem, want) {
+			t.Errorf("summarizer system prompt missing %q", want)
+		}
+	}
+	if doc := compactionDataDoc(nil, compactionInput{}); !strings.Contains(doc,
+		"tool_result:RUN:1 means kind=tool_result and id=RUN:1") {
+		t.Errorf("data doc has no canonical ref-splitting hint: %q", doc)
+	}
+}
+
 // ---------- the trigger + the summarizer call's shape ----------
 
 func TestCompactionTriggerAndContinue(t *testing.T) {

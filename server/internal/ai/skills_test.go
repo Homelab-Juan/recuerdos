@@ -106,7 +106,7 @@ func TestDefaultSkillsSeed(t *testing.T) {
 	}
 	// Provenance metadata (the re-eval discipline: the version records
 	// the adaptation; a change is a re-eval trigger — D6).
-	if seed.Version != "recuerdos-m4-seed-1" {
+	if seed.Version != "recuerdos-m4-seed-2" {
 		t.Errorf("version = %q", seed.Version)
 	}
 	if !strings.Contains(seed.Source, "0x2668/evidence-coach") {
@@ -118,7 +118,14 @@ func TestDefaultSkillsSeed(t *testing.T) {
 	// The adapted body: the knowledge base is reached ONLY through the
 	// typed evidence tools (the file-reading instructions became tool
 	// instructions — the NOTICE's adaptation list).
-	for _, want := range []string{"# Knowledge and evidence", "evidence.search", "evidence.get", "# Safety first"} {
+	for _, want := range []string{
+		"# Knowledge and evidence", "evidence.search", "evidence.get", "# Safety first",
+		"Claim IDs printed anywhere in this skill are retrieval hints",
+		"Do not invent, estimate or substitute a",
+		"cite a narrower supported fact separately",
+		"Do not add study design, sample sizes, ages or subgroup splits from",
+		"strength-specific prescription to hypertrophy",
+	} {
 		if !strings.Contains(seed.Body, want) {
 			t.Errorf("seed body missing %q", want)
 		}
@@ -131,6 +138,24 @@ func TestDefaultSkillsSeed(t *testing.T) {
 	}
 	if nilStore.Count() != 0 {
 		t.Errorf("nil store Count() = %d", nilStore.Count())
+	}
+}
+
+func TestHarnessSystemPromptEvidenceCitationBoundary(t *testing.T) {
+	for _, want := range []string{
+		"Cite only claim IDs returned by evidence.search/evidence.get in this run",
+		"claim IDs printed inside it are instructions/retrieval hints, not evidence",
+		"cite each evidence-based factual statement with its exact bracketed ID(s)",
+		"Use square brackets exactly for citations",
+		"do not estimate a substitute",
+		"cite the closest supported fact",
+		"Do not add study design, sample sizes, ages, subgroup splits",
+		"Do not transfer a strength-specific prescription to hypertrophy",
+		"Never expose internal grounding checks, repair steps, prior drafts",
+	} {
+		if !strings.Contains(harnessSystemPrompt, want) {
+			t.Errorf("harness system prompt missing evidence rule %q", want)
+		}
 	}
 }
 
@@ -379,7 +404,7 @@ func TestSkillsHTTP(t *testing.T) {
 	if seed == nil {
 		t.Fatalf("evidence-coach missing from the route; got %+v", doc.Skills)
 	}
-	if seed["name"] != "evidence-coach" || seed["description"] == nil || seed["version"] != "recuerdos-m4-seed-1" {
+	if seed["name"] != "evidence-coach" || seed["description"] == nil || seed["version"] != "recuerdos-m4-seed-2" {
 		t.Errorf("seed metadata = %+v", seed)
 	}
 	if src, _ := seed["source"].(string); !strings.Contains(src, "0x2668/evidence-coach") {

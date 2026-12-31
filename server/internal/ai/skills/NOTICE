@@ -15,7 +15,7 @@ summaries and short attributed quotations only — ADR 0029 D5). The MIT
 ONLY, not the third-party research and publisher content its claims
 quote.
 
-Adaptation (evidence-coach.md, recuerdos-m4-seed-1, 2026-12-30):
+Adaptation (evidence-coach.md, recuerdos-m4-seed-2, 2026-12-31):
 - agentskills.io format kept (frontmatter name/description/
   argument-hint); version/source/license frontmatter keys are a
   Recuerdos extension (advisory metadata, ADR 0029 D2).
@@ -39,6 +39,10 @@ Adaptation (evidence-coach.md, recuerdos-m4-seed-1, 2026-12-30):
   curated subset of the upstream research (coverage is recorded with
   the seed and labelled honestly in tool results — empty or truncated
   is a coverage fact, never a failure).
+- The M4 re-evaluation tightened the run-local citation rule: claim IDs
+  embedded in skill instructions are hints until fetched through an
+  evidence tool in that run; unsupported numeric estimates are not
+  supplied as a substitute for missing evidence.
 
 The seed claims/sources ride with the evidence KB (slice 2); this
 NOTICE covers every adaptation in this directory.

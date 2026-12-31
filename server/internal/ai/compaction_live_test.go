@@ -72,10 +72,12 @@ func requireLiveCompaction(t *testing.T) {
 // by design (bytes/runes-v1).
 const liveUsageRatioTolerance = 1.10
 
-// liveCompactionBudget is the live evals' small compaction budget:
-// deployment max 20000, margin 200, reserve 500 → allowance 19300,
-// trigger 9900, target 6930. Two measurements shaped it (run 1–2,
-// docs/harness-compaction-evals.md):
+// liveCompactionBudget is the live evals' bounded compaction budget:
+// deployment max 30000, margin 200, reserve 500 → allowance 29300,
+// trigger 9834, target 6854. The current model's new evidence/citation
+// instructions raised a measured mid-loop prompt to ~20147 tokens. The
+// larger eval-only ceiling carries that prompt while keeping both
+// waterlines near the original 9900/6930 (docs/harness-compaction-evals.md).
 //
 //   - the MID-LOOP TOOL EXPLORATION balloons the transcript by up to
 //     ~5500 estimated tokens per round (measured: +365, +1348, +2827,
@@ -86,20 +88,20 @@ const liveUsageRatioTolerance = 1.10
 //   - the trigger waterline must stay reachable by a SMALL fixture:
 //     the baseline harness prompt (~8650 estimated tokens) sits near
 //     it, so the ratios run below the production defaults (0.70/0.50)
-//     — an eval-only tuning; the deployment maximum and the ratios are
-//     this plane's eval knobs, the production posture is untouched.
+//     — an eval-only tuning; production defaults are unchanged.
 //
 // The effective capacity is still min(negotiated provider max,
-// deployment max) — the REAL negotiated ceiling (884736 on this engine)
+// deployment max) — the REAL negotiated ceiling (966656 in the current
+// Pyroclast probe)
 // rides every verdict; the deployment maximum is what enforces the
 // small budget (D3).
 func liveCompactionBudget() ContextBudgetConfig {
 	return ContextBudgetConfig{
-		ContextMaxTokens:       20000,
+		ContextMaxTokens:       30000,
 		OutputReserveTokens:    500,
 		SafetyMarginTokens:     200,
-		CompactionTriggerRatio: 0.50,
-		CompactionTargetRatio:  0.35,
+		CompactionTriggerRatio: 0.33,
+		CompactionTargetRatio:  0.23,
 		CompactionEnabled:      true,
 	}
 }

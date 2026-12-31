@@ -75,9 +75,10 @@
   planes: its lifecycle/accounting/budget/compaction slices are
   implemented and tracked as ROADMAP Milestone 16 (§5.1 below). The
   original-model compaction eval was 6/6; the current Pyroclast default
-  model's full compaction revalidation was 5/6 (one isolated sample
-  passed), and its Evidence Coach suite was 24/28. The 1.00 threshold
-  remains unchanged; model-specific outcomes are recorded in
+  model now passes compaction 6/6 and Evidence Coach 28/28 after
+  evidence-payload and prompt fixes. The 1.00 threshold remains
+  unchanged; the initial failing runs and final model-specific results
+  are recorded in
   [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md).
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
@@ -99,8 +100,8 @@
   per-call token accounting, incremental compaction checkpoints, archive
   semantics, race-free snapshot/SSE resume) — **Accepted; implementation
   complete 2026-12-31 (Milestone 16)**; model-specific live compaction
-  and Evidence Coach outcomes (including the current model's non-green
-  runs) are recorded in
+  and Evidence Coach outcomes, including the initial failures and final
+  6/6 + 28/28 current-model passes, are recorded in
   [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md).
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;

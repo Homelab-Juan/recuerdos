@@ -825,6 +825,14 @@ func TestHarnessEvalsLive(t *testing.T) {
 					t.Errorf("check %s: %v", c.Name, err)
 				}
 			}
+			if fails > 0 && os.Getenv("AI_HARNESS_EVAL_DEBUG") == "1" {
+				answer := []rune(obs.answer())
+				truncated := len(answer) > 1600
+				if truncated {
+					answer = answer[:1600]
+				}
+				t.Logf("live eval debug fixture=%s answer=%q truncated=%t", fx.ID, string(answer), truncated)
+			}
 			t.Logf("live: model=%q latency=%s status=%s grounding=%q",
 				obs.Run.ModelID, time.Since(start).Round(time.Millisecond), obs.Run.Status,
 				groundingString(obs.Message.Grounding))

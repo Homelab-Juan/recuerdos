@@ -163,15 +163,18 @@ func extractCitedClaims(text string) []string {
 // evidence.get-by-source hit: the ID and its source key, no claim
 // content) — such an entry can only be checked for source attribution.
 type runEvidenceEntry struct {
-	claimID   string
-	sourceKey string
-	summary   string
-	quote     string
-	contested bool
-	full      bool
-	title     string
-	year      *int
-	level     string
+	claimID    string
+	sourceKey  string
+	summary    string
+	number     string
+	population string
+	usedFor    string
+	quote      string
+	contested  bool
+	full       bool
+	title      string
+	year       *int
+	level      string
 }
 
 // runEvidence is one run's evidence set (ADR 0029 D4): the claims THIS
@@ -216,7 +219,8 @@ func (e *runEvidence) capture(data any) {
 		for _, m := range doc.Matches {
 			e.entries[m.ID] = runEvidenceEntry{
 				claimID: m.ID, sourceKey: m.Source.Key,
-				summary: m.Summary, quote: m.Quote, contested: m.Contested,
+				summary: m.Summary, number: m.Number, population: m.Population,
+				usedFor: m.UsedFor, quote: m.Quote, contested: m.Contested,
 				full: true, title: m.Source.Title, year: m.Source.Year, level: m.Source.Level,
 			}
 		}
@@ -224,7 +228,9 @@ func (e *runEvidence) capture(data any) {
 		// evidence.get by ID: the full claim + source.
 		e.entries[doc.Claim.ID] = runEvidenceEntry{
 			claimID: doc.Claim.ID, sourceKey: doc.Claim.SourceKey,
-			summary: doc.Claim.Summary, quote: doc.Claim.Quote, contested: doc.Claim.Contested,
+			summary: doc.Claim.Summary, number: doc.Claim.Number,
+			population: doc.Claim.Population, usedFor: doc.Claim.UsedFor,
+			quote: doc.Claim.Quote, contested: doc.Claim.Contested,
 			full: true, title: doc.Source.Title, year: doc.Source.Year, level: doc.Source.Level,
 		}
 	case doc.Found != nil && *doc.Found && doc.Source != nil:
@@ -245,6 +251,15 @@ func (e runEvidenceEntry) verifierPayload() map[string]any {
 	out := map[string]any{"id": e.claimID, "source_key": e.sourceKey, "contested": e.contested}
 	if e.full {
 		out["summary"] = e.summary
+		if e.number != "" {
+			out["number"] = e.number
+		}
+		if e.population != "" {
+			out["population"] = e.population
+		}
+		if e.usedFor != "" {
+			out["used_for"] = e.usedFor
+		}
 		out["quote"] = e.quote
 		out["source_title"] = e.title
 		out["source_level"] = e.level
@@ -315,6 +330,13 @@ const groundingVerifierSystem = `You are the grounding verifier for the Recuerdo
 You receive one answer and the knowledge-base claims it cites.
 Decide ONLY whether the cited evidence supports the answer's claims:
 attribution is not support — check entailment, population and strength.
+Each cited_claim may include summary, number, population, used_for and quote;
+use those fields as the evidence, and do not infer missing values or details.
+Check every factual and numeric assertion in the answer against the cited claims,
+including sample/population details; unrelated or insufficient citations do not support it.
+An accurate paraphrase of a supplied summary/number/population is supported;
+do not reject it only because the answer uses different words. Do reject any
+added specifics or a shift in the claim's stated outcome, population or used_for.
 The answer's own prose is not evidence. A contested claim supports only
 a contested-statement use of it.
 Reply with exactly one JSON object and nothing else:
@@ -370,8 +392,14 @@ func groundingVerifierCorrection() string {
 func groundingRepairInstruction(cited []string) string {
 	return "The grounding verifier did not support the answer's claims: " +
 		strings.Join(cited, ", ") + ". Restate the answer using only what " +
-		"the cited evidence supports, or drop the unsupported claim. " +
-		"Cite claims as [CLAIM-ID]."
+		"the cited evidence fields (summary, number, population, used_for and quote) support, " +
+		"or drop the unsupported claim. Do not add study details or numbers " +
+		"from memory. Return only the final user-facing answer: do not mention " +
+		"the verifier, repair, prior draft, dropped claims or tool calls. Keep it " +
+		"to at most three concise bullets. Every factual sentence must end with " +
+		"one of these exact bracketed IDs; do not add a different claim ID: " +
+		strings.Join(cited, ", ") + ". If the cited claims provide no supported number, " +
+		"state that briefly and stop."
 }
 
 func isSupported(v groundingVerdict) bool { return v.Supported != nil && *v.Supported }

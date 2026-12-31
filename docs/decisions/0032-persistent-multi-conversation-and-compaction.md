@@ -1,6 +1,6 @@
 # ADR 0032 — Persistent multi-conversation harness and automatic conversation compaction
 
-- **Status:** Accepted; implementation complete (2026-12-31). The original-model live compaction eval passed 6/6; the current Pyroclast default model's full compaction run was 5/6 (tool-atomicity passed an isolated re-sample), and its Evidence Coach run was 24/28. The approved 1.00 threshold is unchanged; model-specific results are in [docs/harness-compaction-evals.md](../../docs/harness-compaction-evals.md) and [docs/harness-m4-evals.md](../harness-m4-evals.md).
+- **Status:** Accepted; implementation complete (2026-12-31). The current Pyroclast default model passes the full compaction suite 6/6 and Evidence Coach 28/28 after targeted prompt/verifier fixes. The approved 1.00 threshold and fixtures are unchanged; initial failures and final model-specific results are in [docs/harness-compaction-evals.md](../../docs/harness-compaction-evals.md) and [docs/harness-m4-evals.md](../harness-m4-evals.md).
 - **Extends:** ADR 0027 (Personal AI Harness runtime), ADR 0028
   (Personal Context and deletion semantics), ADR 0029 (Evidence Coach safety,
   grounding and evaluations)

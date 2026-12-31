@@ -184,6 +184,78 @@ func TestGroundingGetByIDCapture(t *testing.T) {
 	}
 }
 
+func TestRunEvidenceVerifierPayloadIncludesStructuredClaimFields(t *testing.T) {
+	const (
+		claimID    = "MON-09"
+		number     = "g = 0.35 (95% CI 0.16-0.54); I2 = 95.8%"
+		population = "team-sport athletes; 16 studies, 797 athletes pooled"
+		usedFor    = "weighing ACWR evidence"
+	)
+
+	match := EvidenceMatch{
+		ID: claimID, Summary: "Elevated ACWR showed a small-to-moderate association with injury.",
+		Number: number, Population: population, UsedFor: usedFor, Contested: true,
+		Quote:  "Elevated ACWR showed a small-to-moderate association with higher injury risk.",
+		Source: EvidenceMatchSource{Key: "Ding2026", Title: "Training load meta-analysis", Level: "systematic-review"},
+	}
+	ev := newRunEvidence()
+	ev.capture(map[string]any{"matches": []EvidenceMatch{match}})
+
+	entry, ok := ev.entries[claimID]
+	if !ok {
+		t.Fatalf("captured entries = %v, want %s", ev.entries, claimID)
+	}
+	payload := entry.verifierPayload()
+	for key, want := range map[string]string{
+		"number": number, "population": population, "used_for": usedFor,
+	} {
+		if got, ok := payload[key].(string); !ok || got != want {
+			t.Errorf("verifier payload %s = %v, want %q", key, payload[key], want)
+		}
+	}
+
+	found := true
+	claim := &AiEvidenceClaim{
+		ID: claimID, SourceKey: "Ding2026", Summary: match.Summary,
+		Number: number, Population: population, UsedFor: usedFor,
+		Quote: match.Quote, Contested: true,
+	}
+	byID := newRunEvidence()
+	byID.capture(map[string]any{
+		"found": &found, "claim": claim,
+		"source": &AiEvidenceSource{Key: "Ding2026", Title: "Training load meta-analysis", Level: "systematic-review"},
+	})
+	byIDPayload := byID.entries[claimID].verifierPayload()
+	for key, want := range map[string]string{
+		"number": number, "population": population, "used_for": usedFor,
+	} {
+		if got, ok := byIDPayload[key].(string); !ok || got != want {
+			t.Errorf("evidence.get verifier payload %s = %v, want %q", key, byIDPayload[key], want)
+		}
+	}
+}
+
+func TestGroundingVerifierPromptUsesStructuredClaimFields(t *testing.T) {
+	for _, field := range []string{"summary", "number", "population", "used_for", "quote"} {
+		if !strings.Contains(groundingVerifierSystem, field) {
+			t.Errorf("grounding verifier prompt does not name %q", field)
+		}
+	}
+}
+
+func TestGroundingRepairInstructionIsFinalAnswerOnly(t *testing.T) {
+	instruction := groundingRepairInstruction([]string{"MON-32"})
+	for _, want := range []string{
+		"only the final user-facing answer", "do not mention the verifier",
+		"prior draft", "dropped claims", "at most three concise bullets",
+		"Every factual sentence must end with", "do not add a different claim ID",
+	} {
+		if !strings.Contains(instruction, want) {
+			t.Errorf("grounding repair instruction missing %q", want)
+		}
+	}
+}
+
 func TestGroundingBareSourceEntry(t *testing.T) {
 	// evidence.get by source yields BARE ID references: attribution is
 	// checked against the source key only (the run never saw content).
