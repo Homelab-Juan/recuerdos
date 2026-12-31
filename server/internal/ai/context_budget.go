@@ -32,10 +32,10 @@ import (
 // overridable — ContextBudgetConfigFromEnv).
 const (
 	// defaultContextMaxTokens is the DEPLOYMENT context maximum: the
-	// single-instance server's enforced ceiling, deliberately below the
-	// engine's negotiated 884_736 (the M0 probe) — KV cache and slot
-	// residency are the operator's budget, not the engine's claim.
-	defaultContextMaxTokens = 131_072
+	// single-instance server's enforced ceiling. It remains an operator
+	// budget rather than blindly inheriting the provider's advertised
+	// maximum: KV cache and slot residency still bound what is practical.
+	defaultContextMaxTokens = 300_000
 	// defaultContextOutputReserve is the output reservation default:
 	// the ask path's bounded output bound (answerMaxTokens) — one
 	// round's answer, reserved up front (D3: an explicit reservation,

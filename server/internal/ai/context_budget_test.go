@@ -76,6 +76,9 @@ func TestConservativeEstimatorCounts(t *testing.T) {
 // and they validate.
 func TestContextBudgetConfigDefaults(t *testing.T) {
 	cfg := DefaultContextBudgetConfig()
+	if cfg.ContextMaxTokens != 300_000 {
+		t.Errorf("context max = %d, want the project default 300000", cfg.ContextMaxTokens)
+	}
 	if cfg.CompactionTriggerRatio != 0.70 || cfg.CompactionTargetRatio != 0.50 {
 		t.Errorf("ratios = %v/%v, want 0.70/0.50", cfg.CompactionTriggerRatio, cfg.CompactionTargetRatio)
 	}
@@ -87,6 +90,23 @@ func TestContextBudgetConfigDefaults(t *testing.T) {
 	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("defaults must validate: %v", err)
+	}
+}
+
+func TestPromptBudgetDefaultCapacityAndWaterlines(t *testing.T) {
+	c, err := NewPromptBudgetCalculator(DefaultContextBudgetConfig(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.Budget(1_000_000, PromptBudgetInput{System: "system"})
+	if got.EffectiveCapacityTokens != 300_000 {
+		t.Errorf("effective capacity = %d, want deployment default 300000", got.EffectiveCapacityTokens)
+	}
+	if got.PromptAllowanceTokens != 298_688 {
+		t.Errorf("prompt allowance = %d, want 298688 (capacity - reserve - margin)", got.PromptAllowanceTokens)
+	}
+	if got.TriggerWaterlineTokens != 209_641 || got.TargetWaterlineTokens != 149_744 {
+		t.Errorf("waterlines = %d/%d, want 209641/149744", got.TriggerWaterlineTokens, got.TargetWaterlineTokens)
 	}
 }
 
@@ -235,7 +255,7 @@ func TestPromptBudgetIncludesEveryComponent(t *testing.T) {
 			{Role: ToolLoopRoleTool, ToolCallID: "call_1", Name: "weekly_summary", Content: `{"data":[]}`},
 		},
 	}
-	res := c.Budget(884_736, in)
+	res := c.Budget(1_000_000, in)
 
 	b := res.Breakdown
 	if b.System <= 0 || b.Safety <= 0 || b.Skills <= 0 || b.PersonalContext <= 0 {
@@ -274,7 +294,7 @@ func TestPromptBudgetIncludesEveryComponent(t *testing.T) {
 		Description: "Summarize weekly training frequency.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"limit":{"type":"integer"},"owner":{"type":"string"},"zone":{"type":"string"}},"required":["limit"]}`),
 	}}
-	richer := c.Budget(884_736, rich)
+	richer := c.Budget(1_000_000, rich)
 	if richer.Breakdown.Tools <= b.Tools {
 		t.Errorf("richer schema = %d tokens, want > %d", richer.Breakdown.Tools, b.Tools)
 	}
@@ -327,7 +347,7 @@ func TestPromptBudgetDeploymentCapOverridesProvider(t *testing.T) {
 	c := testBudgetCalculator(t)
 	depMax := c.Config().ContextMaxTokens
 
-	res := c.Budget(884_736, PromptBudgetInput{System: "s"})
+	res := c.Budget(1_000_000, PromptBudgetInput{System: "s"})
 	if res.EffectiveCapacityTokens != depMax {
 		t.Errorf("effective = %d, want the deployment maximum %d (the provider's larger claim does not win)",
 			res.EffectiveCapacityTokens, depMax)
@@ -343,7 +363,7 @@ func TestPromptBudgetDeploymentCapOverridesProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res = smallC.Budget(884_736, PromptBudgetInput{System: "s"})
+	res = smallC.Budget(1_000_000, PromptBudgetInput{System: "s"})
 	if res.EffectiveCapacityTokens != 50_000 {
 		t.Errorf("effective = %d, want the smaller deployment maximum 50000", res.EffectiveCapacityTokens)
 	}

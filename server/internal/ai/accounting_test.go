@@ -50,7 +50,7 @@ func testProviderCall(runID, convID string) AiProviderCall {
 		Model:                 "fake-model",
 		ShimID:                "fake",
 		ShimVersion:           ToolLoopShimVersionUnknown,
-		ContextCapacityTokens: 131_072,
+		ContextCapacityTokens: defaultContextMaxTokens,
 		EstimatorVersion:      ContextEstimatorVersion,
 		EstimatedPromptTokens: 1234,
 		Breakdown: PromptBreakdown{
@@ -96,7 +96,7 @@ func TestProviderCallInsertFinishRoundTrip(t *testing.T) {
 		got.ShimID != "fake" || got.ShimVersion != ToolLoopShimVersionUnknown {
 		t.Errorf("identity = %+v", got)
 	}
-	if got.ContextCapacityTokens != 131_072 || got.EstimatorVersion != ContextEstimatorVersion ||
+	if got.ContextCapacityTokens != defaultContextMaxTokens || got.EstimatorVersion != ContextEstimatorVersion ||
 		got.EstimatedPromptTokens != 1234 {
 		t.Errorf("estimate = %+v", got)
 	}

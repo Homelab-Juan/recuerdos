@@ -821,7 +821,10 @@ origin/confidence).
     run/model).
   - Effective capacity is `min(negotiated provider max, deployment
     maximum)` — the deployment maximum is ENFORCED:
-    `AI_HARNESS_CONTEXT_MAX_TOKENS` (default 131072). The output
+    `AI_HARNESS_CONTEXT_MAX_TOKENS` (default 300000; with the default
+    70%/50% waterlines, compaction triggers near 209641 estimated prompt
+    tokens and targets near 149744). The hard prompt allowance is 298688
+    after the default output reservation and safety margin. The output
     reservation `AI_HARNESS_OUTPUT_RESERVE_TOKENS` (default 800) and the
     safety margin `AI_HARNESS_SAFETY_MARGIN_TOKENS` (default 512) are
     configurable (validation: they must leave room inside the maximum).
