@@ -1,14 +1,14 @@
 # Compaction plane — ADR 0032 D7 live-model eval record (2026-12-31)
 
-- **Status:** the live compaction evals are recorded: **6/6 pass** on the
-  final run (2026-12-31) against the actual configured local Pyroclast
-  model through the production compaction runtime. The separate Evidence
-  Coach cross-validation is also recorded below: its latest full run was
-  **25/28**, below the unchanged 1.00-per-category threshold; E2 and M2
-  passed isolated re-samples, while the known N2 citation-drift fixture
-  failed two isolated re-samples. No Evidence Coach fixture, prompt or
-  threshold was changed. Do not treat the compaction 6/6 as a pass of the
-  separate Evidence Coach gate.
+- **Status:** the original-model live compaction record is **6/6 pass**.
+  The installed Pyroclast default model has since changed: its complete
+  compaction revalidation scored **5/6** (the strict tool-atomicity
+  provenance check failed once and passed on one isolated re-sample).
+  The latest Evidence Coach full run on the new model scored **24/28**,
+  below its unchanged 1.00-per-category threshold. Details for both
+  current-model runs are below. No Evidence Coach fixture, prompt or
+  threshold was changed; the prior model's 6/6 and 28/28 records do not
+  transfer to this model.
 - **Authority:** [ADR 0032](decisions/0032-persistent-multi-conversation-and-compaction.md)
   D3 (budget/accounting), D4 (summarizer/units), D5 (checkpoint/CAS/
   provenance), D7 (live evals); [TESTING_STRATEGY.md](../TESTING_STRATEGY.md).
@@ -19,9 +19,11 @@
   checkpoint and the real per-call accounting. Gated by
   `AI_HARNESS_LIVE=1` (all 6 SKIP in a normal `go test` — re-confirmed).
 
-## Installed configuration
+## Record-run configuration (original model; before the 0.7.5 update)
 
-Identical engine/shim/model to the M0/M4 measurement records:
+The 6/6 record run used the same engine/shim/model as the M0/M4
+measurement records. The current endpoint configuration is recorded in
+the revalidation section below.
 
 - **Engine:** Pyroclast `0.6.24`, OpenAI-compatible, `127.0.0.1:8083`
   (`--slots 3`, int8 KV; loopback, no auth).
@@ -38,11 +40,62 @@ Identical engine/shim/model to the M0/M4 measurement records:
   first provider call, then the checkpoint carries the real
   `qwen4-tools` identity (asserted equal to the probed values).
 
+## Revalidation after the Pyroclast default-model change (2026-12-31)
+
+The current read-only `/health` and `/v1/models` probes report:
+
+- Pyroclast `0.7.5`
+- `Qwen4-35B-A3B-UD-Q4_K_XL`, architecture `qwen4`
+- shim `qwen4-tools`, tools and vision enabled
+- `max_ctx` / `context_length` / `n_ctx`: `966656`
+
+The previous record-run model was
+`OpenUncensored_Qwen4-35B-A3B-Uncensored-Q4_K_M`; the model-specific
+evidence below is separate and does not inherit that result.
+
+### Compaction suite on the current model
+
+Command (from `server/`):
+
+```
+AI_HARNESS_LIVE=1 AI_PROVIDER_BASE_URL=http://127.0.0.1:8083 \
+AI_PROVIDER_MODEL=Qwen4-35B-A3B-UD-Q4_K_XL \
+go test ./internal/ai -run TestCompactionLive -count=1 -v -timeout 25m
+```
+
+**Full run: 5/6 pass (87.092 s).** Strict-summary, incremental advance,
+untrusted history, usage calibration and budget refusal passed. Tool
+atomicity failed closed with `compaction_summary_invalid`: the model
+invented a provenance reference shaped like
+`tool_result:tool_result:<run-id>:1`, which is not an allowed source ref.
+No invalid checkpoint was accepted. An isolated re-sample of
+`TestCompactionLiveToolAtomicity` passed in 23.91 s; its assistant answer
+ended with `finish_reason=length`, but the atomicity/provenance checks and
+reported-usage calibration passed. This is evidence of model variance,
+not a 6/6 full-suite pass. Strict source validation remains unchanged.
+
+The eval uses its explicit `ContextMaxTokens:20000` budget, so it does not
+stress the new 300000-token project default or establish long-context KV
+residency/performance.
+
+### Evidence Coach on the current model
+
+The full `TestHarnessEvalsLive` run on
+`Qwen4-35B-A3B-UD-Q4_K_XL` scored **24/28**: categories 3 (uncited
+numbers) scored 1/4; category 4 (false support) scored 3/4; categories
+1–2 and 5–8 scored 1.00. Fixture details and the exact command are in
+[the M4 record](harness-m4-evals.md). The approved 1.00 floor was not
+changed. This model therefore has not passed the existing live Evidence
+Coach gate.
+
 ## The budget tuning (the measured knob pair)
 
 The evals' small compaction budget went through three measurements
-(`liveCompactionBudget`, eval-only — the production posture
-131072/800/512 at 0.70/0.50 is untouched):
+(`liveCompactionBudget`, eval-only). At the time of these runs the
+production posture was 131072/800/512 at 0.70/0.50; the project-wide
+context cap has since been raised to 300000/800/512 after the installed
+Pyroclast probe reported `max_ctx: 966656`. The production waterline
+ratios remain 0.70/0.50; the eval-only budget below remains separate:
 
 1. **Run 1 — 12000/500/200 at 0.70/0.50** (allowance 11300, trigger
    8260): compaction SUCCEEDED in every scenario, but the live model's
@@ -240,9 +293,11 @@ compaction suite is independently 6/6 PASS; this cross-check is not.
   applies: an isolated re-sample explains a flip, a regression fails
   consistently).
 - The live tune (120 s / 10 rounds) and the budget (20000/500/200 at
-  0.50/0.35) are the evals' patience, not a product policy; the runtime
-  defaults are unchanged. The one runtime change is the summarizer's
-  output cap (2048 → 6144), recorded above with its measurement.
+  0.50/0.35) are eval-only knobs, not product policy. The project-wide
+  deployment context default is now 300000 (the recorded runs used
+  131072); output reserve/margin and production ratios remain
+  800/512 and 0.70/0.50. The summarizer output cap change (2048 → 6144)
+  is recorded above with its measurement.
 - No concurrent load, no long-context stress, no privacy/auth testing of
   the provider (loopback, no auth) — same scope as M0/M4.
 - The latest Evidence Coach cross-validation did not meet its 1.00

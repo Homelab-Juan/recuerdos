@@ -73,11 +73,12 @@
   (persistent multi-conversation harness + automatic conversation
   compaction) extends ADRs 0027–0029 WITHOUT changing the earlier
   planes: its lifecycle/accounting/budget/compaction slices are
-  implemented and tracked as ROADMAP Milestone 16 (§5.1 below); the
-  live Pyroclast compaction evaluation is recorded — 6/6 pass. The
-  separate Evidence Coach cross-validation's latest full run was 25/28;
-  the 1.00 threshold and the existing N2 variance decision are unchanged
-  ([record](docs/harness-compaction-evals.md)).
+  implemented and tracked as ROADMAP Milestone 16 (§5.1 below). The
+  original-model compaction eval was 6/6; the current Pyroclast default
+  model's full compaction revalidation was 5/6 (one isolated sample
+  passed), and its Evidence Coach suite was 24/28. The 1.00 threshold
+  remains unchanged; model-specific outcomes are recorded in
+  [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md).
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
@@ -97,8 +98,9 @@
   (persistent multi-conversation transcript, complete prompt budgeting,
   per-call token accounting, incremental compaction checkpoints, archive
   semantics, race-free snapshot/SSE resume) — **Accepted; implementation
-  complete 2026-12-31 (Milestone 16)**; compaction live eval 6/6 pass and
-  Evidence Coach cross-validation outcome recorded in
+  complete 2026-12-31 (Milestone 16)**; model-specific live compaction
+  and Evidence Coach outcomes (including the current model's non-green
+  runs) are recorded in
   [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md).
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;

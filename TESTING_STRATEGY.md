@@ -43,12 +43,12 @@
   `Pyroclast 0.6.24` / `qwen4-tools` /
   `OpenUncensored_Qwen4-35B-A3B-Uncensored-Q4_K_M`
   ([record](docs/harness-compaction-evals.md)). The separate Evidence
-  Coach cross-validation's latest full run was 25/28 (categories 1–3
-  below 1.00); E2/M2 passed isolated re-samples and N2 failed two
-  isolated re-samples with its previously recorded citation-drift
-  signature. The approved 1.00 threshold and the existing owner decision
-  on N2 remain unchanged; the historical M4 28/28 run is not this run's
-  result (see both live records).
+  Coach cross-validation on the previous model was 25/28; the current
+  Pyroclast default model's full M4 run was 24/28 (categories 3 and 4
+  below 1.00). The approved 1.00 threshold remains unchanged; model-
+  specific results and commands are in both live records. Neither the
+  historical M4 28/28 run nor the previous-model compaction 6/6 transfers
+  to the current model.
 - **M8 hardening coverage (implemented):** `finance/transfer_projection_test.go`
   (four transfer combinations at service + raw-HTTP level, viewer-aware
   type filtering, malformed-transfer fail-closed), `finance/db_integrity_test.go`
@@ -122,8 +122,8 @@
 | Device tests | Real iOS Safari/Home Screen PWA (OPFS, SW, outbox, eviction) | **Milestone 3 gate** — manual checklist, recorded evidence |
 | Build tests | CGO-free linux/amd64 + linux/arm64 builds (CI); arm64 *runtime* on target-class hardware when available | Every release candidate |
 | Backup/restore tests | Litestream file-replica demonstrator → in-cluster drill (verify, integrity, smoke) | Ops milestone + every migration-bearing release |
-| Harness tests (Accepted; M0 complete, M1a–M7 complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites + the chat markdown renderer suite (implemented); M1c proposal suites (implemented); M2 similarity suites (implemented); M3 memory/deletion/active-run suites + the M3b review-UI helpers/e2e (implemented); M4 skills/evidence/safety/grounding suites + the eval-harness fast gate `TestHarnessEvalsMock` (implemented; historical live run 28/28, every category 1.00; latest cross-validation 25/28 with existing N2 variance recorded); M5 search suites (implemented: FTS5 backfill + FTS5-only negatives, `conversation.search` two-principal differential + exclusions/revival + sync-at-write-paths + in-run tool); M6 MCP suites (implemented: SDK-stub protocol level — namespace/untrusted rendering/pagination via PageSize/version rejection/transport negatives/credential header; plane logic — TTL cache/config-change redial/disconnect-relist; owner-only admin CRUD + write-only credential + two-principal scope belt + payload-free audit + as-server negative; run level — integration/degradation/rebuild-per-run); M7 review suites (implemented: review plane/store — owner-scoped, hidden ≡ missing, failed-record honesty, queue-kind expiry → honest failure records; strict-schema parse bounds; the automatic commit trigger + the explicit answer-review route — 202/200 replay, negatives; payload-free `ai.review.*` audit; two-principal hidden ≡ missing at every attach site; the web reviewView helpers + the chat e2e review-line assertion); MCP protocol; two-principal conversation/memory/SSE; ADR 0032 lifecycle/accounting/budget/compaction suites (implemented — `TestHarness*Archive*/Rename*/Snapshot*/Orphan*/Disconnect*`, `TestProviderCall*`, `TestPromptBudget*`, `TestCompaction*`, `TestRedact*`/`Test*Memory*Invalidation*` — §2.3; live Pyroclast compaction eval 6/6, [record](docs/harness-compaction-evals.md)) | Harness milestones M0–M7 (complete — Milestone 15 exits at M7) + ADR 0032 gates (§2.3 — Milestone 16) |
-| Local-model eval harness (Accepted; M4 implemented 2026-12-30, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates — 8 categories / 28 fixtures; mock fast gate in every `go test` + live runs vs the configured model; historical run 2: 28/28, every category 1.00; thresholds approved — 1.00 floor in every category, coach enabled (owner 2026-12-30) ([record](docs/harness-m4-evals.md)); latest full cross-validation was 25/28, with E2/M2 isolated PASS and N2 isolated FAIL ×2; no threshold or fixture changes ([record](docs/harness-compaction-evals.md)); ADR 0032 compaction/accounting eval **6/6 pass** (§2.3) | Evidence Coach enablement (M4); ADR 0032 compaction live evaluation (Milestone 16) |
+| Harness tests (Accepted; M0 complete, M1a–M7 complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites + the chat markdown renderer suite (implemented); M1c proposal suites (implemented); M2 similarity suites (implemented); M3 memory/deletion/active-run suites + the M3b review-UI helpers/e2e (implemented); M4 skills/evidence/safety/grounding suites + the eval-harness fast gate `TestHarnessEvalsMock` (implemented; historical old-model live run 28/28, every category 1.00; current model run 24/28, [record](docs/harness-m4-evals.md)); M5 search suites (implemented: FTS5 backfill + FTS5-only negatives, `conversation.search` two-principal differential + exclusions/revival + sync-at-write-paths + in-run tool); M6 MCP suites (implemented: SDK-stub protocol level — namespace/untrusted rendering/pagination via PageSize/version rejection/transport negatives/credential header; plane logic — TTL cache/config-change redial/disconnect-relist; owner-only admin CRUD + write-only credential + two-principal scope belt + payload-free audit + as-server negative; run level — integration/degradation/rebuild-per-run); M7 review suites (implemented: review plane/store — owner-scoped, hidden ≡ missing, failed-record honesty, queue-kind expiry → honest failure records; strict-schema parse bounds; the automatic commit trigger + the explicit answer-review route — 202/200 replay, negatives; payload-free `ai.review.*` audit; two-principal hidden ≡ missing at every attach site; the web reviewView helpers + the chat e2e review-line assertion); MCP protocol; two-principal conversation/memory/SSE; ADR 0032 lifecycle/accounting/budget/compaction suites (implemented — `TestHarness*Archive*/Rename*/Snapshot*/Orphan*/Disconnect*`, `TestProviderCall*`, `TestPromptBudget*`, `TestCompaction*`, `TestRedact*`/`Test*Memory*Invalidation*` — §2.3; original-model live compaction eval 6/6, current-model full run 5/6 with isolated tool-atomicity PASS, [record](docs/harness-compaction-evals.md)) | Harness milestones M0–M7 (complete — Milestone 15 exits at M7) + ADR 0032 gates (§2.3 — Milestone 16) |
+| Local-model eval harness (Accepted; M4 implemented 2026-12-30, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates — 8 categories / 28 fixtures; mock fast gate in every `go test` + live runs vs the configured model; historical old-model run 2: 28/28, every category 1.00; thresholds approved — 1.00 floor in every category, coach enabled (owner 2026-12-30) ([record](docs/harness-m4-evals.md)); current default model full run 24/28 (categories 3 and 4 below 1.00); no threshold or fixture changes. ADR 0032 original-model compaction/accounting eval 6/6; current model 5/6 full run, isolated sample pass — [record](docs/harness-compaction-evals.md) (§2.3) | Evidence Coach enablement (M4); ADR 0032 compaction live evaluation (Milestone 16) |
 
 ## 2. Mandatory acceptance tests (by invariant)
 
@@ -740,18 +740,18 @@ assertions (SECURITY §8/§10.8–11), as §2.1–§2.2.
   fast regression gates, while live model runs validate actual
   summarization, accounting calibration and compaction behaviour. Results
   record model, quantization and shim identity and strip personal data.
-  **Compaction-specific status: recorded — 6/6 pass** in
+  **Original-model compaction eval: 6/6 pass** in
   [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md)
   against `Pyroclast 0.6.24` / `qwen4-tools` /
   `OpenUncensored_Qwen4-35B-A3B-Uncensored-Q4_K_M`
-  (`TestCompactionLive*`). The separate Evidence Coach live
-  cross-validation was 25/28 on its latest full run; categories 1–3
-  fell below the unchanged 1.00 floor. E2/M2 passed isolated re-samples;
-  N2 failed two isolated re-samples with its already documented
-  outside-run-set citation drift. The 2026-12-30 historical 28/28 run
-  and owner-approved variance decision remain recorded in
-  [docs/harness-m4-evals.md](docs/harness-m4-evals.md); the latest
-  outcomes are in [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md).
+  (`TestCompactionLive*`). Against the current default
+  `Qwen4-35B-A3B-UD-Q4_K_XL`, the full compaction run was 5/6; the
+  strict tool-atomicity provenance case passed an isolated re-sample. The
+  current model's Evidence Coach run was 24/28 (categories 3 and 4 below
+  the unchanged 1.00 floor). Neither prior-model result transfers to the
+  current model; exact records are in
+  [docs/harness-compaction-evals.md](docs/harness-compaction-evals.md)
+  and [docs/harness-m4-evals.md](docs/harness-m4-evals.md).
 - **Gates (commands, high level).** Go: `go test ./internal/ai/` (the
   suites above; the live eval rides `AI_HARNESS_LIVE=1` +
   `TestHarnessEvalsLive`). Web: the `web/src/chat/*.test.*` vitest
