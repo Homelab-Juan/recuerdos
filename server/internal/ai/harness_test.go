@@ -651,7 +651,7 @@ func TestHarnessTwoPrincipalIsolation(t *testing.T) {
 	if _, err := rt.GetRun(ctx, w.bob, aliceRun.ID); !errors.Is(err, ErrRunNotFound) {
 		t.Errorf("bob run err = %v", err)
 	}
-	convs, err := rt.ListConversations(ctx, w.bob, 10)
+	convs, err := rt.ListConversations(ctx, w.bob, 10, "")
 	if err != nil || len(convs) != 0 {
 		t.Errorf("bob conversations = %+v (%v)", convs, err)
 	}
@@ -687,7 +687,7 @@ func TestHarnessTwoPrincipalIsolation(t *testing.T) {
 	if len(bobRuns) != 1 || bobRuns[0].ID != bobRun.ID {
 		t.Fatalf("bob runs = %+v", bobRuns)
 	}
-	aliceConvs, _ := rt.ListConversations(ctx, w.alice, 10)
+	aliceConvs, _ := rt.ListConversations(ctx, w.alice, 10, "")
 	if len(aliceConvs) != 1 || aliceConvs[0].ID != aliceConv.ID {
 		t.Fatalf("alice conversations = %+v (bob's must not leak)", aliceConvs)
 	}
@@ -1435,7 +1435,7 @@ func TestHarnessStoreConversationLifecycle(t *testing.T) {
 		t.Errorf("empty title = %q, want absent", c2.Title)
 	}
 
-	convs, err := w.store.ListConversations(ctx, w.alice, 10)
+	convs, err := w.store.ListConversations(ctx, w.alice, 10, "")
 	if err != nil || len(convs) != 2 {
 		t.Fatalf("list = %+v (%v)", convs, err)
 	}
@@ -1449,7 +1449,7 @@ func TestHarnessStoreConversationLifecycle(t *testing.T) {
 	if _, err := w.store.GetConversation(ctx, w.alice, c1.ID); !errors.Is(err, ErrConversationNotFound) {
 		t.Fatalf("deleted conversation err = %v, want hidden≡missing", err)
 	}
-	convs, _ = w.store.ListConversations(ctx, w.alice, 10)
+	convs, _ = w.store.ListConversations(ctx, w.alice, 10, "")
 	if len(convs) != 1 || convs[0].ID != c2.ID {
 		t.Fatalf("list after delete = %+v", convs)
 	}

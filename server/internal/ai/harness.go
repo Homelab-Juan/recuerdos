@@ -33,6 +33,10 @@ var (
 	ErrSnapshotNotFound     = errors.New("ai: context snapshot not found")
 	ErrProposalNotFound     = errors.New("ai: proposal not found")
 	ErrConversationBusy     = errors.New("ai: conversation already has an active run")
+	// ErrConversationArchived is the archived conversation's door: an
+	// ACCEPTED run survives the archive (ADR 0032 D1), but a NEW run
+	// start is refused until an explicit restore.
+	ErrConversationArchived = errors.New("ai: conversation is archived")
 	ErrProposalStale        = errors.New("ai: proposal is stale — its run retracted")
 	ErrProposalResolved     = errors.New("ai: proposal is already resolved")
 	// ErrRunNotReviewable is the explicit review trigger's door: only
@@ -176,12 +180,46 @@ type ResolveProposalResult struct {
 // the storage-level honesty bound for every role.
 const messageContentLimit = 16000
 
+// Conversation list status filters (ADR 0032 D1). The list surface
+// defaults to active; archived conversations stay readable on every
+// other path (detail, messages, proposals, snapshot, SSE).
+const (
+	ConversationStatusActive   = "active"
+	ConversationStatusArchived = "archived"
+	ConversationStatusAll      = "all"
+)
+
+// autoTitleRunes bounds the deterministic first-message title excerpt
+// (ADR 0032 D1 — server-side, no model).
+const autoTitleRunes = 80
+
 // AiConversation is one owner's private conversation (ADR 0027 M1a).
 type AiConversation struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// ArchivedAt is the reversible archive marker (ADR 0032 D1): nil =
+	// active. Archiving never cancels an accepted run; a new run start
+	// on an archived conversation is refused until an explicit restore.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+}
+
+// AiConversationSnapshot is ONE consistent read of a conversation's
+// reload/bootstrap state (ADR 0032 D6): the conversation, its live
+// transcript, its proposals, the run to resume (the latest ACTIVE run,
+// else the latest run — nullable) and the resume cursor (that run's
+// latest durable SSE event id, empty when it has none). The client
+// never needs a second request to determine the resume point: the
+// snapshot's last_event_id feeds the SSE ?after= replay directly.
+// Every field comes from a single SQLite read transaction.
+type AiConversationSnapshot struct {
+	Conversation        AiConversation `json:"conversation"`
+	Messages            []AiMessage    `json:"messages"`
+	Proposals           []AiProposal   `json:"proposals"`
+	Run                 *AiRun         `json:"run"`
+	LastEventID         string         `json:"last_event_id"`
+	TranscriptHighWater int            `json:"transcript_high_water"`
 }
 
 // AiMessage is one transcript line. SourceRefs carries the tool+label
@@ -409,12 +447,12 @@ func (s *HarnessStore) GetConversation(ctx context.Context, p training.Principal
 
 func (s *HarnessStore) getConversation(ctx context.Context, ex executor, p training.Principal, id string) (AiConversation, error) {
 	var conv AiConversation
-	var title sql.NullString
+	var title, archived sql.NullString
 	var created, updated string
 	err := ex.QueryRowContext(ctx, `
-		SELECT id, title, created_at, updated_at FROM ai_conversations
+		SELECT id, title, archived_at, created_at, updated_at FROM ai_conversations
 		WHERE id=? AND household_id=? AND owner_user_id=? AND deleted_at IS NULL`,
-		id, p.HouseholdID, p.UserID).Scan(&conv.ID, &title, &created, &updated)
+		id, p.HouseholdID, p.UserID).Scan(&conv.ID, &title, &archived, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AiConversation{}, ErrConversationNotFound
 	}
@@ -422,22 +460,37 @@ func (s *HarnessStore) getConversation(ctx context.Context, ex executor, p train
 		return AiConversation{}, err
 	}
 	conv.Title = title.String
+	if archived.Valid && strings.TrimSpace(archived.String) != "" {
+		t := parseTime(archived.String)
+		conv.ArchivedAt = &t
+	}
 	conv.CreatedAt = parseTime(created)
 	conv.UpdatedAt = parseTime(updated)
 	return conv, nil
 }
 
 // ListConversations lists the principal's own conversations, newest
-// activity first, soft-deleted excluded (bounded).
-func (s *HarnessStore) ListConversations(ctx context.Context, p training.Principal, limit int) ([]AiConversation, error) {
+// activity first, soft-deleted excluded (bounded). status filters the
+// archive state (ADR 0032 D1): "archived" lists archived conversations,
+// "all" lists both, anything else (including "") lists the active ones —
+// the default view.
+func (s *HarnessStore) ListConversations(ctx context.Context, p training.Principal, limit int, status string) ([]AiConversation, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, title, created_at, updated_at FROM ai_conversations
-		WHERE household_id=? AND owner_user_id=? AND deleted_at IS NULL
-		ORDER BY updated_at DESC, id ASC LIMIT ?`,
-		p.HouseholdID, p.UserID, limit)
+	query := `
+		SELECT id, title, archived_at, created_at, updated_at FROM ai_conversations
+		WHERE household_id=? AND owner_user_id=? AND deleted_at IS NULL`
+	switch status {
+	case ConversationStatusArchived:
+		query += ` AND archived_at IS NOT NULL`
+	case ConversationStatusAll:
+		// both states
+	default:
+		query += ` AND archived_at IS NULL`
+	}
+	query += ` ORDER BY updated_at DESC, id ASC LIMIT ?`
+	rows, err := s.DB.QueryContext(ctx, query, p.HouseholdID, p.UserID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -445,17 +498,90 @@ func (s *HarnessStore) ListConversations(ctx context.Context, p training.Princip
 	var out []AiConversation
 	for rows.Next() {
 		var conv AiConversation
-		var title sql.NullString
+		var title, archived sql.NullString
 		var created, updated string
-		if err := rows.Scan(&conv.ID, &title, &created, &updated); err != nil {
+		if err := rows.Scan(&conv.ID, &title, &archived, &created, &updated); err != nil {
 			return nil, err
 		}
 		conv.Title = title.String
+		if archived.Valid && strings.TrimSpace(archived.String) != "" {
+			t := parseTime(archived.String)
+			conv.ArchivedAt = &t
+		}
 		conv.CreatedAt = parseTime(created)
 		conv.UpdatedAt = parseTime(updated)
 		out = append(out, conv)
 	}
 	return out, rows.Err()
+}
+
+// UpdateConversation renames and/or archives one conversation (ADR 0032
+// D1): at least one of title/archived must be present (the store checks;
+// the HTTP layer decodes the pointers). The title is trimmed and bounded
+// at 200 runes; archive is REVERSIBLE (archived=false restores) and never
+// cancels an accepted run — the run engine is untouched. The conversation
+// is owner-scoped: hidden ≡ missing. updated_at stamps every change, and
+// the payload-free audit row (ai.conversation.update) rides the
+// transaction.
+func (s *HarnessStore) UpdateConversation(ctx context.Context, p training.Principal, id string, title *string, archived *bool, now time.Time) (AiConversation, error) {
+	if title == nil && archived == nil {
+		return AiConversation{}, fmt.Errorf("%w: at least one of title/archived is required", ErrValidation)
+	}
+	if title != nil {
+		t := strings.TrimSpace(*title)
+		if len([]rune(t)) > 200 {
+			return AiConversation{}, fmt.Errorf("%w: conversation title must be at most 200 characters", ErrValidation)
+		}
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return AiConversation{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := s.getConversation(ctx, tx, p, id); err != nil {
+		return AiConversation{}, err
+	}
+	sets := make([]string, 0, 3)
+	args := make([]any, 0, 4)
+	if title != nil {
+		sets = append(sets, "title=?")
+		args = append(args, nullString(strings.TrimSpace(*title)))
+	}
+	if archived != nil {
+		if *archived {
+			sets = append(sets, "archived_at=?")
+			args = append(args, fmtTime(now))
+		} else {
+			sets = append(sets, "archived_at=NULL")
+		}
+	}
+	sets = append(sets, "updated_at=?")
+	args = append(args, fmtTime(now))
+	args = append(args, id, p.HouseholdID, p.UserID)
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE ai_conversations SET `+strings.Join(sets, ",")+`
+		WHERE id=? AND household_id=? AND owner_user_id=?`, args...); err != nil {
+		return AiConversation{}, err
+	}
+	if err := commitAuditTx(ctx, tx, "ai.conversation.update", p.UserID, p.HouseholdID); err != nil {
+		return AiConversation{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AiConversation{}, err
+	}
+	return s.getConversation(ctx, s.DB, p, id)
+}
+
+// autoTitleFromContent derives the deterministic conversation title
+// (ADR 0032 D1): the first line of the first user content, trimmed and
+// bounded to autoTitleRunes runes. Server-side only — no model call.
+func autoTitleFromContent(content string) string {
+	line, _, _ := strings.Cut(content, "\n")
+	line = strings.TrimSpace(line)
+	if r := []rune(line); len(r) > autoTitleRunes {
+		line = string(r[:autoTitleRunes])
+	}
+	return line
 }
 
 // DeleteConversation soft-tombstones one conversation AND carries out
@@ -840,7 +966,10 @@ func (s *HarnessStore) LookupRunStart(ctx context.Context, p training.Principal,
 // the user message, the queued run row and the payload-free audit row
 // (ai.run.start) in one transaction. A replayed key with the same
 // fingerprint returns the original run (replayed=true); a different
-// payload is ErrIdempotencyReuse.
+// payload is ErrIdempotencyReuse. A NEW start on an archived
+// conversation is refused (ErrConversationArchived — a replayed key
+// still replays), and the first run of an untitled conversation stamps
+// the deterministic auto-title from the user content (ADR 0032 D1).
 func (s *HarnessStore) StartRun(ctx context.Context, p training.Principal, in StartRunInput, now time.Time) (AiRun, bool, error) {
 	if strings.TrimSpace(in.IdempotencyKey) == "" {
 		return AiRun{}, false, ErrIdempotencyKeyReq
@@ -878,6 +1007,33 @@ func (s *HarnessStore) StartRun(ctx context.Context, p training.Principal, in St
 			return AiRun{}, false, err
 		}
 		return run, true, nil
+	}
+
+	// The archived gate (ADR 0032 D1): a replayed key above still
+	// replays (a retry is not a new run), but a NEW start on an archived
+	// conversation is refused until an explicit restore. The check rides
+	// the start's own transaction — with the archive write — so archive
+	// and start linearize: either the run is accepted first and continues,
+	// or the archive lands first and the start is refused.
+	if conv.ArchivedAt != nil {
+		return AiRun{}, false, ErrConversationArchived
+	}
+
+	// The deterministic auto-title (ADR 0032 D1): the FIRST run of a
+	// conversation with no title stamps the title from the first user
+	// content's first line (bounded, server-side, never a model). An
+	// explicit rename overrides it and stays — the guard re-checks the
+	// empty title at write time inside this transaction.
+	if strings.TrimSpace(conv.Title) == "" {
+		if title := autoTitleFromContent(in.Content); title != "" {
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE ai_conversations SET title=?
+				WHERE id=? AND household_id=? AND owner_user_id=?
+				  AND (title IS NULL OR title='')`,
+				title, conv.ID, p.HouseholdID, p.UserID); err != nil {
+				return AiRun{}, false, err
+			}
+		}
 	}
 
 	messageID := newID()
@@ -1112,6 +1268,110 @@ func (s *HarnessStore) CompleteRun(ctx context.Context, p training.Principal, ru
 	return s.GetRun(ctx, p, runID)
 }
 
+// FinalizeRun is the run's atomic terminal commit (ADR 0032 D2/D6): the
+// assistant message (with its citations, grounding and the M5 FTS
+// index), the conversation's updated_at stamp, the completed run row,
+// the payload-free audit row (ai.run.finish) and the terminal run event
+// all persist in ONE transaction — terminal status and terminal event
+// can never be observed out of sync, and a crash cannot expose a
+// committed answer without its terminal outcome. The run's status
+// transition is conditional: a run already terminal (a cancel that
+// raced the commit) stands as it is, while the message and the keyed
+// event still record the honest outcome. Returns the committed
+// message, the settled run and the terminal event — the runtime fans
+// the event out to live subscribers after the commit.
+func (s *HarnessStore) FinalizeRun(ctx context.Context, p training.Principal, run AiRun, final string, citations []Citation, grounding *AiMessageGrounding, modelID string, event RunEventInput, now time.Time) (AiMessage, AiRun, AiRunEvent, error) {
+	content := strings.TrimSpace(final)
+	if content == "" || len([]rune(content)) > messageContentLimit {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, fmt.Errorf("%w: message content must be 1..%d characters", ErrValidation, messageContentLimit)
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// The transcript line (the CreateMessage shape: seq assignment, the
+	// assistant message and its FTS index in the same transaction).
+	seq, err := nextConversationSeq(ctx, tx, run.ConversationID)
+	if err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+	refsJSON, err := json.Marshal(orEmpty(citations))
+	if err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+	groundingJSON := ""
+	if grounding != nil {
+		b, merr := json.Marshal(grounding)
+		if merr != nil {
+			return AiMessage{}, AiRun{}, AiRunEvent{}, merr
+		}
+		groundingJSON = string(b)
+	}
+	messageID := newID()
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO ai_messages (id, household_id, owner_user_id, conversation_id, seq,
+			role, content, source_refs, grounding, created_at)
+		VALUES (?,?,?,?,?, 'assistant', ?,?,?,?)`,
+		messageID, p.HouseholdID, p.UserID, run.ConversationID, seq,
+		content, string(refsJSON), groundingJSON, fmtTime(now)); err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO ai_message_fts (message_id, content) VALUES (?,?)`,
+		messageID, content); err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE ai_conversations SET updated_at=? WHERE id=? AND household_id=? AND owner_user_id=?`,
+		fmtTime(now), run.ConversationID, p.HouseholdID, p.UserID); err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+
+	// The completed run row (conditional — an already-terminal run's
+	// state stands; the model stamp never overwrites a recorded one).
+	res, err := tx.ExecContext(ctx, `
+		UPDATE ai_runs SET status='completed',
+			model_id=COALESCE(NULLIF(?,''), model_id),
+			finished_at=?, updated_at=?
+		WHERE id=? AND household_id=? AND owner_user_id=? AND status='running'`,
+		modelID, fmtTime(now), fmtTime(now), run.ID, p.HouseholdID, p.UserID)
+	if err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+	n, _ := res.RowsAffected()
+	if n > 0 {
+		if err := commitAuditTx(ctx, tx, "ai.run.finish", p.UserID, p.HouseholdID); err != nil {
+			return AiMessage{}, AiRun{}, AiRunEvent{}, err
+		}
+	}
+
+	// The terminal event — same transaction, keyed dedup-safe.
+	ev, err := s.appendRunEventTx(ctx, tx, p, run.ID, event)
+	if err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+
+	// The settled run (the response shape) inside the transaction.
+	done, err := s.getRunTx(ctx, tx, p, run.ID)
+	if err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AiMessage{}, AiRun{}, AiRunEvent{}, err
+	}
+	msg := AiMessage{
+		ID: messageID, ConversationID: run.ConversationID, Seq: seq,
+		Role: "assistant", Content: content, SourceRefs: orEmpty(citations),
+		Grounding: grounding, CreatedAt: now.UTC(),
+	}
+	if msg.SourceRefs == nil {
+		msg.SourceRefs = []Citation{}
+	}
+	return msg, done, ev, nil
+}
+
 // FailRun transitions a queued/running run to failed with a failure
 // class (the payload-free audit vocabulary — reasonClass labels and the
 // harness's own queue_timeout/round_cap/retracted) and the ai.run.finish
@@ -1186,31 +1446,42 @@ func (s *HarnessStore) CancelRun(ctx context.Context, p training.Principal, runI
 // safe: an event carrying an EventKey appends at most once per run —
 // a replayed key returns the existing event instead of duplicating it.
 func (s *HarnessStore) AppendRunEvent(ctx context.Context, p training.Principal, runID string, in RunEventInput) (AiRunEvent, error) {
-	payload := in.Payload
-	if len(payload) == 0 {
-		payload = json.RawMessage(`{}`)
-	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return AiRunEvent{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	ev, err := s.appendRunEventTx(ctx, tx, p, runID, in)
+	if err != nil {
+		return AiRunEvent{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AiRunEvent{}, err
+	}
+	return ev, nil
+}
 
+// appendRunEventTx is the transaction body shared by every append path
+// (AppendRunEvent, the atomic final commit and the orphan recovery):
+// keyed dedup, per-run seq assignment and the run's last_seq counter —
+// one append, exactly once per event key.
+func (s *HarnessStore) appendRunEventTx(ctx context.Context, ex executor, p training.Principal, runID string, in RunEventInput) (AiRunEvent, error) {
+	payload := in.Payload
+	if len(payload) == 0 {
+		payload = json.RawMessage(`{}`)
+	}
+	now := s.clock()
 	if strings.TrimSpace(in.EventKey) != "" {
-		existing, err := s.getRunEventTx(ctx, tx, p, runID, in.EventKey)
+		existing, err := s.getRunEventTx(ctx, ex, p, runID, in.EventKey)
 		if err == nil {
-			if err := tx.Commit(); err != nil {
-				return AiRunEvent{}, err
-			}
 			return existing, nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return AiRunEvent{}, err
 		}
 	}
-
 	var maxSeq int
-	err = tx.QueryRowContext(ctx, `
+	err := ex.QueryRowContext(ctx, `
 		SELECT COALESCE(MAX(seq), 0) FROM ai_run_events WHERE run_id=?`, runID).Scan(&maxSeq)
 	if err != nil {
 		return AiRunEvent{}, err
@@ -1220,24 +1491,25 @@ func (s *HarnessStore) AppendRunEvent(ctx context.Context, p training.Principal,
 	if strings.TrimSpace(in.EventKey) != "" {
 		key = in.EventKey
 	}
-	if _, err := tx.ExecContext(ctx, `
+	if _, err := ex.ExecContext(ctx, `
 		INSERT INTO ai_run_events (run_id, household_id, owner_user_id, seq,
 			event_type, event_key, payload, payload_ref, created_at)
 		VALUES (?,?,?,?,?,?,?,?,?)`,
 		runID, p.HouseholdID, p.UserID, seq, in.EventType, key,
-		string(payload), in.PayloadRef, fmtTime(s.clock())); err != nil {
+		string(payload), in.PayloadRef, fmtTime(now)); err != nil {
 		return AiRunEvent{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `
+	if _, err := ex.ExecContext(ctx, `
 		UPDATE ai_runs SET last_seq=?, updated_at=?
 		WHERE id=? AND household_id=? AND owner_user_id=?`,
-		seq, fmtTime(s.clock()), runID, p.HouseholdID, p.UserID); err != nil {
+		seq, fmtTime(now), runID, p.HouseholdID, p.UserID); err != nil {
 		return AiRunEvent{}, err
 	}
-	if err := tx.Commit(); err != nil {
-		return AiRunEvent{}, err
-	}
-	return s.getRunEvent(ctx, s.DB, p, runID, seq)
+	return AiRunEvent{
+		RunID: runID, Seq: seq, EventType: in.EventType,
+		EventKey: strings.TrimSpace(in.EventKey), Payload: payload,
+		PayloadRef: in.PayloadRef, CreatedAt: now.UTC(),
+	}, nil
 }
 
 func (s *HarnessStore) getRunEventTx(ctx context.Context, ex executor, p training.Principal, runID, key string) (AiRunEvent, error) {
@@ -1251,29 +1523,6 @@ func (s *HarnessStore) getRunEventTx(ctx context.Context, ex executor, p trainin
 		WHERE run_id=? AND household_id=? AND owner_user_id=? AND event_key=?`,
 		runID, p.HouseholdID, p.UserID, key).Scan(
 		&ev.RunID, &ev.Seq, &ev.EventType, &keyVal, &payload, &ev.PayloadRef, &created)
-	if err != nil {
-		return AiRunEvent{}, err
-	}
-	ev.EventKey = keyVal.String
-	ev.Payload = json.RawMessage(payload)
-	ev.CreatedAt = parseTime(created)
-	return ev, nil
-}
-
-func (s *HarnessStore) getRunEvent(ctx context.Context, ex executor, p training.Principal, runID string, seq int) (AiRunEvent, error) {
-	var ev AiRunEvent
-	var keyVal sql.NullString
-	var created string
-	var payload string
-	err := ex.QueryRowContext(ctx, `
-		SELECT run_id, seq, event_type, event_key, payload, payload_ref, created_at
-		FROM ai_run_events
-		WHERE run_id=? AND household_id=? AND owner_user_id=? AND seq=?`,
-		runID, p.HouseholdID, p.UserID, seq).Scan(
-		&ev.RunID, &ev.Seq, &ev.EventType, &keyVal, &payload, &ev.PayloadRef, &created)
-	if errors.Is(err, sql.ErrNoRows) {
-		return AiRunEvent{}, ErrRunNotFound
-	}
 	if err != nil {
 		return AiRunEvent{}, err
 	}
@@ -1525,10 +1774,14 @@ func (s *HarnessStore) ListProposals(ctx context.Context, p training.Principal, 
 	if _, err := s.getConversation(ctx, s.DB, p, conversationID); err != nil {
 		return nil, err
 	}
+	return s.listProposals(ctx, s.DB, p, conversationID, limit)
+}
+
+func (s *HarnessStore) listProposals(ctx context.Context, ex executor, p training.Principal, conversationID string, limit int) ([]AiProposal, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	rows, err := s.DB.QueryContext(ctx, `
+	rows, err := ex.QueryContext(ctx, `
 		SELECT id FROM ai_proposals
 		WHERE conversation_id=? AND household_id=? AND owner_user_id=?
 		ORDER BY created_at DESC, id DESC LIMIT ?`,
@@ -1550,13 +1803,95 @@ func (s *HarnessStore) ListProposals(ctx context.Context, p training.Principal, 
 	}
 	out := make([]AiProposal, 0, len(ids))
 	for _, id := range ids {
-		prop, err := s.getProposal(ctx, s.DB, p, id)
+		prop, err := s.getProposal(ctx, ex, p, id)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, prop)
 	}
 	return out, nil
+}
+
+// ConversationSnapshot is ONE consistent read of a conversation's
+// reload/bootstrap state (ADR 0032 D6): every field comes from a single
+// SQLite read transaction, so the client never races itself between the
+// transcript, the run and the resume cursor. The run is the latest
+// ACTIVE one, else the latest run (nullable — a conversation without
+// runs has none); last_event_id is that run's latest durable SSE event
+// id ("<runID>:<seq>", empty while the run has no events) — the SSE
+// ?after= cursor the reload needs, with no second request required.
+func (s *HarnessStore) ConversationSnapshot(ctx context.Context, p training.Principal, conversationID string) (AiConversationSnapshot, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return AiConversationSnapshot{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	snap := AiConversationSnapshot{}
+	conv, err := s.getConversation(ctx, tx, p, conversationID)
+	if err != nil {
+		return AiConversationSnapshot{}, err
+	}
+	snap.Conversation = conv
+	msgs, err := s.listMessages(ctx, tx, p, conversationID, 0, 0)
+	if err != nil {
+		return AiConversationSnapshot{}, err
+	}
+	if msgs == nil {
+		msgs = []AiMessage{}
+	}
+	snap.Messages = msgs
+	props, err := s.listProposals(ctx, tx, p, conversationID, 0)
+	if err != nil {
+		return AiConversationSnapshot{}, err
+	}
+	if props == nil {
+		props = []AiProposal{}
+	}
+	snap.Proposals = props
+	// The transcript high-water mark: the newest live seq the client's
+	// view reaches (redacted lines and system rows are not transcript).
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COALESCE(MAX(seq), 0) FROM ai_messages
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?
+		  AND redacted=0 AND role IN ('user','assistant')`,
+		conversationID, p.HouseholdID, p.UserID).Scan(&snap.TranscriptHighWater); err != nil {
+		return AiConversationSnapshot{}, err
+	}
+	// The run to resume: the latest ACTIVE one, else the latest run.
+	var runID string
+	err = tx.QueryRowContext(ctx, `
+		SELECT id FROM ai_runs
+		WHERE conversation_id=? AND household_id=? AND owner_user_id=?
+		ORDER BY CASE WHEN status IN ('queued','running') THEN 0 ELSE 1 END,
+			created_at DESC, id DESC
+		LIMIT 1`,
+		conversationID, p.HouseholdID, p.UserID).Scan(&runID)
+	switch {
+	case err == nil:
+		run, rerr := s.getRunTx(ctx, tx, p, runID)
+		if rerr != nil {
+			return AiConversationSnapshot{}, rerr
+		}
+		snap.Run = &run
+		var maxSeq int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COALESCE(MAX(seq), 0) FROM ai_run_events WHERE run_id=?`,
+			runID).Scan(&maxSeq); err != nil {
+			return AiConversationSnapshot{}, err
+		}
+		if maxSeq > 0 {
+			snap.LastEventID = fmt.Sprintf("%s:%d", runID, maxSeq)
+		}
+	case errors.Is(err, sql.ErrNoRows):
+		// A conversation without runs: the nullable run and the empty
+		// cursor are the honest state.
+	default:
+		return AiConversationSnapshot{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AiConversationSnapshot{}, err
+	}
+	return snap, nil
 }
 
 // MarkProposalStaleByRun fails a run's pending proposals closed (the
@@ -1740,9 +2075,12 @@ func (s *HarnessStore) RetractSnapshot(ctx context.Context, p training.Principal
 // RecoverOrphans marks runs left queued/running at startup interrupted:
 // the process that owned them is gone, so say so plainly rather than
 // leaving a spinner that never resolves (the coach service's own
-// argument, ADR 0026 S4). Each orphan gets its terminal status, a
-// run.interrupted event and the payload-free audit row in one
-// transaction.
+// argument, ADR 0026 S4). Each orphan gets its terminal status, exactly
+// ONE durable run.interrupted event (the event_key dedup makes the
+// append idempotent — a marker an earlier pass already left is never
+// duplicated) and the payload-free audit row in one transaction. It is
+// startup-only by design: a browser disconnect never reaches it, and
+// partial streamed content never gains a completed assistant message.
 func (s *HarnessStore) RecoverOrphans(ctx context.Context, now time.Time) (int, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT id, household_id, owner_user_id FROM ai_runs
@@ -1781,25 +2119,15 @@ func (s *HarnessStore) RecoverOrphans(ctx context.Context, now time.Time) (int, 
 		}
 		n, _ := res.RowsAffected()
 		if n > 0 {
-			var maxSeq int
-			err = tx.QueryRowContext(ctx, `
-				SELECT COALESCE(MAX(seq), 0) FROM ai_run_events WHERE run_id=?`, o.id).Scan(&maxSeq)
-			if err != nil {
-				_ = tx.Rollback()
-				return 0, err
-			}
 			payload, _ := json.Marshal(map[string]any{"reason": "restart"})
-			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO ai_run_events (run_id, household_id, owner_user_id, seq,
-					event_type, event_key, payload, payload_ref, created_at)
-				VALUES (?,?,?,?, 'run.interrupted', 'run.interrupted', ?, '', ?)`,
-				o.id, o.household, o.owner, maxSeq+1, string(payload), fmtTime(now)); err != nil {
-				_ = tx.Rollback()
-				return 0, err
-			}
-			if _, err := tx.ExecContext(ctx, `
-				UPDATE ai_runs SET last_seq=?, updated_at=? WHERE id=?`,
-				maxSeq+1, fmtTime(now), o.id); err != nil {
+			// The terminal event rides the SAME transaction as the
+			// status transition, keyed-dedup safe; last_seq moves with
+			// the append.
+			if _, err := s.appendRunEventTx(ctx, tx, p, o.id, RunEventInput{
+				EventType: RunEventInterrupted,
+				EventKey:  RunEventInterrupted,
+				Payload:   payload,
+			}); err != nil {
 				_ = tx.Rollback()
 				return 0, err
 			}

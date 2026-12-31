@@ -217,9 +217,35 @@ func (r *Runtime) GetConversation(ctx context.Context, p training.Principal, id 
 	return r.store.GetConversation(ctx, p, id)
 }
 
-// ListConversations lists the principal's own conversations.
-func (r *Runtime) ListConversations(ctx context.Context, p training.Principal, limit int) ([]AiConversation, error) {
-	return r.store.ListConversations(ctx, p, limit)
+// ListConversations lists the principal's own conversations. status
+// filters the archive state (ADR 0032 D1): ConversationStatusArchived /
+// ConversationStatusAll / the active default.
+func (r *Runtime) ListConversations(ctx context.Context, p training.Principal, limit int, status string) ([]AiConversation, error) {
+	return r.store.ListConversations(ctx, p, limit, status)
+}
+
+// UpdateConversation renames and/or archives one conversation (ADR 0032
+// D1): at least one field; archive is reversible and never cancels an
+// accepted run. Owner-scoped hidden ≡ missing.
+func (r *Runtime) UpdateConversation(ctx context.Context, p training.Principal, id string, title *string, archived *bool) (AiConversation, error) {
+	return r.store.UpdateConversation(ctx, p, id, title, archived, r.now())
+}
+
+// ConversationSnapshot is the reload/bootstrap read (ADR 0032 D6): ONE
+// consistent SQLite read transaction returning the conversation, its
+// live transcript, its proposals, the run to resume (the latest active
+// one, else the latest — nullable) and the SSE resume cursor. The M7
+// review records batch-attach like every other run/proposal surface.
+func (r *Runtime) ConversationSnapshot(ctx context.Context, p training.Principal, conversationID string) (AiConversationSnapshot, error) {
+	snap, err := r.store.ConversationSnapshot(ctx, p, conversationID)
+	if err != nil {
+		return AiConversationSnapshot{}, err
+	}
+	if snap.Run != nil {
+		r.attachRunReview(ctx, p, snap.Run)
+	}
+	r.attachProposalReviews(ctx, p, snap.Proposals)
+	return snap, nil
 }
 
 // ListMessages returns a conversation's live transcript in seq order.
@@ -349,7 +375,8 @@ func (r *Runtime) DeleteConversation(ctx context.Context, p training.Principal, 
 // the same content replays the original run (no second message, no
 // second queue entry); a different content is ErrIdempotencyReuse. A
 // replayed key never hits the single-flight gate — the client may retry
-// while its run is still active.
+// while its run is still active. A NEW start on an archived
+// conversation is refused (ErrConversationArchived — ADR 0032 D1).
 func (r *Runtime) StartRun(ctx context.Context, p training.Principal, in StartRunInput) (AiRun, error) {
 	if r.provider == nil {
 		return AiRun{}, ErrProviderUnconfigured
@@ -369,6 +396,19 @@ func (r *Runtime) StartRun(ctx context.Context, p training.Principal, in StartRu
 		return AiRun{}, err
 	} else if replayed {
 		return run, nil
+	}
+	// The archived gate (ADR 0032 D1): a NEW start on an archived
+	// conversation is refused BEFORE the busy gate — the archive state
+	// is the honest, actionable reason (a replayed key above still
+	// replays). The store re-checks archived_at inside the start's own
+	// transaction, so archive and start linearize regardless of the
+	// interleaving.
+	conv, err := r.store.GetConversation(ctx, p, in.ConversationID)
+	if err != nil {
+		return AiRun{}, err
+	}
+	if conv.ArchivedAt != nil {
+		return AiRun{}, ErrConversationArchived
 	}
 	// Single-flight per conversation (the coach service's own posture):
 	// one run at a time per conversation; reserve against a concurrent
@@ -1636,30 +1676,20 @@ func (r *Runtime) finishCanceled(ctx context.Context, p training.Principal, run 
 	r.logger.Info("harness run cancelled", "run", run.ID)
 }
 
-// commit settles a completed run: the assistant message (with its
-// tool+label citations) persists, the run completes and the payload-free
-// audit row (ai.run.finish) writes in the same transaction, then the
-// terminal run.finished event records the finish reason and model. The
-// seam carries the run's write proposals (runLoop's M1c state): when
+// commit settles a completed run in ONE atomic transaction
+// (ADR 0032 D2/D6): the assistant message (with its tool+label
+// citations), the completed run row, the payload-free audit row
+// (ai.run.finish) and the terminal run.finished event persist together —
+// terminal status and terminal event can never be observed out of sync.
+// The terminal event fans out to live subscribers AFTER the commit (the
+// stream is the optimization; the database is the durability contract).
+// The seam carries the run's write proposals (runLoop's M1c state): when
 // the committed run leaves a pending proposal, the M7 AUTOMATIC trigger
 // delegates its background second opinion to the review queue — the
 // person's decision never waits for it (recorded trigger reading).
 func (r *Runtime) commit(ctx context.Context, p training.Principal, run AiRun, final string, citations []Citation, grounding *AiMessageGrounding, result ToolLoopResult, seam *runProposals) {
 	if len([]rune(final)) > messageContentLimit {
 		final = string([]rune(final)[:messageContentLimit])
-	}
-	if _, err := r.store.CreateMessage(ctx, p, run.ConversationID, "assistant", final, citations, grounding, r.now()); err != nil {
-		r.failRun(ctx, p, run.ID, "storage", err.Error())
-		return
-	}
-	if _, err := r.store.CompleteRun(ctx, p, run.ID, result.Model, r.now()); err != nil {
-		r.logger.Warn("harness run completion failed", "run", run.ID, "error", err)
-	}
-	// The M7 automatic trigger (ADR 0027 D6): a committed run's pending
-	// write proposal gets a background second opinion. The review RECORDS
-	// (labels/flags/notes); the doors remain — no autonomous mutation.
-	if seam != nil && seam.current != nil {
-		r.enqueueReview(p, ReviewTargetProposal, seam.current.ID, run.ConversationID)
 	}
 	payload := map[string]any{
 		"finish_reason": result.FinishReason, "model": result.Model,
@@ -1670,10 +1700,22 @@ func (r *Runtime) commit(ctx context.Context, p training.Principal, run AiRun, f
 	if summary := groundingEventSummary(grounding); summary != nil {
 		payload["grounding"] = summary
 	}
-	r.appendEvent(ctx, p, run.ID, RunEventInput{
-		EventType: RunEventFinished, EventKey: "run.finished",
-		Payload: eventPayload(payload),
-	})
+	_, _, ev, err := r.store.FinalizeRun(ctx, p, run, final, citations, grounding, result.Model,
+		RunEventInput{
+			EventType: RunEventFinished, EventKey: "run.finished",
+			Payload: eventPayload(payload),
+		}, r.now())
+	if err != nil {
+		r.failRun(ctx, p, run.ID, "storage", err.Error())
+		return
+	}
+	r.fanout(run.ID, ev)
+	// The M7 automatic trigger (ADR 0027 D6): a committed run's pending
+	// write proposal gets a background second opinion. The review RECORDS
+	// (labels/flags/notes); the doors remain — no autonomous mutation.
+	if seam != nil && seam.current != nil {
+		r.enqueueReview(p, ReviewTargetProposal, seam.current.ID, run.ConversationID)
+	}
 	// Payload-free: the run id and the outcome, never the content.
 	r.logger.Info("harness run completed", "run", run.ID,
 		"finish_reason", result.FinishReason, "tool_calls_cited", len(citations),
@@ -1732,12 +1774,16 @@ func (r *Runtime) EventsAfter(ctx context.Context, p training.Principal, runID, 
 }
 
 // Subscribe returns the run's event stream: the persisted events after
-// Last-Event-ID first (the durable replay), then live events until a
-// terminal event or the subscriber's context ends. The returned cancel
-// func unregisters the subscriber. A live frame dropped on a full
-// buffer is honest — the client resyncs via Last-Event-ID replay, the
-// DB being the durability contract (the §4.1 invalidation stream's own
-// rule: SSE is an optimization, never the correctness mechanism).
+// lastEventID (the NORMALIZED resume cursor — the Last-Event-ID header
+// or the ?after= query parameter, ADR 0032 D6) first (the durable
+// replay), then live events until a terminal event or the subscriber's
+// context ends. The returned cancel func unregisters the subscriber. A
+// live frame dropped on a full buffer is honest — the client resyncs via
+// Last-Event-ID replay, the DB being the durability contract (the §4.1
+// invalidation stream's own rule: SSE is an optimization, never the
+// correctness mechanism). A subscriber disconnect only detaches the
+// observer — it never cancels the server run (only the cancel endpoint
+// does).
 func (r *Runtime) Subscribe(ctx context.Context, p training.Principal, runID, lastEventID string) (<-chan AiRunEvent, func(), error) {
 	if _, err := r.store.GetRun(ctx, p, runID); err != nil {
 		return nil, nil, err
@@ -1877,12 +1923,24 @@ func isTerminalRunEventType(t string) bool {
 	return false
 }
 
-// parseLastEventID parses "<runID>:<seq>" (the SSE event id format,
-// API_CONTRACT §4.2); empty means "from the beginning".
+// parseLastEventID parses the resume cursor into the strict-after seq
+// (the durable replay basis, API_CONTRACT §4.2; ADR 0032 D6). Accepted
+// shapes: "<runID>:<seq>" (the SSE event id / Last-Event-ID), a bare
+// numeric seq (the ?after= query cursor — browsers cannot set
+// Last-Event-ID on a fresh EventSource, so the initial connection passes
+// the snapshot's cursor as a query parameter; it normalizes into the
+// same strict-after replay path), or empty ("from the beginning").
+// Malformed or foreign ids are ErrValidation.
 func parseLastEventID(runID, lastEventID string) (int, error) {
 	id := strings.TrimSpace(lastEventID)
 	if id == "" {
 		return 0, nil
+	}
+	if seq, err := strconv.Atoi(id); err == nil {
+		if seq < 0 {
+			return 0, fmt.Errorf("%w: malformed Last-Event-ID %q", ErrValidation, id)
+		}
+		return seq, nil
 	}
 	rid, seqStr, ok := strings.Cut(id, ":")
 	if !ok || rid != runID {

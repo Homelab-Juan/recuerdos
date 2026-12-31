@@ -37,6 +37,10 @@ func (h *HarnessHandler) Register(mux *http.ServeMux) {
 	// Reads are session-only like every other GET.
 	mux.Handle("GET /api/v1/ai/conversations", auth(http.HandlerFunc(h.listConversations)))
 	mux.Handle("GET /api/v1/ai/conversations/{id}", auth(http.HandlerFunc(h.getConversation)))
+	// The reload/bootstrap read (ADR 0032 D6): ONE consistent snapshot
+	// (conversation + transcript + proposals + resume cursor) — no
+	// second request determines the resume point.
+	mux.Handle("GET /api/v1/ai/conversations/{id}/snapshot", auth(http.HandlerFunc(h.getConversationSnapshot)))
 	mux.Handle("GET /api/v1/ai/conversations/{id}/messages", auth(http.HandlerFunc(h.listMessages)))
 	// M1c proposals: the conversation's write proposals (session-only
 	// read) and the decision (mutation: Origin + CSRF + the required
@@ -46,6 +50,10 @@ func (h *HarnessHandler) Register(mux *http.ServeMux) {
 	// Mutations carry CSRF + Origin; the run start also requires an
 	// Idempotency-Key (API_CONTRACT §1.5/§3.7).
 	mux.Handle("POST /api/v1/ai/conversations", origin(auth(csrf(http.HandlerFunc(h.createConversation)))))
+	// The conversation's rename/archive (ADR 0032 D1): a mutation —
+	// Origin + CSRF, no idempotency key (the body IS the change; a
+	// replayed archive/rename is idempotent by state).
+	mux.Handle("PATCH /api/v1/ai/conversations/{id}", origin(auth(csrf(http.HandlerFunc(h.updateConversation)))))
 	mux.Handle("POST /api/v1/ai/conversations/{id}/runs", origin(auth(csrf(http.HandlerFunc(h.startRun)))))
 	mux.Handle("GET /api/v1/ai/runs/{id}", auth(http.HandlerFunc(h.getRun)))
 	mux.Handle("POST /api/v1/ai/runs/{id}/cancel", origin(auth(csrf(http.HandlerFunc(h.cancelRun)))))
@@ -131,13 +139,35 @@ func (h *HarnessHandler) createConversation(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusCreated, conv)
 }
 
+// harnessConversationStatus validates the ?status= filter (ADR 0032
+// D1): active (the default), archived or all. An absent/empty value is
+// the active default; anything else is an honest validation error, never
+// a silently different list.
+func harnessConversationStatus(r *http.Request) (string, bool) {
+	v := strings.TrimSpace(r.URL.Query().Get("status"))
+	if v == "" {
+		return ConversationStatusActive, true
+	}
+	switch v {
+	case ConversationStatusActive, ConversationStatusArchived, ConversationStatusAll:
+		return v, true
+	}
+	return "", false
+}
+
 func (h *HarnessHandler) listConversations(w http.ResponseWriter, r *http.Request) {
+	status, ok := harnessConversationStatus(r)
+	if !ok {
+		writeErr(w, http.StatusUnprocessableEntity, "validation_failed",
+			"status must be one of active/archived/all")
+		return
+	}
 	tp, ok := harnessPrincipal(w, r)
 	if !ok {
 		return
 	}
 	limit := harnessListLimit(r)
-	convs, err := h.Runtime.ListConversations(r.Context(), tp, limit)
+	convs, err := h.Runtime.ListConversations(r.Context(), tp, limit, status)
 	if err != nil {
 		mapHarnessErr(w, err)
 		return
@@ -159,6 +189,58 @@ func (h *HarnessHandler) getConversation(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, conv)
+}
+
+// updateConversationRequest is the PATCH wire shape (ADR 0032 D1): the
+// pointers make "absent" and "present" distinct — at least one field is
+// required, and an explicit archived:false restores. DisallowUnknownFields
+// closes the body like every other harness mutation.
+type updateConversationRequest struct {
+	Title    *string `json:"title"`
+	Archived *bool   `json:"archived"`
+}
+
+func (h *HarnessHandler) updateConversation(w http.ResponseWriter, r *http.Request) {
+	var req updateConversationRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, harnessBodyLimit))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, "invalid_body", "request body must be valid JSON")
+		return
+	}
+	if req.Title == nil && req.Archived == nil {
+		writeErr(w, http.StatusUnprocessableEntity, "validation_failed",
+			"at least one of title/archived is required")
+		return
+	}
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	conv, err := h.Runtime.UpdateConversation(r.Context(), tp, r.PathValue("id"), req.Title, req.Archived)
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, conv)
+}
+
+// getConversationSnapshot serves the reload/bootstrap read (ADR 0032
+// D6): one consistent SQLite read snapshot — conversation, messages,
+// proposals, the run to resume (latest active, else latest; nullable),
+// its latest durable SSE id (the resume cursor, empty when the run has
+// no events) and the transcript high-water mark.
+func (h *HarnessHandler) getConversationSnapshot(w http.ResponseWriter, r *http.Request) {
+	tp, ok := harnessPrincipal(w, r)
+	if !ok {
+		return
+	}
+	snap, err := h.Runtime.ConversationSnapshot(r.Context(), tp, r.PathValue("id"))
+	if err != nil {
+		mapHarnessErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
 }
 
 func (h *HarnessHandler) listMessages(w http.ResponseWriter, r *http.Request) {
@@ -659,19 +741,29 @@ func (h *HarnessHandler) deleteMCPServer(w http.ResponseWriter, r *http.Request)
 // ---------- run-event SSE (API_CONTRACT §4.2) ----------
 
 // runEvents streams one run's durable, ordered events. On connect the
-// server replays everything after Last-Event-ID (the client's watermark),
-// then tails live events until a terminal event or the client leaves.
-// Event ids are "<runID>:<seq>" (AiRunEvent.SSEID); the payload is the
-// event's authorized JSON. A dropped live frame is honest — the client
-// resyncs via Last-Event-ID replay; the database is the durability
-// contract, the stream the optimization (the §4.1 rule).
+// server replays everything after the resume cursor, then tails live
+// events until a terminal event or the client leaves. The cursor is the
+// Last-Event-ID header when present; otherwise the ?after= query
+// parameter (an event id or a bare numeric seq — ADR 0032 D6: browsers
+// cannot set Last-Event-ID on a fresh EventSource, so the initial
+// connection passes the snapshot's cursor). Both normalize into the same
+// durable strict-after replay path — no duplicates, no gaps. Event ids
+// are "<runID>:<seq>" (AiRunEvent.SSEID); the payload is the event's
+// authorized JSON. A dropped live frame is honest — the client resyncs
+// via Last-Event-ID replay; the database is the durability contract, the
+// stream the optimization (the §4.1 rule). A disconnect only detaches
+// the observer: the server run survives it (only cancel cancels).
 func (h *HarnessHandler) runEvents(w http.ResponseWriter, r *http.Request) {
 	tp, ok := harnessPrincipal(w, r)
 	if !ok {
 		return
 	}
 	runID := r.PathValue("id")
-	events, unsub, err := h.Runtime.Subscribe(r.Context(), tp, runID, r.Header.Get("Last-Event-ID"))
+	cursor := r.Header.Get("Last-Event-ID")
+	if strings.TrimSpace(cursor) == "" {
+		cursor = r.URL.Query().Get("after")
+	}
+	events, unsub, err := h.Runtime.Subscribe(r.Context(), tp, runID, cursor)
 	if err != nil {
 		mapHarnessErr(w, err)
 		return
@@ -684,6 +776,13 @@ func (h *HarnessHandler) runEvents(w http.ResponseWriter, r *http.Request) {
 	hh.Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
+	// Flush the response header immediately: a resume whose cursor is
+	// already at (or past) the run's terminal event carries ZERO frames —
+	// without the flush the client would never learn the stream is open
+	// and empty (the honest "nothing after your watermark" state).
+	if ferr := rc.Flush(); ferr != nil {
+		return
+	}
 
 	for ev := range events {
 		payload := ev.Payload
@@ -715,6 +814,8 @@ func mapHarnessErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not_found", "resource not found")
 	case errors.Is(err, ErrConversationBusy):
 		writeErr(w, http.StatusConflict, "conversation_busy", "this conversation already has an active run")
+	case errors.Is(err, ErrConversationArchived):
+		writeErr(w, http.StatusConflict, "conversation_archived", "this conversation is archived — restore it to start a new run")
 	case errors.Is(err, ErrRunNotReviewable):
 		writeErr(w, http.StatusConflict, "run_not_reviewable", "only a completed run's answer carries a review")
 	case errors.Is(err, ErrMemoryNotDecidable):
