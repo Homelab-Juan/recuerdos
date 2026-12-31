@@ -27,6 +27,8 @@ type Principal struct {
 	csrfDigest string
 }
 
+const sessionRotationGrace = 2 * time.Minute
+
 type principalCtxKey struct{}
 
 // PrincipalFromContext returns the principal set by RequirePrincipal.
@@ -85,7 +87,8 @@ func (s *Service) PrincipalFromRequest(w http.ResponseWriter, r *http.Request) (
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
 		return nil, ErrUnauthenticated
 	}
-	row, err := s.store.sessionByDigest(r.Context(), digestOf(strings.TrimSpace(cookie.Value)))
+	digest := digestOf(strings.TrimSpace(cookie.Value))
+	row, err := s.store.sessionByDigest(r.Context(), digest)
 	if err != nil {
 		return nil, ErrUnauthenticated
 	}
@@ -95,6 +98,16 @@ func (s *Service) PrincipalFromRequest(w http.ResponseWriter, r *http.Request) (
 	}
 	if now.After(row.AbsoluteExpiresAt) || now.After(row.IdleExpiresAt) {
 		return nil, ErrUnauthenticated
+	}
+	matchedCurrent := row.TokenDigest == digest
+	if !matchedCurrent {
+		// Previous token within the rotation grace window (in-flight request
+		// or another tab still holding the old cookie). Accept it, but do not
+		// rotate again from it.
+		if row.PreviousTokenDigest == nil || *row.PreviousTokenDigest != digest ||
+			row.PreviousTokenExpiresAt == nil || !now.Before(*row.PreviousTokenExpiresAt) {
+			return nil, ErrUnauthenticated
+		}
 	}
 	p := &Principal{
 		UserID: row.UserID, LoginName: row.UserLogin,
@@ -111,10 +124,18 @@ func (s *Service) PrincipalFromRequest(w http.ResponseWriter, r *http.Request) (
 		}
 		_ = s.store.touchSession(r.Context(), row.ID, now, idle)
 	}
-	// Periodic rotation when the session is older than the interval.
-	if s.cfg.SessionRotationEvery > 0 && now.Sub(row.CreatedAt) >= s.cfg.SessionRotationEvery {
+	// Periodic rotation at most once per interval, measured from when the
+	// current token was minted (not from session creation). The store update
+	// is conditional on the digest this request presented so concurrent
+	// requests cannot rotate twice; only the winner sets the new cookie.
+	if matchedCurrent && s.cfg.SessionRotationEvery > 0 &&
+		now.Sub(row.TokenRotatedAt) >= s.cfg.SessionRotationEvery {
 		if raw, err := newToken(); err == nil {
-			if err := s.store.rotateSessionToken(r.Context(), row.ID, digestOf(raw)); err == nil {
+			graceUntil := now.Add(sessionRotationGrace)
+			if graceUntil.After(row.AbsoluteExpiresAt) {
+				graceUntil = row.AbsoluteExpiresAt
+			}
+			if rotated, err := s.store.rotateSessionToken(r.Context(), row.ID, row.TokenDigest, digestOf(raw), now, graceUntil); err == nil && rotated {
 				s.SetSessionCookie(w, raw, row.AbsoluteExpiresAt)
 			}
 		}

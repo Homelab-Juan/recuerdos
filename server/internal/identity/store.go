@@ -84,22 +84,25 @@ type Invitation struct {
 }
 
 type sessionRow struct {
-	ID                string
-	TokenDigest       string
-	CSRFDigest        string
-	UserID            string
-	MembershipID      string
-	HouseholdID       string
-	CreatedAt         time.Time
-	LastSeenAt        time.Time
-	IdleExpiresAt     time.Time
-	AbsoluteExpiresAt time.Time
-	RevokedAt         *time.Time
-	UserLogin         string
-	UserState         string
-	MemberRole        string
-	MemberState       string
-	HouseholdName     string
+	ID                     string
+	TokenDigest            string
+	CSRFDigest             string
+	UserID                 string
+	MembershipID           string
+	HouseholdID            string
+	CreatedAt              time.Time
+	LastSeenAt             time.Time
+	IdleExpiresAt          time.Time
+	AbsoluteExpiresAt      time.Time
+	RevokedAt              *time.Time
+	TokenRotatedAt         time.Time
+	PreviousTokenDigest    *string
+	PreviousTokenExpiresAt *time.Time
+	UserLogin              string
+	UserState              string
+	MemberRole             string
+	MemberState            string
+	HouseholdName          string
 }
 
 // executor abstracts *sql.DB and *sql.Tx for transactional helpers.
@@ -196,18 +199,20 @@ func (s *Store) activeMembershipForUser(ctx context.Context, ex executor, userID
 func (s *Store) sessionByDigest(ctx context.Context, digest string) (sessionRow, error) {
 	var r sessionRow
 	var ca, ls, ie, ae string
-	var revoked sql.NullString
+	var revoked, prevDigest, prevExpires, rotated sql.NullString
 	err := s.db.QueryRowContext(ctx, `
 		SELECT s.id, s.token_digest, s.csrf_digest, s.user_id, s.membership_id, s.household_id,
 		       s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at,
+		       s.token_rotated_at, s.previous_token_digest, s.previous_token_expires_at,
 		       u.login_name, u.state, m.role, m.state, h.name
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		JOIN household_memberships m ON m.id = s.membership_id
 		JOIN households h ON h.id = s.household_id
-		WHERE s.token_digest = ?`, digest,
+		WHERE s.token_digest = ? OR s.previous_token_digest = ?`, digest, digest,
 	).Scan(&r.ID, &r.TokenDigest, &r.CSRFDigest, &r.UserID, &r.MembershipID, &r.HouseholdID,
-		&ca, &ls, &ie, &ae, &revoked, &r.UserLogin, &r.UserState, &r.MemberRole, &r.MemberState, &r.HouseholdName)
+		&ca, &ls, &ie, &ae, &revoked, &rotated, &prevDigest, &prevExpires,
+		&r.UserLogin, &r.UserState, &r.MemberRole, &r.MemberState, &r.HouseholdName)
 	if err != nil {
 		return sessionRow{}, err
 	}
@@ -224,6 +229,20 @@ func (s *Store) sessionByDigest(ctx context.Context, digest string) (sessionRow,
 	if r.RevokedAt, err = parseTOpt(revoked); err != nil {
 		return sessionRow{}, err
 	}
+	if rotated.Valid {
+		if r.TokenRotatedAt, err = parseT(rotated.String); err != nil {
+			return sessionRow{}, err
+		}
+	} else {
+		r.TokenRotatedAt = r.CreatedAt
+	}
+	if prevDigest.Valid {
+		v := prevDigest.String
+		r.PreviousTokenDigest = &v
+	}
+	if r.PreviousTokenExpiresAt, err = parseTOpt(prevExpires); err != nil {
+		return sessionRow{}, err
+	}
 	return r, nil
 }
 
@@ -234,10 +253,24 @@ func (s *Store) touchSession(ctx context.Context, id string, lastSeen, idleExpir
 	return err
 }
 
-func (s *Store) rotateSessionToken(ctx context.Context, id, newDigest string) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE sessions SET token_digest = ? WHERE id = ? AND revoked_at IS NULL`, newDigest, id)
-	return err
+// rotateSessionToken atomically replaces the current digest only if it still
+// matches oldDigest. The old digest remains valid until graceUntil so
+// concurrent requests and other tabs carrying it do not fail with 401.
+// The boolean reports whether this caller won the rotation.
+func (s *Store) rotateSessionToken(ctx context.Context, id, oldDigest, newDigest string, now, graceUntil time.Time) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE sessions
+		 SET previous_token_digest = token_digest,
+		     previous_token_expires_at = ?,
+		     token_digest = ?,
+		     token_rotated_at = ?
+		 WHERE id = ? AND token_digest = ? AND revoked_at IS NULL`,
+		fmtT(graceUntil), newDigest, fmtT(now), id, oldDigest)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 func (s *Store) setSessionCSRF(ctx context.Context, id, digest string) error {
@@ -278,12 +311,16 @@ func (s *Store) insertSession(ctx context.Context, ex executor, row sessionRow, 
 	if ip != "" {
 		ipArg = ip
 	}
+	rotated := row.TokenRotatedAt
+	if rotated.IsZero() {
+		rotated = row.CreatedAt
+	}
 	_, err := ex.ExecContext(ctx, `
 		INSERT INTO sessions (id, token_digest, csrf_digest, user_id, membership_id, household_id,
-			created_at, last_seen_at, idle_expires_at, absolute_expires_at, user_agent, ip_address)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			created_at, last_seen_at, idle_expires_at, absolute_expires_at, token_rotated_at, user_agent, ip_address)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		row.ID, row.TokenDigest, row.CSRFDigest, row.UserID, row.MembershipID, row.HouseholdID,
-		fmtT(row.CreatedAt), fmtT(row.LastSeenAt), fmtT(row.IdleExpiresAt), fmtT(row.AbsoluteExpiresAt), uaArg, ipArg)
+		fmtT(row.CreatedAt), fmtT(row.LastSeenAt), fmtT(row.IdleExpiresAt), fmtT(row.AbsoluteExpiresAt), fmtT(rotated), uaArg, ipArg)
 	return err
 }
 

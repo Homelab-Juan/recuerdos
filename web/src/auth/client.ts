@@ -164,6 +164,23 @@ export async function authedFetch(path: string, init: RequestInit = {}): Promise
       /* not a csrf error we can recover from; surface original */
     }
   }
+  if (res.status === 401 && !path.startsWith('/api/v1/auth/')) {
+    // A concurrent request or tab may have rotated the session cookie while
+    // this request was in flight carrying the previous one. Re-check the
+    // server session once using the browser's current cookie and retry.
+    try {
+      const check = await fetch('/api/v1/auth/session');
+      if (check.ok) {
+        const state = (await check.json()) as SessionState;
+        if (state.authenticated) {
+          storeCsrfFromSession(state);
+          res = await attempt();
+        }
+      }
+    } catch {
+      /* recovery is best-effort; fall through and surface the 401 */
+    }
+  }
   if (res.status === 401) clearCsrfToken();
   return res;
 }

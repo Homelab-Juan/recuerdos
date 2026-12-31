@@ -94,7 +94,7 @@ describe('auth client', () => {
     expect(getCsrfToken()).toBe('new-token');
   });
 
-  it('authedFetch clears the token on 401', async () => {
+  it('authedFetch clears the token on 401 when the session is really gone', async () => {
     setCsrfToken('tok');
     vi.stubGlobal(
       'fetch',
@@ -103,6 +103,30 @@ describe('auth client', () => {
     const res = await authedFetch('/api/v1/me');
     expect(res.status).toBe(401);
     expect(getCsrfToken()).toBeNull();
+  });
+
+  it('authedFetch recovers once from a 401 when the cookie was rotated mid-flight', async () => {
+    setCsrfToken('old-csrf');
+    let calls = 0;
+    const seen: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        calls += 1;
+        seen.push(url);
+        if (calls === 1) return new Response('{}', { status: 401 });
+        if (url === '/api/v1/auth/session') {
+          return new Response(JSON.stringify({ ...sessionBody, csrfToken: 'fresh-csrf' }), {
+            status: 200,
+          });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    );
+    const res = await authedFetch('/api/v1/me');
+    expect(res.status).toBe(200);
+    expect(seen).toEqual(['/api/v1/me', '/api/v1/auth/session', '/api/v1/me']);
+    expect(getCsrfToken()).toBe('fresh-csrf');
   });
 });
 

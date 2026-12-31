@@ -984,3 +984,89 @@ func TestUnauthenticatedRoutesMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionRotationOnlyOncePerIntervalWithGrace(t *testing.T) {
+	svc, handler, _ := newTestHandler(t, func(c *Config) { c.SessionRotationEvery = time.Hour })
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return now }
+	bootstrapOwner(t, svc)
+	cookie, _, _ := loginHTTP(t, handler, ownerLogin, ownerPW)
+
+	// Before the interval: no rotation.
+	if rec := doReq(handler, http.MethodGet, "/api/v1/me", nil, nil, cookie); rec.Code != http.StatusOK || rec.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("pre-interval request: %d set-cookie=%q", rec.Code, rec.Header().Get("Set-Cookie"))
+	}
+
+	// Past the interval: exactly one rotation and the old cookie keeps
+	// working inside the grace window.
+	now = now.Add(2 * time.Hour)
+	rec := doReq(handler, http.MethodGet, "/api/v1/me", nil, nil, cookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("rotation request: %d", rec.Code)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != svc.Config().CookieName() {
+		t.Fatalf("rotation did not set a fresh session cookie: %v", cookies)
+	}
+	newCookie := cookies[0].Name + "=" + cookies[0].Value
+	if newCookie == cookie {
+		t.Fatal("rotation reused the old token")
+	}
+	// Another request with the old cookie inside grace is accepted and does
+	// NOT rotate again (no Set-Cookie).
+	recOld := doReq(handler, http.MethodGet, "/api/v1/me", nil, nil, cookie)
+	if recOld.Code != http.StatusOK || recOld.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("old cookie in grace: %d set-cookie=%q", recOld.Code, recOld.Header().Get("Set-Cookie"))
+	}
+	// New cookie is valid and does not rotate before the next interval.
+	now = now.Add(30 * time.Minute)
+	if rec := doReq(handler, http.MethodGet, "/api/v1/me", nil, nil, newCookie); rec.Code != http.StatusOK || rec.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("new cookie before next interval: %d set-cookie=%q", rec.Code, rec.Header().Get("Set-Cookie"))
+	}
+	// After grace the old cookie is dead.
+	now = now.Add(5 * time.Minute)
+	if rec := doReq(handler, http.MethodGet, "/api/v1/me", nil, nil, cookie); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("old cookie after grace: %d", rec.Code)
+	}
+}
+
+func TestSessionRotationIsAtomicUnderConcurrentRequests(t *testing.T) {
+	svc, handler, _ := newTestHandler(t, func(c *Config) { c.SessionRotationEvery = time.Hour })
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	svc.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	bootstrapOwner(t, svc)
+	cookie, _, _ := loginHTTP(t, handler, ownerLogin, ownerPW)
+	mu.Lock()
+	now = now.Add(2 * time.Hour)
+	mu.Unlock()
+
+	const n = 8
+	var wg sync.WaitGroup
+	results := make([]*httptest.ResponseRecorder, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i] = doReq(handler, http.MethodGet, "/api/v1/me", nil, nil, cookie)
+		}(i)
+	}
+	wg.Wait()
+	rotations := 0
+	validCookie := cookie
+	for i, rec := range results {
+		if rec.Code != http.StatusOK {
+			t.Fatalf("concurrent request %d: %d", i, rec.Code)
+		}
+		if cs := rec.Result().Cookies(); len(cs) == 1 {
+			rotations++
+			validCookie = cs[0].Name + "=" + cs[0].Value
+		}
+	}
+	if rotations != 1 {
+		t.Fatalf("rotations = %d, want exactly 1", rotations)
+	}
+	if rec := doReq(handler, http.MethodGet, "/api/v1/me", nil, nil, validCookie); rec.Code != http.StatusOK {
+		t.Fatalf("rotated cookie invalid: %d", rec.Code)
+	}
+}
