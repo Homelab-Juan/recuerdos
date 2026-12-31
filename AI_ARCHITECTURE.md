@@ -68,6 +68,13 @@
   tool-only, recorded deviation) and the `evidence.search` FTS5
   upgrade; the eval harness re-ran on the changed catalog. The
   implemented slices above are unchanged.
+  **ADR 0032 (2026-12-31, Accepted — implementation in progress):**
+  [ADR 0032](docs/decisions/0032-persistent-multi-conversation-and-compaction.md)
+  (persistent multi-conversation harness + automatic conversation
+  compaction) extends ADRs 0027–0029 WITHOUT changing the earlier
+  planes: its lifecycle/accounting/budget/compaction slices are
+  committed and tracked as ROADMAP Milestone 16 (§5.1 below); the live
+  Pyroclast compaction evaluation is pending.
 - **Companion ADRs:** [ADR 0019](docs/decisions/0019-ai-foundation-and-provider-classes.md)
   (**Accepted 2026-12-28**) splits U-20 so the local AI foundation
   (`DeterministicPlanner` + operator-configured homelab LLM — validated
@@ -82,7 +89,12 @@
   [ADR 0029](docs/decisions/0029-evidence-coach-safety-and-evals.md)
   (Evidence Coach grounding, safety and local-model evaluations) —
   **Accepted (owner 2026-12-30; Milestone 15 — M0 complete, M1a–M7
-  complete)**.
+  complete)**;
+  [ADR 0032](docs/decisions/0032-persistent-multi-conversation-and-compaction.md)
+  (persistent multi-conversation transcript, complete prompt budgeting,
+  per-call token accounting, incremental compaction checkpoints, archive
+  semantics, race-free snapshot/SSE resume) — **Accepted 2026-12-31,
+  implementation in progress (Milestone 16)**.
   Target design: [docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md](docs/AI_PERSONAL_TRAINER_ARCHITECTURE.md).
   External-provider selection (U-20, narrowed) and U-53 remain Open;
   U-54 is resolved by ADR 0020's acceptance.
@@ -332,6 +344,109 @@ normal offline-mutation path — models never mutate directly.
   planes: authoritative domain records; conversation/run/tool transcript
   records; Personal Context memory. Context snapshots are reference-only
   (ADR 0028 §4) and audit rows stay payload-free.
+- **Persistent multi-conversation (ADR 0032 D1/D6 — slices implemented
+  2026-12-31).** Conversations are independent, owner-scoped transcript
+  aggregates: each owns its messages, runs, run events, tool calls,
+  proposals and compaction checkpoints, and a conversation and its runs
+  OUTLIVE browser sessions, SSE connections and individual inference
+  requests — selection never depends on an authentication session
+  identity. Conversation CRUD and every run/event/proposal operation
+  derive the principal from the authenticated session and keep the
+  hidden≡missing two-principal isolation. Rename/archive are reversible
+  metadata linearized transactionally with run creation: archiving never
+  cancels an already accepted run (it may complete and persist
+  messages/events); a new run on an archived conversation is refused
+  until explicit restore; archived conversations remain readable and
+  proposal review/resolution stays available; deletion retains the full
+  M3 semantics. An untitled conversation receives a deterministic
+  first-message excerpt title (server-side, never a model call); an
+  explicit rename overrides it. The PWA stores only a per-principal
+  last-selected hint (an opaque conversation id) — transcript data
+  remains server-side. Reload/bootstrap is ONE SQLite read transaction
+  (conversation state + transcript high-water + active/latest run + its
+  latest durable event id — the SSE resume cursor); SSE resumes strictly
+  after that cursor (the initial connection's `?after=` query parameter
+  normalizes into the existing durable replay path because browsers
+  cannot set `Last-Event-ID` on a fresh EventSource; later automatic
+  reconnects use the standard header; the client deduplicates by durable
+  event id; subscription and replay are ordered so an event between
+  snapshot and subscription is neither missed nor applied twice). A
+  browser disconnect only detaches an observer — the server-side run
+  survives. Genuine process interruption recovers at startup
+  idempotently: the unfinished run is marked `interrupted` and exactly
+  one durable `run.interrupted` event is appended in the same
+  transaction; partial streamed events remain for honest display but are
+  never committed or presented as a completed answer.
+- **Provider accounting and complete prompt budget (ADR 0032 D3 —
+  implemented).** Every provider inference attempt — assistant rounds,
+  retries and compaction calls — records ONE payload-free accounting row
+  (migration `00031`): run/conversation linkage, call kind + round/
+  attempt position, provider/model/shim identity/version when available,
+  the effective capacity the estimate was judged against, the estimator
+  version + estimated prompt tokens + component breakdown, the
+  provider-reported prompt/completion/cached tokens WHEN reported (NULL =
+  not reported, never zero), the outcome + failure class and timestamps.
+  No prompt or completion payload rides. Budgeting uses the COMPLETE
+  provider-visible prompt through the same serialization used to send
+  it — system instructions, safety text, skills, Personal Context, tool
+  schemas, summaries, transcript, output reservation, message framing
+  and JSON/serialization overhead. Effective capacity is
+  `min(negotiated provider capacity, deployment-level maximum)` and the
+  deployment maximum is ENFORCED; output reservation, safety margin and
+  trigger/target waterlines are configurable (validated
+  `target < trigger < 1`; the 0.70/0.50 defaults are adjustable, not
+  architectural constants). A request whose assembled prompt cannot fit
+  fails honestly BEFORE inference (`context_budget_exceeded` — never a
+  silent truncation). The provider has no guaranteed pre-call tokenizer
+  API: a versioned, conservative estimator (`bytes-runes-v1`) is
+  calibrated against actual reported provider usage, and its version
+  rides every accounting row and checkpoint. Context size is
+  budget-driven instead of a fixed message count.
+- **Compaction checkpoint plane (ADR 0032 D4/D5 — implemented).** Lazy
+  incremental compaction runs inside context assembly before provider
+  calls when the assembled prompt exceeds the configured trigger
+  waterline. It compacts only OLDER committed transcript units — a unit
+  is a user message, a complete assistant response, or an assistant
+  tool-call batch together with all corresponding results, never split —
+  and retains a suffix of recent complete turns VERBATIM (preserving at
+  least two complete recent turns where they fit, never exceeding the
+  provider budget to satisfy the verbatim preference). Incremental
+  compaction reuses the previous valid checkpoint and incorporates newly
+  eligible units; a successful result must satisfy a versioned
+  structured summary schema (objective + constraints; decisions +
+  preferences; current state; unresolved questions; pending actions;
+  entity/evidence references; uncertainties). Checkpoints (migration
+  `00032`) are immutable, conversation-scoped versions carrying lineage,
+  covered source units + digests, schema/estimator/model/shim versions
+  and token accounting, with per-ENTRY provenance (refs to
+  message/tool-result/evidence/memory/record sources + content hashes —
+  invented references reject the checkpoint) and ONE active head per
+  conversation replaced atomically by compare-and-swap against the
+  previous head and source digest (concurrent runs or compaction
+  attempts cannot overwrite a newer valid checkpoint; staleness is
+  detected by validating source digests). Malformed output, provider
+  failure or budget-inability leaves the previous valid checkpoint
+  intact and fails the run honestly. On source deletion or supersession
+  an entry is redacted only when its provenance makes precise removal
+  safe; the default invalidates the entire checkpoint and all
+  descendants, purging derived payloads immediately — and Personal
+  Context refs that contributed to summarized turns propagate
+  invalidation, so a memory deletion cannot be bypassed through a
+  summary. Conversation deletion removes checkpoint content + lineage/
+  head rows in the same complete deletion transaction. This adds a
+  FOURTH, derived persistence plane alongside the three above — derived
+  data with stricter provenance/invalidation obligations, never a new
+  memory plane or authority.
+- **Untrusted summary (ADR 0032 D4).** Summaries, retrieved tool/evidence
+  content and prior summaries are delimited and treated as untrusted
+  derived data (§1.6): they can never override user instructions,
+  server-owned safety rules, authorization, deterministic facts or
+  authoritative domain records. The summarizer receives committed
+  conversational units only — injected system instructions, skills and
+  Personal Context are excluded from the summarized content — and
+  summarization never calls tools. Summaries are never promoted into
+  Personal Context and never FTS-indexed; FTS5 over the immutable
+  transcript remains the mechanism for recovering historical detail.
 - **MCP client (M6 implemented 2026-12-30).** Pin exactly
   `github.com/modelcontextprotocol/go-sdk v1.9.1` (minimum Go 1.26.0;
   `server/go.mod` stays at its higher declared version) — the FIRST new
@@ -516,11 +631,13 @@ completes it (Milestone 15's exit).
    user-declared item without explicit user review; AI proposals remain
    pending until confirmed.
 7. Deletion and supersession propagate immediately to retrieval, pending
-   proposals, summaries, FTS rows, context snapshots and SSE replay.
-   Active runs revalidate refs before every model call, tool call and final
-   commit and fail closed on a deleted/superseded/unauthorized ref; no
-   silent mid-flight revision switch. UI/docs state the Litestream backup
-   limitation honestly (ADR 0028 §6).
+   proposals, summaries, compaction checkpoints (per-entry provenance,
+   descendant invalidation and derived-payload purge — a memory deletion
+   cannot be bypassed through a summary), FTS rows, context snapshots and
+   SSE replay. Active runs revalidate refs before every model call, tool
+   call and final commit and fail closed on a deleted/superseded/
+   unauthorized ref; no silent mid-flight revision switch. UI/docs state
+   the Litestream backup limitation honestly (ADR 0028 §6; ADR 0032 D5).
 8. Skill, MCP, retrieved-document, tool and model content is untrusted data
    and cannot register tools, alter consent/visibility, bypass validation or
    override deterministic server-owned safety. Evidence Coach hard stops run

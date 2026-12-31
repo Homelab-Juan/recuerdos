@@ -29,6 +29,19 @@
   M5 (FTS5 search), M6 (MCP client) and M7 (delegation/background
   review) gates are implemented (§2.1–§2.2 status paragraphs); no
   §2.1–§2.2 acceptance bar remains unimplemented.
+- **ADR 0032 gates (2026-12-31, Accepted — implementation in progress):**
+  [ADR 0032](docs/decisions/0032-persistent-multi-conversation-and-compaction.md)
+  (persistent multi-conversation harness + automatic conversation
+  compaction) adds the §2.3 acceptance gates. The lifecycle/accounting/
+  budget/compaction suites are **implemented** (Go: `harness_lifecycle_test.go`,
+  `accounting_test.go`, `context_budget_test.go`, `compaction_store_test.go`,
+  `compaction_runtime_test.go`, `compaction_invalidation_test.go`,
+  `memory_invalidation_test.go`; web: `conversations.test.ts`,
+  `useChat.test.tsx`, `runtime.test.ts`, `api.test.ts`; e2e: the
+  `make chat-e2e` ADR 0032 multi-conversation spec). The **live Pyroclast
+  compaction evaluation is PENDING** — the M4 8-category live record
+  (28/28, every category 1.00) stands until the ADR 0032 compaction live
+  run is recorded against the configured model/quantization/shim.
 - **M8 hardening coverage (implemented):** `finance/transfer_projection_test.go`
   (four transfer combinations at service + raw-HTTP level, viewer-aware
   type filtering, malformed-transfer fail-closed), `finance/db_integrity_test.go`
@@ -102,8 +115,8 @@
 | Device tests | Real iOS Safari/Home Screen PWA (OPFS, SW, outbox, eviction) | **Milestone 3 gate** — manual checklist, recorded evidence |
 | Build tests | CGO-free linux/amd64 + linux/arm64 builds (CI); arm64 *runtime* on target-class hardware when available | Every release candidate |
 | Backup/restore tests | Litestream file-replica demonstrator → in-cluster drill (verify, integrity, smoke) | Ops milestone + every migration-bearing release |
-| Harness tests (Accepted; M0 complete, M1a–M7 complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites + the chat markdown renderer suite (implemented); M1c proposal suites (implemented); M2 similarity suites (implemented); M3 memory/deletion/active-run suites + the M3b review-UI helpers/e2e (implemented); M4 skills/evidence/safety/grounding suites + the eval-harness fast gate `TestHarnessEvalsMock` (implemented; live gate `TestHarnessEvalsLive` ran 28/28, every category 1.00); M5 search suites (implemented: FTS5 backfill + FTS5-only negatives, `conversation.search` two-principal differential + exclusions/revival + sync-at-write-paths + in-run tool); M6 MCP suites (implemented: SDK-stub protocol level — namespace/untrusted rendering/pagination via PageSize/version rejection/transport negatives/credential header; plane logic — TTL cache/config-change redial/disconnect-relist; owner-only admin CRUD + write-only credential + two-principal scope belt + payload-free audit + as-server negative; run level — integration/degradation/rebuild-per-run); M7 review suites (implemented: review plane/store — owner-scoped, hidden ≡ missing, failed-record honesty, queue-kind expiry → honest failure records; strict-schema parse bounds; the automatic commit trigger + the explicit answer-review route — 202/200 replay, negatives; payload-free `ai.review.*` audit; two-principal hidden ≡ missing at every attach site; the web reviewView helpers + the chat e2e review-line assertion); MCP protocol; two-principal conversation/memory/SSE | Harness milestones M0–M7 (complete — Milestone 15 exits at M7) |
-| Local-model eval harness (Accepted; M4 implemented 2026-12-30, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates — 8 categories / 28 fixtures; mock fast gate in every `go test` + live run vs the configured model; run 2: 28/28, every category 1.00; thresholds approved — 1.00 floor in every category, coach enabled (owner 2026-12-30) ([record](docs/harness-m4-evals.md)) | Evidence Coach enablement (M4) |
+| Harness tests (Accepted; M0 complete, M1a–M7 complete, §2.1) | M0 measurement record (recorded) + FTS5/no-vector checks (implemented); M1a runtime/HTTP suites `TestHarness*` (implemented; live-Pyroclast smoke passed 2026-12-30); M1b UI suites + the chat markdown renderer suite (implemented); M1c proposal suites (implemented); M2 similarity suites (implemented); M3 memory/deletion/active-run suites + the M3b review-UI helpers/e2e (implemented); M4 skills/evidence/safety/grounding suites + the eval-harness fast gate `TestHarnessEvalsMock` (implemented; live gate `TestHarnessEvalsLive` ran 28/28, every category 1.00); M5 search suites (implemented: FTS5 backfill + FTS5-only negatives, `conversation.search` two-principal differential + exclusions/revival + sync-at-write-paths + in-run tool); M6 MCP suites (implemented: SDK-stub protocol level — namespace/untrusted rendering/pagination via PageSize/version rejection/transport negatives/credential header; plane logic — TTL cache/config-change redial/disconnect-relist; owner-only admin CRUD + write-only credential + two-principal scope belt + payload-free audit + as-server negative; run level — integration/degradation/rebuild-per-run); M7 review suites (implemented: review plane/store — owner-scoped, hidden ≡ missing, failed-record honesty, queue-kind expiry → honest failure records; strict-schema parse bounds; the automatic commit trigger + the explicit answer-review route — 202/200 replay, negatives; payload-free `ai.review.*` audit; two-principal hidden ≡ missing at every attach site; the web reviewView helpers + the chat e2e review-line assertion); MCP protocol; two-principal conversation/memory/SSE; ADR 0032 lifecycle/accounting/budget/compaction suites (implemented — `TestHarness*Archive*/Rename*/Snapshot*/Orphan*/Disconnect*`, `TestProviderCall*`, `TestPromptBudget*`, `TestCompaction*`, `TestRedact*`/`Test*Memory*Invalidation*` — §2.3; live Pyroclast compaction eval pending) | Harness milestones M0–M7 (complete — Milestone 15 exits at M7) + ADR 0032 gates (§2.3 — Milestone 16) |
+| Local-model eval harness (Accepted; M4 implemented 2026-12-30, §2.2) | Evidence Coach fixtures against the actual Pyroclast model/quantization/shim; hard-stop, semantic-support, injection, copyright gates — 8 categories / 28 fixtures; mock fast gate in every `go test` + live run vs the configured model; run 2: 28/28, every category 1.00; thresholds approved — 1.00 floor in every category, coach enabled (owner 2026-12-30) ([record](docs/harness-m4-evals.md)); ADR 0032 adds a compaction/accounting live evaluation preserving those 1.00 thresholds — **pending** (§2.3) | Evidence Coach enablement (M4); ADR 0032 compaction live evaluation (Milestone 16) |
 
 ## 2. Mandatory acceptance tests (by invariant)
 
@@ -527,6 +540,210 @@ assertions (SECURITY §8/§10.8–11).
   verification is unavailable; rerun on any model, prompt, skill or tool
   change; record model/quantization/shim version with every result; strip
   personal data from eval artifacts.
+
+### 2.3 Persistent multi-conversation and compaction gates (ADR 0032, Accepted 2026-12-31 — lifecycle/accounting/budget/compaction implemented; live evaluation pending)
+
+All gates are **release blockers for the slice that introduces them** and
+require two-principal authorization tests plus payload-free audit/log
+assertions (SECURITY §8/§10.8–11), as §2.1–§2.2.
+
+- **Persistent multi-conversation lifecycle (D1).** Conversation CRUD and
+  every run/event/proposal operation derive the principal from the
+  authenticated session; the list takes `?status=active|archived|all`
+  (default active; a bad value is an honest `422`, never a silently
+  different list); `PATCH` renames/archives (reversible `archived_at`;
+  an empty/whitespace title CLEARS it; payload-free audit
+  `ai.conversation.update` rides the transaction). Archiving NEVER
+  cancels an accepted run (it may complete and persist messages/events);
+  a NEW run on an archived conversation is refused `409
+  conversation_archived` until explicit restore — the archived gate
+  precedes the busy gate, and the store re-checks `archived_at` inside
+  the start's own transaction, so **archive and start linearize** (race
+  test). Reads (detail/messages/proposals/snapshot/SSE) and proposal
+  review/resolution remain available while archived; deletion retains the
+  complete M3 deletion semantics regardless of archive state. A
+  conversation without a title receives the deterministic first-message
+  excerpt (first line, ≤80 runes, server-side — never a model call); an
+  explicit rename overrides it. Hidden≡missing on every path.
+  *Suites:* `TestHarnessConversationArchiveListFilters`,
+  `TestHarnessHTTPConversationRenameAndArchive`,
+  `TestHarnessHTTPArchiveActiveRunAndStartRefusal`,
+  `TestHarnessArchiveStartRaceLinearization`, `TestHarnessAutoTitle`,
+  `TestHarnessHTTPProposalAccessArchived`. *Frontend:* the switcher lives
+  **inside the existing chat sheet — no new route**; the browser stores
+  ONLY a per-principal last-selected hint (an opaque conversation id keyed
+  by the authenticated user id — **no transcript in browser storage**; a
+  stale/lost hint degrades to the newest visible conversation, never
+  wedges the bootstrap; an account switch never replays another user's
+  selection); create/rename/archive/restore/delete are unit-covered
+  (`conversations.test.ts`, `useChat.test.tsx`) and e2e-covered
+  (`make chat-e2e` ADR 0032 spec: independent histories, rename
+  override, the archived read view with proposal review + disabled
+  composer carrying its justification, delete with the Litestream
+  disclosure, the reload hint reopening the SAME conversation).
+- **Race-free snapshot/SSE resume and orphan recovery (D6).** Reload/
+  bootstrap is ONE SQLite read transaction (`GET /ai/conversations/{id}/
+  snapshot`: conversation + messages + proposals + active-or-latest run +
+  the `last_event_id` resume cursor + transcript high-water) — no second
+  request determines the resume cursor. SSE resumes strictly after that
+  cursor: the initial connection passes it as `?after=` (a fresh
+  EventSource cannot set `Last-Event-ID`), later automatic reconnects use
+  the standard header; both normalize into the same durable replay path
+  (no duplicates, no gaps; a foreign/malformed cursor is `422`); the
+  subscription registers BEFORE the replay, so an event occurring between
+  snapshot and subscription is neither missed nor applied twice; the
+  client deduplicates by durable event id. A disconnect only detaches the
+  observer — the server run survives (only cancel cancels). Genuine
+  process interruption recovers at startup **idempotently**: the orphan
+  run is marked `interrupted` and EXACTLY ONE durable `run.interrupted`
+  event + the payload-free audit ride the same transaction (a second pass
+  recovers zero); partial streamed events remain for honest display but
+  never gain a committed completed answer. *Suites:*
+  `TestHarnessConversationSnapshot`, `TestHarnessHTTPConversationSnapshot`,
+  `TestHarnessHTTPRunEventsQueryResume`,
+  `TestHarnessHTTPDisconnectDoesNotCancelRun`,
+  `TestHarnessOrphanRecoveryIdempotence`,
+  `TestHarnessTerminalCommitAtomicVisibility`; web `runtime.test.ts` +
+  `useChat.test.tsx` (strict-after re-attach, replay dedupe, the truthful
+  reconnecting state, honest interrupted states).
+- **Per-call accounting (D3).** EVERY provider inference attempt —
+  assistant rounds, retries and compaction calls — records ONE
+  payload-free `ai_provider_calls` row (migration `00031`): run/
+  conversation linkage, call kind + round/attempt position,
+  provider/model/shim identity, the effective capacity the estimate was
+  judged against, the estimator version + estimated prompt tokens +
+  component breakdown, the provider-reported usage WHEN reported (NULL =
+  not reported, never zero-for-unknown), the outcome + failure class and
+  the timestamps. No prompt or completion payload rides. Owner-scoped
+  hidden≡missing; a foreign run/conversation is a constraint failure,
+  never a silent row. The rows are the estimator's calibration basis
+  (estimated vs actual per run/model). *Suites:* `TestProviderCall*`
+  (insert/finish round-trip, failed attempt without usage, validation,
+  principal isolation, list ordering + summary, no-usage summary,
+  compaction kind) + the accounting-wiring suite pinning every call path.
+- **Complete prompt budget (D3).** Budgeting uses the COMPLETE
+  provider-visible prompt through the same serialization used to send it:
+  system instructions, safety text, skills, Personal Context, tool
+  schemas, summaries, transcript, output reservation, message framing and
+  JSON/serialization overhead. Effective capacity is
+  `min(negotiated provider capacity, deployment-level maximum)` — the
+  deployment maximum is ENFORCED; provider capacity alone is not
+  sufficient. Output reservation, safety margin and trigger/target
+  waterlines are configurable (validation requires
+  `target < trigger < 1`; the 0.70 trigger / 0.50 target defaults are
+  adjustable, not architectural constants). A request whose assembled
+  prompt cannot fit the effective capacity fails honestly BEFORE
+  inference (`context_budget_exceeded` — never a silent truncation). The
+  versioned conservative estimator (`bytes-runes-v1`; no tokenizer
+  dependency) is calibrated against actual reported usage; its version
+  rides every accounting row and every checkpoint. *Suites:*
+  `TestPromptBudget*` (every component included, serialization overhead,
+  deployment cap overrides provider, fits + waterlines, empty components
+  cost nothing, estimator seam), `TestContextBudgetConfig*`,
+  `TestConservativeEstimator*`.
+- **Atomic transcript units (D2).** A transcript unit is a user message,
+  a complete assistant response, or an assistant tool-call batch together
+  with ALL corresponding results — a unit is never split. Only completed,
+  committed units are eligible for compaction; active runs, incomplete
+  tool interactions and uncommitted streamed responses are never compacted
+  or represented as completed. Terminal run state, its terminal event and
+  the final assistant message commit atomically where possible (a crash
+  cannot expose a committed answer without a terminal outcome). *Suites:*
+  `TestCompactionToolIntegrity`, `TestHarnessTerminalCommitAtomicVisibility`.
+- **Lazy incremental compaction (D4).** Compaction runs lazily inside
+  context assembly before provider calls when the assembled prompt
+  exceeds the configured trigger waterline; it compacts only OLDER
+  completed units and retains a suffix of recent complete turns VERBATIM
+  (preserving at least two complete recent turns where they fit — never
+  exceeding the provider budget to satisfy the verbatim preference).
+  Incremental compaction reuses the previous valid checkpoint and
+  incorporates newly eligible units. A successful result must satisfy a
+  versioned structured summary schema (objective + user constraints;
+  decisions + established preferences; current task/state; unresolved
+  questions; pending actions; entity/evidence/source references;
+  uncertainties/qualifications). Malformed output, provider failure or
+  inability to produce a valid context within budget leaves the PREVIOUS
+  VALID CHECKPOINT intact and fails the run honestly — arbitrary content
+  is never silently dropped. The summarizer receives committed
+  conversational units ONLY (injected system instructions, skills and
+  Personal Context are excluded from the summarized content); summaries,
+  retrieved tool/evidence content and prior summaries are delimited and
+  treated as UNTRUSTED derived data (they never override user
+  instructions, server-owned safety rules, authorization, deterministic
+  facts or authoritative domain records); summarization never calls
+  tools; summaries are never promoted into Personal Context and never
+  FTS-indexed — FTS5 over the immutable transcript remains the
+  historical-recall mechanism (the M5 suites). *Suites:*
+  `TestCompactionTriggerAndContinue`, `TestCompactionNoEligibleUnitsNoCall`,
+  `TestCompactionRecentVerbatimRetention`, `TestCompactionIncrementalAdvance`,
+  `TestCompactionMalformedSummaryPreservesHead`,
+  `TestCompactionBudgetStillExceeded`, `TestCompactionEvidenceRefs`,
+  `TestCompactionMemoryRefs`, `TestCompactionInvalidationFailsClosed`.
+- **Versioned checkpoints with entry-level provenance (D5).**
+  Checkpoints are immutable, conversation-scoped versions; metadata
+  records the conversation, covered source units + digests, parent/
+  lineage, source digest/version, summary schema version, estimator +
+  model/provider/shim versions, token accounting and the creation
+  timestamp. A conversation has ONE active head pointer, replaced
+  atomically by compare-and-swap against the previous head and source
+  digest — concurrent runs or compaction attempts cannot overwrite a
+  newer valid checkpoint (a losing CAS is a conflict, honestly retried);
+  stale summaries are detected by validating source digests. Each entry
+  carries its OWN exact provenance to source message, tool-result and
+  evidence references (+ content hashes), not one global reference list;
+  references must resolve to sources presented to the summarizer —
+  unknown or invented references reject the checkpoint; incremental
+  provenance resolves back to original sources. *Suites:*
+  `TestCompactionCheckpointCASLifecycle`, `TestCompactionConcurrentCreate`,
+  `TestCompactionCASConflictRetries`,
+  `TestCompactionCheckpointRangeAndShapeValidation`,
+  `TestCompactionCheckpointImmutablePayload`,
+  `TestCompactionValidateCheckpointSources`.
+- **Deletion/supersession propagation (D5).** On source deletion or
+  supersession an entry is redacted only when its provenance makes
+  precise removal safe with no residual content; the DEFAULT invalidates
+  the entire checkpoint and all descendants; derived payloads purge
+  immediately (rows are the record, text is the content). Dependent
+  context references — including Personal Context refs that contributed
+  to summarized turns — propagate invalidation, so a memory deletion
+  cannot be bypassed through a summary. Active runs revalidate references
+  before every model call and final commit (invalidation retracts
+  uncommitted output or fails the run closed). Conversation deletion
+  removes checkpoint content + lineage/head rows in the SAME complete
+  deletion transaction as transcript, tool results, FTS rows and
+  run-event payloads; Litestream's backup-resurrection limitation
+  continues to apply to all live deletions. *Suites:*
+  `TestRedactMessagePropagates*`, `TestDeleteConversationPurgesCompactionPlane`,
+  `TestMemoryReviseInvalidatesCheckpoint`,
+  `TestMemoryDeletePropagationPreciseAndConservative`,
+  `TestInvalidateMemorySourceStandalone`, `TestRedactCheckpointEntry*`,
+  `TestCompactionInvalidateCheckpointCascade`,
+  `TestCompactionInvalidateNonHeadKeepsLineageReadable`,
+  `Test*Memory*Invalidation*` (revise/delete/reject/approve).
+- **Two-principal isolation.** Conversations, runs, accounting rows and
+  compaction checkpoints are owner-scoped in SQL (household + owner) at
+  every path — hidden≡missing; the other household member sees none of
+  them. *Suites:* `TestProviderCallPrincipalIsolation`,
+  `TestCompactionCheckpointPrincipalIsolation`, plus the two-principal
+  harness suites extended across the lifecycle paths.
+- **Live Pyroclast compaction evaluation (D7).** The live evaluation
+  suite runs against the configured Pyroclast model, quantization and
+  shim, PRESERVING the existing Evidence Coach thresholds (the 1.00 floor
+  in every category) and safety guarantees; deterministic mocks remain
+  fast regression gates, while live model runs validate actual
+  summarization, accounting calibration and compaction behaviour. Results
+  record model, quantization and shim identity and strip personal data.
+  **Status: PENDING** — the M4 8-category live record (run 2: 28/28,
+  every category 1.00; owner-approved thresholds) stands in
+  [docs/harness-m4-evals.md](docs/harness-m4-evals.md); the ADR 0032
+  compaction/accounting live run is not yet recorded.
+- **Gates (commands, high level).** Go: `go test ./internal/ai/` (the
+  suites above; the live eval rides `AI_HARNESS_LIVE=1` +
+  `TestHarnessEvalsLive`). Web: the `web/src/chat/*.test.*` vitest
+  suites. E2E: `make chat-e2e` (hermetic stub provider; the ADR 0032
+  multi-conversation spec). Plus `make check` and `make docs-check`.
+  Result counts are reported per the milestone completion report
+  (AGENTS §11) — this section invents none.
 
 ## 3. Regression tests for known RC/PoC behaviours (must not regress silently)
 

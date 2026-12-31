@@ -143,11 +143,11 @@ Every data surface handles, at minimum:
 | Exercise rendering (openGym authority; implemented 2026-12-30) | Mapped exercises render openGym's canonical name with muscles/equipment and a still picture (the vendored Speediance→openGym map + catalogue); unmapped, stale or custom names fall back to the Speediance-verbatim name with an honest "custom" marker, and the Speediance name stays visible as secondary text. Exercise media loads from the openGym origin (`opengym.juancasa.party`), never the PWA's; while the map chunk loads, rows show the verbatim name unmarked — a pending resolve is not a miss |
 | Current vs history (implemented 2026-12-31) | The Workouts tab leads with a live Current card — recent Speediance sessions (source · as-of · state), the engine document's planned week, and the templates this account reserved on the machine calendar — above the synced history table. Every section carries its honest empty/error state (not connected, auth expired, nothing recorded); cached history is never presented as current |
 | Plans tab legibility (implemented 2026-12-31) | Every surface on the Plans tab states its purpose: a plan is a reusable week you authored (publishing reserves a template; it does not control the machine); routines are the building blocks plans are made of (the engine document owns them); the exercise catalogue is the Speediance library rendered through openGym. The catalogue collapses into a "Browse exercises" drawer so the tab leads with plans and routines; a published plan shows its publish date |
-| AI harness run state (Accepted — ADR 0027–0029; M1b–M1c implemented 2026-12-30 — proposal cards live) | Explicit text states: *pending*, *streaming*, *tool running*, *proposal pending*, *cancelled*, *failed*, *invalidated*, *retracted*. No optimistic fake assistant text; no answer claim before run events commit. Retracted streamed output stays visibly retracted and is never presented as final; stale proposals are labelled stale. Cancel is available while active. No offline chat durability claim or queued/offline badge for chat |
+| AI harness run state (Accepted — ADR 0027–0029 + 0032; M1b–M1c implemented 2026-12-30 — proposal cards live; ADR 0032 lifecycle implemented 2026-12-31) | Explicit text states: *pending*, *streaming*, *tool running*, *proposal pending*, *cancelled*, *failed*, *invalidated*, *retracted*, *interrupted*. No optimistic fake assistant text; no answer claim before run events commit. Retracted streamed output stays visibly retracted and is never presented as final; stale proposals are labelled stale. A run the previous process left is honestly *interrupted* — its partial streamed content stays visible but never gains a completed answer (ADR 0032 D6); a reload/switch re-attach shows a truthful *reconnecting* state, never a fake "still streaming" claim. Cancel is available while active. No offline chat durability claim or queued/offline badge for chat |
 | AI pending memory (Accepted — ADR 0028; M3 + M3b implemented 2026-12-30 — review cards live) | AI-inferred memory shows "AI suggested — pending review" plus inferred label and default-private marker; approval/rejection controls create/resolve a revision; user-declared items are asserted (not confidence-scored); conflicts flagged for review; delete memory vs delete conversation are distinct actions naming their consequences, including the exact Litestream backup-retention disclosure |
 | Evidence Coach safety/grounding (Accepted — ADR 0029; M4 + M4b implemented 2026-12-30) | Server-owned hard-stop notice is fixed text and replaces routine coaching when it fires (skills/model cannot override); warnings are visibly server-sourced and block write proposals until acknowledged. Citation/source chips show attribution only; "verified" appears **only** if semantic support passed — citation match alone is never labelled verified. Conflicts/expired constraints surface; no diagnosis; publisher content only as short attributed quotation |
 
-### 5.1 Personal AI Harness chat UI (Accepted — ADR 0027–0029; M1b–M1c + M3 + M4 implemented 2026-12-30)
+### 5.1 Personal AI Harness chat UI (Accepted — ADR 0027–0029 + 0032; M1b–M1c + M3 + M4 implemented 2026-12-30; ADR 0032 multi-conversation implemented 2026-12-31)
 
 - **Entry and navigation.** A mobile-first chat entry opens from a **left
   chat FAB opposite the existing right `+` FAB** (balanced thumb reach; it
@@ -252,6 +252,51 @@ Every data surface handles, at minimum:
   unconfirmed, an honest unverified line on mechanical failure; absence
   for uncited answers). Safety state belongs to the run: a new run
   pre-screens on its own.
+- **Persistent multi-conversation (Accepted — ADR 0032; implemented
+  2026-12-31).** Conversations are first-class, owner-scoped transcript
+  aggregates, and the chat sheet carries a **persistent conversation
+  switcher inside the existing sheet — no new route**: on mobile an
+  in-sheet list view opened from a door that names the bound
+  conversation; on desktop a column beside the transcript. The mobile-first
+  geometry is preserved and the e2e still pins it (sheet ≥ 700px tall at
+  390×844, composer within 96px of the content bottom — measured with the
+  list view closed). The list supports **create** (an explicit empty
+  conversation, selected immediately; "New chat" REUSES an empty bound
+  conversation instead of littering, and the first send of a fresh
+  conversation creates it and stamps the server's deterministic
+  first-message excerpt title), **rename** (an explicit title overrides
+  the excerpt; an empty name never saves), **archive/restore** (reversible
+  metadata) and **delete** (the existing confirmed destructive action with
+  its exact Litestream disclosure). The browser stores **only a
+  per-principal last-selected hint** — an opaque conversation id keyed by
+  the authenticated user id; **no transcript data lives in browser
+  storage**, an account switch never replays another user's selection, and
+  a lost or stale hint degrades to the newest visible conversation (never
+  wedging the bootstrap). An **archived conversation stays readable** —
+  transcript AND proposal review/resolution stand — with the composer
+  disabled WITH its justification (an archived banner + a restore control
+  + the footer hint); archive is a run gate, never a read gate, and it
+  never cancels an already accepted run. **Reload/switch bootstrap is one
+  consistent snapshot** (conversation + transcript + proposals + active/
+  latest run + the SSE resume cursor, from one server read transaction),
+  and the stream re-attaches strictly after that cursor — an event
+  occurring between snapshot and subscription is neither missed nor
+  applied twice. Honest interruption: a run the previous process left is
+  *interrupted* with its partial streamed content visible but never
+  presented as a completed answer, and a re-attach to a live run shows a
+  truthful reconnecting state. Existing constraints hold unchanged: no
+  offline chat durability claims, hidden≡missing across principals, the
+  two distinct destructive confirmations, and the truthful run-state
+  vocabulary of §5.
+  *Implementation:* `web/src/chat/conversations.ts` (pure list split,
+  selection rule + the localStorage hint store), `useChat.ts` (per-
+  conversation keyed state, snapshot bootstrap, strict-after SSE re-attach,
+  generation-guarded refreshes), `ChatPanel.tsx` (the switcher, rename
+  modal, archived banner) — pinned by vitest (`conversations.test.ts`,
+  `useChat.test.tsx`, `runtime.test.ts`, `api.test.ts`) and the hermetic
+  stub-provider e2e's ADR 0032 spec (`make chat-e2e`: new → independent
+  histories → rename → archive → archived read view → restore → delete
+  with disclosure → reload hint reopens the SAME conversation).
 - **Accessibility and privacy.** Use Mantine patterns/primitives; announce
   streaming/retraction politely (`aria-live`) without spamming; keyboard and
   390px viewport coverage apply. Render all model/tool/skill/MCP text as
