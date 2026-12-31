@@ -773,3 +773,44 @@ trusted proxy hops are not modelled (single-gateway deployment).
   credentials are saved. Rollback: repin `sha-afd8c56` + its digest (no
   goose-down — the new columns are nullable/additive and the old image
   ignores them).
+- **2026-12-31 ADR 0032 + 300k context-cap rollout** (source
+  `47d82596`; current-model evidence/verifier and compaction prompt fixes
+  included). Image:
+  `ghcr.io/homelab-juan/recuerdos-web:sha-47d8259@sha256:5fa8338fb64bd416f5795fbe16234fe19bf99f62464ec4781f1f7c877bc3247e`,
+  pinned by `argocd-apps-k8s` commit `493103c` (`rolloutVersion: 14`).
+  Ships persistent multi-conversation/resume and incremental compaction
+  (migrations `00030`–`00032`), the 300000-token default context cap, and
+  evidence verifier/skill improvements (`recuerdos-m4-seed-2`). The
+  deployment leaves `AI_PROVIDER_MODEL` unset, so after restart it resolves
+  the current sole `/v1/models` entry:
+  `Qwen4-35B-A3B-UD-Q4_K_XL` on Pyroclast `0.7.5` / `qwen4-tools`.
+  The current-model live gates passed before rollout: Evidence Coach 28/28
+  (every category 1.00) and compaction 6/6; no fixtures or thresholds were
+  changed. The 300000 production capacity itself was not long-context
+  stress-tested (the live compaction suite uses its own 30000-token eval
+  budget).
+
+  **Preflight:** the latest recorded scratch restore drill is 2026-12-26
+  (replica txid `000000000000015d`, `integrity_check=full`). Immediately
+  before rollout Litestream reported `ok`, local txid
+  `00000000000003cc`; sidecar logs showed compaction through that txid.
+  This pre-upgrade replica is the rollback snapshot. No new privileged
+  hostPath restore pod was created for this rollout.
+
+  **Post-deploy verification:** Argo `Synced/Healthy` at GitOps commit
+  `493103c`; new pod `recuerdos-6bc678775f-dq4n6` 2/2 Ready, 0 restarts,
+  running the pinned digest above. Startup logged `sqlite store ready`,
+  `ai harness configured`, `coach configured`, and `recuerdos listening`;
+  `/api/v1/healthz` returned `ok`, `/api/v1/readyz` returned `ready`, and
+  unauthenticated `/api/v1/auth/session` plus `/api/v1/ai/conversations`
+  returned the expected 401. The gateway served bundle
+  `index-cKd_Yw1P.js`. Litestream remained `ok` at txid
+  `00000000000003cf` (WAL 157 kB). Startup readiness confirms the migration
+  phase completed; Goose's exact version was not independently queried.
+  No authenticated production login/chat or fitness conversation was
+  performed (no account credentials used).
+
+  **Rollback:** restore the pre-upgrade replica snapshot (txid
+  `00000000000003cc`) to the data PVC, then repin image `sha-967d5cd` and
+  its recorded digest. Do not run goose-down; migrations `00030`–`00032`
+  are forward-only.
