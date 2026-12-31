@@ -520,20 +520,38 @@ func TestCompactionToolIntegrity(t *testing.T) {
 		t.Fatalf("runA = %s (%s %s)", gotA.Status, gotA.FailureClass, gotA.FailureDetail)
 	}
 	wireA := fakeA.callList()[0].Messages
-	sawToolCall, sawToolMsg := false, false
-	for _, m := range wireA {
-		for _, tc := range m.ToolCalls {
-			if tc.ID == runID+":1" && tc.Function.Name == "weekly_summary" && tc.Function.Arguments == `{"limit":20}` {
-				sawToolCall = true
+	// The exact historical order: assistant(tool_calls) -> the tool
+	// result -> the final answer turn; the final content rides ONCE
+	// (never on the tool-calling turn, never duplicated).
+	idxCall, idxResult, idxFinal := -1, -1, -1
+	finalOccurrences := 0
+	for i, m := range wireA {
+		if m.Role == ToolLoopRoleAssistant {
+			for _, tc := range m.ToolCalls {
+				if tc.ID == runID+":1" && tc.Function.Name == "weekly_summary" &&
+					tc.Function.Arguments == `{"limit":20}` && m.Content == "" {
+					idxCall = i
+				}
 			}
 		}
 		if m.Role == ToolLoopRoleTool && m.ToolCallID == runID+":1" &&
 			m.Name == "weekly_summary" && m.Content == toolResult {
-			sawToolMsg = true
+			idxResult = i
+		}
+		if m.Content == "Three sessions." {
+			finalOccurrences++
+			idxFinal = i
 		}
 	}
-	if !sawToolCall || !sawToolMsg {
-		t.Errorf("replayed tool turn missing: call=%v result=%v", sawToolCall, sawToolMsg)
+	if idxCall < 0 || idxResult < 0 || idxFinal < 0 {
+		t.Fatalf("replayed tool loop incomplete: call@%d result@%d final@%d", idxCall, idxResult, idxFinal)
+	}
+	if !(idxCall < idxResult && idxResult < idxFinal) {
+		t.Errorf("order = call@%d result@%d final@%d, want assistant(tool_calls) < tool result < final answer",
+			idxCall, idxResult, idxFinal)
+	}
+	if finalOccurrences != 1 {
+		t.Errorf("final content occurrences = %d, want 1 (never duplicated)", finalOccurrences)
 	}
 
 	// (b) The compaction path: the tool run's unit is compactable
@@ -544,7 +562,7 @@ func TestCompactionToolIntegrity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user2, _, runID2 := seedToolTurn(t, w2, w2.alice, conv2.ID,
+	user2, assistant2, runID2 := seedToolTurn(t, w2, w2.alice, conv2.ID,
 		"summarize my week", "Three sessions.", "weekly_summary", `{"limit":20}`, toolResult, "ok")
 	fakeB := &fakeToolLoop{rounds: []fakeRound{
 		{content: summaryDoc(summaryEntry("e1", CompactionCategoryEvidence,
@@ -566,8 +584,14 @@ func TestCompactionToolIntegrity(t *testing.T) {
 		t.Fatalf("runB = %s (%s %s)", gotB.Status, gotB.FailureClass, gotB.FailureDetail)
 	}
 	docB := fakeB.callList()[0].Messages[0].Content
+	if !strings.Contains(docB, "tool_call "+runID2+":1 (weekly_summary): "+`{"limit":20}`) {
+		t.Errorf("data doc missing the tool-calling turn:\n%s", docB)
+	}
 	if !strings.Contains(docB, "tool_result "+runID2+":1 (weekly_summary): "+toolResult) {
 		t.Errorf("data doc missing the replayed tool result:\n%s", docB)
+	}
+	if !strings.Contains(docB, "assistant [message:"+assistant2.ID+"]: Three sessions.") {
+		t.Errorf("data doc's final answer turn lost its message ref:\n%s", docB)
 	}
 	if !strings.Contains(docB, "tool_result:"+runID2+":1") {
 		t.Errorf("data doc missing the tool_result ref:\n%s", docB)
@@ -613,6 +637,101 @@ func TestCompactionToolIntegrity(t *testing.T) {
 	}
 	if n := fakeC.callCount(); n != 1 {
 		t.Errorf("provider calls = %d, want 1 (an unsettled call blocks compaction)", n)
+	}
+	// The verbatim replay of the unsettled turn stays honest: the call
+	// turn and the committed answer ride, NO tool result is invented
+	// (the gap is recorded, never presented as a settled loop).
+	wireC := fakeC.callList()[0].Messages
+	sawCallTurn, sawFinal, sawResult := false, false, false
+	for _, m := range wireC {
+		if m.Role == ToolLoopRoleAssistant && len(m.ToolCalls) == 1 && m.ToolCalls[0].ID != "" {
+			sawCallTurn = true
+		}
+		if m.Role == ToolLoopRoleTool {
+			sawResult = true
+		}
+		if m.Role == ToolLoopRoleAssistant && m.Content == "a" && len(m.ToolCalls) == 0 {
+			sawFinal = true
+		}
+	}
+	if !sawCallTurn || !sawFinal || sawResult {
+		t.Errorf("unsettled replay = call@%v final@%v result@%v, want call + final, no invented result",
+			sawCallTurn, sawFinal, sawResult)
+	}
+}
+
+// TestCompactionToolLoopReplayShape pins the committed tool loop's
+// replay shape DIRECTLY (the wire's contract): assistant(tool_calls,
+// empty content) -> the settled results in seq order -> the final
+// answer turn. The final content rides exactly once; an unsettled call
+// replays nothing (recorded, never sent); the no-call shape stays the
+// single committed message.
+func TestCompactionToolLoopReplayShape(t *testing.T) {
+	runID := "run-replay"
+	final := AiMessage{Content: "Three sessions, all on plan."}
+
+	// (a) One settled call: the faithful three-message shape.
+	calls := []AiToolCall{{
+		Seq: 1, ToolName: "weekly_summary",
+		Args: json.RawMessage(`{"limit":20}`), Status: "ok",
+		Result: json.RawMessage(`{"weekly_summary":"3 sessions"}`),
+	}}
+	msgs := committedAnswerMessages(runID, final, calls)
+	if len(msgs) != 3 {
+		t.Fatalf("messages = %+v, want 3 (call turn, result, final answer)", msgs)
+	}
+	if msgs[0].Role != ToolLoopRoleAssistant || msgs[0].Content != "" || len(msgs[0].ToolCalls) != 1 {
+		t.Fatalf("tool-calling turn = %+v, want empty content + the call", msgs[0])
+	}
+	tc := msgs[0].ToolCalls[0]
+	if tc.ID != runID+":1" || tc.Type != "function" ||
+		tc.Function.Name != "weekly_summary" || tc.Function.Arguments != `{"limit":20}` {
+		t.Errorf("replayed call = %+v", tc)
+	}
+	if msgs[1].Role != ToolLoopRoleTool || msgs[1].ToolCallID != runID+":1" ||
+		msgs[1].Name != "weekly_summary" || msgs[1].Content != `{"weekly_summary":"3 sessions"}` {
+		t.Errorf("tool result = %+v", msgs[1])
+	}
+	if msgs[2].Role != ToolLoopRoleAssistant || msgs[2].Content != final.Content || len(msgs[2].ToolCalls) != 0 {
+		t.Errorf("final turn = %+v, want the committed answer alone", msgs[2])
+	}
+
+	// (b) Multiple calls: the results ride in seq order; the final
+	// content still rides exactly once.
+	two := []AiToolCall{
+		{Seq: 1, ToolName: "a", Args: json.RawMessage(`{}`), Status: "ok", Result: json.RawMessage(`"one"`)},
+		{Seq: 2, ToolName: "b", Args: json.RawMessage(`{}`), Status: "ok", Result: json.RawMessage(`"two"`)},
+	}
+	msgs2 := committedAnswerMessages(runID, final, two)
+	if len(msgs2) != 4 || msgs2[0].Role != ToolLoopRoleAssistant || len(msgs2[0].ToolCalls) != 2 ||
+		msgs2[1].ToolCallID != runID+":1" || msgs2[2].ToolCallID != runID+":2" ||
+		msgs2[3].Role != ToolLoopRoleAssistant || msgs2[3].Content != final.Content {
+		t.Fatalf("ordered replay = %+v, want call-turn, :1, :2, final", msgs2)
+	}
+	occurrences := 0
+	for _, m := range msgs2 {
+		if m.Content == final.Content {
+			occurrences++
+		}
+	}
+	if occurrences != 1 {
+		t.Errorf("final content occurrences = %d, want 1", occurrences)
+	}
+
+	// (c) An unsettled call: nothing to replay — the call turn and the
+	// committed answer ride, the missing result stays absent.
+	unsettled := []AiToolCall{{Seq: 1, ToolName: "a", Args: json.RawMessage(`{}`), Status: "started"}}
+	msgs3 := committedAnswerMessages(runID, final, unsettled)
+	if len(msgs3) != 2 || msgs3[0].Role != ToolLoopRoleAssistant || len(msgs3[0].ToolCalls) != 1 ||
+		msgs3[1].Role != ToolLoopRoleAssistant || msgs3[1].Content != final.Content {
+		t.Errorf("unsettled replay = %+v, want the call turn + the final answer", msgs3)
+	}
+
+	// (d) No calls: the single committed message, unchanged.
+	msgs4 := committedAnswerMessages(runID, final, nil)
+	if len(msgs4) != 1 || msgs4[0].Role != ToolLoopRoleAssistant ||
+		msgs4[0].Content != final.Content || len(msgs4[0].ToolCalls) != 0 {
+		t.Errorf("no-call replay = %+v", msgs4)
 	}
 }
 

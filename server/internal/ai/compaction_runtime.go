@@ -171,15 +171,20 @@ func callsSettled(calls []AiToolCall) bool {
 }
 
 // committedAnswerMessages renders a committed run's assistant turn for
-// the wire: the assistant message (its content + the run's tool calls,
-// ids "<runID>:<callSeq>" — the tool_result ref's key shape, so a
-// replayed call and its provenance ref agree), then one tool message
-// per SETTLED call (the replayed result). An unsettled call has
-// nothing to replay — it is recorded, never sent.
+// the wire: the HISTORICAL tool loop, faithfully. With tool calls: an
+// assistant message carrying the calls (ids "<runID>:<callSeq>" — the
+// tool_result ref's key shape, so a replayed call and its provenance
+// ref agree) and EMPTY content (the committed message's content is the
+// FINAL answer; no intermediate content is stored), then one tool
+// message per SETTLED call in seq order, then the final assistant turn
+// carrying the committed answer — the answer rides ONCE, after its
+// results, never before them and never twice. With no calls: the
+// single committed message. An unsettled call has nothing to replay —
+// it is recorded, never sent (the unit then rides verbatim; the
+// reconstruction never presents the gap as a settled loop).
 func committedAnswerMessages(runID string, m AiMessage, calls []AiToolCall) []ToolLoopMessage {
-	out := []ToolLoopMessage{{Role: ToolLoopRoleAssistant, Content: m.Content}}
 	if len(calls) == 0 {
-		return out
+		return []ToolLoopMessage{{Role: ToolLoopRoleAssistant, Content: m.Content}}
 	}
 	wire := make([]ToolLoopToolCall, 0, len(calls))
 	for _, c := range calls {
@@ -193,7 +198,7 @@ func committedAnswerMessages(runID string, m AiMessage, calls []AiToolCall) []To
 			Function: ToolLoopFunctionCall{Name: c.ToolName, Arguments: args},
 		})
 	}
-	out[0].ToolCalls = wire
+	out := []ToolLoopMessage{{Role: ToolLoopRoleAssistant, ToolCalls: wire}}
 	for _, c := range calls {
 		if len(c.Result) == 0 {
 			continue
@@ -205,6 +210,7 @@ func committedAnswerMessages(runID string, m AiMessage, calls []AiToolCall) []To
 			Content:    string(c.Result),
 		})
 	}
+	out = append(out, ToolLoopMessage{Role: ToolLoopRoleAssistant, Content: m.Content})
 	return out
 }
 
@@ -596,8 +602,8 @@ func compactionDataDoc(compacted []transcriptUnit, in compactionInput) string {
 
 // renderUnitForSummarizer renders one unit for the data document: the
 // honest run status header, every message with its ref handle, the
-// tool results, and the unit's full ref list (the summarizer's
-// citation handles).
+// replayed tool calls and results in loop order, and the unit's full
+// ref list (the summarizer's citation handles).
 func renderUnitForSummarizer(idx int, u transcriptUnit) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## turn unit %d — messages seq %d-%d", idx, u.StartSeq, u.EndSeq-1)
@@ -619,6 +625,17 @@ func renderUnitForSummarizer(idx int, u transcriptUnit) string {
 	for _, m := range u.Messages {
 		switch m.Role {
 		case ToolLoopRoleUser, ToolLoopRoleAssistant:
+			// The replayed tool-calling turn is the run's loop
+			// machinery, not a committed message: it renders as the
+			// calls it carries and consumes NO message ref — the
+			// committed message's ref belongs to the FINAL answer
+			// turn (the faithful loop: call -> result -> answer).
+			if len(m.ToolCalls) > 0 {
+				for _, tc := range m.ToolCalls {
+					fmt.Fprintf(&b, "tool_call %s (%s): %s\n", tc.ID, tc.Function.Name, tc.Function.Arguments)
+				}
+				continue
+			}
 			ref := ""
 			if refIdx < len(u.Refs) {
 				ref = "message:" + u.Refs[refIdx].ID
