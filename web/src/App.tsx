@@ -343,8 +343,10 @@ export default function App() {
   // M1b chat: the controller lives in the shell (not the panel) so a
   // closed sheet does not kill an in-flight run's stream; a 401 anywhere
   // in the chat surface follows the same session-expiry policy as the
-  // finance provider.
-  const chat = useChat(onSessionExpired);
+  // finance provider. The principal's id keys the per-user last-
+  // conversation hint (ADR 0032 D1: an account switch never replays
+  // another user's selection).
+  const chat = useChat(onSessionExpired, session?.user?.id);
 
   // Logout-with-pending policy (ADR 0011 D8, U-19): no "leave queued"
   // option. Pending + online blocks logout behind sync-now/stay;

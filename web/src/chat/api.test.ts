@@ -5,10 +5,14 @@ import {
   cancelRun,
   chatErrorFrom,
   createConversation,
+  getConversationSnapshot,
   listConversations,
   listMessages,
   listProposals,
+  renameConversation,
   resolveProposal,
+  runEventsUrl,
+  setConversationArchived,
   startRun,
   ChatApiError,
   type AiProposal,
@@ -50,6 +54,96 @@ describe('chat api client', () => {
     await expect(listConversations()).resolves.toEqual([
       { id: 'c1', created_at: 'x', updated_at: 'y' },
     ]);
+  });
+
+  it('listConversations carries the status filter (active default, archived, all)', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ conversations: [] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await listConversations();
+    expect(lastCall(fetchMock).path).toBe('/api/v1/ai/conversations?status=active');
+    await listConversations('archived');
+    expect(lastCall(fetchMock).path).toBe('/api/v1/ai/conversations?status=archived');
+    await listConversations('all');
+    expect(lastCall(fetchMock).path).toBe('/api/v1/ai/conversations?status=all');
+  });
+
+  it('renameConversation PATCHes the bounded title (CSRF on the unsafe method)', async () => {
+    setCsrfToken('csrf-1');
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ id: 'c1', title: 'Week plan', created_at: 'x', updated_at: 'y' }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const conv = await renameConversation('c1', 'Week plan');
+    expect(conv.title).toBe('Week plan');
+    const { path, init } = lastCall(fetchMock);
+    expect(path).toBe('/api/v1/ai/conversations/c1');
+    expect(init.method).toBe('PATCH');
+    const headers = new Headers(init.headers);
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-1');
+    expect(JSON.parse(init.body as string)).toEqual({ title: 'Week plan' });
+  });
+
+  it('setConversationArchived PATCHes the reversible archive flag', async () => {
+    setCsrfToken('csrf-1');
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          id: 'c1',
+          archived_at: '2026-12-31T00:00:00Z',
+          created_at: 'x',
+          updated_at: 'y',
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const conv = await setConversationArchived('c1', true);
+    expect(conv.archived_at).toBe('2026-12-31T00:00:00Z');
+    const { path, init } = lastCall(fetchMock);
+    expect(path).toBe('/api/v1/ai/conversations/c1');
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body as string)).toEqual({ archived: true });
+    await setConversationArchived('c1', false);
+    expect(JSON.parse(lastCall(fetchMock).init.body as string)).toEqual({ archived: false });
+  });
+
+  it('getConversationSnapshot passes the consistent-read bundle through', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          conversation: { id: 'c1', created_at: 'x', updated_at: 'y' },
+          messages: [
+            { id: 'm1', conversation_id: 'c1', seq: 1, role: 'user', content: 'hi', redacted: false, created_at: 'x' },
+          ],
+          proposals: [],
+          run: { ...RUN, conversation_id: 'c1', status: 'running', last_seq: 4 },
+          last_event_id: 'run-1:4',
+          transcript_high_water: 1,
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const snap = await getConversationSnapshot('c1');
+    expect(lastCall(fetchMock).path).toBe('/api/v1/ai/conversations/c1/snapshot');
+    expect(snap.conversation.id).toBe('c1');
+    expect(snap.messages).toHaveLength(1);
+    expect(snap.run?.status).toBe('running');
+    expect(snap.last_event_id).toBe('run-1:4');
+    expect(snap.transcript_high_water).toBe(1);
+  });
+
+  it('runEventsUrl builds the SSE URL — optional after cursor, encoded', () => {
+    expect(runEventsUrl('run 1')).toBe('/api/v1/ai/runs/run%201/events');
+    expect(runEventsUrl('run-1', null)).toBe('/api/v1/ai/runs/run-1/events');
+    expect(runEventsUrl('run-1', '')).toBe('/api/v1/ai/runs/run-1/events');
+    expect(runEventsUrl('run-1', 'run-1:7')).toBe('/api/v1/ai/runs/run-1/events?after=run-1%3A7');
   });
 
   it('listMessages unwraps the { messages } envelope (snake_case wire fields)', async () => {

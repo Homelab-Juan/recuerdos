@@ -59,7 +59,15 @@ export interface AiConversation {
   title?: string;
   created_at: string;
   updated_at: string;
+  /** Archive is reversible metadata (ADR 0032 D1): present = archived,
+   *  null/absent = active. The server stamps it; the client never
+   *  composes it. */
+  archived_at?: string | null;
 }
+
+/** The conversation list's status filter (GET /ai/conversations?status=
+ *  — the server defaults to 'active'; 'all' spans both sections). */
+export type AiConversationStatus = 'active' | 'archived' | 'all';
 
 /** Tool+label citation (labels only, never payloads — AiCitation). */
 export interface AiCitation {
@@ -164,15 +172,81 @@ export interface AiRun {
 
 const BASE = '/api/v1/ai';
 
-/** The requester's conversations (bounded, newest first). */
-export async function listConversations(): Promise<AiConversation[]> {
-  const body = await chatJSON<{ conversations: AiConversation[] }>(`${BASE}/conversations`);
+/**
+ * One conversation's consistent-read bundle (ADR 0032 D6): the
+ * conversation, its transcript, its proposals, its run (the latest
+ * ACTIVE run, else the latest run, else null), the SSE resume cursor
+ * (strictly-after basis) and the transcript high-water — ALL from one
+ * read transaction, so the reload bootstrap never depends on separate
+ * probes racing each other.
+ */
+export interface AiConversationSnapshot {
+  conversation: AiConversation;
+  messages: AiMessage[];
+  proposals: AiProposal[];
+  run: AiRun | null;
+  /** The resume cursor's wire id ("<runID>:<seq>"); null = no events. */
+  last_event_id?: string | null;
+  /** The transcript's high-water mark (the newest committed message seq). */
+  transcript_high_water?: number;
+}
+
+/** The requester's conversations (bounded, newest first). The status
+ *  filter narrows the sections: 'active' (the server default),
+ *  'archived' or 'all' (the client splits by archived_at). */
+export async function listConversations(
+  status: AiConversationStatus = 'active',
+): Promise<AiConversation[]> {
+  const body = await chatJSON<{ conversations: AiConversation[] }>(
+    `${BASE}/conversations?status=${status}`,
+  );
   return body.conversations;
 }
 
 /** One conversation (hidden ≡ missing). */
 export async function getConversation(id: string): Promise<AiConversation> {
   return chatJSON(`${BASE}/conversations/${encodeURIComponent(id)}`);
+}
+
+/** One conversation's snapshot: the reload/switch bootstrap's single
+ *  consistent read (ADR 0032 D6). */
+export async function getConversationSnapshot(id: string): Promise<AiConversationSnapshot> {
+  return chatJSON(`${BASE}/conversations/${encodeURIComponent(id)}/snapshot`);
+}
+
+/** Rename a conversation (an explicit title overrides the server's
+ *  deterministic first-message excerpt — ADR 0032 D1). */
+export async function renameConversation(id: string, title: string): Promise<AiConversation> {
+  return chatJSON(`${BASE}/conversations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    ...jsonBody({ title }),
+  });
+}
+
+/** Archive (true) or restore (false) a conversation — reversible
+ *  metadata; the PATCH answer is the updated conversation. */
+export async function setConversationArchived(
+  id: string,
+  archived: boolean,
+): Promise<AiConversation> {
+  return chatJSON(`${BASE}/conversations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    ...jsonBody({ archived }),
+  });
+}
+
+/**
+ * The run-event SSE URL. The INITIAL subscribe may carry the snapshot's
+ * resume cursor as ?after= (browsers cannot set Last-Event-ID on a new
+ * EventSource); automatic reconnects then use the standard
+ * Last-Event-ID header. Strictly-after: the server replays everything
+ * AFTER the cursor, so an event between snapshot and subscription is
+ * neither missed nor applied twice (ADR 0032 D6).
+ */
+export function runEventsUrl(runId: string, after?: string | null): string {
+  const base = `${BASE}/runs/${encodeURIComponent(runId)}/events`;
+  const cursor = after?.trim();
+  return cursor === undefined || cursor === '' ? base : `${base}?after=${encodeURIComponent(cursor)}`;
 }
 
 /** A conversation's live transcript in seq order. */

@@ -16,4 +16,20 @@ describe('copy dictionary', () => {
     expect(t('device.queued')).toBe('{count} queued on this device');
     expect(t('device.queued', { other: 1 })).toBe('{count} queued on this device');
   });
+
+  it('the multi-conversation plane carries its copy (ADR 0032)', () => {
+    // The e2e pins these texts wherever the switcher, the row actions
+    // and the archived read view render.
+    expect(t('chat.newChat')).toBe('New chat');
+    expect(t('chat.conversations')).toBe('Conversations');
+    expect(t('chat.untitled')).toBe('Untitled conversation');
+    expect(t('chat.archivedSection')).toBe('Archived');
+    expect(t('chat.archive')).toBe('Archive');
+    expect(t('chat.restore')).toBe('Restore');
+    expect(t('chat.rename')).toBe('Rename');
+    expect(t('chat.renameTitle')).toBe('Rename conversation');
+    expect(t('chat.archivedBadge')).toBe('Archived');
+    expect(t('chat.archivedHint')).toContain('restore');
+    expect(t('chat.noConversations')).toContain('New chat');
+  });
 });

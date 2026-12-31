@@ -4,16 +4,20 @@ import {
   applyWarningsAck,
   beginRun,
   chatErrorKind,
+  cursorSeq,
   initialChatState,
   isRunActive,
+  isSnapshotRunActive,
   isTerminalRunEventType,
   markReconnecting,
   markStreamDown,
   parseRunEventFrame,
+  runStateFromSnapshotRun,
   type ChatPhase,
   type ChatRunState,
   type RunEventFrame,
 } from './runtime';
+import type { AiRun } from './api';
 
 function frame(seq: number, type: string, payload: Record<string, unknown> = {}): RunEventFrame {
   return { runId: 'run-1', seq, type, payload };
@@ -527,5 +531,129 @@ describe('chatErrorKind', () => {
     expect(chatErrorKind(422, 'validation_failed')).toBe('validation');
     expect(chatErrorKind(404, 'not_found')).toBe('generic');
     expect(chatErrorKind(500, 'internal_error')).toBe('generic');
+  });
+});
+
+// ---------- ADR 0032 D6: the snapshot re-attach path ----------
+
+describe('cursorSeq', () => {
+  it('parses the "<runID>:<seq>" wire id', () => {
+    expect(cursorSeq('run-1:7')).toBe(7);
+    expect(cursorSeq('run-1:0')).toBe(0);
+    // The id splits on the LAST colon: a run id containing colons keeps
+    // its seq intact.
+    expect(cursorSeq('run:x:12')).toBe(12);
+  });
+
+  it('absent or malformed cursors are null (the caller falls back)', () => {
+    expect(cursorSeq(null)).toBeNull();
+    expect(cursorSeq(undefined)).toBeNull();
+    expect(cursorSeq('')).toBeNull();
+    expect(cursorSeq('run-1')).toBeNull();
+    expect(cursorSeq('run-1:abc')).toBeNull();
+    expect(cursorSeq('run-1:-3')).toBeNull();
+  });
+});
+
+describe('isSnapshotRunActive', () => {
+  it('only queued/running runs are live server-side', () => {
+    const run = (status: AiRun['status']): AiRun => ({
+      id: 'run-1',
+      conversation_id: 'c1',
+      user_message_id: 'm1',
+      status,
+      last_seq: 0,
+      created_at: 'x',
+      updated_at: 'y',
+    });
+    expect(isSnapshotRunActive(run('queued'))).toBe(true);
+    expect(isSnapshotRunActive(run('running'))).toBe(true);
+    expect(isSnapshotRunActive(run('completed'))).toBe(false);
+    expect(isSnapshotRunActive(run('failed'))).toBe(false);
+    expect(isSnapshotRunActive(run('cancelled'))).toBe(false);
+    expect(isSnapshotRunActive(run('interrupted'))).toBe(false);
+    expect(isSnapshotRunActive(null)).toBe(false);
+    expect(isSnapshotRunActive(undefined)).toBe(false);
+  });
+});
+
+describe('runStateFromSnapshotRun', () => {
+  const baseRun = (over: Partial<AiRun> = {}): AiRun => ({
+    id: 'run-1',
+    conversation_id: 'c1',
+    user_message_id: 'm1',
+    status: 'completed',
+    last_seq: 9,
+    created_at: 'x',
+    updated_at: 'y',
+    ...over,
+  });
+
+  it('no run: the honest idle state (an empty transcript)', () => {
+    const s = runStateFromSnapshotRun(null);
+    expect(s.phase).toBe('idle');
+    expect(s.runId).toBeNull();
+    expect(s.watermark).toBe(0);
+    expect(s.committed).toBe(false);
+  });
+
+  it('a live run maps to its active phase and expects the strict-after re-attach', () => {
+    const queued = runStateFromSnapshotRun(baseRun({ status: 'queued', last_seq: 0 }), 0);
+    expect(queued.phase).toBe('pending');
+    expect(queued.runId).toBe('run-1');
+    expect(isRunActive(queued.phase)).toBe(true);
+
+    const running = runStateFromSnapshotRun(baseRun({ status: 'running', last_seq: 4 }), 4);
+    expect(running.phase).toBe('streaming');
+    // The watermark starts at the resume cursor: replayed older events
+    // dedupe through the reducer's seq ≤ watermark rule.
+    expect(running.watermark).toBe(4);
+    expect(isRunActive(running.phase)).toBe(true);
+  });
+
+  it('a completed run is COMMITTED — the transcript is the answer, never a duplicate draft', () => {
+    const s = runStateFromSnapshotRun(baseRun({ status: 'completed', last_seq: 9 }), 9);
+    expect(s.phase).toBe('completed');
+    expect(s.committed).toBe(true);
+    expect(s.streamedText).toBe('');
+    expect(s.watermark).toBe(9);
+  });
+
+  it('the terminal failure states stay honest (class/detail ride the record)', () => {
+    const failed = runStateFromSnapshotRun(
+      baseRun({
+        status: 'failed',
+        last_seq: 3,
+        failure_class: 'provider_timeout',
+        failure_detail: 'no answer',
+      }),
+      3,
+    );
+    expect(failed.phase).toBe('failed');
+    expect(failed.committed).toBe(false);
+    expect(failed.failureClass).toBe('provider_timeout');
+    expect(failed.failureDetail).toBe('no answer');
+
+    expect(runStateFromSnapshotRun(baseRun({ status: 'cancelled' })).phase).toBe('cancelled');
+    expect(runStateFromSnapshotRun(baseRun({ status: 'interrupted' })).phase).toBe('interrupted');
+  });
+
+  it('the M4 safety record rides the run DTO (notices survive a reopen)', () => {
+    const s = runStateFromSnapshotRun(
+      baseRun({
+        status: 'completed',
+        hard_stops: [{ rule_id: 'saf-17', title: 'T', notice: 'N' }],
+        warnings: [{ rule_id: 'mon-07', title: 'W', detail: 'D' }],
+        warnings_acknowledged_at: '2026-12-31T00:00:00Z',
+      }),
+    );
+    expect(s.hardStops).toEqual([{ ruleId: 'saf-17', title: 'T', notice: 'N' }]);
+    expect(s.warnings).toEqual([{ ruleId: 'mon-07', title: 'W', detail: 'D' }]);
+    expect(s.warningsAcknowledgedAt).toBe('2026-12-31T00:00:00Z');
+  });
+
+  it('the resume cursor overrides the run record as the watermark basis', () => {
+    const s = runStateFromSnapshotRun(baseRun({ status: 'running', last_seq: 9 }), 5);
+    expect(s.watermark).toBe(5);
   });
 });

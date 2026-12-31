@@ -421,6 +421,28 @@ export const en = {
   'chat.conversationDeleteBody':
     'Delete this conversation? The transcript and run history are removed from live state immediately; remains in backup history until retention expires and may reappear after restore within that window. Pending proposals are discarded; confirmed memories survive.',
   'chat.memoryFailed': 'The memory action could not be settled.',
+  // --- multi-conversation plane (ADR 0032 D1/D6) ---
+  // The switcher: active + archived sections, the row actions, and the
+  // archived read view's honest justification (the composer stays
+  // disabled until an explicit restore — archive is reversible
+  // metadata, never a silent lock).
+  'chat.conversations': 'Conversations',
+  'chat.conversationsToggle': 'Conversations',
+  'chat.backToChat': 'Back to chat',
+  'chat.newChat': 'New chat',
+  'chat.untitled': 'Untitled conversation',
+  'chat.archivedSection': 'Archived',
+  'chat.archive': 'Archive',
+  'chat.restore': 'Restore',
+  'chat.rename': 'Rename',
+  'chat.renameTitle': 'Rename conversation',
+  'chat.renameLabel': 'Name',
+  'chat.renameSave': 'Save',
+  'chat.archivedBadge': 'Archived',
+  'chat.archivedBanner': 'This conversation is archived — it stays readable, but a new message needs a restore.',
+  'chat.archivedHint': 'Archived — restore the conversation to send a new message.',
+  'chat.noConversations': 'No conversations yet. Start one with New chat — answers come from your own server data.',
+  'chat.conversationsFailed': 'The conversation could not be updated.',
 } as const;
 
 export type CopyKey = keyof typeof en;

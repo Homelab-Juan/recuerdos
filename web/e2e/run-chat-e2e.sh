@@ -4,7 +4,9 @@
 # http.server on its own port, killed on exit — no Pyroclast needed) ->
 # Go server (APP_ENV=test, AI_PROVIDER_BASE_URL=stub) -> Playwright chat
 # spec (390px FAB geometry / streaming states / cancel / honest failures /
-# keyboard + desktop side panel / M4 safety plane + grounding).
+# keyboard + desktop side panel / M4 safety plane + grounding / ADR 0032
+# multi-conversation: new, switch, rename, archive, restore, delete,
+# reload hint).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."

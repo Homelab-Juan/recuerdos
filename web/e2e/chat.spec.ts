@@ -53,6 +53,18 @@ import { expect, test, type Page } from '@playwright/test';
  * stub's tools-less verifier round. A new run pre-screens on its own:
  * the previous run's hard stop is gone.
  *
+ * The ADR 0032 test (sixth test, same hermetic stub): the
+ * multi-conversation plane — New chat creates an explicit empty
+ * conversation, sends give each conversation its OWN transcript, the
+ * switcher lists both (desktop column / mobile list view), rename
+ * overrides the server's first-message excerpt, archive moves the row
+ * into the Archived section (the read view keeps the transcript + the
+ * pending proposal review, the composer disables with its
+ * justification), restore re-enables it, delete removes the row with
+ * the Litestream disclosure — and a RELOAD reopens on the hinted
+ * conversation (the per-principal localStorage hint; never another
+ * conversation's history).
+ *
  * Geometry note: Mantine 9's Drawer root Box (data-testid="chat-panel")
  * is a zero-height portal anchor — its overlay and inner are
  * position:fixed — so open/close and geometry assertions target the
@@ -649,5 +661,170 @@ test('chat: M4 safety plane + grounding — hard stop first, blocked write, warn
     // A new run pre-screens on its own: the PREVIOUS run's hard stop
     // is gone — the safety state belongs to the run, not the panel.
     await expect(page.getByTestId('chat-hard-stop')).toBeHidden();
+  });
+});
+
+test('chat: ADR 0032 multi-conversation — new, independent histories, rename, archive, restore, delete, reload hint', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginUI(page);
+  await page.getByTestId('chat-fab').click();
+  await expect(page.getByTestId('chat-input')).toBeVisible();
+
+  await test.step('new chat: an explicit empty conversation, selected immediately', async () => {
+    await page.getByTestId('chat-convs-btn').click();
+    await expect(page.getByTestId('chat-conversation-list')).toBeVisible();
+    await page.getByTestId('chat-new-btn').click();
+    // The mobile list closes on pick: the empty chat view is ready.
+    await expect(page.getByTestId('chat-empty')).toBeVisible();
+    await expect(page.getByTestId('chat-conversation-list')).toBeHidden();
+  });
+
+  await test.step('sends give the conversation its own transcript (auto-titled)', async () => {
+    await page.getByTestId('chat-input').fill('summarise my week');
+    await page.getByTestId('chat-send-btn').click();
+    await expect(page.getByTestId('chat-msg-assistant').last())
+      .toContainText('Stubbed answer: your week is on record.', { timeout: 20_000 });
+    // A second run: the proposal card (the archived read view's review
+    // surface needs one).
+    await page.getByTestId('chat-input').fill('plan my week');
+    await page.getByTestId('chat-send-btn').click();
+    await expect(page.getByTestId('chat-msg-assistant').last())
+      .toContainText('Proposed a plan — confirm the card.', { timeout: 20_000 });
+    await expect(
+      page.getByTestId('chat-proposal').filter({ hasText: 'Create a plan' }),
+    ).toBeVisible();
+  });
+
+  await test.step('the switcher lists the conversation (auto-titled row)', async () => {
+    await page.getByTestId('chat-convs-btn').click();
+    const row = page.getByTestId('chat-conv').filter({ hasText: 'summarise my week' });
+    await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute('data-current', 'true');
+  });
+
+  await test.step('rename: the explicit title overrides the excerpt', async () => {
+    const row = page.getByTestId('chat-conv').filter({ hasText: 'summarise my week' });
+    await row.getByTestId('chat-conv-rename').click();
+    const modal = page.getByTestId('chat-rename-modal');
+    // Mantine 9's Modal root is a zero-height portal anchor (same as the
+    // Drawer): visibility rides the dialog content inside it — the M3
+    // step's root-text assertions prove the pattern.
+    await expect(modal.getByTestId('chat-rename-input')).toBeVisible();
+    await expect(modal.getByTestId('chat-rename-input')).toHaveValue('summarise my week');
+    await modal.getByTestId('chat-rename-input').fill('Week recap');
+    await modal.getByTestId('chat-rename-save').click();
+    await expect(modal.getByTestId('chat-rename-input')).toBeHidden();
+    await expect(
+      page.getByTestId('chat-conv').filter({ hasText: 'Week recap' }),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('chat-conv').filter({ hasText: 'summarise my week' }),
+    ).toHaveCount(0);
+  });
+
+  await test.step('archive: the row moves to the Archived section', async () => {
+    const row = page.getByTestId('chat-conv').filter({ hasText: 'Week recap' });
+    await row.getByTestId('chat-conv-archive').click();
+    await expect(page.getByTestId('chat-archived-headline')).toBeVisible();
+    await expect(
+      page.getByTestId('chat-conv-archived-list').getByTestId('chat-conv').filter({ hasText: 'Week recap' }),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('chat-conv-archived-list').getByTestId('chat-conv-archived-badge'),
+    ).toBeVisible();
+  });
+
+  await test.step('the archived read view: transcript + proposal review stand, composer disabled with its justification', async () => {
+    // Selecting the archived row opens its read view (the mobile list
+    // closes on pick).
+    await page
+      .getByTestId('chat-conv-archived-list')
+      .getByTestId('chat-conv')
+      .filter({ hasText: 'Week recap' })
+      .getByTestId('chat-conv-select')
+      .click();
+    await expect(page.getByTestId('chat-conversation-list')).toBeHidden();
+    await expect(page.getByTestId('chat-archived-banner')).toBeVisible();
+    await expect(page.getByTestId('chat-archived-hint')).toContainText('restore');
+    await expect(page.getByTestId('chat-input')).toBeDisabled();
+    // The read view keeps the transcript AND the pending proposal's
+    // review surface (ADR 0032 D1: review stays accessible).
+    await expect(page.getByTestId('chat-messages')).toContainText('summarise my week');
+    await expect(page.getByTestId('chat-messages')).toContainText('plan my week');
+    await expect(
+      page.getByTestId('chat-proposal').filter({ hasText: 'Create a plan' }),
+    ).toBeVisible();
+  });
+
+  await test.step('restore: the composer re-enables, the row returns to the active section', async () => {
+    await page.getByTestId('chat-restore-btn').click();
+    await expect(page.getByTestId('chat-archived-banner')).toBeHidden();
+    await expect(page.getByTestId('chat-input')).toBeEnabled();
+    await page.getByTestId('chat-convs-btn').click();
+    await expect(page.getByTestId('chat-archived-headline')).toBeHidden();
+    await expect(
+      page.getByTestId('chat-conv-active-list').getByTestId('chat-conv').filter({ hasText: 'Week recap' }),
+    ).toBeVisible();
+  });
+
+  await test.step('a second conversation: independent history, then delete with the disclosure', async () => {
+    await page.getByTestId('chat-new-btn').click();
+    await expect(page.getByTestId('chat-empty')).toBeVisible();
+    await page.getByTestId('chat-input').fill('boom me');
+    await page.getByTestId('chat-send-btn').click();
+    await expect(page.getByTestId('chat-state')).toHaveAttribute('data-state', 'failed', {
+      timeout: 10_000,
+    });
+    // The new conversation's row (auto-titled from ITS first message).
+    await page.getByTestId('chat-convs-btn').click();
+    const row = page.getByTestId('chat-conv').filter({ hasText: 'boom me' });
+    await expect(row).toBeVisible();
+    await row.getByTestId('chat-conv-delete').click();
+    const modal = page.getByTestId('chat-confirm-modal');
+    await expect(modal).toContainText('Delete conversation?');
+    await expect(modal.getByTestId('chat-confirm-body')).toContainText(LITESTREAM_DISCLOSURE);
+    await modal.getByTestId('chat-confirm-ok').click();
+    await expect(modal).toBeHidden();
+    await expect(
+      page.getByTestId('chat-conv').filter({ hasText: 'boom me' }),
+    ).toHaveCount(0);
+    // The bound conversation rebinds to the next visible one (the
+    // selection rule without a hint): 'Week recap' — the hint follows.
+    await expect(
+      page.getByTestId('chat-conv').filter({ hasText: 'Week recap' }),
+    ).toHaveAttribute('data-current', 'true');
+    await page.getByTestId('chat-convs-close').click();
+  });
+
+  await test.step('reload: the per-principal hint reopens the SAME conversation (never another history)', async () => {
+    await page.reload();
+    await expect(page.getByTestId('chat-fab')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('chat-fab').click();
+    await expect(page.getByTestId('chat-input')).toBeVisible();
+    // The hinted conversation's transcript stands; the deleted
+    // conversation's words never leak in.
+    await expect(page.getByTestId('chat-messages')).toContainText('summarise my week');
+    await expect(page.getByTestId('chat-messages')).toContainText('plan my week');
+    await expect(page.getByTestId('chat-messages')).not.toContainText('boom me');
+    // The switcher's door names the bound conversation.
+    await expect(page.getByTestId('chat-convs-btn')).toContainText('Week recap');
+    // The geometry pins survive the switcher: the composer sits at the
+    // sheet's bottom (the fill flex chain — measured with the list
+    // view closed, as above).
+    await page.waitForTimeout(450);
+    const sheetBox = await page
+      .locator('[data-testid="chat-panel"] .mantine-Drawer-content')
+      .boundingBox();
+    const inputBox = await page.getByTestId('chat-input').boundingBox();
+    expect(sheetBox).not.toBeNull();
+    expect(inputBox).not.toBeNull();
+    expect(sheetBox!.height).toBeGreaterThanOrEqual(700);
+    expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(845);
+    expect(
+      sheetBox!.y + sheetBox!.height - (inputBox!.y + inputBox!.height),
+    ).toBeLessThanOrEqual(96);
   });
 });

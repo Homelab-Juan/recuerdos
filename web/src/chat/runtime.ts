@@ -40,6 +40,11 @@
  *      close the stream (isTerminalRunEventType).
  */
 
+// Type-only import (erased at runtime — the module stays pure): the
+// snapshot→run-state derivation (ADR 0032 D6) maps the wire run record
+// onto the lifecycle state machine this module owns.
+import type { AiRun } from './api';
+
 export type ChatPhase =
   | 'idle'
   | 'pending'
@@ -445,4 +450,96 @@ export function applyWarningsAck(
 ): ChatRunState {
   if (state.runId !== runId) return state;
   return { ...state, warningsAcknowledgedAt: acknowledgedAt };
+}
+
+/**
+ * Parse a resume cursor's wire id ("<runID>:<seq>") into its seq — the
+ * watermark basis for a strict-after re-subscribe (ADR 0032 D6). Null
+ * when absent or malformed (the caller falls back to the run record's
+ * last_seq, then to 0).
+ */
+export function cursorSeq(lastEventId: string | null | undefined): number | null {
+  if (!lastEventId) return null;
+  const sep = lastEventId.lastIndexOf(':');
+  if (sep < 0) return null;
+  const seq = Number(lastEventId.slice(sep + 1));
+  return Number.isInteger(seq) && seq >= 0 ? seq : null;
+}
+
+/** True while the snapshot's run record is still live server-side
+ *  (queued or running): the observer re-attaches with a strict-after
+ *  subscription; terminal runs need no stream. */
+export function isSnapshotRunActive(run: AiRun | null | undefined): boolean {
+  return run !== null && run !== undefined && (run.status === 'queued' || run.status === 'running');
+}
+
+/**
+ * Derive the run lifecycle state from a SNAPSHOT's run record (the
+ * reload/switch re-attach path, ADR 0032 D6):
+ *
+ *   - no run            → idle (the honest empty transcript);
+ *   - queued/running    → pending/streaming: the run is live server-
+ *                         side; the caller re-attaches the SSE stream
+ *                         strictly after the cursor;
+ *   - completed         → the committed terminal state: the transcript
+ *                         message IS the answer (the draft bubble stays
+ *                         hidden — never a fabricated duplicate);
+ *   - cancelled/failed/
+ *     interrupted       → their honest terminal phases (the failed
+ *                         record's class/detail ride along).
+ *
+ * The watermark starts at the resume cursor's seq (falling back to the
+ * run's durable last_seq), so any replayed older event dedupes through
+ * the existing reducer rule (seq ≤ watermark is ignored). The M4 safety
+ * plane's record (hard stops, warnings, the ack stamp) rides the run
+ * DTO: a reopened terminal run renders its notices honestly.
+ */
+export function runStateFromSnapshotRun(
+  run: AiRun | null | undefined,
+  resumeSeq?: number | null,
+): ChatRunState {
+  const base: ChatRunState = {
+    ...initialChatState(),
+    runId: run?.id ?? null,
+    watermark: resumeSeq ?? run?.last_seq ?? 0,
+  };
+  if (run === null || run === undefined) return base;
+  const safety = {
+    hardStops: (run.hard_stops ?? []).map((hs) => ({
+      ruleId: hs.rule_id,
+      title: hs.title,
+      notice: hs.notice,
+    })),
+    warnings: (run.warnings ?? []).map((w) => ({
+      ruleId: w.rule_id,
+      title: w.title,
+      detail: w.detail,
+    })),
+    warningsAcknowledgedAt: run.warnings_acknowledged_at ?? null,
+  };
+  switch (run.status) {
+    case 'queued':
+      return { ...base, phase: 'pending' };
+    case 'running':
+      return { ...base, phase: 'streaming' };
+    case 'completed':
+      return { ...base, phase: 'completed', committed: true, ...safety };
+    case 'cancelled':
+      return { ...base, phase: 'cancelled', ...safety };
+    case 'failed':
+      return {
+        ...base,
+        phase: 'failed',
+        failureClass: run.failure_class,
+        failureDetail: run.failure_detail,
+        ...safety,
+      };
+    case 'interrupted':
+      return { ...base, phase: 'interrupted', ...safety };
+    default:
+      // A future status: the honest floor — the run exists, its phase
+      // is unknown. The stream re-attach (when active) or the terminal
+      // transcript carries the truth.
+      return base;
+  }
 }
