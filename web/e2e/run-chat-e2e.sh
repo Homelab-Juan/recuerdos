@@ -131,7 +131,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self._send_json({"tools": True, "max_ctx": 8192})
+            # The ADR 0032 complete prompt budget includes the fixed system/skills
+            # blocks, tool schemas, framing and output reservation (~9k estimated
+            # tokens for a single turn). The hermetic stub must advertise enough
+            # context for the real prompt, like the configured provider does.
+            self._send_json({"tools": True, "max_ctx": 131072})
         elif self.path == "/v1/models":
             self._send_json({"data": [{"id": "stub-model"}]})
         else:
