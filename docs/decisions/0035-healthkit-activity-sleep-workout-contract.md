@@ -240,6 +240,12 @@ emission; the registry unit stays `kcal`.
 
 ### Display
 
-iOS shows the captured totals in the health record list; the PWA
-renders them read-only from the owner-scoped v2 list (formatter entries
-only — the PWA never captures nutrition).
+iOS shows the captured totals in the health record list
+(`nutrition_daily_aggregate` rows labelled Energy/Carbs/Fat/Protein;
+the Today summary never includes them because the current day is not
+captured). The PWA never captures nutrition; its role is read-only
+rendering from the owner-scoped v2 list via formatter entries. As of
+2027-01-01 the PWA has no v2 health view at all — its health domain
+renders only the frozen v1 scale data — so PWA display is deferred to
+a future slice that introduces a v2 view; the formatter-entries-only
+constraint stands and no capture path may be added to the PWA.

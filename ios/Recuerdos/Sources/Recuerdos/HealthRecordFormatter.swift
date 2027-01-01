@@ -12,6 +12,8 @@ enum HealthRecordFormatter {
             return metricLine(record.metrics, prefix: nil)
         case "activity_daily_aggregate":
             return metricLine(record.metrics, prefix: "Daily")
+        case "nutrition_daily_aggregate":
+            return metricLine(record.metrics, prefix: "Daily nutrition")
         case "sleep_session":
             return sleepSummary(record)
         case "workout":
@@ -200,6 +202,10 @@ enum HealthRecordFormatter {
         case "distance": return "Distance"
         case "workout_duration": return "Duration"
         case "weight": return "Weight"
+        case "dietary_energy": return "Energy"
+        case "dietary_carbohydrates": return "Carbs"
+        case "dietary_fat_total": return "Fat"
+        case "dietary_protein": return "Protein"
         case "in_bed": return "in bed"
         case "asleep_unspecified": return "asleep"
         case "asleep_core": return "core"
