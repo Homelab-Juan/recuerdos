@@ -813,6 +813,75 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(box.session?.token, "tok_rotated")
     }
 
+    // MARK: - Explicit local health data reset (recovery path)
+
+    func testResetLocalHealthDataEmptiesArchiveAndQueueIncludingReceipts() async throws {
+        let clock = MutableClock(startDate)
+        let coordinator = makeCoordinator(
+            gateway: MockHealthGateway(),
+            vault: InMemoryHealthDeviceCredentialVault(),
+            clock: clock
+        )
+        let p = principal()
+
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1"), record(id: "e2")])
+        var entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.count, 2)
+        // One terminal receipt must exist: the reset removes receipts too.
+        let store = HealthOutboxStore(layout: LocalStoreLayout(root: tempDir), principal: p)
+        try store.markDelivered(eventId: "e1", atMs: Int64(startDate.timeIntervalSince1970 * 1000))
+
+        let report = try await coordinator.resetLocalHealthData(principal: p)
+        XCTAssertEqual(report.recordsRemoved, 2)
+        XCTAssertEqual(report.queueEntriesRemoved, 2)
+
+        let archive = try await coordinator.loadArchive(principal: p)
+        XCTAssertEqual(archive?.records.count, 0)
+        XCTAssertEqual(archive?.anchors.count, 0)
+        entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.count, 0)
+        let summary = await coordinator.pendingSummary(principal: p)
+        XCTAssertEqual(summary, HealthPendingSummary())
+    }
+
+    func testResetLocalHealthDataThenReIngestReQueuesWithRestartedSequence() async throws {
+        let clock = MutableClock(startDate)
+        let coordinator = makeCoordinator(
+            gateway: MockHealthGateway(),
+            vault: InMemoryHealthDeviceCredentialVault(),
+            clock: clock
+        )
+        let p = principal()
+
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        _ = try await coordinator.resetLocalHealthData(principal: p)
+
+        // Recovery semantics: the same record re-queues after a reset —
+        // the terminal receipts that blocked re-queueing are gone — and
+        // the sequence restarts at 1.
+        let reingest = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        XCTAssertEqual(reingest.addedRecords, 1)
+        XCTAssertEqual(reingest.queuedEvents, 1)
+        let entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.map(\.sequence), [1])
+        XCTAssertEqual(entries.map(\.eventId), ["e1"])
+    }
+
+    func testResetLocalHealthDataOnFreshStoresIsNoOp() async throws {
+        let clock = MutableClock(startDate)
+        let coordinator = makeCoordinator(
+            gateway: MockHealthGateway(),
+            vault: InMemoryHealthDeviceCredentialVault(),
+            clock: clock
+        )
+        let p = principal()
+
+        let report = try await coordinator.resetLocalHealthData(principal: p)
+        XCTAssertEqual(report, HealthSyncCoordinator.HealthResetReport())
+        let entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.count, 0)
+    }
+
     // MARK: - Batched reconcile / checkpointed drain
 
     func testReconcileBatchEnqueuesManyRecordsWithOneOutboxPersist() async throws {

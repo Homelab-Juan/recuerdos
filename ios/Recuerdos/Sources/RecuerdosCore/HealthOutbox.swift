@@ -610,6 +610,22 @@ public final class HealthOutboxStore: @unchecked Sendable {
         return count
     }
 
+    /// Explicit full reset: replaces the envelope with an empty one
+    /// (terminal receipts included) and restarts the sequence. Used only
+    /// by the explicit local health data reset recovery path — normal
+    /// flows never call this. Returns the number of entries removed.
+    @discardableResult
+    public func resetAll() throws -> Int {
+        lock.lock(); defer { lock.unlock() }
+        let removed = try load().entries.count
+        let empty = HealthOutboxPayload(
+            principalUserId: principal.userId,
+            principalHouseholdId: principal.householdId
+        )
+        try persist(empty)
+        return removed
+    }
+
     // MARK: - Checkpointed drain marks
 
     /// Begins a batched drain run on this store instance: any drain state

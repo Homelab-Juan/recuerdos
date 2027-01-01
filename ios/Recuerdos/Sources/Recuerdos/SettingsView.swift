@@ -179,6 +179,9 @@ struct SettingsView: View {
                     Button("Sync now, then sign out") {
                         Task { await model.confirmLogout(strategy: .syncThenLogout) }
                     }
+                    Button("Sign out and keep \(prompt.pendingCount) pending on this iPhone") {
+                        Task { await model.confirmLogout(strategy: .keepPendingAndLogout) }
+                    }
                     Button("Discard \(prompt.pendingCount) pending and sign out", role: .destructive) {
                         Task { await model.confirmLogout(strategy: .discardAndLogout) }
                     }
@@ -186,7 +189,7 @@ struct SettingsView: View {
                 Button("Cancel", role: .cancel) { model.cancelLogout() }
             } message: {
                 if let prompt = model.logoutPrompt {
-                    Text("\(prompt.pendingCount) local change(s) have not been acknowledged by the server. Discarding is permanent and cannot be replayed later.")
+                    Text("\(prompt.pendingCount) local change(s) have not been acknowledged by the server (\(prompt.healthPendingCount) health, \(prompt.financePendingCount) finance). Keep pending: they stay on this iPhone and resume when you sign back in. Discarding is permanent — those events are never sent.")
                 }
             }
         }

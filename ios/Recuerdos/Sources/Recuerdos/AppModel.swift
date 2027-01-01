@@ -23,11 +23,14 @@ private let storageLog = Logger(subsystem: "party.juancasa.recuerdos", category:
 
 enum LogoutStrategy {
     case syncThenLogout
+    case keepPendingAndLogout
     case discardAndLogout
 }
 
 struct LogoutPrompt: Equatable {
     var pendingCount: Int
+    var healthPendingCount: Int
+    var financePendingCount: Int
 }
 
 struct HealthBindingSummary: Equatable {
@@ -1141,6 +1144,29 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Explicit, destructive, local-only reset: wipes the signed-in
+    /// principal's local health archive (records AND query anchors) and
+    /// empties the upload outbox including terminal receipts. Apple Health
+    /// and the server are untouched — this is the recovery path when the
+    /// local cache is stale or bloated, because terminal receipts would
+    /// otherwise block re-queueing of the same data. The next import
+    /// rebuilds the cache from Apple Health.
+    func resetLocalHealthData() async {
+        guard let principal, let coordinator = healthCoordinator else { return }
+        do {
+            let report = try await coordinator.resetLocalHealthData(principal: principal)
+            await loadLocalHealthState(updatePhase: true)
+            healthError = "Reset local health data: removed \(report.recordsRemoved) archived record(s) and \(report.queueEntriesRemoved) queue entr(ies) from this iPhone. Apple Health is untouched — tap Import from Apple Health to rebuild."
+            // Counts only — never record contents (AGENTS.md §6).
+            healthSyncLog.info(
+                "health reset: removed records=\(report.recordsRemoved) queueEntries=\(report.queueEntriesRemoved)"
+            )
+        } catch {
+            healthError = userMessage(for: error)
+            healthSyncLog.error("health reset: failed")
+        }
+    }
+
     var healthBanner: BannerInfo {
         switch healthPhase {
         case .syncing:
@@ -2031,7 +2057,11 @@ final class AppModel: ObservableObject {
     func requestLogout() {
         settingsError = nil
         if pendingWorkCount > 0 {
-            logoutPrompt = LogoutPrompt(pendingCount: pendingWorkCount)
+            logoutPrompt = LogoutPrompt(
+                pendingCount: pendingWorkCount,
+                healthPendingCount: healthPending.totalActive,
+                financePendingCount: financePending.activeCount
+            )
             return
         }
         Task { @MainActor in
@@ -2052,6 +2082,13 @@ final class AppModel: ObservableObject {
                 settingsError = "Still \(pendingWorkCount) pending item(s) after sync. Choose discard to sign out."
                 return
             }
+            await performLogout()
+        case .keepPendingAndLogout:
+            // Pending items stay on this iPhone: the finance/health/scale
+            // stores are principal-scoped on disk, so signing back in as
+            // the same user re-attaches the queues. Nothing is lost, and
+            // a backlog that cannot finish syncing no longer forces a
+            // discard to sign out.
             await performLogout()
         case .discardAndLogout:
             if let principal {

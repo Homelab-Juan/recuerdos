@@ -830,6 +830,43 @@ public actor HealthSyncCoordinator {
         }
     }
 
+    /// Result of an explicit local health data reset (recovery path).
+    public struct HealthResetReport: Equatable, Sendable {
+        public var recordsRemoved: Int
+        public var queueEntriesRemoved: Int
+
+        public init(recordsRemoved: Int = 0, queueEntriesRemoved: Int = 0) {
+            self.recordsRemoved = recordsRemoved
+            self.queueEntriesRemoved = queueEntriesRemoved
+        }
+    }
+
+    /// Explicit local-only reset: replaces the archive with an empty one
+    /// (records AND anchors — the next collection rescans the window) and
+    /// empties the upload outbox including terminal receipts. Apple Health
+    /// and the server are untouched. This is the documented recovery path
+    /// when the local cache is stale or bloated: terminal receipts would
+    /// otherwise block re-queueing of the same data.
+    @discardableResult
+    public func resetLocalHealthData(principal: Principal) throws -> HealthResetReport {
+        let existing = try loadArchive(principal: principal)
+        let recordsRemoved = existing?.records.count ?? 0
+        try saveArchive(
+            principal: principal,
+            archive: StoredHealthArchive(
+                principalUserId: principal.userId,
+                principalHouseholdId: principal.householdId
+            )
+        )
+        let queueEntriesRemoved: Int
+        do {
+            queueEntriesRemoved = try outbox(principal: principal).resetAll()
+        } catch {
+            throw HealthSyncError.storage("outbox_reset_failed")
+        }
+        return HealthResetReport(recordsRemoved: recordsRemoved, queueEntriesRemoved: queueEntriesRemoved)
+    }
+
     @discardableResult
     public func discardEntry(principal: Principal, eventId: String) throws -> Bool {
         do {

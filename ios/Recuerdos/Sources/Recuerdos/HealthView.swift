@@ -6,6 +6,7 @@ struct HealthView: View {
     @EnvironmentObject private var model: AppModel
     @State private var pairingCode = ""
     @State private var deviceName = ""
+    @State private var showHealthResetConfirmation = false
 
     var body: some View {
         NavigationStack {
@@ -146,7 +147,26 @@ struct HealthView: View {
                             }
                         }
                     }
+                    if !model.healthRecords.isEmpty || model.healthPending.totalActive > 0 {
+                        Button(role: .destructive) {
+                            showHealthResetConfirmation = true
+                        } label: {
+                            Text("Reset local health data…")
+                        }
+                    }
                 }
+            }
+            .confirmationDialog(
+                "Reset local health data?",
+                isPresented: $showHealthResetConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Reset and re-import from Apple Health", role: .destructive) {
+                    Task { await model.resetLocalHealthData() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Removes the local copy of health records (\(model.healthRecords.count)) and the upload queue (\(model.healthPending.totalActive) queued) from this iPhone. Apple Health itself is untouched. Afterwards, tap Import from Apple Health to rebuild the local copy.")
             }
             .navigationTitle("Health")
             .refreshable { await model.refreshHealth() }
