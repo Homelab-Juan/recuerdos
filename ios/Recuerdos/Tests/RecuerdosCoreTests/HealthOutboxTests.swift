@@ -139,4 +139,54 @@ final class HealthOutboxTests: XCTestCase {
         XCTAssertEqual(try bob.entries().count, 0)
         XCTAssertNil(try bob.oldestActive())
     }
+
+    // MARK: - Session-attributed entries (ADR 0036 §1)
+
+    func testSessionReadyQueueIsScopedToSessionEntries() throws {
+        let outbox = store()
+        let session = HealthOutboxEntry.sessionAuthOwnerScope
+        _ = try outbox.enqueue(eventId: "s1", ownerScope: session, payloadData: payload("s1"), nowMs: nowMs)
+        _ = try outbox.enqueue(eventId: "d1", ownerScope: ownerScope, payloadData: payload("d1"), nowMs: nowMs)
+
+        // The session queue sees only session entries.
+        XCTAssertEqual(try outbox.nextSessionReady(nowMs: nowMs)?.eventId, "s1")
+        // The device queue skips session entries entirely (never parks them).
+        XCTAssertEqual(try outbox.nextReady(nowMs: nowMs, currentOwnerScope: ownerScope)?.eventId, "d1")
+        let entries = try outbox.entries()
+        XCTAssertEqual(
+            entries.first { $0.eventId == "s1" }?.state, .pending,
+            "device drain must not park session entries"
+        )
+
+        // A backing-off session head blocks only the session queue.
+        try outbox.markRetry(
+            eventId: "s1", atMs: nowMs, nextAttemptAtMs: nowMs + 5_000,
+            category: HealthOutboxCategory.networkUnavailable
+        )
+        XCTAssertNil(try outbox.nextSessionReady(nowMs: nowMs + 1_000))
+        XCTAssertEqual(try outbox.nextSessionReady(nowMs: nowMs + 5_000)?.eventId, "s1")
+    }
+
+    func testSessionPauseResumeIsIndependentOfPairing() throws {
+        let outbox = store()
+        let session = HealthOutboxEntry.sessionAuthOwnerScope
+        _ = try outbox.enqueue(eventId: "s1", ownerScope: session, payloadData: payload("s1"), nowMs: nowMs)
+        _ = try outbox.enqueue(eventId: "d1", ownerScope: ownerScope, payloadData: payload("d1"), nowMs: nowMs)
+        try outbox.markPausedAuth(eventId: "s1")
+        try outbox.markPausedAuth(eventId: "d1")
+
+        // Re-pairing resumes the scoped entry and leaves the session entry alone.
+        XCTAssertEqual(try outbox.resumePausedAfterPairing(ownerScope: ownerScope), 1)
+        XCTAssertEqual(try outbox.entries().first { $0.eventId == "s1" }?.state, .pausedAuth)
+        XCTAssertEqual(try outbox.entries().first { $0.eventId == "d1" }?.state, .pending)
+
+        // Re-authentication resumes the session entry.
+        XCTAssertEqual(try outbox.resumePausedForSessionAuth(), 1)
+        XCTAssertEqual(try outbox.entries().first { $0.eventId == "s1" }?.state, .pending)
+
+        // Nothing paused remains: both resumes are no-ops, and a foreign
+        // re-pair cannot touch the (now pending) entries.
+        XCTAssertEqual(try outbox.resumePausedForSessionAuth(), 0)
+        XCTAssertEqual(try outbox.resumePausedAfterPairing(ownerScope: "hscope_other"), 0)
+    }
 }

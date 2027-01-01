@@ -114,14 +114,14 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
         gateway: MockHealthGateway,
         vault: InMemoryHealthDeviceCredentialVault,
         clock: MutableClock,
-        baseURL: String = "https://recuerdos.test"
-    ) -> HealthSyncCoordinator {
-        let transport = MockHTTPTransport { _ in HTTPResponse(statusCode: 404) }
-        let session = StoredSession(
-            token: "tok_1", expiresAt: futureExpiry,
+        baseURL: String = "https://recuerdos.test",
+        session: StoredSession? = StoredSession(
+            token: "tok_1", expiresAt: "2030-01-01T00:00:00Z",
             user: UserDTO(id: "user-1", loginName: "alice"),
             household: HouseholdDTO(id: "house-1", name: "Home", role: "owner")
         )
+    ) -> HealthSyncCoordinator {
+        let transport = MockHTTPTransport { _ in HTTPResponse(statusCode: 404) }
         let client = APIClient(
             baseURL: URL(string: baseURL)!,
             transport: transport,
@@ -182,20 +182,22 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
             anchors: ["steps": Data([1, 2, 3])]
         )
         XCTAssertEqual(first.addedRecords, 1)
-        XCTAssertEqual(first.queuedWithoutPairing, 1)
-        XCTAssertEqual(first.queuedEvents, 0)
+        // ADR 0036 §1: the valid session queues the record without pairing.
+        XCTAssertEqual(first.queuedEvents, 1)
+        XCTAssertEqual(first.queuedWithoutPairing, 0)
 
         let second = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
         XCTAssertEqual(second.addedRecords, 0)
         XCTAssertEqual(second.skippedExisting, 1)
-        XCTAssertEqual(second.queuedWithoutPairing, 1)
+        XCTAssertEqual(second.queuedEvents, 0)
 
         let archiveRaw = try await coordinator.loadArchive(principal: p)
         let archive = try XCTUnwrap(archiveRaw)
         XCTAssertEqual(archive.records.count, 1)
         XCTAssertEqual(archive.anchors["steps"], Data([1, 2, 3]))
         let summary = await coordinator.pendingSummary(principal: p)
-        XCTAssertEqual(summary.totalActive, 0)
+        XCTAssertEqual(summary.totalActive, 1)
+        XCTAssertEqual(summary.pendingCount, 1)
         XCTAssertEqual(gateway.uploads.count, 0)
         XCTAssertEqual(gateway.exchanges.count, 0)
     }
@@ -213,7 +215,9 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
             }
         )
         let vault = InMemoryHealthDeviceCredentialVault()
-        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        // Device-world regression: no session, so the legacy pairing path
+        // must carry the full upload flow unchanged (ADR 0036 §1 keeps it).
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock, session: nil)
         let p = principal()
 
         _ = try await coordinator.ingest(principal: p, records: [record(id: "e1"), record(id: "e2")])
@@ -322,7 +326,9 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
             upload: { _, _, _ in HealthDeviceHTTPResponse(statusCode: 401) }
         )
         let vault = InMemoryHealthDeviceCredentialVault()
-        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        // Device-world: the scope-parking semantics of re-pairing are
+        // asserted here without a session in the picture.
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock, session: nil)
         let p = principal()
         _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
         _ = try await coordinator.pairDevice(principal: p, code: "OWNER_A", deviceName: nil)
@@ -367,7 +373,9 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
             }
         )
         let vault = InMemoryHealthDeviceCredentialVault()
-        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        // Device-world: same-owner re-pairing resume is pairing-path
+        // semantics; no session may mask it.
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock, session: nil)
         let p = principal()
         _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
         _ = try await coordinator.pairDevice(principal: p, code: "FIRST", deviceName: nil)
@@ -386,7 +394,9 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
         let clock = MutableClock(startDate)
         let gateway = MockHealthGateway(exchange: exchangeOK())
         let vault = InMemoryHealthDeviceCredentialVault()
-        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        // Device-world: binding-validation problems must surface as upload
+        // blockers exactly as before, without a session masking them.
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock, session: nil)
         let p = principal()
 
         let initialValidation = try await coordinator.pairingValidation(principal: p)
@@ -424,7 +434,7 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
 
         // Different server origin for the coordinator invalidates the binding.
         let otherServer = makeCoordinator(
-            gateway: gateway, vault: vault, clock: clock, baseURL: "https://other.test"
+            gateway: gateway, vault: vault, clock: clock, baseURL: "https://other.test", session: nil
         )
         let otherValidation = try await otherServer.pairingValidation(principal: p)
         guard case .serverMismatch = otherValidation else {
@@ -558,7 +568,9 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
         let bobValidation = try await coordinator.pairingValidation(principal: bob)
         XCTAssertEqual(bobValidation, .unpaired)
         let bobReport = await coordinator.uploadPending(principal: bob)
-        XCTAssertEqual(bobReport.stoppedReason, "pairing_required")
+        // Bob has no session of his own (the stored session belongs to
+        // Alice) and no pairing: the coordinator fails closed.
+        XCTAssertEqual(bobReport.stoppedReason, "sign_in_required")
         XCTAssertEqual(gateway.uploads.count, 1)
 
         // A payload tagged with another principal cannot be saved under this scope.
@@ -570,5 +582,197 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
         } catch let error as HealthSyncError {
             XCTAssertEqual(error, .scopeMismatch)
         }
+    }
+
+    // MARK: - Session-authenticated ingest (ADR 0036 §1)
+
+    func testSessionIngestUploadsWithoutPairing() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            upload: { eventId, credential, _ in
+                XCTAssertEqual(credential, "tok_1", "the session bearer must be used")
+                return HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)","replayed":false}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+
+        let ingest = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        XCTAssertEqual(ingest.queuedEvents, 1, "session auth queues without pairing")
+        XCTAssertEqual(ingest.queuedWithoutPairing, 0)
+        let entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.first?.ownerScope, HealthOutboxEntry.sessionAuthOwnerScope)
+
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.deliveredIds, ["e1"])
+        XCTAssertEqual(gateway.uploads.count, 1)
+        XCTAssertEqual(gateway.uploads.first?.credential, "tok_1")
+        XCTAssertEqual(gateway.exchanges.count, 0, "no pairing exchange required")
+
+        let again = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(again.attemptedCount, 0)
+        XCTAssertEqual(gateway.uploads.count, 1)
+    }
+
+    func testSessionOfAnotherPrincipalCannotEnqueueOrUpload() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            upload: { eventId, _, _ in
+                HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)"}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        // Bob's session; the coordinator is asked to work for Alice too.
+        let bobSession = StoredSession(
+            token: "tok_bob", expiresAt: futureExpiry,
+            user: UserDTO(id: "user-2", loginName: "bob"),
+            household: HouseholdDTO(id: "house-2", name: "Bob Home", role: "owner")
+        )
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock, session: bobSession)
+        let alice = principal(user: "user-1", household: "house-1")
+        let bob = principal(user: "user-2", household: "house-2")
+
+        // Alice has no session of her own here: her records cannot queue
+        // and her upload fails closed — Bob's session never authorizes her.
+        let aliceIngest = try await coordinator.ingest(principal: alice, records: [record(id: "a1")])
+        XCTAssertEqual(aliceIngest.queuedEvents, 0)
+        XCTAssertEqual(aliceIngest.queuedWithoutPairing, 1)
+        let aliceReport = await coordinator.uploadPending(principal: alice)
+        XCTAssertEqual(aliceReport.stoppedReason, "sign_in_required")
+
+        // Bob's session authorizes Bob only.
+        let bobIngest = try await coordinator.ingest(principal: bob, records: [record(id: "b1")])
+        XCTAssertEqual(bobIngest.queuedEvents, 1)
+        let bobReport = await coordinator.uploadPending(principal: bob)
+        XCTAssertEqual(bobReport.deliveredIds, ["b1"])
+        XCTAssertEqual(gateway.uploads.map(\.eventId), ["b1"])
+        XCTAssertEqual(gateway.uploads.first?.credential, "tok_bob")
+    }
+
+    func testExpiredSessionDoesNotAuthorizeUpload() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway()
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let staleSession = StoredSession(
+            token: "tok_stale", expiresAt: "2023-06-01T00:00:00Z",
+            user: UserDTO(id: "user-1", loginName: "alice"),
+            household: HouseholdDTO(id: "house-1", name: "Home", role: "owner")
+        )
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock, session: staleSession)
+        let p = principal()
+
+        let ingest = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        XCTAssertEqual(ingest.queuedEvents, 0, "an expired session cannot queue")
+        XCTAssertEqual(ingest.queuedWithoutPairing, 1)
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.stoppedReason, "sign_in_required")
+        XCTAssertEqual(gateway.uploads.count, 0)
+    }
+
+    func testPausedSessionEntryResumesAfterReauthNotRepairs() async throws {
+        let clock = MutableClock(startDate)
+        let rejection = LockedCounter(1)
+        let gateway = MockHealthGateway(
+            exchange: exchangeOK(),
+            upload: { eventId, credential, _ in
+                XCTAssertEqual(credential, "tok_1")
+                if rejection.takeBool() { return HealthDeviceHTTPResponse(statusCode: 401) }
+                return HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)","replayed":false}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+
+        let paused = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(paused.pausedAuthEventId, "e1")
+        XCTAssertEqual(paused.stoppedReason, "authentication_paused")
+
+        // Re-pairing another owner must neither park nor resume the
+        // session entry — pairing does not own it.
+        _ = try await coordinator.pairDevice(principal: p, code: "OWNER_B", deviceName: nil)
+        var entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.first { $0.eventId == "e1" }?.state, .pausedAuth)
+
+        // Re-authentication resumes the session entry; the server
+        // revalidates the bearer on the next upload.
+        let resumed = try await coordinator.resumeSessionPaused(principal: p)
+        XCTAssertEqual(resumed, 1)
+        entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.first { $0.eventId == "e1" }?.state, .pending)
+        let delivered = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(delivered.deliveredIds, ["e1"])
+    }
+
+    func testMixedQueueDeliversSessionEntriesFirstThenDeviceScoped() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            exchange: exchangeOK(),
+            upload: { eventId, credential, _ in
+                HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)","credential":"\#(credential)"}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+
+        // Establish a valid device pairing for the legacy path.
+        _ = try await coordinator.pairDevice(principal: p, code: "CODE", deviceName: nil)
+
+        // A legacy device-scoped entry captured before the session era.
+        let legacyStore = HealthOutboxStore(
+            layout: LocalStoreLayout(root: tempDir), principal: p
+        )
+        let legacyPayload = try XCTUnwrap(record(id: "legacy").eventJSON?.data(using: .utf8))
+        _ = try legacyStore.enqueue(
+            eventId: "legacy", ownerScope: "hscope_owner_a",
+            payloadData: legacyPayload,
+            nowMs: Int64(startDate.timeIntervalSince1970 * 1000)
+        )
+
+        // A fresh capture queues under the session scope.
+        let ingest = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        XCTAssertEqual(ingest.queuedEvents, 1)
+
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.deliveredIds, ["e1", "legacy"])
+        XCTAssertEqual(gateway.uploads.map(\.eventId), ["e1", "legacy"])
+        XCTAssertEqual(gateway.uploads[0].credential, "tok_1")
+        XCTAssertEqual(gateway.uploads[1].credential, "hdev_cred_1")
+    }
+
+    func testSessionRotationFromUploadResponseIsPersisted() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            upload: { eventId, _, _ in
+                HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    headers: ["X-Recuerdos-Session-Token": "tok_rotated"],
+                    body: Data(#"{"eventId":"\#(eventId)"}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.deliveredIds, ["e1"])
+        let box = await coordinator.apiClient.credentialBox()
+        XCTAssertEqual(box.session?.token, "tok_rotated")
     }
 }

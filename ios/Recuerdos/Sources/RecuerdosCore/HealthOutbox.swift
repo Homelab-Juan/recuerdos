@@ -37,7 +37,7 @@ public enum HealthOutboxCategory {
         case validationFailed, invalidRequest, conflict, payloadTooLarge, serverRejected:
             return "needs attention — Recuerdos rejected this health event"
         case authenticationPaused:
-            return "sync paused — re-pairing required"
+            return "sync paused — sign in again (or re-pair) to resume"
         default:
             return "needs attention"
         }
@@ -45,6 +45,14 @@ public enum HealthOutboxCategory {
 }
 
 public struct HealthOutboxEntry: Codable, Equatable, Identifiable, Sendable {
+    /// Synthetic owner-scope label for entries enqueued under first-party
+    /// session auth (ADR 0036 §1). The server resolves the owner from the
+    /// bearer session, so no device `hscope_` binding is captured; entries
+    /// with this label are only ever sent with the session bearer of the
+    /// principal whose per-principal store holds them. Never issued by the
+    /// server and never compared against a server-provided scope.
+    public static let sessionAuthOwnerScope = "hsess_authenticated"
+
     public var eventId: String
     public var id: String { eventId }
     public var ownerScope: String
@@ -226,8 +234,12 @@ public final class HealthOutboxStore: @unchecked Sendable {
     /// Oldest entry ready to send for the currently paired owner scope.
     /// A scope mismatch on the head parks it (never delivers across
     /// principals) and blocks the queue until the owner resolves it.
+    /// Session-attributed entries are skipped here: they belong to the
+    /// session-upload path (`nextSessionReady`), never to the device path.
     public func nextReady(nowMs: Int64, currentOwnerScope: String) throws -> HealthOutboxEntry? {
-        guard let head = try oldestActive() else { return nil }
+        guard let head = try entries().first(where: {
+            !$0.state.isTerminal && $0.ownerScope != HealthOutboxEntry.sessionAuthOwnerScope
+        }) else { return nil }
         if head.ownerScope != currentOwnerScope {
             try mutate(eventId: head.eventId) { entry in
                 entry.state = .parked
@@ -235,6 +247,24 @@ public final class HealthOutboxStore: @unchecked Sendable {
             }
             return nil
         }
+        switch head.state {
+        case .pending, .retryScheduled:
+            return nowMs >= head.nextAttemptAtMs ? head : nil
+        case .pausedAuth, .parked, .delivered, .discarded:
+            return nil
+        }
+    }
+
+    /// Oldest session-attributed entry ready to send under the principal's
+    /// session bearer (ADR 0036 §1). Session entries live only in this
+    /// principal's per-principal store, so no owner-scope check applies;
+    /// the server resolves the owner from the bearer. A backing-off head
+    /// blocks the session queue (in-order delivery within the auth class);
+    /// scoped entries never overtake or block it.
+    public func nextSessionReady(nowMs: Int64) throws -> HealthOutboxEntry? {
+        guard let head = try entries().first(where: {
+            !$0.state.isTerminal && $0.ownerScope == HealthOutboxEntry.sessionAuthOwnerScope
+        }) else { return nil }
         switch head.state {
         case .pending, .retryScheduled:
             return nowMs >= head.nextAttemptAtMs ? head : nil
@@ -304,6 +334,8 @@ public final class HealthOutboxStore: @unchecked Sendable {
     /// Resumes auth-paused entries only when re-pairing resolved to the
     /// same captured owner scope. Entries owned by another scope are
     /// parked instead, structurally forbidding cross-principal delivery.
+    /// Session-attributed entries are left untouched: they belong to the
+    /// session-upload path and resume via `resumePausedForSessionAuth`.
     @discardableResult
     public func resumePausedAfterPairing(ownerScope: String) throws -> Int {
         lock.lock(); defer { lock.unlock() }
@@ -311,6 +343,9 @@ public final class HealthOutboxStore: @unchecked Sendable {
         var resumed = 0
         var changed = false
         for index in payload.entries.indices where payload.entries[index].state == .pausedAuth {
+            if payload.entries[index].ownerScope == HealthOutboxEntry.sessionAuthOwnerScope {
+                continue
+            }
             changed = true
             if payload.entries[index].ownerScope == ownerScope {
                 payload.entries[index].state = .pending
@@ -320,6 +355,29 @@ public final class HealthOutboxStore: @unchecked Sendable {
                 payload.entries[index].state = .parked
                 payload.entries[index].lastErrorCategory = HealthOutboxCategory.ownerScopeMismatch
             }
+        }
+        if changed { try persist(payload) }
+        return resumed
+    }
+
+    /// Resumes auth-paused session-attributed entries after the principal
+    /// re-authenticated (mirrors `resumePausedAfterPairing` for the device
+    /// path). Scoped entries are untouched; the server re-validates the
+    /// session on the next upload and re-pauses on 401, so a stale session
+    /// can never loop through this path unbounded.
+    @discardableResult
+    public func resumePausedForSessionAuth() throws -> Int {
+        lock.lock(); defer { lock.unlock() }
+        var payload = try load()
+        var resumed = 0
+        var changed = false
+        for index in payload.entries.indices
+        where payload.entries[index].state == .pausedAuth
+            && payload.entries[index].ownerScope == HealthOutboxEntry.sessionAuthOwnerScope {
+            changed = true
+            payload.entries[index].state = .pending
+            payload.entries[index].lastErrorCategory = nil
+            resumed += 1
         }
         if changed { try persist(payload) }
         return resumed

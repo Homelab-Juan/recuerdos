@@ -184,6 +184,12 @@ final class AppModel: ObservableObject {
                 _ = try? await coordinator.resumeAfterReauthentication(principal: principal)
             }
         }
+        if let coordinator = healthCoordinator {
+            // ADR 0036 §1: session-attributed health entries paused on a
+            // rejected authentication resume with the fresh session.
+            // Device-scoped entries stay with the pairing path.
+            _ = try? await coordinator.resumeSessionPaused(principal: principal)
+        }
         await loadLocalState()
     }
 
@@ -195,6 +201,11 @@ final class AppModel: ObservableObject {
         await refreshSessionIfPossible()
         guard isAuthenticated else { return }
         await loadLocalState()
+        if let coordinator = healthCoordinator, let principal {
+            // Resume session-paused health entries now that the session is
+            // validated (relaunch/foreground after a rejected auth).
+            _ = try? await coordinator.resumeSessionPaused(principal: principal)
+        }
         await collectHealthInternal(manageBusy: true)
         await syncFinance()
         await uploadHealthInternal()
@@ -320,19 +331,23 @@ final class AppModel: ObservableObject {
                 )
             }
             if updatePhase {
-                healthPhase = derivedHealthPhase(validation: validation)
+                let sessionAvailable = activeSession.map { !$0.isExpired(now: Date()) } ?? false
+                healthPhase = derivedHealthPhase(validation: validation, sessionAvailable: sessionAvailable)
             }
         } catch {
             healthError = userMessage(for: error)
         }
     }
 
-    private func derivedHealthPhase(validation: HealthPairingValidation) -> HealthSyncPhase {
+    private func derivedHealthPhase(
+        validation: HealthPairingValidation,
+        sessionAvailable: Bool
+    ) -> HealthSyncPhase {
         if healthPending.parkedCount > 0 { return .parked(healthPending.parkedCount) }
         switch validation {
         case .paired:
             if healthPending.pausedAuthCount > 0 {
-                return .pairingMismatch("Device credential rejected; pair this device again.")
+                return .failed("Sync paused — sign in again and retry.")
             }
             if healthPending.totalActive == 0 {
                 if healthPending.deliveredCount > 0 { return .synchronized }
@@ -343,12 +358,20 @@ final class AppModel: ObservableObject {
             }
             return .localOnly
         case .unpaired, .credentialMissing:
-            if healthPending.totalActive > 0 || !healthRecords.isEmpty { return .awaitingPairing }
+            if healthPending.totalActive > 0 || !healthRecords.isEmpty {
+                // ADR 0036 §1: an unpaired install is normal — the session
+                // bearer uploads. Pairing is only a legacy recovery path.
+                return sessionAvailable ? .localOnly : .awaitingPairing
+            }
             return .idle
         case .credentialMismatch(_, let reason):
-            return .pairingMismatch("Credential mismatch (\(reason)). Pair this device again.")
+            return sessionAvailable
+                ? .localOnly
+                : .pairingMismatch("Credential mismatch (\(reason)). Pair this device again.")
         case .serverMismatch:
-            return .pairingMismatch("Pairing belongs to another server. Pair this device again.")
+            return sessionAvailable
+                ? .localOnly
+                : .pairingMismatch("Pairing belongs to another server. Pair this device again.")
         }
     }
 
@@ -577,7 +600,9 @@ final class AppModel: ObservableObject {
         await loadLocalHealthState(updatePhase: false)
         healthPending = await coordinator.pendingSummary(principal: principal)
         if report.pausedAuthEventId != nil {
-            healthPhase = .pairingMismatch("Device credential rejected; pair this device again.")
+            healthPhase = .failed("Sync paused — the server rejected authentication. Sign in again and retry.")
+        } else if report.stoppedReason == "sign_in_required" {
+            healthPhase = .failed("Sign in to synchronize health events.")
         } else if report.stoppedReason == "pairing_required" {
             healthPhase = healthBindingSummary == nil
                 ? (healthPending.totalActive > 0 || !healthRecords.isEmpty ? .awaitingPairing : .idle)
@@ -589,7 +614,7 @@ final class AppModel: ObservableObject {
         } else if !report.retriedIds.isEmpty || report.stoppedReason == "retry_scheduled" {
             healthPhase = .failed("Waiting to retry (offline or server unavailable).")
         } else if healthPending.pausedAuthCount > 0 {
-            healthPhase = .pairingMismatch("Device credential rejected; pair this device again.")
+            healthPhase = .failed("Sync paused — sign in again and retry.")
         } else if healthPending.totalActive == 0 {
             healthPhase = healthPending.deliveredCount > 0 && !healthRecords.isEmpty
                 ? .synchronized
@@ -619,7 +644,7 @@ final class AppModel: ObservableObject {
         case .synchronized:
             return BannerInfo(title: "Synchronized", detail: "Captured events were acknowledged by the server.", tint: .green, systemImage: "checkmark.circle")
         case .localOnly:
-            if healthBindingSummary != nil && healthPending.totalActive > 0 {
+            if healthPending.totalActive > 0 {
                 return BannerInfo(
                     title: "Saved locally · queued for upload",
                     detail: "\(healthPending.totalActive) event(s) waiting",
@@ -629,7 +654,7 @@ final class AppModel: ObservableObject {
             }
             return BannerInfo(
                 title: "Saved on this iPhone",
-                detail: healthBindingSummary == nil ? "Pair a device to upload" : nil,
+                detail: nil,
                 tint: .gray,
                 systemImage: "iphone"
             )
@@ -667,7 +692,7 @@ final class AppModel: ObservableObject {
         var parts: [String] = []
         if summary.pendingCount > 0 { parts.append("\(summary.pendingCount) queued") }
         if summary.retryCount > 0 { parts.append("\(summary.retryCount) retrying") }
-        if summary.pausedAuthCount > 0 { parts.append("\(summary.pausedAuthCount) re-pair needed") }
+        if summary.pausedAuthCount > 0 { parts.append("\(summary.pausedAuthCount) paused — auth needed") }
         if summary.parkedCount > 0 { parts.append("\(summary.parkedCount) parked") }
         if summary.deliveredCount > 0 { parts.append("\(summary.deliveredCount) uploaded") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -691,7 +716,7 @@ final class AppModel: ObservableObject {
         switch entry.state {
         case .pending: return "Queued"
         case .retryScheduled: return "Retry pending"
-        case .pausedAuth: return "Re-pair needed"
+        case .pausedAuth: return "Auth needed"
         case .parked: return "Needs attention"
         case .delivered: return "Uploaded"
         case .discarded: return "Discarded"

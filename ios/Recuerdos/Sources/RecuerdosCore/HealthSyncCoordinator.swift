@@ -25,9 +25,12 @@ public struct HealthDeviceHTTPResponse: Equatable, Sendable {
     }
 }
 
-/// Seam over the health device credential routes:
+/// Seam over the health ingest auth routes:
 /// `POST /api/v1/health/pairing-tokens/exchange` (no session credential)
-/// and `POST /api/v1/health/events` with `Authorization: Bearer hdev_…`.
+/// and `POST /api/v1/health/events` with `Authorization: Bearer …`.
+/// Per ADR 0036 §1 the upload bearer is either the write-only `hdev_`
+/// device credential (legacy path) or the first-party session token;
+/// implementations must not validate the token shape.
 /// Redirects must never be followed by implementations.
 public protocol HealthDeviceGateway: Sendable {
     func exchangePairing(
@@ -131,8 +134,12 @@ public struct HealthPairingExchange: Equatable, Sendable {
 
 /// Owns local-first health archive persistence, per-principal pairing
 /// binding verification, archive → outbox reconciliation and single-flight
-/// ordered upload to the device-authenticated health v2 route (ADR 0034 D6,
-/// ADR 0035). Local archive writes commit before any queue/network work;
+/// ordered upload to the health v2 route (ADR 0034 D6, ADR 0035).
+/// Per ADR 0036 §1 the first-party session bearer is the primary upload
+/// auth: entries captured while a valid session exists carry the
+/// synthetic session scope and upload with the session token; legacy
+/// device-scoped entries keep uploading under their validated `hdev_`
+/// credential. Local archive writes commit before any queue/network work;
 /// uploads never mutate local records.
 public actor HealthSyncCoordinator {
     public let apiClient: APIClient
@@ -180,6 +187,25 @@ public actor HealthSyncCoordinator {
         HealthPairingStore(layout: layout, principal: principal)
     }
 
+    // MARK: Session auth (ADR 0036 §1)
+
+    /// Current first-party session bearer for `principal`, or nil when
+    /// absent, expired, or belonging to a different principal. Read at use
+    /// time so token rotation is picked up. The principal match makes
+    /// cross-principal delivery structurally impossible even if app-level
+    /// state ever drifts: a session only ever authorizes uploads for the
+    /// principal it was established for.
+    private func currentSessionToken(for principal: Principal) async -> String? {
+        let box = await apiClient.credentialBox()
+        guard let session = box.session,
+              !session.token.isEmpty,
+              !session.isExpired(now: now()),
+              session.principal.userId == principal.userId,
+              session.principal.householdId == principal.householdId
+        else { return nil }
+        return session.token
+    }
+
     // MARK: Archive
 
     public func loadArchive(principal: Principal) throws -> StoredHealthArchive? {
@@ -216,14 +242,16 @@ public actor HealthSyncCoordinator {
     /// Persists newly collected local records and anchors atomically.
     /// Existing records (by event id) are never rewritten, so the exact
     /// `eventJSON` built at capture time stays stable across retries and
-    /// restarts. After the local commit, records are reconciled into the
-    /// durable outbox under the currently paired owner scope (if any).
+    /// restarts. After the local commit, records missing from the outbox
+    /// are reconciled in: under the synthetic session scope when a valid
+    /// first-party session exists (ADR 0036 §1), otherwise under the
+    /// currently paired owner scope (if any).
     @discardableResult
     public func ingest(
         principal: Principal,
         records: [LocalHealthRecord],
         anchors: [String: Data] = [:]
-    ) throws -> HealthIngestReport {
+    ) async throws -> HealthIngestReport {
         var report = HealthIngestReport()
         var archive = try loadOrCreateArchive(principal: principal)
         var knownIds = Set(archive.records.map(\.id))
@@ -250,7 +278,7 @@ public actor HealthSyncCoordinator {
             try saveArchive(principal: principal, archive: archive)
         }
 
-        let queued = try reconcileLocked(principal: principal, archive: archive)
+        let queued = try await reconcileLocked(principal: principal, archive: archive)
         report.queuedEvents = queued.queued
         report.parkedCollisions = queued.parked
         report.queuedWithoutPairing = queued.unpaired
@@ -261,10 +289,10 @@ public actor HealthSyncCoordinator {
     /// missing from the outbox (e.g. crash between archive commit and
     /// enqueue). Terminal receipts are never resurrected.
     @discardableResult
-    public func reconcile(principal: Principal) throws -> HealthIngestReport {
+    public func reconcile(principal: Principal) async throws -> HealthIngestReport {
         let archive = try loadOrCreateArchive(principal: principal)
         var report = HealthIngestReport()
-        let queued = try reconcileLocked(principal: principal, archive: archive)
+        let queued = try await reconcileLocked(principal: principal, archive: archive)
         report.queuedEvents = queued.queued
         report.parkedCollisions = queued.parked
         report.queuedWithoutPairing = queued.unpaired
@@ -274,33 +302,51 @@ public actor HealthSyncCoordinator {
     private func reconcileLocked(
         principal: Principal,
         archive: StoredHealthArchive
-    ) throws -> (queued: Int, parked: Int, unpaired: Int) {
+    ) async throws -> (queued: Int, parked: Int, unpaired: Int) {
         let pendingRecords = archive.records.filter { record in
             guard let json = record.eventJSON, !json.isEmpty else { return false }
             return true
         }
         guard !pendingRecords.isEmpty else { return (0, 0, 0) }
 
-        let validation = try pairingStore(principal: principal).validate(
-            vault: vault,
-            currentServerBaseURL: apiClient.baseURL.absoluteString
-        )
-        guard case .paired(let binding) = validation else {
-            // Local capture never requires a pairing. Records keep their
-            // immutable payload and will queue once a valid pairing exists.
-            return (0, 0, pendingRecords.count)
+        // ADR 0036 §1: with a valid first-party session, records missing
+        // from the outbox are enqueued under the synthetic session scope
+        // and delivered with the session bearer. Without a session, the
+        // legacy device pairing is the only queue path (unchanged
+        // semantics).
+        let ownerScope: String
+        if await currentSessionToken(for: principal) != nil {
+            ownerScope = HealthOutboxEntry.sessionAuthOwnerScope
+        } else {
+            let validation = try pairingStore(principal: principal).validate(
+                vault: vault,
+                currentServerBaseURL: apiClient.baseURL.absoluteString
+            )
+            guard case .paired(let binding) = validation else {
+                // Local capture never requires a pairing. Records keep their
+                // immutable payload and will queue once an auth path exists.
+                return (0, 0, pendingRecords.count)
+            }
+            ownerScope = binding.ownerScope
         }
 
         let store = outbox(principal: principal)
         let nowMs = currentMs()
+        // Captured attribution is immutable: records already present in the
+        // outbox (queued, parked, paused or terminal) are never re-scoped
+        // by a later auth-mode change — re-enqueueing them under a
+        // different scope would park entries captured under the other auth
+        // mode. Only records missing from the outbox are enqueued.
+        let existingIDs = Set(((try? store.entries()) ?? []).map(\.eventId))
         var queued = 0
         var parked = 0
         for record in pendingRecords {
             guard let json = record.eventJSON, let data = json.data(using: .utf8) else { continue }
+            guard !existingIDs.contains(record.id) else { continue }
             do {
                 let outcome = try store.enqueue(
                     eventId: record.id,
-                    ownerScope: binding.ownerScope,
+                    ownerScope: ownerScope,
                     payloadData: data,
                     nowMs: nowMs
                 )
@@ -416,7 +462,7 @@ public actor HealthSyncCoordinator {
         }
         let store = outbox(principal: principal)
         _ = try? store.resumePausedAfterPairing(ownerScope: ownerScope)
-        _ = try reconcile(principal: principal)
+        _ = try? await reconcile(principal: principal)
         return binding
     }
 
@@ -434,10 +480,15 @@ public actor HealthSyncCoordinator {
 
     // MARK: Upload
 
-    /// Single-flight, creation-ordered upload of pending health events
-    /// using the paired device credential. Returns a truthful report of
-    /// what the server acknowledged (never marks local records uploaded
-    /// without an authoritative success response).
+    /// Single-flight, creation-ordered upload of pending health events.
+    /// ADR 0036 §1: the first-party session bearer is the primary auth —
+    /// session-attributed entries upload with the current session token,
+    /// and legacy device-scoped entries upload under their validated
+    /// `hdev_` credential when one exists. Ordering is guaranteed within
+    /// each auth class; across classes, session entries are attempted
+    /// first. Returns a truthful report of what the server acknowledged
+    /// (never marks local records uploaded without an authoritative
+    /// success response).
     @discardableResult
     public func uploadPending(principal: Principal) async -> HealthUploadReport {
         var report = HealthUploadReport()
@@ -448,56 +499,50 @@ public actor HealthSyncCoordinator {
         uploading = true
         defer { uploading = false }
 
-        let validation: HealthPairingValidation
+        // Resolve both auth modes. Device-validation problems never block
+        // session uploads; they are only reported when no session is
+        // available to cover the queue.
+        let sessionToken = await currentSessionToken(for: principal)
+        var deviceAuth: (ownerScope: String, credential: String)?
+        var deviceBlockedReason: String?
         do {
-            validation = try pairingStore(principal: principal).validate(
+            let validation = try pairingStore(principal: principal).validate(
                 vault: vault,
                 currentServerBaseURL: apiClient.baseURL.absoluteString
             )
-        } catch {
-            report.stoppedReason = "storage_unavailable"
-            return report
-        }
-
-        let binding: HealthPairingBinding
-        switch validation {
-        case .paired(let valid):
-            binding = valid
-        case .unpaired:
-            report.stoppedReason = "pairing_required"
-            return report
-        case .credentialMissing:
-            report.stoppedReason = "pairing_required"
-            return report
-        case .credentialMismatch(_, let reason):
-            report.stoppedReason = "pairing_mismatch:\(reason)"
-            return report
-        case .serverMismatch:
-            report.stoppedReason = "server_mismatch"
-            return report
-        }
-
-        let credential: StoredHealthDeviceCredential
-        do {
-            guard let loaded = try vault.loadCredential(),
-                  loaded.credential.hasPrefix("hdev_"),
-                  loaded.ownerScope == binding.ownerScope,
-                  loaded.deviceSlot == binding.deviceSlot,
-                  SHA256.hexDigest(of: Data(loaded.credential.utf8)) == binding.credentialFingerprint
-            else {
-                report.stoppedReason = "pairing_mismatch"
-                return report
+            switch validation {
+            case .paired(let binding):
+                if let loaded = try vault.loadCredential(),
+                   loaded.credential.hasPrefix("hdev_"),
+                   loaded.ownerScope == binding.ownerScope,
+                   loaded.deviceSlot == binding.deviceSlot,
+                   SHA256.hexDigest(of: Data(loaded.credential.utf8)) == binding.credentialFingerprint {
+                    deviceAuth = (binding.ownerScope, loaded.credential)
+                } else {
+                    deviceBlockedReason = "pairing_mismatch"
+                }
+            case .unpaired:
+                break
+            case .credentialMissing:
+                deviceBlockedReason = "pairing_required"
+            case .credentialMismatch(_, let reason):
+                deviceBlockedReason = "pairing_mismatch:\(reason)"
+            case .serverMismatch:
+                deviceBlockedReason = "server_mismatch"
             }
-            credential = loaded
         } catch {
-            report.stoppedReason = "storage_unavailable"
+            deviceBlockedReason = "storage_unavailable"
+        }
+
+        if sessionToken == nil && deviceAuth == nil {
+            report.stoppedReason = deviceBlockedReason ?? "sign_in_required"
             return report
         }
 
         // Close the archive→outbox crash window before draining. Any
         // failure to reconcile only affects newly found records; existing
         // queued entries can still be attempted.
-        _ = try? reconcile(principal: principal)
+        _ = try? await reconcile(principal: principal)
 
         let store = outbox(principal: principal)
         let serverBaseURL = apiClient.baseURL
@@ -508,14 +553,26 @@ public actor HealthSyncCoordinator {
             }
             let nowDate = now()
             let nowMs = Int64(nowDate.timeIntervalSince1970 * 1000)
-            let ready: HealthOutboxEntry?
+            // Oldest deliverable entry: session-attributed entries first,
+            // then legacy device-scoped entries under the validated
+            // credential. A backing-off head blocks its own auth class
+            // only; the other class can still drain.
+            var entry: HealthOutboxEntry?
+            var bearer: String?
             do {
-                ready = try store.nextReady(nowMs: nowMs, currentOwnerScope: binding.ownerScope)
+                if let sessionToken {
+                    entry = try store.nextSessionReady(nowMs: nowMs)
+                    bearer = sessionToken
+                }
+                if entry == nil, let deviceAuth {
+                    entry = try store.nextReady(nowMs: nowMs, currentOwnerScope: deviceAuth.ownerScope)
+                    bearer = deviceAuth.credential
+                }
             } catch {
                 report.stoppedReason = "storage_unavailable"
                 break
             }
-            guard let entry = ready else { break }
+            guard let entry, let bearer else { break }
             guard let payloadJSON = entry.payloadJSON, let payload = payloadJSON.data(using: .utf8)
             else {
                 try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.contractMismatch)
@@ -543,7 +600,7 @@ public actor HealthSyncCoordinator {
             do {
                 response = try await gateway.uploadEvent(
                     baseURL: serverBaseURL,
-                    credential: credential.credential,
+                    credential: bearer,
                     eventId: entry.eventId,
                     payload: payload
                 )
@@ -573,6 +630,15 @@ public actor HealthSyncCoordinator {
                     report: &report
                 )
                 break
+            }
+
+            // Capture a session rotation that won on the upload response
+            // (same seam APIClient.sendRaw uses) so subsequent requests
+            // use the replacement token.
+            if bearer == sessionToken,
+               let rotated = response.header(APIClient.sessionTokenHeader),
+               !rotated.isEmpty {
+                _ = try? await apiClient.credentialBox().replaceToken(rotated)
             }
 
             switch response.statusCode {
@@ -731,22 +797,43 @@ public actor HealthSyncCoordinator {
 
     /// Resolves an auth-paused head by re-queuing it for the same captured
     /// owner scope after an explicit user retry (does not bypass scope
-    /// binding; mismatched scopes park).
+    /// binding; mismatched scopes park). Session-attributed entries resume
+    /// whenever a valid session for the principal exists — no pairing
+    /// required (ADR 0036 §1).
     @discardableResult
-    public func retryPausedEntry(principal: Principal, eventId: String) throws -> Bool {
-        let validation = try pairingStore(principal: principal).validate(
-            vault: vault,
-            currentServerBaseURL: apiClient.baseURL.absoluteString
-        )
-        guard case .paired(let binding) = validation else { return false }
-        guard let entry = try outbox(principal: principal).entries().first(where: { $0.eventId == eventId })
+    public func retryPausedEntry(principal: Principal, eventId: String) async throws -> Bool {
+        guard let entry = try outbox(principal: principal).entries().first(where: { $0.eventId == eventId }),
+              entry.state == .pausedAuth
         else { return false }
-        guard entry.state == .pausedAuth, entry.ownerScope == binding.ownerScope else { return false }
+        if entry.ownerScope == HealthOutboxEntry.sessionAuthOwnerScope {
+            guard await currentSessionToken(for: principal) != nil else { return false }
+        } else {
+            let validation = try pairingStore(principal: principal).validate(
+                vault: vault,
+                currentServerBaseURL: apiClient.baseURL.absoluteString
+            )
+            guard case .paired(let binding) = validation,
+                  entry.ownerScope == binding.ownerScope
+            else { return false }
+        }
         try outbox(principal: principal).markRetry(
             eventId: eventId, atMs: currentMs(), nextAttemptAtMs: currentMs(),
             category: HealthOutboxCategory.networkUnavailable
         )
         return true
+    }
+
+    /// Resumes auth-paused session-attributed entries after the principal
+    /// re-authenticated (login/foreground). Device-scoped paused entries
+    /// are untouched — they remain the pairing path's responsibility.
+    @discardableResult
+    public func resumeSessionPaused(principal: Principal) async throws -> Int {
+        guard await currentSessionToken(for: principal) != nil else { return 0 }
+        do {
+            return try outbox(principal: principal).resumePausedForSessionAuth()
+        } catch {
+            throw HealthSyncError.storage("outbox_resume_failed")
+        }
     }
 
     private func currentMs() -> Int64 {
