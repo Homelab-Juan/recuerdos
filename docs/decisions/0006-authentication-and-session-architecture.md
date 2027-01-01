@@ -4,7 +4,10 @@
   resolved by the implementation defaults in
   `AUTHENTICATION_AND_SESSIONS.md` §12. Conformance verified by the
   Go security suite + Playwright auth/PoC e2e on commit series starting
-  `b1abe096`.)
+  `b1abe096`.) Amended 2026-01-01 by
+  [ADR 0033](0033-native-ios-client-and-bearer-session-transport.md):
+  the same opaque sessions are also accepted via `Authorization: Bearer`
+  for the native iOS client (no JWT; CSRF stays for cookies only).
 - **Normative detail:** `AUTHENTICATION_AND_SESSIONS.md` (this ADR records the choice and its grounds).
 
 ## Context

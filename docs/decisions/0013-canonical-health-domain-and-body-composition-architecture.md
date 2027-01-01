@@ -1,5 +1,13 @@
 # ADR 0013 — Health domain: Recuerdos system of record and provider-neutral body-composition model
 
+> **Forward pointer (2026-01-01):** narrowed by
+> [ADR 0033](0033-native-ios-client-and-bearer-session-transport.md)
+> (native iOS client is a first-class client, not acquisition-only) and
+> extended by
+> [ADR 0035](0035-healthkit-activity-sleep-workout-contract.md) (new
+> `2.0` health events route for HealthKit activity/sleep/workouts/body
+> mass; v1 weigh-in contract unchanged).
+
 ## Status
 
 Accepted — D1–D4 and D6–D8 (Recuerdos-domain principles for health

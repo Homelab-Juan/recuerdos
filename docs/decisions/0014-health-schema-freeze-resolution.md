@@ -1,4 +1,9 @@
-# ADR 0014 — Health schema freeze resolution (M10.1.2)
+# ADR 0014 — Health schema freeze resolution
+
+> **Forward pointer (2026-01-01):** extended by
+> [ADR 0035](0035-healthkit-activity-sleep-workout-contract.md): the
+> frozen `1.x` weigh-in contract is unchanged; HealthKit activity, sleep,
+> workouts and body mass use the additive `2.0` route and tables. (M10.1.2)
 
 ## Status
 

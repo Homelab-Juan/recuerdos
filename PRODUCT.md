@@ -17,7 +17,9 @@
 ## 1. What Recuerdos is
 
 Recuerdos is **one responsive PWA** (installable web app) for mobile and
-desktop, homelab-hosted, for a **two-person household**. It is a personal,
+desktop plus a **first-class native iOS client** (ADR 0033, owner-directed
+2026-01-01: `ios/Recuerdos/`, same Go API and server authority), all
+homelab-hosted, for a **two-person household**. It is a personal,
 multi-domain life record whose **first major domain is household finance**.
 The near-term product direction (owner clarification, M10.2.1,
 2026-12-13) explicitly prioritizes, in order:
@@ -139,11 +141,13 @@ defined in [DOMAIN_MODEL.md](DOMAIN_MODEL.md), implementation sequenced in
 - Health domain (near-term priority, initially weight tracking and
   body composition; distinct from Training; private by default): a
   native Recuerdos Health domain owns permanent body-composition
-  history; the existing native iOS OKOK scale app is acquisition-only
-  (Bluetooth/decode/stable-reading/local persistence — composition
-  values are calculated by the phone app, audited M10.1.1) over a
-  versioned ingestion contract — the PWA provides history/
-  visualization and never performs Bluetooth
+  history; the native iOS Recuerdos client (ADR 0033) reads HealthKit
+  activity, sleep, workouts and body mass locally-first and ingests via
+  the versioned health contract extension (ADR 0035), while the
+  independent OkOkScale app remains an acquisition-only Bluetooth scale
+  companion over the same ingestion contract (composition values are
+  calculated by the phone app, audited M10.1.1) — the PWA provides
+  history/visualization and never performs Bluetooth
   ([ADR 0013](docs/decisions/0013-canonical-health-domain-and-body-composition-architecture.md);
   architecture established M10.1, reconciled M10.1.1, schema freeze
   resolved M10.1.2 ([ADR 0014](docs/decisions/0014-health-schema-freeze-resolution.md):
@@ -177,8 +181,10 @@ modules, placeholder logic, new databases, or speculative services
 
 ## 5. Product principles
 
-1. **The server is authoritative.** The browser holds a scoped, cached
-   working set and a pending-mutation outbox; neither is truth.
+1. **The server is authoritative.** Every client holds only a scoped,
+   cached working set and (where supported) a pending-mutation outbox —
+   the browser PWA and the native iOS client alike; neither local store
+   is truth.
 2. **Privacy is a server property.** Hiding UI elements is never
    authorization. Every query path — list, detail, search, aggregate,
    export, event stream, attachment, AI tool — is authorized server-side.
@@ -207,11 +213,12 @@ modules, placeholder logic, new databases, or speculative services
 - Real-time collaborative editing, double-entry accounting, tax filing,
   bank-feed/PSD2 aggregation, or payment execution. Recuerdos records and
   analyses; it does not move bank money.
-- A native iOS/Android replacement for the PWA. The PWA *is* the
-  product client; iOS capability is a validation gate, not an
-  assumption. (Sole exception: the existing native iOS scale
-  acquisition app, which owns Bluetooth only and is not a product
-  client — ADR 0013 D5.)
+- A native Android or desktop replacement for the PWA. The PWA remains
+  the browser/desktop product client and stays fully functional. The
+  native **iOS** client is a first-class product client instead
+  (ADR 0033), built on the same Go API and server authority; the
+  independent OkOkScale iOS app remains an acquisition-only Bluetooth
+  companion (ADR 0013 D5).
 - Fine-tuning, embeddings, or vector databases for AI in the initial
   implementation.
 

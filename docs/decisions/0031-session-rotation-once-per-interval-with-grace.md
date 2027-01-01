@@ -5,7 +5,11 @@
 **Accepted (bug fix, 2026-12-31).** This records the fix for a production
 logout defect in the session rotation behavior described in
 `AUTHENTICATION_AND_SESSIONS.md` §12.3 and ADR 0006. No API shape or session
-lifetime policy changes.
+lifetime policy changes. Amended 2026-01-01 by
+[ADR 0033](0033-native-ios-client-and-bearer-session-transport.md):
+bearer-authenticated rotation winners deliver the replacement token in
+`X-Recuerdos-Session-Token`; the rotation interval, atomic conditional
+update and grace window are unchanged.
 
 ## Context
 
