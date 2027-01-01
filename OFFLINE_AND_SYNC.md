@@ -409,15 +409,15 @@ never be reused unchanged — §12 precedent):
   no health offline claim exceeds the finance evidence boundary
   (iPhone finance runbook NOT RUN).
 
-## 14. Native iOS client offline posture (ADR 0033/0034)
+## 14. Native iOS client offline posture (ADR 0033/0034, amended by 0035/0036)
 
 The native iOS client (`ios/Recuerdos/`) is a first-class client of the
 same Go API and the same server authority. It follows the PWA's offline
 **principles** (bounded principal-scoped working set, durable outbox,
 truthful states, no delta engine) through a native, Foundation-only
 architecture — not the browser OPFS/IndexedDB machinery. This section is
-design/architecture documentation matching ADRs 0033/0034; it makes no
-claim about tests that have not been run.
+design/architecture documentation matching ADRs 0033/0034 as amended by
+0035/0036; it makes no claim about tests that have not been run.
 
 - **Client core (`RecuerdosCore`, Foundation only).** Domain DTOs,
   coding, sync state machines, local stores, the durable outbox and the
@@ -469,9 +469,12 @@ claim about tests that have not been run.
   active energy, body mass, workouts) into a durable local health store
   from the start, so local display, history and widgets/Shortcuts do not
   depend on the network. Upload to Recuerdos uses the health contract
-  extension of ADR 0035 through the existing device-pairing +
-  measurement-events seam with idempotent, stable client ids; local
-  capture is never blocked by upload.
+  extension of ADR 0035 with idempotent, stable client ids; per ADR
+  0036 §1 the upload auth is the authenticated session bearer (the
+  client verifies the session belongs to the same principal as the local
+  store before using it), with the device-pairing seam retained only as
+  a legacy path for session-less acquisition; local capture is never
+  blocked by upload and never requires pairing.
 - **Background sync is best-effort.** `BGTaskScheduler`/background app
   refresh and HealthKit background delivery (`HKObserverQuery` +
   `enableBackgroundDelivery`, where the OS grants them) schedule the same
@@ -483,13 +486,19 @@ claim about tests that have not been run.
   Activities, local notifications and App Intents/Shortcuts read the same
   local stores and call the same sync coordinator; they are designed for
   here, not scaffolded or implemented prematurely.
-- **Verification limits (2027-01-01).** The pure-Swift core (`RecuerdosCore`)
-  is tested on Linux under the xtool/SwiftPM toolchain (`swift test`:
-  session/bearer transport, finance sync coordinators, durable outbox
-  replay/conflict/response-loss, hardened stores incl. corruption/quarantine,
-  health outbox owner-scope binding and the health-events v2 contract
-  builders/validator). `xtool dev build` produces an unsigned simulator
-  device IPA; **signed builds are blocked** on Apple Developer API
+- **Verification limits (2027-01-01, ADR 0036 Phases 1–2).** The
+  pure-Swift core (`RecuerdosCore`) is tested on Linux under the
+  xtool/SwiftPM toolchain (`swift test`: **109 tests** — session/bearer
+  transport, finance sync coordinators, durable outbox
+  replay/conflict/response-loss, hardened stores incl. corruption/
+  quarantine, health outbox owner-scope binding, the session-authenticated
+  upload paths (session ingest without pairing, foreign/expired session
+  fail-closed, paused-session resume, mixed session+device queues,
+  rotation capture) and the health-events v2 contract
+  builders/validator). `xtool dev build --ipa` produces an unsigned
+  device IPA (exit 0). The server-side counterpart (session ingest +
+  binding provisioning) is green under `go test ./...` with amd64/arm64
+  cross-builds. **Signed builds are blocked** on Apple Developer API
   authentication (Personal Team signing identity / Apple auth not available
   to the toolchain — `DeveloperAPIXcodeAuthMiddleware` fails with missing
   `X-Apple-I-MD-M`). Physical-device evidence for Keychain
