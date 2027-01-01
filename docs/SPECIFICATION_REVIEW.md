@@ -869,7 +869,7 @@ recorded) and are not rewritten:
 1. §3n's layer-5 note "native client is the next, separate openScale
    milestone" and the §3m recommendation "native prerequisites in
    parallel in openScale" assumed a **separate** native app absorbing
-   OkOkScale's acquisition. [ADR 0036](0036-session-authenticated-ingest-and-embedded-scale-acquisition.md)
+   OkOkScale's acquisition. [ADR 0036](decisions/0036-session-authenticated-ingest-and-embedded-scale-acquisition.md)
    (owner-directed, 2027-01-01) supersedes that plan: acquisition is
    **embedded in the native Recuerdos iOS client** (ROADMAP Milestone 17)
    and the OkOkScale app is **retired as a product** (its repository is
