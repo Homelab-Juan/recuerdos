@@ -60,4 +60,57 @@ public enum DailyAggregation {
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
     }
+
+    // MARK: - Nutrition daily totals (ADR 0035 addendum, 2027-01-01)
+
+    /// Source unit of a HealthKit dietary energy sample (closed set).
+    /// `dietaryEnergyConsumed` is canonically kcal, but third-party
+    /// writers sometimes log kJ; anything else is `unknown` and the
+    /// sample is skipped — never guessed.
+    public enum NutritionEnergyUnit: Equatable, Sendable {
+        case kilocalorie
+        case kilojoule
+        case unknown
+    }
+
+    /// Exact energy conversion factor: 1 kcal = 4.184 kJ. Owner decision
+    /// (ADR 0035 addendum): sources writing energy in kJ are normalized
+    /// to kcal client-side before emission; the registry unit stays kcal.
+    public static let kilojoulesPerKcal = 4.184
+
+    /// Normalizes one dietary energy sample value to the registry unit
+    /// kcal. Negative or non-finite values reject (`nil`): consumed
+    /// energy totals are sums of non-negative amounts, and a NaN sample
+    /// must never poison a day's total. Unknown units reject too.
+    public static func normalizeEnergyToKcal(_ value: Double, unit: NutritionEnergyUnit) -> Double? {
+        guard value.isFinite, value >= 0 else { return nil }
+        switch unit {
+        case .kilocalorie: return value
+        case .kilojoule: return value / kilojoulesPerKcal
+        case .unknown: return nil
+        }
+    }
+
+    /// Buckets `(timestamp, value)` observations into per-local-day
+    /// sums, one ascending entry per day that carries at least one
+    /// usable sample. Days are calendar days in `calendar`
+    /// (`startOfDay`), so DST-short/long days fall where the calendar
+    /// puts them. Non-finite and non-positive values are dropped before
+    /// bucketing — a day with only such samples produces no entry, and
+    /// absence of data is not an honest zero. The caller applies the
+    /// completed-day rule (`isCompletedDay`) before emitting.
+    public static func bucketDailySums(
+        _ samples: [(timestamp: Date, value: Double)],
+        calendar: Calendar
+    ) -> [(dayStart: Date, sum: Double)] {
+        var dayOrder: [Date] = []
+        var sums: [Date: Double] = [:]
+        for sample in samples {
+            guard sample.value.isFinite, sample.value > 0 else { continue }
+            let day = calendar.startOfDay(for: sample.timestamp)
+            if sums[day] == nil { dayOrder.append(day) }
+            sums[day, default: 0] += sample.value
+        }
+        return dayOrder.sorted().map { (dayStart: $0, sum: sums[$0] ?? 0) }
+    }
 }

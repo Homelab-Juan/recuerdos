@@ -22,14 +22,18 @@ enum AppleHealthServiceError: Error {
 import HealthKit
 
 /// HealthKit adapter (ADR 0034 D6, ADR 0035 §5): read-only collection of
-/// sleep/workout/body-mass samples plus daily activity totals, and the
-/// embedded scale's Apple Health writes (ADR 0036 §3 — bodyMass,
-/// bodyFatPercentage, leanBodyMass from finalized `OkOkMeasurement`s).
+/// sleep/workout/body-mass samples plus daily activity totals and daily
+/// nutrition totals, and the embedded scale's Apple Health writes
+/// (ADR 0036 §3 — bodyMass, bodyFatPercentage, leanBodyMass from
+/// finalized `OkOkMeasurement`s).
 /// Owner capture policy (2027-01-01): steps, active energy and distance
 /// are captured ONLY as completed-day daily totals (`activity_daily_aggregate`:
 /// one total per metric per completed local day; the current local day is
-/// excluded because its total is still growing), never per-sample. Body
-/// mass, sleep sessions and workouts keep their sample/session capture.
+/// excluded because its total is still growing), never per-sample.
+/// Nutrition (ADR 0035 addendum) follows the same completed-day policy:
+/// per-meal dietary samples are summed into ONE `nutrition_daily_aggregate`
+/// per completed local day. Body mass, sleep sessions and workouts keep
+/// their sample/session capture.
 /// Anchors are persisted with the local health archive so incremental
 /// anchored queries resume across launches; daily aggregates are
 /// deterministic UUIDv5 events and skip already-captured ids.
@@ -43,6 +47,11 @@ final class AppleHealthService: @unchecked Sendable {
     private static let initialSampleDays = 30
     private static let sleepGroupGap: TimeInterval = 2 * 60 * 60
     private static let sleepLookbackDays = 30
+    /// kJ unit for the explicit client-side energy normalization:
+    /// joule unit with the kilo metric prefix (HealthKit's first-class
+    /// route — there is no `kilojoule()` factory and the string API is
+    /// deprecated in current SDKs).
+    private static let kilojouleUnit = HKUnit.jouleUnit(with: .kilo)
 
     private let store = HKHealthStore()
     private let stateLock = NSLock()
@@ -57,6 +66,12 @@ final class AppleHealthService: @unchecked Sendable {
             .distanceWalkingRunning,
             .distanceCycling,
             .bodyMass,
+            // Nutrition daily totals (ADR 0035 addendum): the four
+            // dietary quantity types, read for completed-day sums.
+            .dietaryEnergyConsumed,
+            .dietaryCarbohydrates,
+            .dietaryFatTotal,
+            .dietaryProtein,
         ] {
             if let type = HKQuantityType.quantityType(forIdentifier: identifier) {
                 types.insert(type)
@@ -77,6 +92,10 @@ final class AppleHealthService: @unchecked Sendable {
             .distanceWalkingRunning,
             .distanceCycling,
             .bodyMass,
+            .dietaryEnergyConsumed,
+            .dietaryCarbohydrates,
+            .dietaryFatTotal,
+            .dietaryProtein,
         ] {
             if let type = HKQuantityType.quantityType(forIdentifier: identifier) {
                 types.append(type)
@@ -476,6 +495,130 @@ final class AppleHealthService: @unchecked Sendable {
             } catch {
                 result.errors.append("Daily \(spec.label): \(error.localizedDescription)")
             }
+        }
+
+        // 5. Nutrition daily totals — ADR 0035 addendum (owner decision
+        // 2027-01-01): calories, carbs, fats and proteins are summed from
+        // per-meal HealthKit samples into ONE `nutrition_daily_aggregate`
+        // per COMPLETED local day; the current (still-growing) day is
+        // excluded and days without data emit nothing (absence of data is
+        // not an honest zero). Per-meal samples are fetched over the
+        // completed-day window and bucketed by the pure `DailyAggregation`
+        // seam; energy logged in kJ is normalized to kcal client-side
+        // (÷4.184) before emission, and only the metrics actually present
+        // for a day are carried.
+        //
+        // Identity/dedup convention: one event id per DAY — deterministic
+        // UUIDv5 over "nutrition:<yyyy-MM-dd>" in `aggregateNamespace`,
+        // NOT seeded by the day's totals. Repeated collections rebuild the
+        // same id and `add` skips it via `knownIds`: re-import is a no-op
+        // for known days, and a late-revised past day keeps the total
+        // captured at first write (frozen-at-first-capture, the same
+        // accepted semantics as section 4). No anchor is persisted for
+        // these types: the window is recomputed on every pass and dedup
+        // happens by event id, exactly like the activity daily totals.
+        struct NutritionSpec {
+            let metricId: String
+            let label: String
+            let typeIdentifier: HKQuantityTypeIdentifier
+            let unit: HKUnit
+            let isEnergy: Bool
+        }
+        let nutritionSpecs: [NutritionSpec] = [
+            NutritionSpec(
+                metricId: "dietary_energy", label: "energy",
+                typeIdentifier: .dietaryEnergyConsumed, unit: .kilocalorie(), isEnergy: true
+            ),
+            NutritionSpec(
+                metricId: "dietary_carbohydrates", label: "carbohydrates",
+                typeIdentifier: .dietaryCarbohydrates, unit: .gram(), isEnergy: false
+            ),
+            NutritionSpec(
+                metricId: "dietary_fat_total", label: "fat",
+                typeIdentifier: .dietaryFatTotal, unit: .gram(), isEnergy: false
+            ),
+            NutritionSpec(
+                metricId: "dietary_protein", label: "protein",
+                typeIdentifier: .dietaryProtein, unit: .gram(), isEnergy: false
+            ),
+        ]
+        // dayStart -> metricId -> sum (kcal or grams), merged across the
+        // four queries so each completed day yields exactly one event.
+        var nutritionDays: [Date: [String: Double]] = [:]
+        for spec in nutritionSpecs {
+            do {
+                guard let quantityType = HKQuantityType.quantityType(forIdentifier: spec.typeIdentifier)
+                else { continue }
+                let predicate = HKQuery.predicateForSamples(
+                    withStart: aggregateStart, end: aggregateEnd, options: .strictStartDate
+                )
+                let page = try await anchoredQuery(type: quantityType, anchor: nil, predicate: predicate)
+                var observations: [(timestamp: Date, value: Double)] = []
+                for case let sample as HKQuantitySample in page.samples {
+                    if spec.isEnergy {
+                        // Read every energy sample in kJ — HealthKit
+                        // converts any compatible source unit — then
+                        // normalize to the registry unit kcal through the
+                        // pure seam (÷4.184). The division happens
+                        // client-side, deterministically and unit-tested,
+                        // whatever unit the source writer logged (ADR 0035
+                        // addendum). Invalid values (<= 0, non-finite) drop
+                        // silently, same policy as the macro branch.
+                        let rawKJ = sample.quantity.doubleValue(for: Self.kilojouleUnit)
+                        guard rawKJ.isFinite, rawKJ > 0 else { continue }
+                        guard let kcal = DailyAggregation.normalizeEnergyToKcal(
+                            rawKJ, unit: .kilojoule
+                        ) else { continue }
+                        observations.append((sample.startDate, kcal))
+                    } else {
+                        let raw = sample.quantity.doubleValue(for: spec.unit)
+                        guard raw.isFinite, raw > 0 else { continue }
+                        observations.append((sample.startDate, raw))
+                    }
+                }
+                for bucket in DailyAggregation.bucketDailySums(observations, calendar: calendar) {
+                    // Completed-day rule (pure seam): the current local
+                    // day is never emitted, whatever its growing totals.
+                    guard DailyAggregation.isCompletedDay(
+                        dayStart: bucket.dayStart, now: now, calendar: calendar
+                    ) else { continue }
+                    nutritionDays[bucket.dayStart, default: [:]][spec.metricId] = bucket.sum
+                }
+            } catch {
+                result.errors.append("Daily nutrition \(spec.label): \(error.localizedDescription)")
+            }
+        }
+        do {
+            // Registry emission order; only metrics actually present.
+            let metricOrder = nutritionSpecs.map(\.metricId)
+            for dayStart in nutritionDays.keys.sorted() {
+                guard let sumsByMetric = nutritionDays[dayStart] else { continue }
+                var metrics: [(metricId: String, value: String)] = []
+                for metricId in metricOrder {
+                    guard let sum = sumsByMetric[metricId], sum.isFinite, sum > 0 else { continue }
+                    metrics.append((metricId: metricId, value: Self.decimal(sum)))
+                }
+                guard !metrics.isEmpty else { continue }
+                let localDate = DailyAggregation.dayKey(for: dayStart, calendar: calendar)
+                let eventId = UUIDv5.make(
+                    namespace: Self.aggregateNamespace,
+                    name: "nutrition:\(localDate)"
+                ).uuidString.lowercased()
+                let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart)
+                    ?? dayStart.addingTimeInterval(86_400)
+                let request = try HealthEventBuilder.nutritionDailyAggregate(
+                    localDate: localDate,
+                    start: dayStart,
+                    end: dayEnd,
+                    metrics: metrics,
+                    timeZone: timeZone,
+                    eventId: eventId,
+                    clientCreatedAt: now
+                )
+                add(request, label: "Daily nutrition")
+            }
+        } catch {
+            result.errors.append("Daily nutrition: \(error.localizedDescription)")
         }
 
         result.records.sort { lhs, rhs in

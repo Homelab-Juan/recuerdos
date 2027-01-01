@@ -198,4 +198,100 @@ final class DailyAggregationTests: XCTestCase {
         XCTAssertEqual(dayCount, 30)
         XCTAssertFalse(DailyAggregation.isCompletedDay(dayStart: end, now: now, calendar: calendar))
     }
+
+    // MARK: - Nutrition daily totals (ADR 0035 addendum, 2027-01-01)
+
+    func testEnergyNormalizationToKcal() throws {
+        // kcal passes through verbatim.
+        XCTAssertEqual(DailyAggregation.normalizeEnergyToKcal(100, unit: .kilocalorie), 100)
+        XCTAssertEqual(DailyAggregation.normalizeEnergyToKcal(0, unit: .kilocalorie), 0)
+
+        // 1 kcal = 4.184 kJ exactly: kJ sources divide by the factor.
+        let fromKJ = try XCTUnwrap(DailyAggregation.normalizeEnergyToKcal(4184, unit: .kilojoule))
+        XCTAssertEqual(fromKJ, 1000, accuracy: 1e-9)
+        let fractional = try XCTUnwrap(DailyAggregation.normalizeEnergyToKcal(836.8, unit: .kilojoule))
+        XCTAssertEqual(fractional, 200, accuracy: 1e-9)
+
+        // Negative, non-finite and unknown-unit values reject: a NaN or
+        // negative sample must never poison a day's total, and an exotic
+        // unit is skipped rather than guessed.
+        XCTAssertNil(DailyAggregation.normalizeEnergyToKcal(-5, unit: .kilocalorie))
+        XCTAssertNil(DailyAggregation.normalizeEnergyToKcal(-5, unit: .kilojoule))
+        XCTAssertNil(DailyAggregation.normalizeEnergyToKcal(.nan, unit: .kilocalorie))
+        XCTAssertNil(DailyAggregation.normalizeEnergyToKcal(.infinity, unit: .kilojoule))
+        XCTAssertNil(DailyAggregation.normalizeEnergyToKcal(4184, unit: .unknown))
+    }
+
+    func testBucketDailySumsGroupsPerLocalDayInAscendingOrder() {
+        let calendar = calendar("Europe/Madrid")
+        // Unsorted input across three days, with two meals on June 1.
+        let samples: [(timestamp: Date, value: Double)] = [
+            (date(2026, 6, 2, 9, 0, timeZone: "Europe/Madrid"), 250),
+            (date(2026, 6, 1, 8, 0, timeZone: "Europe/Madrid"), 300),
+            (date(2026, 6, 1, 20, 0, timeZone: "Europe/Madrid"), 150),
+            (date(2026, 6, 1, 13, 30, timeZone: "Europe/Madrid"), 500),
+            (date(2026, 6, 3, 19, 45, timeZone: "Europe/Madrid"), 75),
+        ]
+        let buckets = DailyAggregation.bucketDailySums(samples, calendar: calendar)
+        XCTAssertEqual(buckets.count, 3)
+        XCTAssertEqual(buckets[0].dayStart, date(2026, 6, 1, 0, 0, timeZone: "Europe/Madrid"))
+        XCTAssertEqual(buckets[0].sum, 950, accuracy: 1e-9)
+        XCTAssertEqual(buckets[1].dayStart, date(2026, 6, 2, 0, 0, timeZone: "Europe/Madrid"))
+        XCTAssertEqual(buckets[1].sum, 250, accuracy: 1e-9)
+        XCTAssertEqual(buckets[2].dayStart, date(2026, 6, 3, 0, 0, timeZone: "Europe/Madrid"))
+        XCTAssertEqual(buckets[2].sum, 75, accuracy: 1e-9)
+    }
+
+    func testBucketDailySumsDropsUnusableSamples() {
+        let calendar = calendar("UTC")
+        let day = date(2026, 6, 1, 12, 0, timeZone: "UTC")
+        // Zero, negative and non-finite samples never create or grow a
+        // day; a day with only such samples produces no entry at all.
+        let mixed: [(timestamp: Date, value: Double)] = [
+            (day, 0), (day, -10), (day, .nan), (day, .infinity),
+        ]
+        XCTAssertTrue(DailyAggregation.bucketDailySums(mixed, calendar: calendar).isEmpty)
+        let withOneUsable = mixed + [(day, 42)]
+        let buckets = DailyAggregation.bucketDailySums(withOneUsable, calendar: calendar)
+        XCTAssertEqual(buckets.count, 1)
+        XCTAssertEqual(buckets[0].sum, 42, accuracy: 1e-9)
+        XCTAssertTrue(DailyAggregation.bucketDailySums([], calendar: calendar).isEmpty)
+    }
+
+    func testBucketDailySumsFollowsCalendarDaysAcrossTheFallBackFold() {
+        // 2026-11-01 in New York: 01:30 happens twice. Both instants
+        // belong to the same local day, so they merge into one bucket —
+        // the same stability the day-key identity relies on.
+        let calendar = calendar("America/New_York")
+        let firstPass = date(2026, 11, 1, 5, 30, timeZone: "UTC") // 01:30 EDT
+        let secondPass = date(2026, 11, 1, 6, 30, timeZone: "UTC") // 01:30 EST
+        let buckets = DailyAggregation.bucketDailySums(
+            [(firstPass, 100), (secondPass, 50)],
+            calendar: calendar
+        )
+        XCTAssertEqual(buckets.count, 1)
+        XCTAssertEqual(buckets[0].dayStart, date(2026, 11, 1, 0, 0, timeZone: "America/New_York"))
+        XCTAssertEqual(buckets[0].sum, 150, accuracy: 1e-9)
+    }
+
+    func testNutritionCompletedDayRuleMatchesActivityPolicy() {
+        // The nutrition capture reuses the completed-day rule verbatim:
+        // a day whose samples were logged yesterday is completed even
+        // though the samples themselves are per-meal.
+        let calendar = calendar("UTC")
+        let now = date(2026, 6, 2, 10, 0, timeZone: "UTC")
+        let yesterdayMeal = date(2026, 6, 1, 21, 30, timeZone: "UTC")
+        let todayMeal = date(2026, 6, 2, 8, 0, timeZone: "UTC")
+        let buckets = DailyAggregation.bucketDailySums(
+            [(yesterdayMeal, 400), (todayMeal, 200)],
+            calendar: calendar
+        )
+        XCTAssertEqual(buckets.count, 2)
+        let emitted = buckets.filter {
+            DailyAggregation.isCompletedDay(dayStart: $0.dayStart, now: now, calendar: calendar)
+        }
+        XCTAssertEqual(emitted.count, 1)
+        XCTAssertEqual(emitted[0].dayStart, date(2026, 6, 1, 0, 0, timeZone: "UTC"))
+        XCTAssertEqual(DailyAggregation.dayKey(for: emitted[0].dayStart, calendar: calendar), "2026-06-01")
+    }
 }
