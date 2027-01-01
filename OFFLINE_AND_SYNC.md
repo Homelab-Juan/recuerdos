@@ -408,3 +408,92 @@ never be reused unchanged — §12 precedent):
   `visibilitychange`→visible. §2's verified limits apply in kind;
   no health offline claim exceeds the finance evidence boundary
   (iPhone finance runbook NOT RUN).
+
+## 14. Native iOS client offline posture (ADR 0033/0034)
+
+The native iOS client (`ios/Recuerdos/`) is a first-class client of the
+same Go API and the same server authority. It follows the PWA's offline
+**principles** (bounded principal-scoped working set, durable outbox,
+truthful states, no delta engine) through a native, Foundation-only
+architecture — not the browser OPFS/IndexedDB machinery. This section is
+design/architecture documentation matching ADRs 0033/0034; it makes no
+claim about tests that have not been run.
+
+- **Client core (`RecuerdosCore`, Foundation only).** Domain DTOs,
+  coding, sync state machines, local stores, the durable outbox and the
+  health event mapping live in a pure-Swift core testable on Linux under
+  the xtool/SwiftPM toolchain. SwiftUI/app-shell concerns stay above it.
+  SwiftData, CoreData and `@Observable` macros are deliberately avoided
+  under the current toolchain; a SQLite/GRDB store is a measured fallback
+  only if indexed search or history beyond the in-memory working set ever
+  requires it.
+- **Hardened versioned local stores.** Local persistence uses versioned
+  JSON envelopes with atomic verify-before-commit, rolling backups and
+  quarantine-on-decode-failure (never silently overwrite with empty),
+  split into a **working-set snapshot** (server-authoritative, wholesale
+  replaced on refetch, pending rows overlaid for display only) and a
+  **durable outbox** (queue-before-send, immutable fingerprint, terminal
+  receipts). Corruption/atomicity behaviour must be tested, not assumed.
+- **Bounded working-set refetch.** There is **no** `GET /api/v1/sync`
+  cursor endpoint, no global sequence, no exposed tombstone stream (which
+  would leak private-record existence) and no distributed sync engine —
+  AGENTS.md §2.9 applies at one-household scale. The client mirrors the
+  PWA: on foreground catch-up, after mutations and on background refresh
+  it refetches the bounded working set (finance: the 200 most recent
+  visible transactions plus visible accounts, categories, category groups
+  and payees; health: owner-scoped reads). Keyset pagination is reused for
+  detail/history beyond the working set.
+- **Durable outbox, queue-before-send.** Mutations are persisted to the
+  durable outbox **before** being claimed as saved and before any network
+  attempt, each carrying its stable `Idempotency-Key` and
+  `expectedRevision` (explicit `409 record_conflict`, never
+  last-write-wins). Delivery is single-flight with transient retry/backoff
+  honouring `Retry-After`, permanent park for 4xx (except auth), and a
+  `401` pause-until-the-same-principal-re-authenticates state. A lost
+  response replays as the original result.
+- **Per-principal namespacing from the server session.** Local stores are
+  namespaced by the server-established user id (and household) — never a
+  caller-supplied value — derived from the bearer session (ADR 0033).
+  Logout-with-pending follows ADR 0011 D8: online it offers sync-now or
+  explicit discard; offline it requires an explicit counted discard; it
+  never leaves pending work to replay under another principal. Account
+  switching never reuses another user's session or stores.
+- **Truthful states.** Every record/mutation surface distinguishes
+  *saved locally / queued* (only after the local store acknowledges
+  persistence), *syncing*, *synchronized* (only after the authoritative
+  server response), *conflict*, *failed/parked*, *offline*, *storage
+  unavailable* and *auth paused*. Stale working-set data is labelled
+  stale, never presented as fresh; an offline store is never reported as a
+  server save.
+- **HealthKit local-first.** The client reads HealthKit (steps, sleep,
+  active energy, body mass, workouts) into a durable local health store
+  from the start, so local display, history and widgets/Shortcuts do not
+  depend on the network. Upload to Recuerdos uses the health contract
+  extension of ADR 0035 through the existing device-pairing +
+  measurement-events seam with idempotent, stable client ids; local
+  capture is never blocked by upload.
+- **Background sync is best-effort.** `BGTaskScheduler`/background app
+  refresh and HealthKit background delivery (`HKObserverQuery` +
+  `enableBackgroundDelivery`, where the OS grants them) schedule the same
+  coordinator; `HKAnchoredObjectQuery` with persisted anchors provides
+  restart-safe backfill. Correctness never depends on background
+  timeliness — foreground catch-up plus idempotent delivery closes any
+  gap, and the UI must tolerate and label lag.
+- **Future Apple surfaces designed, not built.** Widgets, Live
+  Activities, local notifications and App Intents/Shortcuts read the same
+  local stores and call the same sync coordinator; they are designed for
+  here, not scaffolded or implemented prematurely.
+- **Verification limits (2027-01-01).** The pure-Swift core (`RecuerdosCore`)
+  is tested on Linux under the xtool/SwiftPM toolchain (`swift test`:
+  session/bearer transport, finance sync coordinators, durable outbox
+  replay/conflict/response-loss, hardened stores incl. corruption/quarantine,
+  health outbox owner-scope binding and the health-events v2 contract
+  builders/validator). `xtool dev build` produces an unsigned simulator
+  device IPA; **signed builds are blocked** on Apple Developer API
+  authentication (Personal Team signing identity / Apple auth not available
+  to the toolchain — `DeveloperAPIXcodeAuthMiddleware` fails with missing
+  `X-Apple-I-MD-M`). Physical-device evidence for Keychain
+  (`AfterFirstUnlockThisDeviceOnly`), HealthKit authorization/delivery and
+  background refresh is **pending — NOT RUN**; no native iOS offline claim
+  exceeds the evidence boundary established for the PWA (§2, §10 — the
+  iPhone finance runbook is NOT RUN either).

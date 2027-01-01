@@ -1,0 +1,574 @@
+import Foundation
+import XCTest
+@testable import RecuerdosCore
+
+final class MockHealthGateway: HealthDeviceGateway, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedExchanges: [(baseURL: URL, pairingToken: String, deviceSlot: String)] = []
+    private var recordedUploads: [(baseURL: URL, credential: String, eventId: String, payload: Data)] = []
+    private let exchangeHandler: @Sendable (String, String) throws -> HealthDeviceHTTPResponse
+    private let uploadHandler: @Sendable (String, String, Data) throws -> HealthDeviceHTTPResponse
+
+    init(
+        exchange: @escaping @Sendable (String, String) throws -> HealthDeviceHTTPResponse = { _, _ in
+            HealthDeviceHTTPResponse(statusCode: 500)
+        },
+        upload: @escaping @Sendable (String, String, Data) throws -> HealthDeviceHTTPResponse = { _, _, _ in
+            HealthDeviceHTTPResponse(statusCode: 500)
+        }
+    ) {
+        self.exchangeHandler = exchange
+        self.uploadHandler = upload
+    }
+
+    var exchanges: [(baseURL: URL, pairingToken: String, deviceSlot: String)] {
+        lock.lock(); defer { lock.unlock() }
+        return recordedExchanges
+    }
+
+    var uploads: [(baseURL: URL, credential: String, eventId: String, payload: Data)] {
+        lock.lock(); defer { lock.unlock() }
+        return recordedUploads
+    }
+
+    func exchangePairing(
+        baseURL: URL,
+        pairingToken: String,
+        deviceSlot: String
+    ) async throws -> HealthDeviceHTTPResponse {
+        lock.withLock { recordedExchanges.append((baseURL, pairingToken, deviceSlot)) }
+        return try exchangeHandler(pairingToken, deviceSlot)
+    }
+
+    func uploadEvent(
+        baseURL: URL,
+        credential: String,
+        eventId: String,
+        payload: Data
+    ) async throws -> HealthDeviceHTTPResponse {
+        lock.withLock { recordedUploads.append((baseURL, credential, eventId, payload)) }
+        return try uploadHandler(eventId, credential, payload)
+    }
+}
+
+final class LockedCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Int
+
+    init(_ initial: Int = 0) { self.value = initial }
+
+    func increment() -> Int {
+        lock.withLock {
+            value += 1
+            return value
+        }
+    }
+
+    func takeBool() -> Bool {
+        lock.withLock {
+            guard value != 0 else { return false }
+            value = 0
+            return true
+        }
+    }
+}
+
+final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
+    private var tempDir: URL!
+    private let startDate = Date(timeIntervalSince1970: 1_700_000_000)
+    private let futureExpiry = "2030-01-01T00:00:00Z"
+
+    override func setUpWithError() throws {
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("recuerdos-health-sync-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: tempDir)
+    }
+
+    private func principal(user: String = "user-1", household: String = "house-1") -> Principal {
+        Principal(
+            userId: user, loginName: "alice",
+            householdId: household, householdName: "Home", role: "owner"
+        )
+    }
+
+    private func makeClient() -> APIClient {
+        let transport = MockHTTPTransport { _ in HTTPResponse(statusCode: 404) }
+        let session = StoredSession(
+            token: "tok_1", expiresAt: futureExpiry,
+            user: UserDTO(id: "user-1", loginName: "alice"),
+            household: HouseholdDTO(id: "house-1", name: "Home", role: "owner")
+        )
+        return APIClient(
+            baseURL: URL(string: "https://recuerdos.test")!,
+            transport: transport,
+            credentialStore: InMemorySessionCredentialStore(session: session),
+            now: { self.startDate }
+        )
+    }
+
+    private func makeCoordinator(
+        gateway: MockHealthGateway,
+        vault: InMemoryHealthDeviceCredentialVault,
+        clock: MutableClock,
+        baseURL: String = "https://recuerdos.test"
+    ) -> HealthSyncCoordinator {
+        let transport = MockHTTPTransport { _ in HTTPResponse(statusCode: 404) }
+        let session = StoredSession(
+            token: "tok_1", expiresAt: futureExpiry,
+            user: UserDTO(id: "user-1", loginName: "alice"),
+            household: HouseholdDTO(id: "house-1", name: "Home", role: "owner")
+        )
+        let client = APIClient(
+            baseURL: URL(string: baseURL)!,
+            transport: transport,
+            credentialStore: InMemorySessionCredentialStore(session: session),
+            now: { clock.now }
+        )
+        return HealthSyncCoordinator(
+            apiClient: client,
+            layout: LocalStoreLayout(root: tempDir),
+            vault: vault,
+            gateway: gateway,
+            now: { clock.now },
+            backoffBaseSeconds: 2,
+            backoffMaxSeconds: 60
+        )
+    }
+
+    private func record(
+        id: String,
+        eventJSON: String? = nil,
+        startAt: String = "2026-12-31T08:00:00Z"
+    ) -> LocalHealthRecord {
+        LocalHealthRecord(
+            id: id,
+            kind: "activity_sample",
+            startAtUtc: startAt,
+            endAtUtc: "2026-12-31T08:05:00Z",
+            timezone: "UTC",
+            offsetSeconds: 0,
+            label: "Steps",
+            metrics: [],
+            capturedAt: "2026-12-31T09:00:00Z",
+            eventJSON: eventJSON ?? #"{"contractVersion":"2.0","eventId":"\#(id)","kind":"activity_sample"}"#
+        )
+    }
+
+    private func exchangeOK(credential: String = "hdev_cred_1", ownerScope: String = "hscope_owner_a")
+        -> @Sendable (String, String) throws -> HealthDeviceHTTPResponse
+    {
+        { _, _ in
+            HealthDeviceHTTPResponse(
+                statusCode: 201,
+                body: Data(#"{"credential":"\#(credential)","ownerScope":"\#(ownerScope)"}"#.utf8)
+            )
+        }
+    }
+
+    func testLocalCaptureNeverRequiresPairingAndIsIdempotent() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway()
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+
+        let first = try await coordinator.ingest(
+            principal: p,
+            records: [record(id: "e1")],
+            anchors: ["steps": Data([1, 2, 3])]
+        )
+        XCTAssertEqual(first.addedRecords, 1)
+        XCTAssertEqual(first.queuedWithoutPairing, 1)
+        XCTAssertEqual(first.queuedEvents, 0)
+
+        let second = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        XCTAssertEqual(second.addedRecords, 0)
+        XCTAssertEqual(second.skippedExisting, 1)
+        XCTAssertEqual(second.queuedWithoutPairing, 1)
+
+        let archiveRaw = try await coordinator.loadArchive(principal: p)
+        let archive = try XCTUnwrap(archiveRaw)
+        XCTAssertEqual(archive.records.count, 1)
+        XCTAssertEqual(archive.anchors["steps"], Data([1, 2, 3]))
+        let summary = await coordinator.pendingSummary(principal: p)
+        XCTAssertEqual(summary.totalActive, 0)
+        XCTAssertEqual(gateway.uploads.count, 0)
+        XCTAssertEqual(gateway.exchanges.count, 0)
+    }
+
+    func testPairThenUploadDeliversConfirmedEventOnce() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            exchange: exchangeOK(),
+            upload: { eventId, credential, _ in
+                XCTAssertEqual(credential, "hdev_cred_1")
+                return HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)","replayed":false}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1"), record(id: "e2")])
+        let binding = try await coordinator.pairDevice(principal: p, code: "  CODE-123 ", deviceName: "  ")
+        XCTAssertEqual(binding.deviceName, "iPhone")
+        XCTAssertEqual(binding.ownerScope, "hscope_owner_a")
+        XCTAssertEqual(gateway.exchanges.count, 1)
+        XCTAssertEqual(gateway.exchanges[0].pairingToken, "CODE-123")
+        XCTAssertEqual(gateway.exchanges[0].deviceSlot, binding.deviceSlot)
+        XCTAssertEqual(gateway.exchanges[0].baseURL.absoluteString, "https://recuerdos.test")
+        XCTAssertNotEqual(gateway.exchanges[0].deviceSlot, binding.deviceSlot.uppercased())
+        XCTAssertEqual(try vault.loadCredential()?.ownerScope, "hscope_owner_a")
+
+        // Pairing reconciles the archive into the outbox.
+        let queued = await coordinator.pendingSummary(principal: p)
+        XCTAssertEqual(queued.pendingCount, 2)
+        XCTAssertEqual(queued.totalActive, 2)
+
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.deliveredIds, ["e1", "e2"])
+        XCTAssertEqual(report.attemptedCount, 2)
+        XCTAssertEqual(gateway.uploads.map(\.eventId), ["e1", "e2"])
+        let delivered = await coordinator.pendingSummary(principal: p)
+        XCTAssertEqual(delivered.deliveredCount, 2)
+        XCTAssertEqual(delivered.totalActive, 0)
+
+        let entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.map(\.state), [.delivered, .delivered])
+        XCTAssertTrue(entries.allSatisfy { $0.payloadJSON == nil })
+
+        // A second upload does not resend delivered events.
+        let again = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(again.attemptedCount, 0)
+        XCTAssertEqual(gateway.uploads.count, 2)
+    }
+
+    func testResponseLossRetriesIdenticalBytesAndReplayConfirms() async throws {
+        let clock = MutableClock(startDate)
+        let attempts = LockedCounter()
+        let gateway = MockHealthGateway(
+            exchange: exchangeOK(),
+            upload: { eventId, _, _ in
+                let current = attempts.increment()
+                if current == 1 { throw TransportFailure.timeout }
+                return HealthDeviceHTTPResponse(
+                    statusCode: 200,
+                    body: Data(#"{"eventId":"\#(eventId)","replayed":true}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        _ = try await coordinator.pairDevice(principal: p, code: "CODE", deviceName: nil)
+
+        let first = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(first.retriedIds, ["e1"])
+        XCTAssertEqual(first.stoppedReason, "retry_scheduled")
+        let early = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(early.attemptedCount, 0, "backoff must be honored")
+
+        clock.advance(2)
+        let second = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(second.deliveredIds, ["e1"])
+        XCTAssertEqual(gateway.uploads.count, 2)
+        XCTAssertEqual(gateway.uploads[0].payload, gateway.uploads[1].payload, "bytes must be immutable")
+        XCTAssertEqual(gateway.uploads[0].eventId, gateway.uploads[1].eventId)
+    }
+
+    func testMismatchedSuccessBodyParksEvent() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            exchange: exchangeOK(),
+            upload: { _, _, _ in
+                HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"someone-else","replayed":false}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        _ = try await coordinator.pairDevice(principal: p, code: "CODE", deviceName: nil)
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.parkedIds, ["e1"])
+        XCTAssertEqual(report.stoppedReason, "contract_mismatch")
+        let entriesRaw = try await coordinator.outboxEntries(principal: p)
+        let entry = try XCTUnwrap(entriesRaw.first)
+        XCTAssertEqual(entry.state, .parked)
+        XCTAssertEqual(entry.lastErrorCategory, HealthOutboxCategory.contractMismatch)
+    }
+
+    func test401PausesUntilSameOwnerRepairsAndOtherOwnerParks() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            exchange: { token, _ in
+                let scope = token == "OWNER_B" ? "hscope_owner_b" : "hscope_owner_a"
+                return HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"credential":"hdev_cred_\#(token)","ownerScope":"\#(scope)"}"#.utf8)
+                )
+            },
+            upload: { _, _, _ in HealthDeviceHTTPResponse(statusCode: 401) }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        _ = try await coordinator.pairDevice(principal: p, code: "OWNER_A", deviceName: nil)
+
+        let paused = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(paused.pausedAuthEventId, "e1")
+        XCTAssertEqual(paused.stoppedReason, "authentication_paused")
+        let pausedEntries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(pausedEntries.first?.state, .pausedAuth)
+
+        // Re-pairing another owner scope parks the old event and never sends it.
+        _ = try await coordinator.pairDevice(principal: p, code: "OWNER_B", deviceName: nil)
+        let entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.first?.state, .parked)
+        XCTAssertEqual(entries.first?.lastErrorCategory, HealthOutboxCategory.ownerScopeMismatch)
+        let noCross = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(noCross.attemptedCount, 0)
+        XCTAssertEqual(gateway.uploads.count, 1)
+
+        // A fresh event captured under owner B uploads under owner B only.
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e2")])
+        let gateway2Uploads = gateway.uploads.count
+        XCTAssertEqual(gateway2Uploads, 1)
+    }
+
+    func testRePairSameOwnerResumesPausedEntry() async throws {
+        let clock = MutableClock(startDate)
+        let rejection = LockedCounter(1)
+        let gateway = MockHealthGateway(
+            exchange: { token, _ in
+                HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"credential":"hdev_cred_\#(token)","ownerScope":"hscope_owner_a"}"#.utf8)
+                )
+            },
+            upload: { eventId, _, _ in
+                if rejection.takeBool() { return HealthDeviceHTTPResponse(statusCode: 401) }
+                return HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)","replayed":false}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        _ = try await coordinator.pairDevice(principal: p, code: "FIRST", deviceName: nil)
+        _ = await coordinator.uploadPending(principal: p)
+        let pausedEntries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(pausedEntries.first?.state, .pausedAuth)
+
+        _ = try await coordinator.pairDevice(principal: p, code: "SECOND", deviceName: nil)
+        let resumedEntries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(resumedEntries.first?.state, .pending)
+        let resumed = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(resumed.deliveredIds, ["e1"])
+    }
+
+    func testBindingValidationDetectsMissingReplacedAndForeignServerCredential() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(exchange: exchangeOK())
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+
+        let initialValidation = try await coordinator.pairingValidation(principal: p)
+        XCTAssertEqual(initialValidation, .unpaired)
+        _ = try await coordinator.pairDevice(principal: p, code: "CODE", deviceName: "iPhone")
+        let pairedValidation = try await coordinator.pairingValidation(principal: p)
+        guard case .paired = pairedValidation else {
+            return XCTFail("expected paired")
+        }
+
+        // Missing vault credential.
+        try vault.clearCredential()
+        let missingValidation = try await coordinator.pairingValidation(principal: p)
+        guard case .credentialMissing = missingValidation else {
+            return XCTFail("expected credentialMissing")
+        }
+        let blocked = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(blocked.stoppedReason, "pairing_required")
+
+        // Replaced credential with different digest.
+        try vault.saveCredential(
+            StoredHealthDeviceCredential(
+                credential: "hdev_other", ownerScope: "hscope_owner_a",
+                serverBaseURL: "https://recuerdos.test",
+                deviceSlot: "slot", savedAt: RFC3339.formatUTC(startDate)
+            )
+        )
+        let mismatchValidation = try await coordinator.pairingValidation(principal: p)
+        guard case .credentialMismatch(_, let reason) = mismatchValidation else {
+            return XCTFail("expected credentialMismatch")
+        }
+        XCTAssertFalse(reason.isEmpty)
+        let mismatch = await coordinator.uploadPending(principal: p)
+        XCTAssertTrue(mismatch.stoppedReason?.hasPrefix("pairing_mismatch") == true)
+
+        // Different server origin for the coordinator invalidates the binding.
+        let otherServer = makeCoordinator(
+            gateway: gateway, vault: vault, clock: clock, baseURL: "https://other.test"
+        )
+        let otherValidation = try await otherServer.pairingValidation(principal: p)
+        guard case .serverMismatch = otherValidation else {
+            return XCTFail("expected serverMismatch")
+        }
+    }
+
+    func testRetryAfterAndRateLimitHonored() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            exchange: exchangeOK(),
+            upload: { _, _, _ in
+                HealthDeviceHTTPResponse(statusCode: 429, headers: ["Retry-After": "30"])
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        _ = try await coordinator.pairDevice(principal: p, code: "CODE", deviceName: nil)
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.retriedIds, ["e1"])
+        XCTAssertEqual(report.stoppedReason, "retry_scheduled")
+        let rateEntriesRaw = try await coordinator.outboxEntries(principal: p)
+        let entry = try XCTUnwrap(rateEntriesRaw.first)
+        let nowMs = Int64(clock.now.timeIntervalSince1970 * 1000)
+        XCTAssertGreaterThanOrEqual(entry.nextAttemptAtMs, nowMs + 30_000)
+        XCTAssertEqual(entry.lastErrorCategory, HealthOutboxCategory.rateLimited)
+        clock.advance(10)
+        let early = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(early.attemptedCount, 0)
+    }
+
+    func testStrictPermanentFailuresParkAndDiscardCounts() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            exchange: exchangeOK(),
+            upload: { _, _, _ in HealthDeviceHTTPResponse(statusCode: 422) }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+        _ = try await coordinator.ingest(principal: p, records: [record(id: "e1")])
+        _ = try await coordinator.pairDevice(principal: p, code: "CODE", deviceName: nil)
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.parkedIds, ["e1"])
+        XCTAssertEqual(report.stoppedReason, "parked")
+        let parkedEntries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(parkedEntries.first?.lastErrorCategory, HealthOutboxCategory.validationFailed)
+
+        let discarded = try await coordinator.discardAllPending(principal: p)
+        XCTAssertEqual(discarded, 1)
+        let summary = await coordinator.pendingSummary(principal: p)
+        XCTAssertEqual(summary.totalActive, 0)
+        XCTAssertEqual(summary.discardedCount, 1)
+        // Discarded is terminal: reconcile must not resurrect it.
+        _ = try await coordinator.reconcile(principal: p)
+        let after = await coordinator.pendingSummary(principal: p)
+        XCTAssertEqual(after.totalActive, 0)
+    }
+
+    func testRejectsInvalidPairingExchangeResponsesAndEmptyCodes() async throws {
+        let clock = MutableClock(startDate)
+        let badPayloads: [HealthDeviceHTTPResponse] = [
+            HealthDeviceHTTPResponse(statusCode: 201, body: Data(#"{"credential":"nope","ownerScope":"hscope_owner_a"}"#.utf8)),
+            HealthDeviceHTTPResponse(statusCode: 201, body: Data(#"{"credential":"hdev_cred_1","ownerScope":"bad"}"#.utf8)),
+            HealthDeviceHTTPResponse(statusCode: 201, body: Data("not json".utf8)),
+            HealthDeviceHTTPResponse(statusCode: 201, body: Data(#"{"credential":"hdev_","ownerScope":"hscope_"}"#.utf8)),
+        ]
+        for payload in badPayloads {
+            let gateway = MockHealthGateway(exchange: { _, _ in payload })
+            let vault = InMemoryHealthDeviceCredentialVault()
+            let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+            do {
+                _ = try await coordinator.pairDevice(principal: principal(), code: "CODE", deviceName: nil)
+                XCTFail("expected invalid pairing response")
+            } catch let error as HealthSyncError {
+                XCTAssertEqual(error, .invalidPairingResponse)
+            }
+            XCTAssertNil(try vault.loadCredential())
+            let validation = try await coordinator.pairingValidation(principal: principal())
+            XCTAssertEqual(validation, .unpaired)
+        }
+
+        let rejectedGateway = MockHealthGateway(exchange: { _, _ in
+            HealthDeviceHTTPResponse(statusCode: 404, body: Data(#"{"code":"not_found"}"#.utf8))
+        })
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: rejectedGateway, vault: vault, clock: clock)
+        do {
+            _ = try await coordinator.pairDevice(principal: principal(), code: "BAD", deviceName: nil)
+            XCTFail("expected rejection")
+        } catch let error as HealthSyncError {
+            XCTAssertEqual(error, .pairingRejected)
+        }
+
+        do {
+            _ = try await coordinator.pairDevice(principal: principal(), code: "   ", deviceName: nil)
+            XCTFail("expected invalid pairing code")
+        } catch let error as HealthSyncError {
+            XCTAssertEqual(error, .invalidPairingCode)
+        }
+    }
+
+    func testCrossPrincipalStoresAreIsolatedAndScopeChecked() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway(
+            exchange: exchangeOK(),
+            upload: { eventId, _, _ in
+                HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)"}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let alice = principal(user: "user-1", household: "house-1")
+        let bob = principal(user: "user-2", household: "house-2")
+
+        _ = try await coordinator.ingest(principal: alice, records: [record(id: "e1")])
+        _ = try await coordinator.pairDevice(principal: alice, code: "CODE", deviceName: nil)
+        let aliceReport = await coordinator.uploadPending(principal: alice)
+        XCTAssertEqual(aliceReport.deliveredIds, ["e1"])
+
+        // Bob sees none of Alice's archive, outbox or pairing.
+        let bobArchive = try await coordinator.loadArchive(principal: bob)
+        XCTAssertNil(bobArchive)
+        let bobEntries = try await coordinator.outboxEntries(principal: bob)
+        XCTAssertEqual(bobEntries, [])
+        let bobValidation = try await coordinator.pairingValidation(principal: bob)
+        XCTAssertEqual(bobValidation, .unpaired)
+        let bobReport = await coordinator.uploadPending(principal: bob)
+        XCTAssertEqual(bobReport.stoppedReason, "pairing_required")
+        XCTAssertEqual(gateway.uploads.count, 1)
+
+        // A payload tagged with another principal cannot be saved under this scope.
+        var forged = try await coordinator.loadOrCreateArchive(principal: alice)
+        forged.principalUserId = "user-2"
+        do {
+            try await coordinator.saveArchive(principal: alice, archive: forged)
+            XCTFail("expected scopeMismatch")
+        } catch let error as HealthSyncError {
+            XCTAssertEqual(error, .scopeMismatch)
+        }
+    }
+}

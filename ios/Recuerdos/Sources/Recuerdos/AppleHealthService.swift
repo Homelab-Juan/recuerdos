@@ -1,0 +1,596 @@
+import Foundation
+import RecuerdosCore
+
+/// Result of one local-first HealthKit collection pass. Records are not
+/// uploaded by this service; `HealthSyncCoordinator.ingest` persists them
+/// locally first and reconciles the upload outbox afterwards.
+struct HealthCollectionResult: Equatable {
+    var records: [LocalHealthRecord] = []
+    var anchors: [String: Data] = [:]
+    var errors: [String] = []
+}
+
+#if canImport(HealthKit)
+import HealthKit
+
+/// HealthKit read adapter (ADR 0034 D6, ADR 0035 §5). Reads only — this
+/// version never writes to Apple Health. Anchors are persisted with the
+/// local health archive so incremental anchored queries resume across
+/// launches; daily aggregates are deterministic UUIDv5 events and skip
+/// already-captured ids.
+final class AppleHealthService: @unchecked Sendable {
+    static var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
+
+    private static let aggregateNamespace = UUID(
+        uuidString: "5c2f0d4e-7a1b-5e8c-9d3f-2a6b8c0d1e4f"
+    )!
+    private static let aggregateDays = 30
+    private static let initialSampleDays = 30
+    private static let sleepGroupGap: TimeInterval = 2 * 60 * 60
+    private static let sleepLookbackDays = 30
+
+    private let store = HKHealthStore()
+    private let stateLock = NSLock()
+    private var observerQueries: [HKObserverQuery] = []
+    private var observersStarted = false
+
+    private var readTypes: Set<HKObjectType> {
+        var types = Set<HKObjectType>()
+        for identifier in [
+            HKQuantityTypeIdentifier.stepCount,
+            .activeEnergyBurned,
+            .distanceWalkingRunning,
+            .distanceCycling,
+            .bodyMass,
+        ] {
+            if let type = HKQuantityType.quantityType(forIdentifier: identifier) {
+                types.insert(type)
+            }
+        }
+        if let sleep = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
+            types.insert(sleep)
+        }
+        types.insert(HKWorkoutType.workoutType())
+        return types
+    }
+
+    private var observedSampleTypes: [HKSampleType] {
+        var types: [HKSampleType] = []
+        for identifier in [
+            HKQuantityTypeIdentifier.stepCount,
+            .activeEnergyBurned,
+            .distanceWalkingRunning,
+            .distanceCycling,
+            .bodyMass,
+        ] {
+            if let type = HKQuantityType.quantityType(forIdentifier: identifier) {
+                types.append(type)
+            }
+        }
+        if let sleep = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
+            types.append(sleep)
+        }
+        types.append(HKWorkoutType.workoutType())
+        return types
+    }
+
+    func requestReadAuthorization() async -> Bool {
+        guard Self.isAvailable else { return false }
+        do {
+            try await store.requestAuthorization(toShare: [], read: readTypes)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Registers observer queries with best-effort background delivery.
+    /// The handler only signals "something changed"; callers run their
+    /// regular idempotent collection pass.
+    func startBackgroundObservers(handler: @escaping @Sendable () -> Void) {
+        guard Self.isAvailable else { return }
+        stateLock.lock()
+        if observersStarted {
+            stateLock.unlock()
+            return
+        }
+        observersStarted = true
+        stateLock.unlock()
+
+        var queries: [HKObserverQuery] = []
+        for type in observedSampleTypes {
+            store.enableBackgroundDelivery(for: type, frequency: .immediate) { _, _ in }
+            let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completionHandler, error in
+                if error == nil {
+                    handler()
+                }
+                completionHandler()
+            }
+            queries.append(query)
+            store.execute(query)
+        }
+        stateLock.lock()
+        observerQueries = queries
+        stateLock.unlock()
+    }
+
+    // MARK: Collection
+
+    func collect(
+        anchors: [String: Data],
+        existingEventIds: Set<String>,
+        now: Date = Date()
+    ) async -> HealthCollectionResult {
+        var result = HealthCollectionResult()
+        guard Self.isAvailable else { return result }
+        var knownIds = existingEventIds
+        let calendar = Calendar.current
+        let timeZone = TimeZone.current
+        let windowStart = calendar.startOfDay(
+            for: now.addingTimeInterval(-Double(Self.initialSampleDays) * 86_400)
+        )
+        let windowEnd = now
+
+        func add(_ request: HealthEventRequest, label: String) {
+            guard !knownIds.contains(request.eventId) else { return }
+            do {
+                try HealthEventValidator.validate(request)
+                let data = try HealthPayloadEncoder.encode(request)
+                let json = String(decoding: data, as: UTF8.self)
+                knownIds.insert(request.eventId)
+                let record = LocalHealthRecord(
+                    id: request.eventId,
+                    kind: request.kind,
+                    startAtUtc: request.startUtc ?? request.measuredAtUtc ?? request.clientCreatedAt,
+                    endAtUtc: request.endUtc,
+                    localDate: request.localDate,
+                    timezone: request.timezone,
+                    offsetSeconds: request.offsetSeconds,
+                    label: label,
+                    metrics: request.metrics ?? [],
+                    activityType: request.activityType,
+                    stages: request.stages ?? [],
+                    sourceBundleId: request.source.sourceBundleId,
+                    capturedAt: request.clientCreatedAt,
+                    eventJSON: json
+                )
+                result.records.append(record)
+            } catch {
+                result.errors.append("Skipped \(label): \(error)")
+            }
+        }
+
+        // 1. Anchored quantity samples (steps, active energy, distance, body mass).
+        let quantitySpecs: [(
+            identifier: HKQuantityTypeIdentifier,
+            metricId: String,
+            unit: HKUnit,
+            kind: String,
+            label: String,
+            format: (Double) -> String
+        )] = [
+            (
+                .stepCount, "steps", HKUnit.count(),
+                "activity_sample", "Steps",
+                { String(Int64(max(0, $0.rounded()))) }
+            ),
+            (
+                .activeEnergyBurned, "active_energy", HKUnit.kilocalorie(),
+                "activity_sample", "Active energy",
+                { Self.decimal($0) }
+            ),
+            (
+                .distanceWalkingRunning, "distance", HKUnit.meterUnit(with: .kilo),
+                "activity_sample", "Walking distance",
+                { Self.decimal($0) }
+            ),
+            (
+                .distanceCycling, "distance", HKUnit.meterUnit(with: .kilo),
+                "activity_sample", "Cycling distance",
+                { Self.decimal($0) }
+            ),
+            (
+                .bodyMass, "weight", HKUnit.gramUnit(with: .kilo),
+                "body_mass_observation", "Body mass",
+                { Self.decimal($0) }
+            ),
+        ]
+
+        for spec in quantitySpecs {
+            guard let quantityType = HKQuantityType.quantityType(forIdentifier: spec.identifier) else { continue }
+            let anchorKey = spec.identifier.rawValue
+            let storedAnchor = anchors[anchorKey].flatMap(Self.decodeAnchor)
+            let predicate: NSPredicate? = storedAnchor == nil
+                ? HKQuery.predicateForSamples(withStart: windowStart, end: windowEnd, options: .strictStartDate)
+                : nil
+            do {
+                let page = try await anchoredQuery(type: quantityType, anchor: storedAnchor, predicate: predicate)
+                for case let sample as HKQuantitySample in page.samples {
+                    let raw = sample.quantity.doubleValue(for: spec.unit)
+                    guard raw.isFinite, raw >= 0 else { continue }
+                    let value = spec.format(raw)
+                    let eventId = Self.eventId(for: sample.uuid)
+                    let request: HealthEventRequest
+                    if spec.kind == "body_mass_observation" {
+                        request = try HealthEventBuilder.bodyMass(
+                            weightKg: value,
+                            measuredAt: sample.startDate,
+                            timeZone: timeZone,
+                            eventId: eventId,
+                            sourceBundleId: sample.sourceRevision.source.bundleIdentifier,
+                            deviceName: sample.device?.name,
+                            clientCreatedAt: now
+                        )
+                    } else {
+                        request = try HealthEventBuilder.activitySample(
+                            metricId: spec.metricId,
+                            value: value,
+                            start: sample.startDate,
+                            end: sample.endDate,
+                            timeZone: timeZone,
+                            eventId: eventId,
+                            sourceBundleId: sample.sourceRevision.source.bundleIdentifier,
+                            deviceName: sample.device?.name,
+                            clientCreatedAt: now
+                        )
+                    }
+                    add(request, label: spec.label)
+                }
+                if let newAnchor = page.anchor, let data = Self.encodeAnchor(newAnchor) {
+                    result.anchors[anchorKey] = data
+                }
+            } catch {
+                result.errors.append("\(spec.label): \(error.localizedDescription)")
+            }
+        }
+
+        // 2. Sleep analysis: grouped into sessions with normalized stage spans.
+        if let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) {
+            let anchorKey = HKCategoryTypeIdentifier.sleepAnalysis.rawValue
+            let storedAnchor = anchors[anchorKey].flatMap(Self.decodeAnchor)
+            let sleepStart = calendar.startOfDay(
+                for: now.addingTimeInterval(-Double(Self.sleepLookbackDays) * 86_400)
+            )
+            let predicate: NSPredicate? = storedAnchor == nil
+                ? HKQuery.predicateForSamples(withStart: sleepStart, end: windowEnd, options: .strictStartDate)
+                : nil
+            do {
+                let page = try await anchoredQuery(type: sleepType, anchor: storedAnchor, predicate: predicate)
+                let categorySamples = page.samples.compactMap { $0 as? HKCategorySample }
+                for session in Self.buildSleepSessions(from: categorySamples) {
+                    let request = try HealthEventBuilder.sleepSession(
+                        stages: session.stages,
+                        timeZone: timeZone,
+                        eventId: session.eventId,
+                        sourceBundleId: session.sourceBundleId,
+                        deviceName: session.deviceName,
+                        clientCreatedAt: now
+                    )
+                    add(request, label: "Sleep")
+                }
+                if let newAnchor = page.anchor, let data = Self.encodeAnchor(newAnchor) {
+                    result.anchors[anchorKey] = data
+                }
+            } catch {
+                result.errors.append("Sleep: \(error.localizedDescription)")
+            }
+        }
+
+        // 3. Workouts.
+        do {
+            let workoutType = HKWorkoutType.workoutType()
+            let anchorKey = HKObjectType.workoutType().identifier
+            let storedAnchor = anchors[anchorKey].flatMap(Self.decodeAnchor)
+            let predicate: NSPredicate? = storedAnchor == nil
+                ? HKQuery.predicateForSamples(withStart: windowStart, end: windowEnd, options: .strictStartDate)
+                : nil
+            let page = try await anchoredQuery(type: workoutType, anchor: storedAnchor, predicate: predicate)
+            for case let workout as HKWorkout in page.samples {
+                let token = Self.activityToken(for: workout.workoutActivityType)
+                var metrics: [(metricId: String, value: String)] = []
+                let duration = max(0, workout.duration)
+                if duration > 0 {
+                    metrics.append(("workout_duration", String(Int64(duration.rounded()))))
+                }
+                if let energyType = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned),
+                   let energy = workout.statistics(for: energyType)?.sumQuantity() {
+                    let kcal = energy.doubleValue(for: .kilocalorie())
+                    if kcal.isFinite, kcal >= 0 {
+                        metrics.append(("active_energy", Self.decimal(kcal)))
+                    }
+                }
+                if let distance = Self.workoutDistanceKilometers(workout) {
+                    metrics.append(("distance", Self.decimal(distance)))
+                }
+                let eventId = Self.eventId(for: workout.uuid)
+                let request = try HealthEventBuilder.workout(
+                    activityType: token,
+                    start: workout.startDate,
+                    end: max(workout.endDate, workout.startDate),
+                    metrics: metrics,
+                    timeZone: timeZone,
+                    eventId: eventId,
+                    sourceBundleId: workout.sourceRevision.source.bundleIdentifier,
+                    deviceName: workout.device?.name,
+                    clientCreatedAt: now
+                )
+                add(request, label: "Workout (\(token.replacingOccurrences(of: "_", with: " ")))")
+            }
+            if let newAnchor = page.anchor, let data = Self.encodeAnchor(newAnchor) {
+                result.anchors[anchorKey] = data
+            }
+        } catch {
+            result.errors.append("Workouts: \(error.localizedDescription)")
+        }
+
+        // 4. Daily provider aggregates for completed local days.
+        let aggregateEnd = calendar.startOfDay(for: now)
+        let aggregateStart = calendar.date(
+            byAdding: .day, value: -Self.aggregateDays, to: aggregateEnd
+        ) ?? aggregateEnd.addingTimeInterval(-Double(Self.aggregateDays) * 86_400)
+        let aggregateSpecs: [(HKQuantityTypeIdentifier, String, HKUnit)] = [
+            (.stepCount, "steps", HKUnit.count()),
+            (.activeEnergyBurned, "active_energy", HKUnit.kilocalorie()),
+            (.distanceWalkingRunning, "distance", HKUnit.meterUnit(with: .kilo)),
+        ]
+        for spec in aggregateSpecs {
+            guard let quantityType = HKQuantityType.quantityType(forIdentifier: spec.0) else { continue }
+            do {
+                let points = try await dailySums(
+                    type: quantityType, unit: spec.2, start: aggregateStart, end: aggregateEnd
+                )
+                for point in points {
+                    let localDate = Self.localDateString(point.dayStart, calendar: calendar)
+                    let eventId = UUIDv5.make(
+                        namespace: Self.aggregateNamespace,
+                        name: "daily:\(spec.1):\(localDate)"
+                    ).uuidString.lowercased()
+                    let dayEnd = calendar.date(byAdding: .day, value: 1, to: point.dayStart)
+                        ?? point.dayStart.addingTimeInterval(86_400)
+                    let value = spec.1 == "steps"
+                        ? String(Int64(max(0, point.sum.rounded())))
+                        : Self.decimal(point.sum)
+                    let request = try HealthEventBuilder.activityDailyAggregate(
+                        localDate: localDate,
+                        start: point.dayStart,
+                        end: dayEnd,
+                        metrics: [(metricId: spec.1, value: value)],
+                        timeZone: timeZone,
+                        eventId: eventId,
+                        clientCreatedAt: now
+                    )
+                    add(request, label: "Daily \(spec.1.replacingOccurrences(of: "_", with: " "))")
+                }
+            } catch {
+                result.errors.append("Daily \(spec.1): \(error.localizedDescription)")
+            }
+        }
+
+        result.records.sort { lhs, rhs in
+            if lhs.startAtUtc != rhs.startAtUtc { return lhs.startAtUtc > rhs.startAtUtc }
+            return lhs.id < rhs.id
+        }
+        return result
+    }
+
+    // MARK: Query bridges
+
+    private func anchoredQuery(
+        type: HKSampleType,
+        anchor: HKQueryAnchor?,
+        predicate: NSPredicate?
+    ) async throws -> (samples: [HKSample], anchor: HKQueryAnchor?) {
+        try await withCheckedThrowingContinuation { continuation in
+            let query = HKAnchoredObjectQuery(
+                type: type,
+                predicate: predicate,
+                anchor: anchor,
+                limit: HKObjectQueryNoLimit
+            ) { _, samples, _, newAnchor, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                continuation.resume(returning: (samples ?? [], newAnchor))
+            }
+            store.execute(query)
+        }
+    }
+
+    private func dailySums(
+        type: HKQuantityType,
+        unit: HKUnit,
+        start: Date,
+        end: Date
+    ) async throws -> [(dayStart: Date, sum: Double)] {
+        let calendar = Calendar.current
+        let anchorDate = calendar.startOfDay(for: start)
+        let interval = DateComponents(day: 1)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        return try await withCheckedThrowingContinuation { continuation in
+            let query = HKStatisticsCollectionQuery(
+                quantityType: type,
+                quantitySamplePredicate: predicate,
+                options: .cumulativeSum,
+                anchorDate: anchorDate,
+                intervalComponents: interval
+            )
+            query.initialResultsHandler = { _, collection, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                var output: [(Date, Double)] = []
+                collection?.enumerateStatistics(from: start, to: end) { statistics, _ in
+                    guard let quantity = statistics.sumQuantity() else { return }
+                    let value = quantity.doubleValue(for: unit)
+                    if value.isFinite, value > 0 {
+                        output.append((statistics.startDate, value))
+                    }
+                }
+                continuation.resume(returning: output)
+            }
+            store.execute(query)
+        }
+    }
+
+    // MARK: Mapping helpers
+
+    private struct SleepSessionBuild {
+        var eventId: String
+        var stages: [(stage: String, start: Date, end: Date)]
+        var sourceBundleId: String?
+        var deviceName: String?
+    }
+
+    private static func buildSleepSessions(from samples: [HKCategorySample]) -> [SleepSessionBuild] {
+        let sorted = samples.sorted { $0.startDate < $1.startDate }
+        var rawSessions: [[HKCategorySample]] = []
+        for sample in sorted {
+            guard stageToken(for: sample.value) != nil, sample.endDate > sample.startDate else { continue }
+            if var last = rawSessions.last, let previousEnd = last.map(\.endDate).max(),
+               sample.startDate.timeIntervalSince(previousEnd) <= sleepGroupGap {
+                last.append(sample)
+                rawSessions[rawSessions.count - 1] = last
+            } else {
+                rawSessions.append([sample])
+            }
+        }
+
+        return rawSessions.compactMap { group in
+            let spans = group.compactMap { sample -> (String, Date, Date)? in
+                guard let token = stageToken(for: sample.value) else { return nil }
+                return (token, sample.startDate, sample.endDate)
+            }
+            let hasDetailed = spans.contains {
+                $0.0 == "asleep_core" || $0.0 == "asleep_deep" || $0.0 == "asleep_rem" || $0.0 == "asleep_unspecified"
+            }
+            let filtered = hasDetailed ? spans.filter { $0.0 != "in_bed" } : spans
+            guard !filtered.isEmpty else { return nil }
+            let sessionStart = filtered.map(\.1).min() ?? group[0].startDate
+            let sessionEnd = filtered.map(\.2).max() ?? group[group.count - 1].endDate
+            guard sessionEnd > sessionStart else { return nil }
+            // Sorted, non-overlapping, clamped inside session bounds.
+            var normalized: [(stage: String, start: Date, end: Date)] = []
+            var cursor = sessionStart
+            for span in filtered.sorted(by: { $0.1 < $1.1 }) {
+                let start = max(span.1, cursor)
+                let end = min(span.2, sessionEnd)
+                guard end > start else { continue }
+                normalized.append((span.0, start, end))
+                cursor = end
+            }
+            guard !normalized.isEmpty, normalized.count <= 256 else { return nil }
+            let uuidKey = group.map { $0.uuid.uuidString.lowercased() }.joined(separator: ",")
+            let eventId = UUIDv5.make(
+                namespace: aggregateNamespace,
+                name: "sleep:\(uuidKey)"
+            ).uuidString.lowercased()
+            let firstSample = group[0]
+            return SleepSessionBuild(
+                eventId: eventId,
+                stages: normalized,
+                sourceBundleId: firstSample.sourceRevision.source.bundleIdentifier,
+                deviceName: firstSample.device?.name
+            )
+        }
+    }
+
+    private static func stageToken(for value: Int) -> String? {
+        switch HKCategoryValueSleepAnalysis(rawValue: value) {
+        case .inBed: return "in_bed"
+        case .asleepUnspecified: return "asleep_unspecified"
+        case .awake: return "awake"
+        case .asleepCore: return "asleep_core"
+        case .asleepDeep: return "asleep_deep"
+        case .asleepREM: return "asleep_rem"
+        default: return nil
+        }
+    }
+
+    private static func activityToken(for type: HKWorkoutActivityType) -> String {
+        switch type {
+        case .running: return "running"
+        case .walking: return "walking"
+        case .cycling: return "cycling"
+        case .swimming: return "swimming"
+        case .traditionalStrengthTraining, .functionalStrengthTraining: return "strength_training"
+        case .highIntensityIntervalTraining: return "hiit"
+        case .yoga: return "yoga"
+        case .hiking: return "hiking"
+        case .rowing: return "rowing"
+        case .elliptical: return "elliptical"
+        default: return "other"
+        }
+    }
+
+    private static func workoutDistanceKilometers(_ workout: HKWorkout) -> Double? {
+        let candidates: [(HKQuantityTypeIdentifier, HKUnit)] = [
+            (.distanceWalkingRunning, .meterUnit(with: .kilo)),
+            (.distanceCycling, .meterUnit(with: .kilo)),
+            (.distanceSwimming, .meterUnit(with: .kilo)),
+        ]
+        for (identifier, unit) in candidates {
+            guard let type = HKQuantityType.quantityType(forIdentifier: identifier),
+                  let quantity = workout.statistics(for: type)?.sumQuantity()
+            else { continue }
+            let value = quantity.doubleValue(for: unit)
+            if value.isFinite, value > 0 { return value }
+        }
+        if let total = workout.totalDistance {
+            let value = total.doubleValue(for: .meterUnit(with: .kilo))
+            if value.isFinite, value > 0 { return value }
+        }
+        return nil
+    }
+
+    // MARK: Formatting / identity
+
+    private static func eventId(for uuid: UUID) -> String {
+        uuid.uuidString.lowercased()
+    }
+
+
+    private static func utc(_ date: Date) -> String {
+        RFC3339.format(date, fractional: false)
+    }
+
+    private static func decimal(_ value: Double) -> String {
+        String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)
+    }
+
+    private static func localDateString(_ date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
+    private static func encodeAnchor(_ anchor: HKQueryAnchor) -> Data? {
+        try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: false)
+    }
+
+    private static func decodeAnchor(_ data: Data) -> HKQueryAnchor? {
+        try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
+    }
+}
+#else
+/// Fallback on platforms without HealthKit (Linux test builds, macOS).
+final class AppleHealthService: @unchecked Sendable {
+    static var isAvailable: Bool { false }
+
+    func requestReadAuthorization() async -> Bool { false }
+
+    func collect(
+        anchors: [String: Data],
+        existingEventIds: Set<String>,
+        now: Date = Date()
+    ) async -> HealthCollectionResult {
+        HealthCollectionResult(errors: ["Apple Health is not available on this device."])
+    }
+
+    func startBackgroundObservers(handler: @escaping @Sendable () -> Void) {}
+}
+#endif

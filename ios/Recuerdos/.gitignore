@@ -1,0 +1,5 @@
+.build/
+.xtool-tmp/
+.bsp/
+xtool/
+*.ipa
