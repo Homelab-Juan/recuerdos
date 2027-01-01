@@ -119,7 +119,7 @@ struct HealthView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
-                        let today = model.healthTodaySummary
+                        let today = model.healthTodayLines
                         if !today.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Today").font(.headline)
@@ -170,6 +170,7 @@ struct HealthView: View {
             }
             .navigationTitle("Health")
             .refreshable { await model.refreshHealth() }
+            .onAppear { model.refreshHealthTodaySummary() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

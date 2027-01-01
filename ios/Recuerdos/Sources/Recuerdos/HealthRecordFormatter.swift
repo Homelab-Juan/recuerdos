@@ -211,19 +211,35 @@ enum HealthRecordFormatter {
     }
 
     private static func formatInteger(_ value: Int64) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.maximumFractionDigits = 0
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
+        integerFormatter.string(from: NSNumber(value: value)) ?? String(value)
     }
 
     private static func formatDecimal(_ value: Double) -> String {
+        decimalFormatter.string(from: NSNumber(value: value)) ?? String(format: "%.3f", value)
+    }
+
+    // Cached formatters, same read-only-after-init thread-safety basis as
+    // RFC3339's formatters in RecuerdosCore/HTTPSupport: a fixed-
+    // configuration NumberFormatter used for formatting only (never
+    // mutated) is safe to share across threads; the Today-summary recompute
+    // runs on a background queue while rows format on the main actor.
+    // (This SDK already marks NumberFormatter Sendable, so no isolation
+    // escape hatch is needed.) Allocating one per call was per-row render
+    // churn (60 rows × metrics).
+    private static let integerFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 0
+        return formatter
+    }()
+
+    private static let decimalFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = 3
-        return formatter.string(from: NSNumber(value: value)) ?? String(format: "%.3f", value)
-    }
+        return formatter
+    }()
 
     private static func formatDuration(_ seconds: Double) -> String {
         let total = Int(max(0, seconds).rounded())

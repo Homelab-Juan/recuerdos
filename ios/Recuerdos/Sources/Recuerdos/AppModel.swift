@@ -290,6 +290,13 @@ final class AppModel: ObservableObject {
     // MARK: Health
 
     @Published var healthRecords: [LocalHealthRecord] = []
+
+    /// Cached "Today" lines (see `refreshHealthTodaySummary`). Stored on
+    /// purpose: the previous computed property rescanned the whole archive
+    /// on every SwiftUI render, which on a real device meant a full
+    /// record scan with tens of thousands of ISO8601 parses per publish —
+    /// the last remaining main-thread UI-chug source.
+    @Published private(set) var healthTodayLines: [String] = []
     @Published var healthPhase: HealthSyncPhase = .idle
     @Published var healthPending = HealthPendingSummary()
     @Published var healthOutboxById: [String: HealthOutboxEntry] = [:]
@@ -837,6 +844,9 @@ final class AppModel: ObservableObject {
             if updatePhase {
                 healthPhase = derivedHealthPhase(validation: validation, sessionAvailable: sessionAvailable)
             }
+            // The archive just changed: recompute the cached Today lines
+            // in the background (render path stays O(1)).
+            refreshHealthTodaySummary()
         } catch {
             healthSyncLog.error("health local state: load failed")
             healthError = userMessage(for: error)
@@ -1307,8 +1317,29 @@ final class AppModel: ObservableObject {
 
     var healthRecordsSorted: [LocalHealthRecord] { healthRecords }
 
-    var healthTodaySummary: [String] {
-        HealthRecordFormatter.todayLines(records: healthRecords, now: Date())
+    /// Generation guard for `refreshHealthTodaySummary`: only the newest
+    /// background computation may publish (same pattern as the scale
+    /// retry wakeups, so stale computes never clobber fresh state).
+    private var healthTodaySummaryGeneration = 0
+
+    /// Recomputes the cached "Today" lines OFF the render path. The scan
+    /// runs on a utility-queue detached task (a multi-megabyte archive is
+    /// a one-off background cost per data change, not per render); the
+    /// publish hop lands back on the main actor. Callers: local-state
+    /// loads (login/foreground/collect/reset all funnel through
+    /// `loadLocalHealthState`) and HealthView.onAppear (covers a local-day
+    /// rollover while the app stays open).
+    func refreshHealthTodaySummary() {
+        healthTodaySummaryGeneration += 1
+        let generation = healthTodaySummaryGeneration
+        let snapshot = healthRecords // copy-on-write; no deep copy
+        Task.detached(priority: .utility) { [weak self] in
+            let lines = HealthRecordFormatter.todayLines(records: snapshot, now: Date())
+            await MainActor.run {
+                guard let self, generation == self.healthTodaySummaryGeneration else { return }
+                self.healthTodayLines = lines
+            }
+        }
     }
 
     func healthRecordSummary(_ record: LocalHealthRecord) -> String {
@@ -2225,6 +2256,7 @@ final class AppModel: ObservableObject {
         financePending = OutboxPendingSummary()
         financeError = nil
         healthRecords = []
+        healthTodayLines = []
         healthArchiveAnchors = [:]
         healthOutboxById = [:]
         healthBindingSummary = nil
