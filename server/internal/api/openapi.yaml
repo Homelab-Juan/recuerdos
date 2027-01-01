@@ -22,8 +22,14 @@ info:
     (`__Host-recuerdos_session` in production). Mutating authenticated
     requests require the `X-CSRF-Token` header (obtained from login,
     `GET /auth/csrf`, or session-establishing responses) and a same-origin
-    `Origin`. Password hashes, token digests and raw session identifiers
-    are never returned. The development-only PoC routes (POC_DEV_MODE=1 in
+    `Origin`. Since ADR 0033 the same opaque session may also be
+    presented by native clients as `Authorization: Bearer <raw token>`
+    (exclusive: when any Authorization header is present the cookie is
+    never consulted, and CSRF is not required); bearer login
+    (`transport: "bearer"`) returns `sessionToken` + `expiresAt` in the
+    body with no cookie and no CSRF token. Password hashes, token
+    digests and raw session tokens are never returned. The
+    development-only PoC routes (POC_DEV_MODE=1 in
     non-production environments only) are listed separately and grant no
     production identity. Startup with POC_DEV_MODE=1 in production is
     refused.
@@ -62,8 +68,12 @@ paths:
       description: |
         Generic `invalid_credentials` for unknown logins, wrong passwords
         and disabled accounts. Rate-limited per account and source IP
-        (`rate_limited`, 429). Sets the session cookie; returns the
-        initial CSRF token (memory-only on the client).
+        (`rate_limited`, 429). Cookie transport (default): sets the
+        session cookie; returns the initial CSRF token (memory-only on
+        the client). Bearer transport (ADR 0033, `transport: "bearer"`):
+        returns the raw `sessionToken` + `expiresAt` in the body, sets
+        no cookie and returns no CSRF token; any other transport value
+        is `422 validation_failed`.
       requestBody:
         required: true
         content:
@@ -71,13 +81,18 @@ paths:
             schema: { $ref: '#/components/schemas/LoginRequest' }
       responses:
         '200':
-          description: Authenticated session established
+          description: Authenticated session established (cookie transport sets the session cookie; bearer transport returns sessionToken/expiresAt instead)
+          headers:
+            Set-Cookie:
+              description: Session cookie — cookie transport only; absent for bearer transport.
+              schema: { type: string }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/auth/logout:
     post:
@@ -85,11 +100,12 @@ paths:
       operationId: logout
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       responses:
         '200':
-          description: Session revoked, cookie expired
+          description: Session revoked — cookie transport expires the cookie; bearer clients discard their token (the server row is revoked either way)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
@@ -117,6 +133,7 @@ paths:
       description: The previously issued CSRF token for this session stops working.
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       responses:
         '200':
           description: New CSRF token (keep in memory only)
@@ -132,8 +149,15 @@ paths:
     post:
       summary: Change password (revokes other sessions, rotates this one)
       operationId: changePassword
+      description: |
+        Cookie transport: new session cookie + CSRF token. Bearer
+        transport (ADR 0033): CSRF is not required, no `Set-Cookie` is
+        sent, and the response carries the new `sessionToken` +
+        `expiresAt` in the body plus the `X-Recuerdos-Session-Token`
+        header.
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -143,7 +167,10 @@ paths:
             schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
       responses:
         '200':
-          description: New session cookie + CSRF token
+          description: New session established (cookie + CSRF token, or bearer sessionToken/expiresAt + rotation header)
+          headers:
+            X-Recuerdos-Session-Token:
+              $ref: '#/components/headers/XRecuerdosSessionToken'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
@@ -173,6 +200,7 @@ paths:
       operationId: getMe
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       responses:
         '200':
           description: Principal
@@ -180,12 +208,57 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Session' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/me/sessions:
+    get:
+      summary: List the caller's own active sessions (own sessions only)
+      operationId: listMySessions
+      description: |
+        ADR 0033. Own active sessions only, newest first. Never returns
+        token material or digests. Another user's session never appears
+        here.
+      security:
+        - sessionCookie: []
+        - AuthorizationBearer: []
+      responses:
+        '200':
+          description: Own sessions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedSessionList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /api/v1/me/sessions/{id}:
+    delete:
+      summary: Revoke one own session (immediate; unknown/other/revoked is 404)
+      operationId: revokeMySession
+      description: |
+        ADR 0033. Revokes one of the caller's own sessions immediately
+        and audits `sessions_revoked` (reason `user_revoke`). An unknown,
+        already-revoked or another user's session id is a byte-identical
+        `404 not_found` (existence never leaks). Revoking the current
+        cookie session also clears the cookie. CSRF is required for
+        cookie-authenticated requests; bearer requests skip it.
+      security:
+        - sessionCookie: []
+        - AuthorizationBearer: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Session revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedSessionRevoked' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/household:
     get:
       summary: Caller's household
       operationId: getHousehold
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       responses:
         '200':
           description: Household
@@ -199,6 +272,7 @@ paths:
       operationId: listMembers
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       responses:
         '200':
           description: Members
@@ -218,6 +292,7 @@ paths:
       operationId: listInvitations
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       responses:
         '200':
           description: Invitations (no token material)
@@ -237,6 +312,7 @@ paths:
       operationId: createInvitation
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       responses:
@@ -253,6 +329,7 @@ paths:
       operationId: revokeInvitation
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -277,6 +354,7 @@ paths:
       operationId: revokeMember
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -301,6 +379,7 @@ paths:
       operationId: issueRecovery
       security:
         - sessionCookie: []
+        - AuthorizationBearer: []
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -399,7 +478,7 @@ paths:
     get:
       summary: List accounts visible to the caller (shared + own private), with derived balances
       operationId: listFinanceAccounts
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: archived, in: query, schema: { type: boolean, default: false }, description: Include archived accounts (history). }
       responses:
@@ -416,7 +495,7 @@ paths:
     post:
       summary: Create an account (shared, or private owned by the caller); idempotent
       operationId: createFinanceAccount
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -437,7 +516,7 @@ paths:
     get:
       summary: Get a visible account (invisible IDs return 404, existence hiding)
       operationId: getFinanceAccount
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: Account, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceAccount' } } } }
@@ -446,7 +525,7 @@ paths:
     patch:
       summary: Rename an account (expectedRevision required; currency/visibility/type are immutable)
       operationId: updateFinanceAccount
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -466,7 +545,7 @@ paths:
     post:
       summary: Archive an account (history retained; new transactions rejected)
       operationId: archiveFinanceAccount
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -497,7 +576,7 @@ paths:
         plain inflow/outflow (income/expense by sign, ADR 0010):
         type=transfer_leg matches only both-legs-visible legs, and
         income/expense include single-leg legs by sign.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: accountId, in: query, schema: { type: string } }
         - { name: from, in: query, schema: { type: string, format: date } }
@@ -523,7 +602,7 @@ paths:
     post:
       summary: Create an income/expense/adjustment transaction; idempotent (offline-capable, ADR 0011)
       operationId: createFinanceTransaction
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -549,7 +628,7 @@ paths:
     get:
       summary: Get a visible transaction (single-leg viewers get no counterpart fields)
       operationId: getFinanceTransaction
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: Transaction, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransaction' } } } }
@@ -563,7 +642,7 @@ paths:
         the original operation's result (200, replayed:true) even though
         expectedRevision is by then stale; a genuinely stale first
         application returns 409 record_conflict.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -592,7 +671,7 @@ paths:
         Idempotent (ADR 0011): retrying a void whose response was lost
         after commit replays (200, replayed:true) instead of failing
         with invalid_state. A transfer is never half-voided.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -621,7 +700,7 @@ paths:
       description: |
         Requires write rights over both accounts. Amount is a positive
         magnitude; legs are -amount (source) and +amount (destination).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -647,7 +726,7 @@ paths:
     get:
       summary: Get a transfer (only callers who see both legs; others get 404)
       operationId: getFinanceTransfer
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: Transfer with both legs, content: { application/json: { schema: { $ref: '#/components/schemas/FinanceTransfer' } } } }
@@ -657,7 +736,7 @@ paths:
     get:
       summary: List household category groups
       operationId: listFinanceCategoryGroups
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200':
           description: Groups
@@ -672,7 +751,7 @@ paths:
     post:
       summary: Create a category group
       operationId: createFinanceCategoryGroup
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -688,7 +767,7 @@ paths:
     patch:
       summary: Update/archive a category group (expectedRevision required)
       operationId: updateFinanceCategoryGroup
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -712,7 +791,7 @@ paths:
     get:
       summary: List household categories (no seeded defaults; empty list stays empty; no usage metadata)
       operationId: listFinanceCategories
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200':
           description: Categories
@@ -727,7 +806,7 @@ paths:
     post:
       summary: Create a category
       operationId: createFinanceCategory
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -743,7 +822,7 @@ paths:
     patch:
       summary: Update/archive/unarchive a category (expectedRevision required)
       operationId: updateFinanceCategory
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -766,7 +845,7 @@ paths:
     delete:
       summary: Delete an archived category unused by any transaction (expectedRevision required)
       operationId: deleteFinanceCategory
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -795,7 +874,7 @@ paths:
     get:
       summary: List payees visible to the caller (shared + own private)
       operationId: listFinancePayees
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200':
           description: Payees
@@ -810,7 +889,7 @@ paths:
     post:
       summary: Create a shared or own-private payee
       operationId: createFinancePayee
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -826,7 +905,7 @@ paths:
     patch:
       summary: Rename/archive a payee (expectedRevision required; scope immutable)
       operationId: updateFinancePayee
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -855,7 +934,7 @@ paths:
         (privateBalanceMinor counts the caller's own private accounts).
         Income/expense honor from/to (transaction_date) and exclude
         transfers, openings and adjustments and voided rows.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
@@ -904,7 +983,7 @@ paths:
         Each event carries its metric `values` (M10.9 additive,
         batched owner-scoped with the page) so history UIs need no
         per-event detail requests.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, default: 50 } }
         - { name: cursor, in: query, schema: { type: string } }
@@ -916,7 +995,7 @@ paths:
     get:
       summary: Own measurement event detail (hidden is byte-identical to missing)
       operationId: getHealthMeasurementEvent
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -934,7 +1013,7 @@ paths:
         counted in excludedNullUtcPoints. Reported-only extensions
         never appear. Default limit 50, max 200 (most recent points;
         truncated=true when more exist).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: kind, in: query, required: true, schema: { $ref: '#/components/schemas/HealthMetricKind' } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, default: 50 } }
@@ -952,7 +1031,7 @@ paths:
         new token invalidates the previous unconsumed one; it never
         revokes an existing credential (revocation happens only when
         the replacement exchange succeeds). Rate-limited per owner.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       responses:
@@ -999,7 +1078,7 @@ paths:
     get:
       summary: Own Health device pairing status (session)
       operationId: getHealthDeviceStatus
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Pairing status (no digests or device refs), content: { application/json: { schema: { $ref: '#/components/schemas/HealthDeviceStatus' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1007,7 +1086,7 @@ paths:
       summary: Revoke/unmap own Health device (session + CSRF)
       operationId: revokeHealthDevice
       description: Revokes the active credential immediately and ends the binding; stored history stays owner-readable.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       responses:
@@ -1024,7 +1103,7 @@ paths:
         Nothing is stored by this call. Bad credentials return the
         generic 401; upstream failure returns a generic 502. Neither
         credentials nor upstream details are echoed.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -1050,7 +1129,7 @@ paths:
         and creates the `okok_cloud` binding. Replaces any prior
         link for the owner (revoking its binding + secret). A role
         already linked to another account returns 422.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       requestBody:
@@ -1068,7 +1147,7 @@ paths:
     get:
       summary: Own OkOK cloud link status (session)
       operationId: getOkokLinkStatus
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Link status (never credentials), content: { application/json: { schema: { $ref: '#/components/schemas/OkokLinkStatus' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1076,7 +1155,7 @@ paths:
       summary: Disconnect OkOK cloud (session + CSRF)
       operationId: unlinkOkokCloud
       description: Revokes the link and its binding and deletes the stored secret; synced measurements stay owner-readable.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       responses:
@@ -1094,7 +1173,7 @@ paths:
         with deterministic UUIDv5 event ids. Absence of a record
         is never a deletion. A concurrent sync for the same link
         returns 409.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
       responses:
@@ -1115,7 +1194,7 @@ paths:
         preserved, divergent days replaced — Recuerdos owns the weight),
         and PUTs over the revision it read with one conflict retry.
         Inert 503 until the operator configures OPENGYM_TOKEN.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       responses:
         '200': { description: Feed report, content: { application/json: { schema: { $ref: '#/components/schemas/OpenGymFeedReport' } } } }
@@ -1150,7 +1229,7 @@ paths:
     get:
       summary: Owner's Speediance connection and synchronization status
       operationId: getTrainingStatus
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Owner-scoped status, no external account identifier or token, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingStatus' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1167,7 +1246,7 @@ paths:
         Recuerdos user; no other user can read or refresh it. The resulting token is stored outside
         SQLite in a per-connection 0600 file. A reconnect with `remember: false` forgets previously
         saved credentials.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -1189,7 +1268,7 @@ paths:
       summary: Explicitly re-provision an expired Speediance session
       operationId: reconnectSpeediance
       description: Same request and opt-in `remember` semantics as connect, including deleting previously stored credentials when `remember` is false.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -1210,7 +1289,7 @@ paths:
     delete:
       summary: Disconnect the owner's Speediance connection and delete its token and encrypted credentials
       operationId: disconnectSpeediance
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       responses:
         '200': { description: Disconnected; imported history and plans remain, content: { application/json: { schema: { type: object, required: [disconnected], properties: { disconnected: { type: boolean, const: true } } } } } }
@@ -1220,7 +1299,7 @@ paths:
       summary: Synchronize a bounded overlapping history window
       operationId: syncTraining
       description: API failure or authentication expiry never marks a window covered. When the owner opted into remembered credentials, an explicit provider auth rejection triggers one rate-limited credential-backed re-authentication and a single retry of the same read-only command; otherwise or on failure exit 2 parks for reconnect. Exit 4 is failed/uncovered and non-retriable by default.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: false
@@ -1236,7 +1315,7 @@ paths:
     get:
       summary: Fetch the linked account's exercise catalogue
       operationId: listTrainingExercises
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Catalogue for configured cloud device type, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TrainingLibraryExercise' } } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1246,7 +1325,7 @@ paths:
     get:
       summary: List the current user's immutable workout history
       operationId: listTrainingWorkouts
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
@@ -1256,7 +1335,7 @@ paths:
     get:
       summary: Get an owner-scoped workout, normalized details, annotations, and allowlisted provider-reported fields
       operationId: getTrainingWorkout
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1266,7 +1345,7 @@ paths:
     post:
       summary: Add a user annotation without editing the completed workout
       operationId: annotateTrainingWorkout
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { $ref: '#/components/parameters/CsrfToken' }
@@ -1283,13 +1362,13 @@ paths:
     get:
       summary: List the user's Recuerdos-owned future plans
       operationId: listTrainingPlans
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Owner-scoped plans, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TrainingPlan' } } } } }
     post:
       summary: Create a plan in Recuerdos (local only)
       operationId: createTrainingPlan
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -1303,7 +1382,7 @@ paths:
     put:
       summary: Update a future plan with revision checking
       operationId: updateTrainingPlan
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { $ref: '#/components/parameters/CsrfToken' }
@@ -1319,7 +1398,7 @@ paths:
     delete:
       summary: Delete a Recuerdos plan (does not edit completed sessions or remote templates)
       operationId: deleteTrainingPlan
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { $ref: '#/components/parameters/CsrfToken' }
@@ -1336,7 +1415,7 @@ paths:
     get:
       summary: List immutable owner-scoped plan revisions
       operationId: listTrainingPlanVersions
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -1346,7 +1425,7 @@ paths:
     post:
       summary: Build an exact Speediance create payload without remote writes
       operationId: previewTrainingPlanPublish
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { $ref: '#/components/parameters/CsrfToken' }
@@ -1365,7 +1444,7 @@ paths:
       summary: Explicitly publish a future plan to Speediance
       operationId: publishTrainingPlan
       description: Creates a remote template and optionally reserves its date. It does not edit completed workout history. User confirmation is required in the PWA; no AI tool exposes this write.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { $ref: '#/components/parameters/CsrfToken' }
@@ -1385,13 +1464,13 @@ paths:
     get:
       summary: List structured owner-specific training preferences
       operationId: listTrainingPreferences
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Owner preferences, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/TrainingPreference' } } } } }
     post:
       summary: Save a structured training preference or restriction
       operationId: setTrainingPreference
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -1418,7 +1497,7 @@ paths:
         tool calls instead of executing them — the response carries the
         pending change list (proposal) and the coach card decides it; the
         read intent (workout_log) executes immediately.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -1436,7 +1515,7 @@ paths:
       summary: AI foundation configuration and negotiated capabilities
       operationId: getAiStatus
       description: Reports what would answer now (deterministic baseline vs homelab LLM) and the provider's negotiated capabilities. Capability absence is surfaced in the UI, never papered over.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: AI status, content: { application/json: { schema: { $ref: '#/components/schemas/AiStatusResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1445,7 +1524,7 @@ paths:
       summary: The requester's saved AI insights (bounded, newest first)
       operationId: listAiInsights
       description: Visibility equals the requester — an insight never exceeds the requester's rights over the cited sources. Each insight is labelled stale when its recorded sync snapshot or scope digest no longer matches current training state (DOMAIN_MODEL §5.3 invalidation).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Saved insights, content: { application/json: { schema: { $ref: '#/components/schemas/AiInsightListResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1454,7 +1533,7 @@ paths:
       summary: Delete one saved insight (hard delete; hidden ≡ missing)
       operationId: deleteAiInsight
       description: AI outputs are not domain history, so deletion is a hard delete with a payload-free audit row. Another requester's id is indistinguishable from a nonexistent one.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       responses:
         '200': { description: Deleted, content: { application/json: { schema: { type: object, properties: { deleted: { type: boolean } } } } } }
@@ -1470,7 +1549,7 @@ paths:
         §6; ADR 0022 D4 keeps the record in Recuerdos while openGym's
         Coach owns the training UI). Owner-scoped: another member's
         plans are hidden ≡ missing.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Plans, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlanListResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1484,7 +1563,7 @@ paths:
         fingerprint returns the original plan; a different payload is a
         conflict. An AI plan never enters training measurements or PR
         calculations.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1510,7 +1589,7 @@ paths:
         with its best reported set (weight first, reps tiebreak).
         Cardio/totals-only rows are skipped, never invented. The
         rationale cites the supplying tools. No model composes this.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlanDraft' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1520,7 +1599,7 @@ paths:
     get:
       summary: One AI plan with its current revision's exercises
       operationId: getAiPlan
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Plan, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlan' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1528,7 +1607,7 @@ paths:
     delete:
       summary: Soft-delete a plan under its revision guard (hidden ≡ missing)
       operationId: deleteAiPlan
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - $ref: '#/components/parameters/CsrfToken'
         - name: revision
@@ -1551,7 +1630,7 @@ paths:
         advances the plan revision. A stale expected_revision is an
         explicit record_conflict with the current revision in details —
         never a silent last-write-wins.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -1570,7 +1649,7 @@ paths:
     get:
       summary: A plan's immutable versions, newest first
       operationId: listAiPlanVersions
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Versions, content: { application/json: { schema: { $ref: '#/components/schemas/AiPlanVersionListResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1579,7 +1658,7 @@ paths:
     get:
       summary: Owner feedback logged against a plan (bounded, newest first)
       operationId: listAiPlanFeedback
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - name: limit
           in: query
@@ -1592,7 +1671,7 @@ paths:
     post:
       summary: Log owner feedback against a plan (execution notes, §6.1)
       operationId: addAiPlanFeedback
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -1623,7 +1702,7 @@ paths:
         honest 422 validation_failed, never a silently different list.
         Deleted conversations stay excluded from EVERY status (hidden ≡
         missing regardless of the archive state).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - name: limit
           in: query
@@ -1643,7 +1722,7 @@ paths:
       description: >
         The title is optional and bounded (200 characters); scope derives
         from the session, never from a caller-supplied field.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: false
@@ -1660,7 +1739,7 @@ paths:
     get:
       summary: One conversation (hidden ≡ missing)
       operationId: getAiConversation
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: Conversation, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversation' } } } }
@@ -1690,7 +1769,7 @@ paths:
         (detail/messages/proposals/snapshot/SSE) and proposal
         resolution remain allowed while archived. Hidden ≡ missing;
         payload-free audit ai.conversation.update.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -1722,7 +1801,7 @@ paths:
         The physical-purge policy stays open (ADR 0028 §6). No
         Idempotency-Key (the createConversation precedent); Origin +
         CSRF are required.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -1752,7 +1831,7 @@ paths:
         empty; redacted and system rows are not transcript). Archived
         conversations stay snapshottable (archive is a list/run gate,
         never a read gate); hidden ≡ missing.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: Snapshot, content: { application/json: { schema: { $ref: '#/components/schemas/AiConversationSnapshot' } } } }
@@ -1767,7 +1846,7 @@ paths:
         carry tool+label citations (labels only, never payloads) and
         invalidation stamps when a cited source moved (DOMAIN_MODEL
         §5.3).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: Messages, content: { application/json: { schema: { $ref: '#/components/schemas/AiMessageListResponse' } } } }
@@ -1797,7 +1876,7 @@ paths:
         runes — server-side, never a model call; an explicit rename
         overrides it and stays (the guard re-checks the empty title at
         write time).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -1827,7 +1906,7 @@ paths:
         on panel open and after each terminal run; proposal state is not
         a run event. Another principal's conversation is hidden ≡
         missing; the limit clamps to 1..200 (default 50).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - name: limit
@@ -1852,7 +1931,7 @@ paths:
         revision rides the write's own honest text as a conflict outcome
         (no silent overwrite). All changes decided resolve the proposal;
         a conflict or an undecided remainder keeps it pending.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -1882,7 +1961,7 @@ paths:
         missing for everything else. The limit clamps to 1..200 (default
         50); a malformed or absent limit falls back to the default, never
         a 400 — the list is a read, the clamp is the contract.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - name: limit
           in: query
@@ -1901,7 +1980,7 @@ paths:
         pending ai_inferred (the §1.9 approval surface flips origin via a
         new revision only). No Idempotency-Key (the createConversation
         precedent); Origin + CSRF are required.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ $ref: '#/components/parameters/CsrfToken' }]
       requestBody:
         required: true
@@ -1922,7 +2001,7 @@ paths:
         Superseded and deleted revisions are excluded (hidden ≡ missing);
         a shared item reads for any household member with the owner's
         attribution.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: Memory item, content: { application/json: { schema: { $ref: '#/components/schemas/AiMemory' } } } }
@@ -1940,7 +2019,7 @@ paths:
         Idempotency-Key is required.
         Disclosure (exact): removed from live state immediately; remains in backup history until retention expires and may reappear after restore within that window.
         The physical-purge policy stays open (ADR 0028 §6).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -1964,7 +2043,7 @@ paths:
         Idempotency-Key is required; a replayed key returns the original
         revision. Approving over a live/rejected item is 409
         (memory_not_decidable).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -1985,7 +2064,7 @@ paths:
         injection and search immediately; the record stays as history
         (never rewritten). Idempotency-Key is required; a replayed key
         returns the original outcome.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -2008,7 +2087,7 @@ paths:
         carries over server-stamped; origin/confidence are not
         caller-supplied. Body shares the declaration wire shape (topic_key
         and visibility may be omitted). Idempotency-Key is required.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -2042,7 +2121,7 @@ paths:
         transaction as the status change; a second pass recovers zero.
         Partial streamed content remains for honest display but never
         gains a completed assistant message.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       responses:
         '200': { description: Run, content: { application/json: { schema: { $ref: '#/components/schemas/AiRun' } } } }
@@ -2057,7 +2136,7 @@ paths:
         (M0: closing the connection frees the engine slot promptly), and
         the run is marked cancelled. Cancellation is an idempotent
         terminal state: a second cancel returns the same run.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -2086,7 +2165,7 @@ paths:
         retry). Every request writes the payload-free ai.review.request
         audit row. The record is data, never authority: the answer
         stands; the person decides.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -2126,7 +2205,7 @@ paths:
         nothing. The response is the updated run; the write-proposal
         gate reads the same state, so an ack made while the run is
         active unblocks its subsequent write calls.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -2168,7 +2247,7 @@ paths:
         run.interrupted, run.prescreen (the M4 pre-screen audit marker:
         rule ids, never content), run.hard_stop (the fixed notice),
         run.warnings.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - name: Last-Event-ID
@@ -2206,7 +2285,7 @@ paths:
         metadata (name/description/argument-hint + provenance/version/
         license); the instruction body rides the runs' injected block
         as untrusted input. No upload or execution endpoint exists.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Installed skills, content: { application/json: { schema: { $ref: '#/components/schemas/AiSkillListResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -2221,7 +2300,7 @@ paths:
         member gets 403 (the partner's view is hidden ≡ missing). The
         credential is write-only: it never rides any response;
         has_credential is the honest metadata.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       responses:
         '200': { description: Allowlist entries (name order), content: { application/json: { schema: { $ref: '#/components/schemas/AiMCPServerListResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -2240,7 +2319,7 @@ paths:
         stored value on an update and enables on a create. Name
         validation (non-empty, bounded, no "__" — the namespace
         separator) lives in the store: one validation path.
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -2262,7 +2341,7 @@ paths:
         set picks the removal up at the next run start — the plane
         re-lists from the allowlist; nothing is replayed (MCP 2026-07-28
         has no stream resumption).
-      security: [{ sessionCookie: [] }]
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
       parameters:
         - { name: name, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/CsrfToken'
@@ -2290,12 +2369,31 @@ components:
         the single Health ingestion POST only, write-only). Digest-
         only at rest; separate seam from browser sessions in both
         directions; rotation/revocation has no grace period.
+    AuthorizationBearer:
+      type: http
+      scheme: bearer
+      description: |
+        Opaque session token transport for native clients (ADR 0033):
+        `Authorization: Bearer <raw session token>`, the same sessions
+        the `sessionCookie` scheme carries. The header is exclusive —
+        when any Authorization header is present the session cookie is
+        never consulted, and an invalid bearer is a generic 401. CSRF
+        (`X-CSRF-Token`) is not required for bearer-authenticated
+        requests; cookie-authenticated requests keep it. When a
+        request wins periodic session rotation, the replacement raw
+        token is delivered in the `X-Recuerdos-Session-Token` response
+        header (cookie responses keep `Set-Cookie`); clients must
+        persist any replacement from every response and tolerate losing
+        a concurrent rotation race (the old token stays valid through
+        the 2-minute grace window). Distinct from `deviceBearer`:
+        session bearer tokens gain nothing on device-credential routes
+        and vice versa.
   parameters:
     CsrfToken:
       name: X-CSRF-Token
       in: header
       required: true
-      description: Session-bound synchronizer token (memory-only on the client; never persisted).
+      description: Session-bound synchronizer token (memory-only on the client; never persisted). Required for cookie-authenticated mutations; not required (and not checked) for bearer-authenticated requests (ADR 0033).
       schema: { type: string }
     IdempotencyKey:
       name: Idempotency-Key
@@ -2308,6 +2406,15 @@ components:
       in: header
       required: true
       description: PoC dev harness only (non-production POC_DEV_MODE=1) — not authentication.
+      schema: { type: string }
+  headers:
+    XRecuerdosSessionToken:
+      description: |
+        Replacement raw session token (ADR 0033). Present on any
+        authenticated response when the server won periodic session
+        rotation for a bearer-authenticated request; cookie responses
+        deliver the replacement via `Set-Cookie` instead. Clients must
+        persist it before using the response.
       schema: { type: string }
   responses:
     BadRequest:
@@ -2975,16 +3082,58 @@ components:
         household: { $ref: '#/components/schemas/HouseholdRef' }
         csrfToken:
           type: string
-          description: Returned only by session-establishing responses (login, password change, recovery redeem, invitation accept). Keep in memory only.
+          description: Returned only by session-establishing responses (login, password change, recovery redeem, invitation accept) and only for the cookie transport; bearer login returns no CSRF token. Keep in memory only.
+        sessionToken:
+          type: string
+          description: Bearer transport only (ADR 0033) — the raw opaque session token, returned by bearer login and bearer password change. Store in Keychain-grade protected storage; never persisted in UserDefaults or logs. Absent for the cookie transport (the token travels in the HttpOnly cookie).
+        expiresAt:
+          type: string
+          format: date-time
+          description: Bearer transport only (ADR 0033) — absolute session expiry (RFC 3339). Absent for the cookie transport.
         pocDevMode:
           type: boolean
           description: True only in non-production POC_DEV_MODE=1; informational, grants nothing.
+    ManagedSession:
+      type: object
+      description: Safe, owner-scoped session projection (ADR 0033). Never carries token material or digests.
+      required: [id, userAgent, ipAddress, createdAt, lastSeenAt, idleExpiresAt, absoluteExpiresAt, current]
+      properties:
+        id: { type: string, description: Opaque session id (revocation handle; not a credential). }
+        userAgent: { type: string, description: User agent recorded at session creation (may be empty). }
+        ipAddress: { type: string, description: Source IP recorded at session creation (may be empty). }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+        idleExpiresAt: { type: string, format: date-time }
+        absoluteExpiresAt: { type: string, format: date-time }
+        current: { type: boolean, description: True for the session authenticating the current request. }
+    ManagedSessionList:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items: { $ref: '#/components/schemas/ManagedSession' }
+    ManagedSessionRevoked:
+      type: object
+      required: [id, revoked]
+      properties:
+        id: { type: string }
+        revoked: { type: boolean, const: true }
     LoginRequest:
       type: object
       required: [loginName, password]
       properties:
         loginName: { type: string }
         password: { type: string }
+        transport:
+          type: string
+          enum: [cookie, bearer]
+          description: |
+            Optional delivery transport for the raw session token
+            (ADR 0033). Absent, "" or "cookie" keeps the existing
+            cookie + CSRF response; "bearer" returns sessionToken +
+            expiresAt in the body with no cookie and no CSRF token.
+            Any other value is 422 validation_failed.
     ChangePasswordRequest:
       type: object
       required: [currentPassword, newPassword]

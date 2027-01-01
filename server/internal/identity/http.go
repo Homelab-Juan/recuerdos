@@ -33,7 +33,20 @@ type sessionDTO struct {
 	User          *userDTO      `json:"user,omitempty"`
 	Household     *householdDTO `json:"household,omitempty"`
 	CSRFToken     string        `json:"csrfToken,omitempty"`
+	SessionToken  string        `json:"sessionToken,omitempty"`
+	ExpiresAt     string        `json:"expiresAt,omitempty"`
 	PocDevMode    bool          `json:"pocDevMode,omitempty"`
+}
+
+type managedSessionDTO struct {
+	ID                string `json:"id"`
+	UserAgent         string `json:"userAgent"`
+	IPAddress         string `json:"ipAddress"`
+	CreatedAt         string `json:"createdAt"`
+	LastSeenAt        string `json:"lastSeenAt"`
+	IdleExpiresAt     string `json:"idleExpiresAt"`
+	AbsoluteExpiresAt string `json:"absoluteExpiresAt"`
+	Current           bool   `json:"current"`
 }
 
 func (h *Handler) writeJSON(w http.ResponseWriter, status int, v any) {
@@ -111,6 +124,14 @@ func (h *Handler) sessionResponse(a Authenticated) sessionDTO {
 	}
 }
 
+func (h *Handler) bearerSessionResponse(a Authenticated) sessionDTO {
+	resp := h.sessionResponse(a)
+	resp.CSRFToken = ""
+	resp.SessionToken = a.SessionRaw
+	resp.ExpiresAt = a.ExpiresAt.Format(time.RFC3339)
+	return resp
+}
+
 func (h *Handler) principalResponse(p *Principal) sessionDTO {
 	return sessionDTO{
 		Authenticated: true,
@@ -137,6 +158,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/auth/password", origin(auth(csrf(http.HandlerFunc(h.changePassword)))))
 	mux.Handle("POST /api/v1/auth/recovery/redeem", origin(http.HandlerFunc(h.redeemRecovery)))
 	mux.Handle("GET /api/v1/me", auth(http.HandlerFunc(h.session)))
+	mux.Handle("GET /api/v1/me/sessions", auth(http.HandlerFunc(h.listSessions)))
+	mux.Handle("DELETE /api/v1/me/sessions/{id}", origin(auth(csrf(http.HandlerFunc(h.revokeSession)))))
 	mux.Handle("GET /api/v1/household", auth(http.HandlerFunc(h.household)))
 	mux.Handle("GET /api/v1/household/members", auth(http.HandlerFunc(h.listMembers)))
 	mux.Handle("POST /api/v1/household/invitations", origin(owner(csrf(http.HandlerFunc(h.createInvitation)))))
@@ -150,11 +173,16 @@ func (h *Handler) Register(mux *http.ServeMux) {
 type loginRequest struct {
 	LoginName string `json:"loginName"`
 	Password  string `json:"password"`
+	Transport string `json:"transport,omitempty"`
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if !h.decodeBody(w, r, &req) {
+		return
+	}
+	if req.Transport != "" && req.Transport != AuthMethodCookie && req.Transport != AuthMethodBearer {
+		writeAPIErr(w, http.StatusUnprocessableEntity, "validation_failed", "transport must be cookie or bearer")
 		return
 	}
 	if req.LoginName == "" || req.Password == "" {
@@ -173,6 +201,10 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		h.mapErr(w, err)
 		return
 	}
+	if req.Transport == AuthMethodBearer {
+		h.writeJSON(w, http.StatusOK, h.bearerSessionResponse(auth))
+		return
+	}
 	h.Service.SetSessionCookie(w, auth.SessionRaw, auth.ExpiresAt)
 	h.writeJSON(w, http.StatusOK, h.sessionResponse(auth))
 }
@@ -183,7 +215,9 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 		h.mapErr(w, err)
 		return
 	}
-	h.Service.ClearSessionCookie(w)
+	if p.AuthMethod != AuthMethodBearer {
+		h.Service.ClearSessionCookie(w)
+	}
 	h.writeJSON(w, http.StatusOK, sessionDTO{Authenticated: false, PocDevMode: h.PocDevMode})
 }
 
@@ -196,6 +230,42 @@ func (h *Handler) session(w http.ResponseWriter, r *http.Request) {
 	resp := h.principalResponse(p)
 	resp.PocDevMode = h.PocDevMode
 	h.writeJSON(w, http.StatusOK, resp)
+}
+
+func (h *Handler) listSessions(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	sessions, err := h.Service.ListSessions(r.Context(), p)
+	if err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	out := []managedSessionDTO{}
+	for _, session := range sessions {
+		out = append(out, managedSessionDTO{
+			ID:                session.ID,
+			UserAgent:         session.UserAgent,
+			IPAddress:         session.IPAddress,
+			CreatedAt:         session.CreatedAt.Format(time.RFC3339),
+			LastSeenAt:        session.LastSeenAt.Format(time.RFC3339),
+			IdleExpiresAt:     session.IdleExpiresAt.Format(time.RFC3339),
+			AbsoluteExpiresAt: session.AbsoluteExpiresAt.Format(time.RFC3339),
+			Current:           session.ID == p.SessionID,
+		})
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"sessions": out})
+}
+
+func (h *Handler) revokeSession(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	id := r.PathValue("id")
+	if err := h.Service.RevokeSession(r.Context(), p, id, h.Service.ClientIP(r)); err != nil {
+		h.mapErr(w, err)
+		return
+	}
+	if id == p.SessionID && p.AuthMethod == AuthMethodCookie {
+		h.Service.ClearSessionCookie(w)
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"id": id, "revoked": true})
 }
 
 func (h *Handler) csrf(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +292,11 @@ func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 	auth, err := h.Service.ChangePassword(r.Context(), p, req.CurrentPassword, req.NewPassword, r.UserAgent(), h.Service.ClientIP(r))
 	if err != nil {
 		h.mapErr(w, err)
+		return
+	}
+	if p.AuthMethod == AuthMethodBearer {
+		w.Header().Set(sessionTokenHeader, auth.SessionRaw)
+		h.writeJSON(w, http.StatusOK, h.bearerSessionResponse(auth))
 		return
 	}
 	h.Service.SetSessionCookie(w, auth.SessionRaw, auth.ExpiresAt)

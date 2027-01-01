@@ -4,7 +4,9 @@
   the M4 evaluation that selected Option A; **§12 is the normative
   implementation record** (exact parameters, endpoints, procedures and
   limitations as built and tested). Where §2's M4-era proposals differ
-  from §12 (e.g. idle expiry), §12 wins.
+  from §12 (e.g. idle expiry), §12 wins. §12 is amended by ADR 0033
+  (bearer session transport for the native iOS client; own-session
+  listing/revocation).
 - Implementation: `server/internal/identity/` (config, password,
   service, household, principal, http, limiter, store), migration
   `00002_auth_household.sql`, CLI in `server/cmd/recuerdos/admin.go`,
@@ -321,9 +323,11 @@ account's failure history.
 ### 12.3 Sessions
 
 - Opaque server-side sessions in SQLite (`sessions` table). Raw token:
-  256-bit CSPRNG, sent only in the cookie; only its SHA-256 hex digest
-  is stored. The CSRF token (also 256-bit) is likewise stored only as a
-  digest.
+  256-bit CSPRNG; only its SHA-256 hex digest is stored. The CSRF token
+  (also 256-bit) is likewise stored only as a digest. The raw token is
+  delivered to the client either in the session cookie (PWA) or as an
+  `Authorization: Bearer` header (native iOS client, ADR 0033); both
+  transports share the same session row, expiry, rotation and revocation.
 - **Idle expiry 14 days, absolute expiry 30 days** (U-12 resolved),
   configurable via `SESSION_IDLE_TTL` / `SESSION_ABSOLUTE_TTL` (Go
   durations, e.g. `336h`). Idle expiry slides on authenticated use with
@@ -338,11 +342,28 @@ account's failure history.
   atomic conditional update keyed on the matched token digest; concurrent
   requests cannot install successive tokens from the same observed state.
   The previous token digest is accepted for a 2-minute grace window without
-  re-rotating, and the PWA rechecks `/api/v1/auth/session` once on a 401
-  before clearing CSRF/auth state. Each device holds an independent session
-  row; logout, password change/recovery/admin-reset revoke rows
+  re-rotating (identical for both transports), and the PWA rechecks
+  `/api/v1/auth/session` once on a 401 before clearing CSRF/auth state.
+  When the rotation winner authenticated by bearer, the replacement raw
+  token is delivered in the `X-Recuerdos-Session-Token` response header;
+  cookie responses keep `Set-Cookie`. Each device holds an independent
+  session row; logout, password change/recovery/admin-reset revoke rows
   immediately. Membership revocation kills that user's sessions in
   the household; disabling a user blocks resolution and login.
+- Bearer transport (ADR 0033): `POST /auth/login` accepts an optional
+  `"transport"` field. `""`/`"cookie"` keep the existing cookie + CSRF
+  response unchanged; `"bearer"` returns the raw `sessionToken` and
+  `expiresAt` in the JSON body, sets **no** cookie and returns **no**
+  `csrfToken` (any other value is `422 validation_failed`).
+  `POST /auth/password` under bearer skips `Set-Cookie` and returns the
+  new `sessionToken` + `expiresAt` (plus the replacement header above).
+  The `Authorization: Bearer <raw token>` header is exclusive: when any
+  `Authorization` header is present the cookie is never consulted, and
+  an invalid bearer is a generic `401`. Client-side, the native app
+  stores the token in the iOS Keychain
+  (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) so background
+  sync can run while locked, never in UserDefaults or logs; logout
+  deletes it. That storage class is a client concern, not a server one.
 - Cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`.
   Production name `__Host-recuerdos_session` with `Secure`;
   non-production local HTTP uses `recuerdos_session` without `Secure`
@@ -357,11 +378,15 @@ account's failure history.
   response bodies (login, password change, recovery redemption,
   invitation acceptance) and rotated by `GET /api/v1/auth/csrf` (the
   previous token stops working; other tabs recover via one automatic
-  refresh-and-retry in `web/src/auth/client.ts`).
+  refresh-and-retry in `web/src/auth/client.ts`). Bearer-authenticated
+  principals skip this requirement (ADR 0033): a bearer header is
+  explicit client intent, not ambient browser authority, and cannot be
+  replayed by a cross-site form submission; cookie sessions keep it.
 - Origin validation on unsafe methods: if `APP_ORIGIN` is configured it
   must match `Origin` exactly; otherwise a present `Origin` host must
   equal the request `Host`. Absent `Origin` (non-browser clients) is
-  permitted by this layer; protected routes still require CSRF.
+  permitted by this layer; protected cookie-authenticated routes still
+  require CSRF (bearer mutations are exempt, above).
 - Trusted proxies: `X-Forwarded-For` (client IP for throttling/audit)
   and `X-Forwarded-Proto` are honored **only** when `TRUST_PROXY` is
   explicitly enabled for a configured reverse proxy; otherwise the TCP
@@ -373,10 +398,12 @@ account's failure history.
 ### 12.5 Principal resolution and PoC isolation
 
 - `Service.PrincipalFromRequest` is the single production identity
-  seam: session cookie → digest lookup → active user → active
-  membership → `Principal` in request context. Handlers never read
-  identity headers, cookies or user IDs themselves. It ignores
-  `X-Poc-Principal` by construction (regression-tested).
+  seam: `Authorization: Bearer <raw token>` (exclusive; native client,
+  ADR 0033) or the session cookie → digest lookup → active user → active
+  membership → `Principal` in request context (`AuthMethod` records
+  `cookie` or `bearer`). Handlers never read identity headers, cookies
+  or user IDs themselves. It ignores `X-Poc-Principal` by construction
+  (regression-tested).
 - Configuration fails closed: `APP_ENV` defaults to `production`;
   `POC_DEV_MODE=1` in production, or `COOKIE_SECURE=false` in
   production, **refuses startup**. PoC routes register only with
@@ -441,7 +468,8 @@ recuerdos admin reset-password <login>
 `audit_events` records, without secrets or private financial data:
 `admin_bootstrap`, `login_success`, `login_failed` (reason-coded:
 unknown login / wrong password / disabled / no membership — internal
-only), `logout`, `sessions_revoked` (via password flows),
+only), `logout`, `sessions_revoked` (via password flows and
+self-service session revocation, reason `user_revoke`),
 `password_changed`, `recovery_issued`, `recovery_redeemed`,
 `admin_password_reset`, `invitation_created`, `invitation_accepted`,
 `invitation_revoked`, `membership_revoked`. Retention period remains
@@ -451,17 +479,27 @@ U-24 (open; in-database until a governance decision).
 
 `POST /auth/login`, `POST /auth/logout`, `GET /auth/session`,
 `GET /auth/csrf`, `POST /auth/password`,
-`POST /auth/recovery/redeem`, `GET /me`, `GET /household`,
+`POST /auth/recovery/redeem`, `GET /me`, `GET /me/sessions`,
+`DELETE /me/sessions/{id}`, `GET /household`,
 `GET /household/members`, `POST|GET /household/invitations`,
 `DELETE /household/invitations/{id}`, `DELETE /household/members/{id}`,
 `POST /household/members/{id}/recovery`, `POST /invitations/accept`
-(full contract in `server/internal/api/openapi.yaml`). Error codes:
+(full contract in `server/internal/api/openapi.yaml`). Own-session
+management (ADR 0033): `GET /me/sessions` lists the caller's own active
+sessions (opaque id, user agent, IP address, timestamps, `current`
+flag — never token material or digests), newest first;
+`DELETE /me/sessions/{id}` revokes one own session immediately and
+audits `sessions_revoked` (reason `user_revoke`); unknown, already-
+revoked or another user's session id is a byte-identical `404
+not_found`; revoking the current cookie session clears the cookie.
+Error codes:
 `invalid_credentials`, `rate_limited`, `unauthenticated`, `forbidden`,
 `csrf_invalid`, `origin_invalid`, `not_found`, `invalid_invitation`,
 `invalid_token`, `login_taken`, `already_member`, `invalid_state`,
 `validation_failed`, `invalid_body`. Cross-household resource ids
-resolve as `not_found`. No response contains password hashes, token
-digests or raw session identifiers (test-asserted).
+resolve as `not_found`. No response contains password hashes or token
+digests, and session management never returns raw session tokens
+(test-asserted).
 
 ### 12.10 Frontend and browser-cache policy
 
@@ -513,9 +551,43 @@ digests or raw session identifiers (test-asserted).
   there is no household-switching UI and login picks the earliest
   active membership. Finance authorization (next milestones) must not
   assume more until designed.
-- No email recovery, no WebAuthn/passkeys, no external IdP, no
-  self-service session listing/revocation UI, no account deletion
-  (U-4), no audit-retention period (U-24).
+- No email recovery, no WebAuthn/passkeys, no external IdP, no account
+  deletion (U-4), no audit-retention period (U-24). The self-service
+  session listing/revocation **API** exists (`GET /me/sessions`,
+  `DELETE /me/sessions/{id}`, ADR 0033); the PWA UI for it is still not
+  built.
 - Rate-limiter state is memory-only (restart clears it).
 - Argon2id parameters were benchmarked on the development workstation,
   not on the N100 target (see §12.1).
+
+### 12.13 Native bearer transport (summary, ADR 0033)
+
+The native iOS client is a first-class client of the same API with the
+same opaque sessions delivered over `Authorization: Bearer` instead of
+cookies:
+
+- **Login/password change:** `"transport": "bearer"` returns the raw
+  `sessionToken` + `expiresAt` in the body (no cookie, no CSRF token);
+  any other transport value is `422 validation_failed`.
+- **Header is exclusive:** any `Authorization` header suppresses cookie
+  lookup; a malformed or invalid bearer is a generic `401`.
+- **Client token handling:** the token is stored in the iOS Keychain
+  (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), never in
+  UserDefaults or logs, and deleted on logout (client-side; the server
+  enforces nothing about it).
+- **CSRF:** skipped for bearer-authenticated mutations; cookie sessions
+  keep the synchronizer token (§12.4).
+- **Rotation race tolerance:** rotation remains atomic and server-
+  authoritative with the unchanged 2-minute grace window. A bearer
+  client must persist any replacement token arriving in
+  `X-Recuerdos-Session-Token` on every response before using it; losing
+  a concurrent rotation race is tolerable — the client's token stays
+  valid through the grace window.
+- **Device-credential seam unchanged:** the health device-pairing
+  bearer credential stays on its own resolver; session bearer tokens
+  gain nothing on device routes and vice versa.
+
+Verification: auth-seam tests for both transports
+(`server/internal/identity/bearer_test.go`) — CSRF exemption only for
+bearer, rotation + grace + atomic winner for both transports,
+two-principal privacy and own-session listing/revocation isolation.

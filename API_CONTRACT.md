@@ -147,13 +147,15 @@ Generalizing the *PoC-proven* semantics (slice 2/3, `pocnotes`):
 | `GET /api/v1/healthz` | `200 {"status":"ok"}` — liveness |
 | `GET /api/v1/readyz` | `200 ready` / `503 not_ready`; DB ping |
 | `GET /api/v1/openapi.yaml` | The embedded spec (`server/internal/api/openapi.yaml`) |
-| `POST /api/v1/auth/login` | Argon2id login; generic `401 invalid_credentials`; `429 rate_limited`; sets session cookie, returns CSRF token |
+| `POST /api/v1/auth/login` | Argon2id login; generic `401 invalid_credentials`; `429 rate_limited`. Cookie transport (default): sets session cookie, returns CSRF token. Optional `"transport":"bearer"` (ADR 0033, native client): returns `sessionToken`+`expiresAt` in the body, **no** cookie, **no** CSRF token; any other value is `422 validation_failed` |
 | `POST /api/v1/auth/logout` | Session + CSRF; revokes server-side, expires cookie |
 | `GET /api/v1/auth/session` | `200` principal or `401` with `authenticated:false` |
 | `GET /api/v1/auth/csrf` | Session; rotates + returns CSRF token |
-| `POST /api/v1/auth/password` | Session + CSRF; change password, revoke others, rotate session |
+| `POST /api/v1/auth/password` | Session (cookie + CSRF, or bearer — CSRF not required for bearer, ADR 0033); change password, revoke others, rotate session. Cookie: new cookie + CSRF token. Bearer: no `Set-Cookie`; returns the new `sessionToken` + `expiresAt` (and `X-Recuerdos-Session-Token` header) |
 | `POST /api/v1/auth/recovery/redeem` | Single-use recovery token redemption; revokes prior sessions |
 | `GET /api/v1/me` | Session principal (user + household context) |
+| `GET /api/v1/me/sessions` | ADR 0033: caller's own active sessions, newest first (opaque id, user agent, IP address, timestamps, `current` flag; never token material or digests); session cookie or bearer |
+| `DELETE /api/v1/me/sessions/{id}` | ADR 0033: revoke one own session immediately (session + CSRF, or bearer — CSRF not required for bearer). Unknown, already-revoked or another user's id is a byte-identical `404 not_found`; revoking the current cookie session clears the cookie; audits `sessions_revoked` reason `user_revoke` |
 | `GET /api/v1/household` | Session; caller's household |
 | `GET /api/v1/household/members` | Session; members with states |
 | `POST /api/v1/household/invitations` | Owner + CSRF; `201` with raw token shown once |
@@ -216,7 +218,7 @@ schemas land in OpenAPI with the implementing milestone.
 |---|---|
 | *(implemented in M6 — see §2)* | Session lifecycle, household read, members, invitations, recovery: `POST /auth/login|logout|password|recovery/redeem`, `GET /auth/session|csrf`, `GET /me`, `GET /household`, `GET /household/members`, `POST|GET /household/invitations`, `DELETE /household/invitations/{id}`, `DELETE /household/members/{id}`, `POST /household/members/{id}/recovery`, `POST /invitations/accept` (AUTH §12; OpenAPI is normative) |
 | `PATCH /household` | Household profile incl. timezone (still proposed) |
-| `PATCH /me`, `GET /me/sessions`, `DELETE /me/sessions/{id}` | Own profile/session management (still proposed; password change is `POST /auth/password`, implemented) |
+| `PATCH /me` | Own profile management (still proposed; password change is `POST /auth/password`, implemented; own-session listing/revocation `GET /me/sessions` + `DELETE /me/sessions/{id}` is implemented — see §2, ADR 0033) |
 
 ### 3.2 Accounts
 

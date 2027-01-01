@@ -390,6 +390,38 @@ func (s *Service) Logout(ctx context.Context, p *Principal, ip string) error {
 	return tx.Commit()
 }
 
+// ListSessions returns the principal's non-revoked sessions, newest first.
+func (s *Service) ListSessions(ctx context.Context, p *Principal) ([]SessionInfo, error) {
+	return s.store.listUserSessions(ctx, p.UserID)
+}
+
+// RevokeSession revokes one of the principal's active sessions and writes a
+// payload-free audit event in the same transaction. Sessions owned by another
+// user are indistinguishable from missing sessions.
+func (s *Service) RevokeSession(ctx context.Context, p *Principal, sessionID, ip string) error {
+	now := s.now()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	revoked, err := s.store.revokeOwnedSessionTx(ctx, tx, p.UserID, sessionID, "user_revoke", now)
+	if err != nil {
+		return err
+	}
+	if !revoked {
+		return ErrNotFound
+	}
+	if err := s.store.insertAudit(ctx, tx, auditEvent{
+		Type: EventSessionsRevoked, ActorUserID: p.UserID, SubjectUserID: p.UserID,
+		HouseholdID: p.HouseholdID, MembershipID: p.MembershipID, SessionID: sessionID, IP: ip,
+		Details: map[string]string{"reason": "user_revoke"}, CreatedAt: now,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // ChangePassword verifies the current password, sets a new one, revokes
 // all other sessions and rotates the current session token.
 func (s *Service) ChangePassword(ctx context.Context, p *Principal, currentPW, newPW, userAgent, ip string) (Authenticated, error) {

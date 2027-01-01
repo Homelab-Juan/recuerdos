@@ -23,11 +23,22 @@ type Principal struct {
 	MembershipID  string
 	Role          string // owner | member (administrative)
 	SessionID     string
+	AuthMethod    string // cookie | bearer
 
 	csrfDigest string
 }
 
-const sessionRotationGrace = 2 * time.Minute
+const (
+	// AuthMethodCookie identifies a principal resolved from the session cookie.
+	AuthMethodCookie = "cookie"
+	// AuthMethodBearer identifies a principal resolved from an Authorization: Bearer token.
+	AuthMethodBearer = "bearer"
+)
+
+const (
+	sessionRotationGrace = 2 * time.Minute
+	sessionTokenHeader   = "X-Recuerdos-Session-Token"
+)
 
 type principalCtxKey struct{}
 
@@ -75,19 +86,34 @@ func (s *Service) requestIsHTTPS(r *http.Request) bool {
 	return false
 }
 
-// PrincipalFromRequest resolves the principal from the session cookie —
-// the single production identity seam. It validates the session digest,
-// user state, membership state, idle and absolute expiry; slides idle
-// expiry (throttled writes); and rotates the session token when due.
-// r.Context() is not modified; the RequirePrincipal middleware stores
-// the result. X-Poc-Principal or any other identity header is ignored
-// here by construction.
+// PrincipalFromRequest resolves the principal from the exclusive
+// Authorization: Bearer transport when present, otherwise from the session
+// cookie. It validates the session digest, user state, membership state,
+// idle and absolute expiry; slides idle expiry (throttled writes); and
+// rotates the session token when due. r.Context() is not modified; the
+// RequirePrincipal middleware stores the result. X-Poc-Principal or any
+// other identity header is ignored here by construction.
 func (s *Service) PrincipalFromRequest(w http.ResponseWriter, r *http.Request) (*Principal, error) {
-	cookie, err := r.Cookie(s.cfg.CookieName())
-	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		return nil, ErrUnauthenticated
+	authMethod := AuthMethodCookie
+	var raw string
+	if authHeaders := r.Header.Values("Authorization"); len(authHeaders) > 0 {
+		authMethod = AuthMethodBearer
+		if len(authHeaders) != 1 {
+			return nil, ErrUnauthenticated
+		}
+		fields := strings.Fields(strings.TrimSpace(authHeaders[0]))
+		if len(fields) != 2 || !strings.EqualFold(fields[0], "Bearer") || fields[1] == "" {
+			return nil, ErrUnauthenticated
+		}
+		raw = fields[1]
+	} else {
+		cookie, err := r.Cookie(s.cfg.CookieName())
+		if err != nil || strings.TrimSpace(cookie.Value) == "" {
+			return nil, ErrUnauthenticated
+		}
+		raw = strings.TrimSpace(cookie.Value)
 	}
-	digest := digestOf(strings.TrimSpace(cookie.Value))
+	digest := digestOf(raw)
 	row, err := s.store.sessionByDigest(r.Context(), digest)
 	if err != nil {
 		return nil, ErrUnauthenticated
@@ -102,8 +128,8 @@ func (s *Service) PrincipalFromRequest(w http.ResponseWriter, r *http.Request) (
 	matchedCurrent := row.TokenDigest == digest
 	if !matchedCurrent {
 		// Previous token within the rotation grace window (in-flight request
-		// or another tab still holding the old cookie). Accept it, but do not
-		// rotate again from it.
+		// or another client still holding the old credential). Accept it, but
+		// do not rotate again from it.
 		if row.PreviousTokenDigest == nil || *row.PreviousTokenDigest != digest ||
 			row.PreviousTokenExpiresAt == nil || !now.Before(*row.PreviousTokenExpiresAt) {
 			return nil, ErrUnauthenticated
@@ -113,7 +139,7 @@ func (s *Service) PrincipalFromRequest(w http.ResponseWriter, r *http.Request) (
 		UserID: row.UserID, LoginName: row.UserLogin,
 		HouseholdID: row.HouseholdID, HouseholdName: row.HouseholdName,
 		MembershipID: row.MembershipID, Role: row.MemberRole, SessionID: row.ID,
-		csrfDigest: row.CSRFDigest,
+		AuthMethod: authMethod, csrfDigest: row.CSRFDigest,
 	}
 	// Slide idle expiry, at most one write per minute, capped at the
 	// absolute expiry. Failure is non-fatal (next request retries).
@@ -127,7 +153,8 @@ func (s *Service) PrincipalFromRequest(w http.ResponseWriter, r *http.Request) (
 	// Periodic rotation at most once per interval, measured from when the
 	// current token was minted (not from session creation). The store update
 	// is conditional on the digest this request presented so concurrent
-	// requests cannot rotate twice; only the winner sets the new cookie.
+	// requests cannot rotate twice; only the winner emits the new transport
+	// credential.
 	if matchedCurrent && s.cfg.SessionRotationEvery > 0 &&
 		now.Sub(row.TokenRotatedAt) >= s.cfg.SessionRotationEvery {
 		if raw, err := newToken(); err == nil {
@@ -136,7 +163,11 @@ func (s *Service) PrincipalFromRequest(w http.ResponseWriter, r *http.Request) (
 				graceUntil = row.AbsoluteExpiresAt
 			}
 			if rotated, err := s.store.rotateSessionToken(r.Context(), row.ID, row.TokenDigest, digestOf(raw), now, graceUntil); err == nil && rotated {
-				s.SetSessionCookie(w, raw, row.AbsoluteExpiresAt)
+				if authMethod == AuthMethodBearer {
+					w.Header().Set(sessionTokenHeader, raw)
+				} else {
+					s.SetSessionCookie(w, raw, row.AbsoluteExpiresAt)
+				}
 			}
 		}
 	}
@@ -210,6 +241,13 @@ func (s *Service) RequireCSRF(next http.Handler) http.Handler {
 		p := PrincipalFromContext(r.Context())
 		if p == nil {
 			writeAPIErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+			return
+		}
+		// Bearer credentials are not ambient browser credentials and cannot be
+		// replayed by a cross-site form submission; cookie sessions retain the
+		// synchronizer-token requirement below.
+		if p.AuthMethod == AuthMethodBearer {
+			next.ServeHTTP(w, r)
 			return
 		}
 		token := strings.TrimSpace(r.Header.Get("X-CSRF-Token"))

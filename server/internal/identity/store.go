@@ -105,6 +105,18 @@ type sessionRow struct {
 	HouseholdName          string
 }
 
+// SessionInfo is the safe, owner-scoped projection used by the session
+// management API. It deliberately excludes token and CSRF digests.
+type SessionInfo struct {
+	ID                string
+	UserAgent         string
+	IPAddress         string
+	CreatedAt         time.Time
+	LastSeenAt        time.Time
+	IdleExpiresAt     time.Time
+	AbsoluteExpiresAt time.Time
+}
+
 // executor abstracts *sql.DB and *sql.Tx for transactional helpers.
 type executor interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -253,6 +265,42 @@ func (s *Store) touchSession(ctx context.Context, id string, lastSeen, idleExpir
 	return err
 }
 
+func (s *Store) listUserSessions(ctx context.Context, userID string) ([]SessionInfo, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id,
+		       COALESCE(user_agent, ''), COALESCE(ip_address, ''),
+		       created_at, last_seen_at, idle_expires_at, absolute_expires_at
+		FROM sessions
+		WHERE user_id = ? AND revoked_at IS NULL
+		ORDER BY created_at DESC, id DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SessionInfo{}
+	for rows.Next() {
+		var info SessionInfo
+		var ca, ls, ie, ae string
+		if err := rows.Scan(&info.ID, &info.UserAgent, &info.IPAddress, &ca, &ls, &ie, &ae); err != nil {
+			return nil, err
+		}
+		if info.CreatedAt, err = parseT(ca); err != nil {
+			return nil, err
+		}
+		if info.LastSeenAt, err = parseT(ls); err != nil {
+			return nil, err
+		}
+		if info.IdleExpiresAt, err = parseT(ie); err != nil {
+			return nil, err
+		}
+		if info.AbsoluteExpiresAt, err = parseT(ae); err != nil {
+			return nil, err
+		}
+		out = append(out, info)
+	}
+	return out, rows.Err()
+}
+
 // rotateSessionToken atomically replaces the current digest only if it still
 // matches oldDigest. The old digest remains valid until graceUntil so
 // concurrent requests and other tabs carrying it do not fail with 401.
@@ -284,6 +332,21 @@ func (s *Store) revokeSession(ctx context.Context, ex executor, id, reason strin
 		`UPDATE sessions SET revoked_at = ?, revoke_reason = ? WHERE id = ? AND revoked_at IS NULL`,
 		fmtT(now), reason, id)
 	return err
+}
+
+func (s *Store) revokeOwnedSession(ctx context.Context, userID, sessionID, reason string, now time.Time) (bool, error) {
+	return s.revokeOwnedSessionTx(ctx, s.db, userID, sessionID, reason, now)
+}
+
+func (s *Store) revokeOwnedSessionTx(ctx context.Context, ex executor, userID, sessionID, reason string, now time.Time) (bool, error) {
+	res, err := ex.ExecContext(ctx,
+		`UPDATE sessions SET revoked_at = ?, revoke_reason = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL`,
+		fmtT(now), reason, sessionID, userID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 func (s *Store) revokeUserSessions(ctx context.Context, ex executor, userID, reason string, exceptSessionID string, now time.Time) (int64, error) {
