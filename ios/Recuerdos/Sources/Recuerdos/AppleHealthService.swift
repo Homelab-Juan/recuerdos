@@ -689,6 +689,74 @@ final class AppleHealthService: @unchecked Sendable {
         }
     }
 
+    /// Live totals for the current local day for the Today summary:
+    /// steps; active energy in kcal; distance in km summed across
+    /// walking+running (`distanceWalkingRunning` is the single HealthKit
+    /// type for both) and cycling. Queried directly from HealthKit over
+    /// `[startOfDay, now]` — independent of capture anchors and the
+    /// completed-day policy — so Today reflects what the watch has
+    /// recorded so far, including during the day. Per-field nil means
+    /// no data or unavailable, never a fabricated zero.
+    func todayTotals(now: Date = Date()) async -> LiveHealthTotals {
+        guard Self.isAvailable else { return LiveHealthTotals() }
+        let calendar = Calendar.current
+        let startOfDay = calendar.startOfDay(for: now)
+        let end = now > startOfDay ? now : startOfDay.addingTimeInterval(1)
+
+        async let stepsValue = statisticsSum(
+            identifier: .stepCount, unit: .count(), start: startOfDay, end: end
+        )
+        async let energyValue = statisticsSum(
+            identifier: .activeEnergyBurned, unit: .kilocalorie(), start: startOfDay, end: end
+        )
+        async let walkingRunningDistance = statisticsSum(
+            identifier: .distanceWalkingRunning, unit: .meterUnit(with: .kilo),
+            start: startOfDay, end: end
+        )
+        async let cyclingDistance = statisticsSum(
+            identifier: .distanceCycling, unit: .meterUnit(with: .kilo),
+            start: startOfDay, end: end
+        )
+        let (steps, energy, walkingRunning, cycling) =
+            await (stepsValue, energyValue, walkingRunningDistance, cyclingDistance)
+        let distanceParts = [walkingRunning, cycling].compactMap { $0 }
+        let distance = distanceParts.isEmpty ? nil : distanceParts.reduce(0.0, +)
+        return LiveHealthTotals(
+            steps: steps.map { Int64($0.rounded()) },
+            activeEnergyKcal: energy,
+            distanceKilometers: distance.flatMap { $0 > 0 ? $0 : nil }
+        )
+    }
+
+    /// Cumulative sum of one quantity type over `[start, end]`, read in
+    /// `unit`; nil when there are no samples, the query fails, or the
+    /// value is not a usable positive number. Never throws: the Today
+    /// summary degrades to the fields that did resolve.
+    private func statisticsSum(
+        identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        start: Date,
+        end: Date
+    ) async -> Double? {
+        guard let type = HKQuantityType.quantityType(forIdentifier: identifier) else { return nil }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        return await withCheckedContinuation { continuation in
+            let query = HKStatisticsQuery(
+                quantityType: type,
+                quantitySamplePredicate: predicate,
+                options: .cumulativeSum
+            ) { _, statistics, error in
+                guard error == nil, let quantity = statistics?.sumQuantity() else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let value = quantity.doubleValue(for: unit)
+                continuation.resume(returning: value.isFinite && value > 0 ? value : nil)
+            }
+            store.execute(query)
+        }
+    }
+
     // MARK: Mapping helpers
 
     private struct SleepSessionBuild {
@@ -861,5 +929,7 @@ final class AppleHealthService: @unchecked Sendable {
     }
 
     func startBackgroundObservers(handler: @escaping @Sendable () -> Void) {}
+
+    func todayTotals(now: Date = Date()) async -> LiveHealthTotals { LiveHealthTotals() }
 }
 #endif

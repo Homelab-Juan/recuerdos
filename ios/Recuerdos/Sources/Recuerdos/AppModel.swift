@@ -1258,13 +1258,20 @@ final class AppModel: ObservableObject {
     /// publish hop lands back on the main actor. Callers: local-state
     /// loads (login/foreground/collect/reset all funnel through
     /// `loadLocalHealthState`) and HealthView.onAppear (covers a local-day
-    /// rollover while the app stays open).
+    /// rollover while the app stays open). The same pass fetches the LIVE
+    /// HealthKit totals for the current day (steps/active energy/distance
+    /// from the watch, independent of the completed-day capture policy);
+    /// when HealthKit is unavailable or not authorized the live lines are
+    /// omitted rather than fabricated.
     func refreshHealthTodaySummary() {
         healthTodaySummaryGeneration += 1
         let generation = healthTodaySummaryGeneration
         let snapshot = healthRecords // copy-on-write; no deep copy
         Task.detached(priority: .utility) { [weak self] in
-            let lines = HealthRecordFormatter.todayLines(records: snapshot, now: Date())
+            let totals = await self?.healthService.todayTotals()
+            let lines = HealthRecordFormatter.todayLines(
+                records: snapshot, liveTotals: totals, now: Date()
+            )
             await MainActor.run {
                 guard let self, generation == self.healthTodaySummaryGeneration else { return }
                 self.healthTodayLines = lines

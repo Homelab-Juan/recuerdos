@@ -1,10 +1,31 @@
 import Foundation
-import RecuerdosCore
+
+/// Live HealthKit totals for the current local day, queried directly
+/// from Apple Health rather than derived from captured records (the
+/// capture policy stores completed-day totals only, so captured records
+/// cannot answer "what have I done today so far"). Each field is
+/// optional: nil means "no data yet" or "unavailable" (HealthKit not
+/// authorized, query failed) — never a fabricated zero.
+public struct LiveHealthTotals: Equatable, Sendable {
+    public var steps: Int64?
+    public var activeEnergyKcal: Double?
+    public var distanceKilometers: Double?
+
+    public init(
+        steps: Int64? = nil,
+        activeEnergyKcal: Double? = nil,
+        distanceKilometers: Double? = nil
+    ) {
+        self.steps = steps
+        self.activeEnergyKcal = activeEnergyKcal
+        self.distanceKilometers = distanceKilometers
+    }
+}
 
 /// Presentation-only formatting for locally captured health records.
 /// Never derives server state; values shown are the captured metrics.
-enum HealthRecordFormatter {
-    static func summary(for record: LocalHealthRecord) -> String {
+public enum HealthRecordFormatter {
+    public static func summary(for record: LocalHealthRecord) -> String {
         switch record.kind {
         case "body_mass_observation":
             return metricLine(record.metrics, prefix: "Body mass")
@@ -23,8 +44,20 @@ enum HealthRecordFormatter {
         }
     }
 
-    /// Concise "Today" lines computed from locally captured records.
-    static func todayLines(records: [LocalHealthRecord], now: Date = Date()) -> [String] {
+    /// Concise "Today" lines. Steps, active energy and distance come
+    /// from `liveTotals` — a live HealthKit query over the current local
+    /// day — because per-sample activity capture was retired (owner
+    /// decision 2027-01-01: completed-day daily totals only) and stale
+    /// pre-policy `activity_sample` records must never pollute Today.
+    /// Sleep, body mass and workout counts still derive from locally
+    /// captured records. When `liveTotals` is nil (HealthKit unavailable
+    /// or not authorized) the live lines are simply omitted — never
+    /// zeros, never stale sample sums.
+    public static func todayLines(
+        records: [LocalHealthRecord],
+        liveTotals: LiveHealthTotals? = nil,
+        now: Date = Date()
+    ) -> [String] {
         let calendar = Calendar.current
         let startOfDay = calendar.startOfDay(for: now)
         let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86_400)
@@ -34,12 +67,6 @@ enum HealthRecordFormatter {
             return date >= startOfDay && date < endOfDay
         }
 
-        var steps: Int64 = 0
-        var activeEnergy: Double = 0
-        var distance: Double = 0
-        var hasSteps = false
-        var hasEnergy = false
-        var hasDistance = false
         var bodyMass: (Double, String)?
         var sleepSeconds: Double = 0
         var hasSleep = false
@@ -47,20 +74,6 @@ enum HealthRecordFormatter {
 
         for record in records {
             switch record.kind {
-            case "activity_sample":
-                guard inToday(record.startAtUtc) else { continue }
-                for metric in record.metrics where metric.presenceStatus == "reported" {
-                    guard let value = Double(metric.value ?? "") else { continue }
-                    switch metric.metricId {
-                    case "steps":
-                        steps += Int64(value.rounded()); hasSteps = true
-                    case "active_energy":
-                        activeEnergy += value; hasEnergy = true
-                    case "distance":
-                        distance += value; hasDistance = true
-                    default: break
-                    }
-                }
             case "body_mass_observation":
                 guard inToday(record.startAtUtc) else { continue }
                 if let metric = record.metrics.first(where: {
@@ -76,18 +89,23 @@ enum HealthRecordFormatter {
                 guard inToday(record.startAtUtc) else { continue }
                 workoutCount += 1
             default:
+                // activity_sample (retired capture policy), daily
+                // aggregates and nutrition intentionally never contribute
+                // to Today: the live totals above are the only honest
+                // source for steps/energy/distance, and aggregates are
+                // completed-day records by definition.
                 break
             }
         }
 
         var lines: [String] = []
-        if hasSteps {
+        if let steps = liveTotals?.steps {
             lines.append("Steps: \(formatInteger(steps))")
         }
-        if hasEnergy {
-            lines.append("Active energy: \(formatDecimal(activeEnergy)) kcal")
+        if let energy = liveTotals?.activeEnergyKcal {
+            lines.append("Active energy: \(formatDecimal(energy)) kcal")
         }
-        if hasDistance {
+        if let distance = liveTotals?.distanceKilometers {
             lines.append("Distance: \(formatDecimal(distance)) km")
         }
         if hasSleep {
