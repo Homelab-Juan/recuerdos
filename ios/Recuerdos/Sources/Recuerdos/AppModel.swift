@@ -252,6 +252,7 @@ final class AppModel: ObservableObject {
     private static let scaleAppleHealthLedgerKey = "recuerdos.scale.appleHealthExportedKeys"
     private static let scaleAppleHealthPendingKey = "recuerdos.scale.appleHealthPendingIDs"
     private static let scaleAppleHealthLastExportKey = "recuerdos.scale.appleHealthLastExportAt"
+    private static let healthLastCollectSuccessKey = "recuerdos.health.lastCollectSuccessAt"
     private static let genericScaleAppleHealthErrorMessage =
         "Apple Health export couldn't finish. Your weigh-in is saved on this device (and Recuerdos sync is unaffected) — export will retry when the app is reopened."
     private static let genericScaleOutboxErrorMessage =
@@ -656,7 +657,16 @@ final class AppModel: ObservableObject {
             // validated (relaunch/foreground after a rejected auth).
             _ = try? await coordinator.resumeSessionPaused(principal: principal)
         }
-        await collectHealthInternal(manageBusy: true)
+        // Foreground collect cooldown: a successful collection recently
+        // ran, so the relaunch/foreground chain skips the HealthKit
+        // rescan (real-device: the full sync storm re-ran on every
+        // activation). HealthKit background delivery stays event-driven
+        // and manual Import always runs.
+        if recentSuccessfulHealthCollection() {
+            healthSyncLog.debug("foreground collect: skipped (collection ran recently)")
+        } else {
+            await collectHealthInternal(manageBusy: true)
+        }
         await syncFinance()
         await uploadHealthInternal()
         // Scale (ADR 0036 §3): foreground is a delivery trigger. BLE
@@ -974,6 +984,17 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Foreground collect cooldown. The relaunch/foreground chain skips
+    /// the HealthKit rescan when a successful collection just ran; the
+    /// timestamp is persisted (non-secret) so it survives relaunches.
+    private static let foregroundCollectCooldownSeconds: TimeInterval = 15 * 60
+
+    private func recentSuccessfulHealthCollection(now: Date = Date()) -> Bool {
+        let last = defaults.double(forKey: Self.healthLastCollectSuccessKey)
+        guard last > 0 else { return false }
+        return now.timeIntervalSince1970 - last < Self.foregroundCollectCooldownSeconds
+    }
+
     func collectHealth() async {
         guard !healthBusy else { return }
         healthBusy = true
@@ -1009,6 +1030,7 @@ final class AppModel: ObservableObject {
                 anchors: result.anchors
             )
             healthLastCollectionAt = RFC3339.formatUTC(Date())
+            defaults.set(Date().timeIntervalSince1970, forKey: Self.healthLastCollectSuccessKey)
             healthError = nil
             healthSyncLog.info(
                 "health collect: done added=\(report.addedRecords) skipped=\(report.skippedExisting) anchors=\(result.anchors.count) queuedEvents=\(report.queuedEvents)"
