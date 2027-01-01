@@ -4,9 +4,11 @@ A native iOS client of the same Recuerdos Go API, built with
 [xtool](https://github.com/xtool-org/xtool) 2.0-beta on Linux. It is a
 first-class client (ADR 0033): opaque server-side sessions transported as
 `Authorization: Bearer`, the same finance/health resource endpoints and
-error taxonomy, and Apple HealthKit local-first synchronization (ADR 0034,
-ADR 0035). The PWA remains fully functional; no iOS-specific domain logic
-lives on the server.
+error taxonomy, Apple HealthKit local-first synchronization (ADR 0034,
+ADR 0035), and embedded OKOK scale acquisition (ADR 0036: session-authenticated
+ingest with no pairing ceremony; the former OkOkScale app is retired as a
+product and its acquisition core lives here). The PWA remains fully
+functional; no iOS-specific domain logic lives on the server.
 
 ## Layout
 
@@ -28,13 +30,38 @@ lives on the server.
     or the synthetic session scope (logged-in captures) and
     `HealthSyncCoordinator` (local-first archive, reconciliation,
     session-preferring dual-auth upload).
-- `Sources/Recuerdos` — SwiftUI/HealthKit/Keychain app shell
+  - Embedded scale acquisition core (ported from the retired OkOkScale
+    app, ADR 0036 §3): OKOK frame parser (`OkOkParser`/`OkOkReading`),
+    frozen client-side composition math (`OkOkV2Lib`, audited — the
+    server never recalculates), exactly-once finalization latch
+    (`MeasurementFinalizer`/`CaptureContext`), stable-reading capture
+    (`HealthCapture`), frozen v1 wire payload builder (`HealthPayload`),
+    hardened local weigh-in history (`MeasurementHistoryStore`), durable
+    scale outbox (`ScaleOutbox`) and session-auth sync orchestration
+    (`ScaleSync`: injectable `ScaleSyncIdentityProviding`, strict ack
+    classification, backoff, auth pause).
+  - `AppleHealthMapping` — scale → Apple Health export mapping
+    (bodyMass/bodyFatPercentage/leanBodyMass with plausibility gates,
+    percent→fraction conversion, stable sync identifiers, duplicate-export
+    ledger).
+- `Sources/Recuerdos` — SwiftUI/HealthKit/Keychain/CoreBluetooth app shell
   (`#if canImport(SwiftUI)` guarded for Linux test builds):
   - `KeychainSessionStore` (`AfterFirstUnlockThisDeviceOnly`, one atomic item
     storing the token and owner metadata together), URLSession transport
     that refuses redirects.
-  - `AppleHealthService` HealthKit read adapter (`#if canImport(HealthKit)`).
-  - `AppModel` (`ObservableObject`/`@Published`) and SwiftUI views.
+  - `AppleHealthService` HealthKit read+write adapter (`#if
+    canImport(HealthKit)`): reads steps/energy/distance/sleep/workouts/body
+    mass; writes scale weigh-ins (one combined authorization prompt).
+  - `ScaleScanner` — broadcast-only CBCentralManager scan of OKOK scales
+    (never connected or paired), advertisement MAC masking, scan-generation
+    guard.
+  - `ScaleView` — the Scale tab: scan controls, live reading, history with
+    per-row sync status, queue recovery dialogs, Apple Health export toggle,
+    debug advertisement log.
+  - `AppModel` (`ObservableObject`/`@Published`), SwiftUI views, and the
+    scale orchestration (principal-scoped stores, session-bearer identity
+    provider, rotation-capturing transport, finalization → history →
+    outbox → Apple Health ledger → sender flow).
 - `Tests/RecuerdosCoreTests` — pure-Swift tests run with `swift test` on
   Linux (and on macOS).
 
@@ -96,37 +123,93 @@ PNGs are shipped in `Resources/` and declared through `CFBundleIcons` in
   legacy path: those queued events stay bound to their captured owner
   scope, and pairing another account parks mismatched entries instead of
   delivering across principals.
+- Scale weigh-ins follow the same rule with a stricter scope design: the
+  queue and history live in per-principal files, entries are stamped with
+  a principal-derived owner scope the sender must match on every delivery
+  attempt, and an account switch unbinds the stores and clears scale state
+  — queued weigh-ins are never replayed under another user's session.
+  Captures taken while signed out stay local-only and are never adopted by
+  a later sign-in.
+- Bluetooth scanning is broadcast-only (the scale is never connected or
+  paired) and the scale MAC is masked in the on-device debug log.
 
-## HealthKit read adapter
+## HealthKit adapter
 
 Requests read access for steps, active energy, walking/running distance,
-cycling distance, sleep analysis, workouts and body mass. Collection uses
+cycling distance, sleep analysis, workouts and body mass, and share access
+for the scale write types (body mass, body fat percentage, lean body mass)
+in the same single iOS authorization prompt. Collection uses
 `HKAnchoredObjectQuery` with persisted anchors plus daily statistics
 aggregates for completed days, sleep stage spans grouped into sessions, and
 workout mapping to the closed activity token set. Local display never waits
 for the network or for device pairing. iOS does not disclose read
 authorization status to apps; if data appears missing, check Health → Apps →
-Recuerdos permissions.
+Recuerdos permissions. Scale weigh-ins are written back to Apple Health
+(see below) with stable sync identifiers, so equal-version retries cannot
+duplicate samples.
 
 Background collection/sync (`BGTaskScheduler`
 `com.juanr.recuerdos.refresh`, `HKObserverQuery` where the OS grants
 background delivery) is best-effort; foreground catch-up plus idempotent
 upload closes any gap.
 
-## Verification status (2027-01-01, ADR 0036 Phases 1–2)
+## Scale acquisition (embedded OkOkScale, ADR 0036 §3)
+
+The former OkOkScale app is retired as a product (owner decision,
+2027-01-01); its acquisition core was ported into this client from a
+read-only source repository and the separate app is no longer maintained.
+Login is the only ceremony — there is no pairing step and no device
+credential on the scale path.
+
+- **Scanning is broadcast-only.** OKOK scales only advertise; the scanner
+  never connects, never writes to the scale, and masks the scale MAC in its
+  debug log. Bluetooth permission (`NSBluetoothAlwaysUsageDescription`) is
+  requested on first scan.
+- **Frozen client-side math.** Composition outputs (body fat, lean mass,
+  bone mass…) are calculated on-device by the ported, audited `OkOkV2Lib`
+  and frozen into the v1 wire payload at finalization; the server never
+  recalculates them. Only weight/impedance are direct readings.
+- **Exactly-once finalization.** A scan session produces at most one
+  measurement (stable-reading latch); an explicit stop/start is a new
+  weigh-in attempt.
+- **Session-authenticated ingest.** Finalized weigh-ins queue in a durable
+  per-principal outbox and upload to the frozen v1
+  `POST /api/v1/health/measurement-events` route under the session bearer;
+  the server idempotently provisions the owner's `okok` binding on first
+  session ingest (NULL slot, `bound_profile_asserted` attribution).
+  Rotated session tokens in ingest responses are captured with the same
+  stale-response guard as the rest of the client.
+- **Cross-account isolation.** Queue entries are stamped with a
+  principal-derived owner scope (`hscale_` + household/user namespace);
+  history and queue files live under the principal's directory. Signing in
+  as another account never displays or delivers the first account's
+  weigh-ins; session-less captures stay local-only forever.
+- **Apple Health write-back.** When enabled, each finalized measurement is
+  exported to Apple Health (body mass, body fat percentage as an HK
+  fraction, lean body mass) behind a plausibility-gated mapping and a
+  duplicate-export ledger; export failures never affect the saved weigh-in
+  or the server queue path.
+
+## Verification status (2027-01-01, ADR 0036 Phases 1–3)
 
 Verified on this Linux host (xtool 2.0.0-beta.2, Swift 6.4.3):
 
-- `swift test` → **109 tests, 0 failures** (Foundation core only: session/
-  bearer transport, finance sync coordinators, durable outbox, hardened
-  stores, health outbox owner-scope binding, session-authenticated upload
-  paths — session ingest without pairing, foreign/expired session
-  fail-closed, paused-session resume, mixed session+device queues, session
-  rotation capture — and 41 health-events v2 contract tests — registry,
-  builders, validator mirror, canonical encoder, fingerprints, server
-  response decoding).
-- `xtool dev build --ipa` → **exit 0** (type-checks the SwiftUI app
-  target, including the session-first upload wiring; unsigned).
+- `swift test` → **265 tests, 0 failures** (1 env-gated real-server E2E
+  skipped by design). Foundation core only: session/bearer transport,
+  finance sync coordinators, durable outbox, hardened stores, health
+  outbox owner-scope binding, session-authenticated upload paths
+  (session ingest without pairing, foreign/expired session fail-closed,
+  paused-session resume, mixed session+device queues, session rotation
+  capture), 41 health-events v2 contract tests, the 12 Apple Health
+  mapping tests (percent→fraction conversion, plausibility gates, ledger),
+  and 144 ported scale-acquisition tests (parser/V2/composition,
+  exactly-once finalization, stable-reading capture, frozen v1 payload
+  incl. canonical-mirror SHA-256 vectors, hardened history store,
+  scale outbox, session-auth sync orchestration with nil/throwing
+  identity fail-closed and strict ack classification).
+- `xtool dev build --ipa` → **exit 0** (type-checks the SwiftUI/CoreBluetooth/HealthKit
+  app target, including the scale scan→finalize→outbox→Apple Health wiring;
+  unsigned).
 - Server-side counterpart (ADR 0036 Phase 1, committed): session-authenticated
   ingest on both v1/v2 routes with idempotent subject-binding provisioning;
   `CGO_ENABLED=0 go test ./...` green (16 additive session-ingest tests);
@@ -146,7 +229,10 @@ Not verified (evidence boundary — do not exceed in claims):
   `X-Apple-I-MD-M`, `certificates_getCollection`). A Personal Team signing
   identity / Apple-account auth (owner-only step) is required.
 - **Physical device: NOT RUN.** Keychain `AfterFirstUnlockThisDeviceOnly`
-  behaviour, HealthKit authorization/read/anchor queries, background
-  delivery and refresh, and real-device ingestion are unverified.
-- iOS-only SwiftUI/HealthKit/Keychain code paths compile for the device
-  target but have no simulator/device test run here.
+  behaviour, HealthKit authorization/read/anchor queries and scale
+  write-back, BLE scanning against a real OKOK scale, background delivery
+  and refresh, and real-device ingestion are unverified. The ported
+  real-server E2E test exists but its harness has not been run against a
+  live deployment.
+- iOS-only SwiftUI/HealthKit/Keychain/CoreBluetooth code paths compile for
+  the device target but have no simulator/device test run here.

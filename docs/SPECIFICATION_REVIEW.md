@@ -860,6 +860,41 @@ retention/physical purge, hard-stop rule set/localization, semantic
 verifier choice, eval thresholds, quotation limits, KB curation, etc.)
 remain open — approval of the ADRs closes no other question.
 
+## 3x. Native health-client addendum (2027-01-01) — ADR 0036 Accepted; openScale milestone plan superseded
+
+This addendum supersedes two planning statements in the historical
+addenda above; the originals stand as drafted (they were true when
+recorded) and are not rewritten:
+
+1. §3n's layer-5 note "native client is the next, separate openScale
+   milestone" and the §3m recommendation "native prerequisites in
+   parallel in openScale" assumed a **separate** native app absorbing
+   OkOkScale's acquisition. [ADR 0036](0036-session-authenticated-ingest-and-embedded-scale-acquisition.md)
+   (owner-directed, 2027-01-01) supersedes that plan: acquisition is
+   **embedded in the native Recuerdos iOS client** (ROADMAP Milestone 17)
+   and the OkOkScale app is **retired as a product** (its repository is
+   untouched and serves as read-only port source; revoking its device
+   binding, if ever created, is an owner runtime action in PWA Settings).
+2. §3n's approved pairing flow (session-authenticated single-use token →
+   device credential) remains valid and unchanged **as the legacy device
+   seam** for genuinely session-less acquisition. The first-party native
+   path no longer requires pairing: ADR 0036 §1 makes the session bearer
+   an accepted ingest credential on the frozen v1/v2 routes (header shape
+   selects the path; cookies never consulted), with idempotent
+   subject-binding provisioning on first session ingest.
+
+Implementation state at this addendum (M17 slices, all verified on the
+Linux xtool toolchain + Go toolchain): session ingest + provisioning
+(`973dbfe5`, 16 additive tests), session-first client upload
+(`e55081a6`), OkOkScale core port (`2593514d`, 144 ported tests),
+Apple Health write mapping (`34e05e1e`), embedded scale UX + wiring
+(`8ae38f24`; principal-scoped stores, broadcast-only BLE, session
+rotation capture). Frozen v1/v2 health contracts, server authority and
+privacy invariants are unchanged by the embedded path. Evidence
+boundary: signed builds and physical-device runs (BLE against a real
+scale, HealthKit write-back, Keychain) remain NOT RUN — see the iOS
+README and OFFLINE_AND_SYNC §14.
+
 ## 4. Recommended next milestone
 
 **Milestone 3 — iOS OPFS/PWA validation on a real device**, after closing

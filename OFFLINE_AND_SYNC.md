@@ -475,6 +475,22 @@ design/architecture documentation matching ADRs 0033/0034 as amended by
   store before using it), with the device-pairing seam retained only as
   a legacy path for session-less acquisition; local capture is never
   blocked by upload and never requires pairing.
+- **Embedded scale acquisition is local-first too (ADR 0036 §3).** The
+  ported OkOkScale core finalizes weigh-ins on-device (exactly-once
+  stable-reading latch, frozen client-side composition math) into a
+  hardened per-principal history and a durable scale outbox before any
+  network attempt; delivery is the frozen v1 measurement-events route
+  under the session bearer with the same queue-before-send, retry/backoff,
+  park and `401` auth-pause rules as the finance/health outboxes. Queue
+  entries carry a principal-derived owner scope the sender must match per
+  delivery attempt, and the scale stores are bound to the signed-in
+  principal — an account switch unbinds them, so queued weigh-ins are
+  never replayed under another principal. Captures taken while signed out
+  stay local-only and are never adopted by a later sign-in. Scanning is
+  broadcast-only (BLE advertisements; the scale is never connected), so
+  acquisition works with no account, no pairing and no server until
+  upload time. Apple Health write-back is ledger-gated and never blocks
+  or corrupts the server queue path.
 - **Background sync is best-effort.** `BGTaskScheduler`/background app
   refresh and HealthKit background delivery (`HKObserverQuery` +
   `enableBackgroundDelivery`, where the OS grants them) schedule the same
@@ -486,23 +502,30 @@ design/architecture documentation matching ADRs 0033/0034 as amended by
   Activities, local notifications and App Intents/Shortcuts read the same
   local stores and call the same sync coordinator; they are designed for
   here, not scaffolded or implemented prematurely.
-- **Verification limits (2027-01-01, ADR 0036 Phases 1–2).** The
+- **Verification limits (2027-01-01, ADR 0036 Phases 1–3).** The
   pure-Swift core (`RecuerdosCore`) is tested on Linux under the
-  xtool/SwiftPM toolchain (`swift test`: **109 tests** — session/bearer
+  xtool/SwiftPM toolchain (`swift test`: **265 tests, 0 failures**, 1
+  env-gated real-server E2E skipped by design — session/bearer
   transport, finance sync coordinators, durable outbox
   replay/conflict/response-loss, hardened stores incl. corruption/
   quarantine, health outbox owner-scope binding, the session-authenticated
   upload paths (session ingest without pairing, foreign/expired session
   fail-closed, paused-session resume, mixed session+device queues,
-  rotation capture) and the health-events v2 contract
-  builders/validator). `xtool dev build --ipa` produces an unsigned
-  device IPA (exit 0). The server-side counterpart (session ingest +
-  binding provisioning) is green under `go test ./...` with amd64/arm64
-  cross-builds. **Signed builds are blocked** on Apple Developer API
-  authentication (Personal Team signing identity / Apple auth not available
-  to the toolchain — `DeveloperAPIXcodeAuthMiddleware` fails with missing
-  `X-Apple-I-MD-M`). Physical-device evidence for Keychain
-  (`AfterFirstUnlockThisDeviceOnly`), HealthKit authorization/delivery and
-  background refresh is **pending — NOT RUN**; no native iOS offline claim
-  exceeds the evidence boundary established for the PWA (§2, §10 — the
-  iPhone finance runbook is NOT RUN either).
+  rotation capture), the health-events v2 contract builders/validator,
+  the Apple Health scale write mapping, and the 144 ported
+  scale-acquisition tests — parser/frozen composition/finalization/
+  frozen v1 payload/hardened history/scale outbox/session-auth sync
+  orchestration). `xtool dev build --ipa` produces an unsigned
+  device IPA (exit 0; type-checks the SwiftUI/CoreBluetooth/HealthKit
+  app target incl. the scale wiring). The server-side counterpart
+  (session ingest + binding provisioning) is green under `go test ./...`
+  with amd64/arm64 cross-builds. **Signed builds are blocked** on Apple
+  Developer API authentication (Personal Team signing identity / Apple
+  auth not available to the toolchain — `DeveloperAPIXcodeAuthMiddleware`
+  fails with missing `X-Apple-I-MD-M`). Physical-device evidence for
+  Keychain (`AfterFirstUnlockThisDeviceOnly`), HealthKit
+  authorization/read/write-back, BLE scanning against a real OKOK scale
+  and background refresh is **pending — NOT RUN**; the ported real-server
+  scale E2E test has not been run against a live deployment; no native
+  iOS offline claim exceeds the evidence boundary established for the PWA
+  (§2, §10 — the iPhone finance runbook is NOT RUN either).
