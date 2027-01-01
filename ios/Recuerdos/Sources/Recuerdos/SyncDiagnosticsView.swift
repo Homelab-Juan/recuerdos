@@ -1,14 +1,19 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import RecuerdosCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Read-only diagnostics panel for device support sessions.
 ///
 /// The user cannot easily pull logs off their iPhone, so this panel is the
 /// primary instrument: they read the on-screen state aloud. Every row is
 /// derived live from existing `AppModel` published state — there are no
-/// buttons that mutate state and no retry/discard actions here (those live
-/// in Health, Scale and Settings; do not duplicate them).
+/// retry/discard actions here (those live in Health, Scale and Settings; do
+/// not duplicate them). The only action is the sanitized diagnostics-journal
+/// export ("Copy diagnostics"): counts/statuses/durations only, copied to the
+/// pasteboard for pasting into a support conversation.
 ///
 /// Companion instrument: the app logs count/status-only events under the
 /// unified-logging subsystem `party.juancasa.recuerdos` (categories
@@ -16,6 +21,13 @@ import RecuerdosCore
 /// capture — see the footer section.
 struct SyncDiagnosticsView: View {
     @EnvironmentObject private var model: AppModel
+
+    /// Snapshot of the diagnostics journal taken on appear / after copy
+    /// (the journal is a plain singleton, not an observable — the panel
+    /// reads it when it opens and refreshes the snapshot after exporting).
+    @State private var journalEventCount = 0
+    @State private var journalLastEvent: String?
+    @State private var copyMessage: String?
 
     var body: some View {
         List {
@@ -122,6 +134,24 @@ struct SyncDiagnosticsView: View {
                 }
             }
 
+            Section("Diagnostics journal") {
+                LabeledContent("Events recorded", value: "\(journalEventCount)")
+                LabeledContent("Last event", value: journalLastEvent ?? "—")
+                #if canImport(UIKit)
+                Button("Copy diagnostics") {
+                    copyDiagnostics()
+                }
+                if let copyMessage {
+                    Text(copyMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                #endif
+                Text("Sanitized event journal: timestamps, fixed event names, counts, durations and statuses only — never record contents, credentials, amounts or health values. Copy it and paste it into your support conversation.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("How to capture logs") {
                 Text("1. Connect the iPhone to a Mac, then open Xcode → Window → Devices and Simulators → select the device → View Device Logs.")
                     .font(.caption)
@@ -133,7 +163,31 @@ struct SyncDiagnosticsView: View {
             }
         }
         .navigationTitle("Sync diagnostics")
+        .onAppear {
+            refreshJournalSnapshot()
+        }
     }
+
+    private func refreshJournalSnapshot() {
+        journalEventCount = DiagnosticsJournal.shared.eventCount
+        journalLastEvent = DiagnosticsJournal.shared.lastEventAt
+    }
+
+    #if canImport(UIKit)
+    /// Exports the sanitized journal to the pasteboard. The export text is
+    /// built by `DiagnosticsJournal.exportText()` from the same
+    /// count/duration/status-only event vocabulary as the on-device logs —
+    /// nothing else can be represented (AGENTS.md §6).
+    private func copyDiagnostics() {
+        UIPasteboard.general.string = DiagnosticsJournal.shared.exportText()
+        refreshJournalSnapshot()
+        copyMessage = "Copied to clipboard — paste it into your support conversation."
+        Task {
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            copyMessage = nil
+        }
+    }
+    #endif
 
     /// Short HealthKit authorization state for the panel (the full
     /// instructional text lives in `model.healthAuthorizationText` and the

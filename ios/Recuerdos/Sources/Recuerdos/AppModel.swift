@@ -523,18 +523,25 @@ final class AppModel: ObservableObject {
         guard !didBootstrap else { return }
         didBootstrap = true
         storageLog.info("bootstrap: start")
+        DiagnosticsJournal.shared.record("bootstrap.start")
+        #if canImport(MetricKit) && os(iOS)
+        await DiagnosticsMetricKitSubscriber.shared.start()
+        #endif
         guard let url = RecuerdosServerURL.validatedBaseURL(from: serverURLText) else {
             storageLog.error("bootstrap: no valid server URL configured")
+            DiagnosticsJournal.shared.record("bootstrap.failed", status: "invalidServerURL")
             return
         }
         serverURLText = url.absoluteString
         guard configure(baseURL: url) else {
             storageLog.error("bootstrap: client configuration failed")
+            DiagnosticsJournal.shared.record("bootstrap.failed", status: "clientConfiguration")
             return
         }
         do {
             guard let session = try await apiClient?.restoreSession() else {
                 storageLog.info("bootstrap: no stored session; waiting for sign-in")
+                DiagnosticsJournal.shared.record("bootstrap.noSession")
                 return
             }
             activeSession = session
@@ -542,9 +549,11 @@ final class AppModel: ObservableObject {
             sessionExpiresAt = session.expiresAt
             isAuthenticated = true
             storageLog.info("bootstrap: session restored")
+            DiagnosticsJournal.shared.record("bootstrap.sessionRestored")
             await loadLocalState()
         } catch {
             storageLog.error("bootstrap: session restore failed")
+            DiagnosticsJournal.shared.record("bootstrap.failed", status: "sessionRestore")
             authError = userMessage(for: error)
         }
     }
@@ -664,6 +673,7 @@ final class AppModel: ObservableObject {
         // and manual Import always runs.
         if recentSuccessfulHealthCollection() {
             healthSyncLog.debug("foreground collect: skipped (collection ran recently)")
+            DiagnosticsJournal.shared.record("foreground.collectSkipped")
         } else {
             await collectHealthInternal(manageBusy: true)
         }
@@ -691,6 +701,9 @@ final class AppModel: ObservableObject {
     func persistState() {
         // Local stores persist each mutation atomically; UserDefaults holds
         // only the non-secret server URL. Nothing else is buffered here.
+        // The diagnostics journal flushes its batched lines here (the only
+        // reliable background-transition hook).
+        DiagnosticsJournal.shared.flushNow()
     }
 
     private func startBackgroundObserversIfNeeded() {
@@ -765,6 +778,11 @@ final class AppModel: ObservableObject {
         // Counts only — never record contents (AGENTS.md §6).
         storageLog.info(
             "loadLocalState: done healthRecords=\(self.healthRecords.count) healthQueued=\(self.healthPending.totalActive) financeActive=\(self.financePending.activeCount) scaleHistory=\(self.scaleMeasurements.count)"
+        )
+        DiagnosticsJournal.shared.record(
+            "loadLocalState.done",
+            count: self.healthPending.totalActive,
+            status: "healthRecords=\(self.healthRecords.count) financeActive=\(self.financePending.activeCount)"
         )
     }
 
@@ -870,9 +888,12 @@ final class AppModel: ObservableObject {
         financePhase = .syncing
         defer { isLoadingFinance = false }
         financeSyncLog.info("finance sync: start activePending=\(self.financePending.activeCount)")
+        let financeStarted = Date()
+        DiagnosticsJournal.shared.record("finance.sync.start", count: self.financePending.activeCount)
 
         guard let session = (try? await apiClient?.restoreSession()) ?? activeSession else {
             financeSyncLog.error("finance sync: no session available")
+            DiagnosticsJournal.shared.record("finance.sync.failed", status: "noSession")
             return
         }
         activeSession = session
@@ -881,6 +902,12 @@ final class AppModel: ObservableObject {
         financePending = result.pending
         financeSyncLog.info(
             "finance sync: done phase=\(self.diagnosticsFinancePhaseText, privacy: .public) attempted=\(result.drain.attemptedCount) delivered=\(result.drain.deliveredIds.count) parked=\(result.drain.parkedIds.count) reason=\(result.drain.stoppedReason ?? "none", privacy: .public)"
+        )
+        DiagnosticsJournal.shared.record(
+            "finance.sync.done",
+            count: result.drain.deliveredIds.count,
+            durationMs: Int(Date().timeIntervalSince(financeStarted) * 1000),
+            status: "phase=\(self.diagnosticsFinancePhaseText) attempted=\(result.drain.attemptedCount) parked=\(result.drain.parkedIds.count) reason=\(result.drain.stoppedReason ?? "none")"
         )
         if result.phase == .synchronized || result.phase == .offlineStale {
             if let cached = try? await coordinator.cachedWorkingSet(principal: principal) {
@@ -1019,6 +1046,8 @@ final class AppModel: ObservableObject {
         healthSyncLog.info(
             "health collect: start existing=\(existingIds.count) anchors=\(self.healthArchiveAnchors.count)"
         )
+        let started = Date()
+        DiagnosticsJournal.shared.record("health.collect.start", count: existingIds.count)
         let result = await healthService.collect(
             anchors: healthArchiveAnchors,
             existingEventIds: existingIds
@@ -1035,6 +1064,12 @@ final class AppModel: ObservableObject {
             healthSyncLog.info(
                 "health collect: done added=\(report.addedRecords) skipped=\(report.skippedExisting) anchors=\(result.anchors.count) queuedEvents=\(report.queuedEvents)"
             )
+            DiagnosticsJournal.shared.record(
+                "health.collect.done",
+                count: report.addedRecords,
+                durationMs: Int(Date().timeIntervalSince(started) * 1000),
+                status: "skipped=\(report.skippedExisting) queued=\(report.queuedEvents) sourceErrors=\(result.errors.count)"
+            )
             if report.addedRecords > 0 || !result.anchors.isEmpty {
                 await loadLocalHealthState(updatePhase: false)
             }
@@ -1044,6 +1079,11 @@ final class AppModel: ObservableObject {
             }
         } catch {
             healthSyncLog.error("health collect: ingest failed")
+            DiagnosticsJournal.shared.record(
+                "health.collect.failed",
+                durationMs: Int(Date().timeIntervalSince(started) * 1000),
+                status: "ingest"
+            )
             healthError = userMessage(for: error)
         }
     }
@@ -1109,15 +1149,24 @@ final class AppModel: ObservableObject {
         guard let principal, let coordinator = healthCoordinator else { return }
         healthPhase = .syncing
         healthSyncLog.info("health upload: start activePending=\(self.healthPending.totalActive)")
+        DiagnosticsJournal.shared.record("health.upload.start", count: self.healthPending.totalActive)
+        let started = Date()
         let report = await coordinator.uploadPending(principal: principal)
         if report.stoppedReason == "already_running" {
             healthSyncLog.info("health upload: stop reason=already_running")
+            DiagnosticsJournal.shared.record("health.upload.stop", status: "already_running")
             await loadLocalHealthState(updatePhase: true)
             return
         }
         let stopReason = report.stoppedReason ?? "none"
         healthSyncLog.info(
             "health upload: stop attempted=\(report.attemptedCount) delivered=\(report.deliveredIds.count) retried=\(report.retriedIds.count) parked=\(report.parkedIds.count) reason=\(stopReason, privacy: .public)"
+        )
+        DiagnosticsJournal.shared.record(
+            "health.upload.stop",
+            count: report.deliveredIds.count,
+            durationMs: Int(Date().timeIntervalSince(started) * 1000),
+            status: "attempted=\(report.attemptedCount) retried=\(report.retriedIds.count) parked=\(report.parkedIds.count) reason=\(stopReason)"
         )
         await loadLocalHealthState(updatePhase: false)
         if report.pausedAuthEventId != nil {
@@ -1183,9 +1232,15 @@ final class AppModel: ObservableObject {
             healthSyncLog.info(
                 "health reset: removed records=\(report.recordsRemoved) queueEntries=\(report.queueEntriesRemoved)"
             )
+            DiagnosticsJournal.shared.record(
+                "health.reset.done",
+                count: report.recordsRemoved,
+                status: "queueEntries=\(report.queueEntriesRemoved)"
+            )
         } catch {
             healthError = userMessage(for: error)
             healthSyncLog.error("health reset: failed")
+            DiagnosticsJournal.shared.record("health.reset.failed")
         }
     }
 
@@ -1778,6 +1833,8 @@ final class AppModel: ObservableObject {
         scaleSyncLog.info(
             "scale sync: start historyCount=\(self.scaleMeasurements.count) queued=\(self.diagnosticsScaleQueuedCount)"
         )
+        let scaleStarted = Date()
+        DiagnosticsJournal.shared.record("scale.sync.start", count: self.diagnosticsScaleQueuedCount)
         defer {
             isScaleSyncRunning = false
             scaleSyncingEventId = nil
@@ -1793,6 +1850,7 @@ final class AppModel: ObservableObject {
                 scaleSyncLog.error("scale sync: reconcile failed")
                 scaleSyncMessage = Self.genericScaleOutboxErrorMessage
                 refreshScaleSyncState()
+                DiagnosticsJournal.shared.record("scale.sync.failed", status: "reconcile")
                 return
             }
             refreshScaleSyncState()
@@ -1807,6 +1865,11 @@ final class AppModel: ObservableObject {
             if !scaleSynchronizeAgainRequested { break }
         }
         scaleSyncLog.info("scale sync: done queued=\(self.diagnosticsScaleQueuedCount)")
+        DiagnosticsJournal.shared.record(
+            "scale.sync.done",
+            count: self.diagnosticsScaleQueuedCount,
+            durationMs: Int(Date().timeIntervalSince(scaleStarted) * 1000)
+        )
     }
 
     /// Count/status-only log of one delivery pass. Event ids stay inside
@@ -1852,6 +1915,9 @@ final class AppModel: ObservableObject {
         refreshScaleAppleHealthStatus()
         await scaleRetryPendingAppleHealthExports()
         await scaleSynchronize()
+        // Tail marker: the foreground scale chain finished (correlates
+        // with the scale.sync.start/done records above).
+        DiagnosticsJournal.shared.record("scale.foreground.done")
     }
 
     // MARK: Scale Apple Health export (HealthKit writes, opt-in)
@@ -2097,6 +2163,7 @@ final class AppModel: ObservableObject {
 
     func confirmLogout(strategy: LogoutStrategy) async {
         logoutPrompt = nil
+        DiagnosticsJournal.shared.record("logout.strategy", status: String(describing: strategy))
         switch strategy {
         case .syncThenLogout:
             await syncEverything()
