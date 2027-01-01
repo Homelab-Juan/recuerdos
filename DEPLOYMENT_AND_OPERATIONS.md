@@ -904,3 +904,61 @@ trusted proxy hops are not modelled (single-gateway deployment).
 
   **Rollback:** repin `sha-e894f21` + digest `cc0587d1…` (recorded
   above); no goose-down needed — this release adds no migrations.
+- **2027-01-01 nutrition ingest rollout** (source `573f8a70`; branch
+  `2.0`, three commits `41a0ea1b`→`573f8a70`; the server-side delta is
+  `41a0ea1b` — the other commits are iOS-client/docs only and do not
+  affect the server image). Image:
+  `ghcr.io/homelab-juan/recuerdos-web:sha-573f8a70@sha256:4d35dbc85c69d2acd5c4d32d789aad0da43a913c0db9cf8d1acc5896152009b2`
+  (built locally — CI builds only on push to `2.0` and the branch is
+  intentionally not pushed; GHCR auth via the owner's existing `gh`
+  OAuth token, `write:packages` scope), pinned by `argocd-apps-k8s`
+  commit `ea44f87` (`rolloutVersion: 17`). Ships the ADR 0035 addendum:
+  the health v2 contract admits kind `nutrition_daily_aggregate`
+  (per-completed-day sums of dietary energy in kcal and
+  carbohydrates/fat/protein in grams, scale 1000, `provider_aggregate`,
+  max 4 metrics/event, kind gating mirroring `activity_daily_aggregate`)
+  with ONE migration: `00034` additive CHECK extension over
+  `health_events` + `health_event_values` (12-step rebuilds, NO
+  TRANSACTION; Down restores the pre-addendum state). `web/` is
+  unchanged (same PWA bundle); the iOS client changes are source-only
+  here. Preflight (local, before rollout): `go test` all packages green
+  incl. the nutrition registry/gating/cardinality tests and
+  `TestV2NutritionAcceptPersistRoundTrip` (proves the 00034 DDL through
+  real migrations); iOS `swift test` 301 executed / 1 skipped / 0
+  failures; `xtool dev build --ipa` exit 0. Owner-authorized rollout
+  (2027-01-01).
+
+  **Migration safety (§3/§7):** pre-migration Litestream restore drill
+  green before the pin — the replica tree (20M, newest ltx through txid
+  `0000000000000468`) was copied out of the running pod's sidecar,
+  restored locally with the digest-pinned `litestream/litestream:0.5.20`
+  image, `PRAGMA integrity_check` ok, goose max applied version 33
+  (pre-addendum state), all 13 health tables present. Drill artifacts
+  (restored plaintext DBs) were destroyed immediately after verification.
+  The pre-rollout replica snapshot for rollback is txid
+  `0000000000000468`.
+
+  **Post-deploy verification:** ArgoCD picked up `ea44f87`;
+  `kubectl rollout status` succeeded; new pod
+  `recuerdos-5b88f88f47-n6t7q` 2/2 Ready, 0 restarts, container image
+  the exact recorded digest. Startup logged `sqlite store ready` →
+  `recuerdos listening` (`env:production`) with no errors — the
+  migration phase (incl. `00034`) completed before listen. `/readyz`
+  200 via the gateway. Unauthenticated `POST`/`GET
+  /api/v1/health/events` and `POST` with an invalid bearer all returned
+  the generic `401` (invariants preserved). **Post-deploy restore drill
+  green:** the replica restored through txid `0000000000000469` (the
+  migration write), `integrity_check` ok, goose max applied version
+  **34**, `health_events` CHECK admits `nutrition_daily_aggregate` and
+  `health_event_values` CHECK admits all four dietary metric ids.
+  Litestream compacted through txid `0000000000000469`. No authenticated
+  production login was performed (no credentials used); the positive
+  nutrition-ingest path is covered by the server tests and awaits the
+  owner's iOS app (first real writes).
+
+  **Rollback:** repin `sha-e893098` + digest `75800cb9…` (recorded
+  above). `00034` is an additive CHECK extension and no goose-down is
+  needed for the schema itself, but the old image treats
+  `nutrition_daily_aggregate` as an unknown kind on read — restore the
+  pre-rollout replica snapshot (txid `0000000000000468`) first if
+  nutrition events were written after the rollout.
