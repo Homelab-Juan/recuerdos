@@ -14,15 +14,17 @@ import (
 	"recuerdos/internal/identity"
 )
 
-// Handler serves the Health ingestion POST (device credential seam),
-// the pairing-token exchange (native app, no session), and — only
-// when Identity is wired — the session-authenticated pairing
+// Handler serves the Health ingestion POSTs (ADR 0036 §1: device-
+// credential seam plus first-party session-bearer auth on the same
+// routes), the pairing-token exchange (native app, no session), and —
+// only when Identity is wired — the session-authenticated pairing
 // management and owner-scoped read routes (M10.6).
 //
 // Mounting boundary: api.Server registers this handler only with the
 // production SQLite repository and the real DeviceService credential
 // resolver. Register fails closed (byte-identical generic 401) when
-// Authenticate is nil; session routes are not registered at all
+// Authenticate is nil; the ingest session path fails closed when
+// Identity is nil; session routes are not registered at all
 // without Identity, so no mock/test authenticator path exists in a
 // production-shaped server.
 type Handler struct {
@@ -41,13 +43,24 @@ type Handler struct {
 
 // Authenticator resolves the ingestion principal from the request.
 // Any error is reported as the byte-identical generic 401 — there is
-// no unknown-vs-revoked-vs-rotated oracle (GV-6j).
+// no unknown-vs-revoked-vs-rotated oracle (GV-6j). Since ADR 0036 §1
+// this is the DEVICE-credential half of the ingest auth seam; a
+// first-party session bearer is resolved by the identity service
+// instead (see resolveIngestPrincipal).
 type Authenticator func(r *http.Request) (Principal, error)
+
+// errIngestSessionUnresolved fails closed when the identity service
+// returned no principal for a session bearer (defensive: the identity
+// contract is to return ErrUnauthenticated on every session failure).
+// The ingest handlers render it as the byte-identical generic 401.
+var errIngestSessionUnresolved = errors.New("session principal unresolved")
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/health/measurement-events", http.HandlerFunc(h.create))
-	// ADR 0035 v2 ingest: same device-credential seam as the v1 route
-	// above; fails closed (generic 401) without resolver/service.
+	// ADR 0035 v2 ingest: same auth seam as the v1 route above —
+	// ADR 0036 §1 device-credential OR first-party session bearer,
+	// shape-selected; fails closed (generic 401) without
+	// resolver/service (and the session path without Identity).
 	mux.Handle("POST /api/v1/health/events", http.HandlerFunc(h.createEvent))
 	if h.Devices != nil {
 		mux.Handle("POST /api/v1/health/pairing-tokens/exchange", http.HandlerFunc(h.exchangePairing))
@@ -89,6 +102,85 @@ func sessionPrincipal(r *http.Request) (Principal, bool) {
 		return Principal{}, false
 	}
 	return Principal{UserID: p.UserID, HouseholdID: p.HouseholdID}, true
+}
+
+// resolveIngestPrincipal resolves the ingestion principal for the two
+// ingest routes (ADR 0036 §1). The Authorization header SHAPE selects
+// the path and there is no fall-through between modes:
+//
+//   - A well-formed `Bearer hdev_…` credential — and, unchanged, an
+//     absent or malformed header — goes to the existing device-
+//     credential resolver; every failure there is the byte-identical
+//     generic 401 the caller writes (GV-6j invariant).
+//   - Any other well-formed bearer token is a first-party session
+//     credential and is resolved by the identity service's own session
+//     seam — the same PrincipalFromRequest the RequirePrincipal
+//     middleware uses; no session logic is duplicated here. A session
+//     bearer is never retried on the device resolver and an hdev_
+//     credential is never retried on the session seam.
+//
+// An invalid session bearer fails closed with the identity service's
+// own semantics: unknown, revoked, expired and malformed sessions are
+// all ErrUnauthenticated, which RequirePrincipal renders as a generic
+// 401 whose body is byte-identical to the health generic 401 the
+// caller writes — no unknown-vs-revoked oracle is introduced. w is
+// threaded through because PrincipalFromRequest may emit the session
+// rotation header (X-Recuerdos-Session-Token), exactly as on every
+// other bearer-authenticated route.
+//
+// The session path exists only with the identity service wired: with
+// Identity nil it is unavailable and the request stays on the unchanged
+// device path, which fails closed on any non-hdev_ token with the same
+// byte-identical generic 401 (as today). Cookie sessions are never
+// consulted on ingest routes (ADR 0036 §1: native-client path only):
+// PrincipalFromRequest is reached solely when an Authorization bearer
+// header is present, so its cookie fallback is unreachable here.
+//
+// The bool reports which mode resolved the principal. Only the
+// session mode triggers binding provisioning (the callers'
+// provisionSessionBinding step); the device path never provisions —
+// the exchange already created the binding.
+func (h *Handler) resolveIngestPrincipal(w http.ResponseWriter, r *http.Request) (Principal, bool, error) {
+	if h.Identity != nil {
+		if token, ok := parseBearerHeader(r.Header.Get("Authorization")); ok &&
+			!strings.HasPrefix(token, DeviceCredentialPrefix) {
+			ip, err := h.Identity.PrincipalFromRequest(w, r)
+			if err != nil {
+				return Principal{}, false, err
+			}
+			if ip == nil {
+				return Principal{}, false, errIngestSessionUnresolved
+			}
+			return Principal{UserID: ip.UserID, HouseholdID: ip.HouseholdID}, true, nil
+		}
+	}
+	// Device-credential path (hdev_ bearer, absent header, malformed
+	// header — or any bearer while Identity is unwired): the unchanged
+	// resolver; every failure is the generic error the caller renders
+	// as the byte-identical 401.
+	p, err := h.Authenticate(r)
+	return p, false, err
+}
+
+// provisionSessionBinding prepares the session path for ingestion
+// (ADR 0036 §1): the server provisions the owner's active 'okok'
+// binding on their behalf, so a never-paired owner can log in and
+// ingest with no pairing ceremony. Devices unwired: the session path
+// fails closed with the same generic 401 seam (production always
+// wires Devices together with the resolver). A provisioning failure
+// fails closed through the standard error mapping — it never falls
+// through to the device resolver or to ingest. The device path never
+// calls this.
+func (h *Handler) provisionSessionBinding(w http.ResponseWriter, r *http.Request, p Principal) bool {
+	if h.Devices == nil {
+		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return false
+	}
+	if err := h.Devices.EnsureSessionBinding(r.Context(), p); err != nil {
+		h.mapErr(w, err)
+		return false
+	}
+	return true
 }
 
 func (h *Handler) clientIP(r *http.Request) string {
@@ -632,14 +724,24 @@ func (h *Handler) mapErr(w http.ResponseWriter, err error) {
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	// 1. Authentication (generic 401, byte-identical for every
-	// failure mode; fail closed with no resolver configured).
+	// failure mode; fail closed with no resolver configured). ADR
+	// 0036 §1: the Authorization header shape selects the path —
+	// hdev_ device credential (unchanged resolver) or first-party
+	// session bearer (identity seam) — with no fall-through.
 	if h.Authenticate == nil || h.Service == nil {
 		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
-	p, err := h.Authenticate(r)
+	p, sessionAuthed, err := h.resolveIngestPrincipal(w, r)
 	if err != nil || p.UserID == "" || p.HouseholdID == "" {
 		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	// ADR 0036 §1: the session path provisions the owner's active
+	// binding on their behalf (login-and-go — no pairing ceremony);
+	// a provisioning failure fails closed before any ingest. The
+	// device path never provisions.
+	if sessionAuthed && !h.provisionSessionBinding(w, r, p) {
 		return
 	}
 

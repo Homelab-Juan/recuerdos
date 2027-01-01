@@ -944,21 +944,32 @@ paths:
         '422': { $ref: '#/components/responses/Validation' }
   /api/v1/health/measurement-events:
     post:
-      summary: Ingest one weigh-in event (device credential only, write-only)
+      summary: Ingest one weigh-in event (device credential or session bearer, write-only)
       operationId: createHealthMeasurementEvent
       description: |
-        Bearer device credential on a separate seam from browser
-        sessions (session credentials here and device credentials on
-        session routes both get the byte-identical generic 401).
-        Frozen precedence: authenticate, strict decode/size,
-        fingerprint lookup, cross-principal conflict, contract gate,
-        attribution, tiered validation, atomic insert. Body is
-        authoritative for idempotency; a differing Idempotency-Key
-        header is 400. The native client (openScale iOS) uploads
-        from its durable outbox since M10.8, resending the exact
-        persisted body per event UUID so lost responses replay here
-        as exact 200 acknowledgements.
-      security: [{ deviceBearer: [] }]
+        Two authentication modes on the same route (ADR 0036 §1); the
+        Authorization header shape selects the path with no
+        fall-through: an `hdev_`-prefixed bearer is the unchanged
+        per-device credential, any other bearer is a first-party
+        session token resolved by the identity service's session seam
+        (owner/household server-derived exactly as for device
+        credentials; the body never carries them). Cookie sessions are
+        not accepted here (native-client path only). A first
+        session-authenticated ingest provisions the owner's active
+        binding server-side (ADR 0036 §1 login-and-go; NULL slot →
+        bound_profile_asserted attribution). Device credentials
+        remain a separate seam from browser sessions in the other
+        direction (session credentials on session routes get the
+        byte-identical generic 401). Frozen precedence: authenticate,
+        strict decode/size, fingerprint lookup, cross-principal
+        conflict, contract gate, attribution, tiered validation,
+        atomic insert. Body is authoritative for idempotency; a
+        differing Idempotency-Key header is 400. The native client
+        uploads from its durable outbox since M10.8 (embedded
+        acquisition since ADR 0036), resending the exact persisted body
+        per event UUID so lost responses replay here as exact 200
+        acknowledgements.
+      security: [{ deviceBearer: [] }, { AuthorizationBearer: [] }]
       requestBody:
         required: true
         content:
@@ -1004,20 +1015,26 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/health/events:
     post:
-      summary: Ingest one HealthKit v2 event (device credential only, write-only)
+      summary: Ingest one HealthKit v2 event (device credential or session bearer, write-only)
       operationId: createHealthEventV2
       description: |
         ADR 0035 additive contract (`contractVersion` exactly `"2.0"`):
         HealthKit activity samples, daily aggregates, sleep sessions,
-        workouts and body mass. Same per-device write-only credential
-        seam as measurement-events; the resolved owner/household are
-        server-side. Strict JSON decode (unknown fields reject; decimal
-        values are JSON strings, never floats); `eventId` is a canonical
-        lowercase UUID. The fingerprint excludes `clientCreatedAt`. A
-        replay of the same `eventId` + same fingerprint is `200`; a
-        different fingerprint for the same `eventId` is
-        `409 idempotency_key_reuse`. Accepted rows are immutable.
-      security: [{ deviceBearer: [] }]
+        workouts and body mass. Same auth seam as measurement-events
+        (ADR 0036 §1): an `hdev_`-prefixed bearer is the per-device
+        credential, any other bearer is a first-party session token
+        resolved by the identity service's session seam — shape-
+        selected, no fall-through; cookie sessions are not accepted
+        here. The resolved owner/household are server-side. A first
+        session-authenticated ingest provisions the owner's active
+        binding server-side (ADR 0036 §1 login-and-go). Strict JSON
+        decode (unknown fields reject; decimal values are JSON strings,
+        never floats); `eventId` is a canonical lowercase UUID. The
+        fingerprint excludes `clientCreatedAt`. A replay of the same
+        `eventId` + same fingerprint is `200`; a different fingerprint
+        for the same `eventId` is `409 idempotency_key_reuse`. Accepted
+        rows are immutable.
+      security: [{ deviceBearer: [] }, { AuthorizationBearer: [] }]
       requestBody:
         required: true
         content:
@@ -2426,9 +2443,14 @@ components:
       scheme: bearer
       description: |
         Per-device installation credential (`hdev_` prefix, scope:
-        the single Health ingestion POST only, write-only). Digest-
-        only at rest; separate seam from browser sessions in both
-        directions; rotation/revocation has no grace period.
+        the Health ingestion POSTs only, write-only). Digest-only at
+        rest; rotation/revocation has no grace period. ADR 0036 §1:
+        the two ingestion POSTs also accept a first-party session
+        bearer on the same Authorization header — the `hdev_` prefix
+        selects this scheme, any other bearer selects the session
+        seam, with no fall-through between modes. Device credentials
+        gain nothing on session routes (byte-identical generic 401
+        there, as before).
     AuthorizationBearer:
       type: http
       scheme: bearer
@@ -2445,9 +2467,13 @@ components:
         header (cookie responses keep `Set-Cookie`); clients must
         persist any replacement from every response and tolerate losing
         a concurrent rotation race (the old token stays valid through
-        the 2-minute grace window). Distinct from `deviceBearer`:
-        session bearer tokens gain nothing on device-credential routes
-        and vice versa.
+        the 2-minute grace window). Distinct from `deviceBearer`
+        except on the two Health ingestion POSTs, which accept both
+        classes on the same header (ADR 0036 §1): the `hdev_` prefix
+        selects the device resolver, any other bearer the session
+        seam, with no fall-through; session bearers gain nothing on
+        the device-credential routes (pairing management, device
+        status/revoke).
   parameters:
     CsrfToken:
       name: X-CSRF-Token

@@ -18,7 +18,8 @@ import (
 )
 
 // EventsService serves the v2 health-events contract (ADR 0035):
-// device-credential ingestion on POST /api/v1/health/events and
+// ingestion on POST /api/v1/health/events (ADR 0036 §1: device
+// credential or first-party session bearer, shape-selected) and
 // owner-scoped session reads.
 type EventsService struct {
 	Store *EventsStore

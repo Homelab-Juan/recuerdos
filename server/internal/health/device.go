@@ -97,9 +97,15 @@ func validSecretFormat(s, prefix string) bool {
 	return base64.RawURLEncoding.EncodeToString(b) == payload
 }
 
-// parseBearerCredential strictly parses `Authorization: Bearer hdev_…`:
-// case-insensitive scheme, exactly one space, canonical token format.
-func parseBearerCredential(header string) (string, bool) {
+// parseBearerHeader strictly parses `Authorization: Bearer <token>` —
+// case-insensitive scheme, single space delimiter, non-empty token
+// without whitespace — WITHOUT the device-credential format check: it
+// returns the bearer token of any credential class. ADR 0036 §1 uses it
+// to select the ingest auth path by header shape: an hdev_-prefixed
+// token belongs to the device resolver; any other bearer token belongs
+// to the session seam. parseBearerCredential builds on it, so the two
+// parsers cannot drift apart.
+func parseBearerHeader(header string) (string, bool) {
 	i := strings.IndexByte(header, ' ')
 	if i <= 0 {
 		return "", false
@@ -109,6 +115,16 @@ func parseBearerCredential(header string) (string, bool) {
 	}
 	token := header[i+1:]
 	if token == "" || strings.ContainsAny(token, " \t") {
+		return "", false
+	}
+	return token, true
+}
+
+// parseBearerCredential strictly parses `Authorization: Bearer hdev_…`:
+// case-insensitive scheme, exactly one space, canonical token format.
+func parseBearerCredential(header string) (string, bool) {
+	token, ok := parseBearerHeader(header)
+	if !ok {
 		return "", false
 	}
 	if !validSecretFormat(token, DeviceCredentialPrefix) {
@@ -488,6 +504,63 @@ func ensureOwnerScope(ctx context.Context, tx *sql.Tx, householdID, ownerID, now
 		return "", errors.New("health owner scope corrupted")
 	}
 	return scope, nil
+}
+
+// EnsureSessionBinding provisions the owner's active 'okok' binding
+// on behalf of a session-authenticated ingest (ADR 0036 §1: a valid
+// server-side session IS the subject confirmation the pairing flow
+// used, one step earlier — first-party clients log in and ingest with
+// no pairing ceremony). The net effect on attribution is exactly the
+// pairing flow's: one active binding row — but WITHOUT a device slot,
+// so session-path events attribute by bound-profile assertion
+// (attribution_status 'bound_profile_asserted', the accepted T-21
+// residual path), and a presented deviceSlot against a NULL-slot
+// binding still fails attribution closed.
+//
+// Idempotent: an existing active binding (device pairing or an
+// earlier session ingest) is never clobbered — the partial unique
+// index ux_health_bindings_active_owner allows only one active
+// binding per owner+origin anyway. The INSERT conflict-ignores the
+// concurrent-provision race on that index and the stored row is
+// re-read to confirm; still absent, the error is returned (the
+// handler fails the request closed).
+func (s *DeviceService) EnsureSessionBinding(ctx context.Context, p Principal) error {
+	if p.UserID == "" || p.HouseholdID == "" {
+		return validationf("resolved principal required")
+	}
+	// Existing active binding: idempotent no-op.
+	var existing string
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT id FROM health_bindings
+		WHERE household_id = ? AND owner_user_id = ? AND origin_system = 'okok' AND state = 'active'`,
+		p.HouseholdID, p.UserID).Scan(&existing)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, errNoRows) {
+		return err
+	}
+	// First session ingest for this owner: provision the binding the
+	// pairing flow would have created, minus the device slot.
+	nowStr := fmtTime(s.now())
+	if _, err := s.DB.ExecContext(ctx, `
+		INSERT INTO health_bindings (id, household_id, owner_user_id, origin_system,
+			slot_digest, state, created_at, updated_at)
+		VALUES (?, ?, ?, 'okok', NULL, 'active', ?, ?)
+		ON CONFLICT DO NOTHING`,
+		newUUIDv4(), p.HouseholdID, p.UserID, nowStr, nowStr); err != nil {
+		return err
+	}
+	// Re-read to confirm: a concurrent first provision may have won
+	// the race the conflict-ignored INSERT converged on.
+	err = s.DB.QueryRowContext(ctx, `
+		SELECT id FROM health_bindings
+		WHERE household_id = ? AND owner_user_id = ? AND origin_system = 'okok' AND state = 'active'`,
+		p.HouseholdID, p.UserID).Scan(&existing)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 // Status reports the owner's own pairing state (no digests or refs).

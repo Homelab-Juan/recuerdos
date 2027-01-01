@@ -66,6 +66,19 @@ forward.
   by a valid server-side session (the same confirmation the pairing flow
   used, one step earlier); the pairing-token bridge remains available for
   genuinely session-less devices and is unchanged.
+- Subject-binding provisioning: because the session *is* the subject
+  confirmation, the session path idempotently provisions the owner's
+  active `okok` health binding on first ingest (no device slot). This
+  keeps attribution's existing invariant — every event attributes to an
+  active owner binding — with no migration and no new tables. Session-
+  provisioned events carry `attribution_status = bound_profile_asserted`
+  (the accepted T-21 residual for slot-less ingestion); a presented
+  `deviceSlot` against a slot-less binding still fails attribution
+  closed. An existing binding (device pairing or an earlier session
+  ingest) is never clobbered; the device-credential path never
+  provisions. A session-authenticated owner can still pair a device
+  afterwards (the pairing flow replaces the provisioned binding in one
+  transaction, as it replaces any other).
 
 ### 2. No installation cap on the session path (multi-device)
 

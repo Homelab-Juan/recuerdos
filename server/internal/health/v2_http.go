@@ -1,10 +1,12 @@
 package health
 
-// ADR 0035 v2 HTTP surface: the device-credential ingestion POST (same
-// authentication seam as v1: h.Authenticate, fail closed 401) and the
-// owner-scoped session reads. Error responses reuse the frozen v1
-// mapping shape {code,message} via writeErr/mapErr/mapSessionErr — no
-// new error vocabulary, no payload values, no cross-principal data.
+// ADR 0035 v2 HTTP surface: the v2 ingestion POST (same authentication
+// seam as v1, amended by ADR 0036 §1: h.Authenticate device credential
+// OR first-party session bearer via the identity service, shape-
+// selected, fail closed 401) and the owner-scoped session reads. Error
+// responses reuse the frozen v1 mapping shape {code,message} via
+// writeErr/mapErr/mapSessionErr — no new error vocabulary, no payload
+// values, no cross-principal data.
 
 import (
 	"io"
@@ -17,7 +19,10 @@ import (
 // createEvent handles POST /api/v1/health/events (contractVersion
 // "2.0" only). The authentication seam is byte-identical to the v1
 // ingest: any resolution failure is the generic 401; a missing
-// resolver or service fails closed the same way.
+// resolver or service fails closed the same way. ADR 0036 §1: a
+// first-party session bearer is resolved by the identity service's
+// session seam (resolveIngestPrincipal), shape-selected against the
+// hdev_ device credential with no fall-through.
 func (h *Handler) createEvent(w http.ResponseWriter, r *http.Request) {
 	// 1. Authentication (generic 401, byte-identical for every failure
 	// mode; fail closed with no resolver/service configured).
@@ -25,9 +30,16 @@ func (h *Handler) createEvent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
 		return
 	}
-	p, err := h.Authenticate(r)
+	p, sessionAuthed, err := h.resolveIngestPrincipal(w, r)
 	if err != nil || p.UserID == "" || p.HouseholdID == "" {
 		writeErr(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+		return
+	}
+	// ADR 0036 §1: the session path provisions the owner's active
+	// binding on their behalf (login-and-go — no pairing ceremony);
+	// a provisioning failure fails closed before any ingest. The
+	// device path never provisions.
+	if sessionAuthed && !h.provisionSessionBinding(w, r, p) {
 		return
 	}
 
