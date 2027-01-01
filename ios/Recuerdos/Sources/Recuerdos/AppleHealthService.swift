@@ -22,12 +22,17 @@ enum AppleHealthServiceError: Error {
 import HealthKit
 
 /// HealthKit adapter (ADR 0034 D6, ADR 0035 §5): read-only collection of
-/// activity/sleep/workout/body-mass samples, plus the embedded scale's
-/// Apple Health writes (ADR 0036 §3 — bodyMass, bodyFatPercentage,
-/// leanBodyMass from finalized `OkOkMeasurement`s). Anchors are persisted
-/// with the local health archive so incremental anchored queries resume
-/// across launches; daily aggregates are deterministic UUIDv5 events and
-/// skip already-captured ids.
+/// sleep/workout/body-mass samples plus daily activity totals, and the
+/// embedded scale's Apple Health writes (ADR 0036 §3 — bodyMass,
+/// bodyFatPercentage, leanBodyMass from finalized `OkOkMeasurement`s).
+/// Owner capture policy (2027-01-01): steps, active energy and distance
+/// are captured ONLY as completed-day daily totals (`activity_daily_aggregate`:
+/// one total per metric per completed local day; the current local day is
+/// excluded because its total is still growing), never per-sample. Body
+/// mass, sleep sessions and workouts keep their sample/session capture.
+/// Anchors are persisted with the local health archive so incremental
+/// anchored queries resume across launches; daily aggregates are
+/// deterministic UUIDv5 events and skip already-captured ids.
 final class AppleHealthService: @unchecked Sendable {
     static var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -245,87 +250,43 @@ final class AppleHealthService: @unchecked Sendable {
             }
         }
 
-        // 1. Anchored quantity samples (steps, active energy, distance, body mass).
-        let quantitySpecs: [(
-            identifier: HKQuantityTypeIdentifier,
-            metricId: String,
-            unit: HKUnit,
-            kind: String,
-            label: String,
-            format: (Double) -> String
-        )] = [
-            (
-                .stepCount, "steps", HKUnit.count(),
-                "activity_sample", "Steps",
-                { String(Int64(max(0, $0.rounded()))) }
-            ),
-            (
-                .activeEnergyBurned, "active_energy", HKUnit.kilocalorie(),
-                "activity_sample", "Active energy",
-                { Self.decimal($0) }
-            ),
-            (
-                .distanceWalkingRunning, "distance", HKUnit.meterUnit(with: .kilo),
-                "activity_sample", "Walking distance",
-                { Self.decimal($0) }
-            ),
-            (
-                .distanceCycling, "distance", HKUnit.meterUnit(with: .kilo),
-                "activity_sample", "Cycling distance",
-                { Self.decimal($0) }
-            ),
-            (
-                .bodyMass, "weight", HKUnit.gramUnit(with: .kilo),
-                "body_mass_observation", "Body mass",
-                { Self.decimal($0) }
-            ),
-        ]
-
-        for spec in quantitySpecs {
-            guard let quantityType = HKQuantityType.quantityType(forIdentifier: spec.identifier) else { continue }
-            let anchorKey = spec.identifier.rawValue
+        // 1. Anchored body-mass samples. Owner capture policy
+        // (2027-01-01): steps/active energy/distance are no longer
+        // captured per-sample — they are captured exclusively as
+        // completed-day daily totals in section 4 — so the anchored
+        // quantity path keeps only body mass, a point observation
+        // whose total never grows. Its anchor key is unchanged; any
+        // anchors left under the retired activity keys in the
+        // persisted store are inert and never read again.
+        if let bodyMassType = HKQuantityType.quantityType(forIdentifier: .bodyMass) {
+            let anchorKey = HKQuantityTypeIdentifier.bodyMass.rawValue
             let storedAnchor = anchors[anchorKey].flatMap(Self.decodeAnchor)
             let predicate: NSPredicate? = storedAnchor == nil
                 ? HKQuery.predicateForSamples(withStart: windowStart, end: windowEnd, options: .strictStartDate)
                 : nil
             do {
-                let page = try await anchoredQuery(type: quantityType, anchor: storedAnchor, predicate: predicate)
+                let page = try await anchoredQuery(type: bodyMassType, anchor: storedAnchor, predicate: predicate)
                 for case let sample as HKQuantitySample in page.samples {
-                    let raw = sample.quantity.doubleValue(for: spec.unit)
+                    let raw = sample.quantity.doubleValue(for: HKUnit.gramUnit(with: .kilo))
                     guard raw.isFinite, raw >= 0 else { continue }
-                    let value = spec.format(raw)
+                    let value = Self.decimal(raw)
                     let eventId = Self.eventId(for: sample.uuid)
-                    let request: HealthEventRequest
-                    if spec.kind == "body_mass_observation" {
-                        request = try HealthEventBuilder.bodyMass(
-                            weightKg: value,
-                            measuredAt: sample.startDate,
-                            timeZone: timeZone,
-                            eventId: eventId,
-                            sourceBundleId: sample.sourceRevision.source.bundleIdentifier,
-                            deviceName: sample.device?.name,
-                            clientCreatedAt: now
-                        )
-                    } else {
-                        request = try HealthEventBuilder.activitySample(
-                            metricId: spec.metricId,
-                            value: value,
-                            start: sample.startDate,
-                            end: sample.endDate,
-                            timeZone: timeZone,
-                            eventId: eventId,
-                            sourceBundleId: sample.sourceRevision.source.bundleIdentifier,
-                            deviceName: sample.device?.name,
-                            clientCreatedAt: now
-                        )
-                    }
-                    add(request, label: spec.label)
+                    let request = try HealthEventBuilder.bodyMass(
+                        weightKg: value,
+                        measuredAt: sample.startDate,
+                        timeZone: timeZone,
+                        eventId: eventId,
+                        sourceBundleId: sample.sourceRevision.source.bundleIdentifier,
+                        deviceName: sample.device?.name,
+                        clientCreatedAt: now
+                    )
+                    add(request, label: "Body mass")
                 }
                 if let newAnchor = page.anchor, let data = Self.encodeAnchor(newAnchor) {
                     result.anchors[anchorKey] = data
                 }
             } catch {
-                result.errors.append("\(spec.label): \(error.localizedDescription)")
+                result.errors.append("Body mass: \(error.localizedDescription)")
             }
         }
 
@@ -408,46 +369,112 @@ final class AppleHealthService: @unchecked Sendable {
             result.errors.append("Workouts: \(error.localizedDescription)")
         }
 
-        // 4. Daily provider aggregates for completed local days.
-        let aggregateEnd = calendar.startOfDay(for: now)
-        let aggregateStart = calendar.date(
-            byAdding: .day, value: -Self.aggregateDays, to: aggregateEnd
-        ) ?? aggregateEnd.addingTimeInterval(-Double(Self.aggregateDays) * 86_400)
-        let aggregateSpecs: [(HKQuantityTypeIdentifier, String, HKUnit)] = [
-            (.stepCount, "steps", HKUnit.count()),
-            (.activeEnergyBurned, "active_energy", HKUnit.kilocalorie()),
-            (.distanceWalkingRunning, "distance", HKUnit.meterUnit(with: .kilo)),
+        // 4. Daily totals for COMPLETED local days — the owner's capture
+        // policy (2027-01-01): steps, active energy and distance are sent
+        // as ONE total per metric per completed local day, never
+        // per-sample, and never for the current (still-growing) day. The
+        // completed-day rule lives in the pure `DailyAggregation` seam
+        // (RecuerdosCore, unit-tested); this code owns the HealthKit
+        // query mechanics. Days with no recorded data produce no event:
+        // absence of data is not an honest zero (the `dailySums` helper
+        // skips nil/zero sums).
+        //
+        // Identity/dedup convention: each event id is a deterministic
+        // UUIDv5 over "daily:<metricId>:<yyyy-MM-dd>" in
+        // `aggregateNamespace` — seeded by (metric, day), NOT by the
+        // day's value. Consequences:
+        // - Repeated collections for an unchanged day rebuild the same
+        //   id and `add` skips it via `existingEventIds`: re-import is
+        //   a no-op for known days.
+        // - A late-revised past day (HealthKit corrections, late-arriving
+        //   samples) rebuilds the SAME id, so it is never re-emitted and
+        //   the day keeps the total captured at first write. If local
+        //   knowledge of the id were ever lost and a revised value were
+        //   re-emitted, the server would see the same eventId with a
+        //   different fingerprint — a conflict (parked), never a silent
+        //   duplicate. Frozen-at-first-capture semantics are accepted as
+        //   honest; a value-seeded scheme is deliberately NOT used here
+        //   because it would fork one (metric, day) into multiple
+        //   events. The frozen builder's own fallback seed is untouched.
+        let aggregateEnd = DailyAggregation.completedWindowEnd(for: now, calendar: calendar)
+        let aggregateStart = DailyAggregation.completedWindowStart(
+            days: Self.aggregateDays, endingAt: aggregateEnd, calendar: calendar
+        )
+
+        struct DailyTotalSpec {
+            let metricId: String
+            let label: String
+            let asInteger: Bool
+            let sources: [(typeIdentifier: HKQuantityTypeIdentifier, unit: HKUnit)]
+        }
+        let dailyTotalSpecs: [DailyTotalSpec] = [
+            DailyTotalSpec(
+                metricId: "steps", label: "steps", asInteger: true,
+                sources: [(.stepCount, HKUnit.count())]
+            ),
+            DailyTotalSpec(
+                metricId: "active_energy", label: "active energy", asInteger: false,
+                sources: [(.activeEnergyBurned, HKUnit.kilocalorie())]
+            ),
+            // "distance" is ONE frozen metric: walking/running and cycling
+            // distances are summed into a single daily total so retiring
+            // per-sample capture loses no distance source. Both queries
+            // share the same anchor date and day interval, so their
+            // per-day starts align and merge by day.
+            DailyTotalSpec(
+                metricId: "distance", label: "distance", asInteger: false,
+                sources: [
+                    (.distanceWalkingRunning, HKUnit.meterUnit(with: .kilo)),
+                    (.distanceCycling, HKUnit.meterUnit(with: .kilo)),
+                ]
+            ),
         ]
-        for spec in aggregateSpecs {
-            guard let quantityType = HKQuantityType.quantityType(forIdentifier: spec.0) else { continue }
+
+        for spec in dailyTotalSpecs {
             do {
-                let points = try await dailySums(
-                    type: quantityType, unit: spec.2, start: aggregateStart, end: aggregateEnd
-                )
-                for point in points {
-                    let localDate = Self.localDateString(point.dayStart, calendar: calendar)
+                var dayOrder: [Date] = []
+                var sums: [Date: Double] = [:]
+                for source in spec.sources {
+                    guard let quantityType = HKQuantityType.quantityType(forIdentifier: source.typeIdentifier)
+                    else { continue }
+                    let points = try await dailySums(
+                        type: quantityType, unit: source.unit, start: aggregateStart, end: aggregateEnd
+                    )
+                    for point in points {
+                        if sums[point.dayStart] == nil { dayOrder.append(point.dayStart) }
+                        sums[point.dayStart, default: 0] += point.sum
+                    }
+                }
+                for dayStart in dayOrder.sorted() {
+                    // Completed-day rule (pure seam): the current local
+                    // day is never emitted, whatever its growing total.
+                    guard DailyAggregation.isCompletedDay(
+                        dayStart: dayStart, now: now, calendar: calendar
+                    ) else { continue }
+                    let localDate = DailyAggregation.dayKey(for: dayStart, calendar: calendar)
                     let eventId = UUIDv5.make(
                         namespace: Self.aggregateNamespace,
-                        name: "daily:\(spec.1):\(localDate)"
+                        name: "daily:\(spec.metricId):\(localDate)"
                     ).uuidString.lowercased()
-                    let dayEnd = calendar.date(byAdding: .day, value: 1, to: point.dayStart)
-                        ?? point.dayStart.addingTimeInterval(86_400)
-                    let value = spec.1 == "steps"
-                        ? String(Int64(max(0, point.sum.rounded())))
-                        : Self.decimal(point.sum)
+                    let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart)
+                        ?? dayStart.addingTimeInterval(86_400)
+                    let sum = sums[dayStart] ?? 0
+                    let value = spec.asInteger
+                        ? String(Int64(max(0, sum.rounded())))
+                        : Self.decimal(sum)
                     let request = try HealthEventBuilder.activityDailyAggregate(
                         localDate: localDate,
-                        start: point.dayStart,
+                        start: dayStart,
                         end: dayEnd,
-                        metrics: [(metricId: spec.1, value: value)],
+                        metrics: [(metricId: spec.metricId, value: value)],
                         timeZone: timeZone,
                         eventId: eventId,
                         clientCreatedAt: now
                     )
-                    add(request, label: "Daily \(spec.1.replacingOccurrences(of: "_", with: " "))")
+                    add(request, label: "Daily \(spec.label)")
                 }
             } catch {
-                result.errors.append("Daily \(spec.1): \(error.localizedDescription)")
+                result.errors.append("Daily \(spec.label): \(error.localizedDescription)")
             }
         }
 
@@ -642,15 +669,6 @@ final class AppleHealthService: @unchecked Sendable {
 
     private static func decimal(_ value: Double) -> String {
         String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)
-    }
-
-    private static func localDateString(_ date: Date, calendar: Calendar) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
     }
 
     private static func encodeAnchor(_ anchor: HKQueryAnchor) -> Data? {
