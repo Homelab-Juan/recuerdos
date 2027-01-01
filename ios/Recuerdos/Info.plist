@@ -7,7 +7,7 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>Recuerdos reads your Apple Health steps, active energy, distance, sleep, workouts and body mass to show them in your private household record and sync them to your Recuerdos server.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Recuerdos does not write to Apple Health in this version; this description is provided for compatibility.</string>
+	<string>Recuerdos writes your scale weigh-ins (body mass, body fat percentage and lean body mass) from its Bluetooth scale measurements to Apple Health.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

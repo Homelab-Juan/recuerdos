@@ -10,14 +10,24 @@ struct HealthCollectionResult: Equatable {
     var errors: [String] = []
 }
 
+/// Failure modes of the Apple Health write path (ADR 0036 §3). Shared by
+/// the HealthKit and non-HealthKit builds so callers see one error type.
+enum AppleHealthServiceError: Error {
+    case healthDataUnavailable
+    case unsupportedMetric
+    case saveFailed
+}
+
 #if canImport(HealthKit)
 import HealthKit
 
-/// HealthKit read adapter (ADR 0034 D6, ADR 0035 §5). Reads only — this
-/// version never writes to Apple Health. Anchors are persisted with the
-/// local health archive so incremental anchored queries resume across
-/// launches; daily aggregates are deterministic UUIDv5 events and skip
-/// already-captured ids.
+/// HealthKit adapter (ADR 0034 D6, ADR 0035 §5): read-only collection of
+/// activity/sleep/workout/body-mass samples, plus the embedded scale's
+/// Apple Health writes (ADR 0036 §3 — bodyMass, bodyFatPercentage,
+/// leanBodyMass from finalized `OkOkMeasurement`s). Anchors are persisted
+/// with the local health archive so incremental anchored queries resume
+/// across launches; daily aggregates are deterministic UUIDv5 events and
+/// skip already-captured ids.
 final class AppleHealthService: @unchecked Sendable {
     static var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
@@ -74,14 +84,89 @@ final class AppleHealthService: @unchecked Sendable {
         return types
     }
 
+    /// Quantity types this app writes for embedded scale measurements
+    /// (ADR 0036 §3). Share-only: reading them back is never requested
+    /// beyond the body-mass read already in `readTypes`.
+    private var scaleWriteTypes: Set<HKSampleType> {
+        var types = Set<HKSampleType>()
+        for identifier in [
+            HKQuantityTypeIdentifier.bodyMass,
+            .bodyFatPercentage,
+            .leanBodyMass,
+        ] {
+            if let type = HKQuantityType.quantityType(forIdentifier: identifier) {
+                types.insert(type)
+            }
+        }
+        return types
+    }
+
+    /// Requests read authorization for the collection types **and** share
+    /// authorization for the scale write types (bodyMass, bodyFatPercentage,
+    /// leanBodyMass) in a single `requestAuthorization` call: iOS presents
+    /// read+share in one prompt, so the user is asked once for both. The
+    /// returned Bool only reflects that the prompt completed without a
+    /// HealthKit error, not the user's per-type decisions.
     func requestReadAuthorization() async -> Bool {
         guard Self.isAvailable else { return false }
         do {
-            try await store.requestAuthorization(toShare: [], read: readTypes)
+            try await store.requestAuthorization(toShare: scaleWriteTypes, read: readTypes)
             return true
         } catch {
             return false
         }
+    }
+
+    // MARK: Scale writes (ADR 0036 §3)
+
+    /// Save one finalized scale measurement into Apple Health. The pure
+    /// mapping (`AppleHealthMapping`, in `RecuerdosCore`) produces the
+    /// specs; this method only translates them to `HKQuantitySample`s:
+    /// metric → `HKQuantityTypeIdentifier`, unit → `HKUnit` (kilograms
+    /// verbatim; the body-fat percent-points→fraction conversion already
+    /// happened in the mapping), and the measurement's original capture
+    /// instant as the sample date (start == end). The sync metadata
+    /// (external UUID, sync identifier, constant sync version) makes an
+    /// equal-version retry unable to duplicate or replace samples.
+    ///
+    /// Returns the number of samples saved; 0 when the mapping yields no
+    /// specs (e.g. implausible composition). The duplicate-skip policy
+    /// (`AppleHealthExportLedger`) belongs to the scale-sync orchestrator,
+    /// not here.
+    ///
+    /// A fresh `HKHealthStore` is created per call — the same value-type
+    /// pattern the retired OkOkScale app used — so no non-Sendable store
+    /// is shared with the read-side `store`.
+    func saveScaleMeasurement(_ measurement: OkOkMeasurement) async throws -> Int {
+        guard Self.isAvailable else { throw AppleHealthServiceError.healthDataUnavailable }
+        let specs = AppleHealthMapping.specs(for: measurement)
+        guard !specs.isEmpty else { return 0 }
+        let samples = try specs.map { spec -> HKQuantitySample in
+            guard let type = HKQuantityType.quantityType(forIdentifier: spec.metric.hkIdentifier)
+            else { throw AppleHealthServiceError.unsupportedMetric }
+            let quantity = HKQuantity(unit: spec.unit.hkUnit, doubleValue: spec.value)
+            let metadata: [String: Any] = [
+                HKMetadataKeyExternalUUID: spec.externalUUID,
+                HKMetadataKeySyncIdentifier: spec.syncIdentifier,
+                HKMetadataKeySyncVersion: spec.syncVersion,
+            ]
+            return HKQuantitySample(
+                type: type, quantity: quantity,
+                start: spec.date, end: spec.date, metadata: metadata)
+        }
+
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            HKHealthStore().save(samples) { success, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if success {
+                    continuation.resume()
+                } else {
+                    continuation.resume(throwing: AppleHealthServiceError.saveFailed)
+                }
+            }
+        }
+        return samples.count
     }
 
     /// Registers observer queries with best-effort background delivery.
@@ -576,12 +661,35 @@ final class AppleHealthService: @unchecked Sendable {
         try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
     }
 }
+
+private extension AppleHealthMetric {
+    var hkIdentifier: HKQuantityTypeIdentifier {
+        switch self {
+        case .bodyMass: return .bodyMass
+        case .bodyFatPercentage: return .bodyFatPercentage
+        case .leanBodyMass: return .leanBodyMass
+        }
+    }
+}
+
+private extension AppleHealthUnit {
+    var hkUnit: HKUnit {
+        switch self {
+        case .kilogram: return .gramUnit(with: .kilo)
+        case .percentFraction: return .percent()
+        }
+    }
+}
 #else
 /// Fallback on platforms without HealthKit (Linux test builds, macOS).
 final class AppleHealthService: @unchecked Sendable {
     static var isAvailable: Bool { false }
 
     func requestReadAuthorization() async -> Bool { false }
+
+    func saveScaleMeasurement(_ measurement: OkOkMeasurement) async throws -> Int {
+        throw AppleHealthServiceError.healthDataUnavailable
+    }
 
     func collect(
         anchors: [String: Data],
