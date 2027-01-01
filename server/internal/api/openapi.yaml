@@ -1002,6 +1002,66 @@ paths:
         '200': { description: Event detail, content: { application/json: { schema: { $ref: '#/components/schemas/HealthEventDetail' } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/health/events:
+    post:
+      summary: Ingest one HealthKit v2 event (device credential only, write-only)
+      operationId: createHealthEventV2
+      description: |
+        ADR 0035 additive contract (`contractVersion` exactly `"2.0"`):
+        HealthKit activity samples, daily aggregates, sleep sessions,
+        workouts and body mass. Same per-device write-only credential
+        seam as measurement-events; the resolved owner/household are
+        server-side. Strict JSON decode (unknown fields reject; decimal
+        values are JSON strings, never floats); `eventId` is a canonical
+        lowercase UUID. The fingerprint excludes `clientCreatedAt`. A
+        replay of the same `eventId` + same fingerprint is `200`; a
+        different fingerprint for the same `eventId` is
+        `409 idempotency_key_reuse`. Accepted rows are immutable.
+      security: [{ deviceBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HealthEventV2CreateRequest' }
+      responses:
+        '201': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/HealthIngestAck' } } } }
+        '200': { description: Exact replay (Idempotent-Replay header), content: { application/json: { schema: { $ref: '#/components/schemas/HealthIngestAck' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { description: Payload too large, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      summary: List own health events v2 (session, owner-scoped)
+      operationId: listHealthEventsV2
+      description: |
+        Owner-scoped cursor page over the caller's accepted v2 events,
+        newest first (sort instant DESC, id ASC). Optional `kind`,
+        `from`, `to` filters; `limit` ≤ 200 (default 50). Hidden and
+        other-owner events are never listed or counted.
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [body_mass_observation, activity_sample, activity_daily_aggregate, sleep_session, workout] } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Event page, content: { application/json: { schema: { $ref: '#/components/schemas/HealthEventV2List' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /api/v1/health/events/{id}:
+    get:
+      summary: Own health event v2 detail (hidden is byte-identical to missing)
+      operationId: getHealthEventV2
+      security: [{ sessionCookie: [] }, { AuthorizationBearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Event detail, content: { application/json: { schema: { $ref: '#/components/schemas/HealthEventV2' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/health/measurements:
     get:
       summary: Canonical measurement series for one kind, grouped by comparability bucket
@@ -3665,6 +3725,111 @@ components:
             values: { type: array, items: { $ref: '#/components/schemas/HealthMetricValueDetail' } }
             snapshot: { $ref: '#/components/schemas/HealthProfileSnapshotDetail' }
             dataQualityFlags: { type: array, items: { type: string } }
+    HealthEventV2CreateRequest:
+      type: object
+      description: |
+        ADR 0035 v2 ingest body. All time fields are RFC 3339 UTC
+        strings ending in Z; decimal metric values are JSON strings,
+        never numbers. Unknown fields are rejected.
+      required: [contractVersion, eventId, kind, timezone, offsetSeconds, clientCreatedAt, source]
+      additionalProperties: false
+      properties:
+        contractVersion: { type: string, enum: ['2.0'] }
+        eventId: { type: string, format: uuid, description: Canonical lowercase UUID; client-persistent idempotency key. }
+        kind: { type: string, enum: [body_mass_observation, activity_sample, activity_daily_aggregate, sleep_session, workout] }
+        timezone: { type: string, description: IANA timezone name. }
+        offsetSeconds: { type: integer, minimum: -50400, maximum: 50400 }
+        clientCreatedAt: { type: string, format: date-time, description: Untrusted capture hint; excluded from the fingerprint. }
+        source: { $ref: '#/components/schemas/HealthEventV2Source' }
+        measuredAtUtc: { type: ['string', 'null'], format: date-time, description: body_mass_observation point time. }
+        startUtc: { type: ['string', 'null'], format: date-time }
+        endUtc: { type: ['string', 'null'], format: date-time }
+        localDate: { type: ['string', 'null'], pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$', description: activity_daily_aggregate local day. }
+        activityType:
+          type: ['string', 'null']
+          enum: [running, walking, cycling, swimming, strength_training, hiit, yoga, hiking, rowing, elliptical, other, null]
+          description: workout closed token set.
+        metrics:
+          type: array
+          description: Kind-gated registry entries (sleep_session carries no metrics).
+          items: { $ref: '#/components/schemas/HealthEventV2MetricInput' }
+        stages:
+          type: array
+          description: sleep_session stage spans (sorted, non-overlapping, inside the session).
+          items: { $ref: '#/components/schemas/HealthEventV2StageInput' }
+        extensions:
+          type: object
+          additionalProperties: { type: string }
+          description: Bounded reported-only additive subtree; reserved keys reject.
+    HealthEventV2Source:
+      type: object
+      required: [originSystem, acquiredVia, decoderId]
+      additionalProperties: false
+      properties:
+        originSystem: { type: string, enum: [healthkit] }
+        acquiredVia: { type: string, enum: [native_ios_app] }
+        decoderId: { type: string, enum: [healthkit_ios] }
+        sourceBundleId: { type: ['string', 'null'], description: Optional bounded source label; never credentials. }
+        deviceName: { type: ['string', 'null'], description: Optional bounded device label; never credentials. }
+    HealthEventV2MetricInput:
+      type: object
+      required: [metricId, presenceStatus]
+      additionalProperties: false
+      properties:
+        metricId: { type: string, enum: [weight, steps, active_energy, distance, workout_duration, sleep_asleep_duration, sleep_in_bed_duration] }
+        presenceStatus: { type: string, enum: [reported, missing, unsupported, not_applicable, unreadable, sentinel_missing] }
+        value: { type: ['string', 'null'], description: Decimal string iff reported; JSON numbers reject. }
+        unit: { type: ['string', 'null'], description: Canonical registry unit iff reported. }
+    HealthEventV2StageInput:
+      type: object
+      required: [stage, startUtc, endUtc]
+      additionalProperties: false
+      properties:
+        stage: { type: string, enum: [in_bed, asleep_unspecified, asleep_core, asleep_deep, asleep_rem, awake] }
+        startUtc: { type: string, format: date-time }
+        endUtc: { type: string, format: date-time }
+    HealthEventV2Metric:
+      type: object
+      required: [metricId, presenceStatus]
+      properties:
+        metricId: { type: string }
+        presenceStatus: { type: string }
+        value: { type: ['string', 'null'], description: Delivered decimal string, round-trip exact. }
+        unit: { type: ['string', 'null'] }
+    HealthEventV2Stage:
+      type: object
+      required: [stage, startUtc, endUtc]
+      properties:
+        stage: { type: string }
+        startUtc: { type: string, format: date-time }
+        endUtc: { type: string, format: date-time }
+    HealthEventV2:
+      type: object
+      description: Owner-scoped v2 read DTO. No binding ids, fingerprints, owner ids or audit fields.
+      required: [id, contractVersion, kind, valueClass, originSystem, acquiredVia, timezone, offsetSeconds, measuredAtUtc, startAtUtc, endAtUtc, localDate, activityType, metrics, stages, receivedAt]
+      properties:
+        id: { type: string, format: uuid }
+        contractVersion: { type: string }
+        kind: { type: string }
+        valueClass: { type: string, enum: [direct, provider_aggregate] }
+        originSystem: { type: string }
+        acquiredVia: { type: string }
+        timezone: { type: string }
+        offsetSeconds: { type: integer }
+        measuredAtUtc: { type: ['string', 'null'], format: date-time }
+        startAtUtc: { type: ['string', 'null'], format: date-time }
+        endAtUtc: { type: ['string', 'null'], format: date-time }
+        localDate: { type: ['string', 'null'] }
+        activityType: { type: ['string', 'null'] }
+        metrics: { type: array, items: { $ref: '#/components/schemas/HealthEventV2Metric' } }
+        stages: { type: array, items: { $ref: '#/components/schemas/HealthEventV2Stage' } }
+        receivedAt: { type: string, format: date-time }
+    HealthEventV2List:
+      type: object
+      required: [events, nextCursor]
+      properties:
+        events: { type: array, items: { $ref: '#/components/schemas/HealthEventV2' } }
+        nextCursor: { type: ['string', 'null'] }
     HealthSeriesPoint:
       type: object
       required: [eventId, measuredAtUtc, valueScaled, originalValue]

@@ -31,7 +31,12 @@ type Handler struct {
 	Devices      *DeviceService
 	Reads        *ReadService
 	Cloud        *CloudService
-	Identity     *identity.Service
+	// Events is the ADR 0035 v2 health-events service (new additive
+	// route POST /api/v1/health/events + owner-scoped reads). Nil
+	// fails closed: the ingest POST answers the generic 401 and the
+	// session read routes are not registered at all.
+	Events   *EventsService
+	Identity *identity.Service
 }
 
 // Authenticator resolves the ingestion principal from the request.
@@ -41,6 +46,9 @@ type Authenticator func(r *http.Request) (Principal, error)
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/health/measurement-events", http.HandlerFunc(h.create))
+	// ADR 0035 v2 ingest: same device-credential seam as the v1 route
+	// above; fails closed (generic 401) without resolver/service.
+	mux.Handle("POST /api/v1/health/events", http.HandlerFunc(h.createEvent))
 	if h.Devices != nil {
 		mux.Handle("POST /api/v1/health/pairing-tokens/exchange", http.HandlerFunc(h.exchangePairing))
 	}
@@ -58,6 +66,12 @@ func (h *Handler) Register(mux *http.ServeMux) {
 			mux.Handle("GET /api/v1/health/measurement-events/{id}", auth(http.HandlerFunc(h.getEvent)))
 			mux.Handle("DELETE /api/v1/health/measurement-events/{id}", origin(auth(csrf(http.HandlerFunc(h.deleteEvent)))))
 			mux.Handle("GET /api/v1/health/measurements", auth(http.HandlerFunc(h.listMeasurements)))
+		}
+		// ADR 0035 v2 owner-scoped reads: session-only, registered only
+		// with a real identity service AND the v2 service.
+		if h.Events != nil {
+			mux.Handle("GET /api/v1/health/events", auth(http.HandlerFunc(h.listV2Events)))
+			mux.Handle("GET /api/v1/health/events/{id}", auth(http.HandlerFunc(h.getV2Event)))
 		}
 		if h.Cloud != nil {
 			mux.Handle("POST /api/v1/health/okok/login-preview", origin(auth(csrf(http.HandlerFunc(h.okokPreview)))))

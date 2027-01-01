@@ -586,6 +586,19 @@ unverified, historical rows stay `unknown_legacy`), and physical DDL
 is frozen as health-specific tables (migration `00005`). Nothing
 below asserts a protocol fact beyond the audit evidence.
 
+**Health events v2 (ADR 0035, additive; 2026-01-01):** the native iOS
+client (ADR 0033/0034) also captures HealthKit activity samples, daily
+aggregates, sleep sessions, workouts and body mass into the new
+owner-scoped v2 tables (migration `00033`, route
+`POST /api/v1/health/events`, `contractVersion:"2.0"`). This is a
+separate additive event family: the frozen v1 weigh-in/body-composition
+schema and its invariants below are unchanged. v2 rows are private to
+their owner (H-1 applies), immutable once accepted, carry the HealthKit
+provenance stamps (`originSystem:healthkit`,
+`acquiredVia:native_ios_app`, `decoderId:healthkit_ios`), and HealthKit
+workouts remain Health-domain observations — they are never canonical
+Training records (ADR 0012/0020 unchanged).
+
 **Provenance dimensions (do not conflate — ADR 0012 D2 adapted, as
 reconciled M10.1.1):** `origin_system` (acquisition ecosystem for
 direct values; Conditional-Proposed string `okok`, ADR 0014 D1.4) ·

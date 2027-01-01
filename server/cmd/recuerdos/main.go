@@ -267,12 +267,15 @@ func run() error {
 	}
 	healthCloudSvc := health.NewCloudService(db, healthSecrets, healthIngest)
 	healthReads := health.NewReadService(db)
+	// ADR 0035 v2 health events (additive route + owner-scoped reads).
+	healthEvents := health.NewEventsService(db)
 	healthHandler := &health.Handler{
 		Service:      healthIngest,
 		Authenticate: healthDeviceSvc.Authenticate,
 		Devices:      healthDeviceSvc,
 		Reads:        healthReads,
 		Cloud:        healthCloudSvc,
+		Events:       healthEvents,
 		Identity:     idSvc,
 	}
 
