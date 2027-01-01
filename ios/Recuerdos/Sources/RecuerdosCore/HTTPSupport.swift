@@ -199,27 +199,42 @@ public enum JSONCoding {
 }
 
 public enum RFC3339 {
-    private static func formatter(fractional: Bool) -> ISO8601DateFormatter {
+    // Cached formatters. Foundation date formatters with a fixed
+    // configuration are safe to use from multiple threads (Apple
+    // documents DateFormatter/ISO8601DateFormatter as thread-safe for
+    // use); neither instance is ever mutated after construction, so the
+    // shared state is read-only. Allocating an ISO8601DateFormatter per
+    // call is a real-device hotspot: the health summary and record
+    // formatters parse thousands of timestamps per render. Parse tries
+    // the fractional form first, then the whole-second form, exactly as
+    // before. `nonisolated(unsafe)` silences the conservative Sendable
+    // check for these two read-only-after-init instances.
+    nonisolated(unsafe) private static let fractionalFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
-        f.formatOptions = fractional
-            ? [.withInternetDateTime, .withFractionalSeconds]
-            : [.withInternetDateTime]
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         f.timeZone = TimeZone(secondsFromGMT: 0)
         return f
-    }
+    }()
+
+    nonisolated(unsafe) private static let plainFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }()
 
     public static func parse(_ string: String) -> Date? {
-        if let date = formatter(fractional: true).date(from: string) { return date }
-        return formatter(fractional: false).date(from: string)
+        if let date = fractionalFormatter.date(from: string) { return date }
+        return plainFormatter.date(from: string)
     }
 
     public static func format(_ date: Date, fractional: Bool = true) -> String {
-        formatter(fractional: fractional).string(from: date)
+        (fractional ? fractionalFormatter : plainFormatter).string(from: date)
     }
 
     /// Canonical UTC RFC3339 form used in newly built health payloads.
     public static func formatUTC(_ date: Date) -> String {
-        formatter(fractional: true).string(from: date)
+        fractionalFormatter.string(from: date)
     }
 }
 

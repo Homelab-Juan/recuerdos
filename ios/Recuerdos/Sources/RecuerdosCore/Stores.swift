@@ -296,6 +296,24 @@ public final class HardenedJSONStore<Payload: Codable & Equatable & Sendable>: @
     // MARK: Internal helpers
 
     private func decode(data: Data) throws -> Payload {
+        // Fast path: decode the full envelope in ONE parse. Every load of a
+        // healthy, version-matching envelope previously parsed the whole
+        // file twice (schema probe + envelope); on multi-megabyte stores
+        // that doubling is the difference between smooth and laggy. Any
+        // version mismatch or decode failure falls through to the original
+        // probe path, preserving corruption/version/migration semantics
+        // exactly.
+        if let envelope = try? JSONDecoder().decode(StoreEnvelope<Payload>.self, from: data) {
+            if envelope.schemaVersion == schemaVersion {
+                return envelope.payload
+            }
+            if envelope.schemaVersion > schemaVersion {
+                throw LocalStoreError.unsupportedVersion(
+                    found: envelope.schemaVersion, supported: schemaVersion)
+            }
+            // Older envelope that still decodes as the current Payload:
+            // route through the versioned migration path below.
+        }
         let probe: EnvelopeProbe
         do {
             probe = try JSONDecoder().decode(EnvelopeProbe.self, from: data)

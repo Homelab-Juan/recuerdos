@@ -758,20 +758,23 @@ final class AppModel: ObservableObject {
     private func loadLocalHealthState(updatePhase: Bool) async {
         guard let principal, let coordinator = healthCoordinator else { return }
         do {
-            if let archive = try await coordinator.loadArchive(principal: principal) {
-                healthRecords = archive.records.sorted { lhs, rhs in
-                    if lhs.startAtUtc != rhs.startAtUtc { return lhs.startAtUtc > rhs.startAtUtc }
-                    return lhs.id < rhs.id
-                }
-                healthArchiveAnchors = archive.anchors
-            } else {
-                healthRecords = []
-                healthArchiveAnchors = [:]
-            }
+            // Gather all read-side state first (each step is an actor hop),
+            // then publish in one synchronous burst so SwiftUI renders once
+            // per refresh instead of once per property write. The pending
+            // summary is derived from the already-decoded entries — no
+            // second full outbox decode (multi-megabyte parse each).
+            let archive = try await coordinator.loadArchive(principal: principal)
             let entries = try await coordinator.outboxEntries(principal: principal)
-            healthOutboxById = Dictionary(uniqueKeysWithValues: entries.map { ($0.eventId, $0) })
-            healthPending = await coordinator.pendingSummary(principal: principal)
             let validation = try await coordinator.pairingValidation(principal: principal)
+            let sessionAvailable = activeSession.map { !$0.isExpired(now: Date()) } ?? false
+
+            healthRecords = (archive?.records ?? []).sorted { lhs, rhs in
+                if lhs.startAtUtc != rhs.startAtUtc { return lhs.startAtUtc > rhs.startAtUtc }
+                return lhs.id < rhs.id
+            }
+            healthArchiveAnchors = archive?.anchors ?? [:]
+            healthOutboxById = Dictionary(uniqueKeysWithValues: entries.map { ($0.eventId, $0) })
+            healthPending = HealthPendingSummary(entries: entries)
             switch validation {
             case .paired(let binding):
                 healthBindingSummary = HealthBindingSummary(
@@ -801,7 +804,6 @@ final class AppModel: ObservableObject {
                 )
             }
             if updatePhase {
-                let sessionAvailable = activeSession.map { !$0.isExpired(now: Date()) } ?? false
                 healthPhase = derivedHealthPhase(validation: validation, sessionAvailable: sessionAvailable)
             }
         } catch {
@@ -1093,7 +1095,6 @@ final class AppModel: ObservableObject {
             "health upload: stop attempted=\(report.attemptedCount) delivered=\(report.deliveredIds.count) retried=\(report.retriedIds.count) parked=\(report.parkedIds.count) reason=\(stopReason, privacy: .public)"
         )
         await loadLocalHealthState(updatePhase: false)
-        healthPending = await coordinator.pendingSummary(principal: principal)
         if report.pausedAuthEventId != nil {
             // Auth-pause transition: the event id is an opaque UUID (not
             // private content), safe to log for device forensics.

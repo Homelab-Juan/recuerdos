@@ -87,6 +87,23 @@ public struct HealthPendingSummary: Equatable, Sendable {
         self.deliveredCount = deliveredCount
         self.discardedCount = discardedCount
     }
+
+    /// Derives the summary from already-decoded outbox entries so callers
+    /// holding the envelope in memory never pay for a second full load
+    /// (real-device perf: each decode is a multi-megabyte parse).
+    public init(entries: [HealthOutboxEntry]) {
+        self.init()
+        for entry in entries {
+            switch entry.state {
+            case .pending: pendingCount += 1
+            case .retryScheduled: retryCount += 1
+            case .pausedAuth: pausedAuthCount += 1
+            case .parked: parkedCount += 1
+            case .delivered: deliveredCount += 1
+            case .discarded: discardedCount += 1
+            }
+        }
+    }
 }
 
 public struct HealthIngestReport: Equatable, Sendable {
@@ -794,19 +811,10 @@ public actor HealthSyncCoordinator {
     // MARK: Introspection / local resolution
 
     public func pendingSummary(principal: Principal) -> HealthPendingSummary {
-        var summary = HealthPendingSummary()
-        guard let entries = try? outbox(principal: principal).entries() else { return summary }
-        for entry in entries {
-            switch entry.state {
-            case .pending: summary.pendingCount += 1
-            case .retryScheduled: summary.retryCount += 1
-            case .pausedAuth: summary.pausedAuthCount += 1
-            case .parked: summary.parkedCount += 1
-            case .delivered: summary.deliveredCount += 1
-            case .discarded: summary.discardedCount += 1
-            }
+        guard let entries = try? outbox(principal: principal).entries() else {
+            return HealthPendingSummary()
         }
-        return summary
+        return HealthPendingSummary(entries: entries)
     }
 
     public func outboxEntries(principal: Principal) throws -> [HealthOutboxEntry] {

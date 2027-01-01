@@ -129,6 +129,49 @@ final class StoreTests: XCTestCase {
         }
     }
 
+    func testOlderDecodableEnvelopeRoutesThroughMigrationOnLoad() throws {
+        // The single-pass fast path decodes the full envelope first. An older
+        // envelope that still decodes as the current Payload must fall through
+        // to the migrate closure on load(), never be returned directly.
+        let store = HardenedJSONStore<SamplePayload>(
+            directory: tempDir, name: "sample", schemaVersion: 2,
+            migrate: { version, data in
+                XCTAssertEqual(version, 1)
+                struct OldEnvelope: Decodable { var payload: SamplePayload }
+                return try JSONDecoder().decode(OldEnvelope.self, from: data).payload
+            }
+        )
+        let legacy = Data(#"{"schemaVersion":1,"payload":{"name":"old","count":7}}"#.utf8)
+        try legacy.write(to: store.primaryURL)
+
+        guard case .loaded(let payload) = try store.load() else {
+            return XCTFail("expected loaded via migration")
+        }
+        XCTAssertEqual(payload, SamplePayload(name: "old", count: 7))
+    }
+
+    func testOlderEnvelopeWithDifferentShapeStillMigrates() throws {
+        // Fast-path decode fails on the shape mismatch; the probe path must
+        // still route to migrate with the full raw envelope bytes.
+        struct LegacyPayload: Codable, Equatable, Sendable { var title: String; var items: Int }
+        let store = HardenedJSONStore<SamplePayload>(
+            directory: tempDir, name: "sample", schemaVersion: 2,
+            migrate: { version, data in
+                XCTAssertEqual(version, 1)
+                struct LegacyEnvelope: Decodable { var schemaVersion: Int; var payload: LegacyPayload }
+                let envelope = try JSONDecoder().decode(LegacyEnvelope.self, from: data)
+                return SamplePayload(name: envelope.payload.title, count: envelope.payload.items)
+            }
+        )
+        let legacy = Data(#"{"schemaVersion":1,"payload":{"title":"old","items":3}}"#.utf8)
+        try legacy.write(to: store.primaryURL)
+
+        guard case .loaded(let payload) = try store.load() else {
+            return XCTFail("expected loaded via migration")
+        }
+        XCTAssertEqual(payload, SamplePayload(name: "old", count: 3))
+    }
+
     func testMigrationClosureHandlesOlderSchema() throws {
         let legacy = Data(#"{"schemaVersion":1,"payload":{"name":"old","count":7}}"#.utf8)
         try legacy.write(to: tempDir.appendingPathComponent("sample.json"))
