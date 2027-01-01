@@ -33,12 +33,6 @@ struct LogoutPrompt: Equatable {
     var financePendingCount: Int
 }
 
-struct HealthBindingSummary: Equatable {
-    var deviceName: String
-    var ownerScope: String
-    var pairedAt: String?
-}
-
 enum HealthAuthorizationViewState: Equatable {
     case unavailable
     case needsRequest
@@ -300,7 +294,6 @@ final class AppModel: ObservableObject {
     @Published var healthPhase: HealthSyncPhase = .idle
     @Published var healthPending = HealthPendingSummary()
     @Published var healthOutboxById: [String: HealthOutboxEntry] = [:]
-    @Published var healthBindingSummary: HealthBindingSummary?
     @Published var healthAuthorization: HealthAuthorizationViewState = .needsRequest
     @Published var healthBusy = false
     @Published var healthError: String?
@@ -813,34 +806,11 @@ final class AppModel: ObservableObject {
             healthArchiveAnchors = archive?.anchors ?? [:]
             healthOutboxById = Dictionary(uniqueKeysWithValues: entries.map { ($0.eventId, $0) })
             healthPending = HealthPendingSummary(entries: entries)
-            switch validation {
-            case .paired(let binding):
-                healthBindingSummary = HealthBindingSummary(
-                    deviceName: binding.deviceName,
-                    ownerScope: binding.ownerScope,
-                    pairedAt: binding.pairedAt
-                )
-            case .unpaired:
-                healthBindingSummary = nil
-            case .credentialMissing(let binding):
-                healthBindingSummary = HealthBindingSummary(
-                    deviceName: binding.deviceName,
-                    ownerScope: binding.ownerScope,
-                    pairedAt: binding.pairedAt
-                )
-            case .credentialMismatch(let binding, _):
-                healthBindingSummary = HealthBindingSummary(
-                    deviceName: binding.deviceName,
-                    ownerScope: binding.ownerScope,
-                    pairedAt: binding.pairedAt
-                )
-            case .serverMismatch(let binding):
-                healthBindingSummary = HealthBindingSummary(
-                    deviceName: binding.deviceName,
-                    ownerScope: binding.ownerScope,
-                    pairedAt: binding.pairedAt
-                )
-            }
+            // Pairing validation still feeds derivedHealthPhase (the
+            // .awaitingPairing/.pairingMismatch states remain reachable
+            // for legacy device-scoped entries); the pairing UI itself is
+            // gone — the session bearer is the primary upload auth
+            // (ADR 0036 §1), so there is nothing for the user to pair.
             if updatePhase {
                 healthPhase = derivedHealthPhase(validation: validation, sessionAvailable: sessionAvailable)
             }
@@ -881,11 +851,11 @@ final class AppModel: ObservableObject {
         case .credentialMismatch(_, let reason):
             return sessionAvailable
                 ? .localOnly
-                : .pairingMismatch("Credential mismatch (\(reason)). Pair this device again.")
+                : .pairingMismatch("Credential mismatch (\(reason)). Sign in to continue.")
         case .serverMismatch:
             return sessionAvailable
                 ? .localOnly
-                : .pairingMismatch("Pairing belongs to another server. Pair this device again.")
+                : .pairingMismatch("This device's credential belongs to another server.")
         }
     }
 
@@ -1106,47 +1076,7 @@ final class AppModel: ObservableObject {
         await uploadHealthInternal()
     }
 
-    // MARK: Health pairing and upload
-
-    func pairHealth(code: String, deviceName: String?) async {
-        guard let principal, let coordinator = healthCoordinator else { return }
-        guard !healthBusy else { return }
-        healthBusy = true
-        defer { healthBusy = false }
-        healthError = nil
-        do {
-            let binding = try await coordinator.pairDevice(
-                principal: principal,
-                code: code,
-                deviceName: deviceName
-            )
-            healthBindingSummary = HealthBindingSummary(
-                deviceName: binding.deviceName,
-                ownerScope: binding.ownerScope,
-                pairedAt: binding.pairedAt
-            )
-            healthSyncLog.info("health pairing: device paired")
-            await loadLocalHealthState(updatePhase: false)
-            await uploadHealthInternal()
-        } catch {
-            healthSyncLog.error("health pairing: failed")
-            healthError = userMessage(for: error)
-            await loadLocalHealthState(updatePhase: true)
-        }
-    }
-
-    func unpairHealth() {
-        guard let principal, let coordinator = healthCoordinator else { return }
-        Task { @MainActor in
-            do {
-                try await coordinator.unpair(principal: principal)
-                await loadLocalHealthState(updatePhase: true)
-                healthError = "Device pairing forgotten on this iPhone. Pending uploads stay bound to their original owner scope."
-            } catch {
-                healthError = userMessage(for: error)
-            }
-        }
-    }
+    // MARK: Health upload
 
     func uploadHealth() async {
         guard !healthBusy else { return }
@@ -1189,11 +1119,11 @@ final class AppModel: ObservableObject {
         } else if report.stoppedReason == "sign_in_required" {
             healthPhase = .failed("Sign in to synchronize health events.")
         } else if report.stoppedReason == "pairing_required" {
-            healthPhase = healthBindingSummary == nil
-                ? (healthPending.totalActive > 0 || !healthRecords.isEmpty ? .awaitingPairing : .idle)
-                : .pairingMismatch("Device credential missing; pair this device again.")
+            healthPhase = (healthPending.totalActive > 0 || !healthRecords.isEmpty)
+                ? .awaitingPairing
+                : .idle
         } else if let reason = report.stoppedReason, reason.hasPrefix("pairing_mismatch") || reason == "server_mismatch" {
-            healthPhase = .pairingMismatch("Pairing mismatch; pair this device again.")
+            healthPhase = .pairingMismatch("Uploads from this device are blocked (credential mismatch).")
         } else if healthPending.parkedCount > 0 {
             // Park transition: parked entries are never retried
             // automatically; the count is the actionable evidence.
@@ -1278,7 +1208,7 @@ final class AppModel: ObservableObject {
         case .awaitingPairing:
             return BannerInfo(
                 title: "Saved on this iPhone only",
-                detail: "Pair this device to upload \(healthPending.totalActive) queued event(s).",
+                detail: "Sign in to upload \(healthPending.totalActive) queued event(s).",
                 tint: .gray,
                 systemImage: "link.badge.plus"
             )
@@ -2259,7 +2189,6 @@ final class AppModel: ObservableObject {
         healthTodayLines = []
         healthArchiveAnchors = [:]
         healthOutboxById = [:]
-        healthBindingSummary = nil
         healthPending = HealthPendingSummary()
         healthPhase = .idle
         healthError = nil

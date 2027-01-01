@@ -4,8 +4,6 @@ import RecuerdosCore
 
 struct HealthView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var pairingCode = ""
-    @State private var deviceName = ""
     @State private var showHealthResetConfirmation = false
 
     var body: some View {
@@ -52,46 +50,6 @@ struct HealthView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Device pairing") {
-                    if let binding = model.healthBindingSummary {
-                        LabeledContent("Paired device", value: binding.deviceName)
-                        LabeledContent("Owner scope", value: binding.ownerScope)
-                        if let pairedAt = binding.pairedAt {
-                            LabeledContent("Paired", value: DisplayDate.shortDateTime(pairedAt))
-                        }
-                        Button(role: .destructive) {
-                            model.unpairHealth()
-                        } label: {
-                            Text("Forget device pairing")
-                        }
-                        Text("Forgetting the pairing stops uploads from this device. It does not revoke the server-side credential.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Pair this iPhone with a one-time code from Recuerdos to upload health events.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        TextField("Pairing code", text: $pairingCode)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                        TextField("Device name (optional)", text: $deviceName)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button {
-                            let code = pairingCode
-                            let name = deviceName
-                            pairingCode = ""
-                            Task {
-                                await model.pairHealth(code: code, deviceName: name.isEmpty ? nil : name)
-                                if model.healthBindingSummary != nil { deviceName = "" }
-                            }
-                        } label: {
-                            Label("Pair device", systemImage: "link.badge.plus")
-                        }
-                        .disabled(pairingCode.trimmingCharacters(in: .whitespaces).isEmpty || model.healthBusy)
-                    }
-                }
-
                 if model.healthPending.totalActive > 0 || model.healthPhase == .awaitingPairing {
                     Section("Upload queue") {
                         if let pending = model.healthPendingText {
@@ -102,7 +60,7 @@ struct HealthView: View {
                         } label: {
                             Label("Upload pending events", systemImage: "arrow.up.circle")
                         }
-                        .disabled(model.healthBusy || model.healthBindingSummary == nil)
+                        .disabled(model.healthBusy)
                         if model.healthPending.parkedCount > 0 || model.healthPending.pausedAuthCount > 0 {
                             Button(role: .destructive) {
                                 model.discardHealthPending()
