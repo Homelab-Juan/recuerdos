@@ -42,6 +42,7 @@ func TestV2AllKindsNormalize(t *testing.T) {
 		EventKindActivityDaily:  ClassProviderAggregate,
 		EventKindSleepSession:   ClassDirect,
 		EventKindWorkout:        ClassProviderAggregate,
+		EventKindNutritionDaily: ClassProviderAggregate,
 	}
 	maps := map[string]map[string]any{
 		EventKindBodyMass:       v2BodyMassMap(),
@@ -49,6 +50,7 @@ func TestV2AllKindsNormalize(t *testing.T) {
 		EventKindActivityDaily:  v2DailyAggregateMap(),
 		EventKindSleepSession:   v2SleepMap(),
 		EventKindWorkout:        v2WorkoutMap(),
+		EventKindNutritionDaily: v2NutritionMap(),
 	}
 	for kind, class := range fixtures {
 		n := mustNormalizeV2(t, maps[kind])

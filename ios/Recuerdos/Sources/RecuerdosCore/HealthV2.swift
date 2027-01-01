@@ -60,15 +60,17 @@ public enum HealthV2Registry {
     public static let acquiredVia = "native_ios_app"
     public static let decoderId = "healthkit_ios"
 
-    // Canonical event kinds.
+    // Canonical event kinds (nutrition admission via the ADR 0035
+    // addendum, 2027-01-01).
     public static let kindBodyMassObservation = "body_mass_observation"
     public static let kindActivitySample = "activity_sample"
     public static let kindActivityDailyAggregate = "activity_daily_aggregate"
     public static let kindSleepSession = "sleep_session"
     public static let kindWorkout = "workout"
+    public static let kindNutritionDailyAggregate = "nutrition_daily_aggregate"
     public static let eventKinds: Set<String> = [
         kindBodyMassObservation, kindActivitySample, kindActivityDailyAggregate,
-        kindSleepSession, kindWorkout,
+        kindSleepSession, kindWorkout, kindNutritionDailyAggregate,
     ]
 
     // Closed sleep stage set.
@@ -94,6 +96,11 @@ public enum HealthV2Registry {
     public static let bodyMassMetrics: Set<String> = ["weight"]
     public static let activityMetrics: Set<String> = ["steps", "active_energy", "distance"]
     public static let workoutMetrics: Set<String> = ["active_energy", "distance", "workout_duration"]
+    // Nutrition daily totals (ADR 0035 addendum). dietary_energy is food
+    // energy consumed, normalized to kcal client-side (kJ ÷ 4.184).
+    public static let nutritionMetrics: Set<String> = [
+        "dietary_energy", "dietary_carbohydrates", "dietary_fat_total", "dietary_protein",
+    ]
 
     // Bounds.
     public static let offsetRange: ClosedRange<Int> = -50400...50400
@@ -101,6 +108,7 @@ public enum HealthV2Registry {
     public static let maxSleepSessionSeconds = 7 * 24 * 3600
     public static let maxDailyAggregateMetrics = 3
     public static let maxWorkoutMetrics = 3
+    public static let maxNutritionDailyAggregateMetrics = 4
     /// Body mass upper bound in kg (value must be > 0 and <= 1000).
     public static let weightMaxKg = 1000
     /// Scaled upper bound for weight: 1000 kg × scale 1000.
@@ -147,11 +155,33 @@ public enum HealthV2Registry {
         allowsFraction: true, maxFractionDigits: 3,
         allowedKinds: [kindBodyMassObservation]
     )
+    private static let dietaryEnergyDefinition = HealthMetricDefinition(
+        metricId: "dietary_energy", unit: "kcal", scale: 1000,
+        allowsFraction: true, maxFractionDigits: 3,
+        allowedKinds: [kindNutritionDailyAggregate]
+    )
+    private static let dietaryCarbohydratesDefinition = HealthMetricDefinition(
+        metricId: "dietary_carbohydrates", unit: "g", scale: 1000,
+        allowsFraction: true, maxFractionDigits: 3,
+        allowedKinds: [kindNutritionDailyAggregate]
+    )
+    private static let dietaryFatTotalDefinition = HealthMetricDefinition(
+        metricId: "dietary_fat_total", unit: "g", scale: 1000,
+        allowsFraction: true, maxFractionDigits: 3,
+        allowedKinds: [kindNutritionDailyAggregate]
+    )
+    private static let dietaryProteinDefinition = HealthMetricDefinition(
+        metricId: "dietary_protein", unit: "g", scale: 1000,
+        allowsFraction: true, maxFractionDigits: 3,
+        allowedKinds: [kindNutritionDailyAggregate]
+    )
 
     private static let allDefinitions: [HealthMetricDefinition] = [
         stepsDefinition, activeEnergyDefinition, distanceDefinition,
         workoutDurationDefinition, sleepAsleepDurationDefinition,
         sleepInBedDurationDefinition, weightDefinition,
+        dietaryEnergyDefinition, dietaryCarbohydratesDefinition,
+        dietaryFatTotalDefinition, dietaryProteinDefinition,
     ]
 
     /// Metric definitions keyed by metric id.
@@ -187,6 +217,7 @@ public enum HealthV2Registry {
         case kindBodyMassObservation: return bodyMassMetrics
         case kindActivitySample, kindActivityDailyAggregate: return activityMetrics
         case kindWorkout: return workoutMetrics
+        case kindNutritionDailyAggregate: return nutritionMetrics
         case kindSleepSession: return []
         default: return []
         }
@@ -789,6 +820,77 @@ public enum HealthEventBuilder {
         return "\(HealthV2Registry.kindActivityDailyAggregate)|\(localDate)|\(RFC3339.formatUTC(start))|\(RFC3339.formatUTC(end))|\(pairs)|\(timeZoneIdentifier)"
     }
 
+    // MARK: Nutrition daily aggregate
+
+    /// `nutrition_daily_aggregate` (ADR 0035 addendum) — 1..4 unique
+    /// metrics from dietary_energy/dietary_carbohydrates/dietary_fat_total/
+    /// dietary_protein for one strict `YYYY-MM-DD` local date. Values are
+    /// pre-normalized day sums; the capture path passes an explicit
+    /// day-only event id (frozen-at-first-capture), so the fallback seed
+    /// below only matters for ad-hoc builds.
+    public static func nutritionDailyAggregate(
+        localDate: String,
+        start: Date,
+        end: Date,
+        metrics: [(metricId: String, value: String)],
+        timeZone: TimeZone,
+        eventId: String? = nil,
+        sourceBundleId: String? = nil,
+        deviceName: String? = nil,
+        clientCreatedAt: Date = Date()
+    ) throws -> HealthEventRequest {
+        guard HealthValueRules.isValidCalendarDate(localDate) else {
+            throw HealthBuildError.invalidDate(value: localDate)
+        }
+        guard !metrics.isEmpty else {
+            throw HealthBuildError.missingSubject(subject: "nutrition_daily_aggregate metrics")
+        }
+        guard metrics.count <= HealthV2Registry.maxNutritionDailyAggregateMetrics else {
+            throw HealthBuildError.tooManyMetrics(count: metrics.count)
+        }
+        guard end >= start else {
+            throw HealthBuildError.invalidTimeRange(reason: "nutrition daily aggregate end before start")
+        }
+        let built = try buildUniqueMetrics(
+            metrics,
+            kind: HealthV2Registry.kindNutritionDailyAggregate
+        )
+        var request = try envelope(
+            kind: HealthV2Registry.kindNutritionDailyAggregate,
+            eventId: eventId,
+            identitySeed: nutritionDailyAggregateSeed(
+                localDate: localDate,
+                start: start,
+                end: end,
+                metrics: built,
+                timeZoneIdentifier: timeZone.identifier
+            ),
+            timeZone: timeZone,
+            referenceInstant: start,
+            sourceBundleId: sourceBundleId,
+            deviceName: deviceName,
+            clientCreatedAt: clientCreatedAt
+        )
+        request.localDate = localDate
+        request.startUtc = RFC3339.formatUTC(start)
+        request.endUtc = RFC3339.formatUTC(end)
+        request.metrics = built
+        return request
+    }
+
+    private static func nutritionDailyAggregateSeed(
+        localDate: String,
+        start: Date,
+        end: Date,
+        metrics: [HealthMetricDTO],
+        timeZoneIdentifier: String
+    ) -> String {
+        let pairs = metrics
+            .map { "\($0.metricId)=\($0.value ?? "")" }
+            .joined(separator: ",")
+        return "\(HealthV2Registry.kindNutritionDailyAggregate)|\(localDate)|\(RFC3339.formatUTC(start))|\(RFC3339.formatUTC(end))|\(pairs)|\(timeZoneIdentifier)"
+    }
+
     // MARK: Sleep session
 
     /// `sleep_session` — 1..256 stage spans from the closed stage set,
@@ -1209,6 +1311,8 @@ public enum HealthEventValidator {
             try validateSleepSession(event)
         case HealthV2Registry.kindWorkout:
             try validateWorkout(event)
+        case HealthV2Registry.kindNutritionDailyAggregate:
+            try validateNutritionDailyAggregate(event)
         default:
             throw HealthBuildError.invalidKind(kind: event.kind)
         }
@@ -1353,6 +1457,31 @@ public enum HealthEventValidator {
         }
         guard let metrics = event.metrics,
               (1...HealthV2Registry.maxDailyAggregateMetrics).contains(metrics.count)
+        else {
+            throw HealthBuildError.tooManyMetrics(count: event.metrics?.count ?? 0)
+        }
+        try validateMetrics(metrics, kind: event.kind)
+    }
+
+    /// Nutrition daily aggregate (ADR 0035 addendum): mirrors the
+    /// activity daily aggregate gating (start/end required, localDate
+    /// required, measuredAtUtc/activityType/stages rejected) with a
+    /// 1..4 closed-metric-set cap.
+    private static func validateNutritionDailyAggregate(_ event: HealthEventRequest) throws {
+        _ = try requireStartEnd(event, kind: event.kind)
+        guard let localDate = event.localDate else {
+            throw HealthBuildError.missingField(kind: event.kind, field: "localDate")
+        }
+        guard HealthValueRules.isValidCalendarDate(localDate) else {
+            throw HealthBuildError.invalidDate(value: localDate)
+        }
+        try requireAbsent(event.measuredAtUtc, kind: event.kind, field: "measuredAtUtc")
+        try requireAbsent(event.activityType, kind: event.kind, field: "activityType")
+        guard event.stages == nil else {
+            throw HealthBuildError.forbiddenField(kind: event.kind, field: "stages")
+        }
+        guard let metrics = event.metrics,
+              (1...HealthV2Registry.maxNutritionDailyAggregateMetrics).contains(metrics.count)
         else {
             throw HealthBuildError.tooManyMetrics(count: event.metrics?.count ?? 0)
         }

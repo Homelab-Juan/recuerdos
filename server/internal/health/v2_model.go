@@ -24,13 +24,15 @@ const EventsOperation = "health.event.create"
 // unsupported_contract_version), mirroring the v1 precedence shape.
 const ContractVersionV2 = "2.0"
 
-// Canonical event kinds (ADR 0035 §2).
+// Canonical event kinds (ADR 0035 §2; nutrition admission via the
+// ADR 0035 addendum, 2027-01-01).
 const (
 	EventKindBodyMass       = "body_mass_observation"
 	EventKindActivitySample = "activity_sample"
 	EventKindActivityDaily  = "activity_daily_aggregate"
 	EventKindSleepSession   = "sleep_session"
 	EventKindWorkout        = "workout"
+	EventKindNutritionDaily = "nutrition_daily_aggregate"
 )
 
 // v2 value classes: `direct` reuses the v1 ClassDirect token;
@@ -78,6 +80,13 @@ var registryV2List = []MetricDefV2{
 	// any v2 event kind in this slice.
 	{ID: "sleep_asleep_duration", Unit: "s", Scale: 1},
 	{ID: "sleep_in_bed_duration", Unit: "s", Scale: 1},
+	// Nutrition daily aggregates (ADR 0035 addendum, 2027-01-01).
+	// dietary_energy is food energy consumed (HealthKit
+	// dietaryEnergyConsumed), normalized to kcal client-side.
+	{ID: "dietary_energy", Unit: "kcal", Scale: 1000},
+	{ID: "dietary_carbohydrates", Unit: "g", Scale: 1000},
+	{ID: "dietary_fat_total", Unit: "g", Scale: 1000},
+	{ID: "dietary_protein", Unit: "g", Scale: 1000},
 }
 
 var registryV2 = func() map[string]MetricDefV2 {
@@ -107,11 +116,15 @@ func fracDigitsV2(scale int64) int {
 	return int(digits)
 }
 
-// Per-kind allowed metric sets and field gating (ADR 0035 §2).
+// Per-kind allowed metric sets and field gating (ADR 0035 §2; nutrition
+// set via the ADR 0035 addendum).
 var (
-	v2BodyMassMetrics = []string{"weight"}
-	v2ActivityMetrics = []string{"steps", "active_energy", "distance"}
-	v2WorkoutMetrics  = []string{"active_energy", "distance", "workout_duration"}
+	v2BodyMassMetrics  = []string{"weight"}
+	v2ActivityMetrics  = []string{"steps", "active_energy", "distance"}
+	v2WorkoutMetrics   = []string{"active_energy", "distance", "workout_duration"}
+	v2NutritionMetrics = []string{
+		"dietary_energy", "dietary_carbohydrates", "dietary_fat_total", "dietary_protein",
+	}
 )
 
 func v2MetricAllowed(kind, metricID string) bool {
@@ -123,6 +136,8 @@ func v2MetricAllowed(kind, metricID string) bool {
 		set = v2ActivityMetrics
 	case EventKindWorkout:
 		set = v2WorkoutMetrics
+	case EventKindNutritionDaily:
+		set = v2NutritionMetrics
 	default:
 		return false
 	}
@@ -137,16 +152,18 @@ func v2MetricAllowed(kind, metricID string) bool {
 func v2KindAllowed(kind string) bool {
 	switch kind {
 	case EventKindBodyMass, EventKindActivitySample, EventKindActivityDaily,
-		EventKindSleepSession, EventKindWorkout:
+		EventKindSleepSession, EventKindWorkout, EventKindNutritionDaily:
 		return true
 	}
 	return false
 }
 
 // v2ValueClass maps a kind to its comparability bucket (ADR 0035 §2).
+// Nutrition daily totals are client-derived day sums, like activity
+// daily aggregates: provider_aggregate, never merged with direct values.
 func v2ValueClass(kind string) string {
 	switch kind {
-	case EventKindActivityDaily, EventKindWorkout:
+	case EventKindActivityDaily, EventKindWorkout, EventKindNutritionDaily:
 		return ClassProviderAggregate
 	default:
 		return ClassDirect
@@ -156,13 +173,14 @@ func v2ValueClass(kind string) string {
 // --- v2 caps (implementation constants, ADR 0014 D4 style) ------------
 
 const (
-	v2MaxStages        = 256
-	v2MaxExtensions    = 16
-	v2MaxExtKeyLen     = 64
-	v2MaxExtValueLen   = 256
-	v2MaxWeightKg      = 1000
-	v2ListDefaultLimit = 50
-	v2ListMaxLimit     = 200
+	v2MaxStages           = 256
+	v2MaxExtensions       = 16
+	v2MaxExtKeyLen        = 64
+	v2MaxExtValueLen      = 256
+	v2MaxWeightKg         = 1000
+	v2ListDefaultLimit    = 50
+	v2ListMaxLimit        = 200
+	v2MaxNutritionMetrics = 4
 )
 
 // --- v2 wire DTOs ------------------------------------------------------

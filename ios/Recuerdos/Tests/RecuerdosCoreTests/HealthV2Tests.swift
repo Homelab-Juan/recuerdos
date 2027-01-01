@@ -63,6 +63,23 @@ final class HealthV2Tests: XCTestCase {
         )
     }
 
+    /// Nutrition daily aggregate (ADR 0035 addendum): a two-metric
+    /// completed-day total (kcal + grams).
+    private func validNutritionDailyAggregate() throws -> HealthEventRequest {
+        try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2026-01-15",
+            start: Self.jan15.addingTimeInterval(5 * 3600),
+            end: Self.jan15.addingTimeInterval(23 * 3600),
+            metrics: [
+                (metricId: "dietary_energy", value: "2143.5"),
+                (metricId: "dietary_protein", value: "142"),
+            ],
+            timeZone: Self.madrid,
+            eventId: Self.explicitEventID,
+            clientCreatedAt: Self.fixedClientCreatedAt
+        )
+    }
+
     private func validSleepSession() throws -> HealthEventRequest {
         let jan15 = Self.jan15
         let stages: [(stage: String, start: Date, end: Date)] = [
@@ -127,7 +144,7 @@ final class HealthV2Tests: XCTestCase {
     func testRegistryClosedVocabulary() {
         XCTAssertEqual(HealthV2Registry.eventKinds, [
             "body_mass_observation", "activity_sample", "activity_daily_aggregate",
-            "sleep_session", "workout",
+            "sleep_session", "workout", "nutrition_daily_aggregate",
         ])
         XCTAssertEqual(HealthV2Registry.sleepStages, [
             "in_bed", "asleep_unspecified", "asleep_core", "asleep_deep", "asleep_rem", "awake",
@@ -150,6 +167,7 @@ final class HealthV2Tests: XCTestCase {
         XCTAssertEqual(HealthV2Registry.maxSleepSessionSeconds, 7 * 24 * 3600)
         XCTAssertEqual(HealthV2Registry.maxDailyAggregateMetrics, 3)
         XCTAssertEqual(HealthV2Registry.maxWorkoutMetrics, 3)
+        XCTAssertEqual(HealthV2Registry.maxNutritionDailyAggregateMetrics, 4)
         XCTAssertEqual(HealthV2Registry.weightMaxKg, 1000)
         XCTAssertEqual(HealthV2Registry.weightMaxScaled, 1_000_000)
         XCTAssertEqual(HealthV2Registry.maxExtensionEntries, 16)
@@ -215,9 +233,34 @@ final class HealthV2Tests: XCTestCase {
         XCTAssertFalse(sleepInBed.allowsFraction)
         XCTAssertTrue(sleepInBed.allowedKinds.isEmpty)
 
-        XCTAssertEqual(HealthV2Registry.metricDefinitions.count, 7)
+        // Nutrition daily aggregates (ADR 0035 addendum): kcal + grams,
+        // all scale 1000, admitted only for the nutrition kind.
+        let dietaryEnergy = try XCTUnwrap(HealthV2Registry.metric("dietary_energy"))
+        XCTAssertEqual(dietaryEnergy.unit, "kcal")
+        XCTAssertEqual(dietaryEnergy.scale, 1000)
+        XCTAssertTrue(dietaryEnergy.allowsFraction)
+        XCTAssertEqual(dietaryEnergy.maxFractionDigits, 3)
+        XCTAssertFalse(dietaryEnergy.reserved)
+        XCTAssertEqual(dietaryEnergy.allowedKinds, ["nutrition_daily_aggregate"])
+
+        for (metricId, unit) in [
+            ("dietary_carbohydrates", "g"),
+            ("dietary_fat_total", "g"),
+            ("dietary_protein", "g"),
+        ] {
+            let definition = try XCTUnwrap(HealthV2Registry.metric(metricId))
+            XCTAssertEqual(definition.unit, unit)
+            XCTAssertEqual(definition.scale, 1000)
+            XCTAssertTrue(definition.allowsFraction)
+            XCTAssertEqual(definition.maxFractionDigits, 3)
+            XCTAssertFalse(definition.reserved)
+            XCTAssertEqual(definition.allowedKinds, ["nutrition_daily_aggregate"])
+        }
+
+        XCTAssertEqual(HealthV2Registry.metricDefinitions.count, 11)
         XCTAssertEqual(HealthV2Registry.metrics.map(\.metricId), [
-            "active_energy", "distance", "sleep_asleep_duration", "sleep_in_bed_duration",
+            "active_energy", "dietary_carbohydrates", "dietary_energy", "dietary_fat_total",
+            "dietary_protein", "distance", "sleep_asleep_duration", "sleep_in_bed_duration",
             "steps", "weight", "workout_duration",
         ])
         XCTAssertNil(HealthV2Registry.metric("vo2_max"))
@@ -237,11 +280,20 @@ final class HealthV2Tests: XCTestCase {
         XCTAssertNotNil(HealthV2Registry.metric("steps", allowedIn: HealthV2Registry.kindActivityDailyAggregate))
         XCTAssertNotNil(HealthV2Registry.metric("distance", allowedIn: HealthV2Registry.kindWorkout))
         XCTAssertNotNil(HealthV2Registry.metric("workout_duration", allowedIn: HealthV2Registry.kindWorkout))
+        // Nutrition admission is closed per kind: dietary metrics are
+        // nutrition-only, activity metrics are never admitted there.
+        XCTAssertNotNil(HealthV2Registry.metric("dietary_energy", allowedIn: HealthV2Registry.kindNutritionDailyAggregate))
+        XCTAssertNotNil(HealthV2Registry.metric("dietary_protein", allowedIn: HealthV2Registry.kindNutritionDailyAggregate))
+        XCTAssertNil(HealthV2Registry.metric("dietary_energy", allowedIn: HealthV2Registry.kindActivityDailyAggregate))
+        XCTAssertNil(HealthV2Registry.metric("steps", allowedIn: HealthV2Registry.kindNutritionDailyAggregate))
 
         XCTAssertEqual(HealthV2Registry.allowedMetrics(for: HealthV2Registry.kindBodyMassObservation), ["weight"])
         XCTAssertEqual(HealthV2Registry.allowedMetrics(for: HealthV2Registry.kindActivitySample), ["steps", "active_energy", "distance"])
         XCTAssertEqual(HealthV2Registry.allowedMetrics(for: HealthV2Registry.kindActivityDailyAggregate), ["steps", "active_energy", "distance"])
         XCTAssertEqual(HealthV2Registry.allowedMetrics(for: HealthV2Registry.kindWorkout), ["active_energy", "distance", "workout_duration"])
+        XCTAssertEqual(HealthV2Registry.allowedMetrics(for: HealthV2Registry.kindNutritionDailyAggregate), [
+            "dietary_energy", "dietary_carbohydrates", "dietary_fat_total", "dietary_protein",
+        ])
         XCTAssertEqual(HealthV2Registry.allowedMetrics(for: HealthV2Registry.kindSleepSession), [])
         XCTAssertEqual(HealthV2Registry.allowedMetrics(for: "weigh_in"), [])
     }
@@ -492,6 +544,151 @@ final class HealthV2Tests: XCTestCase {
             _ = try HealthEventBuilder.activityDailyAggregate(
                 localDate: "2026-01-15", start: end, end: start,
                 metrics: [(metricId: "steps", value: "1")],
+                timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+            )
+        }
+    }
+
+    /// Nutrition daily aggregate (ADR 0035 addendum): 1..4 unique dietary
+    /// metrics for one strict local date; kcal and grams keep their
+    /// registry units and scale-1000 grammar.
+    func testNutritionDailyAggregateBuilder() throws {
+        let start = Self.jan15.addingTimeInterval(5 * 3600)
+        let end = Self.jan15.addingTimeInterval(23 * 3600)
+        let req = try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2026-01-15",
+            start: start,
+            end: end,
+            metrics: [
+                (metricId: "dietary_energy", value: "2143.5"),
+                (metricId: "dietary_carbohydrates", value: "250.25"),
+                (metricId: "dietary_fat_total", value: "71.125"),
+                (metricId: "dietary_protein", value: "142"),
+            ],
+            timeZone: Self.madrid,
+            clientCreatedAt: Self.fixedClientCreatedAt
+        )
+        XCTAssertEqual(req.kind, "nutrition_daily_aggregate")
+        XCTAssertEqual(req.localDate, "2026-01-15")
+        XCTAssertEqual(req.startUtc, RFC3339.formatUTC(start))
+        XCTAssertEqual(req.endUtc, RFC3339.formatUTC(end))
+        XCTAssertNil(req.measuredAtUtc)
+        XCTAssertNil(req.activityType)
+        XCTAssertNil(req.stages)
+        XCTAssertEqual(req.metrics?.count, 4)
+        XCTAssertEqual(req.metrics?.map(\.metricId), [
+            "dietary_energy", "dietary_carbohydrates", "dietary_fat_total", "dietary_protein",
+        ])
+        XCTAssertEqual(req.metrics?.map(\.unit), ["kcal", "g", "g", "g"])
+        try HealthEventValidator.validate(req)
+
+        // A single-metric day is legal (only what was logged is reported).
+        let single = try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2026-01-15",
+            start: start,
+            end: end,
+            metrics: [(metricId: "dietary_energy", value: "612")],
+            timeZone: Self.madrid,
+            clientCreatedAt: Self.fixedClientCreatedAt
+        )
+        XCTAssertEqual(single.metrics?.count, 1)
+        try HealthEventValidator.validate(single)
+
+        // Leap day is a valid local date.
+        let leap = try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2024-02-29",
+            start: start,
+            end: end,
+            metrics: [(metricId: "dietary_energy", value: "100")],
+            timeZone: Self.madrid,
+            clientCreatedAt: Self.fixedClientCreatedAt
+        )
+        XCTAssertEqual(leap.localDate, "2024-02-29")
+        try HealthEventValidator.validate(leap)
+    }
+
+    func testNutritionDailyAggregateBuilderRejects() throws {
+        let start = Self.jan15.addingTimeInterval(5 * 3600)
+        let end = Self.jan15.addingTimeInterval(23 * 3600)
+        for bad in ["2026-02-30", "2026-1-5", "2025-02-29", "2026-13-01", "not-a-date"] {
+            assertBuildError(.invalidDate(value: bad)) {
+                _ = try HealthEventBuilder.nutritionDailyAggregate(
+                    localDate: bad,
+                    start: start,
+                    end: end,
+                    metrics: [(metricId: "dietary_energy", value: "1")],
+                    timeZone: Self.madrid,
+                    clientCreatedAt: Self.fixedClientCreatedAt
+                )
+            }
+        }
+        assertBuildError(.missingSubject(subject: "nutrition_daily_aggregate metrics")) {
+            _ = try HealthEventBuilder.nutritionDailyAggregate(
+                localDate: "2026-01-15", start: start, end: end,
+                metrics: [],
+                timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+            )
+        }
+        // The nutrition cap is 4; a fifth metric rejects.
+        assertBuildError(.tooManyMetrics(count: 5)) {
+            _ = try HealthEventBuilder.nutritionDailyAggregate(
+                localDate: "2026-01-15", start: start, end: end,
+                metrics: [
+                    (metricId: "dietary_energy", value: "1"),
+                    (metricId: "dietary_carbohydrates", value: "1"),
+                    (metricId: "dietary_fat_total", value: "1"),
+                    (metricId: "dietary_protein", value: "1"),
+                    (metricId: "dietary_energy", value: "2"),
+                ],
+                timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+            )
+        }
+        assertBuildError(.duplicateMetric(metricId: "dietary_energy")) {
+            _ = try HealthEventBuilder.nutritionDailyAggregate(
+                localDate: "2026-01-15", start: start, end: end,
+                metrics: [
+                    (metricId: "dietary_energy", value: "1"),
+                    (metricId: "dietary_energy", value: "2"),
+                ],
+                timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+            )
+        }
+        // Activity metrics are not admitted for the nutrition kind.
+        assertBuildError(.invalidMetric(metricId: "steps")) {
+            _ = try HealthEventBuilder.nutritionDailyAggregate(
+                localDate: "2026-01-15", start: start, end: end,
+                metrics: [(metricId: "steps", value: "9000")],
+                timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+            )
+        }
+        // Reserved metrics are never client-admitted.
+        assertBuildError(.invalidMetric(metricId: "sleep_asleep_duration")) {
+            _ = try HealthEventBuilder.nutritionDailyAggregate(
+                localDate: "2026-01-15", start: start, end: end,
+                metrics: [(metricId: "sleep_asleep_duration", value: "1")],
+                timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+            )
+        }
+        // More fractional digits than the scale-1000 registry allows.
+        assertBuildError(.invalidValue(metricId: "dietary_protein", value: "142.0005")) {
+            _ = try HealthEventBuilder.nutritionDailyAggregate(
+                localDate: "2026-01-15", start: start, end: end,
+                metrics: [(metricId: "dietary_protein", value: "142.0005")],
+                timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+            )
+        }
+        // The decimal grammar is unsigned: negative totals reject.
+        assertBuildError(.invalidValue(metricId: "dietary_energy", value: "-5")) {
+            _ = try HealthEventBuilder.nutritionDailyAggregate(
+                localDate: "2026-01-15", start: start, end: end,
+                metrics: [(metricId: "dietary_energy", value: "-5")],
+                timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+            )
+        }
+        assertBuildError(.invalidTimeRange(reason: "nutrition daily aggregate end before start")) {
+            _ = try HealthEventBuilder.nutritionDailyAggregate(
+                localDate: "2026-01-15", start: end, end: start,
+                metrics: [(metricId: "dietary_energy", value: "1")],
                 timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
             )
         }
@@ -768,6 +965,38 @@ final class HealthV2Tests: XCTestCase {
             clientCreatedAt: Self.fixedClientCreatedAt
         )
         XCTAssertEqual(padded.eventId, Self.explicitEventID)
+
+        // Nutrition daily aggregate (ADR 0035 addendum): the fallback
+        // seed is content-derived (same content → same id; a revised
+        // total forks the id), while the capture path passes an explicit
+        // day-only id that always wins.
+        let nStart = Self.jan15.addingTimeInterval(5 * 3600)
+        let nEnd = Self.jan15.addingTimeInterval(23 * 3600)
+        let nA = try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2026-01-15", start: nStart, end: nEnd,
+            metrics: [(metricId: "dietary_energy", value: "100")],
+            timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+        )
+        let nB = try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2026-01-15", start: nStart, end: nEnd,
+            metrics: [(metricId: "dietary_energy", value: "100")],
+            timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+        )
+        XCTAssertEqual(nA.eventId, nB.eventId)
+        let nRevised = try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2026-01-15", start: nStart, end: nEnd,
+            metrics: [(metricId: "dietary_energy", value: "101")],
+            timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+        )
+        XCTAssertNotEqual(nA.eventId, nRevised.eventId)
+        let nExplicit = try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2026-01-15", start: nStart, end: nEnd,
+            metrics: [(metricId: "dietary_energy", value: "101")],
+            timeZone: Self.madrid,
+            eventId: Self.explicitEventID,
+            clientCreatedAt: Self.fixedClientCreatedAt
+        )
+        XCTAssertEqual(nExplicit.eventId, Self.explicitEventID)
     }
 
     // MARK: - Validator: envelope
@@ -1162,6 +1391,84 @@ final class HealthV2Tests: XCTestCase {
         try HealthEventValidator.validate(req)
     }
 
+    func testValidatorNutritionDailyRules() throws {
+        var req = try validNutritionDailyAggregate()
+        req.localDate = nil
+        assertBuildError(.missingField(kind: "nutrition_daily_aggregate", field: "localDate")) {
+            try HealthEventValidator.validate(req)
+        }
+        req = try validNutritionDailyAggregate()
+        req.localDate = "2026-02-30"
+        assertBuildError(.invalidDate(value: "2026-02-30")) {
+            try HealthEventValidator.validate(req)
+        }
+
+        req = try validNutritionDailyAggregate()
+        req.metrics = nil
+        assertBuildError(.tooManyMetrics(count: 0)) {
+            try HealthEventValidator.validate(req)
+        }
+        req = try validNutritionDailyAggregate()
+        req.metrics = []
+        assertBuildError(.tooManyMetrics(count: 0)) {
+            try HealthEventValidator.validate(req)
+        }
+        // The nutrition cap is 4: five metrics reject.
+        req = try validNutritionDailyAggregate()
+        req.metrics = [
+            HealthMetricDTO(metricId: "dietary_energy", presenceStatus: "reported", value: "1", unit: "kcal"),
+            HealthMetricDTO(metricId: "dietary_carbohydrates", presenceStatus: "reported", value: "1", unit: "g"),
+            HealthMetricDTO(metricId: "dietary_fat_total", presenceStatus: "reported", value: "1", unit: "g"),
+            HealthMetricDTO(metricId: "dietary_protein", presenceStatus: "reported", value: "1", unit: "g"),
+            HealthMetricDTO(metricId: "dietary_energy", presenceStatus: "reported", value: "2", unit: "kcal"),
+        ]
+        assertBuildError(.tooManyMetrics(count: 5)) {
+            try HealthEventValidator.validate(req)
+        }
+        // Four unique dietary metrics validate.
+        req = try validNutritionDailyAggregate()
+        req.metrics = [
+            HealthMetricDTO(metricId: "dietary_energy", presenceStatus: "reported", value: "2143.5", unit: "kcal"),
+            HealthMetricDTO(metricId: "dietary_carbohydrates", presenceStatus: "reported", value: "250.25", unit: "g"),
+            HealthMetricDTO(metricId: "dietary_fat_total", presenceStatus: "reported", value: "71.125", unit: "g"),
+            HealthMetricDTO(metricId: "dietary_protein", presenceStatus: "reported", value: "142", unit: "g"),
+        ]
+        try HealthEventValidator.validate(req)
+        req = try validNutritionDailyAggregate()
+        req.metrics = [
+            HealthMetricDTO(metricId: "dietary_energy", presenceStatus: "reported", value: "1", unit: "kcal"),
+            HealthMetricDTO(metricId: "dietary_protein", presenceStatus: "reported", value: "2", unit: "g"),
+            HealthMetricDTO(metricId: "dietary_energy", presenceStatus: "reported", value: "3", unit: "kcal"),
+        ]
+        assertBuildError(.duplicateMetric(metricId: "dietary_energy")) {
+            try HealthEventValidator.validate(req)
+        }
+        // Activity metrics are not admitted for the nutrition kind.
+        req = try validNutritionDailyAggregate()
+        req.metrics = [
+            HealthMetricDTO(metricId: "steps", presenceStatus: "reported", value: "9000", unit: "{count}"),
+        ]
+        assertBuildError(.invalidMetric(metricId: "steps")) {
+            try HealthEventValidator.validate(req)
+        }
+
+        req = try validNutritionDailyAggregate()
+        req.measuredAtUtc = "2026-01-15T07:00:00Z"
+        assertBuildError(.forbiddenField(kind: "nutrition_daily_aggregate", field: "measuredAtUtc")) {
+            try HealthEventValidator.validate(req)
+        }
+        req = try validNutritionDailyAggregate()
+        req.activityType = "running"
+        assertBuildError(.forbiddenField(kind: "nutrition_daily_aggregate", field: "activityType")) {
+            try HealthEventValidator.validate(req)
+        }
+        req = try validNutritionDailyAggregate()
+        req.stages = []
+        assertBuildError(.forbiddenField(kind: "nutrition_daily_aggregate", field: "stages")) {
+            try HealthEventValidator.validate(req)
+        }
+    }
+
     func testValidatorSleepSessionRules() throws {
         let jan15 = Self.jan15
         var req = try validSleepSession()
@@ -1474,6 +1781,14 @@ final class HealthV2Tests: XCTestCase {
             timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
         )
         try HealthEventValidator.validate(aggregate)
+        let nutrition = try HealthEventBuilder.nutritionDailyAggregate(
+            localDate: "2026-01-15",
+            start: Self.jan15.addingTimeInterval(5 * 3600),
+            end: Self.jan15.addingTimeInterval(23 * 3600),
+            metrics: [(metricId: "dietary_energy", value: "350.5")],
+            timeZone: Self.madrid, clientCreatedAt: Self.fixedClientCreatedAt
+        )
+        try HealthEventValidator.validate(nutrition)
         let workout = try HealthEventBuilder.workout(
             activityType: "running", start: start, end: end,
             metrics: [(metricId: "active_energy", value: "350.5")],
@@ -1587,6 +1902,7 @@ final class HealthV2Tests: XCTestCase {
             (HealthV2Registry.kindActivityDailyAggregate, try validDailyAggregate()),
             (HealthV2Registry.kindSleepSession, try validSleepSession()),
             (HealthV2Registry.kindWorkout, try validWorkout()),
+            (HealthV2Registry.kindNutritionDailyAggregate, try validNutritionDailyAggregate()),
         ]
         for (kind, request) in requests {
             XCTAssertEqual(request.kind, kind)
@@ -1673,6 +1989,20 @@ final class HealthV2Tests: XCTestCase {
                 XCTAssertNil(object["localDate"])
                 XCTAssertNil(object["stages"])
                 XCTAssertEqual((object["metrics"] as? [Any])?.count, 1)
+            case HealthV2Registry.kindNutritionDailyAggregate:
+                XCTAssertEqual(object["localDate"] as? String, "2026-01-15")
+                XCTAssertNotNil(object["startUtc"])
+                XCTAssertNotNil(object["endUtc"])
+                XCTAssertNil(object["measuredAtUtc"])
+                XCTAssertNil(object["stages"])
+                XCTAssertNil(object["activityType"])
+                let nutritionMetrics = try XCTUnwrap(object["metrics"] as? [[String: Any]])
+                XCTAssertEqual(nutritionMetrics.count, 2)
+                XCTAssertEqual(nutritionMetrics[0]["metricId"] as? String, "dietary_energy")
+                XCTAssertEqual(nutritionMetrics[0]["value"] as? String, "2143.5")
+                XCTAssertEqual(nutritionMetrics[0]["unit"] as? String, "kcal")
+                XCTAssertEqual(nutritionMetrics[1]["metricId"] as? String, "dietary_protein")
+                XCTAssertEqual(nutritionMetrics[1]["unit"] as? String, "g")
             default:
                 XCTFail("unexpected kind \(kind)")
             }

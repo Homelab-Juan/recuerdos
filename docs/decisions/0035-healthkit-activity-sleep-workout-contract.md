@@ -182,3 +182,64 @@ milestone (ADR 0020/0026 unchanged).
   for every kind; replay + fingerprint-mismatch tests; response-loss
   replay; two-principal/owner-scope hidden≡missing on list/detail;
   migration additive-only; iOS mapping/golden vector tests for each kind.
+
+## Addendum (2027-01-01): nutrition daily aggregates
+
+Status: Accepted (owner decision 2027-01-01). This addendum admits the
+narrow nutrition scope the ROADMAP health line had deferred; the
+deferred-list sentence is amended accordingly. Everything else in this
+ADR stands unchanged (v1 frozen; v2 additive-only).
+
+### Admission
+
+One new kind and four new registry entries, both additive:
+
+| Kind | Time fields | Canonical content | `valueClass` |
+|---|---|---|---|
+| `nutrition_daily_aggregate` | `localDate` (`YYYY-MM-DD`), `startUtc`, `endUtc` (local completed-day bounds) | 1..4 metrics from `dietary_energy`, `dietary_carbohydrates`, `dietary_fat_total`, `dietary_protein` (unique per event) | `provider_aggregate` |
+
+| Metric ID | Unit | Scale | Kind |
+|---|---|---|---|
+| `dietary_energy` | `kcal` | 1000 | decimal ≥ 0 (food energy consumed, `HKQuantityTypeIdentifier.dietaryEnergyConsumed`) |
+| `dietary_carbohydrates` | `g` | 1000 | decimal ≥ 0 |
+| `dietary_fat_total` | `g` | 1000 | decimal ≥ 0 |
+| `dietary_protein` | `g` | 1000 | decimal ≥ 0 |
+
+Kind gating mirrors `activity_daily_aggregate` exactly: `startUtc`/
+`endUtc` required (`end ≥ start`), `localDate` required, `measuredAtUtc`,
+`activityType` and `stages` rejected. The metric cap is 4 per event
+(`v2MaxNutritionMetrics`), versus 3 for activity daily aggregates.
+`protein_percent` (scale body composition, v1) is unrelated and unchanged.
+
+### Storage (migration `00034_health_nutrition.sql`)
+
+Additive CHECK extension over `00033`: `health_events.kind` admits
+`nutrition_daily_aggregate`; `health_event_values.metric_id` admits the
+four dietary ids and their unit/scale CHECK rows. SQLite cannot alter
+CHECK constraints in place, so both tables are rebuilt verbatim except
+for the extended CHECK lists and existing rows copied untouched (the
+standard 12-step shape, `PRAGMA foreign_keys` off for the rebuild —
+hence `-- +goose NO TRANSACTION`). No column, index or v1-table change.
+Rollback deletes nutrition rows (the admitted vocabulary goes with it)
+and restores the pre-addendum CHECKs.
+
+### Producer policy (native iOS)
+
+Owner decision: daily totals, not per-meal samples. The client captures
+the four HealthKit quantity types as anchored samples over the
+completed-day window, sums them per **completed local day** (the current
+day is excluded — its totals still grow), and emits one
+`nutrition_daily_aggregate` per completed day carrying only the metrics
+actually present (absence of data is not an honest zero). Event identity
+is a deterministic UUIDv5 over `nutrition:<yyyy-MM-dd>` in the existing
+aggregate namespace, so re-import is a no-op for known days; a late-
+revised day freezes at its first-captured total (the documented
+limitation already accepted for activity daily aggregates). Sources
+writing energy in kJ are normalized to kcal client-side (÷4.184) before
+emission; the registry unit stays `kcal`.
+
+### Display
+
+iOS shows the captured totals in the health record list; the PWA
+renders them read-only from the owner-scoped v2 list (formatter entries
+only — the PWA never captures nutrition).

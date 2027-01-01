@@ -223,13 +223,13 @@ func normalizeEventV2(req *EventCreateRequest) (*NormalizedV2Event, error) {
 	// Kind gating: reject fields that do not belong to this kind.
 	// activityType belongs to workout only; stages to sleep_session only.
 	switch kind {
-	case EventKindBodyMass, EventKindActivitySample, EventKindActivityDaily, EventKindSleepSession:
+	case EventKindBodyMass, EventKindActivitySample, EventKindActivityDaily, EventKindSleepSession, EventKindNutritionDaily:
 		if req.ActivityType != nil {
 			return nil, validationf("activityType is not valid for this kind")
 		}
 	}
 	switch kind {
-	case EventKindBodyMass, EventKindActivitySample, EventKindActivityDaily, EventKindWorkout:
+	case EventKindBodyMass, EventKindActivitySample, EventKindActivityDaily, EventKindWorkout, EventKindNutritionDaily:
 		if req.Stages != nil {
 			return nil, validationf("stages are not valid for this kind")
 		}
@@ -241,7 +241,7 @@ func normalizeEventV2(req *EventCreateRequest) (*NormalizedV2Event, error) {
 		}
 	}
 	switch kind {
-	case EventKindActivitySample, EventKindActivityDaily, EventKindSleepSession, EventKindWorkout:
+	case EventKindActivitySample, EventKindActivityDaily, EventKindSleepSession, EventKindWorkout, EventKindNutritionDaily:
 		if req.MeasuredAtUtc != nil {
 			return nil, validationf("measuredAtUtc is not valid for this kind")
 		}
@@ -263,7 +263,7 @@ func normalizeEventV2(req *EventCreateRequest) (*NormalizedV2Event, error) {
 		if req.StartUtc != nil || req.EndUtc != nil {
 			return nil, validationf("startUtc/endUtc are not valid for this kind")
 		}
-	case EventKindActivitySample, EventKindActivityDaily, EventKindSleepSession, EventKindWorkout:
+	case EventKindActivitySample, EventKindActivityDaily, EventKindSleepSession, EventKindWorkout, EventKindNutritionDaily:
 		if req.StartUtc == nil || req.EndUtc == nil {
 			return nil, validationf("startUtc and endUtc are required")
 		}
@@ -283,7 +283,7 @@ func normalizeEventV2(req *EventCreateRequest) (*NormalizedV2Event, error) {
 	}
 
 	switch kind {
-	case EventKindActivityDaily:
+	case EventKindActivityDaily, EventKindNutritionDaily:
 		if req.LocalDate == nil {
 			return nil, validationf("localDate is required")
 		}
@@ -308,6 +308,8 @@ func normalizeEventV2(req *EventCreateRequest) (*NormalizedV2Event, error) {
 			minMetrics, maxMetrics = 1, 1
 		case EventKindActivityDaily:
 			minMetrics = 1
+		case EventKindNutritionDaily:
+			minMetrics, maxMetrics = 1, v2MaxNutritionMetrics
 		}
 		if len(req.Metrics) < minMetrics || len(req.Metrics) > maxMetrics {
 			return nil, validationf("metrics count is out of range for this kind")
