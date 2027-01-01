@@ -1,10 +1,25 @@
 #if canImport(SwiftUI)
 import Foundation
 import SwiftUI
+import os
 import RecuerdosCore
 #if canImport(HealthKit)
 import HealthKit
 #endif
+
+// MARK: - Unified diagnostics logging (os.Logger)
+//
+// Subsystem `party.juancasa.recuerdos` is shared by every sync path; the
+// category splits events by path so a Mac-assisted capture can filter.
+// LOG CONTENT RULE (AGENTS.md §6 / SECURITY_AND_PRIVACY): counts, states
+// and opaque event IDs only — never record payloads, credentials, tokens
+// or financial amounts. Interpolated strings are marked .public so they
+// survive Console redaction; every other interpolated value is a count or
+// a fixed status token.
+private let healthSyncLog = Logger(subsystem: "party.juancasa.recuerdos", category: "health-sync")
+private let financeSyncLog = Logger(subsystem: "party.juancasa.recuerdos", category: "finance-sync")
+private let scaleSyncLog = Logger(subsystem: "party.juancasa.recuerdos", category: "scale-sync")
+private let storageLog = Logger(subsystem: "party.juancasa.recuerdos", category: "storage")
 
 enum LogoutStrategy {
     case syncThenLogout
@@ -503,17 +518,29 @@ final class AppModel: ObservableObject {
     func bootstrap() async {
         guard !didBootstrap else { return }
         didBootstrap = true
-        guard let url = RecuerdosServerURL.validatedBaseURL(from: serverURLText) else { return }
+        storageLog.info("bootstrap: start")
+        guard let url = RecuerdosServerURL.validatedBaseURL(from: serverURLText) else {
+            storageLog.error("bootstrap: no valid server URL configured")
+            return
+        }
         serverURLText = url.absoluteString
-        guard configure(baseURL: url) else { return }
+        guard configure(baseURL: url) else {
+            storageLog.error("bootstrap: client configuration failed")
+            return
+        }
         do {
-            guard let session = try await apiClient?.restoreSession() else { return }
+            guard let session = try await apiClient?.restoreSession() else {
+                storageLog.info("bootstrap: no stored session; waiting for sign-in")
+                return
+            }
             activeSession = session
             principal = session.principal
             sessionExpiresAt = session.expiresAt
             isAuthenticated = true
+            storageLog.info("bootstrap: session restored")
             await loadLocalState()
         } catch {
+            storageLog.error("bootstrap: session restore failed")
             authError = userMessage(for: error)
         }
     }
@@ -547,6 +574,7 @@ final class AppModel: ObservableObject {
     func login(loginName: String, password: String) async {
         authError = nil
         guard let url = RecuerdosServerURL.validatedBaseURL(from: serverURLText) else {
+            storageLog.error("login: invalid server URL")
             authError = "Enter a valid HTTPS server URL (plain HTTP is allowed only for localhost)."
             return
         }
@@ -565,10 +593,12 @@ final class AppModel: ObservableObject {
             sessionExpiresAt = session.expiresAt
             isAuthenticated = true
             authError = nil
+            storageLog.info("login: session established")
             await loadLocalState()
             await resumePausedWorkIfAny()
             await handleForegroundActivation()
         } catch {
+            storageLog.error("login: failed")
             authError = userMessage(for: error)
         }
     }
@@ -679,10 +709,14 @@ final class AppModel: ObservableObject {
         } catch {
             // Offline: keep the local session and cached data; sync phases
             // will surface the stale/offline condition truthfully.
+            storageLog.debug("session refresh: failed (offline?); keeping local session")
         }
     }
 
     private func handleSessionInvalidation(message: String) async {
+        storageLog.error(
+            "session invalidated: clearing local session; finance paused, health/scale state reset"
+        )
         try? await apiClient?.clearLocalSession()
         activeSession = nil
         principal = nil
@@ -715,6 +749,10 @@ final class AppModel: ObservableObject {
             if financePhase == .idle { financePhase = .idle }
         }
         await loadLocalHealthState(updatePhase: true)
+        // Counts only — never record contents (AGENTS.md §6).
+        storageLog.info(
+            "loadLocalState: done healthRecords=\(self.healthRecords.count) healthQueued=\(self.healthPending.totalActive) financeActive=\(self.financePending.activeCount) scaleHistory=\(self.scaleMeasurements.count)"
+        )
     }
 
     private func loadLocalHealthState(updatePhase: Bool) async {
@@ -767,6 +805,7 @@ final class AppModel: ObservableObject {
                 healthPhase = derivedHealthPhase(validation: validation, sessionAvailable: sessionAvailable)
             }
         } catch {
+            healthSyncLog.error("health local state: load failed")
             healthError = userMessage(for: error)
         }
     }
@@ -815,12 +854,19 @@ final class AppModel: ObservableObject {
         isLoadingFinance = true
         financePhase = .syncing
         defer { isLoadingFinance = false }
+        financeSyncLog.info("finance sync: start activePending=\(self.financePending.activeCount)")
 
-        guard let session = (try? await apiClient?.restoreSession()) ?? activeSession else { return }
+        guard let session = (try? await apiClient?.restoreSession()) ?? activeSession else {
+            financeSyncLog.error("finance sync: no session available")
+            return
+        }
         activeSession = session
         let result = await coordinator.syncFinance(session: session)
         financePhase = result.phase
         financePending = result.pending
+        financeSyncLog.info(
+            "finance sync: done phase=\(self.diagnosticsFinancePhaseText, privacy: .public) attempted=\(result.drain.attemptedCount) delivered=\(result.drain.deliveredIds.count) parked=\(result.drain.parkedIds.count) reason=\(result.drain.stoppedReason ?? "none", privacy: .public)"
+        )
         if result.phase == .synchronized || result.phase == .offlineStale {
             if let cached = try? await coordinator.cachedWorkingSet(principal: principal) {
                 financeSnapshot = cached
@@ -935,6 +981,7 @@ final class AppModel: ObservableObject {
         guard let principal, let coordinator = healthCoordinator else { return }
         guard AppleHealthService.isAvailable else {
             healthAuthorization = .unavailable
+            healthSyncLog.error("health collect: HealthKit unavailable on this device")
             return
         }
         if manageBusy {
@@ -943,6 +990,9 @@ final class AppModel: ObservableObject {
         }
         defer { if manageBusy { healthBusy = false } }
         let existingIds = Set(healthRecords.map(\.id))
+        healthSyncLog.info(
+            "health collect: start existing=\(existingIds.count) anchors=\(self.healthArchiveAnchors.count)"
+        )
         let result = await healthService.collect(
             anchors: healthArchiveAnchors,
             existingEventIds: existingIds
@@ -955,13 +1005,18 @@ final class AppModel: ObservableObject {
             )
             healthLastCollectionAt = RFC3339.formatUTC(Date())
             healthError = nil
+            healthSyncLog.info(
+                "health collect: done added=\(report.addedRecords) skipped=\(report.skippedExisting) anchors=\(result.anchors.count) queuedEvents=\(report.queuedEvents)"
+            )
             if report.addedRecords > 0 || !result.anchors.isEmpty {
                 await loadLocalHealthState(updatePhase: false)
             }
             if !result.errors.isEmpty {
+                healthSyncLog.error("health collect: per-source errors count=\(result.errors.count)")
                 healthError = result.errors.prefix(2).joined(separator: " · ")
             }
         } catch {
+            healthSyncLog.error("health collect: ingest failed")
             healthError = userMessage(for: error)
         }
     }
@@ -993,9 +1048,11 @@ final class AppModel: ObservableObject {
                 ownerScope: binding.ownerScope,
                 pairedAt: binding.pairedAt
             )
+            healthSyncLog.info("health pairing: device paired")
             await loadLocalHealthState(updatePhase: false)
             await uploadHealthInternal()
         } catch {
+            healthSyncLog.error("health pairing: failed")
             healthError = userMessage(for: error)
             await loadLocalHealthState(updatePhase: true)
         }
@@ -1024,14 +1081,25 @@ final class AppModel: ObservableObject {
     private func uploadHealthInternal() async {
         guard let principal, let coordinator = healthCoordinator else { return }
         healthPhase = .syncing
+        healthSyncLog.info("health upload: start activePending=\(self.healthPending.totalActive)")
         let report = await coordinator.uploadPending(principal: principal)
         if report.stoppedReason == "already_running" {
+            healthSyncLog.info("health upload: stop reason=already_running")
             await loadLocalHealthState(updatePhase: true)
             return
         }
+        let stopReason = report.stoppedReason ?? "none"
+        healthSyncLog.info(
+            "health upload: stop attempted=\(report.attemptedCount) delivered=\(report.deliveredIds.count) retried=\(report.retriedIds.count) parked=\(report.parkedIds.count) reason=\(stopReason, privacy: .public)"
+        )
         await loadLocalHealthState(updatePhase: false)
         healthPending = await coordinator.pendingSummary(principal: principal)
         if report.pausedAuthEventId != nil {
+            // Auth-pause transition: the event id is an opaque UUID (not
+            // private content), safe to log for device forensics.
+            healthSyncLog.error(
+                "health upload: auth rejected; entry paused event=\(report.pausedAuthEventId ?? "", privacy: .public)"
+            )
             healthPhase = .failed("Sync paused — the server rejected authentication. Sign in again and retry.")
         } else if report.stoppedReason == "sign_in_required" {
             healthPhase = .failed("Sign in to synchronize health events.")
@@ -1042,6 +1110,9 @@ final class AppModel: ObservableObject {
         } else if let reason = report.stoppedReason, reason.hasPrefix("pairing_mismatch") || reason == "server_mismatch" {
             healthPhase = .pairingMismatch("Pairing mismatch; pair this device again.")
         } else if healthPending.parkedCount > 0 {
+            // Park transition: parked entries are never retried
+            // automatically; the count is the actionable evidence.
+            healthSyncLog.info("health upload: parked transition count=\(self.healthPending.parkedCount)")
             healthPhase = .parked(healthPending.parkedCount)
         } else if !report.retriedIds.isEmpty || report.stoppedReason == "retry_scheduled" {
             healthPhase = .failed("Waiting to retry (offline or server unavailable).")
@@ -1256,6 +1327,7 @@ final class AppModel: ObservableObject {
             isScaleScanning = false
             activeScaleSession = nil
             activeScaleScanGeneration = nil
+            scaleSyncLog.info("scale scan: stop")
         } else {
             scaleLiveReading = nil
             // Explicit scan start resets the finalization latch; the
@@ -1268,6 +1340,9 @@ final class AppModel: ObservableObject {
             if !isScaleScanning {
                 activeScaleSession = nil
                 activeScaleScanGeneration = nil
+                scaleSyncLog.error("scale scan: start failed (scanner not running)")
+            } else {
+                scaleSyncLog.info("scale scan: start")
             }
         }
     }
@@ -1298,6 +1373,10 @@ final class AppModel: ObservableObject {
             // task and can never affect the commit above or the
             // Recuerdos queue path.
             registerScaleAppleHealthExport(measurement)
+            // Counts + opaque event id only — never the weight value.
+            scaleSyncLog.info(
+                "scale finalized: eventId=\(measurement.id.uuidString, privacy: .public) historyCount=\(self.scaleMeasurements.count)"
+            )
         }
     }
 
@@ -1312,11 +1391,15 @@ final class AppModel: ObservableObject {
                 _ = try reconciler.enqueue(measurement, atMs: Self.scaleNowMs())
                 self.scaleSyncMessage = nil
             } catch {
+                scaleSyncLog.error("scale enqueue: failed")
                 self.scaleSyncMessage = Self.genericScaleOutboxErrorMessage
                 self.refreshScaleSyncState()
                 return
             }
             self.refreshScaleSyncState()
+            scaleSyncLog.info(
+                "scale enqueue: done eventId=\(measurement.id.uuidString, privacy: .public) queued=\(self.diagnosticsScaleQueuedCount)"
+            )
             await self.scaleSynchronize()
         }
     }
@@ -1352,10 +1435,12 @@ final class AppModel: ObservableObject {
     /// blocked/error surfacing.
     private func persistFinalizedScaleMeasurement(_ measurement: OkOkMeasurement) throws {
         guard let store = scaleMeasurementStore else {
+            storageLog.error("scale history: save blocked (store unbound)")
             scaleHistorySaveErrorMessage = Self.unboundScaleHistoryMessage
             throw ScaleFinalizedCommitError.historyBlocked
         }
         guard store.isWritable, scaleHistoryLoadErrorMessage == nil else {
+            storageLog.error("scale history: save blocked (store not writable)")
             scaleHistorySaveErrorMessage = Self.blockedScaleHistoryMessage
             if scaleHistoryLoadErrorMessage == nil, !store.isWritable,
                let blocked = store.blockedError {
@@ -1371,7 +1456,9 @@ final class AppModel: ObservableObject {
             scaleMeasurements = copy
             scaleHistorySaveErrorMessage = nil
             scaleHistoryMigrationWarningMessage = nil
+            storageLog.info("scale history: saved count=\(copy.count)")
         } catch let error as MeasurementHistoryStoreError {
+            storageLog.error("scale history: save failed")
             scaleHistorySaveErrorMessage = Self.scaleUserMessage(for: error)
             if !store.isWritable, let blocked = store.blockedError {
                 scaleHistoryLoadErrorMessage = Self.scaleUserMessage(for: blocked)
@@ -1379,6 +1466,7 @@ final class AppModel: ObservableObject {
             }
             throw error
         } catch {
+            storageLog.error("scale history: save failed")
             scaleHistorySaveErrorMessage = Self.genericScaleHistoryErrorMessage
             throw error
         }
@@ -1421,6 +1509,11 @@ final class AppModel: ObservableObject {
         scaleHistoryDiagnosticsText = store.diagnostics().text
         if case .valid(let recordCount, _, _) = store.inspectBackup() {
             scaleBackupRecordCount = recordCount
+        }
+        if loadError == nil {
+            storageLog.info("scale history: loaded count=\(loaded.count)")
+        } else {
+            storageLog.error("scale history: load failed")
         }
     }
 
@@ -1519,6 +1612,7 @@ final class AppModel: ObservableObject {
                 Date(timeIntervalSince1970: Double($0) / 1000)
             }
         } catch {
+            storageLog.error("scale outbox: queue file unreadable; sync wedged until recovery")
             scaleSyncMessage = Self.genericScaleOutboxErrorMessage
             scaleOutboxNeedsAttention = true
         }
@@ -1632,6 +1726,9 @@ final class AppModel: ObservableObject {
         }
         guard let reconciler = scaleReconciler, let sender = scaleSender else { return }
         isScaleSyncRunning = true
+        scaleSyncLog.info(
+            "scale sync: start historyCount=\(self.scaleMeasurements.count) queued=\(self.diagnosticsScaleQueuedCount)"
+        )
         defer {
             isScaleSyncRunning = false
             scaleSyncingEventId = nil
@@ -1644,19 +1741,31 @@ final class AppModel: ObservableObject {
                 _ = try reconciler.reconcile(measurements: scaleMeasurements, atMs: Self.scaleNowMs())
                 scaleSyncMessage = nil
             } catch {
+                scaleSyncLog.error("scale sync: reconcile failed")
                 scaleSyncMessage = Self.genericScaleOutboxErrorMessage
                 refreshScaleSyncState()
                 return
             }
             refreshScaleSyncState()
-            _ = await sender.deliverEligible()
+            let firstPass = await sender.deliverEligible()
+            logScaleDelivery(firstPass)
             refreshScaleSyncState()
             if hasScaleDueEligibleEntry() {
-                _ = await sender.deliverEligible()
+                let duePass = await sender.deliverEligible()
+                logScaleDelivery(duePass)
                 refreshScaleSyncState()
             }
             if !scaleSynchronizeAgainRequested { break }
         }
+        scaleSyncLog.info("scale sync: done queued=\(self.diagnosticsScaleQueuedCount)")
+    }
+
+    /// Count/status-only log of one delivery pass. Event ids stay inside
+    /// the queue; nothing about payloads is logged (AGENTS.md §6).
+    private func logScaleDelivery(_ summary: HealthDeliverySummary) {
+        scaleSyncLog.info(
+            "scale delivery: attempted=\(summary.attemptedEventIds.count) delivered=\(summary.deliveredEventIds.count) parked=\(summary.parkedEventIds.count) retryScheduled=\(summary.retryScheduledEventIds.count) authPaused=\(summary.authenticationPaused) stop=\(String(describing: summary.stopReason), privacy: .public)"
+        )
     }
 
     private func hasScaleDueEligibleEntry() -> Bool {
@@ -2001,6 +2110,32 @@ final class AppModel: ObservableObject {
         passwordChangeError = nil
         logoutPrompt = nil
         resetScaleSessionState()
+    }
+
+    // MARK: - Diagnostics (read-only observability)
+    //
+    // Small computed summaries for SyncDiagnosticsView. Read-only by
+    // construction: no stored state, no mutation surface.
+
+    /// Short, stable text for the finance phase shown by the diagnostics
+    /// panel (status only; never record contents).
+    var diagnosticsFinancePhaseText: String {
+        switch financePhase {
+        case .idle: return "Idle"
+        case .syncing: return "Syncing"
+        case .synchronized: return "Synchronized"
+        case .offlineStale: return "Offline (showing saved data)"
+        case .authPaused: return "Paused (sign in required)"
+        case .storageUnavailable: return "Local storage unavailable"
+        case .failed: return "Failed"
+        }
+    }
+
+    /// Scale queue entries awaiting upload (pending + retry-scheduled).
+    /// Parked entries need owner action and are reported separately by
+    /// the panel via `scaleSyncSnapshot.parkedCount`.
+    var diagnosticsScaleQueuedCount: Int {
+        scaleSyncSnapshot.pendingCount + scaleSyncSnapshot.retryScheduledCount
     }
 
     // MARK: Error text

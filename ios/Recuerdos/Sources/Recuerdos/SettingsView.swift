@@ -100,6 +100,17 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("Diagnostics") {
+                    NavigationLink {
+                        SyncDiagnosticsView()
+                    } label: {
+                        Label("Sync diagnostics", systemImage: "stethoscope")
+                    }
+                    Text("Read-only sync status for support sessions. Nothing here changes or deletes data.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Sign out") {
                     Button(role: .destructive) {
                         model.requestLogout()
