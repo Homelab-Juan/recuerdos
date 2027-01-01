@@ -338,31 +338,27 @@ public actor HealthSyncCoordinator {
         // different scope would park entries captured under the other auth
         // mode. Only records missing from the outbox are enqueued.
         let existingIDs = Set(((try? store.entries()) ?? []).map(\.eventId))
-        var queued = 0
-        var parked = 0
+        var items: [(eventId: String, ownerScope: String, payloadData: Data)] = []
+        items.reserveCapacity(pendingRecords.count)
         for record in pendingRecords {
             guard let json = record.eventJSON, let data = json.data(using: .utf8) else { continue }
             guard !existingIDs.contains(record.id) else { continue }
-            do {
-                let outcome = try store.enqueue(
-                    eventId: record.id,
-                    ownerScope: ownerScope,
-                    payloadData: data,
-                    nowMs: nowMs
-                )
-                switch outcome {
-                case .enqueued:
-                    queued += 1
-                case .collisionParked:
-                    parked += 1
-                case .alreadyQueuedSamePayload, .alreadyReceipted:
-                    break
-                }
-            } catch {
-                throw HealthSyncError.storage("outbox_enqueue_failed")
-            }
+            items.append((eventId: record.id, ownerScope: ownerScope, payloadData: data))
         }
-        return (queued, parked, 0)
+        // One in-memory pass + one durable commit for the whole batch
+        // (HealthOutboxStore.enqueueBatch): the per-entry semantics —
+        // owner-scope stamping, fingerprint computation, collision parking,
+        // receipt skips — are applied by the store before the commit, and
+        // the counts are reported only after the save succeeded
+        // (queue-before-send, OFFLINE_AND_SYNC §14). A batch failure leaves
+        // the previous envelope untouched; the archive is the source of
+        // truth and the next reconcile retries.
+        do {
+            let result = try store.enqueueBatch(items, nowMs: nowMs)
+            return (result.queued, result.parked, 0)
+        } catch {
+            throw HealthSyncError.storage("outbox_enqueue_failed")
+        }
     }
 
     // MARK: Pairing
@@ -546,6 +542,45 @@ public actor HealthSyncCoordinator {
 
         let store = outbox(principal: principal)
         let serverBaseURL = apiClient.baseURL
+
+        // One selection pass per run instead of a full envelope read per
+        // entry: the deliverable prefix of each auth class, oldest first,
+        // copied under the store lock. Session-attributed entries go first;
+        // then legacy device-scoped entries under the validated credential.
+        // A backing-off head blocks its own auth class only; the other class
+        // can still drain. A device head captured under a foreign owner
+        // scope is reported (not parked) so the fail-closed park happens
+        // only if the drain actually reaches the device class — exactly
+        // when the per-entry loop would have called `nextReady` and parked
+        // it.
+        let snapshot: HealthOutboxDrainSnapshot
+        do {
+            snapshot = try store.deliverableSnapshot(
+                nowMs: currentMs(),
+                hasSessionAuth: sessionToken != nil,
+                currentDeviceOwnerScope: deviceAuth?.ownerScope
+            )
+        } catch {
+            report.stoppedReason = "storage_unavailable"
+            return report
+        }
+
+        // Checkpointed marks: per-entry attempt/disposition marks stay in
+        // memory and are committed in batches — every
+        // `defaultDrainCheckpointInterval` state-changing entries and once
+        // more at every loop exit (the `defer` below covers break/return;
+        // this method never throws). A crash therefore loses at most that
+        // many marks; the affected entries stay queued and are re-attempted,
+        // and the server's event-id + fingerprint idempotency (`200
+        // replayed` on an identical-body replay) makes the duplicate attempt
+        // harmless. See `HealthOutboxStore.drainCheckpointAfterEntry` for
+        // the full crash-safety argument and the flagged retry-count
+        // governance note.
+        store.beginDrain(checkpointInterval: HealthOutboxStore.defaultDrainCheckpointInterval)
+        defer { try? store.drainFinish() }
+
+        var sessionCursor = 0
+        var deviceCursor = 0
         while true {
             if Task.isCancelled {
                 report.stoppedReason = "cancelled"
@@ -553,29 +588,31 @@ public actor HealthSyncCoordinator {
             }
             let nowDate = now()
             let nowMs = Int64(nowDate.timeIntervalSince1970 * 1000)
-            // Oldest deliverable entry: session-attributed entries first,
-            // then legacy device-scoped entries under the validated
-            // credential. A backing-off head blocks its own auth class
-            // only; the other class can still drain.
             var entry: HealthOutboxEntry?
             var bearer: String?
-            do {
-                if let sessionToken {
-                    entry = try store.nextSessionReady(nowMs: nowMs)
-                    bearer = sessionToken
-                }
-                if entry == nil, let deviceAuth {
-                    entry = try store.nextReady(nowMs: nowMs, currentOwnerScope: deviceAuth.ownerScope)
-                    bearer = deviceAuth.credential
-                }
-            } catch {
-                report.stoppedReason = "storage_unavailable"
+            if sessionCursor < snapshot.sessionEntries.count {
+                entry = snapshot.sessionEntries[sessionCursor]
+                sessionCursor += 1
+                bearer = sessionToken
+            } else if let deviceAuth, deviceCursor < snapshot.deviceEntries.count {
+                entry = snapshot.deviceEntries[deviceCursor]
+                deviceCursor += 1
+                bearer = deviceAuth.credential
+            } else if deviceAuth != nil, let mismatchHead = snapshot.deviceScopeMismatchHead {
+                // Fail-closed park of a device head captured under another
+                // owner's scope. Silent, exactly like the old `nextReady`
+                // park: no report fields, and only once the drain reached
+                // the device class.
+                store.drainMarkParked(
+                    eventId: mismatchHead.eventId,
+                    category: HealthOutboxCategory.ownerScopeMismatch
+                )
                 break
             }
             guard let entry, let bearer else { break }
             guard let payloadJSON = entry.payloadJSON, let payload = payloadJSON.data(using: .utf8)
             else {
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.contractMismatch)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.contractMismatch)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "contract_mismatch"
                 break
@@ -583,17 +620,14 @@ public actor HealthSyncCoordinator {
             // Re-check the payload has not been altered since capture.
             if let expected = entry.payloadFingerprint,
                SHA256.hexDigest(of: payload) != expected {
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.contractMismatch)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.contractMismatch)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "contract_mismatch"
                 break
             }
-            do {
-                try store.markAttempt(eventId: entry.eventId, atMs: nowMs)
-            } catch {
-                report.stoppedReason = "storage_unavailable"
-                break
-            }
+            // Buffered mark: committed by the next checkpoint or by the
+            // run's exit flush (see the crash-safety note above).
+            store.drainMarkAttempt(eventId: entry.eventId, atMs: nowMs)
             report.attemptedCount += 1
 
             let response: HealthDeviceHTTPResponse
@@ -606,7 +640,7 @@ public actor HealthSyncCoordinator {
                 )
             } catch let failure as TransportFailure {
                 if failure == .cancelled {
-                    try? store.markRetry(
+                    store.drainMarkRetry(
                         eventId: entry.eventId, atMs: nowMs,
                         nextAttemptAtMs: nowMs, category: HealthOutboxCategory.networkUnavailable
                     )
@@ -644,24 +678,25 @@ public actor HealthSyncCoordinator {
             switch response.statusCode {
             case 201, 200:
                 if Self.responseConfirmsEvent(response.body, eventId: entry.eventId) {
+                    store.drainMarkDelivered(eventId: entry.eventId, atMs: nowMs)
+                    report.deliveredIds.append(entry.eventId)
                     do {
-                        try store.markDelivered(eventId: entry.eventId, atMs: nowMs)
-                        report.deliveredIds.append(entry.eventId)
+                        try store.drainCheckpointAfterEntry()
                     } catch {
                         report.stoppedReason = "storage_unavailable"
                         break
                     }
                     continue
                 }
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.contractMismatch)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.contractMismatch)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "contract_mismatch"
             case 401:
-                try? store.markPausedAuth(eventId: entry.eventId)
+                store.drainMarkPausedAuth(eventId: entry.eventId)
                 report.pausedAuthEventId = entry.eventId
                 report.stoppedReason = "authentication_paused"
             case 409:
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.conflict)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.conflict)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "parked"
             case 408, 429, 500...599:
@@ -678,23 +713,23 @@ public actor HealthSyncCoordinator {
                     report: &report
                 )
             case 413:
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.payloadTooLarge)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.payloadTooLarge)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "parked"
             case 400:
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.invalidRequest)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.invalidRequest)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "parked"
             case 422:
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.validationFailed)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.validationFailed)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "parked"
             case 300...399:
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.redirectBlocked)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.redirectBlocked)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "parked"
             default:
-                try? store.markParked(eventId: entry.eventId, category: HealthOutboxCategory.serverRejected)
+                store.drainMarkParked(eventId: entry.eventId, category: HealthOutboxCategory.serverRejected)
                 report.parkedIds.append(entry.eventId)
                 report.stoppedReason = "parked"
             }
@@ -735,16 +770,18 @@ public actor HealthSyncCoordinator {
         )
         let delaySeconds = max(0, retryAfterSeconds ?? exponential)
         let nextMs = nowMs + Int64(delaySeconds) * 1000
-        do {
-            try store.markRetry(
-                eventId: entry.eventId, atMs: nowMs,
-                nextAttemptAtMs: nextMs, category: category
-            )
-            report.retriedIds.append(entry.eventId)
-            report.stoppedReason = "retry_scheduled"
-        } catch {
-            report.stoppedReason = "storage_unavailable"
-        }
+        // Buffered mark: committed by the next checkpoint or by the run's
+        // exit flush. The backoff computation is unchanged — `entry` is the
+        // snapshot selection, whose retryCount is the pre-attempt count,
+        // exactly what the per-entry loop handed this helper before. A crash
+        // before the commit loses the retry schedule; the entry stays queued
+        // and is re-attempted (idempotent server-side).
+        store.drainMarkRetry(
+            eventId: entry.eventId, atMs: nowMs,
+            nextAttemptAtMs: nextMs, category: category
+        )
+        report.retriedIds.append(entry.eventId)
+        report.stoppedReason = "retry_scheduled"
     }
 
     static func retryAfterSeconds(_ raw: String?) -> Int? {

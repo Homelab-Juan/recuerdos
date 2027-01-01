@@ -491,6 +491,27 @@ design/architecture documentation matching ADRs 0033/0034 as amended by
   acquisition works with no account, no pairing and no server until
   upload time. Apple Health write-back is ledger-gated and never blocks
   or corrupts the server queue path.
+- **Batched outbox persistence with checkpointed drain marks (health
+  outbox).** Reconcile and drain were restructured to avoid per-entry
+  full-envelope I/O: `reconcileLocked` loads the envelope once, applies
+  every missing-record enqueue in memory (exact per-entry collision/park/
+  scope semantics) and persists once; `uploadPending` takes one
+  `deliverableSnapshot` per run (session-attributed entries first, then
+  device-scoped), buffers delivery marks in memory and commits them at
+  checkpoints — every 25 state-changing entries plus a flush at every loop
+  exit. Checkpoints reload the latest envelope and re-apply marks (never a
+  blind write-back), so concurrent enqueues/discards are never clobbered.
+  **Adapted contract (governance note vs §5 / ADR 0008 D3):** persisting
+  `markAttempt` is deferred to checkpoints, which widens the crash window
+  of the *persisted retry count* relative to the literal per-mutation
+  reading of §5; entries themselves are never lost — a crash loses at
+  most 24 uncommitted marks, those entries stay queued and are re-attempted,
+  and the server's event-id + fingerprint idempotency
+  (`200 {"replayed":true}`) makes the duplicate harmless, so the delivery
+  contract ("server acknowledged", ambiguous retries of the identical
+  body) is unchanged. The scale-side outbox
+  (`ScaleOutbox`/`ScaleSync`) still persists per mutation and is an
+  explicit follow-up.
 - **Background sync is best-effort.** `BGTaskScheduler`/background app
   refresh and HealthKit background delivery (`HKObserverQuery` +
   `enableBackgroundDelivery`, where the OS grants them) schedule the same
@@ -502,9 +523,9 @@ design/architecture documentation matching ADRs 0033/0034 as amended by
   Activities, local notifications and App Intents/Shortcuts read the same
   local stores and call the same sync coordinator; they are designed for
   here, not scaffolded or implemented prematurely.
-- **Verification limits (2027-01-01, ADR 0036 Phases 1–3).** The
-  pure-Swift core (`RecuerdosCore`) is tested on Linux under the
-  xtool/SwiftPM toolchain (`swift test`: **265 tests, 0 failures**, 1
+- **Verification limits (2027-01-01, ADR 0036 Phases 1–3, amended for
+  the batched-outbox fix).** The pure-Swift core (`RecuerdosCore`) is tested on Linux under the
+  xtool/SwiftPM toolchain (`swift test`: **276 tests, 0 failures**, 1
   env-gated real-server E2E skipped by design — session/bearer
   transport, finance sync coordinators, durable outbox
   replay/conflict/response-loss, hardened stores incl. corruption/
@@ -512,10 +533,13 @@ design/architecture documentation matching ADRs 0033/0034 as amended by
   upload paths (session ingest without pairing, foreign/expired session
   fail-closed, paused-session resume, mixed session+device queues,
   rotation capture), the health-events v2 contract builders/validator,
-  the Apple Health scale write mapping, and the 144 ported
+  the Apple Health scale write mapping, the 144 ported
   scale-acquisition tests — parser/frozen composition/finalization/
   frozen v1 payload/hardened history/scale outbox/session-auth sync
-  orchestration). `xtool dev build --ipa` produces an unsigned
+  orchestration — and the batched health-outbox coverage (single-persist
+  batch reconcile, per-entry collision/scope semantics, checkpoint
+  cadence, crash-window replay confirmation). `xtool dev build --ipa`
+  produces an unsigned
   device IPA (exit 0; type-checks the SwiftUI/CoreBluetooth/HealthKit
   app target incl. the scale wiring). The server-side counterpart
   (session ingest + binding provisioning) is green under `go test ./...`

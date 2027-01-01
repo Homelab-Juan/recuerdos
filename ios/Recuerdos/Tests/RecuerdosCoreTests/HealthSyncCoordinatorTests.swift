@@ -73,6 +73,43 @@ final class LockedCounter: @unchecked Sendable {
     }
 }
 
+/// Captures the outbox entry states as seen on disk mid-run, read through a
+/// fresh store instance — proving what a checkpoint committed without
+/// touching the hardened store itself.
+final class DiskStateProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var captured: [String: HealthOutboxState]?
+
+    func capture(_ states: [String: HealthOutboxState]) {
+        lock.withLock { captured = states }
+    }
+
+    func snapshot() -> [String: HealthOutboxState]? {
+        lock.withLock { captured }
+    }
+}
+
+/// Idempotent server stand-in: records event ids and reports whether an
+/// upload is a replay of an event the server already holds.
+final class ServerEventLedger: @unchecked Sendable {
+    private let lock = NSLock()
+    private var eventIds: Set<String> = []
+
+    /// Returns true when the event was already held (a replay).
+    func record(_ eventId: String) -> Bool {
+        lock.withLock {
+            if eventIds.contains(eventId) { return true }
+            eventIds.insert(eventId)
+            return false
+        }
+    }
+
+    /// Distinct events the server holds.
+    var receivedCount: Int {
+        lock.withLock { eventIds.count }
+    }
+}
+
 final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
     private var tempDir: URL!
     private let startDate = Date(timeIntervalSince1970: 1_700_000_000)
@@ -774,5 +811,152 @@ final class HealthSyncCoordinatorTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(report.deliveredIds, ["e1"])
         let box = await coordinator.apiClient.credentialBox()
         XCTAssertEqual(box.session?.token, "tok_rotated")
+    }
+
+    // MARK: - Batched reconcile / checkpointed drain
+
+    func testReconcileBatchEnqueuesManyRecordsWithOneOutboxPersist() async throws {
+        let clock = MutableClock(startDate)
+        let gateway = MockHealthGateway()
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+
+        let count = 200
+        let records = (0..<count).map { record(id: String(format: "r%03d", $0)) }
+        let report = try await coordinator.ingest(principal: p, records: records)
+        XCTAssertEqual(report.addedRecords, count)
+        XCTAssertEqual(report.queuedEvents, count)
+        XCTAssertEqual(report.queuedWithoutPairing, 0)
+
+        let entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.count, count)
+        XCTAssertEqual(entries.map(\.sequence), Array(Int64(1)...Int64(count)))
+        XCTAssertEqual(entries.map(\.eventId), (0..<count).map { String(format: "r%03d", $0) })
+        XCTAssertTrue(entries.allSatisfy { $0.ownerScope == HealthOutboxEntry.sessionAuthOwnerScope })
+        XCTAssertTrue(entries.allSatisfy { $0.state == .pending })
+
+        // Persist-count observability: the hardened store writes its rolling
+        // backup only on the second and later saves of the same file. The
+        // entries prove a commit happened; the missing backup proves it was
+        // the only one — a per-entry reconcile would have left one behind.
+        let outboxBackup = LocalStoreLayout(root: tempDir)
+            .principalDirectory(for: p)
+            .appendingPathComponent("health-outbox.json.bak")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: outboxBackup.path),
+            "batched reconcile must commit the outbox envelope once, not per record"
+        )
+    }
+
+    func testUploadPendingCommitsDeliveredMarksEveryCheckpointInterval() async throws {
+        let clock = MutableClock(startDate)
+        let probe = DiskStateProbe()
+        let root = tempDir!
+        let p = principal()
+        let gateway = MockHealthGateway(
+            upload: { eventId, _, _ in
+                if eventId == "e25" {
+                    // Mid-run probe at the 26th upload: the checkpoint
+                    // after the 25th confirmed entry (e24) must already be
+                    // durable; e25's own marks are still buffered in memory.
+                    let disk = try HealthOutboxStore(
+                        layout: LocalStoreLayout(root: root), principal: p
+                    ).entries()
+                    probe.capture(
+                        Dictionary(uniqueKeysWithValues: disk.map { ($0.eventId, $0.state) })
+                    )
+                }
+                return HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)","replayed":false}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+
+        let count = 60
+        let records = (0..<count).map { record(id: String(format: "e%02d", $0)) }
+        _ = try await coordinator.ingest(principal: p, records: records)
+
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.attemptedCount, count)
+        XCTAssertEqual(report.deliveredIds, (0..<count).map { String(format: "e%02d", $0) })
+
+        // Mid-run disk state: the first checkpoint (after e24) is committed;
+        // e25 is still pending on disk because its marks are buffered.
+        let midRun = try XCTUnwrap(probe.snapshot())
+        for index in 0..<25 {
+            XCTAssertEqual(
+                midRun[String(format: "e%02d", index)], .delivered,
+                "checkpoint after entry \(index) must be durable"
+            )
+        }
+        XCTAssertEqual(midRun["e25"], .pending)
+
+        // The run's exit flush committed the remaining marks: everything
+        // is delivered with exactly one attempt each and no payload bytes.
+        let entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.count, count)
+        XCTAssertTrue(entries.allSatisfy { $0.state == .delivered })
+        XCTAssertTrue(entries.allSatisfy { $0.retryCount == 1 })
+        XCTAssertTrue(entries.allSatisfy { $0.payloadJSON == nil })
+    }
+
+    func testRestartAfterCrashWindowReAttemptsUnmarkedEntriesAndReplayConfirms() async throws {
+        let clock = MutableClock(startDate)
+        let ledger = ServerEventLedger()
+        let gateway = MockHealthGateway(
+            upload: { eventId, _, _ in
+                if ledger.record(eventId) {
+                    // The server already holds this event: a previous run's
+                    // response was acked but its local mark never reached
+                    // disk. A replay of identical bytes confirms delivery.
+                    return HealthDeviceHTTPResponse(
+                        statusCode: 200,
+                        body: Data(#"{"eventId":"\#(eventId)","replayed":true}"#.utf8)
+                    )
+                }
+                return HealthDeviceHTTPResponse(
+                    statusCode: 201,
+                    body: Data(#"{"eventId":"\#(eventId)","replayed":false}"#.utf8)
+                )
+            }
+        )
+        let vault = InMemoryHealthDeviceCredentialVault()
+        let coordinator = makeCoordinator(gateway: gateway, vault: vault, clock: clock)
+        let p = principal()
+
+        let count = 30
+        let ids = (0..<count).map { String(format: "e%02d", $0) }
+        let ingestReport = try await coordinator.ingest(
+            principal: p, records: ids.map { record(id: $0) }
+        )
+        XCTAssertEqual(ingestReport.queuedEvents, count)
+
+        // Crash aftermath: a previous run committed delivered marks for
+        // e00...e04 and then died before its exit flush, losing the marks
+        // for e05 — even though the server had already acked e05.
+        let crashState = HealthOutboxStore(
+            layout: LocalStoreLayout(root: tempDir), principal: p
+        )
+        crashState.beginDrain()
+        for id in ids.prefix(5) { crashState.drainMarkDelivered(eventId: id, atMs: 1) }
+        try crashState.drainFinish()
+        for id in ids.prefix(6) { _ = ledger.record(id) }
+
+        // Restart: only the uncommitted tail is re-attempted. Committed
+        // receipts are never re-uploaded; the lost-mark entry replays
+        // against the idempotent server and confirms.
+        let report = await coordinator.uploadPending(principal: p)
+        XCTAssertEqual(report.deliveredIds, Array(ids.dropFirst(5)))
+        XCTAssertEqual(report.attemptedCount, count - 5)
+        XCTAssertEqual(ledger.receivedCount, count)
+        XCTAssertEqual(gateway.uploads.map(\.eventId), Array(ids.dropFirst(5)))
+
+        let entries = try await coordinator.outboxEntries(principal: p)
+        XCTAssertEqual(entries.count, count)
+        XCTAssertTrue(entries.allSatisfy { $0.state == .delivered })
     }
 }
