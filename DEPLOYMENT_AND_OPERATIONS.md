@@ -814,3 +814,44 @@ trusted proxy hops are not modelled (single-gateway deployment).
   `00000000000003cc`) to the data PVC, then repin image `sha-967d5cd` and
   its recorded digest. Do not run goose-down; migrations `00030`–`00032`
   are forward-only.
+- **2027-01-01 native iOS client foundation rollout** (source
+  `e894f215`; branch `2.0`, five commits `00308702`→`e894f215`). Image:
+  `ghcr.io/homelab-juan/recuerdos-web:sha-e894f21@sha256:cc0587d1a1153ea09e27f35a7b27d65bfcf79ef82c174d8d4b031e0b3692bd5d`,
+  pinned by `argocd-apps-k8s` commit `fbb4838` (`rolloutVersion: 15`).
+  Ships the bearer session transport on the existing opaque SQLite
+  sessions (`14a568b3`: `transport:"bearer"` login returning
+  `sessionToken`/`expiresAt`, exclusive bearer identity bypassing CSRF,
+  rotation winner in `X-Recuerdos-Session-Token`, own-session
+  `GET /api/v1/me/sessions` + `DELETE /api/v1/me/sessions/{id}`) and
+  additive HealthKit health events v2 (`d98e157f`: migration `00033`,
+  `POST/GET /api/v1/health/events` + `/{id}`, `contractVersion:"2.0"`,
+  strict decode, decimal-string metrics, owner-scoped idempotency; the v1
+  weigh-in contract is untouched). The native iOS client itself
+  (`89faad47`, `ios/Recuerdos/`) is source-only here; `web/` is unchanged
+  (same PWA bundle). Preflight (local, before rollout): `go vet`/`go test`
+  all packages green incl. 39 `TestV2*` cases (two-principal scope,
+  replay/conflict, response-loss, fail-closed mounting), iOS core
+  `swift test` 101/101, `xtool dev build` OK; web/e2e not re-run (no
+  `web/` changes in the rolled commits).
+
+  **Post-deploy verification:** ArgoCD picked up `fbb4838` within ~60 s;
+  `kubectl rollout status` succeeded; new pod `recuerdos-6df98456c8-62fzs`
+  2/2 Ready, 0 restarts. Startup logged `sqlite store ready`,
+  `recuerdos listening` (`env:production`) with no errors — the migration
+  phase (incl. additive `00033`) completed before listen. `/readyz` 200.
+  Discriminating probes vs the pre-rollout image: `POST
+  /api/v1/auth/login` with an invalid `transport` value returned `422
+  validation_failed` (the old image ignored the field and answered `401`);
+  unauthenticated `GET /api/v1/me/sessions` returned `401` (route live;
+  old image: `404`); unauthenticated `GET /api/v1/health/events` returned
+  `401` (v2 mounted; old image: `404`). Litestream compacted through txid
+  `00000000000003fc`. No authenticated production login was performed
+  (no credentials used); the bearer login smoke is left to the owner's
+  iOS app. The pre-rollout replica snapshot for rollback is the last
+  txid recorded before this rollout (rollout-14 post-deploy record:
+  `00000000000003cf`).
+
+  **Rollback:** repin `sha-47d8259` + digest `5fa8338f…` (recorded above);
+  no goose-down — migration `00033` only adds tables and the old image
+  ignores them. Restore the replica snapshot first only if v2 health
+  events were written after the rollout.
