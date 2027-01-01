@@ -20,10 +20,14 @@ lives on the server.
   - Durable finance outbox (immutable body fingerprint, ordered
     single-flight, retries/park/conflict/auth-pause, explicit reapply/discard).
   - `FinanceSyncCoordinator` (working-set refresh + outbox drain + retry).
-  - Health events v2 contract model/builder/validator/encoder and device
-    API seam (pairing exchange + authenticated upload).
-  - Durable health outbox bound to captured owner scope and
-    `HealthSyncCoordinator` (local-first archive, reconciliation, upload).
+  - Health events v2 contract model/builder/validator/encoder and the
+    dual-auth ingest API seam (ADR 0036 §1: first-party session bearer
+    primary; legacy `hdev_` pairing exchange retained for session-less
+    devices).
+  - Durable health outbox bound to captured owner scope (device pairings)
+    or the synthetic session scope (logged-in captures) and
+    `HealthSyncCoordinator` (local-first archive, reconciliation,
+    session-preferring dual-auth upload).
 - `Sources/Recuerdos` — SwiftUI/HealthKit/Keychain app shell
   (`#if canImport(SwiftUI)` guarded for Linux test builds):
   - `KeychainSessionStore` (`AfterFirstUnlockThisDeviceOnly`, one atomic item
@@ -85,10 +89,13 @@ PNGs are shipped in `Resources/` and declared through `CFBundleIcons` in
   corruption is surfaced and blocks silent overwrite until explicit
   quarantine/restore.
 - Health events are captured locally first (append-only archive with
-  immutable payload bytes) and uploaded through the per-device write-only
-  credential seam with `Idempotency-Key`. A queued event is bound to the
-  owner scope captured at pairing; pairing another account parks mismatched
-  entries instead of delivering across principals.
+  immutable payload bytes) and uploaded with `Idempotency-Key` under the
+  authenticated session bearer (ADR 0036 §1 — login is the only ceremony;
+  the coordinator verifies the session belongs to the same principal as
+  the local store before using it). Device-credential pairing remains a
+  legacy path: those queued events stay bound to their captured owner
+  scope, and pairing another account parks mismatched entries instead of
+  delivering across principals.
 
 ## HealthKit read adapter
 
@@ -106,19 +113,24 @@ Background collection/sync (`BGTaskScheduler`
 background delivery) is best-effort; foreground catch-up plus idempotent
 upload closes any gap.
 
-## Verification status (2027-01-01)
+## Verification status (2027-01-01, ADR 0036 Phases 1–2)
 
 Verified on this Linux host (xtool 2.0.0-beta.2, Swift 6.4.3):
 
-- `swift test` → **101 tests, 0 failures** (Foundation core only: session/
+- `swift test` → **109 tests, 0 failures** (Foundation core only: session/
   bearer transport, finance sync coordinators, durable outbox, hardened
-  stores, health outbox owner-scope binding, and 41 health-events v2
-  contract tests — registry, builders, validator mirror, canonical encoder,
-  fingerprints, server response decoding).
-- `xtool dev build` → **exit 0**, `xtool/Recuerdos.app` produced (unsigned
-  simulator-device build; `--ipa` produces the sideload artifact).
-- Server-side counterpart: `CGO_ENABLED=0 go test ./...` green including
-  the health v2 suite; Linux amd64/arm64 cross-builds OK.
+  stores, health outbox owner-scope binding, session-authenticated upload
+  paths — session ingest without pairing, foreign/expired session
+  fail-closed, paused-session resume, mixed session+device queues, session
+  rotation capture — and 41 health-events v2 contract tests — registry,
+  builders, validator mirror, canonical encoder, fingerprints, server
+  response decoding).
+- `xtool dev build --ipa` → **exit 0** (type-checks the SwiftUI app
+  target, including the session-first upload wiring; unsigned).
+- Server-side counterpart (ADR 0036 Phase 1, committed): session-authenticated
+  ingest on both v1/v2 routes with idempotent subject-binding provisioning;
+  `CGO_ENABLED=0 go test ./...` green (16 additive session-ingest tests);
+  Linux amd64/arm64 cross-builds OK.
 
 Two client defects found and fixed by the v2 contract tests (2027-01-01):
 `validatedScaledInteger` passed the registry multiplier where the fractional
