@@ -855,3 +855,52 @@ trusted proxy hops are not modelled (single-gateway deployment).
   no goose-down — migration `00033` only adds tables and the old image
   ignores them. Restore the replica snapshot first only if v2 health
   events were written after the rollout.
+- **2027-01-01 ADR 0036 Phase 1 rollout** (source `e893098f`; branch
+  `2.0`, thirteen commits `84a88043`→`e893098f`; the server-side delta
+  is `973dbfe5`). Image:
+  `ghcr.io/homelab-juan/recuerdos-web:sha-e893098@sha256:75800cb9abb53b7e98abd0deaf94cd436b77687ea22328b395f820151b0a4161`
+  (CI run 53148831866, green), pinned by `argocd-apps-k8s` commit
+  `754c66b` (`rolloutVersion: 16`). Ships session-authenticated
+  first-party ingest on both ingest routes (`POST
+  /api/v1/health/measurement-events` v1 + `POST /api/v1/health/events`
+  v2): header shape selects the path (`hdev_` device credential —
+  unchanged — vs any other bearer = session resolved through the
+  identity service's own seam), no fall-through, cookies never consulted
+  on ingest; the session path idempotently provisions the owner's active
+  `okok` binding on first ingest (`DeviceService.EnsureSessionBinding`;
+  NULL slot → `bound_profile_asserted` attribution; existing bindings
+  never clobbered; the device path never provisions). **No migrations**
+  (additive auth seam only). The iOS client changes in this push
+  (`e55081a6`…`8ae38f24`: session-first upload + embedded OkOkScale
+  acquisition) are source-only here; `web/` is unchanged (same PWA
+  bundle). Preflight (local, before rollout): `go vet`/`go test` all 13
+  packages green incl. 16 additive session-ingest tests (two-principal
+  matrices, fail-closed generics, no-fall-through spy proof,
+  provisioning idempotency/race/attribution), linux amd64/arm64
+  cross-builds; iOS core `swift test` 265/0 + `xtool dev build --ipa`
+  exit 0 (client-side, unaffected by the server delta); `check_docs.py`
+  green (535 links). Owner-authorized rollout (2027-01-01).
+
+  **Post-deploy verification:** ArgoCD picked up `754c66b` on its next
+  repo refresh (~2 min); `kubectl rollout status` succeeded; new pod
+  `recuerdos-fb54fdc-htszp` 2/2 Ready, 0 restarts. Startup logged
+  `recuerdos listening` (`env:production`) with no errors; no migration
+  phase output (no new migrations — goose no-op). `/readyz` 200.
+  Discriminating probes vs the pre-rollout image: unauthenticated
+  `POST /api/v1/health/measurement-events` and `POST
+  /api/v1/health/events` both returned the byte-identical generic `401`
+  `{"code":"unauthenticated","message":"authentication required"}`
+  (invariant preserved); `POST /api/v1/health/measurement-events` with
+  an invalid bearer returned the identical generic `401` (session path
+  fails closed; no fall-through to the device resolver; no provisioning
+  — provisioning requires a valid session). Litestream compacted through
+  txid `0000000000000418`. No authenticated production login was
+  performed (no credentials used); the positive session-ingest path
+  (binding provisioning + `bound_profile_asserted` attribution) is
+  covered by the 16 server tests and the ported client E2E harness
+  remains to be run against this deployment. The pre-rollout replica
+  snapshot for rollback is the last txid recorded before this rollout
+  (rollout-15 post-deploy record: `00000000000003fc`).
+
+  **Rollback:** repin `sha-e894f21` + digest `cc0587d1…` (recorded
+  above); no goose-down needed — this release adds no migrations.
