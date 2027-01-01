@@ -86,7 +86,7 @@ public enum HealthOutboxEntryState: String, Codable, Equatable, Sendable {
     case pending
     /// Transient failure; retry after the persisted deadline.
     case retryScheduled = "retry_scheduled"
-    /// Device credential rejected (401); wait for re-pair.
+    /// Session bearer rejected (401); wait for sign-in.
     case pausedAuthentication = "paused_authentication"
     /// Permanent rejection or unconstructable payload; owner action.
     case parked
@@ -177,7 +177,7 @@ public struct HealthOutboxSnapshot: Equatable, Sendable {
     public var entries: [ScaleOutboxEntry]
     public var receipts: [HealthOutboxReceipt]
     /// Global authentication pause (a 401 was seen). While true the
-    /// sender attempts nothing until a verified re-pair clears it.
+    /// sender attempts nothing until a verified sign-in clears it.
     public var authenticationPaused: Bool
 
     public init(entries: [ScaleOutboxEntry], receipts: [HealthOutboxReceipt], authenticationPaused: Bool) {
@@ -609,7 +609,7 @@ public final class ScaleOutboxStore: @unchecked Sendable { // all state behind `
 
     /// A 401 pauses delivery globally: the attempted entry moves to
     /// `pausedAuthentication` and the persisted flag stops the
-    /// sender for every other entry until re-pairing.
+    /// sender for every other entry until sign-in.
     public func pauseAuthentication(eventId: String) throws {
         try mutate { envelope in
             envelope.authenticationPaused = true

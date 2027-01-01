@@ -11,6 +11,8 @@ struct MainTabView: View {
                 .tabItem { Label("Finance", systemImage: "banknote") }
             HealthView()
                 .tabItem { Label("Health", systemImage: "heart.text.square") }
+            ScaleView()
+                .tabItem { Label("Scale", systemImage: "scalemass") }
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
