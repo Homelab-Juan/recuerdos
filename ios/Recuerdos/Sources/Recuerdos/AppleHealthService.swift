@@ -351,6 +351,15 @@ final class AppleHealthService: @unchecked Sendable {
                 : nil
             let page = try await anchoredQuery(type: workoutType, anchor: storedAnchor, predicate: predicate)
             for case let workout as HKWorkout in page.samples {
+                // Inverse source filter (owner decision 2027-01-02,
+                // ADR 0035 addendum): workouts written by the Speediance
+                // app are machine sessions the Speediance bridge owns;
+                // re-ingesting them from HealthKit would duplicate them.
+                let source = workout.sourceRevision.source
+                if WorkoutSourcePolicy.isExcluded(
+                    bundleIdentifier: source.bundleIdentifier,
+                    sourceName: source.name
+                ) { continue }
                 let token = Self.activityToken(for: workout.workoutActivityType)
                 var metrics: [(metricId: String, value: String)] = []
                 let duration = max(0, workout.duration)

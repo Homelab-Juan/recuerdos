@@ -249,3 +249,31 @@ rendering from the owner-scoped v2 list via formatter entries. As of
 renders only the frozen v1 scale data — so PWA display is deferred to
 a future slice that introduces a v2 view; the formatter-entries-only
 constraint stands and no capture path may be added to the PWA.
+
+## Addendum (2027-01-02): inverse source filter for HealthKit workouts
+
+Status: Accepted (owner decision 2027-01-02). The Speediance app mirrors
+its machine sessions into Apple Health, so the HealthKit workout store
+holds the Apple-side activities this ADR ingests PLUS machine sessions
+the Speediance bridge already owns (observed live: the 2027-01-01
+"Torso superior B" 509 kcal mirrored `workout` event sits next to the
+treadmill walk the Speediance sync skips as non-machine).
+
+### Producer policy (native iOS)
+
+The client skips an `HKWorkout` whose HealthKit source identifies the
+Speediance app — case-insensitive substring "speediance" over
+`sourceRevision.source.bundleIdentifier` or `.name`, in the pure
+`WorkoutSourcePolicy` seam of `RecuerdosCore` (unit-tested; the vendor's
+iOS bundle id may differ from the Android package, so the display name
+is matched too). This is the inverse of the Training-side skip of
+id-less provider records (ADR 0021 addendum): each bridge ingests only
+the activity the other side does not. Filtered workouts never enter the
+local archive or the upload outbox; captured workouts keep their
+`source` stamps (bundle id / device name) unchanged for comparability.
+
+### Deferred cleanup
+
+Mirrored events ingested before this policy remain as honest history;
+the owner will run a one-time manual purge pass after verifying the
+filtered capture. No retraction lifecycle is added to v2 for this.
