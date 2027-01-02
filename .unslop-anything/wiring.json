@@ -1,0 +1,5960 @@
+{
+  "version": 1,
+  "targets": [
+    "web/src"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "web/src/App.tsx",
+      "file": "web/src/App.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/finance/summary",
+      "line": 318,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/finance/summary",
+      "line": 332,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/health/settings",
+      "line": 582,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSyncStatus useCallback",
+      "line": 247,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onLoggedIn useCallback",
+      "line": 313,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired useCallback",
+      "line": 322,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onLogout useCallback",
+      "line": 337,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onFinanceRuntimeReady useCallback",
+      "line": 357,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onLogoutClick useCallback",
+      "line": 361,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onAccepted onLoggedIn",
+      "line": 459,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onBack setMode",
+      "line": 460,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onLoggedIn onLoggedIn",
+      "line": 486,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onShowInvite setMode",
+      "line": 486,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onLogoutClick onLogoutClick",
+      "line": 515,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 525,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRuntimeReady onFinanceRuntimeReady",
+      "line": 526,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSyncStatus onSyncStatus",
+      "line": 527,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 537,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 546,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 555,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 564,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 573,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 577,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 581,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpenSettings navigate",
+      "line": 582,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 589,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 594,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 600,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 601,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onLogoutClick onLogoutClick",
+      "line": 608,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 609,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setLogoutBlock",
+      "line": 623,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setLogoutBlock",
+      "line": 649,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setLogoutBlock",
+      "line": 662,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick discardAndLogout",
+      "line": 666,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setDiscardArmed",
+      "line": 670,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen chat.openPanel",
+      "line": 682,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "session-notice",
+      "line": 452,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "session-notice",
+      "line": 482,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "route-announcer",
+      "line": 530,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "logout-pending-modal",
+      "line": 625,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "logout-pending-list",
+      "line": 635,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "logout-sync-now",
+      "line": 649,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "logout-discard-confirm",
+      "line": 666,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "logout-discard",
+      "line": 670,
+      "file": "web/src/App.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/api.ts",
+      "file": "web/src/api.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/auth/AuthScreens.tsx",
+      "file": "web/src/auth/AuthScreens.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLoginName",
+      "line": 77,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onKeyDown submit",
+      "line": 78,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPassword",
+      "line": 87,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onKeyDown submit",
+      "line": 88,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 94,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onShowInvite",
+      "line": 97,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setShowRecovery",
+      "line": 100,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onLoggedIn onLoggedIn",
+      "line": 103,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setToken",
+      "line": 136,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPassword",
+      "line": 142,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 145,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setToken",
+      "line": 194,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLoginName",
+      "line": 202,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPassword",
+      "line": 209,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 221,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onBack",
+      "line": 228,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "login-screen",
+      "line": 65,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "login-error",
+      "line": 69,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "login-name",
+      "line": 75,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "login-password",
+      "line": 85,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "login-btn",
+      "line": 94,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "show-invite-btn",
+      "line": 97,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "show-recovery-btn",
+      "line": 100,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "recovery-form",
+      "line": 126,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "recovery-error",
+      "line": 128,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "recovery-token",
+      "line": 134,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "recovery-password",
+      "line": 140,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "recovery-submit-btn",
+      "line": 145,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invite-screen",
+      "line": 182,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invite-error",
+      "line": 186,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invite-token",
+      "line": 192,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invite-login",
+      "line": 200,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invite-password",
+      "line": 207,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invite-accept-btn",
+      "line": 224,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invite-back-btn",
+      "line": 228,
+      "file": "web/src/auth/AuthScreens.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/auth/HouseholdPanel.tsx",
+      "file": "web/src/auth/HouseholdPanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 117,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 131,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 158,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 200,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "household-panel",
+      "line": 78,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "household-error",
+      "line": 93,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "members-list",
+      "line": 102,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "member-item",
+      "line": 104,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "recovery-token-output",
+      "line": 144,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "create-invite-btn",
+      "line": 157,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "created-invite-token",
+      "line": 172,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invitations-list",
+      "line": 186,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "invitation-item",
+      "line": 188,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "member-note",
+      "line": 211,
+      "file": "web/src/auth/HouseholdPanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/auth/client.ts",
+      "file": "web/src/auth/client.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/auth/scoped.ts",
+      "file": "web/src/auth/scoped.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/ChatFab.tsx",
+      "file": "web/src/chat/ChatFab.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpen",
+      "line": 32,
+      "file": "web/src/chat/ChatFab.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-fab",
+      "line": 31,
+      "file": "web/src/chat/ChatFab.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/ChatPanel.tsx",
+      "file": "web/src/chat/ChatPanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick controller.ackWarnings",
+      "line": 398,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSelect",
+      "line": 462,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onRename",
+      "line": 480,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onRestore",
+      "line": 491,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onArchive",
+      "line": 502,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onDelete",
+      "line": 514,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSelect controller.selectConversation",
+      "line": 551,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRename onRenameRequest",
+      "line": 555,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onArchive controller.archiveConversation",
+      "line": 556,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRestore controller.restoreConversation",
+      "line": 557,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDelete onDeleteRequest",
+      "line": 558,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick controller.newConversation",
+      "line": 572,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose controller.dismissConversationsError",
+      "line": 586,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick controller.restoreConversation",
+      "line": 778,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick controller.retryHistory",
+      "line": 789,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose controller.dismissSendError",
+      "line": 798,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onResolve controller.resolveProposal",
+      "line": 860,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose controller.dismissResolveError",
+      "line": 868,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onApprove controller.approveMemory",
+      "line": 898,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onReject controller.rejectMemory",
+      "line": 899,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDelete setConfirmDelete",
+      "line": 908,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose controller.dismissMemoryError",
+      "line": 921,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirmDelete",
+      "line": 940,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose controller.closePanel",
+      "line": 960,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDraft",
+      "line": 998,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onKeyDown onKeyDown",
+      "line": 999,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick controller.cancel",
+      "line": 1010,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 1020,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRenameRequest openRename",
+      "line": 1062,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDeleteRequest setConfirmDelete",
+      "line": 1063,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPicked undefined",
+      "line": 1066,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setShowConvs",
+      "line": 1079,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRenameRequest openRename",
+      "line": 1087,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDeleteRequest setConfirmDelete",
+      "line": 1088,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onPicked setShowConvs",
+      "line": 1091,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setShowConvs",
+      "line": 1104,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose const",
+      "line": 1126,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirmDelete",
+      "line": 1149,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick confirmDeleteAction",
+      "line": 1166,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setRenameTarget",
+      "line": 1182,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRenameValue",
+      "line": 1192,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onKeyDown e.preventDefault",
+      "line": 1193,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setRenameTarget",
+      "line": 1205,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick saveRename",
+      "line": 1212,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-citations",
+      "line": 212,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-citation",
+      "line": 215,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-claims",
+      "line": 237,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-claim",
+      "line": 240,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-grounding-verified",
+      "line": 251,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-grounding-cited",
+      "line": 258,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-grounding-unsupported",
+      "line": 262,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-grounding-ungrounded",
+      "line": 269,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-msg-invalidated",
+      "line": 298,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-tool-status",
+      "line": 315,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-msg-assistant-draft",
+      "line": 336,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-retracted-badge",
+      "line": 343,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-safety",
+      "line": 378,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-hard-stop",
+      "line": 380,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-warning",
+      "line": 386,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-warnings-ack-row",
+      "line": 393,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-warnings-ack",
+      "line": 399,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-warnings-acked",
+      "line": 406,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-ack-error",
+      "line": 411,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conv",
+      "line": 450,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conv-select",
+      "line": 464,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conv-label",
+      "line": 467,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conv-archived-badge",
+      "line": 472,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conv-rename",
+      "line": 482,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conv-restore",
+      "line": 493,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conv-archive",
+      "line": 504,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conv-delete",
+      "line": 516,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conversation-list",
+      "line": 566,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-new-btn",
+      "line": 579,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conversations-error",
+      "line": 587,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-no-conversations",
+      "line": 595,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-archived-headline",
+      "line": 602,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-archived-banner",
+      "line": 767,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-restore-btn",
+      "line": 779,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-history-error",
+      "line": 786,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-send-error",
+      "line": 799,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-loading",
+      "line": 810,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-empty",
+      "line": 816,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-messages",
+      "line": 821,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-error",
+      "line": 869,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-stop",
+      "line": 878,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-section",
+      "line": 891,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-conflicts",
+      "line": 912,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-error",
+      "line": 922,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conversation-delete-row",
+      "line": 934,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conversation-delete",
+      "line": 946,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-panel",
+      "line": 962,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-state",
+      "line": 968,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-retraction-reason",
+      "line": 980,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-archived-hint",
+      "line": 988,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-input",
+      "line": 994,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-cancel-btn",
+      "line": 1009,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-send-btn",
+      "line": 1018,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-desktop-body",
+      "line": 1045,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conversation-column",
+      "line": 1049,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-conversation-mobile",
+      "line": 1074,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-convs-close",
+      "line": 1080,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-convs-row",
+      "line": 1099,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-convs-btn",
+      "line": 1105,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-confirm-modal",
+      "line": 1137,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-confirm-body",
+      "line": 1141,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-confirm-cancel",
+      "line": 1155,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-confirm-ok",
+      "line": 1167,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-rename-modal",
+      "line": 1185,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-rename-input",
+      "line": 1199,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-rename-cancel",
+      "line": 1207,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-rename-save",
+      "line": 1215,
+      "file": "web/src/chat/ChatPanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/MemoryReviewCard.tsx",
+      "file": "web/src/chat/MemoryReviewCard.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onReject",
+      "line": 76,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onApprove",
+      "line": 85,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onDelete",
+      "line": 126,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-card",
+      "line": 44,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-pending-headline",
+      "line": 47,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-inferred",
+      "line": 51,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-confidence",
+      "line": 57,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-statement",
+      "line": 61,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-markers",
+      "line": 65,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-private",
+      "line": 66,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-reject",
+      "line": 78,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-approve",
+      "line": 87,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-item",
+      "line": 115,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-statement",
+      "line": 118,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-delete",
+      "line": 128,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-markers",
+      "line": 134,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-asserted",
+      "line": 136,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-inferred",
+      "line": 141,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-shared",
+      "line": 146,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-conflict",
+      "line": 153,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-memory-conflict-hint",
+      "line": 159,
+      "file": "web/src/chat/MemoryReviewCard.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/ProposalCard.tsx",
+      "file": "web/src/chat/ProposalCard.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSet",
+      "line": 125,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSet",
+      "line": 136,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSet set",
+      "line": 220,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onResolve",
+      "line": 229,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-row",
+      "line": 91,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-outcome",
+      "line": 100,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-outcome",
+      "line": 106,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-outcome",
+      "line": 111,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-accept",
+      "line": 127,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-reject",
+      "line": 138,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal",
+      "line": 169,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-stale",
+      "line": 174,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-stale-hint",
+      "line": 180,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-review",
+      "line": 185,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-review-flag",
+      "line": 200,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-review-more",
+      "line": 207,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "chat-proposal-confirm",
+      "line": 232,
+      "file": "web/src/chat/ProposalCard.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/api.ts",
+      "file": "web/src/chat/api.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/conversations.ts",
+      "file": "web/src/chat/conversations.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/markdown.tsx",
+      "file": "web/src/chat/markdown.tsx",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/memory.ts",
+      "file": "web/src/chat/memory.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/proposal.ts",
+      "file": "web/src/chat/proposal.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/runtime.ts",
+      "file": "web/src/chat/runtime.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/chat/useChat.ts",
+      "file": "web/src/chat/useChat.ts",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpiredRef useRef",
+      "line": 335,
+      "file": "web/src/chat/useChat.ts"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/copy/en.ts",
+      "file": "web/src/copy/en.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/AccountSheet.tsx",
+      "file": "web/src/finance/AccountSheet.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCreditLimit",
+      "line": 187,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPaymentAccountId",
+      "line": 200,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setClosingDay",
+      "line": 210,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPaymentDelay",
+      "line": 217,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAutoSettle",
+      "line": 226,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 234,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 238,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 252,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setName",
+      "line": 266,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setType",
+      "line": 273,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setVisibility",
+      "line": 286,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setOpening",
+      "line": 295,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-limit",
+      "line": 189,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-payment-not-visible",
+      "line": 192,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-payment-account",
+      "line": 202,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-closing-day",
+      "line": 212,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-payment-delay",
+      "line": 221,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-auto-settle",
+      "line": 227,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "account-sheet",
+      "line": 254,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "account-sheet-offline-hint",
+      "line": 259,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "account-type",
+      "line": 274,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "account-visibility",
+      "line": 284,
+      "file": "web/src/finance/AccountSheet.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/AddTransactionSheet.tsx",
+      "file": "web/src/finance/AddTransactionSheet.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 293,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submitEdit",
+      "line": 298,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submitTransfer",
+      "line": 307,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submitCreate",
+      "line": 316,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 330,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSegment",
+      "line": 345,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFromId",
+      "line": 364,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setToId",
+      "line": 372,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAccountId",
+      "line": 389,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAmount",
+      "line": 399,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDate",
+      "line": 408,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCategoryId",
+      "line": 415,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPayeeId",
+      "line": 423,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDescription",
+      "line": 436,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submitVoid",
+      "line": 446,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirmVoid",
+      "line": 450,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirmVoid",
+      "line": 460,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "txn-edit-save",
+      "line": 300,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "create-transfer-btn",
+      "line": 309,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "create-transaction-btn",
+      "line": 318,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "transaction-sheet",
+      "line": 332,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "transfer-from",
+      "line": 365,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "transfer-to",
+      "line": 373,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "txn-no-accounts",
+      "line": 381,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "txn-account-select",
+      "line": 390,
+      "file": "web/src/finance/AddTransactionSheet.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/CreditAccountPanel.tsx",
+      "file": "web/src/finance/CreditAccountPanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onEditSettings",
+      "line": 100,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick reconcileNow",
+      "line": 109,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpenStatement",
+      "line": 266,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-panel",
+      "line": 92,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-edit-settings",
+      "line": 102,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-reconcile-btn",
+      "line": 112,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-over-limit",
+      "line": 120,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-outstanding",
+      "line": 133,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-available",
+      "line": 139,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-unbilled",
+      "line": 153,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-latest-statement",
+      "line": 201,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-coverage-line",
+      "line": 223,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-statement-row",
+      "line": 252,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-statement-view",
+      "line": 267,
+      "file": "web/src/finance/CreditAccountPanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/FinanceProvider.tsx",
+      "file": "web/src/finance/FinanceProvider.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpiredRef useRef",
+      "line": 67,
+      "file": "web/src/finance/FinanceProvider.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSyncStatus props.onSyncStatus",
+      "line": 98,
+      "file": "web/src/finance/FinanceProvider.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onRuntimeReady props.onRuntimeReady",
+      "line": 151,
+      "file": "web/src/finance/FinanceProvider.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/StatementSheet.tsx",
+      "file": "web/src/finance/StatementSheet.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 170,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick settle",
+      "line": 175,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 188,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick linkCandidate",
+      "line": 380,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick reviewUpdatedAmounts",
+      "line": 395,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSelected",
+      "line": 408,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirming",
+      "line": 431,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick applyCutoff",
+      "line": 436,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirming",
+      "line": 449,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-settle-btn",
+      "line": 178,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-sheet",
+      "line": 188,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-offline-hint",
+      "line": 191,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-loading",
+      "line": 196,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-status",
+      "line": 202,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-settled-at",
+      "line": 217,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-inconsistency",
+      "line": 224,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-immutable",
+      "line": 229,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-due",
+      "line": 250,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-coverage",
+      "line": 278,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-item",
+      "line": 330,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "manual-candidates",
+      "line": 364,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "manual-candidate",
+      "line": 372,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "manual-candidate-link",
+      "line": 381,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "statement-refresh-btn",
+      "line": 396,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "cutoff-editor",
+      "line": 404,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "cutoff-select",
+      "line": 412,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "cutoff-preview",
+      "line": 423,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "cutoff-confirm-btn",
+      "line": 439,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "cutoff-change-btn",
+      "line": 450,
+      "file": "web/src/finance/StatementSheet.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/api.ts",
+      "file": "web/src/finance/api.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/creditDates.ts",
+      "file": "web/src/finance/creditDates.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/money.ts",
+      "file": "web/src/finance/money.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/outbox.ts",
+      "file": "web/src/finance/outbox.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/pages/FinanceAccountsPage.tsx",
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 52,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openCreate",
+      "line": 145,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelectedCreditId",
+      "line": 233,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSheetAccount",
+      "line": 244,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 257,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onEditSettings setSheetAccount",
+      "line": 281,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpenStatement setOpenStatementId",
+      "line": 285,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSheetOpen",
+      "line": 296,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setOpenStatementId",
+      "line": 306,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-init-error",
+      "line": 43,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-panel",
+      "line": 126,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-notice",
+      "line": 128,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-error",
+      "line": 133,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "new-account-btn",
+      "line": 143,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "accounts-offline-hint",
+      "line": 153,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "accounts-empty",
+      "line": 161,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "account-list",
+      "line": 165,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "account-item",
+      "line": 171,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "credit-available-line",
+      "line": 199,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "account-details-btn",
+      "line": 232,
+      "file": "web/src/finance/pages/FinanceAccountsPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/pages/FinanceCommitmentsPage.tsx",
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 136,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setHorizon",
+      "line": 265,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen openOccurrence",
+      "line": 331,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen openOccurrence",
+      "line": 342,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen openOccurrence",
+      "line": 353,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setEditingCommitment",
+      "line": 374,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setEditingCommitment",
+      "line": 382,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setEditingCommitment",
+      "line": 429,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSheetKind",
+      "line": 448,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSaved refreshForecast",
+      "line": 449,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSelectedOccurrenceId",
+      "line": 458,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSaved refreshForecast",
+      "line": 459,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick clickable",
+      "line": 479,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 611,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 616,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick save",
+      "line": 621,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setName",
+      "line": 633,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDescription",
+      "line": 638,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setVisibility",
+      "line": 648,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCategoryId",
+      "line": 659,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAccountId",
+      "line": 666,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAmountMode",
+      "line": 677,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAmount",
+      "line": 689,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFrequency",
+      "line": 696,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFirstDue",
+      "line": 703,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEndDate",
+      "line": 710,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTotal",
+      "line": 720,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setWeekendPolicy",
+      "line": 728,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setStatus",
+      "line": 740,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 828,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick wrap",
+      "line": 842,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick wrap",
+      "line": 852,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 860,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick save",
+      "line": 862,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDateOverride",
+      "line": 923,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAmountOverride",
+      "line": 933,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAccountId",
+      "line": 943,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick doLink",
+      "line": 962,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setPendingLink",
+      "line": 965,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setPendingLink",
+      "line": 968,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick wrap",
+      "line": 983,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-init-error",
+      "line": 127,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitments-page",
+      "line": 241,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-notice",
+      "line": 243,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-error",
+      "line": 246,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitments-offline-hint",
+      "line": 249,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-horizon",
+      "line": 263,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-stale",
+      "line": 276,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "available-to-spend",
+      "line": 283,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "available-amount",
+      "line": 286,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-cash",
+      "line": 290,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-obligations",
+      "line": 293,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-incomplete",
+      "line": 298,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-accounts",
+      "line": 308,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-account",
+      "line": 311,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "account-shortfall",
+      "line": 323,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-unassigned",
+      "line": 339,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "upcoming-list",
+      "line": 347,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "upcoming-empty",
+      "line": 350,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-unavailable",
+      "line": 359,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "new-recurring-btn",
+      "line": 372,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "new-installment-btn",
+      "line": 380,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitments-empty",
+      "line": 389,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-row",
+      "line": 396,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "edit-commitment-btn",
+      "line": 427,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "forecast-item",
+      "line": 478,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-sheet",
+      "line": 613,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-save-btn",
+      "line": 618,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-name-input",
+      "line": 631,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-category-select",
+      "line": 653,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-account-select",
+      "line": 663,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-amount-mode",
+      "line": 671,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-amount-input",
+      "line": 686,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-frequency-select",
+      "line": 693,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-first-due",
+      "line": 701,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-total-input",
+      "line": 716,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-weekend-select",
+      "line": 725,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "commitment-status-select",
+      "line": 733,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occurrence-sheet",
+      "line": 830,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occurrence-skip-btn",
+      "line": 840,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occurrence-cancel-btn",
+      "line": 850,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occurrence-save-btn",
+      "line": 862,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-nominal",
+      "line": 882,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-adjusted",
+      "line": 885,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-expected",
+      "line": 889,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-actual",
+      "line": 897,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-variance",
+      "line": 901,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-attention",
+      "line": 909,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-date-input",
+      "line": 921,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-amount-input",
+      "line": 927,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-account-select",
+      "line": 937,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-no-suggestions",
+      "line": 948,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-suggestion",
+      "line": 953,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occ-link-confirm",
+      "line": 962,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "occurrence-unlink-btn",
+      "line": 981,
+      "file": "web/src/finance/pages/FinanceCommitmentsPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/pages/FinanceSettingsPage.tsx",
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 58,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEditCatName",
+      "line": 158,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEditCatKind",
+      "line": 165,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 174,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setEditingCatId",
+      "line": 189,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setEditingCatId",
+      "line": 205,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 218,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 227,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 236,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCatName",
+      "line": 245,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setCatKind",
+      "line": 249,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 254,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 279,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPayeeName",
+      "line": 286,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPayeeScope",
+      "line": 290,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick run",
+      "line": 298,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-init-error",
+      "line": 49,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-panel",
+      "line": 92,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-storage-warning",
+      "line": 94,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-notice",
+      "line": 102,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-error",
+      "line": 107,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-settings-offline-hint",
+      "line": 113,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "category-item",
+      "line": 154,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "edit-category-name",
+      "line": 160,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "edit-category-kind",
+      "line": 168,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "category-item",
+      "line": 195,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "delete-category-btn",
+      "line": 226,
+      "file": "web/src/finance/pages/FinanceSettingsPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/pages/FinanceSummaryPage.tsx",
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/finance/accounts",
+      "line": 347,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/finance/transactions",
+      "line": 369,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/finance/commitments",
+      "line": 489,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange applyPreset",
+      "line": 257,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSheetOpen",
+      "line": 269,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFrom",
+      "line": 283,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTo",
+      "line": 289,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAccountSheetOpen",
+      "line": 356,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSheetOpen",
+      "line": 399,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSheetOpen",
+      "line": 450,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setAccountSheetOpen",
+      "line": 459,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-accounts-empty",
+      "line": 206,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-init-error",
+      "line": 225,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-panel",
+      "line": 234,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-notice",
+      "line": 236,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-error",
+      "line": 241,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-period-preset",
+      "line": 255,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-add-transaction-btn",
+      "line": 267,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-shared",
+      "line": 300,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-private",
+      "line": 304,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-total",
+      "line": 310,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-income",
+      "line": 315,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-expenses",
+      "line": 320,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-net",
+      "line": 325,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-unavailable",
+      "line": 331,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-new-account-btn",
+      "line": 354,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-recent-item",
+      "line": 377,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-meta",
+      "line": 425,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-stale-badge",
+      "line": 437,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-available-card",
+      "line": 485,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-available",
+      "line": 495,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-available-incomplete",
+      "line": 504,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-available-unavailable",
+      "line": 510,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "summary-accounts-empty",
+      "line": 527,
+      "file": "web/src/finance/pages/FinanceSummaryPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/pages/FinanceTransactionsPage.tsx",
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 66,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openCreate",
+      "line": 198,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange applyPreset",
+      "line": 210,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFAccount",
+      "line": 220,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFCategory",
+      "line": 229,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFStore",
+      "line": 238,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFFrom",
+      "line": 250,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setFTo",
+      "line": 256,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openCreate",
+      "line": 269,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setEditing",
+      "line": 332,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirmVoid",
+      "line": 346,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConfirmVoid",
+      "line": 378,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSheetOpen",
+      "line": 402,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-init-error",
+      "line": 57,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-panel",
+      "line": 172,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-storage-warning",
+      "line": 174,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-notice",
+      "line": 182,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-error",
+      "line": 187,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "txn-add-btn",
+      "line": 197,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "txn-period-preset",
+      "line": 208,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "transactions-empty",
+      "line": 263,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "txn-item",
+      "line": 290,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "txn-pending-badge",
+      "line": 305,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "txn-working-set-note",
+      "line": 392,
+      "file": "web/src/finance/pages/FinanceTransactionsPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/panelActions.tsx",
+      "file": "web/src/finance/panelActions.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose discard",
+      "line": 230,
+      "file": "web/src/finance/panelActions.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick discard",
+      "line": 253,
+      "file": "web/src/finance/panelActions.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick reapply",
+      "line": 256,
+      "file": "web/src/finance/panelActions.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick discard",
+      "line": 268,
+      "file": "web/src/finance/panelActions.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "finance-conflict",
+      "line": 230,
+      "file": "web/src/finance/panelActions.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "conflict-reapply",
+      "line": 256,
+      "file": "web/src/finance/panelActions.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/finance/store.ts",
+      "file": "web/src/finance/store.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/HealthDataProvider.tsx",
+      "file": "web/src/health/HealthDataProvider.tsx",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/HealthDevicePanel.tsx",
+      "file": "web/src/health/HealthDevicePanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 138,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 139,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSyncComplete load",
+      "line": 139,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick generate",
+      "line": 298,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick copyToken",
+      "line": 318,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setPairingToken",
+      "line": 325,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick revoke",
+      "line": 358,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setRevokeArmed",
+      "line": 362,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setRevokeArmed",
+      "line": 373,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-device-summary",
+      "line": 121,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-device-summary-badge",
+      "line": 124,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-device-panel",
+      "line": 256,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-device-error",
+      "line": 260,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-device-loading",
+      "line": 265,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-device-status",
+      "line": 270,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-pairing-generate-btn",
+      "line": 297,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-pairing-token-output",
+      "line": 307,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-pairing-copy-btn",
+      "line": 318,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-pairing-hide-btn",
+      "line": 324,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-danger-zone",
+      "line": 341,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-device-revoke-confirm-btn",
+      "line": 357,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-device-revoke-btn",
+      "line": 372,
+      "file": "web/src/health/HealthDevicePanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/HealthOkokPanel.tsx",
+      "file": "web/src/health/HealthOkokPanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick sync",
+      "line": 184,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setDisconnectArmed",
+      "line": 193,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick disconnect",
+      "line": 204,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setDisconnectArmed",
+      "line": 208,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEmail",
+      "line": 227,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPassword",
+      "line": 234,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRoleId",
+      "line": 243,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick preview",
+      "line": 259,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick connect",
+      "line": 269,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-panel",
+      "line": 137,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-error",
+      "line": 144,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-loading",
+      "line": 149,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-status",
+      "line": 154,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-last-sync",
+      "line": 161,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-sync-result",
+      "line": 173,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-sync-btn",
+      "line": 184,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-disconnect-btn",
+      "line": 192,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-disconnect-confirm-btn",
+      "line": 203,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-email-input",
+      "line": 229,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-password-input",
+      "line": 236,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-role-select",
+      "line": 244,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-single-role",
+      "line": 248,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-continue-btn",
+      "line": 258,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-okok-connect-btn",
+      "line": 268,
+      "file": "web/src/health/HealthOkokPanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/MeasurementDetail.tsx",
+      "file": "web/src/health/MeasurementDetail.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpen",
+      "line": 134,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onBack",
+      "line": 201,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onBack",
+      "line": 229,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setDeleteArmed",
+      "line": 332,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick doDelete",
+      "line": 348,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setDeleteArmed",
+      "line": 352,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-event-row",
+      "line": 104,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-loading",
+      "line": 185,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail",
+      "line": 195,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-error",
+      "line": 197,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-back",
+      "line": 201,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail",
+      "line": 220,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-back",
+      "line": 229,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-weight",
+      "line": 236,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-ingested",
+      "line": 283,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-delete-error",
+      "line": 321,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-delete-btn",
+      "line": 331,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-detail-delete-confirm-btn",
+      "line": 347,
+      "file": "web/src/health/MeasurementDetail.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/TrendChart.tsx",
+      "file": "web/src/health/TrendChart.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onMouseEnter setSelectedKey",
+      "line": 230,
+      "file": "web/src/health/TrendChart.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onFocus setSelectedKey",
+      "line": 231,
+      "file": "web/src/health/TrendChart.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelectedKey",
+      "line": 232,
+      "file": "web/src/health/TrendChart.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/api.ts",
+      "file": "web/src/health/api.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/metrics.ts",
+      "file": "web/src/health/metrics.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/pages/HealthMeasurementsPage.tsx",
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick refresh",
+      "line": 70,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen setSelectedId",
+      "line": 85,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setLoadingMore",
+      "line": 96,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSelectedId",
+      "line": 108,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onBack setSelectedId",
+      "line": 116,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDeleted setSelectedId",
+      "line": 117,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 121,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-panel",
+      "line": 52,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-loading",
+      "line": 53,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-panel",
+      "line": 62,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-error",
+      "line": 66,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-retry-btn",
+      "line": 70,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-measurements-empty",
+      "line": 79,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-events-load-more",
+      "line": 94,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "measurement-detail-sheet",
+      "line": 110,
+      "file": "web/src/health/pages/HealthMeasurementsPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/pages/HealthSettingsPage.tsx",
+      "file": "web/src/health/pages/HealthSettingsPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 19,
+      "file": "web/src/health/pages/HealthSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-settings-panel",
+      "line": 17,
+      "file": "web/src/health/pages/HealthSettingsPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/pages/HealthSummaryPage.tsx",
+      "file": "web/src/health/pages/HealthSummaryPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/health/trends",
+      "line": 275,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/health/trends",
+      "line": 297,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/health/trends",
+      "line": 337,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick refresh",
+      "line": 101,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSelectedId",
+      "line": 111,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onBack setSelectedId",
+      "line": 119,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDeleted setSelectedId",
+      "line": 120,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 124,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onOpenSettings",
+      "line": 150,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onOpen setSelectedId",
+      "line": 167,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setSelectedId",
+      "line": 216,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTrendKind",
+      "line": 276,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTrendKind",
+      "line": 298,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setTrendKind",
+      "line": 338,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-panel",
+      "line": 83,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-loading",
+      "line": 84,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-panel",
+      "line": 93,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-error",
+      "line": 97,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-retry-btn",
+      "line": 101,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "measurement-detail-sheet",
+      "line": 113,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-empty",
+      "line": 129,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-empty-device-btn",
+      "line": 150,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-latest-nullutc",
+      "line": 159,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-latest",
+      "line": 174,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-latest-weight",
+      "line": 181,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-latest-date",
+      "line": 186,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-weight-diff",
+      "line": 202,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-weight-diff",
+      "line": 210,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-latest-view-btn",
+      "line": 216,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-latest-nullutc-note",
+      "line": 222,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-composition",
+      "line": 229,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-composition-partial-failure",
+      "line": 232,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-composition-unavailable",
+      "line": 238,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-composition-empty",
+      "line": 243,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-composition-empty",
+      "line": 248,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-summary-chart",
+      "line": 292,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-composition-secondary",
+      "line": 316,
+      "file": "web/src/health/pages/HealthSummaryPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/pages/HealthTrendsPage.tsx",
+      "file": "web/src/health/pages/HealthTrendsPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTrendKind",
+      "line": 128,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setTrendRange",
+      "line": 139,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-panel",
+      "line": 103,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-loading",
+      "line": 104,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-panel",
+      "line": 113,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-trend-metric-select",
+      "line": 124,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-trend-range",
+      "line": 137,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-trend-card",
+      "line": 145,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "trend-empty",
+      "line": 156,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-trend-sparse",
+      "line": 159,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-trend-nullutc-note",
+      "line": 167,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-trend-stat-latest",
+      "line": 176,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-trend-stat-change",
+      "line": 182,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "health-trend-stat-count",
+      "line": 188,
+      "file": "web/src/health/pages/HealthTrendsPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/series.ts",
+      "file": "web/src/health/series.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/health/time.ts",
+      "file": "web/src/health/time.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/main.tsx",
+      "file": "web/src/main.tsx",
+      "line": 1
+    },
+    {
+      "kind": "field",
+      "value": "/sw.js",
+      "line": 15,
+      "file": "web/src/main.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/poc/PocPanel.tsx",
+      "file": "web/src/poc/PocPanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPrincipal",
+      "line": 171,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDraft",
+      "line": 213,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onKeyDown submit",
+      "line": 214,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submit",
+      "line": 220,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-notes-list",
+      "line": 52,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-note-item",
+      "line": 54,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-panel",
+      "line": 156,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-storage-error",
+      "line": 176,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-status",
+      "line": 184,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-pending",
+      "line": 192,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-note-input",
+      "line": 209,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-add-btn",
+      "line": 220,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "poc-outcome",
+      "line": 225,
+      "file": "web/src/poc/PocPanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/poc/classify.ts",
+      "file": "web/src/poc/classify.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/poc/idbStorage.ts",
+      "file": "web/src/poc/idbStorage.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/poc/namespaces.ts",
+      "file": "web/src/poc/namespaces.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/poc/store.ts",
+      "file": "web/src/poc/store.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/settings/GlobalSettingsPage.tsx",
+      "file": "web/src/settings/GlobalSettingsPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setColorScheme",
+      "line": 67,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 164,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onLogoutClick",
+      "line": 184,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-section-appearance",
+      "line": 60,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "theme-switch",
+      "line": 65,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-section-device",
+      "line": 81,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-sync-status",
+      "line": 86,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-connectivity",
+      "line": 97,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-pending",
+      "line": 103,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-storage-warning",
+      "line": 119,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-panel",
+      "line": 148,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-section-household",
+      "line": 160,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-section-account",
+      "line": 173,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "settings-logout-btn",
+      "line": 183,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "settings-household",
+      "line": 160,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "settings-appearance",
+      "line": 167,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "settings-device",
+      "line": 170,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "id",
+      "value": "settings-account",
+      "line": 173,
+      "file": "web/src/settings/GlobalSettingsPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/shell/DomainNavbar.tsx",
+      "file": "web/src/shell/DomainNavbar.tsx",
+      "line": 1
+    },
+    {
+      "kind": "testid",
+      "value": "domain-navbar",
+      "line": 35,
+      "file": "web/src/shell/DomainNavbar.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/shell/HealthBadge.tsx",
+      "file": "web/src/shell/HealthBadge.tsx",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/shell/MobileTabBar.tsx",
+      "file": "web/src/shell/MobileTabBar.tsx",
+      "line": 1
+    },
+    {
+      "kind": "testid",
+      "value": "mobile-tab-bar",
+      "line": 24,
+      "file": "web/src/shell/MobileTabBar.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/shell/PrimaryAction.tsx",
+      "file": "web/src/shell/PrimaryAction.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick action.onPress",
+      "line": 102,
+      "file": "web/src/shell/PrimaryAction.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "primary-action-btn",
+      "line": 101,
+      "file": "web/src/shell/PrimaryAction.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/shell/Sheet.tsx",
+      "file": "web/src/shell/Sheet.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClose onClose",
+      "line": 64,
+      "file": "web/src/shell/Sheet.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "sheet",
+      "line": 23,
+      "file": "web/src/shell/Sheet.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/shell/Topbar.tsx",
+      "file": "web/src/shell/Topbar.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/settings",
+      "line": 284,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/settings",
+      "line": 219,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick handleNav",
+      "line": 81,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick navigate",
+      "line": 174,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick navigate",
+      "line": 219,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onLogoutClick",
+      "line": 226,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setMenuOpened",
+      "line": 244,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose closeMenu",
+      "line": 254,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick handleNav",
+      "line": 286,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setMenuOpened",
+      "line": 304,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "topbar",
+      "line": 68,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "mobile-current-domain",
+      "line": 121,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "user-menu-btn",
+      "line": 191,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "current-user",
+      "line": 209,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "user-menu-settings",
+      "line": 218,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "user-menu-logout",
+      "line": 225,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "mobile-menu-btn",
+      "line": 243,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "mobile-menu-panel",
+      "line": 260,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "mobile-settings-link",
+      "line": 285,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "mobile-logout-btn",
+      "line": 303,
+      "file": "web/src/shell/Topbar.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/shell/registry.ts",
+      "file": "web/src/shell/registry.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/shell/router.tsx",
+      "file": "web/src/shell/router.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick handleClick",
+      "line": 179,
+      "file": "web/src/shell/router.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "route-announcer",
+      "line": 150,
+      "file": "web/src/shell/router.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/theme.css",
+      "file": "web/src/theme.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/theme.ts",
+      "file": "web/src/theme.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/BodyMap.tsx",
+      "file": "web/src/training/BodyMap.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onMuscle",
+      "line": 191,
+      "file": "web/src/training/BodyMap.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onKeyDown button",
+      "line": 192,
+      "file": "web/src/training/BodyMap.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onMuscle onMuscle",
+      "line": 300,
+      "file": "web/src/training/BodyMap.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onMuscle onMuscle",
+      "line": 307,
+      "file": "web/src/training/BodyMap.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/CoachPanel.tsx",
+      "file": "web/src/training/CoachPanel.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSet",
+      "line": 176,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSet",
+      "line": 184,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSet",
+      "line": 211,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onSet",
+      "line": 218,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setSchedule",
+      "line": 294,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSet set",
+      "line": 339,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSet set",
+      "line": 349,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onActionWrite",
+      "line": 361,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onDecided",
+      "line": 379,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onDecided",
+      "line": 386,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onDecided",
+      "line": 390,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onDecided",
+      "line": 396,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setNotice",
+      "line": 699,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setError",
+      "line": 700,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAskText",
+      "line": 716,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick trigger",
+      "line": 722,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick trigger",
+      "line": 731,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick trigger",
+      "line": 738,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick trigger",
+      "line": 745,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDecided decide",
+      "line": 785,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onDecided decide",
+      "line": 797,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onActionWrite actionWrite",
+      "line": 798,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick doUndo",
+      "line": 826,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setConsentOpen",
+      "line": 840,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setConsentOpen",
+      "line": 853,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick agreeConsent",
+      "line": 854,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setShowModal",
+      "line": 860,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setShowModal",
+      "line": 864,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-disclosure",
+      "line": 118,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-disclosure",
+      "line": 124,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-proposal",
+      "line": 242,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-schedule-switch",
+      "line": 295,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-changes",
+      "line": 337,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-tools",
+      "line": 347,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-actions",
+      "line": 356,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-dismiss",
+      "line": 381,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-keep",
+      "line": 386,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-ack",
+      "line": 390,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-decide",
+      "line": 398,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-notice",
+      "line": 699,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-error",
+      "line": 700,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-unconfigured",
+      "line": 702,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-ask-input",
+      "line": 718,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-ask-send",
+      "line": 724,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-review",
+      "line": 733,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-plan",
+      "line": 740,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-debrief",
+      "line": 752,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-running",
+      "line": 760,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-last",
+      "line": 810,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "coach-consent-agree",
+      "line": 854,
+      "file": "web/src/training/CoachPanel.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/CurrentCard.tsx",
+      "file": "web/src/training/CurrentCard.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/training/settings",
+      "line": 176,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/training/settings",
+      "line": 181,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick refresh",
+      "line": 169,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current-loading",
+      "line": 161,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current",
+      "line": 165,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current-refresh",
+      "line": 169,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current-error",
+      "line": 172,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current-reconnect",
+      "line": 174,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current-not-connected",
+      "line": 179,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current-sessions",
+      "line": 185,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current-week",
+      "line": 201,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "doc-week",
+      "line": 210,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-current-reserved",
+      "line": 230,
+      "file": "web/src/training/CurrentCard.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/ExerciseRow.tsx",
+      "file": "web/src/training/ExerciseRow.tsx",
+      "line": 1
+    },
+    {
+      "kind": "testid",
+      "value": "exercise-row",
+      "line": 40,
+      "file": "web/src/training/ExerciseRow.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "exercise-row",
+      "line": 68,
+      "file": "web/src/training/ExerciseRow.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/TrainingDataProvider.tsx",
+      "file": "web/src/training/TrainingDataProvider.tsx",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpiredRef useRef",
+      "line": 43,
+      "file": "web/src/training/TrainingDataProvider.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/TrainingPage.tsx",
+      "file": "web/src/training/TrainingPage.tsx",
+      "line": 1
+    },
+    {
+      "kind": "link",
+      "value": "/training/settings",
+      "line": 285,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/training/workouts",
+      "line": 377,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/training/plans",
+      "line": 378,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "link",
+      "value": "/training/settings",
+      "line": 379,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 94,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 96,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 98,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 100,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 102,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setDashNonce",
+      "line": 265,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick reload",
+      "line": 266,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDays",
+      "line": 511,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick sync",
+      "line": 512,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick disconnect",
+      "line": 513,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEmail",
+      "line": 523,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPassword",
+      "line": 524,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRegion",
+      "line": 525,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDeviceType",
+      "line": 526,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRemember",
+      "line": 531,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick connect",
+      "line": 536,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick feedOpenGym",
+      "line": 548,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setEmail",
+      "line": 555,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPassword",
+      "line": 556,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRegion",
+      "line": 557,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setDeviceType",
+      "line": 558,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRemember",
+      "line": 563,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick connect",
+      "line": 566,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPrefKind",
+      "line": 575,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPrefSubject",
+      "line": 576,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPrefValue",
+      "line": 577,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick savePreference",
+      "line": 578,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick openLog",
+      "line": 760,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick refresh",
+      "line": 760,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setAdaptNotice",
+      "line": 762,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onSessionExpired onSessionExpired",
+      "line": 765,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick open",
+      "line": 769,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setSelected",
+      "line": 772,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAdaptFor",
+      "line": 787,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAdaptReason",
+      "line": 791,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAdaptText",
+      "line": 792,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAdaptFor",
+      "line": 793,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick sendAdapt",
+      "line": 793,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAnnotation",
+      "line": 797,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick addAnnotation",
+      "line": 798,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setLogOpen",
+      "line": 803,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogDate",
+      "line": 806,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogName",
+      "line": 807,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogExercise",
+      "line": 814,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogKind",
+      "line": 819,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogW",
+      "line": 821,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogR",
+      "line": 822,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogSec",
+      "line": 823,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogMin",
+      "line": 826,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLogSpeed",
+      "line": 827,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick submitLog",
+      "line": 831,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick refresh",
+      "line": 985,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setCatalogueOpen",
+      "line": 990,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setCatalogueOpen",
+      "line": 997,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick loadLibrary",
+      "line": 1004,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setLibraryFilter",
+      "line": 1006,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setRenaming",
+      "line": 1044,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAddingEx",
+      "line": 1053,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAddingEx",
+      "line": 1060,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAddingEx",
+      "line": 1067,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAddingEx",
+      "line": 1073,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setAddingEx",
+      "line": 1074,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick const",
+      "line": 1078,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setAddingEx",
+      "line": 1088,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setRenaming",
+      "line": 1097,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick const",
+      "line": 1103,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setRenaming",
+      "line": 1109,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setName",
+      "line": 1120,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setExerciseJSON",
+      "line": 1121,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick save",
+      "line": 1122,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setEditing",
+      "line": 1122,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick beginEdit",
+      "line": 1137,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick showHistory",
+      "line": 1137,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick doPreview",
+      "line": 1137,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick try",
+      "line": 1137,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setPreview",
+      "line": 1139,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onChange setPublishDate",
+      "line": 1143,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick doPreview",
+      "line": 1144,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick setPreview",
+      "line": 1146,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick doPublish",
+      "line": 1146,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "handler",
+      "value": "onClose setHistory",
+      "line": 1149,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-summary",
+      "line": 261,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-dashboard-refresh",
+      "line": 265,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-dashboard",
+      "line": 290,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "dashboard-muscles",
+      "line": 291,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-body-map",
+      "line": 299,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "dashboard-recovery",
+      "line": 317,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "dashboard-streak",
+      "line": 328,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "dashboard-week",
+      "line": 335,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "dashboard-weight",
+      "line": 349,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-settings",
+      "line": 491,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-error",
+      "line": 493,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-opengym-feed",
+      "line": 542,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-opengym-feed-notice",
+      "line": 546,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-workouts",
+      "line": 759,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-log-open",
+      "line": 760,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "adapt-notice",
+      "line": 762,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "adapt-composer",
+      "line": 789,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-log-form",
+      "line": 804,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-plans",
+      "line": 978,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-plans-browse",
+      "line": 988,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "training-plans-drawer",
+      "line": 999,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "testid",
+      "value": "doc-routines",
+      "line": 1032,
+      "file": "web/src/training/TrainingPage.tsx"
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/api.ts",
+      "file": "web/src/training/api.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/coach.ts",
+      "file": "web/src/training/coach.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/doc.ts",
+      "file": "web/src/training/doc.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/muscleLabels.ts",
+      "file": "web/src/training/muscleLabels.ts",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "web/src/training/store.ts",
+      "file": "web/src/training/store.ts",
+      "line": 1
+    }
+  ]
+}
