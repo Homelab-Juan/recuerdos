@@ -990,3 +990,24 @@ trusted proxy hops are not modelled (single-gateway deployment).
   `mobile-tab-bar`). Owner-side: hard-reload the PWA — the new desktop rail
   and mobile shell are live. Rollback: repin `sha-573f8a70` + its digest
   (no goose-down; web-only).
+- **2027-01-02 rollout `sha-70eb0dc`** (Speediance sync fix; source
+  `70eb0dcc`): image
+  `ghcr.io/homelab-juan/recuerdos-web:sha-70eb0dc@sha256:1902d034a95885314dfc25f58485ed8e9f99e64c63b6055189918b62c7e3b384`
+  pinned by `argocd-apps-k8s` commit `365e492` (`rolloutVersion: 19`).
+  What ships: provider list records without `trainingId`/`id`
+  (watch/Apple-Fitness-style non-machine activity; owner decision recorded
+  as the ADR 0021 addendum) are skipped and counted (`skipped` in the sync
+  result, `training_connections.last_skipped`, additive migration `00035`)
+  instead of aborting every run with a `contract` failure — the live
+  self-test had 21 consecutive failed runs and never a covered window.
+  Verification: Argo `Synced/Healthy` after a hard refresh; new pod
+  `recuerdos-5886b4f4fd-bln92` 2/2 Running; startup lines clean;
+  `/api/v1/healthz` ok and `/readyz` ready. The owner's Speediance token
+  expired mid-rollout-window and auto-reauth parked on stale saved
+  credentials; the owner reconnected manually (credentials re-saved,
+  `credentials_saved` true again). The owner's **Sync now** then completed
+  the connection's first successful run: 2 imported, 0 updated, 2
+  unchanged, 2 skipped (non-machine records), covered 2026-12-27 through
+  2027-01-02, `sync_state idle`, `last_failed` reset to 0. Rollback: repin
+  `sha-7d4485c` + its digest (migration 00035 is additive; the old image
+  ignores the new column).
