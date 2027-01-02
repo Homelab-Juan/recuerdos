@@ -1,16 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Group,
-  List,
-  SegmentedControl,
-  Stack,
-  Text,
-  TextInput,
-} from '@mantine/core';
+import { Alert, Badge, Button, SegmentedControl, TextInput } from '@mantine/core';
 import { useLiveQuery, type Collection } from '@tanstack/react-db';
 import { initPoc, type PocDiagnostics, type PocNote, type PocRuntime } from './store';
 import {
@@ -29,40 +18,36 @@ function NotesList({ collection }: { collection: Collection<PocNote, string> }) 
   );
   const notes = [...data].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-  if (isLoading) return <Text size="sm" c="dimmed">Loading notes…</Text>;
+  if (isLoading) return <p className="rz-loading">Loading notes…</p>;
   // Rows already present (restored or optimistic) stay visible even if a
   // load failed; the error is reported alongside, never instead of data.
   if (isLoadingError && notes.length === 0) {
     return (
-      <Text size="sm" c="red">
+      <p className="rz-panel-sub rz-error-text">
         Could not load notes (no restored copy available).
-      </Text>
+      </p>
     );
   }
   return (
-    <Stack gap="xs">
+    <div className="rz-stack rz-poc-notes">
       {(isSyncError || isLoadingError) && (
-        <Text size="sm" c="orange">
-          Showing saved notes — sync is having trouble (offline or server error).
-        </Text>
+        <p className="rz-warn-line">
+          Showing saved notes. Sync is having trouble (offline or server error).
+        </p>
       )}
       {notes.length === 0 ? (
-        <Text size="sm" c="dimmed">No notes yet.</Text>
+        <p className="rz-panel-sub">No notes yet.</p>
       ) : (
-        <List data-testid="poc-notes-list">
+        <div className="rz-list" data-testid="poc-notes-list">
           {notes.map((note) => (
-            <List.Item key={note.id} data-testid="poc-note-item">
-              <Text size="sm">
-                {note.text}{' '}
-                <Text span c="dimmed" size="xs">
-                  {note.createdAt}
-                </Text>
-              </Text>
-            </List.Item>
+            <div className="rz-row" key={note.id} data-testid="poc-note-item">
+              <span className="rz-poc-note-text">{note.text}</span>
+              <span className="rz-row-meta">{note.createdAt}</span>
+            </div>
           ))}
-        </List>
+        </div>
       )}
-    </Stack>
+    </div>
   );
 }
 
@@ -142,7 +127,7 @@ export default function PocPanel() {
     if (!runtime || !text) return;
     const { settled } = runtime.addNote(text);
     setDraft('');
-    setOutcome('Queued locally — waiting for server acknowledgement…');
+    setOutcome('Queued locally, waiting for server acknowledgement…');
     void settled.then(
       () => setOutcome('Server acknowledged (idempotent delivery settled).'),
       (error: unknown) =>
@@ -153,84 +138,89 @@ export default function PocPanel() {
   };
 
   return (
-    <Card withBorder padding="md" data-testid="poc-panel">
-      <Stack gap="md">
-        <Group justify="space-between">
-          <Text fw={600}>Slice 2 PoC — TanStack DB offline notes</Text>
-          <Badge color="violet">disposable demo</Badge>
-        </Group>
-        <Text size="sm" c="dimmed">
-          Dev principal switcher (not authentication). Browser stores are
-          scoped per principal; queued operations never replay under another
-          principal.
-        </Text>
+    <section className="rz-panel" data-testid="poc-panel">
+      <div className="rz-panel-head">
+        <h2 className="rz-section-title">Slice 2 PoC: TanStack DB offline notes</h2>
+        <Badge color="violet">disposable demo</Badge>
+      </div>
+      <p className="rz-panel-sub">
+        Dev principal switcher (not authentication). Browser stores are scoped
+        per principal; queued operations never replay under another principal.
+      </p>
 
+      <div className="rz-poc-controls">
         <SegmentedControl
           aria-label="PoC principal"
           value={principal}
           onChange={(v) => setPrincipal(v as PocPrincipal)}
           data={PRINCIPALS.map((p) => ({ value: p, label: p }))}
         />
+      </div>
 
-        {initError && (
-          <Alert color="red" data-testid="poc-storage-error">
-            Offline storage unavailable — notes will NOT be saved durably.
-            Open this PoC in a secure context with OPFS support. Detail:{' '}
-            {initError}
-          </Alert>
-        )}
+      {initError && (
+        <Alert color="red" data-testid="poc-storage-error">
+          Offline storage unavailable. Notes will NOT be saved durably. Open
+          this PoC in a secure context with OPFS support. Detail: {initError}
+        </Alert>
+      )}
 
-        {diagnostics && (
-          <Group gap="xs" data-testid="poc-status">
-            <Badge color={diagnostics.isOfflineEnabled ? 'green' : 'orange'}>
-              outbox: {diagnostics.mode}
-              {diagnostics.isOfflineEnabled ? '' : ' (online-only)'}
-            </Badge>
-            <Badge color={diagnostics.isLeader ? 'blue' : 'gray'}>
-              {diagnostics.isLeader ? 'outbox leader' : 'outbox follower'}
-            </Badge>
-            <Badge color="gray" data-testid="poc-pending">
-              pending: {diagnostics.pending}
-            </Badge>
-            <Badge color={diagnostics.online ? 'green' : 'red'}>
-              {diagnostics.online ? 'online' : 'offline'}
-            </Badge>
-          </Group>
-        )}
+      {diagnostics && (
+        <div className="rz-status-chips rz-poc-status" data-testid="poc-status">
+          <Badge color={diagnostics.isOfflineEnabled ? 'green' : 'orange'}>
+            outbox: {diagnostics.mode}
+            {diagnostics.isOfflineEnabled ? '' : ' (online-only)'}
+          </Badge>
+          <Badge color={diagnostics.isLeader ? 'blue' : 'gray'}>
+            {diagnostics.isLeader ? 'outbox leader' : 'outbox follower'}
+          </Badge>
+          <Badge color="gray" data-testid="poc-pending">
+            pending: {diagnostics.pending}
+          </Badge>
+          <Badge color={diagnostics.online ? 'green' : 'red'}>
+            {diagnostics.online ? 'online' : 'offline'}
+          </Badge>
+        </div>
+      )}
 
-        <Text size="xs" c="dimmed">
+      <div className="rz-poc-meta">
+        <span>
           collection <code>{POC_COLLECTION_ID}</code> schema v{POC_SCHEMA_VERSION}
-          {' · '}OPFS <code>{pocDatabaseName(principal)}</code>
-          {' · '}outbox <code>{pocOutboxDbName(principal)}</code>
-        </Text>
+        </span>
+        <span>
+          OPFS <code>{pocDatabaseName(principal)}</code>
+        </span>
+        <span>
+          outbox <code>{pocOutboxDbName(principal)}</code>
+        </span>
+      </div>
 
-        <Group align="flex-end">
-          <TextInput
-            data-testid="poc-note-input"
-            label="New note"
-            placeholder="Type a disposable note"
-            value={draft}
-            onChange={(e) => setDraft(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') submit();
-            }}
-            disabled={!runtime}
-            style={{ flex: 1 }}
-          />
-          <Button data-testid="poc-add-btn" onClick={submit} disabled={!runtime || !draft.trim()}>
-            Add offline-capable
-          </Button>
-        </Group>
-        {outcome && (
-          <Text size="sm" data-testid="poc-outcome">{outcome}</Text>
-        )}
+      <div className="rz-poc-composer">
+        <TextInput
+          data-testid="poc-note-input"
+          label="New note"
+          placeholder="Type a disposable note"
+          value={draft}
+          onChange={(e) => setDraft(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') submit();
+          }}
+          disabled={!runtime}
+        />
+        <Button data-testid="poc-add-btn" onClick={submit} disabled={!runtime || !draft.trim()}>
+          Add offline-capable
+        </Button>
+      </div>
+      {outcome && (
+        <p className="rz-panel-sub rz-poc-outcome" data-testid="poc-outcome">
+          {outcome}
+        </p>
+      )}
 
-        {runtime ? (
-          <NotesList collection={runtime.collection} />
-        ) : (
-          !initError && <Text size="sm" c="dimmed">Opening per-principal stores…</Text>
-        )}
-      </Stack>
-    </Card>
+      {runtime ? (
+        <NotesList collection={runtime.collection} />
+      ) : (
+        !initError && <p className="rz-loading">Opening per-principal stores…</p>
+      )}
+    </section>
   );
 }

@@ -1,16 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Card,
-  Group,
   Loader,
   SegmentedControl,
   Select,
-  SimpleGrid,
-  Stack,
   Text,
-  Title,
 } from '@mantine/core';
 import { t } from '../../copy/en';
+import { AppLink } from '../../shell/router';
 import type { MetricSeries } from '../api';
 import { ALL_KINDS, useHealthDataContext } from '../HealthDataProvider';
 import {
@@ -75,14 +71,14 @@ export function HealthTrendsPage() {
   const trendAnchorMs = trendSeries ? (latestPoint(trendSeries.buckets)?.atMs ?? null) : null;
 
   const stats = useMemo(() => {
-    if (!trendSeries) return { latestText: '—', changeText: t('health.notEnoughData'), count: 0 };
+    if (!trendSeries) return { latestText: 'Not recorded', changeText: t('health.notEnoughData'), count: 0 };
     const inRange = trendSeries.buckets
       .flatMap((bucket, i) => pointsInRange(bucket, i, trendRange, trendAnchorMs))
       .sort((a, b) => a.atMs - b.atMs);
     const latest = inRange[inRange.length - 1] ?? null;
     const latestText = latest
-      ? (formatMetricScaled(trendDef, latest.point.valueScaled, latest.point.originalValue) ?? '—')
-      : '—';
+      ? (formatMetricScaled(trendDef, latest.point.valueScaled, latest.point.originalValue) ?? 'Not recorded')
+      : 'Not recorded';
     let changeText = t('health.notEnoughData');
     if (latest) {
       const earliestInBucket = inRange.find((p) => p.bucketIndex === latest.bucketIndex) ?? null;
@@ -100,50 +96,58 @@ export function HealthTrendsPage() {
 
   if (loading && !ready) {
     return (
-      <Card withBorder padding="md" data-testid="health-panel">
-        <Group gap="sm" data-testid="health-loading">
+      <div className="rz-panel" data-testid="health-panel">
+        <div className="rz-loading" data-testid="health-loading">
           <Loader size="sm" />
-          <Text size="sm" c="dimmed">{t('health.loading')}</Text>
-        </Group>
-      </Card>
+          <span>{t('health.loading')}</span>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Stack gap="md" data-testid="health-panel">
-      <Stack gap={0}>
-        <Title order={1}>{t('nav.trends')}</Title>
-        <Text size="sm" c="dimmed">
-          {t('health.trendNote')}
-        </Text>
-      </Stack>
+    <div className="rz-stack" data-testid="health-panel">
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.trends')}</h1>
+          <p className="rz-page-sub">{t('health.trendNote')}</p>
+        </div>
+      </div>
 
-      <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
-        <Select
-          aria-label={t('health.weightTrend')}
-          data-testid="health-trend-metric-select"
-          data={metricKinds.map((kind) => ({ value: kind, label: METRIC_REGISTRY[kind].label }))}
-          value={metricKinds.includes(effectiveTrendKind) ? effectiveTrendKind : null}
-          placeholder={METRIC_REGISTRY.weight.label}
-          onChange={(v) => {
-            if (v) setTrendKind(v as MetricKind);
-          }}
-          allowDeselect={false}
-          maw={240}
-          miw={180}
-        />
-        <SegmentedControl
-          aria-label="Trend period"
-          data-testid="health-trend-range"
-          value={trendRange}
-          onChange={(v) => setTrendRange(v as RangeKey)}
-          data={RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-          size="sm"
-        />
-      </Group>
+      <div className="rz-panel">
+        <div className="rz-toolbar" style={{ alignItems: 'center' }}>
+          {/* Mantine 9 spreads data-testid onto the readonly combobox
+              input itself and keeps a hidden form input beside it; the
+              e2e contract addresses the Input WRAPPER (one combobox
+              input inside), so the testid lives on wrapperProps. */}
+          <Select
+            aria-label={t('health.weightTrend')}
+            wrapperProps={{ 'data-testid': 'health-trend-metric-select' }}
+            data={metricKinds.map((kind) => ({ value: kind, label: METRIC_REGISTRY[kind].label }))}
+            value={metricKinds.includes(effectiveTrendKind) ? effectiveTrendKind : null}
+            placeholder={METRIC_REGISTRY.weight.label}
+            onChange={(v) => {
+              if (v) setTrendKind(v as MetricKind);
+            }}
+            allowDeselect={false}
+            maw={240}
+            miw={180}
+          />
+          <div style={{ justifySelf: 'end' }}>
+            <SegmentedControl
+              aria-label="Trend period"
+              data-testid="health-trend-range"
+              value={trendRange}
+              onChange={(v) => setTrendRange(v as RangeKey)}
+              data={RANGE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+              size="sm"
+            />
+          </div>
+        </div>
+      </div>
 
-      <Card withBorder padding="md" radius="lg" data-testid="health-trend-card">
-        <Stack gap="sm">
+      <section className="rz-panel" data-testid="health-trend-card">
+        <div className="rz-stack" style={{ gap: 10 }}>
           {trendSeries ? (
             <TrendChart
               def={trendDef}
@@ -153,45 +157,50 @@ export function HealthTrendsPage() {
               testIdPrefix="trend"
             />
           ) : (
-            <Text size="sm" c="dimmed" data-testid="trend-empty">No measurements in this period.</Text>
+            <>
+              <Text size="sm" c="dimmed" data-testid="trend-empty">
+                No measurements in this period.
+              </Text>
+              <p className="rz-panel-sub">
+                Weigh-ins arrive from your paired scale.{' '}
+                <AppLink to="/health/settings" className="rz-link">
+                  Open Health settings
+                </AppLink>{' '}
+                to pair a device or trigger a sync.
+              </p>
+            </>
           )}
           {trendSeries && countPoints(trendSeries) === 1 && (
-            <Text size="sm" c="dimmed" data-testid="health-trend-sparse">
-              Only one measurement is recorded so far — a trend needs more history.
-            </Text>
+            <p className="rz-footnote" data-testid="health-trend-sparse">
+              Only one measurement is recorded so far. A trend needs more history.
+            </p>
           )}
           {trendSeries?.truncated && (
-            <Text size="xs" c="dimmed">Showing the most recent 200 values for this metric.</Text>
+            <p className="rz-footnote">Showing the most recent 200 values for this metric.</p>
           )}
           {trendSeries && trendSeries.excludedNullUtcPoints > 0 && (
-            <Text size="xs" c="dimmed" data-testid="health-trend-nullutc-note">
+            <p className="rz-footnote" data-testid="health-trend-nullutc-note">
               {trendSeries.excludedNullUtcPoints} value(s) without a UTC timestamp are excluded from
               this trend and from latest values.
-            </Text>
+            </p>
           )}
-        </Stack>
-      </Card>
+        </div>
+      </section>
 
-      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-        <Card withBorder padding="md" radius="lg" data-testid="health-trend-stat-latest">
-          <Stack gap={2}>
-            <Text size="sm" c="dimmed">{t('health.statLatest')}</Text>
-            <Text fw={700} size="xl">{stats.latestText}</Text>
-          </Stack>
-        </Card>
-        <Card withBorder padding="md" radius="lg" data-testid="health-trend-stat-change">
-          <Stack gap={2}>
-            <Text size="sm" c="dimmed">{t('health.statChange')}</Text>
-            <Text fw={700} size="xl">{stats.changeText}</Text>
-          </Stack>
-        </Card>
-        <Card withBorder padding="md" radius="lg" data-testid="health-trend-stat-count">
-          <Stack gap={2}>
-            <Text size="sm" c="dimmed">{t('health.statCount')}</Text>
-            <Text fw={700} size="xl">{stats.count}</Text>
-          </Stack>
-        </Card>
-      </SimpleGrid>
-    </Stack>
+      <div className="rz-stats rz-stats-3">
+        <div className="rz-stat" data-testid="health-trend-stat-latest">
+          <span className="rz-stat-label">{t('health.statLatest')}</span>
+          <span className="rz-stat-value">{stats.latestText}</span>
+        </div>
+        <div className="rz-stat" data-testid="health-trend-stat-change">
+          <span className="rz-stat-label">{t('health.statChange')}</span>
+          <span className="rz-stat-value">{stats.changeText}</span>
+        </div>
+        <div className="rz-stat" data-testid="health-trend-stat-count">
+          <span className="rz-stat-label">{t('health.statCount')}</span>
+          <span className="rz-stat-value">{stats.count}</span>
+        </div>
+      </div>
+    </div>
   );
 }

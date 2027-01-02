@@ -1,16 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Group,
-  Loader,
-  SimpleGrid,
-  Stack,
-  Text,
-  Title,
-} from '@mantine/core';
+import { Alert, Badge, Button, Loader } from '@mantine/core';
 import { t } from '../../copy/en';
 import { AppLink } from '../../shell/router';
 import { Sheet } from '../../shell/Sheet';
@@ -80,29 +69,34 @@ export function HealthSummaryPage({
   }, [refresh]);
   if (loading && !ready) {
     return (
-      <Card withBorder padding="md" data-testid="health-panel">
-        <Group gap="sm" data-testid="health-loading">
+      <div className="rz-panel" data-testid="health-panel">
+        <div className="rz-loading" data-testid="health-loading">
           <Loader size="sm" />
-          <Text size="sm" c="dimmed">{t('health.loading')}</Text>
-        </Group>
-      </Card>
+          <span>{t('health.loading')}</span>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Stack gap="md" data-testid="health-panel">
-      <Title order={1}>{t('nav.summary')}</Title>
+    <div className="rz-stack" data-testid="health-panel">
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.summary')}</h1>
+          <p className="rz-page-sub">Weight and body composition from your paired scale.</p>
+        </div>
+      </div>
 
       {error && (
         <Alert color="red" data-testid="health-error">
-          <Stack gap="xs">
-            <Text size="sm">{t('health.healthError', { error })}</Text>
-            <Group>
+          <div className="rz-stack" style={{ gap: 10 }}>
+            <span>{t('health.healthError', { error })}</span>
+            <div>
               <Button size="compact-sm" variant="light" onClick={() => void refresh()} data-testid="health-retry-btn">
                 {t('health.retry')}
               </Button>
-            </Group>
-          </Stack>
+            </div>
+          </div>
         </Alert>
       )}
 
@@ -126,9 +120,9 @@ export function HealthSummaryPage({
       </Sheet>
 
       {!hasMeasurements && !error && (
-        <Card withBorder padding="md" data-testid="health-empty">
-          <Stack gap="xs">
-            <Text fw={600}>
+        <section className="rz-panel" data-testid="health-empty">
+          <div className="rz-empty" style={{ border: 'none', background: 'none', padding: '12px 0' }}>
+            <span className="rz-empty-title">
               {deviceUnknown
                 ? 'Device status unavailable'
                 : device?.paired && !device.credentialActive
@@ -136,219 +130,217 @@ export function HealthSummaryPage({
                   : device?.paired
                     ? 'Paired — no weigh-ins yet'
                     : 'No device paired yet'}
-            </Text>
-            <Text size="sm" c="dimmed">
+            </span>
+            <span className="rz-empty-body">
               {deviceUnknown
-                ? 'We could not check the paired-device status right now. Settings shows the authoritative status — retry or check there.'
+                ? 'We could not check the paired-device status right now. Settings shows the authoritative status. Retry or check there.'
                 : device?.paired && !device.credentialActive
                   ? 'A scale is paired, but its credential is no longer active, so new measurements cannot arrive. Generate a new pairing token in Settings and pair the app again.'
                   : device?.paired
-                    ? 'Your account is ready, but no measurements have arrived from the scale app yet. Step on the scale, then sync in the app — weigh-ins appear here after they reach the server.'
+                    ? 'Your account is ready, but no measurements have arrived from the scale app yet. Step on the scale, then sync in the app. Weigh-ins appear here after they reach the server.'
                     : 'Connect your scale to start tracking weight and body composition. Pairing happens in Settings; weigh-ins only appear here after the scale app uploads them.'}
-            </Text>
-            <Group>
-              <Button size="sm" variant="light" onClick={() => onOpenSettings?.()} data-testid="health-empty-device-btn">
-                Open Settings
-              </Button>
-            </Group>
-          </Stack>
-        </Card>
+            </span>
+            <Button size="sm" variant="light" onClick={() => onOpenSettings?.()} data-testid="health-empty-device-btn">
+              Open Settings
+            </Button>
+          </div>
+        </section>
       )}
 
       {hasMeasurements && !latestW && events.length > 0 && (
-        <Card withBorder padding="md" data-testid="health-latest-nullutc">
-          <Stack gap="sm">
-            <Text fw={600}>Measurements without UTC timestamps</Text>
-            <Text size="sm" c="dimmed">
-              These weigh-ins were recorded with local times only, so Recuerdos cannot place them on a
-              time-ordered trend or call them the latest by measurement time. Open the measurement
-              below to see its values.
-            </Text>
+        <section className="rz-panel" data-testid="health-latest-nullutc">
+          <h2 className="rz-section-title" style={{ marginBottom: 8 }}>
+            Measurements without UTC timestamps
+          </h2>
+          <p className="rz-panel-sub" style={{ marginBottom: 10 }}>
+            These weigh-ins were recorded with local times only, so Recuerdos cannot place them on a
+            time-ordered trend or call them the latest by measurement time. Open the measurement
+            below to see its values.
+          </p>
+          <div className="rz-list">
             <MeasurementRow ev={events[0]} onOpen={setSelectedId} />
-          </Stack>
-        </Card>
+          </div>
+        </section>
       )}
 
       {hasMeasurements && latestW && (
         <>
-          <Card withBorder padding="md" data-testid="health-latest">
-            <Stack gap="xs">
-              <Group justify="space-between" align="flex-start" wrap="wrap">
-                <Stack gap={0}>
-                  <Text size="xs" c="dimmed">
-                    {nullUtcWeightCount > 0 ? 'Latest timestamped weight' : 'Latest weight'}
-                  </Text>
-                  <Text fw={700} size="xxl" data-testid="health-latest-weight">
-                    {latestWeightExact ?? '—'}
-                  </Text>
-                </Stack>
-                <Stack gap={2} align="flex-end">
-                  <Text size="sm" fw={600} data-testid="health-latest-date">
+          <div className="rz-split">
+            <div className="rz-stack">
+              <section className="rz-hero" data-testid="health-latest" aria-labelledby="health-latest-label">
+                <span className="rz-hero-label" id="health-latest-label">
+                  {nullUtcWeightCount > 0 ? 'Latest timestamped weight' : 'Latest weight'}
+                </span>
+                <span className="rz-hero-value" data-testid="health-latest-weight">
+                  {latestWeightExact ?? 'Not recorded'}
+                </span>
+                <div className="rz-hero-meta">
+                  <span data-testid="health-latest-date">
                     {latestEvent
                       ? describeMeasurementTime(latestEvent).primary
                       : (formatInstantInViewerZone(latestW.point.measuredAtUtc) ?? '')}
-                  </Text>
+                  </span>
                   {latestEvent && describeMeasurementTime(latestEvent).recorded && (
-                    <Text size="xs" c="dimmed">{describeMeasurementTime(latestEvent).recorded}</Text>
+                    <span>{describeMeasurementTime(latestEvent).recorded}</span>
                   )}
-                  {latestW && (
-                    <Badge variant="light" size="sm" color="blue">
-                      {valueClassLabel(weightSeries?.buckets[latestW.bucketIndex]?.bucket.valueClass ?? 'direct')}
-                    </Badge>
-                  )}
-                </Stack>
-              </Group>
-              {diffText != null && prevW ? (
-                <Text size="sm" c="dimmed" data-testid="health-weight-diff">
-                  {diffText === '0'
-                    ? 'Same as the previous weigh-in'
-                    : `${diffText} kg`}{' '}
-                  vs previous weigh-in on {formatDateInViewerZone(prevW.point.measuredAtUtc) ?? ''} — a simple
-                  comparison of your last two recorded weights.
-                </Text>
-              ) : (
-                <Text size="sm" c="dimmed" data-testid="health-weight-diff">
-                  No earlier comparable weigh-in yet.
-                </Text>
-              )}
-              {latestEvent && (
-                <Group>
-                  <Button size="compact-sm" variant="subtle" onClick={() => setSelectedId(latestEvent.eventId)} data-testid="health-latest-view-btn">
-                    View this measurement
-                  </Button>
-                </Group>
-              )}
-              {nullUtcWeightCount > 0 && (
-                <Text size="xs" c="dimmed" data-testid="health-latest-nullutc-note">
-                  {nullUtcWeightCount} weigh-in(s) without a UTC timestamp are not counted here.
-                </Text>
-              )}
-            </Stack>
-          </Card>
-
-          <Stack gap="sm" data-testid="health-composition">
-            <Text fw={600}>Body composition</Text>
-            {anyComposition && compFailedKinds.length > 0 && (
-              <Text size="xs" c="orange" data-testid="health-composition-partial-failure">
-                Some composition metrics could not be loaded ({compFailedKinds.map((k) => METRIC_REGISTRY[k].label).join(', ')}) — try Refresh.
-              </Text>
-            )}
-            {!anyComposition ? (
-              compFailedKinds.length > 0 ? (
-                <Alert color="yellow" data-testid="health-composition-unavailable">
-                  Body-composition data could not be loaded right now, so availability is unknown.
-                  Weight data is unaffected — try Refresh.
-                </Alert>
-              ) : eventsHaveComposition ? (
-                <Alert color="gray" data-testid="health-composition-empty">
-                  Body composition was reported, but without UTC timestamps, so no timestamped latest
-                  value or trend can be shown. Open the measurement below to see its values.
-                </Alert>
-              ) : (
-                <Alert color="gray" data-testid="health-composition-empty">
-                  These weigh-ins recorded weight only — no body-composition values were reported.
-                  Composition appears here when the scale app reports it.
-                </Alert>
-              )
-            ) : (
-              <>
-                {prominentCards.length > 0 && (
-                  <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm">
-                    {prominentCards.map(({ kind, def, latest }) => {
-                      const text = formatMetricScaled(def, latest.point.valueScaled, latest.point.originalValue);
-                      const active = trendKind === kind;
-                      return (
-                        <Card
-                          key={kind}
-                          withBorder
-                          padding="sm"
-                          data-testid={`health-composition-card-${kind}`}
-                          style={active ? { borderColor: 'var(--rz-accent)' } : undefined}
-                        >
-                          <Stack gap={2}>
-                            <Text size="xs" c="dimmed">{def.label}</Text>
-                            <Text fw={700} size="lg">{text ?? '—'}</Text>
-                            <Text size="xs" c="dimmed">
-                              {formatDateInViewerZone(latest.point.measuredAtUtc) ?? ''}
-                            </Text>
-                            <AppLink
-                              to="/health/trends"
-                              onClick={() => setTrendKind(kind)}
-                              style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}
-                            >
-                              {t('health.trendLink')}
-                            </AppLink>
-                          </Stack>
-                        </Card>
-                      );
-                    })}
-                  </SimpleGrid>
+                  <Badge variant="light" size="sm" color="blue">
+                    {valueClassLabel(weightSeries?.buckets[latestW.bucketIndex]?.bucket.valueClass ?? 'direct')}
+                  </Badge>
+                </div>
+                {diffText != null && prevW ? (
+                  <p className="rz-panel-sub" data-testid="health-weight-diff" style={{ marginTop: 8 }}>
+                    <strong style={{ color: 'var(--rz-text)' }}>
+                      {diffText === '0' ? 'Same as the previous weigh-in' : `${diffText} kg`}
+                    </strong>{' '}
+                    vs previous weigh-in on {formatDateInViewerZone(prevW.point.measuredAtUtc) ?? ''}.
+                    {' '}A simple comparison of your last two recorded weights.
+                  </p>
+                ) : (
+                  <p className="rz-panel-sub" data-testid="health-weight-diff" style={{ marginTop: 8 }}>
+                    No earlier comparable weigh-in yet.
+                  </p>
                 )}
-              </>
-            )}
-          </Stack>
+                {latestEvent && (
+                  <div style={{ marginTop: 8 }}>
+                    <Button
+                      size="compact-sm"
+                      variant="subtle"
+                      onClick={() => setSelectedId(latestEvent.eventId)}
+                      data-testid="health-latest-view-btn"
+                    >
+                      View this measurement
+                    </Button>
+                  </div>
+                )}
+                {nullUtcWeightCount > 0 && (
+                  <p className="rz-footnote" data-testid="health-latest-nullutc-note" style={{ marginTop: 4 }}>
+                    {nullUtcWeightCount} weigh-in(s) without a UTC timestamp are not counted here.
+                  </p>
+                )}
+              </section>
 
-          {weightSeries && (
-            <Card withBorder padding="md" data-testid="health-summary-chart">
-              <Stack gap="sm">
-                <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
-                  <Text fw={600}>{t('health.weightTrend')}</Text>
-                  <AppLink
-                    to="/health/trends"
-                    onClick={() => setTrendKind('weight')}
-                    style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}
-                  >
-                    {t('health.openTrends')}
-                  </AppLink>
-                </Group>
-                <TrendChart
-                  def={METRIC_REGISTRY.weight}
-                  buckets={weightSeries.buckets}
-                  range="90d"
-                  anchorMs={latestW?.atMs ?? null}
-                  testIdPrefix="health-summary-weight-trend"
-                />
-              </Stack>
-            </Card>
-          )}
+              {weightSeries && (
+                <section className="rz-panel" data-testid="health-summary-chart">
+                  <div className="rz-panel-head">
+                    <h2 className="rz-section-title">{t('health.weightTrend')}</h2>
+                    <AppLink
+                      to="/health/trends"
+                      onClick={() => setTrendKind('weight')}
+                      className="rz-link"
+                    >
+                      {t('health.openTrends')}
+                    </AppLink>
+                  </div>
+                  <TrendChart
+                    def={METRIC_REGISTRY.weight}
+                    buckets={weightSeries.buckets}
+                    range="90d"
+                    anchorMs={latestW?.atMs ?? null}
+                    testIdPrefix="health-summary-weight-trend"
+                  />
+                </section>
+              )}
+            </div>
 
-          {secondaryWithData.length > 0 && (
-            <SimpleGrid cols={{ base: 2, sm: 3, lg: 5 }} spacing="sm" data-testid="health-composition-secondary">
-              {secondaryWithData.map((kind) => {
-                const def = METRIC_REGISTRY[kind];
-                const latest = compSeries[kind] ? latestPoint(compSeries[kind]!.buckets) : null;
-                const text = latest ? formatMetricScaled(def, latest.point.valueScaled, latest.point.originalValue) : null;
-                const active = trendKind === kind;
-                return (
-                  <Card
-                    key={kind}
-                    withBorder
-                    padding="sm"
-                    data-testid={`health-composition-card-${kind}`}
-                    style={active ? { borderColor: 'var(--rz-accent)' } : undefined}
-                  >
-                    <Stack gap={2}>
-                      <Text size="xs" c="dimmed">{def.label}</Text>
-                      <Text fw={700} size="lg">{text ?? '—'}</Text>
-                      <Text size="xs" c="dimmed">
-                        {latest ? formatDateInViewerZone(latest.point.measuredAtUtc) ?? '' : ''}
-                      </Text>
-                      <AppLink
-                        to="/health/trends"
-                        onClick={() => setTrendKind(kind)}
-                        style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}
+            <div className="rz-stack">
+              <section data-testid="health-composition" className="rz-stack" aria-labelledby="health-composition-title">
+                <div className="rz-panel-head" style={{ marginBottom: 0 }}>
+                  <h2 className="rz-section-title" id="health-composition-title">
+                    Body composition
+                  </h2>
+                </div>
+                {anyComposition && compFailedKinds.length > 0 && (
+                  <p className="rz-warn-line" data-testid="health-composition-partial-failure">
+                    Some composition metrics could not be loaded ({compFailedKinds.map((k) => METRIC_REGISTRY[k].label).join(', ')}). Try Refresh.
+                  </p>
+                )}
+                {!anyComposition ? (
+                  compFailedKinds.length > 0 ? (
+                    <Alert color="yellow" data-testid="health-composition-unavailable">
+                      Body-composition data could not be loaded right now, so availability is unknown.
+                      Weight data is unaffected. Try Refresh.
+                    </Alert>
+                  ) : eventsHaveComposition ? (
+                    <Alert color="gray" data-testid="health-composition-empty">
+                      Body composition was reported, but without UTC timestamps, so no timestamped latest
+                      value or trend can be shown. Open the measurement below to see its values.
+                    </Alert>
+                  ) : (
+                    <Alert color="gray" data-testid="health-composition-empty">
+                      These weigh-ins recorded weight only. No body-composition values were reported.
+                      Composition appears here when the scale app reports it.
+                    </Alert>
+                  )
+                ) : (
+                  <>
+                    {prominentCards.length > 0 && (
+                      <div className="rz-comp-grid">
+                        {prominentCards.map(({ kind, def, latest }) => {
+                          const text = formatMetricScaled(def, latest.point.valueScaled, latest.point.originalValue);
+                          const active = trendKind === kind;
+                          return (
+                            <div
+                              key={kind}
+                              className="rz-comp-card"
+                              data-active={active ? 'true' : undefined}
+                              data-testid={`health-composition-card-${kind}`}
+                            >
+                              <span className="rz-stat-label">{def.label}</span>
+                              <span className="rz-stat-value">{text ?? 'Not recorded'}</span>
+                              <span className="rz-stat-sub">
+                                {formatDateInViewerZone(latest.point.measuredAtUtc) ?? ''}
+                              </span>
+                              <AppLink
+                                to="/health/trends"
+                                onClick={() => setTrendKind(kind)}
+                                className="rz-link"
+                              >
+                                {t('health.trendLink')}
+                              </AppLink>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+
+              {secondaryWithData.length > 0 && (
+                <div className="rz-comp-grid" data-testid="health-composition-secondary">
+                  {secondaryWithData.map((kind) => {
+                    const def = METRIC_REGISTRY[kind];
+                    const latest = compSeries[kind] ? latestPoint(compSeries[kind]!.buckets) : null;
+                    const text = latest ? formatMetricScaled(def, latest.point.valueScaled, latest.point.originalValue) : null;
+                    const active = trendKind === kind;
+                    return (
+                      <div
+                        key={kind}
+                        className="rz-comp-card"
+                        data-active={active ? 'true' : undefined}
+                        data-testid={`health-composition-card-${kind}`}
                       >
-                        {t('health.trendLink')}
-                      </AppLink>
-                    </Stack>
-                  </Card>
-                );
-              })}
-            </SimpleGrid>
-          )}
+                        <span className="rz-stat-label">{def.label}</span>
+                        <span className="rz-stat-value">{text ?? 'Not recorded'}</span>
+                        <span className="rz-stat-sub">
+                          {latest ? formatDateInViewerZone(latest.point.measuredAtUtc) ?? '' : ''}
+                        </span>
+                        <AppLink
+                          to="/health/trends"
+                          onClick={() => setTrendKind(kind)}
+                          className="rz-link"
+                        >
+                          {t('health.trendLink')}
+                        </AppLink>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         </>
       )}
-    </Stack>
+    </div>
   );
 }
-

@@ -56,7 +56,7 @@ export function is401(e: unknown): boolean {
 }
 
 export function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : 'Something went wrong.';
+  return e instanceof Error ? e.message : 'That request could not be completed. Check your connection and try again.';
 }
 
 export function eventValue(ev: MeasurementEventSummary, kind: string) {

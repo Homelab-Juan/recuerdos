@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card, Group, Progress, Stack, Table, Text } from '@mantine/core';
+import { Alert, Badge, Button, Progress } from '@mantine/core';
 import { t } from '../copy/en';
 import {
   getCreditOverview,
@@ -89,176 +89,188 @@ export function CreditAccountPanel({
   const coverage = ov?.latestCoverage;
 
   return (
-    <Card withBorder padding="lg" radius="lg" data-testid="credit-panel" mt="sm">
-      <Stack gap="sm">
-        <Group justify="space-between">
-          <Text fw={600}>{t('finance.creditDetails')}</Text>
-          <Group>
-            <Button
-              size="compact-sm"
-              variant="light"
-              onClick={() => onEditSettings(account)}
-              disabled={!online}
-              data-testid="credit-edit-settings"
-            >
-              {t('finance.editCreditSettings')}
-            </Button>
-            <Button
-              size="compact-sm"
-              variant="subtle"
-              onClick={() => void reconcileNow()}
-              disabled={!online || busy}
-              loading={busy}
-              data-testid="credit-reconcile-btn"
-            >
-              {t('finance.reconcileNow')}
-            </Button>
-          </Group>
-        </Group>
+    <section className="rz-panel rz-credit-panel" data-testid="credit-panel">
+      <div className="rz-panel-head">
+        <h2 className="rz-section-title">{t('finance.creditDetails')}</h2>
+        <div className="rz-actions">
+          <Button
+            size="compact-sm"
+            variant="light"
+            onClick={() => onEditSettings(account)}
+            disabled={!online}
+            data-testid="credit-edit-settings"
+          >
+            {t('finance.editCreditSettings')}
+          </Button>
+          <Button
+            size="compact-sm"
+            variant="subtle"
+            onClick={() => void reconcileNow()}
+            disabled={!online || busy}
+            loading={busy}
+            data-testid="credit-reconcile-btn"
+          >
+            {t('finance.reconcileNow')}
+          </Button>
+        </div>
+      </div>
 
-        {overLimit > 0 && (
-          <Alert color="red" data-testid="credit-over-limit">
-            {t('finance.overLimit', { amount: formatMinor(overLimit) })}
-          </Alert>
-        )}
+      {overLimit > 0 && (
+        <Alert color="red" data-testid="credit-over-limit" mb="sm">
+          {t('finance.overLimit', { amount: formatMinor(overLimit) })}
+        </Alert>
+      )}
 
-        <Table>
-          <Table.Tbody>
-            <Table.Tr>
-              <Table.Td>{t('finance.creditLimit')}</Table.Td>
-              <Table.Td ta="right">{formatMinor(limit)}</Table.Td>
-            </Table.Tr>
-            <Table.Tr>
-              <Table.Td>{t('finance.outstanding')}</Table.Td>
-              <Table.Td ta="right" data-testid="credit-outstanding">
-                {formatMinor(outstanding)}
-              </Table.Td>
-            </Table.Tr>
-            <Table.Tr>
-              <Table.Td>{t('finance.availableCredit')}</Table.Td>
-              <Table.Td ta="right" data-testid="credit-available">
-                {formatMinor(available)}
-              </Table.Td>
-            </Table.Tr>
-            <Table.Tr>
-              <Table.Td>
-                {t('finance.usedCredit')} ({utilization}%)
-              </Table.Td>
-              <Table.Td ta="right">
-                <Progress value={utilization} size="sm" color={overLimit > 0 ? 'red' : undefined} />
-              </Table.Td>
-            </Table.Tr>
-            <Table.Tr>
-              <Table.Td>{t('finance.unbilledActivity')}</Table.Td>
-              <Table.Td ta="right" data-testid="credit-unbilled">
-                {ov ? (
-                  <>
-                    {formatMinor(ov.unbilledChargesMinor)}
-                    {ov.unbilledCreditsMinor > 0 && (
-                      <Text span c="dimmed" size="sm">
-                        {' '}
-                        (−{formatMinor(ov.unbilledCreditsMinor)})
-                      </Text>
-                    )}
-                  </>
-                ) : (
-                  '—'
+      <div className="rz-stats rz-stats-3">
+        <div className="rz-stat">
+          <span className="rz-stat-label">{t('finance.creditLimit')}</span>
+          <span className="rz-stat-value">{formatMinor(limit)}</span>
+        </div>
+        <div className="rz-stat">
+          <span className="rz-stat-label">{t('finance.outstanding')}</span>
+          <span className="rz-stat-value" data-testid="credit-outstanding">
+            {formatMinor(outstanding)}
+          </span>
+        </div>
+        <div className="rz-stat">
+          <span className="rz-stat-label">{t('finance.availableCredit')}</span>
+          <span className="rz-stat-value" data-testid="credit-available">
+            {formatMinor(available)}
+          </span>
+        </div>
+      </div>
+
+      <div className="rz-credit-util">
+        <span className="rz-stat-label">
+          {t('finance.usedCredit')} ({utilization}%)
+        </span>
+        <Progress
+          value={utilization}
+          size="sm"
+          color={overLimit > 0 ? 'red' : undefined}
+          aria-label={`${t('finance.usedCredit')} ${utilization}%`}
+        />
+      </div>
+
+      <div className="rz-list rz-credit-list">
+        <div className="rz-row">
+          <span className="rz-row-title">{t('finance.unbilledActivity')}</span>
+          <span className="rz-row-amount" data-testid="credit-unbilled">
+            {ov ? (
+              <>
+                {formatMinor(ov.unbilledChargesMinor)}
+                {ov.unbilledCreditsMinor > 0 && (
+                  <span className="rz-row-meta"> (−{formatMinor(ov.unbilledCreditsMinor)})</span>
                 )}
-              </Table.Td>
-            </Table.Tr>
-            <Table.Tr>
-              <Table.Td>{t('finance.nextClose')}</Table.Td>
-              <Table.Td ta="right">{ov?.nextCloseDate ?? fallbackNextClose ?? '—'}</Table.Td>
-            </Table.Tr>
-            <Table.Tr>
-              <Table.Td>{t('finance.nextPayment')}</Table.Td>
-              <Table.Td ta="right">
-                {latest && latest.status !== 'paid'
-                  ? `${formatMinor(latest.amountDueMinor)} · ${latest.scheduledPaymentDate}`
-                  : (ov?.nextScheduledPaymentDate ?? fallbackNextPay ?? '—')}
-              </Table.Td>
-            </Table.Tr>
-            <Table.Tr>
-              <Table.Td>{t('finance.paymentAccount')}</Table.Td>
-              <Table.Td ta="right">
-                {account.paymentAccountVisible
-                  ? (coverage?.paymentAccountName ?? '—')
-                  : t('finance.paymentNotVisible')}
-              </Table.Td>
-            </Table.Tr>
-            <Table.Tr>
-              <Table.Td>
-                {t('finance.closingDay')} · {t('finance.paymentDelay')}
-              </Table.Td>
-              <Table.Td ta="right">
-                {account.closingDay ?? '—'} · {account.paymentDelayDays ?? '—'}d
-              </Table.Td>
-            </Table.Tr>
-          </Table.Tbody>
-        </Table>
-
-        {latest && (
-          <Stack gap={4} data-testid="credit-latest-statement">
-            <Group gap="xs">
-              <Text fw={600} size="sm">
-                {t('finance.statement')}
-              </Text>
-              <Badge size="sm">
-                {latest.displayStatus === 'paid'
-                  ? t('finance.alreadyPaid')
-                  : latest.displayStatus === 'attention'
-                    ? t('finance.needsAttention')
-                    : latest.displayStatus === 'payment_overdue'
-                      ? t('finance.paymentOverdue')
-                      : latest.displayStatus === 'payment_due'
-                        ? t('finance.paymentDue')
-                        : t('finance.awaitingPayment')}
-              </Badge>
-              <Text size="sm">{formatMinor(latest.amountDueMinor)}</Text>
-              <Text size="sm" c="dimmed">
-                {t('finance.scheduledOn', { date: latest.scheduledPaymentDate })}
-              </Text>
-            </Group>
-            {latest.status !== 'paid' && coverage?.paymentAccountVisible && (
-              <Text size="sm" c={(coverage.shortfallMinor ?? 0) > 0 ? 'red' : 'dimmed'} data-testid="credit-coverage-line">
-                {t('finance.paymentCoverage')}: {formatMinor(coverage.paymentAccountBalanceMinor ?? 0)} −{' '}
-                {formatMinor(coverage.amountDueMinor)}
-                {coverage.earlierObligationsMinor > 0 &&
-                  ` − ${formatMinor(coverage.earlierObligationsMinor)} (${t('finance.earlierObligations')})`}{' '}
-                ={' '}
-                {(coverage.shortfallMinor ?? 0) > 0
-                  ? t('finance.shortBy', { amount: formatMinor(coverage.shortfallMinor ?? 0) })
-                  : `${formatMinor(coverage.projectedRemainingMinor ?? 0)} · ${t('finance.fullyCovered')}`}
-              </Text>
+              </>
+            ) : (
+              '—'
             )}
-            {latest.status !== 'paid' && !coverage?.paymentAccountVisible && (
-              <Text size="sm" c="dimmed">
-                {t('finance.paymentNotVisible')}
-              </Text>
-            )}
-          </Stack>
-        )}
-
-        <Stack gap={4}>
-          <Text fw={600} size="sm">
-            {t('finance.statements')}
-          </Text>
-          {statements.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              —
-            </Text>
+          </span>
+        </div>
+        <div className="rz-row">
+          <span className="rz-row-title">{t('finance.nextClose')}</span>
+          <span className="rz-row-value">{ov?.nextCloseDate ?? fallbackNextClose ?? '—'}</span>
+        </div>
+        <div className="rz-row">
+          <span className="rz-row-title">{t('finance.nextPayment')}</span>
+          {latest && latest.status !== 'paid' ? (
+            <span className="rz-credit-value">
+              <span>{formatMinor(latest.amountDueMinor)}</span>
+              <span className="rz-row-meta">{latest.scheduledPaymentDate}</span>
+            </span>
           ) : (
-            [...statements].reverse().map((s) => (
-              <Group key={s.id} justify="space-between" data-testid="credit-statement-row">
-                <Text size="sm">
-                  {s.effectiveCloseDate} · {formatMinor(s.amountDueMinor)}
-                  {s.hasInconsistency && (
-                    <Badge color="yellow" size="xs" ml={6}>
-                      !
-                    </Badge>
-                  )}
-                </Text>
-                <Group gap="xs">
+            <span className="rz-row-value">
+              {ov?.nextScheduledPaymentDate ?? fallbackNextPay ?? '—'}
+            </span>
+          )}
+        </div>
+        <div className="rz-row">
+          <span className="rz-row-title">{t('finance.paymentAccount')}</span>
+          <span className="rz-row-value">
+            {account.paymentAccountVisible
+              ? (coverage?.paymentAccountName ?? '—')
+              : t('finance.paymentNotVisible')}
+          </span>
+        </div>
+        <div className="rz-row">
+          <span className="rz-row-title">{t('finance.closingDay')}</span>
+          <span className="rz-row-value">{account.closingDay ?? '—'}</span>
+        </div>
+        <div className="rz-row">
+          <span className="rz-row-title">{t('finance.paymentDelay')}</span>
+          <span className="rz-row-value">
+            {account.paymentDelayDays != null ? `${account.paymentDelayDays}d` : '—'}
+          </span>
+        </div>
+      </div>
+
+      {latest && (
+        <div className="rz-credit-latest" data-testid="credit-latest-statement">
+          <div className="rz-credit-latest-head">
+            <h3 className="rz-sub-title">{t('finance.statement')}</h3>
+            <Badge size="sm">
+              {latest.displayStatus === 'paid'
+                ? t('finance.alreadyPaid')
+                : latest.displayStatus === 'attention'
+                  ? t('finance.needsAttention')
+                  : latest.displayStatus === 'payment_overdue'
+                    ? t('finance.paymentOverdue')
+                    : latest.displayStatus === 'payment_due'
+                      ? t('finance.paymentDue')
+                      : t('finance.awaitingPayment')}
+            </Badge>
+            <span className="rz-credit-due">{formatMinor(latest.amountDueMinor)}</span>
+            <span className="rz-row-meta">
+              {t('finance.scheduledOn', { date: latest.scheduledPaymentDate })}
+            </span>
+          </div>
+          {latest.status !== 'paid' && coverage?.paymentAccountVisible && (
+            <p
+              className="rz-credit-coverage"
+              data-testid="credit-coverage-line"
+              data-warn={(coverage.shortfallMinor ?? 0) > 0 ? 'true' : undefined}
+            >
+              {t('finance.paymentCoverage')}: {formatMinor(coverage.paymentAccountBalanceMinor ?? 0)} −{' '}
+              {formatMinor(coverage.amountDueMinor)}
+              {coverage.earlierObligationsMinor > 0 &&
+                ` − ${formatMinor(coverage.earlierObligationsMinor)} (${t('finance.earlierObligations')})`}{' '}
+              ={' '}
+              {(coverage.shortfallMinor ?? 0) > 0
+                ? t('finance.shortBy', { amount: formatMinor(coverage.shortfallMinor ?? 0) })
+                : `${formatMinor(coverage.projectedRemainingMinor ?? 0)} · ${t('finance.fullyCovered')}`}
+            </p>
+          )}
+          {latest.status !== 'paid' && !coverage?.paymentAccountVisible && (
+            <p className="rz-panel-sub">{t('finance.paymentNotVisible')}</p>
+          )}
+        </div>
+      )}
+
+      <div className="rz-credit-statements">
+        <h3 className="rz-sub-title">{t('finance.statements')}</h3>
+        {statements.length === 0 ? (
+          <p className="rz-panel-sub">—</p>
+        ) : (
+          <div className="rz-list">
+            {[...statements].reverse().map((s) => (
+              <div
+                className="rz-row rz-credit-statement-row"
+                key={s.id}
+                data-testid="credit-statement-row"
+              >
+                <div className="rz-row-main">
+                  <span className="rz-row-title">{s.effectiveCloseDate}</span>
+                  <span className="rz-row-meta">
+                    {formatMinor(s.amountDueMinor)}
+                    {s.hasInconsistency && (
+                      <Badge color="yellow" size="xs" ml={6}>
+                        !
+                      </Badge>
+                    )}
+                  </span>
+                </div>
+                <div className="rz-credit-statement-side">
                   <Badge size="sm">{s.displayStatus}</Badge>
                   <Button
                     size="compact-xs"
@@ -268,12 +280,12 @@ export function CreditAccountPanel({
                   >
                     {t('finance.viewStatement')}
                   </Button>
-                </Group>
-              </Group>
-            ))
-          )}
-        </Stack>
-      </Stack>
-    </Card>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

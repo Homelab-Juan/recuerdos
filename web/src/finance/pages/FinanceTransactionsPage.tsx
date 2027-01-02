@@ -3,15 +3,9 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
-  Group,
   SegmentedControl,
   Select,
-  Stack,
-  Table,
-  Text,
   TextInput,
-  Title,
 } from '@mantine/core';
 import { Plus } from '@phosphor-icons/react';
 import { useLiveQuery } from '@tanstack/react-db';
@@ -60,7 +54,7 @@ export function FinanceTransactionsPage({
     );
   }
   if (!runtime) {
-    return <Text c="dimmed">Loading your finance data…</Text>;
+    return <p className="rz-panel-sub">Loading your finance data…</p>;
   }
   return (
     <TransactionsContent runtime={runtime} scope={scope} onSessionExpired={onSessionExpired} />
@@ -158,7 +152,7 @@ function TransactionsContent({
   };
 
   if (!ctx) {
-    return <Text c="dimmed">Loading your finance data…</Text>;
+    return <p className="rz-panel-sub">Loading your finance data…</p>;
   }
 
   const queueBlocked = ctx.runtime.queueUnavailableReason() !== null;
@@ -169,7 +163,7 @@ function TransactionsContent({
   };
 
   return (
-    <Stack gap="md" data-testid="finance-panel">
+    <div className="rz-stack" data-testid="finance-panel">
       {queueBlocked && (
         <Alert color="yellow" data-testid="finance-storage-warning">
           {ctx.runtime.queueUnavailableReason()}
@@ -189,211 +183,206 @@ function TransactionsContent({
         </Alert>
       )}
 
-      <Group justify="space-between" align="flex-end" wrap="wrap">
-        <Title order={1}>{t('nav.transactions')}</Title>
-        <Button
-          visibleFrom="sm"
-          leftSection={<Plus size={18} aria-hidden="true" />}
-          data-testid="txn-add-btn"
-          onClick={openCreate}
-          style={{ backgroundColor: 'var(--rz-accent)', color: 'var(--rz-accent-fg)' }}
-        >
-          {t('action.addTransaction')}
-        </Button>
-      </Group>
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.transactions')}</h1>
+        </div>
+        <div className="rz-actions">
+          <Button
+            visibleFrom="sm"
+            leftSection={<Plus size={18} aria-hidden="true" />}
+            data-testid="txn-add-btn"
+            onClick={openCreate}
+          >
+            {t('action.addTransaction')}
+          </Button>
+        </div>
+      </div>
 
-      <Group gap="sm" wrap="wrap">
-        <SegmentedControl
-          aria-label={t('finance.periodFrom')}
-          data-testid="txn-period-preset"
-          value={preset}
-          onChange={applyPreset}
-          data={[
-            { value: 'month', label: t('finance.periodThisMonth') },
-            { value: '30d', label: t('finance.periodLast30') },
-            { value: 'custom', label: t('finance.periodCustom') },
-          ]}
-        />
-        <Select
-          label={t('finance.filterAccount')}
-          value={fAccount}
-          onChange={setFAccount}
-          clearable
-          data={accounts.map((a) => ({ value: a.id, label: a.name }))}
-          placeholder={t('finance.allAccounts')}
-          style={{ minWidth: 180 }}
-        />
-        <Select
-          label={t('finance.filterCategory')}
-          value={fCategory}
-          onChange={setFCategory}
-          clearable
-          data={categories.map((c) => ({ value: c.id, label: c.name }))}
-          placeholder={t('finance.allCategories')}
-          style={{ minWidth: 180 }}
-        />
-        <Select
-          label={t('finance.filterStore')}
-          value={fStore}
-          onChange={setFStore}
-          clearable
-          data={payees.map((p) => ({ value: p.id, label: p.name }))}
-          placeholder={t('finance.allStores')}
-          style={{ minWidth: 180 }}
-        />
-        {preset === 'custom' && (
-          <>
-            <TextInput
-              type="date"
-              label={t('finance.periodFrom')}
-              value={fFrom}
-              onChange={(e) => setFFrom(e.currentTarget.value)}
-            />
-            <TextInput
-              type="date"
-              label={t('finance.periodTo')}
-              value={fTo}
-              onChange={(e) => setFTo(e.currentTarget.value)}
-            />
-          </>
-        )}
-      </Group>
+      <section className="rz-panel" aria-label="Filters">
+        <div className="rz-toolbar">
+          <SegmentedControl
+            aria-label={t('finance.periodFrom')}
+            data-testid="txn-period-preset"
+            value={preset}
+            onChange={applyPreset}
+            data={[
+              { value: 'month', label: t('finance.periodThisMonth') },
+              { value: '30d', label: t('finance.periodLast30') },
+              { value: 'custom', label: t('finance.periodCustom') },
+            ]}
+          />
+          <Select
+            label={t('finance.filterAccount')}
+            value={fAccount}
+            onChange={setFAccount}
+            clearable
+            data={accounts.map((a) => ({ value: a.id, label: a.name }))}
+            placeholder={t('finance.allAccounts')}
+          />
+          <Select
+            label={t('finance.filterCategory')}
+            value={fCategory}
+            onChange={setFCategory}
+            clearable
+            data={categories.map((c) => ({ value: c.id, label: c.name }))}
+            placeholder={t('finance.allCategories')}
+          />
+          <Select
+            label={t('finance.filterStore')}
+            value={fStore}
+            onChange={setFStore}
+            clearable
+            data={payees.map((p) => ({ value: p.id, label: p.name }))}
+            placeholder={t('finance.allStores')}
+          />
+          {preset === 'custom' && (
+            <>
+              <TextInput
+                type="date"
+                label={t('finance.periodFrom')}
+                value={fFrom}
+                onChange={(e) => setFFrom(e.currentTarget.value)}
+              />
+              <TextInput
+                type="date"
+                label={t('finance.periodTo')}
+                value={fTo}
+                onChange={(e) => setFTo(e.currentTarget.value)}
+              />
+            </>
+          )}
+        </div>
+      </section>
 
       {filtered.length === 0 ? (
-        <Card withBorder padding="lg" radius="lg" data-testid="transactions-empty">
-          <Stack align="center" gap="xs" py="md">
-            <Text fw={500}>{t('finance.noTransactionsPeriod')}</Text>
-            <Text size="sm" c="dimmed" ta="center">
-              {t('finance.noTransactionsFilterHint')}
-            </Text>
-            <Button variant="light" onClick={openCreate}>
-              {t('action.addTransaction')}
-            </Button>
-          </Stack>
-        </Card>
+        <div className="rz-empty" data-testid="transactions-empty">
+          <span className="rz-empty-title">{t('finance.noTransactionsPeriod')}</span>
+          <span className="rz-empty-body">{t('finance.noTransactionsFilterHint')}</span>
+          <Button variant="light" size="sm" onClick={openCreate}>
+            {t('action.addTransaction')}
+          </Button>
+        </div>
       ) : (
-        <Card withBorder padding="md" radius="lg">
-          <Table.ScrollContainer minWidth={320}>
-            <Table>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t('finance.date')}</Table.Th>
-                  <Table.Th>{t('finance.store')}</Table.Th>
-                  <Table.Th>{t('finance.category')}</Table.Th>
-                  <Table.Th visibleFrom="sm">{t('finance.account')}</Table.Th>
-                  <Table.Th ta="right">{t('finance.amount')}</Table.Th>
-                  <Table.Th />
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {filtered.map((tx) => (
-                  <Table.Tr key={tx.id} data-testid="txn-item">
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{tx.transactionDate}</Table.Td>
-                    <Table.Td>
-                      <Stack gap={0}>
-                        <Text size="sm">
-                          {tx.payeeName || tx.description || tx.categoryName || '—'}{' '}
-                          {tx.type === 'transfer_leg' && (
-                            <Badge size="xs" variant="light">
-                              {tx.counterpartAccountName
-                                ? `Transfer · ${tx.amountMinor < 0 ? 'to' : 'from'} ${tx.counterpartAccountName}`
-                                : 'Transfer'}
-                            </Badge>
-                          )}
-                          {tx.voidedAt && <Badge size="xs" color="gray">Voided</Badge>}
-                          {ctx.pendingRecordIds.has(tx.id) && (
-                            <Badge size="xs" color="yellow" data-testid="txn-pending-badge">Pending sync</Badge>
-                          )}
-                        </Text>
-                        {tx.payeeName && tx.description && tx.description !== tx.payeeName && (
-                          <Text size="xs" c="dimmed">{tx.description}</Text>
-                        )}
-                      </Stack>
-                    </Table.Td>
-                    <Table.Td>{tx.categoryName || '—'}</Table.Td>
-                    <Table.Td visibleFrom="sm">{tx.accountName}</Table.Td>
-                    <Table.Td
-                      ta="right"
-                      fw={600}
-                      style={{
-                        whiteSpace: 'nowrap',
-                        color: tx.amountMinor < 0 ? 'var(--rz-danger-fg)' : 'var(--rz-ok)',
+        <section className="rz-panel" aria-label={t('nav.transactions')}>
+          <div className="rz-ledger-head" aria-hidden="true">
+            <span>{t('finance.date')}</span>
+            <span>{t('finance.store')}</span>
+            <span>{t('finance.category')}</span>
+            <span>{t('finance.account')}</span>
+            <span>{t('finance.amount')}</span>
+            <span />
+          </div>
+          <div className="rz-list" style={{ borderTop: 'none' }}>
+            {filtered.map((tx) => (
+              <div className="rz-txn-row" key={tx.id} data-testid="txn-item">
+                <span className="rz-txn-date">{tx.transactionDate}</span>
+                <div className="rz-txn-main">
+                  <div className="rz-txn-titleline">
+                    <span className="rz-txn-title">
+                      {tx.payeeName || tx.description || tx.categoryName || t('finance.uncategorised')}
+                    </span>
+                    {tx.type === 'transfer_leg' && (
+                      <Badge size="xs" variant="light">
+                        {tx.counterpartAccountName
+                          ? `Transfer · ${tx.amountMinor < 0 ? 'to' : 'from'} ${tx.counterpartAccountName}`
+                          : 'Transfer'}
+                      </Badge>
+                    )}
+                    {tx.voidedAt && <Badge size="xs" color="gray">Voided</Badge>}
+                    {ctx.pendingRecordIds.has(tx.id) && (
+                      <Badge size="xs" color="yellow" data-testid="txn-pending-badge">
+                        Pending sync
+                      </Badge>
+                    )}
+                  </div>
+                  {tx.payeeName && tx.description && tx.description !== tx.payeeName && (
+                    <span className="rz-row-meta">{tx.description}</span>
+                  )}
+                  <span className="rz-txn-mobile-meta">
+                    {tx.transactionDate}
+                    {` · ${tx.categoryName || t('finance.uncategorised')}`}
+                    {` · ${tx.accountName}`}
+                  </span>
+                </div>
+                <span className="rz-txn-cat">{tx.categoryName || t('finance.uncategorised')}</span>
+                <span className="rz-txn-account">{tx.accountName}</span>
+                <span
+                  className="rz-txn-amount"
+                  style={{
+                    color: tx.amountMinor < 0 ? 'var(--rz-danger-fg)' : 'var(--rz-ok)',
+                  }}
+                >
+                  {formatMinor(tx.amountMinor, tx.currencyCode)}
+                </span>
+                <div className="rz-txn-actions">
+                  {!tx.voidedAt && tx.type !== 'transfer_leg' && tx.type !== 'opening' && (
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      disabled={queueBlocked || ctx.pendingRecordIds.has(tx.id)}
+                      onClick={() => {
+                        setEditing(tx);
+                        setSheetOpen(true);
                       }}
                     >
-                      {formatMinor(tx.amountMinor, tx.currencyCode)}
-                    </Table.Td>
-                    <Table.Td>
-                      <Group gap="xs" justify="flex-end">
-                        {!tx.voidedAt && tx.type !== 'transfer_leg' && tx.type !== 'opening' && (
-                          <Button
-                            size="compact-xs"
-                            variant="subtle"
-                            disabled={queueBlocked || ctx.pendingRecordIds.has(tx.id)}
-                            onClick={() => {
-                              setEditing(tx);
-                              setSheetOpen(true);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                        )}
-                        {!tx.voidedAt && tx.type !== 'opening' && confirmVoid !== tx.id && (
-                          <Button
-                            size="compact-xs"
-                            variant="subtle"
-                            color="red"
-                            disabled={queueBlocked || ctx.pendingRecordIds.has(tx.id)}
-                            onClick={() => setConfirmVoid(tx.id)}
-                          >
-                            {t('finance.void')}
-                          </Button>
-                        )}
-                        {confirmVoid === tx.id && (
-                          <>
-                            <Button
-                              size="compact-xs"
-                              color="red"
-                              onClick={() => {
-                                try {
-                                  const op = ctx.runtime.queueVoidTransaction(
-                                    tx,
-                                    tx.type === 'transfer_leg' ? tx.counterpartTransactionId : undefined,
-                                  );
-                                  trackOp(
-                                    ctx,
-                                    op,
-                                    {
-                                      queued: 'Void saved on this device — waiting to sync.',
-                                      synced: 'Transaction voided.',
-                                    },
-                                    () => setConfirmVoid(null),
-                                  );
-                                } catch (e) {
-                                  ctx.fail(errText(e));
-                                }
-                              }}
-                            >
-                              {t('finance.confirmVoid')}
-                            </Button>
-                            <Button size="compact-xs" variant="subtle" onClick={() => setConfirmVoid(null)}>
-                              {t('finance.keep')}
-                            </Button>
-                          </>
-                        )}
-                      </Group>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
-        </Card>
+                      Edit
+                    </Button>
+                  )}
+                  {!tx.voidedAt && tx.type !== 'opening' && confirmVoid !== tx.id && (
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      color="red"
+                      disabled={queueBlocked || ctx.pendingRecordIds.has(tx.id)}
+                      onClick={() => setConfirmVoid(tx.id)}
+                    >
+                      {t('finance.void')}
+                    </Button>
+                  )}
+                  {confirmVoid === tx.id && (
+                    <>
+                      <Button
+                        size="compact-xs"
+                        color="red"
+                        onClick={() => {
+                          try {
+                            const op = ctx.runtime.queueVoidTransaction(
+                              tx,
+                              tx.type === 'transfer_leg' ? tx.counterpartTransactionId : undefined,
+                            );
+                            trackOp(
+                              ctx,
+                              op,
+                              {
+                                queued: 'Void saved on this device. Waiting to sync.',
+                                synced: 'Transaction voided.',
+                              },
+                              () => setConfirmVoid(null),
+                            );
+                          } catch (e) {
+                            ctx.fail(errText(e));
+                          }
+                        }}
+                      >
+                        {t('finance.confirmVoid')}
+                      </Button>
+                      <Button size="compact-xs" variant="subtle" onClick={() => setConfirmVoid(null)}>
+                        {t('finance.keep')}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
-      <Text size="xs" c="dimmed" data-testid="txn-working-set-note">
+      <p className="rz-footnote" data-testid="txn-working-set-note">
         Showing the latest {FINANCE_TXN_WORKING_SET} movements you can see.
         {(ctx.runtime.hasMoreTransactions() || transactions.length >= FINANCE_TXN_WORKING_SET) &&
-          ' Older transactions are not available offline — connect to see earlier history.'}
-      </Text>
+          ' Older transactions are not available offline. Connect to see earlier history.'}
+      </p>
 
       <AddTransactionSheet
         ctx={ctx}
@@ -404,6 +393,6 @@ function TransactionsContent({
           setEditing(null);
         }}
       />
-    </Stack>
+    </div>
   );
 }

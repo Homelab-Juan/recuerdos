@@ -12,14 +12,9 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   Group,
   Select,
-  SimpleGrid,
-  Stack,
-  Text,
   TextInput,
-  Title,
 } from '@mantine/core';
 import { useLiveQuery } from '@tanstack/react-db';
 import type { PrincipalScope } from '../../auth/scoped';
@@ -52,7 +47,7 @@ export function FinanceSettingsPage({
     );
   }
   if (!runtime) {
-    return <Text c="dimmed">Loading your finance data…</Text>;
+    return <p className="rz-panel-sub">Loading your finance data…</p>;
   }
   return (
     <SettingsContent runtime={runtime} scope={scope} onSessionExpired={onSessionExpired} />
@@ -89,7 +84,7 @@ function SettingsContent({
   if (!ctx) return null;
 
   return (
-    <Stack gap="md" data-testid="finance-panel">
+    <div className="rz-stack" data-testid="finance-panel">
       {runtime.queueUnavailableReason() && (
         <Alert color="yellow" data-testid="finance-storage-warning">
           {runtime.queueUnavailableReason()}
@@ -108,7 +103,11 @@ function SettingsContent({
           {error}
         </Alert>
       )}
-      <Title order={1}>{t('nav.financeSettings')}</Title>
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.financeSettings')}</h1>
+        </div>
+      </div>
       {!online && (
         <Alert color="yellow" data-testid="finance-settings-offline-hint">
           {t('finance.onlineOnlyHint')}
@@ -120,7 +119,7 @@ function SettingsContent({
       >
         <TaxonomySection ctx={ctx} />
       </fieldset>
-    </Stack>
+    </div>
   );
 }
 
@@ -145,103 +144,113 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
   ];
 
   return (
-    <SimpleGrid cols={{ base: 1, sm: 2 }}>
-      <Card withBorder padding="md">
-        <Stack gap="xs">
-          <Text fw={600}>Categories</Text>
-          {categories.map((c) =>
-            editingCatId === c.id ? (
-              <Stack key={c.id} gap="xs" data-testid="category-item">
-                <TextInput
-                  size="xs"
-                  value={editCatName}
-                  onChange={(e) => setEditCatName(e.currentTarget.value)}
-                  aria-label="Category name"
-                  data-testid="edit-category-name"
-                />
-                <Select
-                  size="xs"
-                  value={editCatKind}
-                  onChange={(v) => setEditCatKind(v ?? 'expense')}
-                  data={kindOptions}
-                  aria-label="Category kind"
-                  data-testid="edit-category-kind"
-                />
-                <Group gap="xs">
-                  <Button
-                    size="compact-sm"
-                    disabled={!editCatName.trim()}
-                    onClick={() =>
-                      void run(
-                        ctx,
-                        () =>
-                          updateCategory(c.id, {
-                            name: editCatName.trim(),
-                            kind: editCatKind as FinanceCategory['kind'],
-                            expectedRevision: c.revision,
-                          }),
-                        'Category updated.',
-                      ).then((ok) => ok && setEditingCatId(null))
-                    }
-                  >
-                    Save
-                  </Button>
-                  <Button size="compact-sm" variant="subtle" onClick={() => setEditingCatId(null)}>
-                    Cancel
-                  </Button>
-                </Group>
-              </Stack>
-            ) : (
-              <Group key={c.id} justify="space-between" data-testid="category-item">
-                <Group gap="xs">
-                  <Text size="sm">{c.name}</Text>
-                  <Badge size="xs" variant="light">{c.kind}</Badge>
-                  {c.archivedAt && <Badge size="xs" color="gray">Archived</Badge>}
-                </Group>
-                <Group gap="xs">
-                  <Button
-                    size="compact-xs"
-                    variant="subtle"
-                    onClick={() => {
-                      setEditingCatId(c.id);
-                      setEditCatName(c.name);
-                      setEditCatKind(c.kind);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  {c.archivedAt ? (
-                    <>
-                      <Button
-                        size="compact-xs"
-                        variant="subtle"
-                        onClick={() => void run(ctx, () => updateCategory(c.id, { archive: false, expectedRevision: c.revision }), 'Category unarchived.')}
-                      >
-                        Unarchive
-                      </Button>
-                      <Button
-                        size="compact-xs"
-                        variant="subtle"
-                        color="red"
-                        data-testid="delete-category-btn"
-                        onClick={() => void run(ctx, () => deleteCategory(c.id, c.revision), 'Category deleted.')}
-                      >
-                        Delete
-                      </Button>
-                    </>
-                  ) : (
+    <div className="rz-split rz-split-even">
+      <section className="rz-panel" aria-labelledby="settings-categories-title">
+        <div className="rz-panel-head">
+          <h2 className="rz-section-title" id="settings-categories-title">
+            Categories
+          </h2>
+        </div>
+        {categories.length > 0 && (
+          <div className="rz-ledger-list">
+            {categories.map((c) =>
+              editingCatId === c.id ? (
+                <div className="rz-stack" key={c.id} data-testid="category-item" style={{ gap: 8, padding: '10px 0' }}>
+                  <TextInput
+                    size="xs"
+                    value={editCatName}
+                    onChange={(e) => setEditCatName(e.currentTarget.value)}
+                    aria-label="Category name"
+                    data-testid="edit-category-name"
+                  />
+                  <Select
+                    size="xs"
+                    value={editCatKind}
+                    onChange={(v) => setEditCatKind(v ?? 'expense')}
+                    data={kindOptions}
+                    aria-label="Category kind"
+                    data-testid="edit-category-kind"
+                  />
+                  <Group gap="xs">
+                    <Button
+                      size="compact-sm"
+                      disabled={!editCatName.trim()}
+                      onClick={() =>
+                        void run(
+                          ctx,
+                          () =>
+                            updateCategory(c.id, {
+                              name: editCatName.trim(),
+                              kind: editCatKind as FinanceCategory['kind'],
+                              expectedRevision: c.revision,
+                            }),
+                          'Category updated.',
+                        ).then((ok) => ok && setEditingCatId(null))
+                      }
+                    >
+                      Save
+                    </Button>
+                    <Button size="compact-sm" variant="subtle" onClick={() => setEditingCatId(null)}>
+                      Cancel
+                    </Button>
+                  </Group>
+                </div>
+              ) : (
+                <div className="rz-setting-row" key={c.id} data-testid="category-item">
+                  <div className="rz-row-main">
+                    <span className="rz-row-title">{c.name}</span>
+                    <span className="rz-row-badges">
+                      <Badge size="xs" variant="light">{c.kind}</Badge>
+                      {c.archivedAt && <Badge size="xs" color="gray">Archived</Badge>}
+                    </span>
+                  </div>
+                  <div className="rz-setting-actions">
                     <Button
                       size="compact-xs"
                       variant="subtle"
-                      onClick={() => void run(ctx, () => updateCategory(c.id, { archive: true, expectedRevision: c.revision }), 'Category archived.')}
+                      onClick={() => {
+                        setEditingCatId(c.id);
+                        setEditCatName(c.name);
+                        setEditCatKind(c.kind);
+                      }}
                     >
-                      Archive
+                      Edit
                     </Button>
-                  )}
-                </Group>
-              </Group>
-            ),
-          )}
+                    {c.archivedAt ? (
+                      <>
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          onClick={() => void run(ctx, () => updateCategory(c.id, { archive: false, expectedRevision: c.revision }), 'Category unarchived.')}
+                        >
+                          Unarchive
+                        </Button>
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          color="red"
+                          data-testid="delete-category-btn"
+                          onClick={() => void run(ctx, () => deleteCategory(c.id, c.revision), 'Category deleted.')}
+                        >
+                          Delete
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        onClick={() => void run(ctx, () => updateCategory(c.id, { archive: true, expectedRevision: c.revision }), 'Category archived.')}
+                      >
+                        Archive
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ),
+            )}
+          </div>
+        )}
+        <div className="rz-form-block">
           <TextInput label="New category" value={catName} onChange={(e) => setCatName(e.currentTarget.value)} />
           <Select
             label="Kind"
@@ -259,30 +268,42 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
           >
             Add category
           </Button>
-        </Stack>
-      </Card>
+        </div>
+      </section>
 
-      <Card withBorder padding="md">
-        <Stack gap="xs">
-          <Text fw={600}>Stores</Text>
-          {payees.map((p) => (
-            <Group key={p.id} justify="space-between">
-              <Group gap="xs">
-                <Text size="sm">{p.name}</Text>
-                <Badge size="xs" color={p.scope === 'shared' ? 'blue' : 'grape'}>{p.scope}</Badge>
-                {p.archivedAt && <Badge size="xs" color="gray">Archived</Badge>}
-              </Group>
-              {!p.archivedAt && (
-                <Button
-                  size="compact-xs"
-                  variant="subtle"
-                  onClick={() => void run(ctx, () => updatePayee(p.id, { archive: true, expectedRevision: p.revision }), 'Store archived.')}
-                >
-                  Archive
-                </Button>
-              )}
-            </Group>
-          ))}
+      <section className="rz-panel" aria-labelledby="settings-stores-title">
+        <div className="rz-panel-head">
+          <h2 className="rz-section-title" id="settings-stores-title">
+            Stores
+          </h2>
+        </div>
+        {payees.length > 0 && (
+          <div className="rz-ledger-list">
+            {payees.map((p) => (
+              <div className="rz-setting-row" key={p.id}>
+                <div className="rz-row-main">
+                  <span className="rz-row-title">{p.name}</span>
+                  <span className="rz-row-badges">
+                    <Badge size="xs" variant="light">{p.scope}</Badge>
+                    {p.archivedAt && <Badge size="xs" color="gray">Archived</Badge>}
+                  </span>
+                </div>
+                {!p.archivedAt && (
+                  <div className="rz-setting-actions">
+                    <Button
+                      size="compact-xs"
+                      variant="subtle"
+                      onClick={() => void run(ctx, () => updatePayee(p.id, { archive: true, expectedRevision: p.revision }), 'Store archived.')}
+                    >
+                      Archive
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="rz-form-block">
           <TextInput label="New store" value={payeeName} onChange={(e) => setPayeeName(e.currentTarget.value)} />
           <Select
             label="Visibility"
@@ -305,8 +326,8 @@ function TaxonomySection({ ctx }: { ctx: PanelCtx }) {
           >
             Add store
           </Button>
-        </Stack>
-      </Card>
-    </SimpleGrid>
+        </div>
+      </section>
+    </div>
   );
 }

@@ -22,13 +22,12 @@ const W = 640;
 const H = 240;
 const PAD = { left: 52, right: 16, top: 14, bottom: 30 };
 const STROKES = [
-  'var(--mantine-color-blue-6)',
-  'var(--mantine-color-orange-6)',
-  'var(--mantine-color-grape-6)',
-  'var(--mantine-color-teal-6)',
+  'var(--rz-chart-1)',
+  'var(--rz-chart-2)',
+  'var(--rz-chart-3)',
+  'var(--rz-chart-4)',
 ];
 const DASHES = ['', '7 5', '2 4', '11 4 2 4'];
-const DASH_GLYPHS = ['——', '- - -', '····', '— · — ·'];
 
 export function chartDomain(values: number[]): { min: number; max: number } {
   const min = Math.min(...values);
@@ -172,27 +171,28 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
         role="group"
         aria-label={`${def.label} trend chart, ${allPoints.length} measurements`}
         data-testid={`${testIdPrefix}-chart`}
+        className="rz-trend-svg"
         style={{ display: 'block', overflow: 'visible' }}
       >
         {ticks.map((t, i) => (
           <g key={i}>
             <line
               x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)}
-              stroke="var(--mantine-color-gray-3)" strokeWidth={0.5} strokeDasharray="2 3"
+              stroke="var(--rz-grid)" strokeWidth={0.75} strokeDasharray="2 3"
             />
-            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="13" fill="var(--mantine-color-dimmed)">
+            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="13" fill="var(--rz-text-muted)">
               {tickLabel(t)}
             </text>
           </g>
         ))}
         <line
           x1={PAD.left} x2={W - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom}
-          stroke="var(--mantine-color-gray-4)" strokeWidth={1}
+          stroke="var(--rz-border-strong)" strokeWidth={1}
         />
         {uniqueXTicks.map((t) => (
           <text
             key={t.atMs} x={x(t.atMs)} y={H - 8} textAnchor="middle" fontSize="13"
-            fill="var(--mantine-color-dimmed)"
+            fill="var(--rz-text-muted)"
           >
             {formatDateInViewerZone(t.point.measuredAtUtc) ?? ''}
           </text>
@@ -219,15 +219,14 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
                     key={`${p.point.eventId}-${p.atMs}`}
                     cx={x(p.atMs)} cy={y(p.point.valueScaled / def.scale)}
                     r={isSelected ? 6.5 : 4.5}
-                    fill={color} stroke="var(--mantine-color-body)" strokeWidth={isSelected ? 2 : 1}
-                    // Focus selects the point (its label is announced and
-                    // shown in the caption). Capped so a 200-point series
+                    fill={color} stroke="var(--rz-surface)" strokeWidth={isSelected ? 2 : 1}
+                    // Focus or tap selects the point (its label is announced
+                    // and shown in the caption). Capped so a 200-point series
                     // does not create 200 tab stops.
                     tabIndex={allPoints.length <= 50 ? 0 : -1}
                     aria-label={label}
                     data-testid={`${testIdPrefix}-point`}
                     style={{ cursor: 'pointer' }}
-                    onMouseEnter={() => setSelectedKey(`${p.point.eventId}-${p.atMs}`)}
                     onFocus={() => setSelectedKey(`${p.point.eventId}-${p.atMs}`)}
                     onClick={() => setSelectedKey(`${p.point.eventId}-${p.atMs}`)}
                   >
@@ -241,32 +240,37 @@ export function TrendChart({ def, buckets, range, anchorMs, testIdPrefix }: Tren
       </svg>
 
       {selected && (
-        <Text size="sm" data-testid={`${testIdPrefix}-selected`}>
-          {formatInstantInViewerZone(selected.point.measuredAtUtc) ?? ''} —{' '}
-          <Text span fw={600}>
-            {formatMetricScaled(def, selected.point.valueScaled, selected.point.originalValue) ?? '—'}
-          </Text>
-          {bucketCount > 1 && selectedSegment ? ` · ${selectedSegment.label}` : ''}
-        </Text>
+        <p className="rz-trend-caption" data-testid={`${testIdPrefix}-selected`}>
+          <span>{formatInstantInViewerZone(selected.point.measuredAtUtc) ?? ''}</span>
+          <strong>
+            {formatMetricScaled(def, selected.point.valueScaled, selected.point.originalValue) ?? 'Not recorded'}
+          </strong>
+          {bucketCount > 1 && selectedSegment && <span>{selectedSegment.label}</span>}
+        </p>
       )}
 
       {bucketCount > 1 && (
-        <Stack gap={2} data-testid={`${testIdPrefix}-buckets`}>
+        <Stack gap={4} data-testid={`${testIdPrefix}-buckets`}>
           {buckets.map((b, i) => {
             const has = segments.some((s) => s.bucketIndex === i);
             if (!has) return null;
             return (
-              <Text key={i} size="xs" c="dimmed">
-                <Text span fw={600} style={{ color: STROKES[i % STROKES.length] }}>
-                  {DASH_GLYPHS[i % DASH_GLYPHS.length]}
-                </Text>{' '}
-                {bucketLabel(b)} (shown separately, never combined)
-              </Text>
+              <div key={i} className="rz-trend-legend">
+                <svg width="30" height="10" aria-hidden="true" style={{ flexShrink: 0 }}>
+                  <line
+                    x1="1" x2="29" y1="5" y2="5"
+                    stroke={STROKES[i % STROKES.length]}
+                    strokeWidth="2"
+                    strokeDasharray={DASHES[i % DASHES.length] || undefined}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span>{bucketLabel(b)} (shown separately, never combined)</span>
+              </div>
             );
           })}
         </Stack>
       )}
-
     </Stack>
   );
 }

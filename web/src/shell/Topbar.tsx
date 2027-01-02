@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from 'react';
 import {
   ActionIcon,
   Avatar,
@@ -8,37 +15,82 @@ import {
   Menu,
   Stack,
   Text,
-  Title,
 } from '@mantine/core';
 import { CaretDown, Check, DotsThreeVertical, Gear, SignOut } from '@phosphor-icons/react';
 import { t } from '../copy/en';
-import { DOMAINS, summaryRoute, type DomainDef, type DomainKey } from './registry';
-import { useRoute } from './router';
+import {
+  DOMAINS,
+  GLOBAL_SETTINGS_ROUTE,
+  domainByKey,
+  summaryRoute,
+  type DomainKey,
+} from './registry';
+import { AppLink, useRoute } from './router';
 import { HealthBadge } from './HealthBadge';
 
+function domainColor(key: DomainKey): string {
+  return key === 'finance'
+    ? 'var(--rz-finance)'
+    : key === 'health'
+      ? 'var(--rz-health)'
+      : 'var(--rz-training)';
+}
+
+/** Menu item that renders a real <button> (Mantine's Menu.Item applies
+ *  the menu row styles and keyboard handling; this component adds the
+ *  native button element and an activation callback). */
+const MenuActionButton = forwardRef<
+  HTMLButtonElement,
+  ComponentPropsWithoutRef<'button'> & { onActivate?: () => void }
+>(function MenuActionButton({ onActivate, onClick, style, children, ...rest }, ref) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      {...rest}
+      style={{
+        background: 'transparent',
+        border: 'none',
+        width: '100%',
+        cursor: 'pointer',
+        ...style,
+      }}
+      onClick={(event) => {
+        onActivate?.();
+        onClick?.(event);
+      }}
+    >
+      {children}
+    </button>
+  );
+});
+
 /**
- * Topbar (redesign tasks 05–06, SPEC Shell).
- * Desktop (≥sm): wordmark, registry domain links (accent dot each,
- * active on surface-2), API status pill, and the user menu (initial
- * avatar, username, chevron) holding global Settings and the gated
- * Log out. Mobile (<sm): wordmark, a domain dropdown button (dot +
- * current domain + chevron) that switches domain directly, and a
- * 44px kebab opening a scrim panel (ACCOUNT rows only: signed-in
- * user, API status, Global settings, Log out; 52px rows). Domain
- * links carry no aria-current — the
- * domain navbar tab (task 07) owns it per section route.
+ * Two topbars, one identity.
+ *
+ * Desktop (≥sm) gets a slim workspace header: household name and
+ * section crumb on the left, truthful API status and the account menu
+ * on the right. Navigation lives in the persistent sidebar.
+ *
+ * Mobile (<sm) gets an iOS-portable header: serif wordmark, a domain
+ * switcher showing the current domain, and a kebab that opens the
+ * account sheet. Domain links keep no aria-current — the sidebar tabs
+ * and mobile tab bar own the current section.
  */
 export function Topbar({
   loginName,
+  householdName,
   domainKey,
   onLogoutClick,
 }: {
   loginName: string;
+  householdName?: string;
   domainKey: DomainKey | 'global';
   onLogoutClick: () => void;
 }) {
-  const { pathname, navigate } = useRoute();
+  const { pathname } = useRoute();
   const [menuOpened, setMenuOpened] = useState(false);
+  const [userMenuOpened, setUserMenuOpened] = useState(false);
   const kebabRef = useRef<HTMLButtonElement>(null);
 
   const closeMenu = () => {
@@ -46,193 +98,167 @@ export function Topbar({
     kebabRef.current?.focus();
   };
 
-  // Any route change closes the mobile panel (focus returns to kebab
-  // only for explicit closes; navigation keeps focus management with
-  // the shell route-a11y hook).
+  // Any route change closes the mobile sheet and user menu (focus
+  // returns to the kebab only for explicit closes; navigation keeps
+  // focus management with the shell route-a11y hook).
   useEffect(() => {
     setMenuOpened(false);
+    setUserMenuOpened(false);
   }, [pathname]);
 
-  const handleNav = (to: string) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return;
-    }
-    event.preventDefault();
-    navigate(to);
-  };
-
-  const currentDomain: DomainDef | undefined = DOMAINS.find((d) => d.key === domainKey);
+  const currentDomain = domainKey === 'global' ? undefined : domainByKey(domainKey);
+  const currentSection = currentDomain?.sections.find((section) => section.route === pathname);
+  const crumb = currentDomain
+    ? `${t(currentDomain.labelKey)} / ${t(currentSection?.labelKey ?? currentDomain.sections[0].labelKey)}`
+    : t('nav.settings');
+  const CurrentDomainIcon = currentDomain?.icon;
 
   return (
     <>
-      <Group h={56} px="md" justify="space-between" wrap="nowrap" data-testid="topbar">
-        {/* Desktop left: wordmark + domain links */}
-        <Group gap="lg" wrap="nowrap" visibleFrom="sm">
-          <Title order={3}>Recuerdos</Title>
-          <Group gap={4} aria-label={t('nav.domains')} wrap="nowrap">
-            {DOMAINS.map((domain) => {
-              const to = summaryRoute(domain.key);
-              const activeDomain = domainKey === domain.key;
-              return (
-                <a
-                  key={domain.key}
-                  href={to}
-                  data-testid={`domain-link-${domain.key}`}
-                  onClick={handleNav(to)}
+      <div data-testid="topbar" style={{ height: '100%' }}>
+        {/* Desktop: household context left, API status + account right */}
+        <Group
+          h="100%"
+          px="md"
+          justify="space-between"
+          wrap="nowrap"
+          visibleFrom="sm"
+        >
+          <div className="rz-topbar-context">
+            {householdName ? (
+              <span className="rz-topbar-household">{householdName}</span>
+            ) : null}
+            <span className="rz-topbar-crumb">{crumb}</span>
+          </div>
+          <Group gap="sm" wrap="nowrap">
+            <HealthBadge />
+            <Menu
+              opened={userMenuOpened}
+              onChange={setUserMenuOpened}
+              shadow="md"
+              width={220}
+              position="bottom-end"
+            >
+              <Menu.Target>
+                <Button
+                  variant="subtle"
+                  radius="xl"
+                  data-testid="user-menu-btn"
+                  aria-haspopup="menu"
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    height: 36,
-                    padding: '0 14px',
-                    borderRadius: 8,
-                    textDecoration: 'none',
-                    color: activeDomain ? 'var(--rz-text)' : 'var(--rz-text-soft)',
-                    fontWeight: activeDomain ? 600 : 500,
-                    backgroundColor: activeDomain ? 'var(--rz-surface-2)' : 'transparent',
+                    height: 40,
+                    padding: '0 12px 0 6px',
+                    border: '1px solid var(--rz-border)',
+                    backgroundColor: 'var(--rz-surface)',
+                    color: 'var(--rz-text)',
                   }}
                 >
-                  <span
+                  <Avatar
+                    size="sm"
+                    radius="xl"
                     aria-hidden="true"
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      flex: 'none',
-                      backgroundColor:
-                        domain.key === 'finance' ? 'var(--rz-finance)' : 'var(--rz-health)',
-                    }}
-                  />
-                  {t(domain.labelKey)}
-                </a>
-              );
-            })}
+                    style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text)' }}
+                  >
+                    {loginName.charAt(0).toUpperCase()}
+                  </Avatar>
+                  <Text span data-testid="current-user" inherit>
+                    {loginName}
+                  </Text>
+                  <CaretDown size={16} aria-hidden="true" />
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  component={AppLink}
+                  to={GLOBAL_SETTINGS_ROUTE}
+                  leftSection={<Gear size={16} aria-hidden="true" />}
+                  data-testid="user-menu-settings"
+                >
+                  {t('nav.settings')}
+                </Menu.Item>
+                <Menu.Item
+                  component={MenuActionButton}
+                  leftSection={<SignOut size={16} aria-hidden="true" />}
+                  data-testid="user-menu-logout"
+                  onActivate={() => {
+                    setUserMenuOpened(false);
+                    onLogoutClick();
+                  }}
+                >
+                  {t('auth.logout')}
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
           </Group>
         </Group>
 
-        {/* Mobile left: wordmark + domain switcher dropdown */}
-        <Group gap="sm" wrap="nowrap" hiddenFrom="sm">
-          <Title order={3}>Recuerdos</Title>
-          <Menu shadow="md" width={200} position="bottom-start">
-            <Menu.Target>
-              <Button
-                variant="subtle"
-                radius="xl"
-                data-testid="mobile-current-domain"
-                aria-label={t('nav.domains')}
-                leftSection={
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      flex: 'none',
-                      backgroundColor:
-                        domainKey === 'finance'
-                          ? 'var(--rz-finance)'
-                          : domainKey === 'health'
-                            ? 'var(--rz-health)'
-                            : 'var(--rz-text-muted)',
-                    }}
-                  />
-                }
-                rightSection={<CaretDown size={14} aria-hidden="true" />}
-                style={{
-                  height: 36,
-                  padding: '0 8px',
-                  touchAction: 'manipulation',
-                  color: 'var(--rz-text)',
-                }}
-              >
-                <Text span size="sm" inherit>
-                  {currentDomain ? t(currentDomain.labelKey) : t('nav.settings')}
-                </Text>
-              </Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              {DOMAINS.map((domain) => (
-                <Menu.Item
-                  key={domain.key}
-                  data-testid={`mobile-domain-switch-${domain.key}`}
-                  leftSection={
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: '50%',
-                        flex: 'none',
-                        backgroundColor:
-                          domain.key === 'finance' ? 'var(--rz-finance)' : 'var(--rz-health)',
-                      }}
-                    />
-                  }
-                  rightSection={
-                    domainKey === domain.key ? <Check size={16} aria-hidden="true" /> : undefined
-                  }
-                  onClick={() => navigate(summaryRoute(domain.key))}
-                >
-                  {t(domain.labelKey)}
-                </Menu.Item>
-              ))}
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
-
-        {/* Desktop right: API pill + user menu */}
-        <Group gap="sm" wrap="nowrap" visibleFrom="sm">
-          <HealthBadge />
-          <Menu shadow="md" width={220} position="bottom-end">
-            <Menu.Target>
-              <Button
-                variant="subtle"
-                radius="xl"
-                data-testid="user-menu-btn"
-                aria-haspopup="menu"
-                style={{
-                  height: 40,
-                  padding: '0 12px 0 6px',
-                  border: '1px solid var(--rz-border)',
-                  backgroundColor: 'var(--rz-surface)',
-                  color: 'var(--rz-text)',
-                }}
-              >
-                <Avatar
-                  size="sm"
+        {/* Mobile: wordmark, domain switcher, kebab */}
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap" hiddenFrom="sm">
+          <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+            <AppLink to="/" className="rz-mobile-brand">
+              Recuerdos
+            </AppLink>
+            <Menu shadow="md" width={208} position="bottom-start">
+              <Menu.Target>
+                <Button
+                  variant="subtle"
                   radius="xl"
-                  aria-hidden="true"
-                  style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text)' }}
+                  data-testid="mobile-current-domain"
+                  aria-label={t('nav.domains')}
+                  aria-haspopup="menu"
+                  leftSection={
+                    CurrentDomainIcon ? (
+                      <CurrentDomainIcon
+                        size={18}
+                        aria-hidden="true"
+                        style={{ color: domainColor(domainKey as DomainKey) }}
+                      />
+                    ) : (
+                      <Gear size={18} aria-hidden="true" />
+                    )
+                  }
+                  rightSection={<CaretDown size={14} aria-hidden="true" />}
+                  style={{
+                    height: 36,
+                    padding: '0 8px',
+                    touchAction: 'manipulation',
+                    color: 'var(--rz-text)',
+                  }}
                 >
-                  {loginName.charAt(0).toUpperCase()}
-                </Avatar>
-                <Text span data-testid="current-user" inherit>
-                  {loginName}
-                </Text>
-                <CaretDown size={16} aria-hidden="true" />
-              </Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item
-                leftSection={<Gear size={16} aria-hidden="true" />}
-                data-testid="user-menu-settings"
-                onClick={() => navigate('/settings')}
-              >
-                {t('nav.settings')}
-              </Menu.Item>
-              <Menu.Item
-                leftSection={<SignOut size={16} aria-hidden="true" />}
-                data-testid="user-menu-logout"
-                onClick={onLogoutClick}
-              >
-                {t('auth.logout')}
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
-
-        {/* Mobile right: kebab */}
-        <Group hiddenFrom="sm">
+                  <Text span size="sm" inherit fw={600}>
+                    {currentDomain ? t(currentDomain.labelKey) : t('nav.settings')}
+                  </Text>
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {DOMAINS.map((domain) => {
+                  const Icon = domain.icon;
+                  const active = domainKey === domain.key;
+                  return (
+                    <Menu.Item
+                      key={domain.key}
+                      component={AppLink}
+                      to={summaryRoute(domain.key)}
+                      data-testid={`mobile-domain-switch-${domain.key}`}
+                      leftSection={
+                        <Icon
+                          size={18}
+                          aria-hidden="true"
+                          style={{ color: domainColor(domain.key) }}
+                        />
+                      }
+                      rightSection={
+                        active ? <Check size={16} aria-hidden="true" /> : undefined
+                      }
+                      style={active ? { fontWeight: 600 } : undefined}
+                    >
+                      {t(domain.labelKey)}
+                    </Menu.Item>
+                  );
+                })}
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
           <ActionIcon
             ref={kebabRef}
             variant="subtle"
@@ -247,12 +273,12 @@ export function Topbar({
             <DotsThreeVertical size={22} aria-hidden="true" />
           </ActionIcon>
         </Group>
-      </Group>
+      </div>
 
       <Drawer
         opened={menuOpened}
         onClose={closeMenu}
-        position="top"
+        position="bottom"
         padding="md"
         closeButtonProps={{ 'aria-label': t('common.close') }}
         title={t('menu.title')}
@@ -261,16 +287,8 @@ export function Topbar({
         overlayProps={{ opacity: 0.55 }}
         styles={{ content: { paddingBottom: 'max(16px, env(safe-area-inset-bottom))' } }}
       >
-        <Stack gap={4}>
-          <Text
-            size="xs"
-            fw={600}
-            c="dimmed"
-            mt="sm"
-            style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }}
-          >
-            {t('menu.account')}
-          </Text>
+        <Stack gap={2}>
+          <Text className="rz-menu-heading">{t('menu.account')}</Text>
           <MenuRow>
             <Text size="sm">{t('account.signedInAs', { name: loginName })}</Text>
           </MenuRow>
@@ -280,45 +298,21 @@ export function Topbar({
             </Text>
             <HealthBadge />
           </MenuRow>
-          <a
-            href="/settings"
+          <AppLink
+            to={GLOBAL_SETTINGS_ROUTE}
             data-testid="mobile-settings-link"
-            onClick={handleNav('/settings')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              minHeight: 52,
-              padding: '0 8px',
-              borderRadius: 8,
-              textDecoration: 'none',
-              color: 'var(--rz-text)',
-            }}
+            className="rz-menu-link"
           >
             <Gear size={18} aria-hidden="true" />
             <span>{t('nav.settings')}</span>
-          </a>
+          </AppLink>
           <button
             type="button"
             data-testid="mobile-logout-btn"
+            className="rz-menu-link"
             onClick={() => {
               setMenuOpened(false);
               onLogoutClick();
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              minHeight: 52,
-              padding: '0 8px',
-              borderRadius: 8,
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--rz-text)',
-              font: 'inherit',
-              textAlign: 'left',
-              cursor: 'pointer',
-              width: '100%',
             }}
           >
             <SignOut size={18} aria-hidden="true" />
@@ -331,17 +325,5 @@ export function Topbar({
 }
 
 function MenuRow({ children }: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        minHeight: 52,
-        padding: '0 8px',
-      }}
-    >
-      {children}
-    </div>
-  );
+  return <div className="rz-menu-row">{children}</div>;
 }

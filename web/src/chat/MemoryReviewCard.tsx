@@ -21,7 +21,7 @@
  * The pure helpers live in memory.ts (unit-tested); this file renders
  * them.
  */
-import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { Badge, Button } from '@mantine/core';
 import { t } from '../copy/en';
 import { isForeignShared, isInferred, isShared, type MemoryItem } from './memory';
 
@@ -41,56 +41,54 @@ export function MemoryReviewCard({
   onReject: (id: string) => void;
 }) {
   return (
-    <Card withBorder data-testid="chat-memory-card">
-      <Stack gap="sm">
-        <Group justify="space-between" wrap="nowrap">
-          <Title order={4} data-testid="chat-memory-pending-headline">
-            {t('chat.memoryPendingHeadline')}
-          </Title>
-          {isInferred(item) && (
-            <Badge size="sm" variant="light" color="blue" data-testid="chat-memory-inferred">
-              {t('chat.memoryInferred')}
-            </Badge>
-          )}
-        </Group>
-        {item.confidence !== undefined && (
-          <Text size="xs" c="dimmed" data-testid="chat-memory-confidence">
-            {t('chat.memoryConfidence', { confidence: item.confidence })}
-          </Text>
+    <section className="rz-chat-card" data-testid="chat-memory-card">
+      <div className="rz-chat-card-head">
+        <h4 className="rz-chat-card-title" data-testid="chat-memory-pending-headline">
+          {t('chat.memoryPendingHeadline')}
+        </h4>
+        {isInferred(item) && (
+          <Badge size="sm" variant="light" color="blue" data-testid="chat-memory-inferred">
+            {t('chat.memoryInferred')}
+          </Badge>
         )}
-        <Text size="sm" style={{ overflowWrap: 'anywhere' }} data-testid="chat-memory-statement">
-          {item.statement}
-        </Text>
-        {item.visibility === 'private' && (
-          <Group gap={4} data-testid="chat-memory-markers">
-            <Badge size="sm" variant="outline" data-testid="chat-memory-private">
-              {t('chat.memoryPrivateDefault')}
-            </Badge>
-          </Group>
-        )}
-        <Group justify="flex-end" gap="xs">
-          <Button
-            size="xs"
-            variant="default"
-            color="red"
-            onClick={() => onReject(item.id)}
-            disabled={busy}
-            data-testid="chat-memory-reject"
-          >
-            {t('chat.memoryReject')}
-          </Button>
-          <Button
-            size="xs"
-            color="green"
-            onClick={() => onApprove(item.id)}
-            disabled={busy}
-            data-testid="chat-memory-approve"
-          >
-            {t('chat.memoryApprove')}
-          </Button>
-        </Group>
-      </Stack>
-    </Card>
+      </div>
+      {item.confidence !== undefined && (
+        <p className="rz-chat-card-muted" data-testid="chat-memory-confidence">
+          {t('chat.memoryConfidence', { confidence: item.confidence })}
+        </p>
+      )}
+      <p className="rz-chat-card-text rz-wrap-anywhere" data-testid="chat-memory-statement">
+        {item.statement}
+      </p>
+      {item.visibility === 'private' && (
+        <div className="rz-chat-card-meta" data-testid="chat-memory-markers">
+          <Badge size="sm" variant="outline" data-testid="chat-memory-private">
+            {t('chat.memoryPrivateDefault')}
+          </Badge>
+        </div>
+      )}
+      <div className="rz-chat-card-actions">
+        <Button
+          size="xs"
+          variant="default"
+          color="red"
+          onClick={() => onReject(item.id)}
+          disabled={busy}
+          data-testid="chat-memory-reject"
+        >
+          {t('chat.memoryReject')}
+        </Button>
+        <Button
+          size="xs"
+          color="green"
+          onClick={() => onApprove(item.id)}
+          disabled={busy}
+          data-testid="chat-memory-approve"
+        >
+          {t('chat.memoryApprove')}
+        </Button>
+      </div>
+    </section>
   );
 }
 
@@ -112,55 +110,53 @@ export function MemoryItemRow({
 }) {
   const foreign = isForeignShared(item, selfUserId);
   return (
-    <Card withBorder data-testid="chat-memory-item">
-      <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap" gap="xs">
-          <Text size="sm" style={{ flex: 1, overflowWrap: 'anywhere' }} data-testid="chat-memory-statement">
-            {item.statement}
-          </Text>
-          {!foreign && (
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              color="red"
-              onClick={() => onDelete(item.id)}
-              disabled={busy}
-              data-testid="chat-memory-delete"
-            >
-              {t('chat.memoryDelete')}
-            </Button>
-          )}
-        </Group>
-        <Group gap={4} data-testid="chat-memory-markers">
-          {item.origin === 'user_declared' && (
-            <Badge size="sm" variant="light" data-testid="chat-memory-asserted">
-              {t('chat.memoryAsserted')}
-            </Badge>
-          )}
-          {isInferred(item) && (
-            <Badge size="sm" variant="light" color="blue" data-testid="chat-memory-inferred">
-              {t('chat.memoryInferred')}
-            </Badge>
-          )}
-          {isShared(item) && (
-            <Badge size="sm" variant="outline" data-testid="chat-memory-shared">
-              {foreign && item.ownerName !== undefined && item.ownerName !== ''
-                ? t('chat.memorySharedBy', { owner: item.ownerName })
-                : t('chat.memoryShared')}
-            </Badge>
-          )}
-          {item.conflicting && (
-            <Badge size="sm" variant="light" color="orange" data-testid="chat-memory-conflict">
-              {t('chat.memoryConflictBadge')}
-            </Badge>
-          )}
-        </Group>
-        {item.conflicting && (
-          <Text size="xs" c="orange" data-testid="chat-memory-conflict-hint">
-            {t('chat.memoryConflict')}
-          </Text>
+    <section className="rz-chat-card" data-testid="chat-memory-item">
+      <div className="rz-chat-row">
+        <p className="rz-chat-card-text rz-wrap-anywhere" data-testid="chat-memory-statement">
+          {item.statement}
+        </p>
+        {!foreign && (
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="red"
+            onClick={() => onDelete(item.id)}
+            disabled={busy}
+            data-testid="chat-memory-delete"
+          >
+            {t('chat.memoryDelete')}
+          </Button>
         )}
-      </Stack>
-    </Card>
+      </div>
+      <div className="rz-chat-card-meta" data-testid="chat-memory-markers">
+        {item.origin === 'user_declared' && (
+          <Badge size="sm" variant="light" data-testid="chat-memory-asserted">
+            {t('chat.memoryAsserted')}
+          </Badge>
+        )}
+        {isInferred(item) && (
+          <Badge size="sm" variant="light" color="blue" data-testid="chat-memory-inferred">
+            {t('chat.memoryInferred')}
+          </Badge>
+        )}
+        {isShared(item) && (
+          <Badge size="sm" variant="outline" data-testid="chat-memory-shared">
+            {foreign && item.ownerName !== undefined && item.ownerName !== ''
+              ? t('chat.memorySharedBy', { owner: item.ownerName })
+              : t('chat.memoryShared')}
+          </Badge>
+        )}
+        {item.conflicting && (
+          <Badge size="sm" variant="light" color="orange" data-testid="chat-memory-conflict">
+            {t('chat.memoryConflictBadge')}
+          </Badge>
+        )}
+      </div>
+      {item.conflicting && (
+        <p className="rz-chat-card-muted rz-chat-card-warn" data-testid="chat-memory-conflict-hint">
+          {t('chat.memoryConflict')}
+        </p>
+      )}
+    </section>
   );
 }

@@ -4,14 +4,10 @@ import { domainByKey, type DomainKey } from './registry';
 import { AppLink, useRoute } from './router';
 
 /**
- * Desktop domain navbar (redesign task 07, SPEC Shell): 48px row
- * under the topbar with the small uppercase domain label, registry
- * section links (icon + label), the active tab in full-contrast
- * text with a 2px underline in the domain accent (`--rz-accent`,
- * switched by `data-domain`) and `aria-current="page"` (via
- * AppLink), and the domain's Settings tab right-aligned. Hidden
- * below `sm` (the bottom tab bar replaces it, task 08) and absent
- * on global routes (App only mounts it for finance/health).
+ * Legacy horizontal domain navbar. Since the desktop shell moved
+ * navigation into the persistent sidebar (`Sidebar.tsx`), App no
+ * longer mounts this component; it remains as the compact inline
+ * variant for embedding the same registry links in narrow contexts.
  */
 export function DomainNavbar({ domainKey }: { domainKey: DomainKey }) {
   const domain = domainByKey(domainKey);
@@ -35,13 +31,7 @@ export function DomainNavbar({ domainKey }: { domainKey: DomainKey }) {
       data-testid="domain-navbar"
       style={{ borderBottom: '1px solid var(--rz-border)' }}
     >
-      <Text
-        size="xs"
-        fw={600}
-        c="dimmed"
-        mr="md"
-        style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }}
-      >
+      <Text size="xs" fw={600} c="dimmed" mr="md">
         {t(domain.labelKey)}
       </Text>
       {domain.sections.map((section) => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button } from '@mantine/core';
 import { AppLink } from '../shell/router';
 import { ApiError } from '../auth/client';
 import {
@@ -158,94 +158,119 @@ export function CurrentCard({ onSessionExpired }: { onSessionExpired: (reason: s
   };
 
   if (loading) {
-    return <Text c="dimmed" data-testid="training-current-loading">Loading current…</Text>;
+    return <p className="rz-loading" data-testid="training-current-loading">Loading current…</p>;
   }
   const notConnected = Boolean(status && !status.connected) || feedIssue === 'not_connected';
   return (
-    <Card withBorder data-testid="training-current">
-      <Stack gap="sm">
-        <Group justify="space-between">
-          <Title order={3}>Current</Title>
-          <Button size="xs" variant="light" onClick={() => void refresh()} loading={refreshing} disabled={!navigator.onLine} data-testid="training-current-refresh">Refresh</Button>
-        </Group>
+    <section className="rz-panel rz-current-panel" data-testid="training-current">
+      <div className="rz-panel-head">
+        <h2 className="rz-section-title">Current</h2>
+        <Button
+          size="xs"
+          variant="light"
+          onClick={() => void refresh()}
+          loading={refreshing}
+          disabled={!navigator.onLine}
+          data-testid="training-current-refresh"
+        >Refresh</Button>
+      </div>
+      <div className="rz-stack rz-current-body">
         {error ? (
           <Alert color="red" data-testid="training-current-error">{error}</Alert>
         ) : feedIssue === 'reconnect_required' ? (
-          <Stack gap="sm" data-testid="training-current-reconnect">
+          <div className="rz-stack" data-testid="training-current-reconnect">
             <Alert color="yellow">Speediance authentication expired. Reconnect to resume synchronization.</Alert>
-            <AppLink to="/training/settings">Connect account</AppLink>
-          </Stack>
+            <AppLink to="/training/settings" className="rz-link">Connect account</AppLink>
+          </div>
         ) : notConnected ? (
-          <Stack gap="sm" data-testid="training-current-not-connected">
-            <Text>Connect your Speediance account to see current sessions.</Text>
-            <AppLink to="/training/settings">Connect account</AppLink>
-          </Stack>
+          <div className="rz-stack" data-testid="training-current-not-connected">
+            <p className="rz-panel-sub">Connect your Speediance account to see current sessions.</p>
+            <AppLink to="/training/settings" className="rz-link">Connect account</AppLink>
+          </div>
         ) : feed ? (
           <>
-            <Stack gap="xs" data-testid="training-current-sessions">
-              <Text fw={600}>Recent from Speediance</Text>
-              <Text size="sm" c="dimmed">as of {new Date(feed.as_of).toLocaleString()} · last {feed.days} days</Text>
+            <section className="rz-current-section" data-testid="training-current-sessions">
+              <h3 className="rz-section-title">Recent from Speediance</h3>
+              <p className="rz-train-meta">
+                <span>as of {new Date(feed.as_of).toLocaleString()}</span>
+                <span>last {feed.days} days</span>
+              </p>
               {feed.sessions.length === 0 ? (
-                <Text size="sm" c="dimmed">Nothing recorded in the last {feed.days} days.</Text>
-              ) : feed.sessions.map((s) => (
-                <Group key={s.training_id} justify="space-between" wrap="wrap" gap="sm">
-                  <Group gap={6} wrap="wrap">
-                    <Text size="sm">{s.date ?? '—'}</Text>
-                    <Text size="sm" fw={600}>{s.title}</Text>
-                    <Badge size="xs" variant="light" color={sessionKindColor(s.kind)}>{s.kind || 'unknown'}</Badge>
-                  </Group>
-                  <Text size="xs" c="dimmed">{Math.round(s.duration_secs / 60)} min · {s.calories} kcal · volume {Math.round(s.volume)}</Text>
-                </Group>
-              ))}
-            </Stack>
-            <Stack gap="xs" data-testid="training-current-week">
-              <Text fw={600}>Planned this week</Text>
-              <Text size="sm" c="dimmed">The engine document's week; openGym computes each day's routines.</Text>
+                <p className="rz-panel-sub">Nothing recorded in the last {feed.days} days.</p>
+              ) : (
+                <div className="rz-list">
+                  {feed.sessions.map((s) => (
+                    <div className="rz-row rz-session-row" key={s.training_id}>
+                      <div className="rz-row-main">
+                        <div className="rz-session-titleline">
+                          <span className="rz-session-date">{s.date ?? '—'}</span>
+                          <span className="rz-row-title">{s.title}</span>
+                          <Badge size="xs" variant="light" color={sessionKindColor(s.kind)}>{s.kind || 'unknown'}</Badge>
+                        </div>
+                      </div>
+                      <div className="rz-session-facts">
+                        <span>{Math.round(s.duration_secs / 60)} min</span>
+                        <span>{s.calories} kcal</span>
+                        <span>volume {Math.round(s.volume)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rz-current-section" data-testid="training-current-week">
+              <h3 className="rz-section-title">Planned this week</h3>
+              <p className="rz-panel-sub">The engine document&apos;s week; openGym computes each day&apos;s routines.</p>
               {weekError ? (
                 <Alert color="red">{weekError}</Alert>
               ) : !week ? (
-                <Text size="sm" c="dimmed">Loading the document week…</Text>
+                <p className="rz-loading">Loading the document week…</p>
               ) : (
-                <Card withBorder>
-                  <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} data-testid="doc-week">
-                    {week.map((day) => (
-                      <Card key={day.iso} withBorder p="sm">
-                        <Stack gap={2}>
-                          <Group gap={6} wrap="nowrap">
-                            <Text size="sm" fw={600}>
-                              {new Date(`${day.iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })} {day.iso.slice(5)}
-                            </Text>
-                            {day.overridden && <Badge size="xs" variant="light" color="grape">edited</Badge>}
-                          </Group>
-                          {day.routines.length > 0
-                            ? day.routines.map((n, j) => <Text key={`${day.iso}-${j}`} size="xs">{n}</Text>)
-                            : <Text size="xs" c="dimmed">Rest or free day</Text>}
-                        </Stack>
-                      </Card>
-                    ))}
-                  </SimpleGrid>
-                </Card>
+                <div className="rz-week-grid" data-testid="doc-week">
+                  {week.map((day) => (
+                    <div className="rz-week-day" key={day.iso}>
+                      <div className="rz-week-day-head">
+                        <span className="rz-week-date">
+                          {new Date(`${day.iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })} {day.iso.slice(5)}
+                        </span>
+                        {day.overridden && <Badge size="xs" variant="light" color="grape">edited</Badge>}
+                      </div>
+                      {day.routines.length > 0
+                        ? day.routines.map((n, j) => <span className="rz-week-routine" key={`${day.iso}-${j}`}>{n}</span>)
+                        : <span className="rz-week-rest">Rest or free day</span>}
+                    </div>
+                  ))}
+                </div>
               )}
-            </Stack>
-            <Stack gap="xs" data-testid="training-current-reserved">
-              <Text fw={600}>Reserved on the machine</Text>
-              <Text size="sm" c="dimmed">Templates this account published with a calendar date.</Text>
+            </section>
+
+            <section className="rz-current-section" data-testid="training-current-reserved">
+              <h3 className="rz-section-title">Reserved on the machine</h3>
+              <p className="rz-panel-sub">Templates this account published with a calendar date.</p>
               {feed.reserved.length === 0 ? (
-                <Text size="sm" c="dimmed">No templates reserved yet — publish a plan with a date.</Text>
-              ) : feed.reserved.map((r) => (
-                <Group key={r.plan_id} justify="space-between" wrap="wrap" gap="sm">
-                  <Group gap={6} wrap="wrap">
-                    <Text size="sm">{r.scheduled_date}</Text>
-                    <Text size="sm" fw={600}>{r.plan_name}</Text>
-                    <Text size="xs" c="dimmed">template {r.template_code}</Text>
-                  </Group>
-                  <Badge size="xs" variant="light" color={reserveStateColor(r.state)}>{r.state}</Badge>
-                </Group>
-              ))}
-            </Stack>
+                /* unslop-anything-ignore em-dash */
+                <p className="rz-panel-sub">No templates reserved yet — publish a plan with a date.</p>
+              ) : (
+                <div className="rz-list">
+                  {feed.reserved.map((r) => (
+                    <div className="rz-row rz-session-row" key={r.plan_id}>
+                      <div className="rz-row-main">
+                        <div className="rz-session-titleline">
+                          <span className="rz-session-date">{r.scheduled_date}</span>
+                          <span className="rz-row-title">{r.plan_name}</span>
+                          <span className="rz-row-meta">template {r.template_code}</span>
+                        </div>
+                      </div>
+                      <Badge size="xs" variant="light" color={reserveStateColor(r.state)}>{r.state}</Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </>
         ) : null}
-      </Stack>
-    </Card>
+      </div>
+    </section>
   );
 }

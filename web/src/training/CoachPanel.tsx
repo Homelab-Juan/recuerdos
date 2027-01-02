@@ -20,12 +20,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActionIcon, Alert, Badge, Button, Card, Group, Loader, Modal,
-  SimpleGrid, Stack, Switch, Text, TextInput, Title,
+  ActionIcon, Alert, Badge, Button, Loader, Modal, Switch, TextInput,
 } from '@mantine/core';
 import {
   ArrowCounterClockwise, ChatCircleText, ClipboardText, Crosshair,
-  Notebook, Sparkle, X,
+  ListPlus, NotePencil, Notebook, X,
 } from '@phosphor-icons/react';
 import { ApiError } from '../auth/client';
 import {
@@ -115,16 +114,16 @@ function AccountDisclosure({ account }: { account: CoachAccount | null }) {
   if (!account) return null;
   if (!account.configured) {
     return (
-      <Text size="xs" c="dimmed" data-testid="coach-disclosure">
-        Not configured — no AI provider is wired on this instance yet.
-      </Text>
+      <p className="rz-footnote" data-testid="coach-disclosure">
+        Not configured. No AI provider is wired on this instance yet.
+      </p>
     );
   }
   return (
-    <Text size="xs" c="dimmed" data-testid="coach-disclosure">
+    <p className="rz-footnote" data-testid="coach-disclosure">
       {account.model || account.provider}
-      {account.host ? ` at ${account.host}` : ''} — reads {account.categories.join(', ') || 'your training document'}.
-    </Text>
+      {account.host ? ` at ${account.host}` : ''}. Reads {account.categories.join(', ') || 'your training document'}.
+    </p>
   );
 }
 
@@ -159,15 +158,15 @@ function ChangeRow({
 }) {
   const stale = change.status === 'stale';
   return (
-    <Group justify="space-between" wrap="nowrap" gap="xs" data-testid={`coach-change-${change.id}`}>
-      <Stack gap={0} style={{ minWidth: 0 }}>
-        <Text size="sm">
+    <div className="rz-row rz-coach-change" data-testid={`coach-change-${change.id}`}>
+      <div className="rz-coach-change-main">
+        <span className="rz-coach-change-line">
           {changeLine(change, exName)}
           {stale && <Badge size="xs" variant="light" color="yellow" ml={6}>stale</Badge>}
-        </Text>
-        {change.why && <Text size="xs" c="dimmed">{change.why}</Text>}
-      </Stack>
-      <Group gap={4} wrap="nowrap">
+        </span>
+        {change.why && <span className="rz-coach-change-why">{change.why}</span>}
+      </div>
+      <div className="rz-coach-btn-row">
         <Button
           size="xs"
           variant={value === 'accepted' ? 'filled' : 'default'}
@@ -183,8 +182,8 @@ function ChangeRow({
           aria-pressed={value === 'rejected'}
           onClick={() => onSet('rejected')}
         >No</Button>
-      </Group>
-    </Group>
+      </div>
+    </div>
   );
 }
 
@@ -200,9 +199,9 @@ function ToolRow({
   onSet: (v: 'accepted' | 'rejected') => void;
 }) {
   return (
-    <Group justify="space-between" wrap="nowrap" gap="xs" data-testid={`coach-tool-${tool.id}`}>
-      <Text size="sm">{toolLine(tool)}</Text>
-      <Group gap={4} wrap="nowrap">
+    <div className="rz-row rz-coach-change" data-testid={`coach-tool-${tool.id}`}>
+      <span className="rz-coach-change-line">{toolLine(tool)}</span>
+      <div className="rz-coach-btn-row">
         <Button
           size="xs"
           variant={value === 'accepted' ? 'filled' : 'default'}
@@ -217,8 +216,8 @@ function ToolRow({
           aria-pressed={value === 'rejected'}
           onClick={() => onSet('rejected')}
         >No</Button>
-      </Group>
-    </Group>
+      </div>
+    </div>
   );
 }
 
@@ -239,54 +238,62 @@ function ProposalCard({
   const hasChanges = (pending.changes ?? []).length > 0;
 
   return (
-    <Card withBorder data-testid="coach-proposal">
-      <Stack gap="sm">
-        <Group justify="space-between" wrap="nowrap">
-          <Title order={3}>{proposalHeadline(pending)}</Title>
-          <Group gap="xs" wrap="nowrap">
+    <section className="rz-panel rz-proposal" data-testid="coach-proposal">
+      <div className="rz-stack">
+        <div className="rz-panel-head rz-proposal-head">
+          <h2 className="rz-section-title">{proposalHeadline(pending)}</h2>
+          <div className="rz-row-badges">
             {pending.trigger === 'scheduled' && <Badge size="xs" variant="light">scheduled</Badge>}
             {pending.planMoved && <Badge size="xs" variant="light" color="orange">plan moved</Badge>}
-          </Group>
-        </Group>
+          </div>
+        </div>
 
-        {pending.summary && <Text size="sm">{pending.summary}</Text>}
+        {pending.summary && <p className="rz-proposal-summary">{pending.summary}</p>}
 
         {pending.evidence && (
-          <Text size="xs" c="dimmed">
+          <p className="rz-footnote">
             Based on {pending.evidence.sessions ?? 0} session{(pending.evidence.sessions ?? 0) === 1 ? '' : 's'}
             {pending.evidence.from ? `, moving ${pending.evidence.from} → ${pending.evidence.to ?? '?'}` : ''}.
-          </Text>
+          </p>
         )}
 
         {/* create: the plan preview + the week switch */}
         {pending.kind === 'create' && pending.bundle && (
-          <Stack gap="xs">
-            <Text size="sm" fw={600}>{pending.bundle.name}</Text>
-            {pending.bundle.summary && <Text size="sm" c="dimmed">{pending.bundle.summary}</Text>}
-            {pending.bundle.basedOn && <Text size="xs" c="dimmed">Based on: {pending.bundle.basedOn}</Text>}
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <div className="rz-stack rz-coach-bundle">
+            <div>
+              <h3 className="rz-coach-bundle-name">{pending.bundle.name}</h3>
+              {pending.bundle.summary && <p className="rz-panel-sub">{pending.bundle.summary}</p>}
+            </div>
+            {pending.bundle.basedOn && <p className="rz-footnote">Based on: {pending.bundle.basedOn}</p>}
+            <div className="rz-coach-week">
               {bundleWeekRows(pending.bundle, (id) => pending.bundle?.routines.find((r) => r.id === id)?.name).map((row) => (
-                <Text key={row.weekday} size="xs">
-                  <Text span fw={600}>{row.day}:</Text> {row.name}
-                </Text>
+                <p className="rz-coach-week-row" key={row.weekday}>
+                  <strong>{row.day}:</strong> {row.name}
+                </p>
               ))}
-            </SimpleGrid>
+            </div>
             {(pending.bundle.routines ?? []).map((r) => (
-              <Card key={r.id} withBorder p="xs">
-                <Stack gap={2}>
-                  <Text size="sm" fw={600}>{r.emoji} {r.name}{r.why ? ` — ${r.why}` : ''}</Text>
-                  {(r.ex ?? []).map((slot, j) => {
-                    const id = typeof slot.id === 'string' ? slot.id : '';
-                    const sets = typeof slot.sets === 'number' ? slot.sets : '?';
-                    const reps = typeof slot.reps === 'number' ? slot.reps
-                      : typeof slot.sec === 'number' ? `${slot.sec}s` : '?';
-                    return <Text key={`${r.id}-${j}`} size="xs">{exName(id) || id} · {sets}×{reps}</Text>;
-                  })}
-                </Stack>
-              </Card>
+              <div className="rz-coach-routine" key={r.id}>
+                <div className="rz-coach-routine-head">
+                  <span className="rz-coach-routine-name">{r.emoji} {r.name}</span>
+                  {r.why && <span className="rz-coach-why">{r.why}</span>}
+                </div>
+                {(r.ex ?? []).map((slot, j) => {
+                  const id = typeof slot.id === 'string' ? slot.id : '';
+                  const sets = typeof slot.sets === 'number' ? slot.sets : '?';
+                  const reps = typeof slot.reps === 'number' ? slot.reps
+                    : typeof slot.sec === 'number' ? `${slot.sec}s` : '?';
+                  return (
+                    <div className="rz-coach-routine-ex" key={`${r.id}-${j}`}>
+                      <span>{exName(id) || id}</span>
+                      <span>{sets}×{reps}</span>
+                    </div>
+                  );
+                })}
+              </div>
             ))}
             {(pending.bundle.customEx ?? []).map((ce) => (
-              <Text key={ce.id} size="xs" c="dimmed">New exercise: {ce.n}{ce.bp ? ` (${ce.bp})` : ''}</Text>
+              <p className="rz-footnote" key={ce.id}>New exercise: {ce.n}{ce.bp ? ` (${ce.bp})` : ''}</p>
             ))}
             <Switch
               label="Add to my week"
@@ -294,85 +301,102 @@ function ProposalCard({
               onChange={(e) => setSchedule(e.currentTarget.checked)}
               data-testid="coach-schedule-switch"
             />
-          </Stack>
+          </div>
         )}
 
         {/* debrief: the reading, kept in the decision log */}
         {pending.kind === 'debrief' && (
-          <Stack gap="xs">
-            {pending.score != null && (
-              <Group gap="xs">
+          <div className="rz-stack rz-coach-debrief">
+            <div className="rz-coach-score">
+              {pending.score != null && (
                 <Badge size="lg" variant="light" color={pending.score >= 7 ? 'green' : pending.score >= 4 ? 'yellow' : 'red'}>
                   {pending.score}/10
                 </Badge>
-                {pending.workout?.name && (
-                  <Text size="sm">{pending.workout.name}{pending.workout.date ? ` · ${pending.workout.date}` : ''}</Text>
-                )}
-              </Group>
+              )}
+              {pending.workout?.name && (
+                <span className="rz-coach-change-line">
+                  {pending.workout.name}
+                  {pending.workout.date ? ` (${pending.workout.date})` : ''}
+                </span>
+              )}
+            </div>
+            {(pending.highlights ?? []).length > 0 && (
+              <ul className="rz-coach-list rz-coach-highlights">
+                {(pending.highlights ?? []).map((h, i) => <li key={`h${i}`}>{h}</li>)}
+              </ul>
             )}
-            {(pending.highlights ?? []).map((h, i) => <Text key={`h${i}`} size="sm">✦ {h}</Text>)}
-            {(pending.watch ?? []).map((w, i) => <Text key={`w${i}`} size="sm" c="dimmed">◉ {w}</Text>)}
-            {(pending.nextTime ?? []).map((n, i) => <Text key={`n${i}`} size="sm">→ {n}</Text>)}
-          </Stack>
+            {(pending.watch ?? []).length > 0 && (
+              <ul className="rz-coach-list rz-coach-watch">
+                {(pending.watch ?? []).map((w, i) => <li key={`w${i}`}>{w}</li>)}
+              </ul>
+            )}
+            {(pending.nextTime ?? []).length > 0 && (
+              <ul className="rz-coach-list rz-coach-next">
+                {(pending.nextTime ?? []).map((n, i) => <li key={`n${i}`}>{n}</li>)}
+              </ul>
+            )}
+          </div>
         )}
 
         {/* ask: the answer in words */}
         {pending.kind === 'ask' && pending.answer && (
-          <Text size="sm" style={{ whiteSpace: 'pre-line' }}>{pending.answer}</Text>
+          <p className="rz-coach-answer">{pending.answer}</p>
         )}
 
         {/* adapt: the exercise it is about and why */}
         {pending.kind === 'adapt' && pending.focus && (
           <Alert color="blue" variant="light" icon={<Crosshair size={16} />}>
-            About <Text span fw={600}>{typeof pending.focus.name === 'string' ? pending.focus.name : exName(pending.focus.exId) || pending.focus.exId}</Text>
-            {' — '}{pending.focus.reason}.
+            About <strong>{typeof pending.focus.name === 'string' ? pending.focus.name : exName(pending.focus.exId) || pending.focus.exId}</strong>: {pending.focus.reason}.
           </Alert>
         )}
 
-        {(pending.notes ?? []).map((n, i) => <Text key={`note${i}`} size="xs" c="dimmed">{n}</Text>)}
+        {(pending.notes ?? []).map((n, i) => <p className="rz-footnote" key={`note${i}`}>{n}</p>)}
 
         {/* the change list (review/create/adapt, and ask answers whose
             actions became changes) */}
         {hasChanges && (
-          <Stack gap="xs" data-testid="coach-changes">
+          <div className="rz-list rz-coach-changes" data-testid="coach-changes">
             {(pending.changes ?? []).map((c) => (
               <ChangeRow key={c.id} change={c} value={selection[c.id]} onSet={(v) => set(c.id, v)} exName={exName} />
             ))}
-          </Stack>
+          </div>
         )}
 
         {/* toolplan: the planned openGym writes (ADR 0026 S5b) — the
             same Yes/No decision shape, the tool's line as its label */}
         {pending.kind === 'toolplan' && (
-          <Stack gap="xs" data-testid="coach-tools">
+          <div className="rz-list rz-coach-changes" data-testid="coach-tools">
             {(pending.toolCalls ?? []).map((t) => (
               <ToolRow key={t.id} tool={t} value={selection[t.id]} onSet={(v) => set(t.id, v)} />
             ))}
-          </Stack>
+          </div>
         )}
 
         {/* ask-action cards: previews that write only on confirm */}
         {(pending.actions ?? []).length > 0 && (
-          <Stack gap="xs" data-testid="coach-actions">
+          <div className="rz-stack rz-coach-actions" data-testid="coach-actions">
             {(pending.actions ?? []).map((a, i) => {
               const look = actionLook(a, routines);
               if (!look) return null;
               return (
-                <Card key={`act${i}`} withBorder p="xs" role="button" style={{ cursor: 'pointer' }} onClick={() => onActionWrite(a)}>
-                  <Group gap="xs" wrap="nowrap">
-                    <Sparkle size={16} />
-                    <Stack gap={0} style={{ minWidth: 0 }}>
-                      <Text size="sm" fw={600}>{look.title}</Text>
-                      {look.sub && <Text size="xs" c="dimmed">{look.sub}</Text>}
-                    </Stack>
-                  </Group>
-                </Card>
+                <button
+                  type="button"
+                  className="rz-action-row"
+                  key={`act${i}`}
+                  onClick={() => onActionWrite(a)}
+                >
+                  <NotePencil size={16} aria-hidden="true" className="rz-action-icon" />
+                  <span className="rz-action-main">
+                    <span className="rz-action-title">{look.title}</span>
+                    {look.sub && <span className="rz-action-sub">{look.sub}</span>}
+                  </span>
+                </button>
               );
             })}
-          </Stack>
+          </div>
         )}
 
-        <Group justify="flex-end" gap="xs">
+        <div className="rz-actions rz-actions-end">
           <Button
             size="xs"
             variant="subtle"
@@ -400,9 +424,9 @@ function ProposalCard({
               Apply decision
             </Button>
           )}
-        </Group>
-      </Stack>
-    </Card>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -558,7 +582,7 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
     setError(null);
     try {
       const res = await undoCoach();
-      setNotice(res.reverted ? 'Reverted — the document is back before the applied proposal.' : 'Nothing to revert.');
+      setNotice(res.reverted ? 'Reverted. The document is back before the applied proposal.' : 'Nothing to revert.');
       await refresh();
     } catch (e) {
       handleError(e);
@@ -618,7 +642,7 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
                 row?.bp ? `Body part: ${row.bp}` : '',
                 row?.mg ? `Works: ${row.mg}` : '',
                 row?.sm?.length ? `Also works: ${row.sm.join(', ')}` : '',
-                ...(!row ? ['Not in the catalogue — the id is what the coach named.'] : []),
+                ...(!row ? ['Not in the catalogue; the id is what the coach named.'] : []),
               ].filter(Boolean),
             });
             break; // showing writes nothing
@@ -665,9 +689,9 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
         await putTrainingDoc(res.state, doc.rev);
         setNotice(res.applied.length
           ? `${res.applied.length} change${res.applied.length === 1 ? '' : 's'} applied to today's session.`
-          : 'Nothing could be applied — the session moved on.');
+          : 'Nothing could be applied. The session moved on.');
       } else {
-        setNotice('There is no session today to apply to — the decision is recorded.');
+        setNotice('There is no session today to apply to. The decision is recorded.');
       }
       await resolveCoachPending({ id: pending.id, accepted, rejected });
       await refresh();
@@ -684,37 +708,42 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
   const last = status?.last ?? null;
 
   return (
-    <Stack gap="md">
-      <Group justify="space-between" wrap="nowrap">
-        <Stack gap={2}>
-          <Group gap="sm" wrap="nowrap">
-            <Title order={1}>Coach</Title>
-            <ChatCircleText size={22} />
-          </Group>
-          <AccountDisclosure account={account} />
-        </Stack>
-      </Group>
+    <div className="rz-stack">
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">Coach</h1>
+          <div className="rz-page-disclosure">
+            <AccountDisclosure account={account} />
+          </div>
+        </div>
+        <div className="rz-actions">
+          <ChatCircleText size={22} aria-hidden="true" />
+        </div>
+      </div>
 
       {offline && <Alert color="yellow">The Coach needs a connection. Everything here reads cached state until you are back.</Alert>}
       {notice && <Alert color="green" onClose={() => setNotice(null)} data-testid="coach-notice">{notice}</Alert>}
       {error && <Alert color="red" onClose={() => setError(null)} data-testid="coach-error">{error}</Alert>}
       {coachOff && (
         <Alert color="yellow" data-testid="coach-unconfigured">
-          The Coach isn&apos;t configured on this instance — the operator needs to wire an AI provider
+          The Coach isn&apos;t configured on this instance. The operator needs to wire an AI provider
           (AI_PROVIDER_BASE_URL and a model) on the server. Until then the Coach can&apos;t look around.
         </Alert>
       )}
 
       {/* the triggers */}
-      <Card withBorder>
-        <Stack gap="sm">
-          <Title order={3}>Ask, or let the Coach look around</Title>
-          <Group gap="xs">
+      <section className="rz-panel rz-coach-triggers">
+        <div className="rz-panel-head">
+          <h2 className="rz-section-title">Ask, or let the Coach look around</h2>
+        </div>
+        <div className="rz-stack">
+          <div className="rz-coach-ask">
             <TextInput
+              aria-label="Ask the coach about your training"
               placeholder="Ask the coach about your training…"
               value={askText}
               onChange={(e) => setAskText(e.currentTarget.value)}
-              style={{ flex: 1 }}
+              className="rz-coach-ask-input"
               data-testid="coach-ask-input"
               maxLength={status?.maxMessageLen || 2000}
             />
@@ -723,25 +752,25 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
               disabled={offline || busy || !!running || coachOff || !askText.trim()}
               data-testid="coach-ask-send"
             >Ask</Button>
-          </Group>
-          <Group gap="xs">
+          </div>
+          <div className="rz-actions">
             <Button
               variant="light"
-              leftSection={<ClipboardText size={16} />}
+              leftSection={<ClipboardText size={16} aria-hidden="true" />}
               onClick={() => void trigger(() => requestReview())}
               disabled={offline || busy || !!running || coachOff}
               data-testid="coach-review"
             >Review my plan</Button>
             <Button
               variant="light"
-              leftSection={<Sparkle size={16} />}
+              leftSection={<ListPlus size={16} aria-hidden="true" />}
               onClick={() => void trigger(() => requestPlan({}))}
               disabled={offline || busy || !!running || coachOff}
               data-testid="coach-plan"
             >New plan</Button>
             <Button
               variant="light"
-              leftSection={<Notebook size={16} />}
+              leftSection={<Notebook size={16} aria-hidden="true" />}
               onClick={() => void trigger(async () => {
                 const doc = await getTrainingDoc();
                 const latest = latestWorkout((doc.state ?? {}) as DocState);
@@ -751,26 +780,24 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
               disabled={offline || busy || !!running || coachOff}
               data-testid="coach-debrief"
             >Debrief my last workout</Button>
-          </Group>
-        </Stack>
-      </Card>
+          </div>
+        </div>
+      </section>
 
       {/* the running job */}
       {running && (
-        <Card withBorder data-testid="coach-running">
-          <Group gap="sm">
-            <Loader size="sm" />
-            <Text size="sm">
-              The Coach is {running.kind === 'review' ? 'reviewing your plan'
-                : running.kind === 'create' ? 'building a plan'
-                : running.kind === 'debrief' ? 'reading your last workout'
-                : running.kind === 'adapt' ? 'rethinking today’s session'
-                : 'answering'}…
-              {running.trigger === 'scheduled' ? ' (a scheduled check-in)' : ''}
-              {status?.etaHint != null ? ` · about ${status.etaHint}s` : ''}
-            </Text>
-          </Group>
-        </Card>
+        <section className="rz-panel rz-coach-running" data-testid="coach-running">
+          <Loader size="sm" />
+          <p className="rz-coach-running-text">
+            The Coach is {running.kind === 'review' ? 'reviewing your plan'
+              : running.kind === 'create' ? 'building a plan'
+              : running.kind === 'debrief' ? 'reading your last workout'
+              : running.kind === 'adapt' ? 'rethinking today’s session'
+              : 'answering'}…
+            {running.trigger === 'scheduled' ? ' (a scheduled check-in)' : ''}
+            {status?.etaHint != null ? `, about ${status.etaHint}s` : ''}
+          </p>
+        </section>
       )}
 
       {/* the pending proposal */}
@@ -802,25 +829,25 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
 
       {/* loading the very first status */}
       {loading && !status && (
-        <Group gap="sm"><Loader size="sm" /><Text size="sm" c="dimmed">Asking the Coach…</Text></Group>
+        <div className="rz-loading"><Loader size="sm" /><span>Asking the Coach…</span></div>
       )}
 
       {/* the last outcome, in the Coach's own bubble */}
       {last && !pending && (
-        <Card withBorder data-testid="coach-last">
-          <Group justify="space-between" wrap="nowrap" gap="xs">
-            <Stack gap={2} style={{ minWidth: 0 }}>
-              <Text size="sm" fw={600}>
+        <section className="rz-panel rz-coach-last" data-testid="coach-last">
+          <div className="rz-coach-last-row">
+            <div className="rz-coach-change-main">
+              <p className="rz-coach-last-text">
                 {last.outcome === 'failed'
                   ? jobErrorText(last.errorClass, last.message)
                   : last.outcome === 'dismissed'
                     ? 'You dismissed the last proposal.'
                     : last.reading || last.message || `The coach's ${last.kind} settled.`}
-              </Text>
+              </p>
               {last.outcome === 'failed' && last.message && (
-                <Text size="xs" c="dimmed">{last.message}</Text>
+                <p className="rz-footnote">{last.message}</p>
               )}
-            </Stack>
+            </div>
             <ActionIcon
               variant="subtle"
               onClick={() => void doUndo()}
@@ -828,10 +855,10 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
               disabled={offline}
               aria-label="Undo the last applied proposal"
             >
-              <ArrowCounterClockwise size={16} />
+              <ArrowCounterClockwise size={16} aria-hidden="true" />
             </ActionIcon>
-          </Group>
-        </Card>
+          </div>
+        </section>
       )}
 
       {/* the consent door (403 consent) */}
@@ -842,29 +869,29 @@ export function CoachPanel({ onSessionExpired }: { onSessionExpired: (reason: st
         size="md"
         closeButtonProps={{ 'aria-label': 'Close' }}
       >
-        <Stack gap="sm">
-          <Text size="sm">
-            The Coach reads your training document — workouts, routines, weigh-ins and the plan —
+        <div className="rz-stack">
+          <p className="rz-proposal-summary">
+            The Coach reads your training document (workouts, routines, weigh-ins and the plan)
             and sends it to {account ? `${account.model || account.provider}${account.host ? ` at ${account.host}` : ''}` : 'its model on your own network'} to answer.
             Nothing leaves your server; the agreement is kept in your document, like everything else.
-          </Text>
+          </p>
           <AccountDisclosure account={account} />
-          <Group justify="flex-end" gap="xs">
+          <div className="rz-actions rz-actions-end">
             <Button variant="default" onClick={() => setConsentOpen(false)} disabled={consentBusy}>Not now</Button>
             <Button onClick={() => void agreeConsent()} loading={consentBusy} data-testid="coach-consent-agree">I agree</Button>
-          </Group>
-        </Stack>
+          </div>
+        </div>
       </Modal>
 
       {/* an exercise's detail (the show action) */}
       <Modal opened={showModal !== null} onClose={() => setShowModal(null)} title={showModal?.title ?? ''} size="sm" closeButtonProps={{ 'aria-label': 'Close' }}>
-        <Stack gap="xs">
-          {(showModal?.lines ?? []).map((l, i) => <Text key={i} size="sm">{l}</Text>)}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setShowModal(null)}><X size={14} /> Close</Button>
-          </Group>
-        </Stack>
+        <div className="rz-stack">
+          {(showModal?.lines ?? []).map((l, i) => <p className="rz-proposal-text" key={i}>{l}</p>)}
+          <div className="rz-actions rz-actions-end">
+            <Button variant="default" onClick={() => setShowModal(null)} leftSection={<X size={14} aria-hidden="true" />}>Close</Button>
+          </div>
+        </div>
       </Modal>
-    </Stack>
+    </div>
   );
 }

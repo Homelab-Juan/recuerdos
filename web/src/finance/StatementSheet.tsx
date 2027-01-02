@@ -371,7 +371,8 @@ export function StatementSheet({
                 {detail.manualCandidates.map((c) => (
                   <Group key={c.transferId} justify="space-between" data-testid="manual-candidate">
                     <Text size="sm">
-                      {c.transactionDate} · {c.description || '—'} · {formatMinor(c.amountMinor)}
+                      {c.transactionDate}
+                      {c.description ? ` · ${c.description}` : ''} ({formatMinor(c.amountMinor)})
                     </Text>
                     <Button
                       size="compact-xs"
@@ -414,7 +415,7 @@ export function StatementSheet({
                     { value: '', label: t('finance.noTransactionsIncluded') },
                     ...detail.cutoffCandidates.map((c) => ({
                       value: c.id,
-                      label: `${c.transactionDate} · ${c.description || '—'} · ${formatMinor(c.amountMinor)}`,
+                      label: `${c.transactionDate}${c.description ? ` · ${c.description}` : ''} (${formatMinor(c.amountMinor)})`,
                     })),
                   ]}
                 />

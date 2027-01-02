@@ -185,9 +185,10 @@ function toolStatusCopy(status: 'running' | 'ok' | 'failed' | 'cancelled' | 'blo
 const userBubbleStyle = {
   alignSelf: 'flex-end',
   maxWidth: '88%',
-  borderRadius: 12,
+  borderRadius: '14px 14px 4px 14px',
   padding: '8px 12px',
-  backgroundColor: 'var(--rz-surface-2)',
+  backgroundColor: 'var(--rz-accent)',
+  color: 'var(--rz-accent-fg)',
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere',
 } as const;
@@ -195,8 +196,9 @@ const userBubbleStyle = {
 const assistantBubbleStyle = {
   alignSelf: 'flex-start',
   maxWidth: '88%',
-  borderRadius: 12,
+  borderRadius: '14px 14px 14px 4px',
   padding: '8px 12px',
+  backgroundColor: 'var(--rz-surface-2)',
   border: '1px solid var(--rz-border)',
   // No white-space here: the markdown renderer OWNS the whitespace
   // (its .rz-md paragraphs carry the model's line breaks — pre-line);
@@ -284,7 +286,7 @@ function MessageBubble({ msg }: { msg: AiMessage }) {
       {isUser ? (
         // User bubbles stay PLAIN text — the person types plain text
         // (the composer is a Textarea); no markdown interpretation.
-        <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</Text>
+        <Text size="sm" style={{ whiteSpace: 'pre-wrap', color: 'inherit' }}>{msg.content}</Text>
       ) : (
         <Text size="sm" component="div">
           <MarkdownText text={msg.content} />
@@ -327,7 +329,7 @@ function DraftBubble({ run }: { run: ChatRunState }) {
                 <X size={13} />
               )}
               <Text size="xs" c="dimmed">
-                {tc.tool} — {toolStatusCopy(tc.status)}
+                {tc.tool}: {toolStatusCopy(tc.status)}
               </Text>
             </Group>
           ))}
@@ -812,11 +814,6 @@ export function ChatPanel({
           <Text size="sm" c="dimmed">{t('chat.loading')}</Text>
         </Group>
       )}
-      {emptyState && (
-        <Text size="sm" c="dimmed" data-testid="chat-empty">
-          {t('chat.emptyHint')}
-        </Text>
-      )}
       <ScrollArea
         data-testid="chat-messages"
         style={{
@@ -834,6 +831,14 @@ export function ChatPanel({
         type="auto"
       >
         <Stack gap="sm" p="xs">
+          {/* The honest empty state rides INSIDE the scroll area: above
+              it, its panel would steal height from the pinned message
+              region (chat e2e). */}
+          {emptyState && (
+            <Text size="sm" c="dimmed" data-testid="chat-empty">
+              {t('chat.emptyHint')}
+            </Text>
+          )}
           {/* The M4 safety plane (ADR 0029 D3): the run's fired hard
               stops + warnings render FIRST — fixed server-owned
               notices; the acknowledgment gate's control rides with
@@ -876,7 +881,7 @@ export function ChatPanel({
           )}
           {controller.proposalStop && (
             <Text size="xs" c="dimmed" data-testid="chat-proposal-stop">
-              {t('chat.proposalStopped', { tool: controller.proposalStop.tool })} —{' '}
+              {t('chat.proposalStopped', { tool: controller.proposalStop.tool })}:{' '}
               {controller.proposalStop.message}
             </Text>
           )}

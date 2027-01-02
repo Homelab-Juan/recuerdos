@@ -27,7 +27,7 @@
  * proposal.ts (unit-tested); this file renders them.
  */
 import { useEffect, useState } from 'react';
-import { Badge, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { Badge, Button } from '@mantine/core';
 import { Check } from '@phosphor-icons/react';
 import { t } from '../copy/en';
 import type { AiProposal, AiProposalChange, AiProposalOutcome } from './api';
@@ -88,35 +88,39 @@ function ChangeRow({
   const view = outcomeView(outcome);
   const args = argsSummary(change);
   return (
-    <Group justify="space-between" wrap="nowrap" gap="xs" data-testid="chat-proposal-row">
-      <Stack gap={0} style={{ minWidth: 0 }}>
-        <Text size="sm">{changeLine(change)}</Text>
+    <div className="rz-chat-change" data-testid="chat-proposal-row">
+      <div className="rz-chat-change-main">
+        <span className="rz-chat-change-line">{changeLine(change)}</span>
         {args !== '' && (
-          <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{args}</Text>
+          <span className="rz-chat-card-muted rz-wrap-anywhere">{args}</span>
         )}
         {view.kind === 'applied' && (
-          <Group gap={4} mt={2} flex="none">
-            <Check size={13} />
-            <Text size="xs" c="green" data-testid="chat-proposal-outcome">
-              {t('chat.proposalApplied')}
-            </Text>
-          </Group>
+          <span className="rz-chat-outcome" data-testid="chat-proposal-outcome">
+            <Check size={13} aria-hidden="true" />
+            {t('chat.proposalApplied')}
+          </span>
         )}
         {view.kind === 'rejected' && (
-          <Text size="xs" c="dimmed" mt={2} data-testid="chat-proposal-outcome">
+          <span
+            className="rz-chat-outcome rz-chat-outcome-muted"
+            data-testid="chat-proposal-outcome"
+          >
             {t('chat.proposalRejected')}
-          </Text>
+          </span>
         )}
         {view.kind === 'conflict' && (
-          <Text size="xs" c="orange" mt={2} data-testid="chat-proposal-outcome">
+          <span
+            className="rz-chat-outcome rz-chat-outcome-warn"
+            data-testid="chat-proposal-outcome"
+          >
             {/* The write's own honest text rides the outcome — never a
                 generic label (the coach's ToolStopError rule). */}
             {view.message !== '' ? view.message : t('chat.proposalConflict')}
-          </Text>
+          </span>
         )}
-      </Stack>
+      </div>
       {!view.settled && (
-        <Group gap={4} wrap="nowrap">
+        <div className="rz-chat-change-actions">
           <Button
             size="xs"
             variant={value === 'accepted' ? 'filled' : 'default'}
@@ -139,9 +143,9 @@ function ChangeRow({
           >
             {t('chat.proposalReject')}
           </Button>
-        </Group>
+        </div>
       )}
-    </Group>
+    </div>
   );
 }
 
@@ -166,76 +170,71 @@ export function ProposalCard({
   const review = reviewView(proposal.review);
 
   return (
-    <Card withBorder data-testid="chat-proposal">
-      <Stack gap="sm">
-        <Group justify="space-between" wrap="nowrap">
-          <Title order={3}>{t('chat.proposalHeadline')}</Title>
-          {proposal.status === 'stale' && (
-            <Badge size="sm" variant="light" color="orange" data-testid="chat-proposal-stale">
-              {t('chat.proposalStale')}
-            </Badge>
-          )}
-        </Group>
+    <section className="rz-chat-card" data-testid="chat-proposal">
+      <div className="rz-chat-card-head">
+        <h3 className="rz-chat-card-title">{t('chat.proposalHeadline')}</h3>
         {proposal.status === 'stale' && (
-          <Text size="xs" c="dimmed" data-testid="chat-proposal-stale-hint">
-            {t('chat.proposalStaleHint')}
-          </Text>
+          <Badge size="sm" variant="light" color="orange" data-testid="chat-proposal-stale">
+            {t('chat.proposalStale')}
+          </Badge>
         )}
-        {review && (
-          <Stack gap={2} data-testid="chat-proposal-review">
-            <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-              {t('chat.proposalReview')}
-              {': '}
-              {review.verdict === 'unavailable'
-                ? t('chat.proposalReviewUnavailable')
-                : review.verdict}
-              {review.note !== '' ? ` — ${review.note}` : ''}
-            </Text>
-            {review.flags.map((f, i) => (
-              <Text
-                key={i}
-                size="xs"
-                c="dimmed"
-                style={{ overflowWrap: 'anywhere' }}
-                data-testid="chat-proposal-review-flag"
-              >
-                {f.kind}
-                {f.note !== '' ? `: ${f.note}` : ''}
-              </Text>
-            ))}
-            {review.moreFlags > 0 && (
-              <Text size="xs" c="dimmed" data-testid="chat-proposal-review-more">
-                +{review.moreFlags} more
-              </Text>
-            )}
-          </Stack>
-        )}
-        <Stack gap="xs">
-          {proposal.changes.map((change) => (
-            <ChangeRow
-              key={change.id}
-              change={change}
-              outcome={proposal.outcomes[change.id]}
-              value={selection[change.id]}
-              onSet={(v) => set(change.id, v)}
-              disabled={!decidable || busy}
-            />
-          ))}
-        </Stack>
-        {decidable && (
-          <Group justify="flex-end" gap="xs">
-            <Button
-              size="xs"
-              onClick={() => onResolve(proposal.id, accepted, rejected)}
-              loading={busy}
-              disabled={busy || (accepted.length === 0 && rejected.length === 0)}
-              data-testid="chat-proposal-confirm"
+      </div>
+      {proposal.status === 'stale' && (
+        <p className="rz-chat-card-muted" data-testid="chat-proposal-stale-hint">
+          {t('chat.proposalStaleHint')}
+        </p>
+      )}
+      {review && (
+        <div className="rz-chat-review" data-testid="chat-proposal-review">
+          <p className="rz-chat-card-muted">
+            {t('chat.proposalReview')}:{' '}
+            {review.verdict === 'unavailable'
+              ? t('chat.proposalReviewUnavailable')
+              : review.verdict}
+            {review.note !== '' ? ` (${review.note})` : ''}
+          </p>
+          {review.flags.map((f, i) => (
+            <p
+              key={i}
+              className="rz-chat-card-muted rz-wrap-anywhere"
+              data-testid="chat-proposal-review-flag"
             >
-              {t('chat.proposalConfirm')}
-            </Button>
-          </Group>
-        )}
-      </Stack>
-    </Card>
+              {f.kind}
+              {f.note !== '' ? `: ${f.note}` : ''}
+            </p>
+          ))}
+          {review.moreFlags > 0 && (
+            <p className="rz-chat-card-muted" data-testid="chat-proposal-review-more">
+              +{review.moreFlags} more
+            </p>
+          )}
+        </div>
+      )}
+      <div className="rz-chat-changes">
+        {proposal.changes.map((change) => (
+          <ChangeRow
+            key={change.id}
+            change={change}
+            outcome={proposal.outcomes[change.id]}
+            value={selection[change.id]}
+            onSet={(v) => set(change.id, v)}
+            disabled={!decidable || busy}
+          />
+        ))}
+      </div>
+      {decidable && (
+        <div className="rz-chat-card-actions">
+          <Button
+            size="xs"
+            onClick={() => onResolve(proposal.id, accepted, rejected)}
+            loading={busy}
+            disabled={busy || (accepted.length === 0 && rejected.length === 0)}
+            data-testid="chat-proposal-confirm"
+          >
+            {t('chat.proposalConfirm')}
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }

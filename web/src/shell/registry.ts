@@ -5,6 +5,7 @@ import {
   ChatCircleText,
   ChartLine,
   Gear,
+  Heartbeat,
   ListChecks,
   Barbell,
   SquaresFour,
@@ -34,6 +35,9 @@ export interface NavSection {
 export interface DomainDef {
   key: DomainKey;
   labelKey: CopyKey;
+  /** Domain glyph shown in the desktop sidebar switch and the mobile
+   *  domain menu; always paired with the domain name in text. */
+  icon: NavIcon;
   /** CSS variable the domain accent switches (theme.css `[data-domain]`;
    *  all domains intentionally share --rz-accent, switched by attribute). */
   accentVar: string;
@@ -53,6 +57,7 @@ export const DOMAINS: DomainDef[] = [
   {
     key: 'finance',
     labelKey: 'nav.finance',
+    icon: Wallet,
     accentVar: '--rz-accent',
     sections: [
       { key: 'summary', route: '/finance/summary', labelKey: 'nav.summary', icon: SquaresFour },
@@ -80,6 +85,7 @@ export const DOMAINS: DomainDef[] = [
   {
     key: 'health',
     labelKey: 'nav.health',
+    icon: Heartbeat,
     accentVar: '--rz-accent',
     sections: [
       { key: 'summary', route: '/health/summary', labelKey: 'nav.summary', icon: SquaresFour },
@@ -96,6 +102,7 @@ export const DOMAINS: DomainDef[] = [
   {
     key: 'training',
     labelKey: 'nav.training',
+    icon: Barbell,
     accentVar: '--rz-accent',
     sections: [
       { key: 'summary', route: '/training/summary', labelKey: 'nav.summary', icon: SquaresFour },

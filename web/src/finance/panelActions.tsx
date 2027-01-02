@@ -34,7 +34,7 @@ export function errText(e: unknown): string {
     return e.message;
   }
   if (e instanceof Error) return e.message;
-  return 'Something went wrong.';
+  return 'That action could not be completed. Check your connection and try again.';
 }
 
 export interface PanelCtx {

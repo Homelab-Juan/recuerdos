@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card, Group, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Button } from '@mantine/core';
 import { ApiError } from '../auth/client';
 import {
   createPairingToken,
@@ -116,28 +116,26 @@ export function HealthDeviceSettings({ onSessionExpired }: { onSessionExpired: (
   const summary = deviceSummary(device, hasMeasurements, latestAtIso, measurementsUnknown);
 
   return (
-    <Stack gap="md">
+    <div className="rz-stack">
       {summary && (
-        <Card withBorder padding="md" data-testid="health-device-summary">
-          <Stack gap={2}>
-            <Group gap="xs">
-              <Badge color={summary.color} variant="light" data-testid="health-device-summary-badge">
-                {summary.title}
-              </Badge>
-            </Group>
-            <Text size="sm" c="dimmed">{summary.text}</Text>
-            {device?.pairedAt && (
-              <Text size="xs" c="dimmed">
-                Paired {formatInstantInViewerZone(device.pairedAt) ?? ''}
-                {device.lastUsedAt ? ` · app last active ${formatInstantInViewerZone(device.lastUsedAt) ?? ''}` : ''}
-              </Text>
-            )}
-          </Stack>
-        </Card>
+        <section className="rz-panel" data-testid="health-device-summary">
+          <div className="rz-row-badges" style={{ marginTop: 0, marginBottom: 8 }}>
+            <Badge color={summary.color} variant="light" data-testid="health-device-summary-badge">
+              {summary.title}
+            </Badge>
+          </div>
+          <p className="rz-panel-sub">{summary.text}</p>
+          {device?.pairedAt && (
+            <p className="rz-footnote" style={{ marginTop: 8 }}>
+              Paired {formatInstantInViewerZone(device.pairedAt) ?? ''}
+              {device.lastUsedAt ? ` · app last active ${formatInstantInViewerZone(device.lastUsedAt) ?? ''}` : ''}
+            </p>
+          )}
+        </section>
       )}
       <HealthDevicePanel onSessionExpired={onSessionExpired} />
       <HealthOkokPanel onSessionExpired={onSessionExpired} onSyncComplete={() => void load()} />
-    </Stack>
+    </div>
   );
 }
 
@@ -235,7 +233,7 @@ export function HealthDevicePanel({
     void navigator.clipboard
       .writeText(pairingToken.token)
       .then(() => setCopied(true))
-      .catch(() => setError('Copy failed — select and copy the token manually.'));
+      .catch(() => setError('Copy failed. Select and copy the token manually.'));
   };
 
   const revoke = () => {
@@ -252,44 +250,46 @@ export function HealthDevicePanel({
   };
 
   return (
-    <Stack gap="md">
-      <Card withBorder padding="md" radius="lg" data-testid="health-device-panel">
-        <Stack gap="md">
-          <Text fw={600}>{t('health.pairNewScale')}</Text>
+    <div className="rz-stack">
+      <section className="rz-panel" data-testid="health-device-panel">
+        <div className="rz-panel-head">
+          <h2 className="rz-section-title">{t('health.pairNewScale')}</h2>
+        </div>
+        <div className="rz-stack" style={{ gap: 12 }}>
           {error && (
             <Alert color="red" data-testid="health-device-error">
               {error}
             </Alert>
           )}
           {loading ? (
-            <Text size="sm" c="dimmed" data-testid="health-device-loading">
+            <p className="rz-panel-sub" data-testid="health-device-loading">
               Checking pairing status…
-            </Text>
+            </p>
           ) : (
-            <Stack gap="xs">
-              <Text size="sm" data-testid="health-device-status">
+            <>
+              <p className="rz-panel-sub" data-testid="health-device-status">
                 {status?.paired
                   ? 'A Health device is paired with your account.'
                   : 'No Health device is paired with your account yet.'}
-              </Text>
+              </p>
               {status?.paired && !status.credentialActive && (
-                <Text size="sm" c="orange">
+                <p className="rz-warn-line" style={{ marginTop: 0 }}>
                   The paired device has no active credential. Generate a new pairing token and pair
                   the app again.
-                </Text>
+                </p>
               )}
               {status?.pairedAt && (
-                <Text size="xs" c="dimmed">
+                <p className="rz-footnote" style={{ margin: 0 }}>
                   Paired {new Date(status.pairedAt).toLocaleString()}
                   {status.lastUsedAt ? ` · last used ${new Date(status.lastUsedAt).toLocaleString()}` : ''}
-                </Text>
+                </p>
               )}
-              <Text size="sm" c="dimmed">
+              <p className="rz-panel-sub">
                 Pairing the scale app: generate a token below, then enter it in the app within 10
                 minutes. Completing a new pairing replaces the old device and revokes its
                 credential; generating a token alone does not revoke anything.
-              </Text>
-              <Group>
+              </p>
+              <div>
                 <Button
                   size="sm"
                   variant="light"
@@ -299,22 +299,25 @@ export function HealthDevicePanel({
                 >
                   Generate pairing token
                 </Button>
-              </Group>
-            </Stack>
+              </div>
+            </>
           )}
 
           {pairingToken && (
             <Alert color="yellow" title="Pairing token (shown once)" data-testid="health-pairing-token-output">
-              <Stack gap="xs">
-                <Text size="sm" style={{ wordBreak: 'break-all', fontFamily: 'monospace' }}>
+              <div className="rz-stack" style={{ gap: 10 }}>
+                <p
+                  className="rz-panel-sub"
+                  style={{ wordBreak: 'break-all', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: 'var(--rz-text)' }}
+                >
                   {pairingToken.token}
-                </Text>
-                <Text size="xs">
+                </p>
+                <p className="rz-footnote" style={{ margin: 0 }}>
                   Expires {new Date(pairingToken.expiresAt).toLocaleString()}. Enter it in the scale
-                  app soon — this token is shown only while this view stays open and cannot be
+                  app soon. This token is shown only while this view stays open and cannot be
                   retrieved again. Issuing another token invalidates this one.
-                </Text>
-                <Group>
+                </p>
+                <div className="rz-actions">
                   <Button size="compact-sm" variant="light" data-testid="health-pairing-copy-btn" onClick={copyToken}>
                     {copied ? 'Copied' : 'Copy token'}
                   </Button>
@@ -326,30 +329,20 @@ export function HealthDevicePanel({
                   >
                     Hide token
                   </Button>
-                </Group>
-              </Stack>
+                </div>
+              </div>
             </Alert>
           )}
-        </Stack>
-      </Card>
+        </div>
+      </section>
 
       {status?.paired && (
-        <Card
-          withBorder
-          padding="md"
-          radius="lg"
-          data-testid="health-danger-zone"
-          style={{ borderColor: 'var(--rz-danger-border)' }}
-        >
-          <Stack gap="sm">
-            <Text fw={600} style={{ color: 'var(--rz-danger-fg)' }}>
-              {t('health.dangerZone')}
-            </Text>
-            <Text size="sm" c="dimmed">
-              {t('health.revokeDescription')}
-            </Text>
+        <section className="rz-panel rz-danger-zone" data-testid="health-danger-zone">
+          <div className="rz-stack" style={{ gap: 10 }}>
+            <h2 className="rz-section-title rz-danger-title">{t('health.dangerZone')}</h2>
+            <p className="rz-panel-sub">{t('health.revokeDescription')}</p>
             {revokeArmed ? (
-              <Group>
+              <div className="rz-actions">
                 <Button
                   size="sm"
                   color="red"
@@ -362,9 +355,9 @@ export function HealthDevicePanel({
                 <Button size="sm" variant="subtle" onClick={() => setRevokeArmed(false)}>
                   Keep device
                 </Button>
-              </Group>
+              </div>
             ) : (
-              <Group>
+              <div>
                 <Button
                   size="sm"
                   variant="light"
@@ -374,11 +367,11 @@ export function HealthDevicePanel({
                 >
                   Revoke paired device
                 </Button>
-              </Group>
+              </div>
             )}
-          </Stack>
-        </Card>
+          </div>
+        </section>
       )}
-    </Stack>
+    </div>
   );
 }

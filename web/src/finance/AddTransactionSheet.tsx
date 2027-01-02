@@ -58,10 +58,23 @@ export function AddTransactionSheet({
   // hides behind the drawer overlay (walker audit, finance finding #9).
   const [sheetError, setSheetError] = useState<string | null>(null);
   const fail = (msg: string) => setSheetError(msg);
-  // Every door the sheet speaks through (sync validation AND the async
-  // queue/conflict records via trackOp) lands inside the sheet: the
-  // page-level alert hides behind the drawer overlay (walker #9).
-  const sheetCtx: PanelCtx = { ...ctx, fail };
+  const clearSheetMessages = () => {
+    setSheetError(null);
+    ctx.clearMessages();
+  };
+  // Sync validation lands only inside the sheet (the page-level alert
+  // hides behind the drawer overlay — walker #9). ASYNC queue/durability
+  // failures land in BOTH: the sheet shows them while it is open, and
+  // the page-level finance-error keeps the honest record after the
+  // person dismisses the sheet (the offline-finance e2e contract).
+  const trackCtx: PanelCtx = {
+    ...ctx,
+    fail: (msg: string) => {
+      setSheetError(msg);
+      ctx.fail(msg);
+    },
+    clearMessages: clearSheetMessages,
+  };
 
   // Reset/prefill on open (parity with the former inline forms).
   useEffect(() => {
@@ -137,7 +150,7 @@ export function AddTransactionSheet({
     try {
       const op = ctx.runtime.queueCreateTransaction(row);
       trackOp(
-        sheetCtx,
+        trackCtx,
         op,
         {
           queued: 'Saved on this device — waiting to sync.',
@@ -218,7 +231,7 @@ export function AddTransactionSheet({
     try {
       const op = ctx.runtime.queueCreateTransfer(fromLeg, toLeg);
       trackOp(
-        sheetCtx,
+        trackCtx,
         op,
         {
           queued: 'Transfer saved on this device — waiting to sync.',
@@ -254,7 +267,7 @@ export function AddTransactionSheet({
         payeeId,
       });
       trackOp(
-        sheetCtx,
+        trackCtx,
         op,
         { queued: 'Edit saved on this device — waiting to sync.', synced: 'Transaction updated.' },
         () => onClose(),
@@ -272,7 +285,7 @@ export function AddTransactionSheet({
         editing.type === 'transfer_leg' ? editing.counterpartTransactionId : undefined,
       );
       trackOp(
-        sheetCtx,
+        trackCtx,
         op,
         {
           queued: 'Void saved on this device — waiting to sync.',
@@ -379,7 +392,7 @@ export function AddTransactionSheet({
           <>
             {accounts.length === 0 && (
               <Alert color="yellow" data-testid="txn-no-accounts">
-                No accounts yet — create your first account on the Accounts page, then come back
+                No accounts yet. Create your first account on the Accounts page, then come back
                 and add your first transaction.
               </Alert>
             )}

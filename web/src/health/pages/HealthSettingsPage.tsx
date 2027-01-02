@@ -1,4 +1,3 @@
-import { Stack, Title } from '@mantine/core';
 import { t } from '../../copy/en';
 import { HealthDeviceSettings } from '../HealthDevicePanel';
 
@@ -14,9 +13,14 @@ export function HealthSettingsPage({
   onSessionExpired: (reason: string) => void;
 }) {
   return (
-    <Stack gap="md" data-testid="health-settings-panel">
-      <Title order={1}>{t('nav.healthSettings')}</Title>
+    <div className="rz-stack" data-testid="health-settings-panel">
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.healthSettings')}</h1>
+          <p className="rz-page-sub">Pair your scale, connect OKOK, and manage device access.</p>
+        </div>
+      </div>
       <HealthDeviceSettings onSessionExpired={onSessionExpired} />
-    </Stack>
+    </div>
   );
 }

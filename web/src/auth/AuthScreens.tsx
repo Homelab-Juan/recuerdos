@@ -1,14 +1,5 @@
 import { useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  PasswordInput,
-  Stack,
-  Text,
-  TextInput,
-  Title,
-} from '@mantine/core';
+import { Alert, Button, PasswordInput, TextInput } from '@mantine/core';
 import {
   ApiError,
   acceptInvitation,
@@ -62,14 +53,21 @@ export function LoginScreen({
   };
 
   return (
-    <Card withBorder padding="lg" maw={420} mx="auto" data-testid="login-screen">
-      <Stack gap="md">
-        <Title order={3}>Log in</Title>
-        {error && (
-          <Alert color="red" data-testid="login-error">
-            {error}
-          </Alert>
-        )}
+    <section className="rz-auth-card" data-testid="login-screen" aria-labelledby="login-title">
+      <header className="rz-auth-head">
+        <h1 className="rz-auth-title" id="login-title">
+          Log in
+        </h1>
+        <p className="rz-auth-sub">
+          The household ledger for shared money, health and training.
+        </p>
+      </header>
+      {error && (
+        <Alert color="red" data-testid="login-error">
+          {error}
+        </Alert>
+      )}
+      <div className="rz-auth-form">
         <TextInput
           label="Login identifier"
           data-testid="login-name"
@@ -91,22 +89,35 @@ export function LoginScreen({
           autoComplete="current-password"
           visibilityToggleFocusable
         />
-        <Button onClick={submit} loading={busy} disabled={!loginName.trim() || !password} data-testid="login-btn">
+        <Button
+          onClick={submit}
+          loading={busy}
+          disabled={!loginName.trim() || !password}
+          data-testid="login-btn"
+          fullWidth
+        >
           Log in
         </Button>
-        <Button variant="subtle" onClick={onShowInvite} data-testid="show-invite-btn">
-          I have an invitation — accept it
+      </div>
+      <div className="rz-auth-alt">
+        <Button variant="subtle" onClick={onShowInvite} data-testid="show-invite-btn" fullWidth>
+          I have an invitation: accept it
         </Button>
-        <Button variant="subtle" onClick={() => setShowRecovery((v) => !v)} data-testid="show-recovery-btn">
+        <Button
+          variant="subtle"
+          onClick={() => setShowRecovery((v) => !v)}
+          data-testid="show-recovery-btn"
+          fullWidth
+        >
           Redeem a recovery token
         </Button>
-        {showRecovery && <RecoveryForm onLoggedIn={onLoggedIn} />}
-        <Text size="xs" c="dimmed">
-          Accounts are created by invitation only. If you forgot your password, the household
-          owner can issue a one-time recovery token.
-        </Text>
-      </Stack>
-    </Card>
+      </div>
+      {showRecovery && <RecoveryForm onLoggedIn={onLoggedIn} />}
+      <p className="rz-auth-note">
+        Accounts are created by invitation only. If you forgot your password, the household
+        owner can issue a one-time recovery token.
+      </p>
+    </section>
   );
 }
 
@@ -123,7 +134,8 @@ function RecoveryForm({ onLoggedIn }: { onLoggedIn: (s: SessionState) => void })
   };
 
   return (
-    <Stack gap="sm" data-testid="recovery-form">
+    <div className="rz-auth-recovery" data-testid="recovery-form">
+      <h2 className="rz-auth-recovery-title">Set a new password</h2>
       {error && (
         <Alert color="red" data-testid="recovery-error">
           {error}
@@ -142,10 +154,15 @@ function RecoveryForm({ onLoggedIn }: { onLoggedIn: (s: SessionState) => void })
         onChange={(e) => setPassword(e.currentTarget.value)}
         visibilityToggleFocusable
       />
-      <Button onClick={submit} disabled={!token.trim() || !password} data-testid="recovery-submit-btn">
+      <Button
+        onClick={submit}
+        disabled={!token.trim() || !password}
+        data-testid="recovery-submit-btn"
+        fullWidth
+      >
         Set new password
       </Button>
-    </Stack>
+    </div>
   );
 }
 
@@ -179,14 +196,21 @@ export function InviteAcceptScreen({
   };
 
   return (
-    <Card withBorder padding="lg" maw={420} mx="auto" data-testid="invite-screen">
-      <Stack gap="md">
-        <Title order={3}>Accept invitation</Title>
-        {error && (
-          <Alert color="red" data-testid="invite-error">
-            {error}
-          </Alert>
-        )}
+    <section className="rz-auth-card" data-testid="invite-screen" aria-labelledby="invite-title">
+      <header className="rz-auth-head">
+        <h1 className="rz-auth-title" id="invite-title">
+          Accept invitation
+        </h1>
+        <p className="rz-auth-sub">
+          Join a household with the one-time token from its owner.
+        </p>
+      </header>
+      {error && (
+        <Alert color="red" data-testid="invite-error">
+          {error}
+        </Alert>
+      )}
+      <div className="rz-auth-form">
         <TextInput
           label="Invitation token"
           data-testid="invite-token"
@@ -213,22 +237,25 @@ export function InviteAcceptScreen({
           </>
         )}
         {currentUser && (
-          <Text size="sm">
+          <p className="rz-auth-note">
             You are logged in as <strong>{currentUser}</strong> and will join this household.
-          </Text>
+          </p>
         )}
         <Button
           onClick={submit}
           loading={busy}
           disabled={!token.trim() || (!currentUser && (!loginName.trim() || !password))}
           data-testid="invite-accept-btn"
+          fullWidth
         >
           Accept invitation
         </Button>
-        <Button variant="subtle" onClick={onBack} data-testid="invite-back-btn">
+      </div>
+      <div className="rz-auth-alt">
+        <Button variant="subtle" onClick={onBack} data-testid="invite-back-btn" fullWidth>
           Back to login
         </Button>
-      </Stack>
-    </Card>
+      </div>
+    </section>
   );
 }

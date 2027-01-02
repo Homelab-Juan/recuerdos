@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Badge, Group } from '@mantine/core';
+import { CheckCircle, CircleDashed, WarningCircle } from '@phosphor-icons/react';
 import { t } from '../copy/en';
 import { fetchHealth, type HealthState } from '../api';
 
@@ -8,7 +9,8 @@ import { fetchHealth, type HealthState } from '../api';
  * so the topbar and the pre-auth headers share one truthful state).
  * Refetches on connectivity changes and foreground return: a health
  * state captured at mount goes stale in both directions (found on
- * real iOS, M5 §14).
+ * real iOS, M5 §14). Every state pairs an icon with its wording so
+ * colour is never the only signal.
  */
 export function useHealth(): HealthState {
   const [health, setHealth] = useState<HealthState>({ kind: 'loading' });
@@ -43,21 +45,6 @@ export function useHealth(): HealthState {
   return health;
 }
 
-function Dot({ color }: { color: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: 8,
-        height: 8,
-        borderRadius: '50%',
-        backgroundColor: color,
-        flex: 'none',
-      }}
-    />
-  );
-}
-
 /** The "API OK" status pill: real state in all three kinds, never faked. */
 export function HealthBadge() {
   const health = useHealth();
@@ -66,8 +53,8 @@ export function HealthBadge() {
       radius="xl"
       style={{ backgroundColor: 'var(--rz-chip-ok-bg)', color: 'var(--rz-chip-ok-fg)' }}
     >
-      <Group gap={8} wrap="nowrap">
-        <Dot color="var(--rz-ok)" />
+      <Group gap={6} wrap="nowrap">
+        <CheckCircle size={14} weight="fill" aria-hidden="true" />
         {t('api.ok')}
       </Group>
     </Badge>
@@ -76,8 +63,8 @@ export function HealthBadge() {
       radius="xl"
       style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
     >
-      <Group gap={8} wrap="nowrap">
-        <Dot color="var(--rz-text-muted)" />
+      <Group gap={6} wrap="nowrap">
+        <CircleDashed size={14} aria-hidden="true" />
         {t('api.connecting')}
       </Group>
     </Badge>
@@ -90,8 +77,8 @@ export function HealthBadge() {
         border: '1px solid var(--rz-danger-border)',
       }}
     >
-      <Group gap={8} wrap="nowrap">
-        <Dot color="var(--rz-danger-fg)" />
+      <Group gap={6} wrap="nowrap">
+        <WarningCircle size={14} weight="fill" aria-hidden="true" />
         {t('api.unreachable')}
       </Group>
     </Badge>

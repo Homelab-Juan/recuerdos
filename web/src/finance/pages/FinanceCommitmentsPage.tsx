@@ -3,7 +3,6 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   Group,
   NumberInput,
   SegmentedControl,
@@ -11,7 +10,6 @@ import {
   Stack,
   Text,
   TextInput,
-  Title,
 } from '@mantine/core';
 import { Plus } from '@phosphor-icons/react';
 import { useLiveQuery } from '@tanstack/react-db';
@@ -238,7 +236,7 @@ function CommitmentsContent({
   const currency = forecast?.currencyCode ?? accounts[0]?.currencyCode ?? 'EUR';
 
   return (
-    <Stack gap="lg" data-testid="commitments-page">
+    <div className="rz-stack" data-testid="commitments-page">
       {notice && (
         <Alert color="green" data-testid="finance-notice">{notice}</Alert>
       )}
@@ -251,26 +249,28 @@ function CommitmentsContent({
         </Alert>
       )}
 
-      <Group justify="space-between" align="flex-end" wrap="wrap">
-        <Stack gap={0}>
-          <Title order={1}>{t('nav.commitments')}</Title>
-          <Text size="sm" c="dimmed">
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.commitments')}</h1>
+          <p className="rz-page-sub">
             {range.from} – {range.to}
-          </Text>
-        </Stack>
-        <SegmentedControl
-          aria-label={t('finance.horizonMonthEnd')}
-          data-testid="forecast-horizon"
-          value={horizon}
-          onChange={(v) => setHorizon(v as Horizon)}
-          data={[
-            { value: 'month', label: t('finance.horizonMonthEnd') },
-            { value: '30d', label: t('finance.horizon30') },
-            { value: '60d', label: t('finance.horizon60') },
-            { value: '90d', label: t('finance.horizon90') },
-          ]}
-        />
-      </Group>
+          </p>
+        </div>
+        <div className="rz-actions">
+          <SegmentedControl
+            aria-label={t('finance.horizonMonthEnd')}
+            data-testid="forecast-horizon"
+            value={horizon}
+            onChange={(v) => setHorizon(v as Horizon)}
+            data={[
+              { value: 'month', label: t('finance.horizonMonthEnd') },
+              { value: '30d', label: t('finance.horizon30') },
+              { value: '60d', label: t('finance.horizon60') },
+              { value: '90d', label: t('finance.horizon90') },
+            ]}
+          />
+        </div>
+      </div>
 
       {forecastStale && (
         <Alert color="yellow" data-testid="forecast-stale">
@@ -280,162 +280,200 @@ function CommitmentsContent({
 
       {forecast ? (
         <>
-          <Card withBorder padding="lg" radius="lg" data-testid="available-to-spend">
-            <Stack gap={4}>
-              <Text size="sm" c="dimmed">{t('finance.availableToSpend')}</Text>
-              <Text fw={800} size="2xl" data-testid="available-amount">
-                {formatMinor(forecast.availableMinor, currency)}
-              </Text>
-              <Group gap="lg" wrap="wrap">
-                <Text size="sm" data-testid="forecast-cash">
-                  {t('finance.currentCash')}: {formatMinor(forecast.cashMinor, currency)}
-                </Text>
-                <Text size="sm" data-testid="forecast-obligations">
-                  {t('finance.remainingCommitments')}: {formatMinor(-forecast.obligationsMinor, currency)}
-                </Text>
-              </Group>
-              {!forecast.complete && (
-                <Alert color="orange" data-testid="forecast-incomplete">
-                  {t('finance.safeToSpendIncomplete')}
-                  {forecast.unknownCount > 0 ? ` · ${t('finance.unknownAmount')} ×${forecast.unknownCount}` : ''}
-                  {forecast.unassignedCount > 0 ? ` · ${t('finance.unassignedAccount')} ×${forecast.unassignedCount}` : ''}
-                  {forecast.invisibleCount > 0 ? ` · ${t('finance.invisibleAccount')}` : ''}
-                </Alert>
-              )}
-            </Stack>
-          </Card>
-
-          <Stack gap="sm" data-testid="forecast-accounts">
-            <Title order={2}>{t('nav.accounts')}</Title>
-            {forecast.accounts.map((fa) => (
-              <Card key={fa.accountId} withBorder padding="md" radius="lg" data-testid="forecast-account">
-                <Stack gap={6}>
-                  <Group justify="space-between" wrap="wrap">
-                    <Text fw={600}>{fa.accountName}</Text>
-                    <Group gap="sm">
-                      <Text size="sm" c="dimmed">
-                        {formatMinor(fa.balanceMinor, fa.currencyCode)} − {formatMinor(-fa.obligationsMinor, fa.currencyCode)}
-                      </Text>
-                      <Text fw={700}>{formatMinor(fa.availableMinor, fa.currencyCode)}</Text>
-                    </Group>
-                  </Group>
-                  {fa.shortfallMinor > 0 && (
-                    <Text size="sm" c="red" data-testid="account-shortfall">
-                      {t('finance.shortfall', { amount: formatMinor(fa.shortfallMinor, fa.currencyCode) })}
-                    </Text>
-                  )}
-                  {!fa.complete && (
-                    <Text size="xs" c="orange">{t('finance.safeToSpendIncomplete')}</Text>
-                  )}
-                  {fa.items.map((it, idx) => (
-                    <ForecastRow key={`${it.kind}-${it.occurrenceId ?? it.statementId ?? idx}`} item={it} onOpen={openOccurrence} />
-                  ))}
-                </Stack>
-              </Card>
-            ))}
-          </Stack>
-
-          {forecast.unassigned.length > 0 && (
-            <Stack gap="sm" data-testid="forecast-unassigned">
-              <Title order={2}>{t('finance.unassignedObligations')}</Title>
-              {forecast.unassigned.map((it, idx) => (
-                <ForecastRow key={`u-${idx}`} item={it} onOpen={openOccurrence} />
-              ))}
-            </Stack>
-          )}
-
-          <Stack gap="sm" data-testid="upcoming-list">
-            <Title order={2}>{t('finance.upcomingPayments')}</Title>
-            {forecast.items.length === 0 ? (
-              <Text size="sm" c="dimmed" data-testid="upcoming-empty">—</Text>
-            ) : (
-              forecast.items.map((it, idx) => (
-                <ForecastRow key={`a-${it.occurrenceId ?? it.statementId ?? idx}`} item={it} onOpen={openOccurrence} />
-              ))
+          <section className="rz-hero" data-testid="available-to-spend" aria-labelledby="commitments-available-title">
+            <span className="rz-hero-label" id="commitments-available-title">
+              {t('finance.availableToSpend')}
+            </span>
+            <span className="rz-hero-value" data-testid="available-amount">
+              {formatMinor(forecast.availableMinor, currency)}
+            </span>
+            <div className="rz-hero-meta">
+              <span data-testid="forecast-cash">
+                {t('finance.currentCash')}{' '}
+                <strong>{formatMinor(forecast.cashMinor, currency)}</strong>
+              </span>
+              <span data-testid="forecast-obligations">
+                {t('finance.remainingCommitments')}{' '}
+                <strong>{formatMinor(-forecast.obligationsMinor, currency)}</strong>
+              </span>
+            </div>
+            {!forecast.complete && (
+              <p className="rz-warn-line" data-testid="forecast-incomplete">
+                {t('finance.safeToSpendIncomplete')}
+                {forecast.unknownCount > 0 ? ` · ${t('finance.unknownAmount')} ×${forecast.unknownCount}` : ''}
+                {forecast.unassignedCount > 0 ? ` · ${t('finance.unassignedAccount')} ×${forecast.unassignedCount}` : ''}
+                {forecast.invisibleCount > 0 ? ` · ${t('finance.invisibleAccount')}` : ''}
+              </p>
             )}
-          </Stack>
+          </section>
+
+          <div className="rz-split">
+            <div className="rz-stack">
+              <section className="rz-panel" data-testid="upcoming-list" aria-labelledby="commitments-upcoming-title">
+                <div className="rz-panel-head">
+                  <h2 className="rz-section-title" id="commitments-upcoming-title">
+                    {t('finance.upcomingPayments')}
+                  </h2>
+                </div>
+                {forecast.items.length === 0 ? (
+                  <p className="rz-panel-sub" data-testid="upcoming-empty">
+                    {t('finance.upcomingEmpty')}
+                  </p>
+                ) : (
+                  <div className="rz-ledger-list">
+                    {forecast.items.map((it, idx) => (
+                      <ForecastRow key={`a-${it.occurrenceId ?? it.statementId ?? idx}`} item={it} onOpen={openOccurrence} />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="rz-panel" aria-labelledby="commitments-list-title">
+                <div className="rz-panel-head">
+                  <h2 className="rz-section-title" id="commitments-list-title">
+                    {t('finance.commitments')}
+                  </h2>
+                  <div className="rz-actions">
+                    <Button
+                      variant="default"
+                      size="xs"
+                      data-testid="new-recurring-btn"
+                      disabled={!panelCtx || !online}
+                      onClick={() => { setEditingCommitment(null); setSheetKind('recurring'); }}
+                    >
+                      <Plus size={16} aria-hidden /> {t('finance.newRecurring')}
+                    </Button>
+                    <Button
+                      variant="default"
+                      size="xs"
+                      data-testid="new-installment-btn"
+                      disabled={!panelCtx || !online}
+                      onClick={() => { setEditingCommitment(null); setSheetKind('installment'); }}
+                    >
+                      <Plus size={16} aria-hidden /> {t('finance.newInstallment')}
+                    </Button>
+                  </div>
+                </div>
+                {commitments.length === 0 ? (
+                  <p className="rz-panel-sub" data-testid="commitments-empty">
+                    {t('finance.commitmentsEmpty')}
+                  </p>
+                ) : (
+                  <div className="rz-ledger-list">
+                    {commitments.map((c) => {
+                      const next = occurrences
+                        .filter((o) => o.commitmentId === c.id && o.status === 'upcoming')
+                        .sort((a, b) => a.effectiveDueDate.localeCompare(b.effectiveDueDate))[0];
+                      return (
+                        <div className="rz-commit-row" key={c.id} data-testid="commitment-row">
+                          <div className="rz-row-main">
+                            <div className="rz-txn-titleline">
+                              <span className="rz-txn-title">{c.name}</span>
+                              <Badge variant="light" color="blue">
+                                {c.kind === 'installment' ? t('finance.installmentPlan') : t('finance.recurringPayment')}
+                              </Badge>
+                              <Badge variant="light" color={c.status === 'active' ? 'green' : 'gray'}>
+                                {c.status}
+                              </Badge>
+                              {c.visibility === 'private' && (
+                                <Badge variant="light" color="grape">{t('finance.privateYours')}</Badge>
+                              )}
+                            </div>
+                            <span className="rz-row-meta">
+                              {c.defaultAmountMinor != null
+                                ? formatMinor(c.defaultAmountMinor, c.currencyCode)
+                                : t('finance.unknownAmount')}
+                              {' · '}
+                              {c.defaultPaymentAccountVisible
+                                ? (c.defaultPaymentAccountName ?? t('finance.unassignedAccount'))
+                                : c.defaultPaymentAccountId
+                                  ? t('finance.invisibleAccount')
+                                  : t('finance.unassignedAccount')}
+                              {next ? ` · ${next.effectiveDueDate}` : ''}
+                            </span>
+                          </div>
+                          <Button
+                            variant="light"
+                            size="xs"
+                            data-testid="edit-commitment-btn"
+                            disabled={!panelCtx || !online}
+                            onClick={() => { setEditingCommitment(c); setSheetKind(c.kind); }}
+                          >
+                            {t('finance.editCommitment')}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="rz-stack">
+              <section className="rz-panel" data-testid="forecast-accounts" aria-labelledby="commitments-accounts-title">
+                <div className="rz-panel-head">
+                  <h2 className="rz-section-title" id="commitments-accounts-title">
+                    {t('nav.accounts')}
+                  </h2>
+                </div>
+                <div className="rz-stack" style={{ gap: 14 }}>
+                  {forecast.accounts.map((fa) => (
+                    <div className="rz-forecast-account" key={fa.accountId} data-testid="forecast-account">
+                      <div className="rz-forecast-account-head">
+                        <span className="rz-row-title">{fa.accountName}</span>
+                        <span className="rz-forecast-account-figures">
+                          <span className="rz-row-meta">
+                            {formatMinor(fa.balanceMinor, fa.currencyCode)} − {formatMinor(-fa.obligationsMinor, fa.currencyCode)}
+                          </span>
+                          <strong>{formatMinor(fa.availableMinor, fa.currencyCode)}</strong>
+                        </span>
+                      </div>
+                      {fa.shortfallMinor > 0 && (
+                        <p className="rz-warn-line" data-testid="account-shortfall">
+                          {t('finance.shortfall', { amount: formatMinor(fa.shortfallMinor, fa.currencyCode) })}
+                        </p>
+                      )}
+                      {!fa.complete && (
+                        <p className="rz-panel-sub" style={{ color: 'var(--rz-warn-fg)' }}>
+                          {t('finance.safeToSpendIncomplete')}
+                        </p>
+                      )}
+                      {fa.items.length > 0 && (
+                        <div className="rz-ledger-list">
+                          {fa.items.map((it, idx) => (
+                            <ForecastRow key={`${it.kind}-${it.occurrenceId ?? it.statementId ?? idx}`} item={it} onOpen={openOccurrence} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {forecast.unassigned.length > 0 && (
+                <section className="rz-panel" data-testid="forecast-unassigned" aria-labelledby="commitments-unassigned-title">
+                  <div className="rz-panel-head">
+                    <h2 className="rz-section-title" id="commitments-unassigned-title">
+                      {t('finance.unassignedObligations')}
+                    </h2>
+                  </div>
+                  <div className="rz-ledger-list">
+                    {forecast.unassigned.map((it, idx) => (
+                      <ForecastRow key={`u-${idx}`} item={it} onOpen={openOccurrence} />
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          </div>
         </>
       ) : forecastUnavailable ? (
         <Alert color="gray" data-testid="forecast-unavailable">
           {t('finance.forecastUnavailable')}
         </Alert>
       ) : (
-        <Text size="sm" c="dimmed">{t('finance.totalsLoading')}</Text>
+        <p className="rz-panel-sub">{t('finance.totalsLoading')}</p>
       )}
-
-      <Stack gap="sm">
-        <Group justify="space-between" wrap="wrap">
-          <Title order={2}>{t('finance.commitments')}</Title>
-          <Group gap="sm">
-            <Button
-              variant="outline"
-              data-testid="new-recurring-btn"
-              disabled={!panelCtx || !online}
-              onClick={() => { setEditingCommitment(null); setSheetKind('recurring'); }}
-            >
-              <Plus size={16} aria-hidden /> {t('finance.newRecurring')}
-            </Button>
-            <Button
-              variant="outline"
-              data-testid="new-installment-btn"
-              disabled={!panelCtx || !online}
-              onClick={() => { setEditingCommitment(null); setSheetKind('installment'); }}
-            >
-              <Plus size={16} aria-hidden /> {t('finance.newInstallment')}
-            </Button>
-          </Group>
-        </Group>
-        {commitments.length === 0 ? (
-          <Text size="sm" c="dimmed" data-testid="commitments-empty">—</Text>
-        ) : (
-          commitments.map((c) => {
-            const next = occurrences
-              .filter((o) => o.commitmentId === c.id && o.status === 'upcoming')
-              .sort((a, b) => a.effectiveDueDate.localeCompare(b.effectiveDueDate))[0];
-            return (
-              <Card key={c.id} withBorder padding="md" radius="lg" data-testid="commitment-row">
-                <Group justify="space-between" wrap="wrap">
-                  <Stack gap={2} style={{ minWidth: 0 }}>
-                    <Group gap="xs">
-                      <Text fw={600}>{c.name}</Text>
-                      <Badge variant="light" color="blue">
-                        {c.kind === 'installment' ? t('finance.installmentPlan') : t('finance.recurringPayment')}
-                      </Badge>
-                      <Badge variant="light" color={c.status === 'active' ? 'green' : 'gray'}>
-                        {c.status}
-                      </Badge>
-                      {c.visibility === 'private' && (
-                        <Badge variant="light" color="grape">{t('finance.privateYours')}</Badge>
-                      )}
-                    </Group>
-                    <Text size="xs" c="dimmed">
-                      {c.defaultAmountMinor != null
-                        ? formatMinor(c.defaultAmountMinor, c.currencyCode)
-                        : t('finance.unknownAmount')}
-                      {' · '}
-                      {c.defaultPaymentAccountVisible
-                        ? (c.defaultPaymentAccountName ?? t('finance.unassignedAccount'))
-                        : c.defaultPaymentAccountId
-                          ? t('finance.invisibleAccount')
-                          : t('finance.unassignedAccount')}
-                      {next ? ` · ${next.effectiveDueDate}` : ''}
-                    </Text>
-                  </Stack>
-                  <Button
-                    variant="light"
-                    size="xs"
-                    data-testid="edit-commitment-btn"
-                    disabled={!panelCtx || !online}
-                    onClick={() => { setEditingCommitment(c); setSheetKind(c.kind); }}
-                  >
-                    {t('finance.editCommitment')}
-                  </Button>
-                </Group>
-              </Card>
-            );
-          })
-        )}
-      </Stack>
 
       {panelCtx && sheetKind && (
         <CommitmentSheet
@@ -459,7 +497,7 @@ function CommitmentsContent({
           onSaved={refreshForecast}
         />
       )}
-    </Stack>
+    </div>
   );
 }
 
@@ -471,29 +509,40 @@ function ForecastRow({
   onOpen: (item: FinanceForecastItem) => void;
 }) {
   const clickable = Boolean(item.occurrenceId);
-  return (
-    <Group
-      justify="space-between"
-      wrap="nowrap"
-      data-testid="forecast-item"
-      onClick={clickable ? () => onOpen(item) : undefined}
-      style={clickable ? { cursor: 'pointer' } : undefined}
-    >
-      <Stack gap={0} style={{ minWidth: 0 }}>
-        <Text size="sm" fw={500} truncate>{item.name}</Text>
-        <Text size="xs" c="dimmed">
+  const content = (
+    <>
+      <span className="rz-forecast-main">
+        <span className="rz-row-title">{item.name}</span>
+        <span className="rz-row-meta">
           {item.effectiveDate} · {kindLabel(item)}
           {item.paymentAccountVisible && item.paymentAccountName ? ` · ${item.paymentAccountName}` : ''}
           {item.potentialMatch ? ` · ${t('finance.potentialMatch')}` : ''}
-        </Text>
-      </Stack>
-      <Group gap="xs" style={{ flexShrink: 0 }}>
+        </span>
+      </span>
+      <span className="rz-forecast-side">
         {coverageBadge(item)}
-        <Text fw={600} style={{ whiteSpace: 'nowrap' }}>
+        <span className="rz-row-amount">
           {item.amountMinor != null ? formatMinor(-item.amountMinor, item.currencyCode) : t('finance.unknownAmount')}
-        </Text>
-      </Group>
-    </Group>
+        </span>
+      </span>
+    </>
+  );
+  if (clickable) {
+    return (
+      <button
+        type="button"
+        className="rz-forecast-row rz-forecast-row-button"
+        data-testid="forecast-item"
+        onClick={() => onOpen(item)}
+      >
+        {content}
+      </button>
+    );
+  }
+  return (
+    <div className="rz-forecast-row" data-testid="forecast-item">
+      {content}
+    </div>
   );
 }
 
@@ -952,7 +1001,7 @@ function OccurrenceSheet({
                 suggestions.map((s) => (
                   <Group key={s.transactionId} justify="space-between" wrap="nowrap" data-testid="occ-suggestion">
                     <Stack gap={0} style={{ minWidth: 0 }}>
-                      <Text size="sm" fw={500} truncate>{s.description || '—'}</Text>
+                      <Text size="sm" fw={500} truncate>{s.description || t('finance.noDescription')}</Text>
                       <Text size="xs" c="dimmed">
                         {s.transactionDate} · {formatMinor(s.amountMinor, o.currencyCode)}
                       </Text>

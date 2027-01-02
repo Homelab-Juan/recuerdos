@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Group, PasswordInput, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, Button, PasswordInput, Select, TextInput } from '@mantine/core';
 import { ApiError } from '../auth/client';
 import {
   fetchOkokLinkStatus,
@@ -134,31 +134,31 @@ export function HealthOkokPanel({
   }));
 
   return (
-    <Card withBorder padding="md" radius="lg" data-testid="health-okok-panel">
-      <Stack gap="md">
-        <Text fw={600}>{t('health.okokTitle')}</Text>
-        <Text size="sm" c="dimmed">
-          {t('health.okokDescription')}
-        </Text>
+    <section className="rz-panel" data-testid="health-okok-panel">
+      <div className="rz-panel-head">
+        <h2 className="rz-section-title">{t('health.okokTitle')}</h2>
+      </div>
+      <div className="rz-stack" style={{ gap: 12 }}>
+        <p className="rz-panel-sub">{t('health.okokDescription')}</p>
         {error && (
           <Alert color="red" data-testid="health-okok-error">
             {error}
           </Alert>
         )}
         {loading ? (
-          <Text size="sm" c="dimmed" data-testid="health-okok-loading">
+          <p className="rz-panel-sub" data-testid="health-okok-loading">
             Checking OKOK connection…
-          </Text>
+          </p>
         ) : status?.linked ? (
-          <Stack gap="xs">
-            <Text size="sm" data-testid="health-okok-status">
+          <>
+            <p className="rz-panel-sub" data-testid="health-okok-status">
               {t('health.okokConnectedAs', {
                 role: status.roleNickname ? ` as ${status.roleNickname}` : '',
               })}
               {status.linkedAt ? ` · connected ${formatInstantInViewerZone(status.linkedAt) ?? ''}` : ''}
-            </Text>
+            </p>
             {status.lastSyncAt && status.lastSync && (
-              <Text size="sm" c="dimmed" data-testid="health-okok-last-sync">
+              <p className="rz-footnote" data-testid="health-okok-last-sync" style={{ margin: 0 }}>
                 {t('health.okokLastSync', {
                   when: formatInstantInViewerZone(status.lastSyncAt) ?? '',
                   fetched: status.lastSync.fetched,
@@ -167,7 +167,7 @@ export function HealthOkokPanel({
                   skipped: status.lastSync.skipped,
                   failed: status.lastSync.failed,
                 })}
-              </Text>
+              </p>
             )}
             {lastSync && (
               <Alert color="teal" data-testid="health-okok-sync-result">
@@ -180,7 +180,7 @@ export function HealthOkokPanel({
                 })}
               </Alert>
             )}
-            <Group>
+            <div className="rz-actions">
               <Button size="sm" loading={syncing} data-testid="health-okok-sync-btn" onClick={sync}>
                 {t('health.okokSyncNow')}
               </Button>
@@ -210,71 +210,71 @@ export function HealthOkokPanel({
                   </Button>
                 </>
               )}
-            </Group>
-            <Text size="xs" c="dimmed">
+            </div>
+            <p className="rz-footnote" style={{ margin: 0 }}>
               Disconnecting removes the stored OKOK sign-in from the server. Measurements already
               synced stay in your history.
-            </Text>
-          </Stack>
+            </p>
+          </>
         ) : (
-          <Stack gap="xs">
-            <Text size="sm" c="dimmed">
-              {t('health.okokNotConnected')}
-            </Text>
-            <TextInput
-              label={t('health.okokEmail')}
-              value={email}
-              onChange={(e) => setEmail(e.currentTarget.value)}
-              autoComplete="username"
-              data-testid="health-okok-email-input"
-            />
-            <PasswordInput
-              label={t('health.okokPassword')}
-              value={password}
-              onChange={(e) => setPassword(e.currentTarget.value)}
-              autoComplete="current-password"
-              data-testid="health-okok-password-input"
-            />
-            {roles && roles.length > 1 && (
-              <Select
-                label={t('health.okokRoleLabel')}
-                data={roleOptions}
-                value={roleId}
-                onChange={setRoleId}
-                data-testid="health-okok-role-select"
+          <>
+            <p className="rz-panel-sub">{t('health.okokNotConnected')}</p>
+            <div className="rz-form-block" style={{ marginTop: 0 }}>
+              <TextInput
+                label={t('health.okokEmail')}
+                value={email}
+                onChange={(e) => setEmail(e.currentTarget.value)}
+                autoComplete="username"
+                data-testid="health-okok-email-input"
               />
-            )}
-            {roles && roles.length === 1 && (
-              <Text size="sm" data-testid="health-okok-single-role">
-                OKOK profile: {roles[0].nickname || `Profile ${roles[0].roleId}`}
-              </Text>
-            )}
-            <Group>
-              {!roles ? (
-                <Button
-                  size="sm"
-                  loading={busy}
-                  disabled={email.trim() === '' || password === ''}
-                  data-testid="health-okok-continue-btn"
-                  onClick={preview}
-                >
-                  {t('health.okokContinue')}
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  loading={busy}
-                  disabled={!roleId}
-                  data-testid="health-okok-connect-btn"
-                  onClick={connect}
-                >
-                  {t('health.okokConnect')}
-                </Button>
+              <PasswordInput
+                label={t('health.okokPassword')}
+                value={password}
+                onChange={(e) => setPassword(e.currentTarget.value)}
+                autoComplete="current-password"
+                data-testid="health-okok-password-input"
+              />
+              {roles && roles.length > 1 && (
+                <Select
+                  label={t('health.okokRoleLabel')}
+                  data={roleOptions}
+                  value={roleId}
+                  onChange={setRoleId}
+                  data-testid="health-okok-role-select"
+                />
               )}
-            </Group>
-          </Stack>
+              {roles && roles.length === 1 && (
+                <p className="rz-panel-sub" data-testid="health-okok-single-role">
+                  OKOK profile: {roles[0].nickname || `Profile ${roles[0].roleId}`}
+                </p>
+              )}
+              <div className="rz-actions">
+                {!roles ? (
+                  <Button
+                    size="sm"
+                    loading={busy}
+                    disabled={email.trim() === '' || password === ''}
+                    data-testid="health-okok-continue-btn"
+                    onClick={preview}
+                  >
+                    {t('health.okokContinue')}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    loading={busy}
+                    disabled={!roleId}
+                    data-testid="health-okok-connect-btn"
+                    onClick={connect}
+                  >
+                    {t('health.okokConnect')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </>
         )}
-      </Stack>
-    </Card>
+      </div>
+    </section>
   );
 }

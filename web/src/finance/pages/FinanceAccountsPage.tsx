@@ -3,11 +3,6 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
-  Group,
-  Stack,
-  Text,
-  Title,
 } from '@mantine/core';
 import { Plus } from '@phosphor-icons/react';
 import { useLiveQuery } from '@tanstack/react-db';
@@ -46,7 +41,7 @@ export function FinanceAccountsPage({
     );
   }
   if (!runtime) {
-    return <Text c="dimmed">Loading your finance data…</Text>;
+    return <p className="rz-panel-sub">Loading your finance data…</p>;
   }
   return (
     <AccountsContent runtime={runtime} scope={scope} onSessionExpired={onSessionExpired} />
@@ -123,7 +118,7 @@ function AccountsContent({
   };
 
   return (
-    <Stack gap="md" data-testid="finance-panel">
+    <div className="rz-stack" data-testid="finance-panel">
       {notice && (
         <Alert color="green" data-testid="finance-notice">
           {notice}
@@ -135,19 +130,22 @@ function AccountsContent({
         </Alert>
       )}
 
-      <Group justify="space-between" align="flex-end" wrap="wrap">
-        <Title order={1}>{t('nav.accounts')}</Title>
-        <Button
-          visibleFrom="sm"
-          leftSection={<Plus size={18} aria-hidden="true" />}
-          data-testid="new-account-btn"
-          disabled={!online}
-          onClick={openCreate}
-          style={{ backgroundColor: 'var(--rz-accent)', color: 'var(--rz-accent-fg)' }}
-        >
-          {t('finance.newAccount')}
-        </Button>
-      </Group>
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.accounts')}</h1>
+        </div>
+        <div className="rz-actions">
+          <Button
+            visibleFrom="sm"
+            leftSection={<Plus size={18} aria-hidden="true" />}
+            data-testid="new-account-btn"
+            disabled={!online}
+            onClick={openCreate}
+          >
+            {t('finance.newAccount')}
+          </Button>
+        </div>
+      </div>
 
       {!online && (
         <Alert color="yellow" data-testid="accounts-offline-hint">
@@ -155,32 +153,24 @@ function AccountsContent({
         </Alert>
       )}
 
-      <Card withBorder padding="lg" radius="lg">
-        <Stack gap="sm">
-          {accounts.length === 0 ? (
-            <Text size="sm" c="dimmed" data-testid="accounts-empty">
-              {t('finance.noAccounts')}
-            </Text>
-          ) : (
-            <Stack gap="xs" data-testid="account-list">
-              {accounts.map((ac) => (
-                <Group
-                  key={ac.id}
-                  justify="space-between"
-                  wrap="nowrap"
-                  data-testid="account-item"
-                  style={{
-                    border: '1px solid var(--rz-border)',
-                    borderRadius: 10,
-                    padding: '10px 14px',
-                    backgroundColor: 'var(--rz-topbar)',
-                  }}
-                >
-                  <Stack gap={4}>
-                    <Text fw={500}>{ac.name}</Text>
-                    <Group gap={6}>
+      <section className="rz-panel" aria-label={t('nav.accounts')}>
+        {accounts.length === 0 ? (
+          <p className="rz-panel-sub" data-testid="accounts-empty">
+            {t('finance.noAccounts')}
+          </p>
+        ) : (
+          <div className="rz-ledger-list" data-testid="account-list">
+            {accounts.map((ac) => {
+              const due = (statementsByAccount.get(ac.id) ?? [])
+                .filter((s) => s.status !== 'paid')
+                .sort((a, b) => a.scheduledPaymentDate.localeCompare(b.scheduledPaymentDate))[0];
+              return (
+                <div className="rz-account-row" key={ac.id} data-testid="account-item">
+                  <div className="rz-account-main">
+                    <div className="rz-txn-titleline">
+                      <span className="rz-txn-title">{ac.name}</span>
                       <Badge
-                        size="sm"
+                        size="xs"
                         style={
                           ac.visibility === 'shared'
                             ? { backgroundColor: 'var(--rz-chip-info-bg)', color: 'var(--rz-chip-info-fg)' }
@@ -190,41 +180,36 @@ function AccountsContent({
                         {ac.visibility === 'shared' ? t('finance.sharedBalance') : t('finance.privateYours')}
                       </Badge>
                       <Badge
-                        size="sm"
+                        size="xs"
                         style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
                       >
                         {ac.type === 'credit' ? t('finance.credit') : ac.type}
                       </Badge>
-                      {ac.type === 'credit' && (
-                        <Text size="xs" c="dimmed" data-testid="credit-available-line">
-                          {t('finance.availableCredit')}:{' '}
-                          {formatMinor(ac.availableCreditMinor ?? 0, ac.currencyCode)}
-                          {(() => {
-                            const due = (statementsByAccount.get(ac.id) ?? [])
-                              .filter((s) => s.status !== 'paid')
-                              .sort((a, b) => a.scheduledPaymentDate.localeCompare(b.scheduledPaymentDate))[0];
-                            return due
-                              ? ` · ${formatMinor(due.amountDueMinor, ac.currencyCode)} · ${due.scheduledPaymentDate}`
-                              : '';
-                          })()}
-                        </Text>
-                      )}
                       {ac.archivedAt && (
                         <Badge
-                          size="sm"
+                          size="xs"
                           style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
                         >
                           {t('finance.archived')}
                         </Badge>
                       )}
-                    </Group>
-                  </Stack>
-                  <Group gap="xs" wrap="nowrap">
-                    <Text fw={600}>
-                      {ac.type === 'credit'
-                        ? formatMinor(ac.outstandingMinor ?? 0, ac.currencyCode)
-                        : formatMinor(ac.balanceMinor, ac.currencyCode)}
-                    </Text>
+                    </div>
+                    {ac.type === 'credit' && (
+                      <span className="rz-row-meta" data-testid="credit-available-line">
+                        {t('finance.availableCredit')}:{' '}
+                        {formatMinor(ac.availableCreditMinor ?? 0, ac.currencyCode)}
+                        {due
+                          ? ` · ${formatMinor(due.amountDueMinor, ac.currencyCode)} due ${due.scheduledPaymentDate}`
+                          : ''}
+                      </span>
+                    )}
+                  </div>
+                  <span className="rz-account-amount">
+                    {ac.type === 'credit'
+                      ? formatMinor(ac.outstandingMinor ?? 0, ac.currencyCode)
+                      : formatMinor(ac.balanceMinor, ac.currencyCode)}
+                  </span>
+                  <div className="rz-account-actions">
                     {ac.type === 'credit' && (
                       <Button
                         size="compact-sm"
@@ -261,13 +246,13 @@ function AccountsContent({
                         {t('finance.archive')}
                       </Button>
                     )}
-                  </Group>
-                </Group>
-              ))}
-            </Stack>
-          )}
-        </Stack>
-      </Card>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {selectedCreditId &&
         (() => {
@@ -305,6 +290,6 @@ function AccountsContent({
         online={online}
         onClose={() => setOpenStatementId(null)}
       />
-    </Stack>
+    </div>
   );
 }

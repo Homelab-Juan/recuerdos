@@ -103,7 +103,7 @@ export function PrimaryActionFab() {
         style={{
           backgroundColor: 'var(--rz-accent)',
           color: 'var(--rz-accent-fg)',
-          boxShadow: '0 4px 16px rgba(0, 0, 0, 0.35)',
+          boxShadow: 'var(--rz-shadow-2)',
         }}
       >
         {action.icon}

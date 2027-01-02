@@ -9,20 +9,13 @@ import { t } from '../copy/en';
  * the FAB is its only entry. Geometry mirrors PrimaryActionFab exactly:
  * 56px round ActionIcon, fixed above the mobile tab bar at the same
  * bottom offset, below Mantine Drawer's layer (200) so an open sheet
- * covers it, same accent vars + shadow. The icon set is the app's
- * (Phosphor — CoachPanel's ChatCircleText).
+ * covers it, same accent vars + shadow. On desktop the FAB clears the
+ * persistent ledger sidebar (rz-chat-fab in theme.css). The icon set is
+ * the app's (Phosphor — CoachPanel's ChatCircleText).
  */
 export function ChatFab({ onOpen }: { onOpen: () => void }) {
   return (
-    <Box
-      style={{
-        position: 'fixed',
-        left: 16,
-        bottom: 'calc(68px + env(safe-area-inset-bottom) + 16px)',
-        // Below Mantine Drawer's layer (200) so an open sheet covers the FAB.
-        zIndex: 100,
-      }}
-    >
+    <Box className="rz-chat-fab">
       <ActionIcon
         size={56}
         radius="xl"
@@ -33,7 +26,7 @@ export function ChatFab({ onOpen }: { onOpen: () => void }) {
         style={{
           backgroundColor: 'var(--rz-accent)',
           color: 'var(--rz-accent-fg)',
-          boxShadow: '0 4px 16px rgba(0, 0, 0, 0.35)',
+          boxShadow: 'var(--rz-shadow-2)',
         }}
       >
         <ChatCircleText size={26} />

@@ -1,16 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Badge,
   Button,
-  Card,
   Group,
   SegmentedControl,
-  SimpleGrid,
-  Stack,
-  Text,
   TextInput,
-  Title,
 } from '@mantine/core';
 import { Plus } from '@phosphor-icons/react';
 import { useLiveQuery } from '@tanstack/react-db';
@@ -64,28 +59,6 @@ function longDate(iso: string): string {
     month: 'long',
     year: 'numeric',
   }).format(new Date(y, m - 1, d));
-}
-
-function StatCard({
-  label,
-  children,
-  subline,
-}: {
-  label: string;
-  children: ReactNode;
-  subline?: ReactNode;
-}) {
-  return (
-    <Card withBorder padding="lg" radius="lg">
-      <Stack gap={4}>
-        <Text size="sm" c="dimmed">
-          {label}
-        </Text>
-        {children}
-        {subline}
-      </Stack>
-    </Card>
-  );
 }
 
 export function FinanceSummaryPage({
@@ -203,9 +176,9 @@ export function FinanceSummaryPage({
   const accountsCardBody = runtime ? (
     <SummaryAccounts runtime={runtime} />
   ) : (
-    <Text size="sm" c="dimmed" data-testid="summary-accounts-empty">
+    <p className="rz-panel-sub" data-testid="summary-accounts-empty">
       {t('finance.noAccounts')}
-    </Text>
+    </p>
   );
 
   const applyPreset = (value: string) => {
@@ -229,9 +202,12 @@ export function FinanceSummaryPage({
   }
 
   const currency = summary?.currencyCode ?? 'EUR';
+  const categoryMax = summary
+    ? Math.max(...summary.byCategory.map((ct) => ct.incomeMinor + ct.expenseMinor), 1)
+    : 1;
 
   return (
-    <Stack gap="lg" data-testid="finance-panel">
+    <div className="rz-stack" data-testid="finance-panel">
       {notice && (
         <Alert color="green" data-testid="finance-notice">
           {notice}
@@ -242,14 +218,15 @@ export function FinanceSummaryPage({
           {error}
         </Alert>
       )}
-      <Group justify="space-between" align="flex-end" wrap="wrap">
-        <Stack gap={0}>
-          <Title order={1}>{t('nav.summary')}</Title>
-          <Text size="sm" c="dimmed">
+
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.summary')}</h1>
+          <p className="rz-page-sub">
             {t('finance.periodRange', { from: longDate(from), to: longDate(to) })}
-          </Text>
-        </Stack>
-        <Group gap="sm" wrap="wrap">
+          </p>
+        </div>
+        <div className="rz-actions">
           <SegmentedControl
             aria-label={t('finance.periodFrom')}
             data-testid="summary-period-preset"
@@ -267,15 +244,14 @@ export function FinanceSummaryPage({
             data-testid="summary-add-transaction-btn"
             disabled={!panelCtx}
             onClick={() => setSheetOpen(true)}
-            style={{ backgroundColor: 'var(--rz-accent)', color: 'var(--rz-accent-fg)' }}
           >
             {t('action.addTransaction')}
           </Button>
-        </Group>
-      </Group>
+        </div>
+      </div>
 
       {preset === 'custom' && (
-        <Group grow>
+        <div className="rz-toolbar">
           <TextInput
             type="date"
             label={t('finance.periodFrom')}
@@ -288,141 +264,166 @@ export function FinanceSummaryPage({
             value={to}
             onChange={(e) => setTo(e.currentTarget.value)}
           />
-        </Group>
+        </div>
       )}
 
       {summary ? (
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
-          <StatCard
-            label={t('finance.totalBalance')}
-            subline={
-              <Text size="xs" c="dimmed">
-                <span data-testid="summary-shared">
-                  {t('finance.sharedBalance')} {formatMinor(summary.sharedBalanceMinor, currency)}
-                </span>
-                {' · '}
-                <span data-testid="summary-private">
-                  {t('finance.privateBalance')} {formatMinor(summary.privateBalanceMinor, currency)}
-                </span>
-              </Text>
-            }
-          >
-            <Text fw={700} size="xl" data-testid="summary-total">
+        <>
+          <section className="rz-hero" aria-label={t('finance.totalBalance')}>
+            <span className="rz-hero-label">{t('finance.totalBalance')}</span>
+            <span className="rz-hero-value" data-testid="summary-total">
               {formatMinor(summary.totalBalanceMinor, currency)}
-            </Text>
-          </StatCard>
-          <StatCard label={t('finance.income')} subline={<Text size="xs" c="dimmed">{t('finance.thisPeriod')}</Text>}>
-            <Text fw={700} size="xl" data-testid="summary-income">
-              {formatMinor(summary.incomeMinor, currency)}
-            </Text>
-          </StatCard>
-          <StatCard label={t('finance.expenses')} subline={<Text size="xs" c="dimmed">{t('finance.thisPeriod')}</Text>}>
-            <Text fw={700} size="xl" data-testid="summary-expenses">
-              {formatMinor(-summary.expenseMinor, currency)}
-            </Text>
-          </StatCard>
-          <StatCard label={t('finance.net')} subline={<Text size="xs" c="dimmed">{t('finance.netSubline')}</Text>}>
-            <Text fw={700} size="xl" data-testid="summary-net">
-              {formatMinor(summary.netMinor, currency)}
-            </Text>
-          </StatCard>
-        </SimpleGrid>
+            </span>
+            <div className="rz-hero-meta">
+              <span data-testid="summary-shared">
+                {t('finance.sharedBalance')}{' '}
+                <strong>{formatMinor(summary.sharedBalanceMinor, currency)}</strong>
+              </span>
+              <span data-testid="summary-private">
+                {t('finance.privateBalance')}{' '}
+                <strong>{formatMinor(summary.privateBalanceMinor, currency)}</strong>
+              </span>
+            </div>
+          </section>
+
+          <div className="rz-stats rz-stats-3">
+            <div className="rz-stat">
+              <span className="rz-stat-label">{t('finance.income')}</span>
+              <span className="rz-stat-value" data-testid="summary-income">
+                {formatMinor(summary.incomeMinor, currency)}
+              </span>
+              <span className="rz-stat-sub">{t('finance.thisPeriod')}</span>
+            </div>
+            <div className="rz-stat">
+              <span className="rz-stat-label">{t('finance.expenses')}</span>
+              <span className="rz-stat-value" data-testid="summary-expenses">
+                {formatMinor(-summary.expenseMinor, currency)}
+              </span>
+              <span className="rz-stat-sub">{t('finance.thisPeriod')}</span>
+            </div>
+            <div className="rz-stat">
+              <span className="rz-stat-label">{t('finance.net')}</span>
+              <span className="rz-stat-value" data-testid="summary-net">
+                {formatMinor(summary.netMinor, currency)}
+              </span>
+              <span className="rz-stat-sub">{t('finance.netSubline')}</span>
+            </div>
+          </div>
+        </>
       ) : summaryUnavailable ? (
-        <Text size="sm" c="dimmed" data-testid="summary-unavailable">
+        <p className="rz-panel-sub" data-testid="summary-unavailable">
           {t('finance.totalsUnavailable')}
-        </Text>
+        </p>
       ) : (
-        <Text size="sm" c="dimmed">
-          {t('finance.totalsLoading')}
-        </Text>
+        <p className="rz-panel-sub">{t('finance.totalsLoading')}</p>
       )}
 
       <AvailableToSpendCard />
 
-      <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
-        <Card withBorder padding="lg" radius="lg">
-          <Stack gap="sm">
-            <Group justify="space-between">
-              <Title order={2}>{t('nav.accounts')}</Title>
-              <AppLink to="/finance/accounts" style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}>
-                {t('finance.manage')}
-              </AppLink>
-            </Group>
-            {accountsCardBody}
-            <Button
-              variant="outline"
-              data-testid="summary-new-account-btn"
-              disabled={!panelCtx}
-              onClick={() => setAccountSheetOpen(true)}
-              style={{ borderStyle: 'dashed', color: 'var(--rz-text-soft)' }}
-            >
-              {t('finance.newAccount')}
-            </Button>
-          </Stack>
-        </Card>
+      <div className="rz-split">
+        <section className="rz-panel" aria-labelledby="summary-accounts-title">
+          <div className="rz-panel-head">
+            <h2 className="rz-section-title" id="summary-accounts-title">
+              {t('nav.accounts')}
+            </h2>
+            <AppLink to="/finance/accounts" className="rz-link">
+              {t('finance.manage')}
+            </AppLink>
+          </div>
+          {accountsCardBody}
+          <Button
+            variant="default"
+            fullWidth
+            mt="sm"
+            data-testid="summary-new-account-btn"
+            disabled={!panelCtx}
+            onClick={() => setAccountSheetOpen(true)}
+            style={{ borderStyle: 'dashed' }}
+          >
+            {t('finance.newAccount')}
+          </Button>
+        </section>
 
-        <Card withBorder padding="lg" radius="lg">
-          <Stack gap="sm">
-            <Group justify="space-between">
-              <Title order={2}>{t('finance.recentTransactions')}</Title>
-              <AppLink
-                to="/finance/transactions"
-                style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}
-              >
-                {t('finance.viewAll')}
-              </AppLink>
-            </Group>
-            {summary && summary.recentTransactions.length > 0 ? (
-              summary.recentTransactions.slice(0, 5).map((tx) => (
-                <Group key={tx.id} justify="space-between" wrap="nowrap" data-testid="summary-recent-item">
-                  <Stack gap={0} style={{ minWidth: 0 }}>
-                    <Text size="sm" fw={500} truncate>
-                      {tx.payeeName || tx.description || '—'}
-                    </Text>
-                    <Text size="xs" c="dimmed">
+        <section className="rz-panel" aria-labelledby="summary-recent-title">
+          <div className="rz-panel-head">
+            <h2 className="rz-section-title" id="summary-recent-title">
+              {t('finance.recentTransactions')}
+            </h2>
+            <AppLink to="/finance/transactions" className="rz-link">
+              {t('finance.viewAll')}
+            </AppLink>
+          </div>
+          {summary && summary.recentTransactions.length > 0 ? (
+            <div className="rz-list">
+              {summary.recentTransactions.slice(0, 5).map((tx) => (
+                <div className="rz-row" key={tx.id} data-testid="summary-recent-item">
+                  <div className="rz-row-main">
+                    <span className="rz-row-title">
+                      {tx.payeeName || tx.description || tx.categoryName || t('finance.uncategorised')}
+                    </span>
+                    <span className="rz-row-meta">
                       {tx.transactionDate}
                       {tx.categoryName ? ` · ${tx.categoryName}` : ''}
                       {` · ${tx.accountName}`}
-                    </Text>
-                  </Stack>
-                  <Text fw={600} style={{ whiteSpace: 'nowrap' }}>
+                    </span>
+                  </div>
+                  <span
+                    className="rz-row-amount"
+                    style={{
+                      color: tx.amountMinor < 0 ? 'var(--rz-danger-fg)' : 'var(--rz-ok)',
+                    }}
+                  >
                     {formatMinor(tx.amountMinor, tx.currencyCode)}
-                  </Text>
-                </Group>
-              ))
-            ) : (
-              <Stack align="center" gap="xs" py="md">
-                <Text fw={500}>{t('finance.noTransactionsPeriod')}</Text>
-                <Text size="sm" c="dimmed" ta="center">
-                  {t('finance.noTransactionsHint')}
-                </Text>
-                <Button variant="light" disabled={!panelCtx} onClick={() => setSheetOpen(true)}>
-                  {t('action.addTransaction')}
-                </Button>
-              </Stack>
-            )}
-          </Stack>
-        </Card>
-      </SimpleGrid>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rz-empty">
+              <span className="rz-empty-title">{t('finance.noTransactionsPeriod')}</span>
+              <span className="rz-empty-body">{t('finance.noTransactionsHint')}</span>
+              <Button variant="light" size="xs" disabled={!panelCtx} onClick={() => setSheetOpen(true)}>
+                {t('action.addTransaction')}
+              </Button>
+            </div>
+          )}
+        </section>
+      </div>
 
       {summary && summary.byCategory.length > 0 && (
-        <Stack gap={2}>
-          <Text size="sm" fw={600}>
-            {t('finance.byCategory')}
-          </Text>
-          {summary.byCategory.map((ct) => (
-            <Text size="sm" key={ct.categoryId || ct.categoryName}>
-              {ct.categoryName || t('finance.uncategorised')}:{' '}
-              {ct.incomeMinor > 0 && <>+{formatMinor(ct.incomeMinor, currency)} </>}
-              {ct.expenseMinor > 0 && <>{formatMinor(-ct.expenseMinor, currency)}</>}
-            </Text>
-          ))}
-        </Stack>
+        <section className="rz-panel" aria-labelledby="summary-category-title">
+          <div className="rz-panel-head">
+            <h2 className="rz-section-title" id="summary-category-title">
+              {t('finance.byCategory')}
+            </h2>
+          </div>
+          <div className="rz-cat-list">
+            {summary.byCategory.map((ct) => {
+              const total = ct.incomeMinor + ct.expenseMinor;
+              return (
+                <div className="rz-cat-row" key={ct.categoryId || ct.categoryName}>
+                  <span className="rz-cat-name">{ct.categoryName || t('finance.uncategorised')}</span>
+                  <span className="rz-cat-amount">
+                    {ct.incomeMinor > 0 && <>+{formatMinor(ct.incomeMinor, currency)}</>}
+                    {ct.incomeMinor > 0 && ct.expenseMinor > 0 ? ' ' : ''}
+                    {ct.expenseMinor > 0 && <>{formatMinor(-ct.expenseMinor, currency)}</>}
+                  </span>
+                  <div className="rz-cat-track" aria-hidden="true">
+                    <div
+                      className="rz-cat-fill"
+                      style={{ width: `${Math.max(6, Math.round((total / categoryMax) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {summary && summaryMeta && (
         <Group gap="xs" align="center">
-          <Text size="xs" c="dimmed" data-testid="summary-meta">
+          <span className="rz-footnote" data-testid="summary-meta">
             {t('finance.totalsFor', {
               from: longDate(summaryMeta.from),
               to: longDate(summaryMeta.to),
@@ -430,7 +431,7 @@ export function FinanceSummaryPage({
             })}
             {summaryMeta.stale ? t('finance.totalsStale') : ''}.
             {pendingOps.length > 0 ? t('finance.totalsQueued') : ''}
-          </Text>
+          </span>
           {summaryMeta.stale && (
             <Badge
               size="sm"
@@ -459,7 +460,7 @@ export function FinanceSummaryPage({
           onClose={() => setAccountSheetOpen(false)}
         />
       )}
-    </Stack>
+    </div>
   );
 }
 
@@ -482,37 +483,42 @@ function AvailableToSpendCard() {
   }, []);
   const currency = forecast?.currencyCode ?? 'EUR';
   return (
-    <Card withBorder padding="lg" radius="lg" data-testid="summary-available-card">
-      <Stack gap={4}>
-        <Group justify="space-between">
-          <Text size="sm" c="dimmed">{t('finance.availableToSpend')}</Text>
-          <AppLink to="/finance/commitments" style={{ color: 'var(--rz-accent)', fontSize: 13, fontWeight: 500 }}>
-            {t('finance.upcomingPayments')}
-          </AppLink>
-        </Group>
-        {forecast ? (
-          <>
-            <Text fw={800} size="2xl" data-testid="summary-available">
-              {formatMinor(forecast.availableMinor, currency)}
-            </Text>
-            <Text size="sm" c="dimmed">
-              {t('finance.currentCash')} {formatMinor(forecast.cashMinor, currency)}
-              {' · '}
-              {t('finance.remainingCommitments')} {formatMinor(-forecast.obligationsMinor, currency)}
-            </Text>
-            {!forecast.complete && (
-              <Text size="sm" c="orange" data-testid="summary-available-incomplete">
-                {t('finance.safeToSpendIncomplete')}
-              </Text>
-            )}
-          </>
-        ) : (
-          <Text size="sm" c="dimmed" data-testid="summary-available-unavailable">
-            {t('finance.forecastUnavailable')}
-          </Text>
-        )}
-      </Stack>
-    </Card>
+    <section className="rz-panel rz-avail" data-testid="summary-available-card" aria-labelledby="summary-available-title">
+      <div className="rz-panel-head">
+        <h2 className="rz-section-title" id="summary-available-title">
+          {t('finance.availableToSpend')}
+        </h2>
+        <AppLink to="/finance/commitments" className="rz-link">
+          {t('finance.upcomingPayments')}
+        </AppLink>
+      </div>
+      {forecast ? (
+        <>
+          <div className="rz-avail-value" data-testid="summary-available">
+            {formatMinor(forecast.availableMinor, currency)}
+          </div>
+          <div className="rz-hero-meta">
+            <span>
+              {t('finance.currentCash')}{' '}
+              <strong>{formatMinor(forecast.cashMinor, currency)}</strong>
+            </span>
+            <span>
+              {t('finance.remainingCommitments')}{' '}
+              <strong>{formatMinor(-forecast.obligationsMinor, currency)}</strong>
+            </span>
+          </div>
+          {!forecast.complete && (
+            <p className="rz-warn-line" data-testid="summary-available-incomplete">
+              {t('finance.safeToSpendIncomplete')}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="rz-panel-sub" data-testid="summary-available-unavailable">
+          {t('finance.forecastUnavailable')}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -524,30 +530,20 @@ function SummaryAccounts({ runtime }: { runtime: FinanceRuntime }) {
   });
   if (accounts.length === 0) {
     return (
-      <Text size="sm" c="dimmed" data-testid="summary-accounts-empty">
+      <p className="rz-panel-sub" data-testid="summary-accounts-empty">
         {t('finance.noAccounts')}
-      </Text>
+      </p>
     );
   }
   return (
-    <>
+    <div className="rz-list">
       {accounts.map((ac) => (
-        <Group
-          key={ac.id}
-          justify="space-between"
-          wrap="nowrap"
-          style={{
-            border: '1px solid var(--rz-border)',
-            borderRadius: 10,
-            padding: '10px 14px',
-            backgroundColor: 'var(--rz-topbar)',
-          }}
-        >
-          <Stack gap={4}>
-            <Text fw={500}>{ac.name}</Text>
-            <Group gap={6}>
+        <div className="rz-row" key={ac.id}>
+          <div className="rz-row-main">
+            <span className="rz-row-title">{ac.name}</span>
+            <span className="rz-row-badges">
               <Badge
-                size="sm"
+                size="xs"
                 style={
                   ac.visibility === 'shared'
                     ? { backgroundColor: 'var(--rz-chip-info-bg)', color: 'var(--rz-chip-info-fg)' }
@@ -557,24 +553,24 @@ function SummaryAccounts({ runtime }: { runtime: FinanceRuntime }) {
                 {ac.visibility === 'shared' ? t('finance.sharedBalance') : t('finance.privateYours')}
               </Badge>
               <Badge
-                size="sm"
+                size="xs"
                 style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
               >
                 {ac.type}
               </Badge>
               {ac.archivedAt && (
                 <Badge
-                  size="sm"
+                  size="xs"
                   style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
                 >
                   {t('finance.archived')}
                 </Badge>
               )}
-            </Group>
-          </Stack>
-          <Text fw={600}>{formatMinor(ac.balanceMinor, ac.currencyCode)}</Text>
-        </Group>
+            </span>
+          </div>
+          <span className="rz-row-amount">{formatMinor(ac.balanceMinor, ac.currencyCode)}</span>
+        </div>
       ))}
-    </>
+    </div>
   );
 }

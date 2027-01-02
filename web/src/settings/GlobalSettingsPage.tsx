@@ -1,15 +1,8 @@
 import {
   Alert,
-  Anchor,
   Badge,
-  Box,
   Button,
-  Card,
-  Group,
   SegmentedControl,
-  Stack,
-  Text,
-  Title,
   useMantineColorScheme,
 } from '@mantine/core';
 import { t, type CopyKey } from '../copy/en';
@@ -19,10 +12,10 @@ import type { FinanceSyncStatus } from '../finance/store';
 
 /**
  * Global Settings page (redesign task 10, SPEC Global Settings):
- * left section list (anchors) + Household / Appearance /
- * This device / Account cards. Domain-specific settings never live
- * here (finance taxonomy → task 14, health device → task 18; the
- * health device card remains below temporarily until task 18).
+ * section navigation (sticky column on desktop, wrapping anchors on
+ * mobile) plus Household / Appearance / This device / Account panels.
+ * Domain-specific settings live on their domain pages (finance
+ * taxonomy, health device, training connection).
  */
 const SECTIONS: { id: string; labelKey: CopyKey }[] = [
   { id: 'settings-household', labelKey: 'settings.household' },
@@ -31,35 +24,34 @@ const SECTIONS: { id: string; labelKey: CopyKey }[] = [
   { id: 'settings-account', labelKey: 'settings.account' },
 ];
 
-function SectionNav({ vertical }: { vertical: boolean }) {
+function SectionNav() {
   return (
-    <Group
-      gap="sm"
-      wrap="nowrap"
-      style={vertical ? { flexDirection: 'column', alignItems: 'flex-start' } : undefined}
-      aria-label={t('settings.title')}
-    >
+    <nav className="rz-subnav" aria-label={t('settings.title')}>
       {SECTIONS.map((section) => (
-        <Anchor
-          key={section.id}
-          href={`#${section.id}`}
-          size="sm"
-          fw={500}
-          style={{ color: 'var(--rz-text-soft)', textDecoration: 'none', whiteSpace: 'nowrap' }}
-        >
+        <a key={section.id} href={`#${section.id}`}>
           {t(section.labelKey)}
-        </Anchor>
+        </a>
       ))}
-    </Group>
+    </nav>
   );
 }
 
-function AppearanceCard() {
+function AppearancePanel() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   return (
-    <Card withBorder padding="md" data-testid="settings-section-appearance">
-      <Stack gap="sm">
-        <Text fw={600}>{t('settings.appearance')}</Text>
+    <section
+      className="rz-panel rz-section-anchor"
+      id="settings-appearance"
+      data-testid="settings-section-appearance"
+    >
+      <div className="rz-panel-head">
+        <h2 className="rz-section-title">{t('settings.appearance')}</h2>
+      </div>
+      <div className="rz-setting-row">
+        <div className="rz-row-main">
+          <span className="rz-row-title">{t('theme.label')}</span>
+          <span className="rz-row-meta rz-meta-wrap">{t('settings.appearanceHint')}</span>
+        </div>
         <SegmentedControl
           aria-label={t('theme.label')}
           data-testid="theme-switch"
@@ -71,63 +63,66 @@ function AppearanceCard() {
             { value: 'auto', label: t('theme.auto') },
           ]}
         />
-      </Stack>
-    </Card>
+      </div>
+    </section>
   );
 }
 
-function ThisDeviceCard({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) {
+function ThisDevicePanel({ syncStatus }: { syncStatus: FinanceSyncStatus | null }) {
   return (
-    <Card withBorder padding="md" data-testid="settings-section-device">
-      <Stack gap="sm">
-        <Text fw={600}>{t('device.thisDevice')}</Text>
-        {syncStatus ? (
-          <>
-            <Group gap="xs" data-testid="settings-sync-status">
+    <section
+      className="rz-panel rz-section-anchor"
+      id="settings-device"
+      data-testid="settings-section-device"
+    >
+      <div className="rz-panel-head">
+        <h2 className="rz-section-title">{t('device.thisDevice')}</h2>
+      </div>
+      <p className="rz-panel-sub">{t('device.hint')}</p>
+      {syncStatus ? (
+        <>
+          <div className="rz-status-chips" data-testid="settings-sync-status">
+            <Badge
+              style={
+                syncStatus.online
+                  ? { backgroundColor: 'var(--rz-chip-ok-bg)', color: 'var(--rz-chip-ok-fg)' }
+                  : {
+                      backgroundColor: 'var(--rz-danger-bg)',
+                      color: 'var(--rz-danger-fg)',
+                      border: '1px solid var(--rz-danger-border)',
+                    }
+              }
+              data-testid="settings-connectivity"
+            >
+              {syncStatus.online ? t('device.online') : t('device.offline')}
+            </Badge>
+            <Badge
+              style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
+              data-testid="settings-pending"
+            >
+              {t('device.queued', { count: syncStatus.queued })}
+            </Badge>
+            {syncStatus.syncInAnotherTab && (
               <Badge
-                style={
-                  syncStatus.online
-                    ? { backgroundColor: 'var(--rz-chip-ok-bg)', color: 'var(--rz-chip-ok-fg)' }
-                    : {
-                        backgroundColor: 'var(--rz-danger-bg)',
-                        color: 'var(--rz-danger-fg)',
-                        border: '1px solid var(--rz-danger-border)',
-                      }
-                }
-                data-testid="settings-connectivity"
+                style={{
+                  backgroundColor: 'var(--rz-chip-purple-bg)',
+                  color: 'var(--rz-chip-purple-fg)',
+                }}
               >
-                {syncStatus.online ? t('device.online') : t('device.offline')}
+                {t('device.otherTab')}
               </Badge>
-              <Badge
-                style={{ backgroundColor: 'var(--rz-surface-2)', color: 'var(--rz-text-soft)' }}
-                data-testid="settings-pending"
-              >
-                {t('device.queued', { count: syncStatus.queued })}
-              </Badge>
-              {syncStatus.syncInAnotherTab && (
-                <Badge
-                  style={{
-                    backgroundColor: 'var(--rz-chip-purple-bg)',
-                    color: 'var(--rz-chip-purple-fg)',
-                  }}
-                >
-                  {t('device.otherTab')}
-                </Badge>
-              )}
-            </Group>
-            {syncStatus.storageWarning && (
-              <Alert color="yellow" data-testid="settings-storage-warning">
-                {syncStatus.storageWarning}
-              </Alert>
             )}
-          </>
-        ) : (
-          <Text size="sm" c="dimmed">
-            {t('device.checking')}
-          </Text>
-        )}
-      </Stack>
-    </Card>
+          </div>
+          {syncStatus.storageWarning && (
+            <Alert color="yellow" mt="sm" data-testid="settings-storage-warning">
+              {syncStatus.storageWarning}
+            </Alert>
+          )}
+        </>
+      ) : (
+        <p className="rz-panel-sub rz-panel-note">{t('device.checking')}</p>
+      )}
+    </section>
   );
 }
 
@@ -142,55 +137,61 @@ export function GlobalSettingsPage({
   onLogoutClick: () => void;
   onSessionExpired: (reason: string) => void;
 }) {
-  const sectionStyle = { scrollMarginTop: 72 } as const;
-
   return (
-    <Stack gap="md" data-testid="settings-panel">
-      <Title order={1}>{t('settings.title')}</Title>
-      {/* Mobile: anchor row on top */}
-      <Box hiddenFrom="sm">
-        <SectionNav vertical={false} />
-      </Box>
-      <Group align="flex-start" gap="lg" wrap="nowrap">
-        {/* Desktop: left section list */}
-        <Box visibleFrom="sm" style={{ width: 200, flex: 'none', position: 'sticky', top: 72 }}>
-          <SectionNav vertical />
-        </Box>
-        <Stack gap="md" style={{ flex: 1, minWidth: 0 }}>
-          <div id="settings-household" data-testid="settings-section-household" style={sectionStyle}>
+    <div className="rz-stack" data-testid="settings-panel">
+      <header className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('settings.title')}</h1>
+          <p className="rz-page-sub">{t('settings.sub')}</p>
+        </div>
+      </header>
+      <div className="rz-settings-layout">
+        <SectionNav />
+        <div className="rz-stack">
+          <div
+            className="rz-section-anchor"
+            id="settings-household"
+            data-testid="settings-section-household"
+          >
             <HouseholdPanel
               key={`${session.user?.id ?? ''}:${session.household?.id ?? ''}`}
               session={session}
               onSessionExpired={onSessionExpired}
             />
           </div>
-          <div id="settings-appearance" style={sectionStyle}>
-            <AppearanceCard />
-          </div>
-          <div id="settings-device" style={sectionStyle}>
-            <ThisDeviceCard syncStatus={syncStatus} />
-          </div>
-          <Card withBorder padding="md" id="settings-account" data-testid="settings-section-account">
-            <Stack gap="sm">
-              <Text fw={600}>{t('settings.account')}</Text>
-              <Text size="sm">
-                {t('account.signedInAs', { name: session.user?.loginName ?? '' })}
-              </Text>
-              <Group>
-                <Button
-                  variant="light"
-                  color="red"
-                  data-testid="settings-logout-btn"
-                  onClick={onLogoutClick}
-                >
-                  {t('auth.logout')}
-                </Button>
-              </Group>
-            </Stack>
-          </Card>
-          {/* Health device settings live on /health/settings (task 18). */}
-        </Stack>
-      </Group>
-    </Stack>
+          <AppearancePanel />
+          <ThisDevicePanel syncStatus={syncStatus} />
+          <section
+            className="rz-panel rz-section-anchor"
+            id="settings-account"
+            data-testid="settings-section-account"
+          >
+            <div className="rz-panel-head">
+              <h2 className="rz-section-title">{t('settings.account')}</h2>
+            </div>
+            <p className="rz-panel-sub">{t('settings.accountHint')}</p>
+            <div className="rz-setting-row rz-account-row-settings">
+              <div className="rz-row-main">
+                <span className="rz-row-title">
+                  {t('account.signedInAs', { name: session.user?.loginName ?? '' })}
+                </span>
+                {session.household?.name && (
+                  <span className="rz-row-meta">{session.household.name}</span>
+                )}
+              </div>
+              <Button
+                variant="light"
+                color="red"
+                data-testid="settings-logout-btn"
+                onClick={onLogoutClick}
+              >
+                {t('auth.logout')}
+              </Button>
+            </div>
+          </section>
+          {/* Health device settings live on /health/settings. */}
+        </div>
+      </div>
+    </div>
   );
 }

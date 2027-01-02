@@ -1,22 +1,33 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   Alert,
   AppShell,
   Button,
   Card,
-  Container,
   Group,
   Modal,
   Stack,
   Text,
-  Title,
 } from '@mantine/core';
 import { t } from './copy/en';
 import type { DomainKey } from './shell/registry';
-import { navigateTo, useResolvedRoute, useRoute, useShellRouteA11y } from './shell/router';
+import {
+  AppLink,
+  navigateTo,
+  useResolvedRoute,
+  useRoute,
+  useShellRouteA11y,
+} from './shell/router';
 import { HealthBadge, useHealth } from './shell/HealthBadge';
 import { Topbar } from './shell/Topbar';
-import { DomainNavbar } from './shell/DomainNavbar';
+import { Sidebar } from './shell/Sidebar';
 import { MobileTabBar } from './shell/MobileTabBar';
 import {
   PrimaryActionFab,
@@ -72,7 +83,7 @@ function HealthCard() {
         {health.kind === 'ok' && <Text size="sm">Server reports: {health.status}</Text>}
         {health.kind === 'error' && (
           <Text size="sm" c="red">
-            {health.message}. Check your connection — offline work is kept locally and syncs when
+            {health.message}. Check your connection. Offline work is kept locally and syncs when
             the API is reachable again.
           </Text>
         )}
@@ -197,6 +208,34 @@ const srOnly: CSSProperties = {
   border: 0,
 };
 
+/** Public / pre-auth shell: branded paper header with the truthful API
+ *  status pill and a centered reading column. */
+function PublicShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return (
+    <AppShell header={{ height: 56 }} padding={0}>
+      <AppShell.Header
+        style={{
+          background: 'var(--rz-topbar)',
+          borderBottom: '1px solid var(--rz-border)',
+        }}
+      >
+        <div className="rz-public-header">
+          <AppLink to="/" className="rz-public-brand">
+            <span className="rz-brand-mark" aria-hidden="true">
+              R
+            </span>
+            <span className="rz-mobile-brand">Recuerdos</span>
+          </AppLink>
+          <HealthBadge />
+        </div>
+      </AppShell.Header>
+      <AppShell.Main>
+        <div className={wide ? 'rz-public-wrap' : 'rz-auth-wrap'}>{children}</div>
+      </AppShell.Main>
+    </AppShell>
+  );
+}
+
 function readScopeHint(): ScopeHint | null {
   try {
     const raw = localStorage.getItem(LAST_SCOPE_KEY);
@@ -240,6 +279,18 @@ export default function App() {
       setLastDomain(routeMatch.domainKey);
     }
   }, [routeMatch, lastDomain]);
+
+  // The domain accent has to follow the active route on the body too:
+  // Mantine portals (sheets, modals, menus) mount under <body>, outside
+  // the page wrapper. Pre-auth and global screens use the ink accent.
+  const activeDomain: DomainKey | 'global' =
+    mode === 'authenticated' ? (routeMatch?.domainKey ?? 'global') : 'global';
+  useEffect(() => {
+    document.body.dataset.domain = activeDomain;
+    return () => {
+      delete document.body.dataset.domain;
+    };
+  }, [activeDomain]);
 
   // Finance sync snapshot (online/queued) reported by FinancePanel;
   // rendered in the household card and the Settings tab, not in Finance.
@@ -392,102 +443,65 @@ export default function App() {
       : null;
   const principalKey = principalScope ? scopedNamespace(principalScope) : 'none';
 
+  const domainRoute =
+    routeMatch?.domainKey === 'finance' ||
+    routeMatch?.domainKey === 'health' ||
+    routeMatch?.domainKey === 'training';
+
   if (mode === 'loading') {
     return (
-      <AppShell header={{ height: 56 }} padding="md">
-        <AppShell.Header>
-          <Group h="100%" px="md" justify="space-between">
-            <Title order={3}>Recuerdos</Title>
-            <HealthBadge />
-          </Group>
-        </AppShell.Header>
-        <AppShell.Main>
-          <Container size="sm">
-            <Text c="dimmed">Checking your session…</Text>
-          </Container>
-        </AppShell.Main>
-      </AppShell>
+      <PublicShell>
+        <div className="rz-panel" style={{ textAlign: 'center', padding: 28 }}>
+          <Text c="dimmed">Checking your session…</Text>
+        </div>
+      </PublicShell>
     );
   }
 
   if (mode === 'poc') {
     return (
-      <AppShell header={{ height: 56 }} padding="md">
-        <AppShell.Header>
-          <Group h="100%" px="md" justify="space-between">
-            <Title order={3}>Recuerdos</Title>
-            <HealthBadge />
-          </Group>
-        </AppShell.Header>
-        <AppShell.Main>
-          <Container size="sm">
-            <Stack gap="md">
-              <Text c="dimmed">
-                Bootstrap skeleton. The Go API is authoritative; this shell only proves the web
-                app can build, load, and reach the health endpoint on the shared development
-                origin.
-              </Text>
-              <HealthCard />
-              <PocPanel />
-            </Stack>
-          </Container>
-        </AppShell.Main>
-      </AppShell>
+      <PublicShell wide>
+        <Stack gap="md">
+          <Text c="dimmed">
+            Bootstrap skeleton. The Go API is authoritative; this shell only proves the web
+            app can build, load, and reach the health endpoint on the shared development
+            origin.
+          </Text>
+          <HealthCard />
+          <PocPanel />
+        </Stack>
+      </PublicShell>
     );
   }
 
   if (mode === 'invite') {
     return (
-      <AppShell header={{ height: 56 }} padding="md">
-        <AppShell.Header>
-          <Group h="100%" px="md" justify="space-between">
-            <Title order={3}>Recuerdos</Title>
-            <HealthBadge />
-          </Group>
-        </AppShell.Header>
-        <AppShell.Main>
-          <Container size="sm">
-            <Stack gap="md">
-              {notice && (
-                <Alert color="yellow" data-testid="session-notice">
-                  {notice}
-                </Alert>
-              )}
-              <InviteAcceptScreen
-                initialToken={inviteToken}
-                currentUser={session?.authenticated ? session.user?.loginName : undefined}
-                onAccepted={onLoggedIn}
-                onBack={() => setMode(session?.authenticated ? 'authenticated' : 'login')}
-              />
-            </Stack>
-          </Container>
-        </AppShell.Main>
-      </AppShell>
+      <PublicShell>
+        {notice && (
+          <Alert color="yellow" data-testid="session-notice">
+            {notice}
+          </Alert>
+        )}
+        <InviteAcceptScreen
+          initialToken={inviteToken}
+          currentUser={session?.authenticated ? session.user?.loginName : undefined}
+          onAccepted={onLoggedIn}
+          onBack={() => setMode(session?.authenticated ? 'authenticated' : 'login')}
+        />
+      </PublicShell>
     );
   }
 
   if (mode === 'login' || !session?.authenticated) {
     return (
-      <AppShell header={{ height: 56 }} padding="md">
-        <AppShell.Header>
-          <Group h="100%" px="md" justify="space-between">
-            <Title order={3}>Recuerdos</Title>
-            <HealthBadge />
-          </Group>
-        </AppShell.Header>
-        <AppShell.Main>
-          <Container size="sm">
-            <Stack gap="md">
-              {notice && (
-                <Alert color="yellow" data-testid="session-notice">
-                  {notice}
-                </Alert>
-              )}
-              <LoginScreen onLoggedIn={onLoggedIn} onShowInvite={() => setMode('invite')} />
-            </Stack>
-          </Container>
-        </AppShell.Main>
-      </AppShell>
+      <PublicShell>
+        {notice && (
+          <Alert color="yellow" data-testid="session-notice">
+            {notice}
+          </Alert>
+        )}
+        <LoginScreen onLoggedIn={onLoggedIn} onShowInvite={() => setMode('invite')} />
+      </PublicShell>
     );
   }
 
@@ -495,38 +509,32 @@ export default function App() {
     <div data-domain={routeMatch?.domainKey ?? 'global'}>
     <PrimaryActionProvider>
     <AppShell
-      header={{
-        height:
-          routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health' || routeMatch?.domainKey === 'training'
-            ? { base: 56, sm: 104 }
-            : 56,
-      }}
-      footer={
-        routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health' || routeMatch?.domainKey === 'training'
-          ? { height: { base: 68, sm: 0 } }
-          : undefined
-      }
-      padding="md"
+      header={{ height: 56 }}
+      footer={domainRoute ? { height: { base: 68, sm: 0 } } : undefined}
+      padding={0}
     >
-      <AppShell.Header>
+      <AppShell.Header
+        style={{
+          background: 'var(--rz-topbar)',
+          borderBottom: '1px solid var(--rz-border)',
+        }}
+      >
         <Topbar
           loginName={session.user?.loginName ?? ''}
+          householdName={session.household?.name ?? ''}
           domainKey={routeMatch?.domainKey ?? 'global'}
           onLogoutClick={() => void onLogoutClick()}
         />
-        {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health' || routeMatch?.domainKey === 'training') && (
-          <DomainNavbar domainKey={routeMatch.domainKey} />
-        )}
       </AppShell.Header>
-      <AppShell.Main>
-        <Container size="lg">
+      <AppShell.Main className="rz-app-main">
+        <div className="rz-page">
           <FinanceProvider
             scope={principalScope}
             onSessionExpired={onSessionExpired}
             onRuntimeReady={onFinanceRuntimeReady}
             onSyncStatus={onSyncStatus}
           >
-          <Stack gap="md">
+          <div className="rz-stack">
             <div aria-live="polite" data-testid="route-announcer" style={srOnly} />
             {principalScope &&
               routeMatch?.domainKey === 'finance' &&
@@ -609,13 +617,13 @@ export default function App() {
                 onSessionExpired={onSessionExpired}
               />
             )}
-          </Stack>
+          </div>
           </FinanceProvider>
-        </Container>
+        </div>
       </AppShell.Main>
-      {(routeMatch?.domainKey === 'finance' || routeMatch?.domainKey === 'health' || routeMatch?.domainKey === 'training') && (
+      {domainRoute && routeMatch && (
         <AppShell.Footer hiddenFrom="sm" style={{ backgroundColor: 'var(--rz-topbar)' }}>
-          <MobileTabBar domainKey={routeMatch.domainKey} />
+          <MobileTabBar domainKey={routeMatch.domainKey as DomainKey} />
         </AppShell.Footer>
       )}
       <Modal
@@ -642,7 +650,7 @@ export default function App() {
             {logoutBlock.online ? (
               <>
                 <Text size="sm">
-                  Stay logged in and let them sync — logout is blocked until queued changes
+                  Stay logged in and let them sync. Logout stays blocked until queued changes
                   are resolved, so nothing is lost.
                 </Text>
                 <Group justify="flex-end">
@@ -678,6 +686,13 @@ export default function App() {
         )}
       </Modal>
     </AppShell>
+    {/* Desktop ledger sidebar: a fixed rail OUTSIDE the AppShell, so
+        Mantine never reserves a navbar gutter in Main. CSS shows it only
+        at ≥sm; the mobile shell then truly owns the full viewport
+        (no resize-dependent reflow — health e2e overflow pin). */}
+    <div className="rz-desktop-nav">
+      <Sidebar domainKey={routeMatch?.domainKey ?? 'global'} />
+    </div>
     <PrimaryActionFab />
     <ChatFab onOpen={chat.openPanel} />
     <ChatPanel controller={chat} selfUserId={session?.user?.id} />

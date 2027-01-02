@@ -1,14 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  Group,
-  Loader,
-  Stack,
-  Text,
-  Title,
-} from '@mantine/core';
+import { Alert, Button, Loader } from '@mantine/core';
 import { t } from '../../copy/en';
 import { Sheet } from '../../shell/Sheet';
 import { useHealthDataContext, useMeasurementDetail } from '../HealthDataProvider';
@@ -49,46 +40,53 @@ export function HealthMeasurementsPage({
 
   if (loading && !ready) {
     return (
-      <Card withBorder padding="md" data-testid="health-panel">
-        <Group gap="sm" data-testid="health-loading">
+      <div className="rz-panel" data-testid="health-panel">
+        <div className="rz-loading" data-testid="health-loading">
           <Loader size="sm" />
-          <Text size="sm" c="dimmed">{t('health.loading')}</Text>
-        </Group>
-      </Card>
+          <span>{t('health.loading')}</span>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Stack gap="md" data-testid="health-panel">
-      <Title order={1}>{t('nav.measurements')}</Title>
+    <div className="rz-stack" data-testid="health-panel">
+      <div className="rz-page-head">
+        <div>
+          <h1 className="rz-page-title">{t('nav.measurements')}</h1>
+          <p className="rz-page-sub">Every weigh-in recorded for your account, newest first.</p>
+        </div>
+      </div>
 
       {error && (
         <Alert color="red" data-testid="health-error">
-          <Stack gap="xs">
-            <Text size="sm">{t('health.healthError', { error })}</Text>
-            <Group>
+          <div className="rz-stack" style={{ gap: 10 }}>
+            <span>{t('health.healthError', { error })}</span>
+            <div>
               <Button size="compact-sm" variant="light" onClick={() => void refresh()} data-testid="health-retry-btn">
                 {t('health.retry')}
               </Button>
-            </Group>
-          </Stack>
+            </div>
+          </div>
         </Alert>
       )}
 
       {events.length === 0 ? (
-        <Text size="sm" c="dimmed" data-testid="health-measurements-empty">
-          {t('health.noMeasurements')}
-        </Text>
+        <div className="rz-empty" data-testid="health-measurements-empty">
+          <span className="rz-empty-body">{t('health.noMeasurements')}</span>
+        </div>
       ) : (
-        <Stack gap="xs">
-          {events.map((ev) => (
-            <MeasurementRow key={ev.eventId} ev={ev} onOpen={setSelectedId} />
-          ))}
-        </Stack>
+        <section className="rz-panel">
+          <div className="rz-list">
+            {events.map((ev) => (
+              <MeasurementRow key={ev.eventId} ev={ev} onOpen={setSelectedId} />
+            ))}
+          </div>
+        </section>
       )}
 
       {eventsNextCursor && (
-        <Group>
+        <div>
           <Button
             variant="light"
             data-testid="health-events-load-more"
@@ -100,7 +98,7 @@ export function HealthMeasurementsPage({
           >
             {t('health.loadMore')}
           </Button>
-        </Group>
+        </div>
       )}
 
       <Sheet
@@ -121,6 +119,6 @@ export function HealthMeasurementsPage({
           onSessionExpired={onSessionExpired}
         />
       </Sheet>
-    </Stack>
+    </div>
   );
 }

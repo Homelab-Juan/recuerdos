@@ -5,7 +5,8 @@
  * with their provenance/time context (A9).
  */
 import { useState } from 'react';
-import { Alert, Badge, Button, Card, Group, Loader, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Loader } from '@mantine/core';
+import { ArrowLeft } from '@phosphor-icons/react';
 import { ApiError } from '../auth/client';
 import { deleteMeasurementEvent, type MeasurementEventDetail, type MeasurementEventSummary } from './api';
 import { ALL_KINDS, eventValue } from './HealthDataProvider';
@@ -54,7 +55,7 @@ function completeness(ev: MeasurementEventSummary): { label: string; color: stri
   const hasComp = ALL_KINDS.some(
     (k) => k !== 'weight' && k !== 'impedance' && eventValue(ev, k)?.presenceStatus === 'reported',
   );
-  if (!hasWeight) return { label: 'Incomplete — weight not reported', color: 'orange' };
+  if (!hasWeight) return { label: 'Incomplete: weight not reported', color: 'orange' };
   return hasComp
     ? { label: 'Weight + composition', color: 'teal' }
     : { label: 'Weight only', color: 'gray' };
@@ -74,10 +75,10 @@ function calculationText(v: { valueClass: string; calculationLocation: string; c
 }
 
 const FLAG_LABELS: Record<string, string> = {
-  legacy_unknown_provenance: 'Legacy record — how calculated values were produced is unknown.',
+  legacy_unknown_provenance: 'Legacy record: how calculated values were produced is unknown.',
   snapshot_missing: 'No profile snapshot was recorded with this measurement.',
   profile_app_default_fabricated:
-    'The profile used for calculations was the scale app’s default, not a configured profile — treat calculated values with caution.',
+    'The profile used for calculations was the scale app’s default, not a configured profile. Treat calculated values with caution.',
   timestamp_disagreement: 'The recorded timestamps did not fully agree with each other.',
   future_at_ingest: 'The recorded measurement time was after the time Recuerdos received it.',
   epoch_suspect: 'The recorded time looks unusual and may be unreliable.',
@@ -101,29 +102,24 @@ export function MeasurementRow({
   const comp = completeness(ev);
   const compTexts = eventCompositionTexts(ev);
   return (
-    <Group justify="space-between" align="flex-start" gap="sm" wrap="wrap" data-testid="health-event-row">
-      <Stack gap={2} style={{ minWidth: 0 }}>
-        <Text fw={600} size="sm">
+    <div className="rz-row rz-measure-row" data-testid="health-event-row">
+      <div className="rz-row-main">
+        <span className="rz-row-title" style={{ whiteSpace: 'normal' }}>
           {time.primary}
-        </Text>
+        </span>
         {time.recorded && (
-          <Text size="xs" c="dimmed">
+          <span className="rz-row-meta" style={{ whiteSpace: 'normal' }}>
             {time.recorded}
-          </Text>
+          </span>
         )}
-        <Text size="sm">
-          <Text span fw={700}>
+        <span className="rz-row-meta" style={{ whiteSpace: 'normal' }}>
+          <strong style={{ color: 'var(--rz-text)', fontWeight: 600 }}>
             {eventWeightText(ev) ?? 'Weight not reported'}
-          </Text>
-          {compTexts.length > 0 && (
-            <Text span c="dimmed">
-              {' · '}
-              {compTexts.join(' · ')}
-            </Text>
-          )}
-        </Text>
-      </Stack>
-      <Group gap="xs" align="center">
+          </strong>
+          {compTexts.length > 0 ? ` · ${compTexts.join(' · ')}` : ''}
+        </span>
+      </div>
+      <div className="rz-measure-side">
         <Badge color={comp.color} variant="light" size="sm">
           {comp.label}
         </Badge>
@@ -135,8 +131,8 @@ export function MeasurementRow({
         >
           View
         </Button>
-      </Group>
-    </Group>
+      </div>
+    </div>
   );
 }
 
@@ -182,28 +178,30 @@ export function MeasurementDetail({
   };
   if (loading) {
     return (
-      <Card withBorder padding="md" data-testid="health-detail-loading">
-        <Group gap="sm">
-          <Loader size="sm" />
-          <Text size="sm" c="dimmed">Loading measurement…</Text>
-        </Group>
-      </Card>
+      <div className="rz-loading" data-testid="health-detail-loading">
+        <Loader size="sm" />
+        <span>Loading measurement…</span>
+      </div>
     );
   }
   if (error || !detail) {
     return (
-      <Card withBorder padding="md" data-testid="health-detail">
-        <Stack gap="sm">
-          <Alert color="red" data-testid="health-detail-error">
-            {error ?? 'This measurement is not available.'}
-          </Alert>
-          <Group>
-            <Button size="sm" variant="light" onClick={onBack} data-testid="health-detail-back">
-              ← Back
-            </Button>
-          </Group>
-        </Stack>
-      </Card>
+      <div className="rz-stack" data-testid="health-detail">
+        <Alert color="red" data-testid="health-detail-error">
+          {error ?? 'This measurement is not available.'}
+        </Alert>
+        <div>
+          <Button
+            size="sm"
+            variant="light"
+            leftSection={<ArrowLeft size={15} aria-hidden />}
+            onClick={onBack}
+            data-testid="health-detail-back"
+          >
+            Back
+          </Button>
+        </div>
+      </div>
     );
   }
 
@@ -217,148 +215,163 @@ export function MeasurementDetail({
   const derivations = describeMeasurementTime(detail).note;
 
   return (
-    <Card withBorder padding="md" data-testid="health-detail">
-      <Stack gap="md">
-        <Group justify="space-between" align="flex-start" wrap="wrap">
-          <Stack gap={2}>
-            <Title order={4}>Measurement</Title>
-            <Text size="sm" fw={600}>{time.primary}</Text>
-            {time.recorded && <Text size="xs" c="dimmed">{time.recorded}</Text>}
-            {derivations && <Text size="xs" c="dimmed">{derivations}</Text>}
-          </Stack>
-          <Button size="sm" variant="subtle" onClick={onBack} data-testid="health-detail-back">
-            ← Back
-          </Button>
-        </Group>
+    <div className="rz-stack" data-testid="health-detail">
+      <div className="rz-detail-head">
+        <div>
+          <h2 className="rz-section-title">Measurement</h2>
+          <p className="rz-panel-sub" style={{ fontWeight: 600, color: 'var(--rz-text)' }}>{time.primary}</p>
+          {time.recorded && <p className="rz-footnote">{time.recorded}</p>}
+          {derivations && <p className="rz-footnote">{derivations}</p>}
+        </div>
+        <Button
+          size="sm"
+          variant="subtle"
+          leftSection={<ArrowLeft size={15} aria-hidden />}
+          onClick={onBack}
+          data-testid="health-detail-back"
+        >
+          Back
+        </Button>
+      </div>
 
-        <Stack gap={0}>
-          <Text size="xs" c="dimmed">Weight</Text>
-          <Text fw={700} size="xl" data-testid="health-detail-weight">
-            {weightText ?? 'Weight not reported'}
-          </Text>
-          {weight && weight.presenceStatus === 'reported' && (
-            <Text size="xs" c="dimmed">{calculationText(weight)}</Text>
-          )}
-        </Stack>
+      <div className="rz-detail-weight">
+        <span className="rz-stat-label">Weight</span>
+        <span className="rz-hero-value rz-detail-weight-value" data-testid="health-detail-weight">
+          {weightText ?? 'Weight not reported'}
+        </span>
+        {weight && weight.presenceStatus === 'reported' && (
+          <span className="rz-footnote">{calculationText(weight)}</span>
+        )}
+      </div>
 
-        <Stack gap="xs">
-          <Text fw={600} size="sm">All recorded values</Text>
+      <section className="rz-detail-section">
+        <h3 className="rz-section-title">All recorded values</h3>
+        <div className="rz-list">
           {reported.map((v) => {
             const def: MetricDef | null = metricDef(v.kind);
             const text = def
               ? formatMetricScaled(def, v.normalizedValueScaled, v.value)
               : formatDecimalText(v.value);
             return (
-              <Group key={v.kind} justify="space-between" gap="sm" wrap="wrap">
-                <Stack gap={0}>
-                  <Text size="sm">{def?.label ?? 'Other measurement'}</Text>
-                  <Text size="xs" c="dimmed">{calculationText(v)}</Text>
-                </Stack>
-                <Text size="sm" fw={600}>{text ?? '—'}</Text>
-              </Group>
+              <div key={v.kind} className="rz-row">
+                <div className="rz-row-main">
+                  <span className="rz-row-title" style={{ whiteSpace: 'normal' }}>
+                    {def?.label ?? 'Other measurement'}
+                  </span>
+                  <span className="rz-row-meta" style={{ whiteSpace: 'normal' }}>
+                    {calculationText(v)}
+                  </span>
+                </div>
+                <span className="rz-row-amount">{text ?? 'Not recorded'}</span>
+              </div>
             );
           })}
-          {notReported.length > 0 && (
-            <Stack gap={2}>
-              <Text size="sm" fw={600} mt="xs">Not in this measurement</Text>
-              {notReported.map((v) => {
-                const def = metricDef(v.kind);
-                return (
-                  <Text key={v.kind} size="sm" c="dimmed">
-                    {def?.label ?? 'Other measurement'}: {presenceLabel(v.presenceStatus)}
-                  </Text>
-                );
-              })}
-            </Stack>
-          )}
-        </Stack>
+        </div>
+        {notReported.length > 0 && (
+          <div className="rz-stack" style={{ gap: 4 }}>
+            <h4 className="rz-section-title" style={{ fontSize: '0.92rem' }}>
+              Not in this measurement
+            </h4>
+            {notReported.map((v) => {
+              const def = metricDef(v.kind);
+              return (
+                <p key={v.kind} className="rz-footnote" style={{ margin: 0 }}>
+                  {def?.label ?? 'Other measurement'}: {presenceLabel(v.presenceStatus)}
+                </p>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-        <Stack gap="xs">
-          <Text fw={600} size="sm">Where it came from</Text>
-          <Text size="sm">
-            {detail.originSystem === 'okok_cloud'
-              ? 'Synced from your OKOK cloud account.'
-              : `Recorded by the paired scale app${detail.deviceClassReported ? ` (${detail.deviceClassReported})` : ''}.`}
-          </Text>
-          <Text size="sm" c="dimmed" data-testid="health-detail-ingested">
-            Received by Recuerdos {formatInstantInViewerZone(detail.ingestedAt) ?? ''}.
-          </Text>
-          {snap.disposition === 'missing' ? (
-            <Text size="sm">No profile snapshot was recorded for this measurement.</Text>
-          ) : (
-            <Stack gap={2}>
-              <Text size="sm" fw={500}>Profile used at capture (snapshot, not current settings)</Text>
-              {snap.ageYears != null && <Text size="sm">Age: {snap.ageYears}</Text>}
-              {snap.sexCategory && (
-                <Text size="sm">
-                  Sex category: {snap.sexCategory === 'male' ? 'Male' : snap.sexCategory === 'female' ? 'Female' : snap.sexCategory}
-                </Text>
-              )}
-              {snap.heightValue && (
-                <Text size="sm">
-                  Height: {formatDecimalText(snap.heightValue) ?? snap.heightValue}
-                  {snap.heightUnit ? ` ${snap.heightUnit}` : ''}
-                </Text>
-              )}
-              {snap.profileConfigStatus === 'user_configured' && (
-                <Text size="sm">Profile was configured by the user in the scale app.</Text>
-              )}
-              {snap.profileConfigStatus === 'app_default_fabricated' && (
-                <Text size="sm" c="orange">
-                  The app used its default profile for calculations — treat calculated values with caution.
-                </Text>
-              )}
-            </Stack>
-          )}
-          {flags.map((f) => (
-            <Text key={f} size="sm" c="dimmed">{f}</Text>
-          ))}
-        </Stack>
-
-        {onDeleted && (
-          <Stack gap="xs">
-            {deleteError && (
-              <Alert color="red" data-testid="health-detail-delete-error">
-                {deleteError}
-              </Alert>
+      <section className="rz-detail-section">
+        <h3 className="rz-section-title">Where it came from</h3>
+        <p className="rz-panel-sub">
+          {detail.originSystem === 'okok_cloud'
+            ? 'Synced from your OKOK cloud account.'
+            : `Recorded by the paired scale app${detail.deviceClassReported ? ` (${detail.deviceClassReported})` : ''}.`}
+        </p>
+        <p className="rz-footnote" data-testid="health-detail-ingested" style={{ margin: 0 }}>
+          Received by Recuerdos {formatInstantInViewerZone(detail.ingestedAt) ?? ''}.
+        </p>
+        {snap.disposition === 'missing' ? (
+          <p className="rz-panel-sub">No profile snapshot was recorded for this measurement.</p>
+        ) : (
+          <div className="rz-list">
+            <p className="rz-footnote" style={{ margin: 0 }}>
+              Profile used at capture (snapshot, not current settings)
+            </p>
+            {snap.ageYears != null && <p className="rz-footnote" style={{ margin: 0 }}>Age: {snap.ageYears}</p>}
+            {snap.sexCategory && (
+              <p className="rz-footnote" style={{ margin: 0 }}>
+                Sex category: {snap.sexCategory === 'male' ? 'Male' : snap.sexCategory === 'female' ? 'Female' : snap.sexCategory}
+              </p>
             )}
-            {!deleteArmed ? (
-              <Group>
+            {snap.heightValue && (
+              <p className="rz-footnote" style={{ margin: 0 }}>
+                Height: {formatDecimalText(snap.heightValue) ?? snap.heightValue}
+                {snap.heightUnit ? ` ${snap.heightUnit}` : ''}
+              </p>
+            )}
+            {snap.profileConfigStatus === 'user_configured' && (
+              <p className="rz-footnote" style={{ margin: 0 }}>
+                Profile was configured by the user in the scale app.
+              </p>
+            )}
+            {snap.profileConfigStatus === 'app_default_fabricated' && (
+              <p className="rz-footnote" style={{ margin: 0, color: 'var(--rz-warn-fg)' }}>
+                The app used its default profile for calculations. Treat calculated values with caution.
+              </p>
+            )}
+          </div>
+        )}
+        {flags.map((f) => (
+          <p key={f} className="rz-footnote" style={{ margin: 0 }}>{f}</p>
+        ))}
+      </section>
+
+      {onDeleted && (
+        <section className="rz-detail-section">
+          {deleteError && (
+            <Alert color="red" data-testid="health-detail-delete-error">
+              {deleteError}
+            </Alert>
+          )}
+          {!deleteArmed ? (
+            <div>
+              <Button
+                size="sm"
+                variant="light"
+                color="red"
+                data-testid="health-detail-delete-btn"
+                onClick={() => setDeleteArmed(true)}
+              >
+                Delete measurement
+              </Button>
+            </div>
+          ) : (
+            <>
+              <p className="rz-panel-sub">
+                This removes the measurement from your history and trends. It cannot be undone here.
+              </p>
+              <div className="rz-actions">
                 <Button
                   size="sm"
-                  variant="light"
                   color="red"
-                  data-testid="health-detail-delete-btn"
-                  onClick={() => setDeleteArmed(true)}
+                  loading={deleting}
+                  data-testid="health-detail-delete-confirm-btn"
+                  onClick={() => void doDelete()}
                 >
-                  Delete measurement
+                  Confirm delete
                 </Button>
-              </Group>
-            ) : (
-              <>
-                <Text size="sm" c="dimmed">
-                  This removes the measurement from your history and trends. It cannot be undone here.
-                </Text>
-                <Group>
-                  <Button
-                    size="sm"
-                    color="red"
-                    loading={deleting}
-                    data-testid="health-detail-delete-confirm-btn"
-                    onClick={() => void doDelete()}
-                  >
-                    Confirm delete
-                  </Button>
-                  <Button size="sm" variant="subtle" onClick={() => setDeleteArmed(false)}>
-                    Keep measurement
-                  </Button>
-                </Group>
-              </>
-            )}
-          </Stack>
-        )}
-      </Stack>
-    </Card>
+                <Button size="sm" variant="subtle" onClick={() => setDeleteArmed(false)}>
+                  Keep measurement
+                </Button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </div>
   );
 }
-
