@@ -23,6 +23,7 @@ export interface TrainingStatus {
   last_imported: number;
   last_updated: number;
   last_failed: number;
+  last_skipped: number;
 }
 
 export interface TrainingSet {
@@ -131,6 +132,7 @@ export interface SyncResult {
   updated: number;
   replayed: number;
   details: number;
+  skipped: number;
   covered_from: string;
   covered_to: string;
   last_sync_at: string;

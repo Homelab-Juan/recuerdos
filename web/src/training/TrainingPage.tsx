@@ -484,7 +484,8 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
     setWorking(true); setError(null); setNotice(null);
     try {
       const result = await syncTraining(days);
-      setNotice(`Sync complete: ${result.imported} imported, ${result.updated} updated, ${result.replayed} unchanged. Covered ${result.covered_from} through ${result.covered_to}.`);
+      const skipped = result.skipped > 0 ? `, ${result.skipped} skipped (non-machine provider records)` : '';
+      setNotice(`Sync complete: ${result.imported} imported, ${result.updated} updated, ${result.replayed} unchanged${skipped}. Covered ${result.covered_from} through ${result.covered_to}.`);
       await reload();
     } catch (e) {
       setError(readableTrainingError(e));
@@ -560,7 +561,7 @@ function TrainingSettingsPage({ onSessionExpired }: { onSessionExpired: (reason:
           </div>
           <p className="rz-panel-sub">Account identity is bound privately to your Recuerdos user.</p>
           <p className="rz-panel-sub">Last successful sync: {status?.last_sync_at ? new Date(status.last_sync_at).toLocaleString() : 'Never'}.</p>
-          <p className="rz-footnote">Last run counts: fetched {status?.last_fetched ?? 0}, imported {status?.last_imported ?? 0}, updated {status?.last_updated ?? 0}, failed {status?.last_failed ?? 0}.</p>
+          <p className="rz-footnote">Last run counts: fetched {status?.last_fetched ?? 0}, imported {status?.last_imported ?? 0}, updated {status?.last_updated ?? 0}, skipped {status?.last_skipped ?? 0}, failed {status?.last_failed ?? 0}.</p>
           <p className="rz-panel-sub">
             {status?.credentials_saved
               ? 'Encrypted credentials are saved on the server for this account. Only your Recuerdos user can use them to re-authenticate when the Speediance token expires.'

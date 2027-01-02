@@ -24,6 +24,9 @@ import (
 const testListRaw = `[{"trainingId":11,"title":"Pull day","courseTypeStr":"Strength","startTimestamp":1710000000,"endTimestamp":1710000600,"trainingTime":600,"calorie":40,"totalCapacity":1200.5,"type":5,"futureVendorField":{"kept":true}}]`
 const testDetailRaw = `{"training_id":11,"kind":"program","info":{"programName":"Pull"},"detail":[{"actionLibraryName":"Seated row","actionLibraryId":434,"finishedReps":[{"targetCount":12,"finishedCount":10,"weight":20,"time":34,"completionMethod":1,"vendorRepField":"kept"}]}]}`
 const testCurrentDigestRaw = `[{"training_id":11,"title":"Pull day","date":"2026-12-26","duration_secs":600,"calories":40,"volume":1200.5,"type":"Strength","kind":"program"}]`
+// testListRawMixedIDs mirrors the live defect: a machine session plus a
+// watch/Apple-Fitness-style record with no trainingId/id in the same list.
+const testListRawMixedIDs = `[{"trainingId":11,"title":"Pull day","courseTypeStr":"Strength","startTimestamp":1710000000,"endTimestamp":1710000600,"trainingTime":600,"calorie":40,"totalCapacity":1200.5,"type":5},{"title":"Workout","startTimestamp":1710003600,"endTimestamp":1710005400,"trainingTime":3399,"calorie":844}]`
 
 type testWorld struct {
 	db             *sql.DB
@@ -153,6 +156,9 @@ func (w *testWorld) run(_ context.Context, binary string, args, env []string, st
 				}
 			}
 			if providerRaw {
+				if w.mode == "mixed-ids" {
+					return runResult{Stdout: []byte(testListRawMixedIDs)}, nil
+				}
 				return runResult{Stdout: []byte(testListRaw)}, nil
 			}
 			return runResult{Stdout: []byte(testCurrentDigestRaw)}, nil
@@ -348,6 +354,45 @@ func TestConnectSyncReplayAuthParkingAndDisconnect(t *testing.T) {
 	rows, err = w.service.ListSessions(context.Background(), w.owner, 20)
 	if err != nil || len(rows) != 1 {
 		t.Errorf("disconnect deleted imported history: rows=%d err=%v", len(rows), err)
+	}
+}
+
+func TestSyncSkipsListRowsWithoutProviderId(t *testing.T) {
+	w := newTestWorld(t)
+	if _, err := w.service.Connect(context.Background(), w.owner, "owner@example.test", "ephemeral-password", "Global", 1, false); err != nil {
+		t.Fatal(err)
+	}
+	w.mu.Lock()
+	w.mode = "mixed-ids"
+	w.mu.Unlock()
+	result, err := w.service.Sync(context.Background(), w.owner, 7)
+	if err != nil {
+		t.Fatalf("sync over a list with an id-less provider row = %v, want success", err)
+	}
+	if result.Imported != 1 || result.Skipped != 1 || result.Details != 1 {
+		t.Fatalf("sync result = %+v", result)
+	}
+	status, err := w.service.Status(context.Background(), w.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.SyncState != "idle" || status.LastFailed != 0 || status.LastSkipped != 1 || status.CoveredWindows != 1 {
+		t.Fatalf("status after skip sync = %+v", status)
+	}
+	rows, err := w.service.ListSessions(context.Background(), w.owner, 20)
+	if err != nil || len(rows) != 1 || rows[0].ExternalID != "11" {
+		t.Fatalf("owner sessions = %+v, err=%v", rows, err)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	details := 0
+	for _, args := range w.commands {
+		if len(args) > 0 && args[0] == "session" {
+			details++
+		}
+	}
+	if details != 1 {
+		t.Errorf("session detail calls = %d, want 1 (only the machine workout)", details)
 	}
 }
 

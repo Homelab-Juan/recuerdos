@@ -4001,7 +4001,7 @@ components:
         created_at: { type: string, format: date-time }
     TrainingStatus:
       type: object
-      required: [connected, connection, last_sync_at, sync_state, credentials_saved, credential_storage, session_count, covered_windows, plan_count, last_fetched, last_imported, last_updated, last_failed]
+      required: [connected, connection, last_sync_at, sync_state, credentials_saved, credential_storage, session_count, covered_windows, plan_count, last_fetched, last_imported, last_updated, last_failed, last_skipped]
       properties:
         connected: { type: boolean }
         connection: { oneOf: [{ $ref: '#/components/schemas/TrainingConnection' }, { type: 'null' }] }
@@ -4019,12 +4019,13 @@ components:
         last_failed: { type: integer }
     TrainingSyncResult:
       type: object
-      required: [imported, updated, replayed, details, covered_from, covered_to, last_sync_at, status]
+      required: [imported, updated, replayed, details, skipped, covered_from, covered_to, last_sync_at, status]
       properties:
         imported: { type: integer }
         updated: { type: integer }
         replayed: { type: integer }
         details: { type: integer }
+        skipped: { type: integer, description: Provider list records without a training id (watch/Apple-Fitness-style, non-machine activity) that were skipped, not archived. }
         covered_from: { type: string, format: date }
         covered_to: { type: string, format: date }
         last_sync_at: { type: string, format: date-time }

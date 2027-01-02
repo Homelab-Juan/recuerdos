@@ -48,6 +48,7 @@ const statusOf = (over: Partial<TrainingStatus> = {}): TrainingStatus => ({
   last_imported: 0,
   last_updated: 0,
   last_failed: 0,
+  last_skipped: 0,
   ...over,
 });
 

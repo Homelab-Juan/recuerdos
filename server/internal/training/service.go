@@ -507,8 +507,8 @@ func (s *Service) Status(ctx context.Context, p Principal) (Status, error) {
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM training_covered_windows WHERE connection_id=?`, c.ID).Scan(&st.CoveredWindows)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM training_plans WHERE household_id=? AND owner_user_id=?`,
 		p.HouseholdID, p.UserID).Scan(&st.PlanCount)
-	_ = s.DB.QueryRowContext(ctx, `SELECT last_fetched,last_imported,last_updated,last_failed FROM training_connections WHERE id=? AND household_id=? AND owner_user_id=?`,
-		c.ID, p.HouseholdID, p.UserID).Scan(&st.LastFetched, &st.LastImported, &st.LastUpdated, &st.LastFailed)
+	_ = s.DB.QueryRowContext(ctx, `SELECT last_fetched,last_imported,last_updated,last_failed,last_skipped FROM training_connections WHERE id=? AND household_id=? AND owner_user_id=?`,
+		c.ID, p.HouseholdID, p.UserID).Scan(&st.LastFetched, &st.LastImported, &st.LastUpdated, &st.LastFailed, &st.LastSkipped)
 	return st, nil
 }
 
@@ -790,7 +790,7 @@ func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, 
 	}
 	leaseUntil := s.now().Add(15 * time.Minute)
 	lease, err := s.DB.ExecContext(ctx, `
-		UPDATE training_connections SET sync_state='running',sync_lease_until=?,last_error_class=NULL,last_attempt_at=?,last_fetched=0,last_imported=0,last_updated=0,updated_at=?
+		UPDATE training_connections SET sync_state='running',sync_lease_until=?,last_error_class=NULL,last_attempt_at=?,last_fetched=0,last_imported=0,last_updated=0,last_skipped=0,updated_at=?
 		WHERE id=? AND household_id=? AND owner_user_id=? AND state='active'
 		AND (sync_state!='running' OR sync_lease_until IS NULL OR sync_lease_until < ?)`,
 		fmtTime(leaseUntil), fmtTime(s.now()), fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID, fmtTime(s.now()))
@@ -858,7 +858,7 @@ func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, 
 			_ = s.setSyncState(ctx, c.ID, p, "failed", "oversized")
 			return out, fmt.Errorf("%w: window exceeds import safety cap", ErrAPI)
 		}
-		fetched, imported, updated, replayed, details := 0, 0, 0, 0, 0
+		fetched, imported, updated, replayed, details, skipped := 0, 0, 0, 0, 0, 0
 		for _, rawRow := range rawRows {
 			var row cliSummary
 			if err := json.Unmarshal(rawRow, &row); err != nil {
@@ -870,8 +870,13 @@ func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, 
 				externalID = parseNumber(row.ID)
 			}
 			if externalID <= 0 {
-				_ = s.setSyncState(ctx, c.ID, p, "failed", "contract")
-				return out, fmt.Errorf("%w: list row missing provider id", ErrAPI)
+				// Watch/Apple-Fitness-style records arrive in the same cloud
+				// list without a trainingId/id and have no detail endpoint.
+				// They are not machine workouts (owner decision: Apple HealthKit
+				// is the source for that activity, never Speediance), so skip
+				// and count them instead of failing the window.
+				skipped++
+				continue
 			}
 			row.TrainingID = json.Number(strconv.FormatInt(externalID, 10))
 			listHash := sha256Hex(rawRow)
@@ -939,10 +944,11 @@ func (s *Service) Sync(ctx context.Context, p Principal, days int) (SyncResult, 
 		out.Updated += updated
 		out.Replayed += replayed
 		out.Details += details
+		out.Skipped += skipped
 		out.LastSyncAt = s.now()
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE training_connections SET sync_state='idle',last_error_class=NULL,sync_lease_until=NULL,last_fetched=?,last_imported=?,last_updated=?,last_failed=0,updated_at=? WHERE id=? AND household_id=? AND owner_user_id=?`,
-		out.Imported+out.Updated+out.Replayed, out.Imported, out.Updated, fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE training_connections SET sync_state='idle',last_error_class=NULL,sync_lease_until=NULL,last_fetched=?,last_imported=?,last_updated=?,last_skipped=?,last_failed=0,updated_at=? WHERE id=? AND household_id=? AND owner_user_id=?`,
+		out.Imported+out.Updated+out.Replayed, out.Imported, out.Updated, out.Skipped, fmtTime(s.now()), c.ID, p.HouseholdID, p.UserID); err != nil {
 		return out, err
 	}
 	completed = true

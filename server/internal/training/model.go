@@ -64,6 +64,7 @@ type Status struct {
 	LastImported      int  `json:"last_imported"`
 	LastUpdated       int  `json:"last_updated"`
 	LastFailed        int  `json:"last_failed"`
+	LastSkipped       int  `json:"last_skipped"`
 }
 
 // SyncResult reports one synchronization run.
@@ -72,6 +73,7 @@ type SyncResult struct {
 	Updated     int       `json:"updated"`
 	Replayed    int       `json:"replayed"`
 	Details     int       `json:"details"`
+	Skipped     int       `json:"skipped"`
 	CoveredFrom string    `json:"covered_from"`
 	CoveredTo   string    `json:"covered_to"`
 	LastSyncAt  time.Time `json:"last_sync_at"`

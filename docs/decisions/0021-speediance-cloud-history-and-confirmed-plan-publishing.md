@@ -152,3 +152,21 @@ and is not a recommended steady-state security posture.
 - Any expansion to remote template edits/deletes, automatic plan publishing,
   device control, AI-triggered writes, or household-shared training data
   requires another ADR.
+
+## Addendum (2027-01-02): provider records without id are non-machine activity
+
+The live self-test (21 consecutive failed runs, `last_error_class=contract`)
+showed the cloud `userTrainingDataRecord` list mixes machine sessions with
+watch/Apple-Fitness-style records (e.g. treadmill walks mirrored from Apple
+Health) that carry neither `trainingId` nor `id` and have no detail endpoint.
+The prior implementation aborted the whole window on such rows ("list row
+missing provider id"), so one non-machine record made every sync fail and no
+window was ever covered.
+
+Owner decision (2027-01-02): those records are Apple Health activity and must
+never be archived from Speediance — Apple-side activity reaches Recuerdos only
+through the iOS HealthKit path, never through the Speediance bridge. Sync now
+skips rows without a positive provider id and counts them (`skipped` in the
+sync result; `training_connections.last_skipped`, migration `00035`), while
+truly malformed rows still fail the run as `contract`. Only machine sessions
+with a provider id are imported and detail-fetched.
