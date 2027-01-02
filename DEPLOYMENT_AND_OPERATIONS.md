@@ -962,3 +962,31 @@ trusted proxy hops are not modelled (single-gateway deployment).
   `nutrition_daily_aggregate` as an unknown kind on read — restore the
   pre-rollout replica snapshot (txid `0000000000000468`) first if
   nutrition events were written after the rollout.
+
+- **2027-01-02 rollout `sha-7d4485c`** (household ledger & almanac UI
+  overhaul — source `a11e0d4f` + docs `7d4485c6`, branch `2.0`): the
+  whole-app visual treatment. Two frontends over one identity — desktop
+  gets a persistent ledger rail (a fixed sibling OUTSIDE the AppShell, so
+  Mantine never reserves a navbar gutter) + wide multi-column pages;
+  mobile gets an iOS-portable shell (header + domain switcher, 5-tab bar,
+  bottom sheets, one FAB pair). Warm paper/ink palette, serif display heads
+  over ruled ledger rows, tabular figures, domain ink accents (finance
+  green / health clay / training ochre). **WEB-ONLY slice: no migrations,
+  no server delta, no CLI change, no new env**, so no restore drill was
+  required. Verified locally before rollout: all 10 Playwright e2e suites +
+  3771 unit tests + typecheck/lint green; detector web-clean.
+  **Image:**
+  `ghcr.io/homelab-juan/recuerdos-web:sha-7d4485c@sha256:a9d86cc1777864a00d6c7e44fd4c454989e0a4373a97f83a3764e96481719643`
+  (CI run `53300484251`) pinned by `argocd-apps-k8s` `81214b8`
+  (rolloutVersion 18). The pending iOS commits on the branch ride along but
+  do not affect the server image. Verification: Argo `Synced/Healthy` after
+  a hard-refresh annotation; new pod `recuerdos-f64694896-4str8` 2/2
+  Running, 0 restarts, container image the exact recorded digest; startup
+  `sqlite store ready` / `coach configured` / `ai harness configured` /
+  `recuerdos listening` :8080 `production` with no errors; `/healthz` ok,
+  `/readyz` ready, unauthenticated `/api/v1/auth/session` → 401; the
+  gateway serves the new bundle `index-32kTn5SU.js` carrying the new-UI
+  markers (`Household ledger`, `rz-desktop-nav`, `rz-chat-fab`,
+  `mobile-tab-bar`). Owner-side: hard-reload the PWA — the new desktop rail
+  and mobile shell are live. Rollback: repin `sha-573f8a70` + its digest
+  (no goose-down; web-only).
